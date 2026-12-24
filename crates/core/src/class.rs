@@ -3836,6 +3836,9 @@ impl ClassName {
                 // On, it's a roundabout's ring: traffic coming in gives
                 // way to it at a dashed line, whatever their sizes.
                 ("Roundabout", Value::Bool(false)),
+                // On, a paved road with curbs has cast-iron manhole covers
+                // down its lanes, about every 100 m.
+                ("Manholes", Value::Bool(true)),
                 // Paint down the middle (None, Dashed, Solid or
                 // DoubleSolid) in CenterLineColor, white lines between
                 // lanes going the same way (LanesEachWay), and solid white

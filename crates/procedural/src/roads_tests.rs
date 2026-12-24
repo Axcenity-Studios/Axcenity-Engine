@@ -467,6 +467,105 @@ fn preset_road(world: &mut World, preset: crate::paths::PathPreset) -> InstanceI
 }
 
 #[test]
+fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-300.0, 0.0, 0.0), (300.0, 0.0, 0.0)]);
+    for (name, value) in PathPreset::Street.properties() {
+        set(&mut world, path, name, value);
+    }
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    // Two, each in the middle of a lane, one each side, at about a
+    // quarter and three quarters along.
+    let usable = f64::from(settings.width) / 2.0 - f64::from(crate::paths::GUTTER);
+    let across = (usable / 2.0) as f32;
+    let places = crate::manholes::places(
+        &settings,
+        &[
+            glam::DVec3::new(-300.0, 0.0, 0.0),
+            glam::DVec3::new(300.0, 0.0, 0.0),
+        ],
+        false,
+        &crate::junctions::Cuts::default(),
+        &[],
+    );
+    assert_eq!(places.len(), 2, "{places:?}");
+    // Long roads come in stretches, so the covers may be in several parts.
+    let covers: Vec<_> = made(&world, path)
+        .into_iter()
+        .filter(|(name, _)| name == "Manholes")
+        .map(|(_, id)| id)
+        .collect();
+    assert!(!covers.is_empty(), "manhole covers");
+    // Worn tops and the tar round them are their own looks.
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    for look in ["ManholeTops", "ManholeSeams"] {
+        assert!(names.iter().any(|n| n == look), "{look} in {names:?}");
+    }
+    let mut corners: Vec<Vec3> = Vec::new();
+    for &covers in &covers {
+        let part = world.get(covers).unwrap();
+        assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+        let mesh = part.property("MeshId").and_then(Value::as_str).unwrap();
+        let model = assets.model_blocking(mesh).unwrap();
+        let (at, size) = (
+            vector(&world, covers, "Position"),
+            vector(&world, covers, "Size"),
+        );
+        corners.extend(
+            model.primitives[0]
+                .positions
+                .iter()
+                .map(|&p| Vec3::from(p) * size + at),
+        );
+    }
+    let top = crate::paths::SURFACE_RISE;
+    for (along, side) in [(-150.0f32, 1.0f32), (150.0, -1.0)] {
+        let mine: Vec<&Vec3> = corners
+            .iter()
+            .filter(|p| (p.x - along).abs() < 2.0)
+            .collect();
+        assert!(!mine.is_empty(), "{along}");
+        // Round its middle, 850 mm across at most, right of the line
+        // (+Z going +X) on the first.
+        let middle_z = side * across;
+        assert!(
+            mine.iter()
+                .all(|p| ((p.x - along).powi(2) + (p.z - middle_z).powi(2)).sqrt() < 1.22),
+            "{along}"
+        );
+        // Flush with the road: proud by a few millimetres, its frame
+        // sunk into it below.
+        let highest = mine.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        assert!(highest > top && highest < top + 0.03, "{highest}");
+    }
+
+    // A country road (no curbs), or a street with Manholes off, has none.
+    for (name, value) in PathPreset::Road.properties() {
+        set(&mut world, path, name, value);
+    }
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        made(&world, path)
+            .iter()
+            .all(|(name, _)| name != "Manholes")
+    );
+    for (name, value) in PathPreset::Street.properties() {
+        set(&mut world, path, name, value);
+    }
+    set(&mut world, path, "Manholes", Value::Bool(false));
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        made(&world, path)
+            .iter()
+            .all(|(name, _)| name != "Manholes")
+    );
+}
+
+#[test]
 fn a_highway_is_divided_by_a_median_barrier_with_its_lanes_each_side() {
     use crate::paths::PathPreset;
     let mut world = World::new();
