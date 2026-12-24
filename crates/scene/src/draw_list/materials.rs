@@ -373,6 +373,7 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         season_shift: material.season_shift,
         clear_coat: material.clear_coat.map_or(0.0, |coat| coat.strength),
         clear_coat_roughness: material.clear_coat.map_or(0.05, |coat| coat.roughness),
+        wire_radius: material.wire_radius,
         retroreflection: material.retroreflection.clamp(0.0, 1.0),
         terrain: None,
         shading: match material.shading {

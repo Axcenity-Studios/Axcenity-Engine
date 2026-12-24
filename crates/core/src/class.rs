@@ -593,6 +593,13 @@ pub enum ClassName {
     /// varied by `Seed`, under a flat or gable roof. Its parts are made
     /// again whenever its settings change and never saved; Bake keeps them.
     BuildingGenerator,
+    /// A street kit piece standing on its own (a utility pole, and the
+    /// pieces that follow): its real-size model filling its `Size` box,
+    /// and, with `LinesTo` another such pole, the lines strung from its
+    /// points to that pole's, which follow either pole when it moves.
+    /// Made again whenever it or its `LinesTo` changes and never saved;
+    /// Bake keeps it.
+    StreetFixture,
     /// A floor plan (world building): walls drawn as lines between
     /// corners, seen from above, with doors, windows and rooms. It holds
     /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
@@ -912,6 +919,7 @@ impl ClassName {
         ClassName::TerrainPath,
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
+        ClassName::StreetFixture,
         ClassName::FloorPlan,
         ClassName::PlanWall,
         ClassName::PlanOpening,
@@ -1109,6 +1117,7 @@ impl ClassName {
             ClassName::TerrainPath => "TerrainPath",
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
+            ClassName::StreetFixture => "StreetFixture",
             ClassName::FloorPlan => "FloorPlan",
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
@@ -3869,7 +3878,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -3887,6 +3899,12 @@ impl ClassName {
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
+                // UtilityPoles (None, Wood or Concrete) strung with their
+                // lines on UtilityPoleSides (Right, Left or Both),
+                // UtilityPoleSpacing units apart (street_kit).
+                ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
+                ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
+                ("UtilityPoleSpacing", Value::Number(115.0)),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
@@ -3982,6 +4000,24 @@ impl ClassName {
                 ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
                 ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
                 ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::StreetFixture => vec![
+                // The street kit piece it is, by its name in the kit
+                // (`WoodUtilityPole`, `ConcreteUtilityPoleTransformer`…).
+                ("Piece", Value::String("WoodUtilityPole".to_owned())),
+                // Its box, which its model fills: a wooden pole's, its foot
+                // at the origin (1.5 units of it in the ground below Y 0).
+                (
+                    "Position",
+                    Value::Vector3(Vector3::new(0.0, 14.133, -0.095)),
+                ),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Size", Value::Vector3(Vector3::new(6.971, 31.266, 1.179))),
+                // Another StreetFixture its lines run to, each from one of
+                // its points to the point of the same name there. None
+                // strings nothing.
+                ("LinesTo", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
@@ -5719,6 +5755,7 @@ impl ClassName {
             | ClassName::TerrainPath
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
+            | ClassName::StreetFixture
             | ClassName::FloorPlan
             | ClassName::PlanWall
             | ClassName::PlanRoom

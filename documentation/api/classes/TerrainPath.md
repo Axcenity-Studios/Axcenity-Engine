@@ -286,6 +286,30 @@ TerrainPath.FollowGround: boolean
 
 If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 
+#### UtilityPoles
+
+```luau
+TerrainPath.UtilityPoles: any
+```
+
+Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
+
+#### UtilityPoleSides
+
+```luau
+TerrainPath.UtilityPoleSides: any
+```
+
+Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.
+
+#### UtilityPoleSpacing
+
+```luau
+TerrainPath.UtilityPoleSpacing: number
+```
+
+Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
+
 #### Barrier
 
 ```luau

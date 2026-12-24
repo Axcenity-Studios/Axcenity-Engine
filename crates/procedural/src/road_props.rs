@@ -22,6 +22,7 @@ use glam::{DVec2, DVec3, Vec2};
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
+use crate::street_kit;
 
 mod cables;
 mod cushions;
@@ -167,6 +168,22 @@ pub enum LightBase {
     Plate,
 }
 
+/// The utility poles along a road.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Poles {
+    #[default]
+    None,
+    /// Creosoted wooden poles with timber crossarms.
+    Wood,
+    /// Spun concrete poles with steel crossarms.
+    Concrete,
+}
+
+/// Units between one utility pole and the next by default (about 40 m),
+/// and the closest they may stand (about 15 m).
+pub const DEFAULT_POLE_SPACING: f64 = 115.0;
+const MIN_POLE_SPACING: f64 = 40.0;
+
 /// A TerrainPath's roadside settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropSettings {
@@ -191,6 +208,12 @@ pub struct PropSettings {
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
     pub walls: bool,
+    /// Utility poles beside the road, strung with their lines
+    /// ([`street_kit`](crate::street_kit)), on which sides and how far
+    /// apart.
+    pub poles: Poles,
+    pub pole_sides: Sides,
+    pub pole_spacing: f64,
     /// The posts marking its edges where no barrier stands, on which
     /// sides, and units apart on the straight (closer on curves).
     pub delineators: Delineators,
@@ -282,6 +305,22 @@ impl PropSettings {
                 .clamp(60.0, 5000.0),
             gantry_catwalk: on("GantryCatwalk"),
             walls: on("RetainingWalls"),
+            poles: match item("UtilityPoles") {
+                "Wood" => Poles::Wood,
+                "Concrete" => Poles::Concrete,
+                _ => Poles::None,
+            },
+            pole_sides: match item("UtilityPoleSides") {
+                "Left" => Sides::Left,
+                "Both" | "Staggered" => Sides::Both,
+                _ => Sides::Right,
+            },
+            pole_spacing: instance
+                .property("UtilityPoleSpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(DEFAULT_POLE_SPACING)
+                .clamp(MIN_POLE_SPACING, 400.0),
             delineators: match item("Delineators") {
                 "WhitePosts" => Delineators::WhitePosts,
                 "YellowPosts" => Delineators::YellowPosts,
@@ -308,6 +347,12 @@ impl PropSettings {
             || self.walls
             || self.delineators != Delineators::None
             || self.gantries != Gantries::None
+            || self.poles != Poles::None
+    }
+
+    /// Whether utility poles stand on `side` (0 right, 1 left).
+    fn poles_on(&self, side: usize) -> bool {
+        self.poles != Poles::None && on_side(self.pole_sides, side)
     }
 
     /// The edges (0 right, 1 left) its barriers stand on.
@@ -334,6 +379,9 @@ pub(crate) fn reach(path: &PathSettings, props: &PropSettings, side: usize) -> f
     }
     if gantries::has_leg(props.gantries, side) {
         out = out.max(gantries::reach(path, props, side));
+    }
+    if props.poles_on(side) {
+        out = out.max(utility_anchor(path, props, side) + 0.8);
     }
     out
 }
@@ -391,6 +439,9 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
             out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+        }
+        if props.poles_on(side) {
+            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
         }
         out as f32
     })
@@ -461,6 +512,97 @@ fn pole_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
         half + POLE_OUT
     }
 }
+
+/// Units from the line to a utility pole's foot on `side`: out past
+/// everything else that stands on that side (its barrier, its
+/// streetlights' poles), or just behind the curb or sidewalk, or off the
+/// shoulder of a road without them.
+fn utility_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
+    let half = f64::from(path.width) / 2.0;
+    let span = f64::from(path.span());
+    let mut out = if span > half + 1e-6 {
+        span + 1.2
+    } else {
+        half + 5.0
+    };
+    if props.barrier_on(side) {
+        out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + 2.0);
+    }
+    if props.lights != Lights::None && on_side(props.light_sides, side) {
+        out = out.max(pole_anchor(path, props, side) + 2.0);
+    }
+    out
+}
+
+/// The utility poles' feet on each side they stand on (right, then left),
+/// every `pole_spacing` along the line, none where a junction cuts that
+/// side or over a bridge or through a tunnel, each run split where poles
+/// are left out, with the way toward the road at each foot.
+pub(crate) fn utility_runs(
+    path: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+) -> Vec<(Vec<DVec3>, Vec<DVec3>)> {
+    let mut runs = Vec::new();
+    if props.poles == Poles::None || line.len() < 2 {
+        return runs;
+    }
+    let (open, length) = opened(line, ring);
+    let spacing = props.pole_spacing;
+    for side in 0..2 {
+        if !props.poles_on(side) {
+            continue;
+        }
+        let mut gone = side_cuts(cuts, side);
+        gone.extend_from_slice(&props.light_gaps);
+        let out_x = utility_anchor(path, props, side);
+        let foot_y = base(path, out_x);
+        let sign = if side == 1 { -1.0 } else { 1.0 };
+        let (mut feet, mut inward) = (Vec::new(), Vec::new());
+        let mut at = (spacing / 2.0).min(length / 2.0);
+        // Left side poles sit halfway between the right's, as two lines
+        // would be strung.
+        if side == 1 && props.pole_sides == Sides::Both {
+            at = (spacing).min(length / 2.0);
+        }
+        let mut count = 0;
+        while at <= length - 2.0 && count < MOST_POLES {
+            // Slide a pole off a cut a little before leaving it out.
+            let clear = |a: f64| gone.iter().all(|&(lo, hi)| a < lo || a > hi);
+            let spot = [0.0, 6.0, -6.0, 12.0, -12.0]
+                .into_iter()
+                .map(|d| at + d)
+                .find(|&a| a > 0.0 && a < length && clear(a));
+            match spot {
+                Some(spot) => {
+                    let (p, way) = point_at(&open, spot);
+                    let out = right_of(way) * sign;
+                    feet.push(p + out * out_x + DVec3::Y * foot_y);
+                    inward.push(-out);
+                    count += 1;
+                }
+                None => {
+                    if feet.len() > 1 {
+                        runs.push((std::mem::take(&mut feet), std::mem::take(&mut inward)));
+                    } else {
+                        feet.clear();
+                        inward.clear();
+                    }
+                }
+            }
+            at += spacing;
+        }
+        if !feet.is_empty() {
+            runs.push((feet, inward));
+        }
+    }
+    runs
+}
+
+/// The most utility poles one road stands.
+const MOST_POLES: usize = 400;
 
 /// The stretches (along the line) `side`'s props leave out at junctions:
 /// where its curbs or edge line stop, and its zebra crossings, so nothing
@@ -684,6 +826,19 @@ pub(crate) fn pieces(
         &lights,
         &mut out,
     );
+    let kind = match props.poles {
+        Poles::Concrete => street_kit::poles::PoleKind::Concrete,
+        _ => street_kit::poles::PoleKind::Wood,
+    };
+    for (run, (feet, inward)) in utility_runs(path, props, line, ring, cuts)
+        .into_iter()
+        .enumerate()
+    {
+        let seed = pole_seed(&feet) ^ run as u64;
+        for part in street_kit::wires::lay(kind, &feet, &inward, seed, &ground) {
+            put(&mut out, part.into_piece());
+        }
+    }
     Ok(out)
 }
 
@@ -694,6 +849,19 @@ fn gantry_gaps(props: &PropSettings, length: f64, cuts: &Cuts) -> Vec<(f64, f64)
         .into_iter()
         .map(|at| (at - gantries::CLEAR, at + gantries::CLEAR))
         .collect()
+}
+
+/// A row of poles' seed: its first foot, so the same road always hangs
+/// its transformers on the same poles.
+fn pole_seed(feet: &[DVec3]) -> u64 {
+    let mut bytes = Vec::with_capacity(16);
+    if let Some(first) = feet.first() {
+        for v in [first.x, first.z] {
+            bytes.extend(v.to_bits().to_le_bytes());
+        }
+    }
+    bytes.extend((feet.len() as u64).to_le_bytes());
+    crate::terrain_scatter::fnv(&bytes)
 }
 
 /// The stretches of the line (start, end along it) a prop on `side` runs.
