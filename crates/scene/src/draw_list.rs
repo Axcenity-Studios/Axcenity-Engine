@@ -146,6 +146,8 @@ pub fn build_draw_list_posed(
         decals,
     } = other;
 
+    // The camera in the player's own head sees the body without it.
+    let shadow_only = terrain.own_head.draw(world, assets, &mut items);
     // The ground under each WaterVolume's water, then big water in tiles,
     // finer near the camera.
     terrain.water_ground.attach(world, &mut items);
@@ -197,6 +199,7 @@ pub fn build_draw_list_posed(
         time: 0.0,
         grid: None,
         section: None,
+        shadow_only,
     }
 }
 
@@ -895,11 +898,11 @@ fn mesh_part_draw_items(
             model.primitives.iter().zip(&mut items[first..]).enumerate()
         {
             let end = start + primitive.positions.len();
-            let tangents = crate::garment_cloth::posed_tangents(posed.map(|p| &**p), model, index);
+            let skinned = crate::garment_cloth::posed_primitive(posed.map(|p| &**p), model, index);
             let mesh = crate::garment_cloth::mesh(
                 primitive,
                 &shape.points[start..end],
-                tangents,
+                skinned,
                 transform,
             );
             item.shape = Shape::Mesh(Arc::new(crate::ropes::RopeMesh {

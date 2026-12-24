@@ -936,7 +936,7 @@ fn lane_row(
                     lane_painter.text(
                         area.left_center() + egui::vec2(8.0, 0.0),
                         egui::Align2::LEFT_CENTER,
-                        tr("No shots yet: select a Camera and Add ▸ Camera shot"),
+                        tr("No shots yet: select a Camera and Add › Camera shot"),
                         egui::FontId::proportional(theme::type_scale::CAPTION),
                         palette.text_weak,
                     );

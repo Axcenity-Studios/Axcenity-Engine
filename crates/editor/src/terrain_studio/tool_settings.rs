@@ -207,7 +207,7 @@ impl TerrainStudio {
                     ui.horizontal(|ui| {
                         if ui
                             .small_button(theme::with_icon(icons::IMAGE, tr("Heightmap…")))
-                            .on_hover_text(tr("Stamp a greyscale PNG: white is high."))
+                            .on_hover_text(tr("Stamp a grayscale PNG: white is high."))
                             .clicked()
                         {
                             pick = true;

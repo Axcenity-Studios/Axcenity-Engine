@@ -6,10 +6,10 @@ use std::f32::consts::TAU;
 
 use glam::Vec2;
 
-use super::canvas::{Canvas, GroundKind, Grounds, fbm, smooth, srgb};
+use super::canvas::{Canvas, GroundKind, Grounds, around, fbm, smooth, srgb};
 use super::shapes::{
-    Stone, can, leaf, leaf_palette, scatter_stones, scrap, shards, stone, stone_palette, twig,
-    tyre_shred, weathered,
+    Outline, Stone, can, leaf, leaf_palette, scatter_stones, scrap, shards, stone, stone_palette,
+    twig, tyre_shred, weathered,
 };
 use crate::rng::Rng;
 
@@ -257,6 +257,8 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
     // Dirt washed in, dark and damp at the curb.
     let dirt = grounds.get(GroundKind::Dirt);
     let damp = canvas.noise(0.3, 3);
+    // Lumps of silt and crumbled leaf, so the heap isn't a smooth smear.
+    let lumps = canvas.noise(0.025, 4);
     for i in 0..canvas.w * canvas.h {
         let a = amount[i];
         if a <= 0.01 {
@@ -265,15 +267,19 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         let p = canvas.at(i);
         let ground = dirt.read(p);
         let wet = smooth(0.5, 1.0, a) * damp[i];
+        // Darkest and wettest right at the curb, where the water runs.
+        let silt = 1.0 - 0.35 * smooth(0.75, 1.0, a);
+        let lump = lumps[i];
         canvas.paint(
             i,
             smooth(0.0, 0.5, a),
-            ground.color * (1.0 - 0.4 * wet),
+            ground.color * (1.0 - 0.4 * wet) * silt * (0.75 + 0.4 * lump),
             0.9 - 0.3 * wet,
         );
-        canvas.raise(i, 0.003 * a);
-        canvas.detail[i] = canvas.detail[i].lerp(ground.lean, a);
+        canvas.raise(i, (0.004 + 0.012 * lump) * a);
+        canvas.detail[i] = canvas.detail[i].lerp(ground.lean * 1.5, a);
     }
+    silt_bank(canvas, &mut rng, grounds, &amount, &lumps);
     let grid = canvas.grid();
     let palette = stone_palette();
     scatter_stones(
@@ -284,6 +290,17 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         &palette,
         false,
         |p| grid.read(&amount, p, 0.0),
+    );
+    // Grit washed up on the bank.
+    let bank: Vec<f32> = canvas.heap.iter().map(|m| (m / 0.03).min(1.0)).collect();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        700,
+        (0.002, 0.007),
+        &palette,
+        false,
+        |p| grid.read(&bank, p, 0.0),
     );
     // Twigs and stems caught in the pile, a few lying out on the road.
     for _ in 0..14 + rng.below(14) {
@@ -300,7 +317,10 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
     while placed < leaves && tries < leaves * 10 {
         tries += 1;
         let at = Vec2::new(rng.range(0.03, w - 0.03), rng.range(0.02, h - 0.05));
-        if rng.unit() > grid.read(&amount, at, 0.0) * 1.3 + 0.03 {
+        // Fewer on the bank's top, where the silt shows (and the real
+        // leaves lie).
+        let on_bank = grid.read(&bank, at, 0.0);
+        if rng.unit() > grid.read(&amount, at, 0.0) * 1.3 * (1.0 - 0.7 * on_bank) + 0.03 {
             continue;
         }
         placed += 1;
@@ -495,4 +515,73 @@ fn boot_print(canvas: &mut Canvas, at: Vec2, angle: f32, depth_m: f32) {
             canvas.color[i] *= 0.85;
         }
     }
+}
+
+/// The real bank of silt under the curb's leaves (`bank.rs`): heaped
+/// where the dirt is thickest, highest at the curb, lumpy, tapering out
+/// into the road and at either end, with clods of dirt sitting on it
+/// (painted as well, so the mesh shows them in its own colours).
+fn silt_bank(canvas: &mut Canvas, rng: &mut Rng, grounds: &Grounds, amount: &[f32], lumps: &[f32]) {
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let reach = h * super::bank::REACH;
+    // The bank's own swell along the curb, so it isn't one even ridge.
+    let swell_seed = rng.next();
+    let mut heap = vec![0.0; canvas.w * canvas.h];
+    for (i, cell) in heap.iter_mut().enumerate() {
+        let p = canvas.at(i);
+        let taper = smooth(reach * 0.85, reach * 0.55, p.y)
+            * smooth(0.0, 0.012, p.y)
+            * smooth(0.0, 0.18, p.x)
+            * smooth(w, w - 0.18, p.x);
+        if taper <= 0.0 {
+            continue;
+        }
+        let swell = 0.5 + 0.8 * fbm(p.x / 0.5, 0.0, 3, swell_seed);
+        let base = smooth(0.3, 0.95, amount[i]).powf(1.4);
+        // Banked up against the curb, sloping away from it.
+        let banked = 0.3 + 0.7 * smooth(reach * 0.7, 0.0, p.y);
+        *cell = 0.045 * base * banked * swell * (0.5 + 0.5 * lumps[i]) * taper;
+    }
+    // Clods: lumps of caked dirt, darker than the silt, mostly small.
+    let dirt = grounds.get(GroundKind::Dirt);
+    let grid = canvas.grid();
+    let clods = 30 + rng.below(30);
+    let (mut placed, mut tries) = (0, 0);
+    while placed < clods && tries < clods * 20 {
+        tries += 1;
+        let centre = Vec2::new(rng.range(0.15, w - 0.15), rng.range(0.01, reach * 0.55));
+        let thick = grid.read(&heap, centre, 0.0) / 0.03;
+        if rng.unit() > thick * 1.5 {
+            continue;
+        }
+        placed += 1;
+        let radius = rng.range(0.008, 0.028) * (0.6 + 0.4 * rng.unit());
+        let height = radius * rng.range(0.45, 0.8);
+        let outline = Outline::new(rng, 0.25);
+        let speckle_seed = rng.next();
+        let tone = rng.range(0.5, 0.75);
+        let mut cells = Vec::new();
+        around(
+            canvas,
+            centre,
+            rng.range(0.0, TAU),
+            radius * 1.4,
+            |i, local| cells.push((i, local)),
+        );
+        for (i, local) in cells {
+            let edge = radius * outline.at(local.y.atan2(local.x));
+            let t = local.length() / edge.max(1e-5);
+            if t >= 1.0 {
+                continue;
+            }
+            let dome = (1.0 - t * t).powf(0.6) * height;
+            heap[i] += dome;
+            let speckle = Canvas::noise_at(speckle_seed, local, radius * 0.4, 3);
+            let color = dirt.read(canvas.at(i)).color * tone * (0.8 + 0.4 * speckle);
+            canvas.paint(i, smooth(1.0, 0.8, t), color, 0.95);
+            let under = canvas.bump[i];
+            canvas.raise(i, under + dome);
+        }
+    }
+    canvas.heap = heap;
 }

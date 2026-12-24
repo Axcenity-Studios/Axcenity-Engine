@@ -68,7 +68,7 @@ A material file the deck is drawn with instead of DeckMaterial. Empty for none.
 PlanPorch.DeckColor: Color
 ```
 
-The deck's and steps' colour.
+The deck's and steps' color.
 
 #### Skirt
 
@@ -132,7 +132,7 @@ A material file its posts and beam are drawn with instead of PostMaterial. Empty
 PlanPorch.PostColor: Color
 ```
 
-Its posts' and beam's colour.
+Its posts' and beam's color.
 
 #### Roof
 

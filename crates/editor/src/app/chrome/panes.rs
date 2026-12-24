@@ -1580,6 +1580,11 @@ impl EditorApp {
                                 .as_ref()
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.unseen_character()),
+                            headless: self
+                                .play
+                                .as_ref()
+                                .filter(|_| sequence.is_none())
+                                .and_then(|play| play.headless_character()),
                             terrain_brush,
                             constraint_pick: self
                                 .constraint_tool

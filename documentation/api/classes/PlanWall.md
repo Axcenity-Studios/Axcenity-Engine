@@ -68,7 +68,7 @@ Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Defaul
 PlanWall.OutsideFinishColor: Color
 ```
 
-The colour its own outside finish is tinted; white shows it as pictured.
+The color its own outside finish is tinted; white shows it as pictured.
 
 #### InsideFinish
 
@@ -84,5 +84,5 @@ Its own inside finish (`PlanWallFinish`) on every face it has round a space, ove
 PlanWall.InsideFinishColor: Color
 ```
 
-The colour its own inside finish is tinted; white shows it as pictured.
+The color its own inside finish is tinted; white shows it as pictured.
 

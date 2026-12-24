@@ -467,6 +467,16 @@ impl EditorApp {
         );
         let palette = theme::palette(ui.ctx());
         let Some(source) = self.rebuilds.source.clone() else {
+            // Settings lists this page only for an editor run from the
+            // engine's source; say so rather than leave it blank.
+            ui.label(
+                egui::RichText::new(tr(
+                    "This editor wasn't started from the engine's source folder, so there's \
+                     nothing to rebuild. Run it with cargo run from a copy of the source to \
+                     rebuild it as you change the engine.",
+                ))
+                .color(palette.text_weak),
+            );
             return;
         };
         widgets::section_label(ui, "Rebuild");

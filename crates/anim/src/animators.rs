@@ -542,6 +542,26 @@ impl Animators {
         Some(shape.place(&places, place))
     }
 
+    /// `part`'s posed skin, for a garment worn on it to hang off.
+    fn body_skin(
+        &self,
+        world: &World,
+        assets: &Assets,
+        part: InstanceId,
+    ) -> Option<crate::garment_cloth::Skin> {
+        let posed = self.poses.get(&part)?.clone();
+        let model = mesh_model(world, assets, part)?;
+        if model.key() != posed.model_key {
+            return None;
+        }
+        let place = ragdoll::placement_with(world, part, glam::Mat4::IDENTITY)?;
+        Some(crate::garment_cloth::Skin {
+            model,
+            posed,
+            place,
+        })
+    }
+
     /// Problems since the last call, one line each ("The Animator
     /// `Workspace.Hero.Animator` …"), each given once.
     pub fn take_errors(&mut self) -> Vec<String> {
@@ -833,6 +853,9 @@ impl Animators {
         wanted.truncate(MOST_GARMENTS);
         let mut worn = Vec::with_capacity(wanted.len());
         for (_, garment, body, settings, posed, model, place) in wanted {
+            // Cheap to hand over: its corners are read only when the
+            // garment starts simulating.
+            let skin = self.body_skin(world, assets, body);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -841,6 +864,7 @@ impl Animators {
                 posed,
                 place,
                 body,
+                skin,
             });
         }
         self.garments.step(world, worn, dt);

@@ -1826,12 +1826,27 @@ impl EditorApp {
                 (
                     PathPreset::Road,
                     tr_key("Road"),
-                    &["Draw road", "Road tool", "highway", "lane"][..],
+                    &["Draw road", "Road tool", "country road", "lane"][..],
                 ),
                 (
                     PathPreset::Street,
                     tr_key("Street"),
                     &["Draw street", "curb", "kerb", "sidewalk", "pavement"][..],
+                ),
+                (
+                    PathPreset::Highway,
+                    tr_key("Highway"),
+                    &["Draw highway", "divided road", "motorway", "freeway"][..],
+                ),
+                (
+                    PathPreset::CobblestoneStreet,
+                    tr_key("Cobblestone Street"),
+                    &["Draw cobblestone street", "cobbles", "setts", "old town"][..],
+                ),
+                (
+                    PathPreset::Alley,
+                    tr_key("Alley"),
+                    &["Draw alley", "back lane", "service lane"][..],
                 ),
                 (
                     PathPreset::GravelRoad,
@@ -1847,6 +1862,11 @@ impl EditorApp {
                     PathPreset::ConcretePath,
                     tr_key("Concrete Path"),
                     &["Draw path", "walkway", "concrete"][..],
+                ),
+                (
+                    PathPreset::Boardwalk,
+                    tr_key("Boardwalk"),
+                    &["Draw boardwalk", "wooden path", "planks", "pier deck"][..],
                 ),
                 (
                     PathPreset::Footpath,

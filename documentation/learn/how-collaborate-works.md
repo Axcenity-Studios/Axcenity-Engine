@@ -24,7 +24,7 @@ A **project** doesn't need a host. Between sessions it lives in a folder on each
 | What | Where |
 |---|---|
 | The project | The host's project folder. Each joiner gets a copy in a folder of their own, kept in step while they're in the session. |
-| Your identity (name, colour, device key) | The editor's data folder on your computer, never in a project. |
+| Your identity (name, color, device key) | The editor's data folder on your computer, never in a project. |
 | The members list and invites | The host's data folder, beside the project's record. |
 | The session's journal (for recovering from a crash) | Inside the project's `.axcenity` folder on the host, never synced. |
 | Checkpoints | The project's Git history, when it has a repository. |
@@ -39,7 +39,7 @@ Tailscale only **connects computers** in different places, privately, with nothi
 
 ## What is shared
 
-Everyone in a session sees the whole project: the world, scripts, assets, levels and settings, plus each other's names, colours, selections, cameras and chat. Nothing outside the project folder is shared, and Collaborate doesn't send anything to Axcenity or anyone else.
+Everyone in a session sees the whole project: the world, scripts, assets, levels and settings, plus each other's names, colors, selections, cameras and chat. Nothing outside the project folder is shared, and Collaborate doesn't send anything to Axcenity or anyone else.
 
 ## Roles
 
