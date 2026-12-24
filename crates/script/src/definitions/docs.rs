@@ -5104,6 +5104,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), it and its pad are solid.",
     ),
     (
+        ClassName::WorkZoneDevice,
+        "Position",
+        "The ground under its middle, in units.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Orientation",
+        "Its turn (degrees, as any part's): its front, the side traffic sees, looks along its -Z. Keep it upright. A rumble strip runs along its X, across the lane.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Device",
+        "Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel) or RumbleStrip (an 11 foot rubber strip). Cone by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "WarningLight",
+        "Warning lights on a drum or barricade (Enum.WorkZoneLight): None, Flashing (about once a second, every one together) or Steady. A HazardBeacon always has its lamp: it flashes unless this is Steady. None by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "PassSide",
+        "The side traffic passes it on, seen from its front (Enum.RoadSignDirection Right or Left): a barricade's orange stripes slope down toward it. Right by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "RoadClosed",
+        "If true (the default), a TypeIIIBarricade carries the ROAD CLOSED sign (R11-2) on its rails.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Reflectivity",
+        "How brightly its white bands, rails and sign shine back at headlights, 0 to 1. 1 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "CanCollide",
+        "If true (the default), it's solid; its lamps never are.",
+    ),
+    (
         ClassName::FloorPlan,
         "Orientation",
         "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
@@ -10316,6 +10356,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SignalCabinet => {
             "A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::WorkZoneDevice => {
+            "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon or a temporary rumble strip, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

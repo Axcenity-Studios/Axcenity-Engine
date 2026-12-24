@@ -711,6 +711,12 @@ pub enum ClassName {
     /// door, latch handle, police door and louvres. Its `Position` is the
     /// ground under its middle; its door looks along -Z.
     SignalCabinet,
+    /// A road works device standing where it is: a cone, a channelizer, a
+    /// tubular marker, a drum, a barricade, a hazard beacon or a rumble
+    /// strip, at its real size with retroreflective bands, and warning
+    /// lights that flash. Its `Position` is the ground under its middle;
+    /// its front, toward traffic, looks along -Z.
+    WorkZoneDevice,
 }
 
 impl ClassName {
@@ -918,6 +924,7 @@ impl ClassName {
         ClassName::TrafficSignal,
         ClassName::PedestrianSignal,
         ClassName::SignalCabinet,
+        ClassName::WorkZoneDevice,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1111,6 +1118,7 @@ impl ClassName {
             ClassName::TrafficSignal => "TrafficSignal",
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
+            ClassName::WorkZoneDevice => "WorkZoneDevice",
         }
     }
 
@@ -4630,6 +4638,26 @@ impl ClassName {
                 ("PaintColor", Value::Color3(Color3::new(0.29, 0.37, 0.27))),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::WorkZoneDevice => vec![
+                // The ground under its middle.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its front looks along -Z, toward traffic, when this is
+                // zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Device", enum_item("WorkZoneDeviceKind", "Cone")),
+                // Lamps on a drum or barricade (a hazard beacon always has
+                // its own).
+                ("WarningLight", enum_item("WorkZoneLight", "None")),
+                // The side traffic passes: a barricade's stripes slope
+                // down toward it.
+                ("PassSide", enum_item("RoadSignDirection", "Right")),
+                // A Type III barricade's ROAD CLOSED sign.
+                ("RoadClosed", Value::Bool(true)),
+                // How brightly its bands and rails shine back at
+                // headlights.
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5627,6 +5655,7 @@ impl ClassName {
             | ClassName::TrafficSignal
             | ClassName::PedestrianSignal
             | ClassName::SignalCabinet
+            | ClassName::WorkZoneDevice
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

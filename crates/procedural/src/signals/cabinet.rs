@@ -154,7 +154,7 @@ struct Parts {
 }
 
 /// A box round `center`, `half` along each axis, both in inches.
-fn block(mesh: &mut Mesh, center: Vec3, half: Vec3) {
+pub(super) fn block(mesh: &mut Mesh, center: Vec3, half: Vec3) {
     mesh.cuboid(
         center * INCH,
         [Vec3::X, Vec3::Y, Vec3::Z],
@@ -163,7 +163,7 @@ fn block(mesh: &mut Mesh, center: Vec3, half: Vec3) {
 }
 
 /// A round bar from `from` to `to` (inches), `radius` inches thick.
-fn rod(mesh: &mut Mesh, from: Vec3, to: Vec3, radius: f32) {
+pub(super) fn rod(mesh: &mut Mesh, from: Vec3, to: Vec3, radius: f32) {
     mesh.bar(from * INCH, to * INCH, radius * INCH, 12);
 }
 

@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 /// A number from 0 to 1 for the whole numbers `x`, `y` and `seed`, the
 /// same every time.
-fn hash(x: i32, y: i32, seed: u32) -> f32 {
+pub(crate) fn hash(x: i32, y: i32, seed: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x8da6_b343)
         ^ (y as u32).wrapping_mul(0xd816_3841)
         ^ seed.wrapping_mul(0xcb1a_b31f);

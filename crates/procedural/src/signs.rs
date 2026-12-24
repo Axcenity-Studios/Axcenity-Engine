@@ -372,6 +372,14 @@ impl Mesh {
         self.indices.extend(indices);
     }
 
+    /// Gives every corner new texture coordinates from where it is (a
+    /// worn finish laid on by height).
+    pub(crate) fn remap_uvs(&mut self, by: impl Fn(Vec3) -> [f32; 2]) {
+        for (uv, &p) in self.uvs.iter_mut().zip(&self.positions) {
+            *uv = by(Vec3::from(p));
+        }
+    }
+
     pub(crate) fn primitive(self, material: ModelMaterial) -> Option<Primitive> {
         (!self.indices.is_empty()).then(|| {
             Primitive::new(

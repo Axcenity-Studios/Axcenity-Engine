@@ -325,6 +325,7 @@ pub fn show(
                 && instance.class() != ClassName::TrafficSignal
                 && instance.class() != ClassName::PedestrianSignal
                 && instance.class() != ClassName::SignalCabinet
+                && instance.class() != ClassName::WorkZoneDevice
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(

@@ -2119,6 +2119,12 @@ pub fn insert_hint(what: Insertable) -> String {
              tall and narrow or strap it to a pole in Kind, and add a battery cabinet or the \
              power meter beside it."
         }
+        Insertable::WorkZoneDevice => {
+            "Insert a Work Zone Device in front of the camera, facing it: a traffic cone. Pick \
+             a tall channelizer, a tubular marker, a drum, a Type II, Type III (ROAD CLOSED) \
+             or folding barricade, a solar hazard beacon or a rumble strip in Device, and give \
+             drums and barricades flashing or steady warning lights."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \
