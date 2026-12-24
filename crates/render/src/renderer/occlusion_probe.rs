@@ -235,8 +235,8 @@ pub(super) fn read(
             depth_or_array_layers: 1,
         },
     );
-    queue.submit([encoder.finish()]);
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    crate::gpu_lock::submit(queue, [encoder.finish()]);
+    crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |_| {});
     if device.poll(wgpu::PollType::wait_indefinitely()).is_err() {
         return;
     }

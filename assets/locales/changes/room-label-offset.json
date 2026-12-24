@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Label offset": "Versatz der Beschriftung"
+  },
+  "es": {
+    "Label offset": "Desplazamiento de la etiqueta"
+  },
+  "fr": {
+    "Label offset": "Décalage de l'étiquette"
+  },
+  "it": {
+    "Label offset": "Spostamento dell'etichetta"
+  },
+  "ja": {
+    "Label offset": "ラベルのずれ"
+  },
+  "ko": {
+    "Label offset": "라벨 위치 이동"
+  },
+  "pl": {
+    "Label offset": "Przesunięcie etykiety"
+  },
+  "pt-BR": {
+    "Label offset": "Deslocamento do rótulo"
+  },
+  "ru": {
+    "Label offset": "Смещение подписи"
+  },
+  "tr": {
+    "Label offset": "Etiket kayması"
+  },
+  "zh-Hans": {
+    "Label offset": "标签偏移"
+  }
+}
