@@ -180,6 +180,9 @@ pub struct Roof {
     /// A trim band across each gable's foot, over the joint between the
     /// gable's finish and the wall's (`gables::belly_bands`).
     pub belly_band: bool,
+    // Gutter layout:
+    /// How its gutters and downspouts are laid out (`roof_edges.rs`).
+    pub gutter_layout: super::roof_edges::GutterLayout,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -958,6 +961,24 @@ fn pitched_blocks(
     top: f32,
     look: &Look,
 ) {
+    // The slabs' tops, gathered so they're mitred where slopes meet
+    // (`roof_slabs.rs`).
+    let mut tops = Vec::new();
+    pitched_parts(out, &mut tops, plan, outline, roof, top, look);
+    super::roof_slabs::mitred_slabs(out, &tops, roof.thickness.max(0.05), look);
+}
+
+/// Everything [`pitched_blocks`] makes but its slabs, whose tops go in
+/// `tops`.
+fn pitched_parts(
+    out: &mut Vec<Block>,
+    tops: &mut Vec<[Vec3; 3]>,
+    plan: &Plan,
+    outline: &[Vec2],
+    roof: &Roof,
+    top: f32,
+    look: &Look,
+) {
     let s = &plan.settings;
     let n = outline.len();
     let half = s.wall_thickness / 2.0;
@@ -971,19 +992,12 @@ fn pitched_blocks(
     let upright = |rise: f32| thickness * (1.0 + rise * rise).sqrt();
     // How high the roof's top is `t` in from the walls' outer faces.
     let surface = |t: f32| top + profile.height(t) + upright(foot_rise);
-    // A slab whose top is the triangle `corners` (on the roof's top):
-    // its middle half its thickness under it, square to it, so slabs of
-    // any pitch meet edge to edge on top (a gambrel's or mansard's bands
-    // at their break, two slopes along a hip or ridge).
-    let slab = |out: &mut Vec<Block>, corners: [Vec3; 3]| {
-        let [a, b, c] = corners;
-        let mut normal = (b - a).cross(c - a).normalize_or_zero();
-        if normal.y < 0.0 {
-            normal = -normal;
-        }
-        let under = corners.map(|p| p - normal * thickness / 2.0);
-        triangle(out, "Roof", under, thickness, look);
-    };
+    // A slab whose top is the triangle `corners` (on the roof's top),
+    // `thickness` deep square to it, so slabs of any pitch meet edge to
+    // edge on top (a gambrel's or mansard's bands at their break, two
+    // slopes along a hip or ridge), mitred where they meet
+    // (`roof_slabs.rs`).
+    let mut slab = |_: &mut Vec<Block>, corners: [Vec3; 3]| tops.push(corners);
     // The skylights' holes in each slope.
     let holes: Vec<(usize, [Vec2; 4])> = plan
         .skylights

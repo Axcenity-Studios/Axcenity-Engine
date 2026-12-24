@@ -706,7 +706,11 @@ pub(super) struct GpuMesh {
     /// (`snow_caps::ledges`), and its size counted: for a mesh with faces
     /// snow lies on and no foliage data, once its skirt is made. Taken up
     /// into the foliage table the same way (`foliage.rs`).
+    /// With a mesh's [`crate::MeshSource::lowness`] it holds that too, or
+    /// that alone: what's in it is `ledges_mark` (`foliage::LEDGES`,
+    /// `LOWS` or `LEDGES_AND_LOWS`).
     pub(super) ledges: Option<wgpu::Buffer>,
+    pub(super) ledges_mark: u32,
     pub(super) _ledge_bytes: Option<Counted>,
     /// Its clusters, for a mesh with [`crate::MeshSource::clusters`] on a
     /// GPU that draws them (`virtual_geometry.rs`).
@@ -761,7 +765,9 @@ pub(super) struct MapsUniform {
     /// plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
     /// The levels the cut-out's alpha texture left out
-    /// (`texture_need.rs`; set by `create_material`), then unused.
+    /// (`texture_need.rs`; set by `create_material`), then how
+    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`),
+    /// then unused.
     pub(super) levels: [f32; 4],
 }
 

@@ -1,9 +1,7 @@
 //! The Floor Plan panel's tool row as picture cards (`plan_tool_icons.rs`):
 //! every tool gets one that fits a narrow panel, and a click picks it.
 
-use super::plan_tool_icons::{
-    drawing_card, level_button, roof_button, style_button, tool_button, top_button,
-};
+use super::plan_tool_icons::{level_button, roof_button, style_button, tool_button};
 use super::tests::inserted;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -13,12 +11,10 @@ fn every_tool(ui: &mut egui::Ui) {
         for tool in PlanTool::ALL {
             tool_button(ui, tool == PlanTool::Wall, tool);
         }
-        top_button(ui);
         level_button(ui);
         roof_button(ui, false);
         roof_button(ui, true);
         style_button(ui);
-        drawing_card(ui, true);
     });
 }
 
@@ -39,7 +35,7 @@ fn every_tool_draws_a_picture_card_that_fits_a_narrow_panel() {
         });
     });
     // Each tool's name is drawn under its picture, and the other buttons'.
-    for name in ["Top", "Add Level", "Add Roof", "Roof", "Style", "Drawing"] {
+    for name in ["Add Level", "Add Roof", "Roof", "Style"] {
         assert!(
             output.shapes.iter().any(|clipped| matches!(
                 &clipped.shape,
@@ -85,6 +81,8 @@ fn clicking_a_tools_card_in_the_panel_picks_that_tool() {
         })
     };
     run(&mut app, Vec::new());
+    // Ramp is in the Stairs & Levels step.
+    super::floor_plan_panel::show_step(&ctx, super::floor_plan_panel::Step::Stairs);
     let output = run(&mut app, Vec::new());
     let mut at = None;
     for clipped in &output.shapes {

@@ -56,6 +56,7 @@ mod chunks;
 mod click;
 mod client;
 mod climate;
+mod climate_events;
 mod collection;
 mod console;
 mod console_service;
@@ -325,6 +326,9 @@ pub struct ScriptRuntime {
     systems: Vec<std::rc::Rc<dyn GameSystem>>,
     /// The ProximityPrompts showing and their holds (Phase 44).
     prompts: prompt::Prompts,
+    /// Where the Climate's clock was last frame, for its Sunrise, Sunset,
+    /// DayStarted, SeasonChanged and YearStarted.
+    clock_watch: climate_events::ClockWatch,
     /// What the mouse points at and presses, for ClickDetectors.
     clicks: click::Clicks,
     /// Joined players' prompt and click detector events, for this
@@ -532,6 +536,7 @@ impl ScriptRuntime {
             shatters: Vec::new(),
             systems: Vec::new(),
             prompts: prompt::Prompts::default(),
+            clock_watch: climate_events::ClockWatch::default(),
             clicks: click::Clicks::default(),
             remote_prompt_events: Vec::new(),
             players: players::Players::default(),

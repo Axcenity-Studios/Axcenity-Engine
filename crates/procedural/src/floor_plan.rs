@@ -45,6 +45,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
+pub(crate) mod roof_slabs;
 mod roofing;
 mod roofs;
 mod shutters;
@@ -730,6 +731,8 @@ impl Plan {
                     covering: roofing::Covering::of(item.property("Covering")),
                     // Belly band:
                     belly_band: flag(item, "BellyBand", true),
+                    // Gutter layout:
+                    gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,

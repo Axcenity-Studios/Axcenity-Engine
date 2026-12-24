@@ -485,3 +485,174 @@ fn the_leaf_year_drives_the_season() {
         Value::Bool(true)
     );
 }
+
+fn number_of(world: &World, id: InstanceId, name: &str) -> f64 {
+    property(world, id, name).as_number().unwrap()
+}
+
+#[test]
+fn days_per_year_stretches_the_biomes_seasons() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "DaysPerYear", Value::Number(56.0))
+        .unwrap();
+    let config = ClimateConfig::read(&world, climate);
+    assert_eq!(config.year_length(), 56.0);
+    assert!(config.seasons.iter().all(|season| season.length == 14.0));
+    // The calendar counts in it: day 60 is the 5th of year 2, in spring.
+    let date = config.calendar(60.5);
+    assert_eq!(
+        date,
+        CalendarDay {
+            year: 2,
+            day_of_year: 5,
+            day_of_season: 5,
+            season: 0,
+        }
+    );
+    // Customize Seasons fills them in at that length.
+    add_season_overrides(&mut world, climate).unwrap();
+    assert_eq!(ClimateConfig::read(&world, climate).year_length(), 56.0);
+}
+
+#[test]
+fn summer_days_are_long_and_winter_days_short_by_the_latitude() {
+    let (mut world, climate) = world_with_climate();
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "GeographicLatitude", Value::Number(45.0))
+        .unwrap();
+    let mut sim = ClimateSim::default();
+    let daylight_on = |world: &mut World, sim: &mut ClimateSim, day: f64| {
+        world
+            .set_property(climate, "Day", Value::Number(day))
+            .unwrap();
+        sim.step(world, 0.0);
+        (
+            number_of(world, climate, "DaylightHours"),
+            number_of(world, world.lighting(), "SunDeclination"),
+        )
+    };
+    // Midsummer (day 10.5 of 28): about 15½ hours, the sun 23.4° north.
+    let (summer, north) = daylight_on(&mut world, &mut sim, 10.5);
+    assert!((summer - 15.4).abs() < 0.1, "{summer}");
+    assert!((north - clock::AXIAL_TILT).abs() < 0.02, "{north}");
+    // Midwinter: under 9 hours.
+    let (winter, _) = daylight_on(&mut world, &mut sim, 24.5);
+    assert!((winter - 8.6).abs() < 0.1, "{winter}");
+    // Mid-spring is an equinox day, as Lighting has always been.
+    let (spring, _) = daylight_on(&mut world, &mut sim, 3.5);
+    assert!((spring - 12.0).abs() < 0.01, "{spring}");
+    assert!((number_of(&world, climate, "SunriseTime") - 6.0).abs() < 0.01);
+    assert!((number_of(&world, climate, "SunsetTime") - 18.0).abs() < 0.01);
+
+    // Off, the sun keeps Lighting's own declination.
+    world
+        .set_property(climate, "SeasonalDaylight", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(lighting, "SunDeclination", Value::Number(0.0))
+        .unwrap();
+    let (fixed, declination) = daylight_on(&mut world, &mut sim, 10.5);
+    assert_eq!(declination, 0.0);
+    assert!((fixed - 12.0).abs() < 1e-9);
+}
+
+#[test]
+fn the_geographic_sun_takes_the_seasons_date() {
+    let (mut world, climate) = world_with_climate();
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "SunMode", enum_value("SunMode", "Geographic"))
+        .unwrap();
+    world
+        .set_property(lighting, "GeographicLatitude", Value::Number(51.5))
+        .unwrap();
+    world
+        .set_property(climate, "Day", Value::Number(10.5))
+        .unwrap();
+    ClimateSim::default().step(&mut world, 0.0);
+    assert_eq!(
+        property(&world, lighting, "Date"),
+        Value::String("2026-06-21".to_owned())
+    );
+    let daylight = number_of(&world, climate, "DaylightHours");
+    assert!(
+        (daylight - 16.4).abs() < 0.2,
+        "London's longest day: {daylight}"
+    );
+}
+
+#[test]
+fn the_calendar_and_the_suns_day_reach_the_outputs() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "Day", Value::Number(28.0 + 7.0 + 2.5))
+        .unwrap();
+    ClimateSim::default().step(&mut world, 0.0);
+    assert_eq!(number_of(&world, climate, "Year"), 2.0);
+    assert_eq!(number_of(&world, climate, "DayOfYear"), 10.0);
+    assert_eq!(number_of(&world, climate, "DayOfSeason"), 3.0);
+    assert_eq!(property(&world, climate, "IsDaytime"), Value::Bool(true));
+    world
+        .set_property(climate, "Day", Value::Number(37.95))
+        .unwrap();
+    ClimateSim::default().step(&mut world, 0.0);
+    assert_eq!(property(&world, climate, "IsDaytime"), Value::Bool(false));
+}
+
+#[test]
+fn longer_nights_and_an_endless_day_change_how_the_clock_runs() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "SeasonalDaylight", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(climate, "NightScale", Value::Number(3.0))
+        .unwrap();
+    world
+        .set_property(climate, "Day", Value::Number(0.75))
+        .unwrap();
+    // Night's 12 hours take three times their 10 minutes.
+    let mut sim = ClimateSim::default();
+    let mut seconds: f64 = 0.0;
+    sim.step(&mut world, 0.0);
+    while number_of(&world, climate, "Day") < 1.25 - 1e-3 {
+        sim.step(&mut world, 10.0);
+        seconds += 10.0;
+        assert!(seconds < 5000.0);
+    }
+    assert!((seconds - 1800.0).abs() <= 20.0, "{seconds}");
+
+    world
+        .set_property(climate, "EndlessDay", Value::Bool(true))
+        .unwrap();
+    for _ in 0..100 {
+        sim.step(&mut world, 60.0);
+    }
+    assert!((number_of(&world, world.lighting(), "ClockTime") - 12.0).abs() < 0.01);
+    let held = number_of(&world, climate, "Day");
+    sim.step(&mut world, 600.0);
+    assert_eq!(number_of(&world, climate, "Day"), held);
+}
+
+#[test]
+fn without_weather_the_climate_runs_the_year_and_leaves_the_weather_alone() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "DrivesWeather", Value::Bool(false))
+        .unwrap();
+    let config = ClimateConfig::read(&world, climate);
+    assert!((0..60).all(|day| config.storm_of_day(day).is_none()));
+    let mut sim = ClimateSim::default();
+    for _ in 0..48 {
+        sim.step(&mut world, 1200.0);
+    }
+    assert!(crate::weather::find_weather(&world).is_none());
+    assert_eq!(property(&world, climate, "Storming"), Value::Bool(false));
+    // The year still turns.
+    assert_eq!(
+        property(&world, climate, "CurrentSeason"),
+        enum_value("Season", "Autumn")
+    );
+}

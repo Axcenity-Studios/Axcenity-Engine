@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Hair put on a character in edit mode always sits on its head"
+details = "When a character's hair finished loading while its other clothes were being placed, the hair could stay where it was made, off the body, until something else changed. It is now placed on the body as soon as it loads."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

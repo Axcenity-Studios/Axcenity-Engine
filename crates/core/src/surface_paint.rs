@@ -666,6 +666,29 @@ impl PaintMask {
         out
     }
 
+    /// Lays `weights` on texel (`x`, `y`) of `face` in slice `z`, keeping
+    /// each layer's larger weight where it's already painted (paint merged
+    /// from several parts into one). Returns whether anything changed.
+    pub fn put(&mut self, face: Face, (x, y, z): (i32, i32, i32), weights: Weights) -> bool {
+        if weights.iter().all(|&w| w == 0) {
+            return false;
+        }
+        self.change_texel(face, x, y, z, |texel| {
+            let before = *texel;
+            for (have, &new) in texel.iter_mut().zip(&weights) {
+                *have = (*have).max(new);
+            }
+            // Never more than full between them.
+            let total: u32 = texel.iter().map(|&w| w as u32).sum();
+            if total > 255 {
+                for have in texel.iter_mut() {
+                    *have = (*have as u32 * 255 / total) as u8;
+                }
+            }
+            *texel != before
+        })
+    }
+
     /// Runs `change` on texel (`x`, `y`) of `face` in slice `z`, making its
     /// tile if it has none and dropping the tile if it ends up empty.
     fn change_texel(

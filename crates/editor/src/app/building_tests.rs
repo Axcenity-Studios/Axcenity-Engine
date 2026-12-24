@@ -76,3 +76,29 @@ fn a_building_inserted_in_a_selected_spline_uses_its_points_as_corners() {
         .count();
     assert!(wedges >= 6, "{wedges}");
 }
+
+#[test]
+fn an_inserted_road_sign_stands_in_front_of_the_camera_facing_it() {
+    let mut app = EditorApp::new(None);
+    let sign = inserted(&mut app, Insertable::RoadSign, None);
+    let instance = app.world.get(sign).unwrap();
+    assert_eq!(instance.class(), ClassName::RoadSign);
+    assert_eq!(app.history.undo_label(), Some("Insert RoadSign"));
+    // Its one model, made, not saved.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1);
+    assert_eq!(app.world.get(made[0]).unwrap().name(), "Sign");
+    // Its front (-Z turned by its Orientation) looks toward the camera.
+    let v = |name| {
+        let v = instance.property(name).unwrap().as_vector3().unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(sign, Edit::BakeSpline);
+    assert!(app.world.get(sign).is_some());
+}
