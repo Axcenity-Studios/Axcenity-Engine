@@ -4943,6 +4943,11 @@ impl ClassName {
                     ("SwingDownAngle", Value::Number(45.0)),
                     ("SwingLeftAngle", Value::Number(45.0)),
                     ("SwingRightAngle", Value::Number(45.0)),
+                    // Above 0, the two parts collide with each other
+                    // everywhere farther than this (units) from the joint:
+                    // an upper arm and the chest it hangs from. At 0 they
+                    // never collide.
+                    ("CollideBeyond", Value::Number(0.0)),
                     // Torque per radian a second slowing how fast the parts
                     // turn against each other: a joint that doesn't flop.
                     // With the cone on, only the twist is slowed.
