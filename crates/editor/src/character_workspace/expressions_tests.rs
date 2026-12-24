@@ -357,7 +357,7 @@ fn the_face_controls_are_grouped_by_feature() {
     }
 }
 
-/// The page draws the 15 built-in expressions, Neutral among them, the
+/// The page draws the 49 built-in expressions, Neutral among them, the
 /// controls under their six group names and the face preview's switch.
 #[test]
 fn the_expressions_page_draws_tiles_groups_and_the_face_preview() {
@@ -389,6 +389,11 @@ fn the_expressions_page_draws_tiles_groups_and_the_face_preview() {
             .any(|t| t.to_lowercase().contains(&text.to_lowercase()))
     };
     for name in axcenity_anim::BUILT_IN_EXPRESSIONS {
+        let name = if *name == "EyeRoll" {
+            "Rolling Eyes"
+        } else {
+            name
+        };
         assert!(has(name), "{name} in {texts:?}");
     }
     for group in FaceGroup::ALL {

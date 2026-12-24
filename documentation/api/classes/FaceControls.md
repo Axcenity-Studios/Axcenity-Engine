@@ -590,6 +590,30 @@ FaceControls.Tongue_Down: number
 
 Curls the tongue's tip down, 0 to 1.
 
+#### Mouth_Press
+
+```luau
+FaceControls.Mouth_Press: number
+```
+
+Presses the lips together and tight, 0 to 1, as in determination or holding something back.
+
+#### Chin_Raise
+
+```luau
+FaceControls.Chin_Raise: number
+```
+
+Pushes the chin up into the lower lip, 0 to 1, so the lower lip pushes up and out, as in a pout or holding back tears.
+
+#### Neck_Tense
+
+```luau
+FaceControls.Neck_Tense: number
+```
+
+Draws the neck's cords tight, 0 to 1, as in terror or strain.
+
 ### Functions
 
 #### SetExpression

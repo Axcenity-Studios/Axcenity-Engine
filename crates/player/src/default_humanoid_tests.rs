@@ -100,10 +100,16 @@ fn the_default_humanoid_head_has_the_facial_profile_shapes_at_rest() {
     ] {
         assert!(names.contains(&name), "{name} in {names:?}");
     }
-    // The 30 face control shapes MakeHuman's expression units give (the
-    // jaw opens by its bone), all at rest; the body's identity shapes are
-    // left out of the built-in model, and it hides nothing by mask shapes.
-    assert_eq!(model.morph_targets.len(), 30, "{names:?}");
+    // The 41 face control shapes (`face.py` and `face_shapes.py`: every
+    // standard control but the tongue's, the eyes' looks and the jaw's
+    // turns, which are bones) besides the pose correctives, all at rest;
+    // the body's identity shapes are left out of the built-in model, and it
+    // hides nothing by mask shapes.
+    let face = names
+        .iter()
+        .filter(|name| !name.starts_with("Corrective_"))
+        .count();
+    assert_eq!(face, 41, "{names:?}");
     assert!(model.morph_targets.iter().all(|t| t.default_weight == 0.0));
     assert!(!names.iter().any(|name| name.starts_with("Mask_")));
 }
