@@ -127,6 +127,9 @@ const LOCK_FLAT_WIDTH: f32 = 0.0043;
 // The R lobe's share for this pixel (`HAIR_UNDER_GLOSS` on the mesh under
 // the strands), as the surface found it, for `hair_scatter`.
 var<private> hair_gloss: f32 = 1.0;
+// How much rougher this pixel's strand is (`LOCK_ROUGHER` on a lock), as
+// the surface found it, for `hair_surface`.
+var<private> hair_rough: f32 = 1.0;
 // The share of the sun and lamps this pixel takes (`HAIR_UNDER_SUN`,
 // `HAIR_LOCK_SUN`), as the surface found it, for `hair_surface`.
 var<private> hair_sun: f32 = 1.0;
@@ -404,8 +407,8 @@ fn hair_surface(
     let v = normalize(frame.camera_position.xyz - world_position);
     let tilt = HAIR_TILT * maps.shading.z * (1.0 + HAIR_SHIFT_SPREAD * (2.0 * data.g - 1.0));
     let secondary = maps.shading.w;
-    let rough = select(roughness * (1.0 + HAIR_ROUGH_SPREAD * (2.0 * data.g - 1.0)), roughness,
-        is_strand_pixel(in));
+    let rough = select(roughness * (1.0 + HAIR_ROUGH_SPREAD * (2.0 * data.g - 1.0)),
+        roughness * hair_rough, is_strand_pixel(in));
 
     let sun_parts = sun_arrival_parts(hair_shadow_point(world_position), geometric, pixel,
         solid);
@@ -536,6 +539,13 @@ const LOCK_FIBRE_PIXELS: f32 = 1.5;
 // behind ended in a lit dab of a few pixels where it stopped over the
 // darker hair under it, which read as specks over a sunlit crown (PC
 // pictures, 2026-12-24: 168 against 108 without the locks' own light).
+// How much rougher a lock is than a strand: its highlight wider and less
+// bright, as a bundle of strands lying a little apart is. Where a lit
+// lock's strands turned just so toward the sun (the crown's upper right,
+// where they fan out from the whorl), its highlight peaked as a small
+// bright dot (Paul, 2026-12-24: "a few small, bright dotted highlights...
+// almost like faint stippling"). A wider lobe carries the same light.
+const LOCK_ROUGHER: f32 = 1.3;
 const LOCK_TIP_FADE: vec2<f32> = vec2<f32>(0.55, 0.85);
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
