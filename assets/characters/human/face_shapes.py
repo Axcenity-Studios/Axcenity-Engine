@@ -192,7 +192,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.008, 0.003, 0.012, 0.03
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.007, 0.003, 0.008, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
@@ -203,6 +203,14 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope.
 FOLD_IN, FOLD_WIDTH = 0.0, 0.0025
+#: The share of the fold's length from the nose's wing over which it
+#: fades in: at a quarter it began halfway to the corner, a short patch
+#: beside the mouth where Paul's runs from the nostril.
+FOLD_START = 0.15
+#: Rounds of averaging the fold's bulge gets with its neighbours: the
+#: face's corners there are 3 to 4 mm apart, and unaveraged its top ended
+#: in a hard-edged wedge.
+FOLD_RELAX = 10
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
@@ -491,10 +499,10 @@ def sculpted(body, human, model):
     t = offset @ along / length
     beside = offset @ out_of_line
     fold = smooth(beside / FOLD_EDGE) * np.exp(-(np.maximum(beside - FOLD_EDGE, 0.0) / FOLD_REACH) ** 2)
-    fold *= smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
+    fold *= smooth(t / FOLD_START) * smooth((1.0 - t) / 0.25 + 0.4)
     fold *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
-    smile += fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0]))
-    crease = np.exp(-(beside / FOLD_WIDTH) ** 2) * smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
+    smile += relaxed(body, fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0])), FOLD_RELAX)
+    crease = np.exp(-(beside / FOLD_WIDTH) ** 2) * smooth(t / FOLD_START) * smooth((1.0 - t) / 0.25 + 0.4)
     crease *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
     smile -= (FOLD_IN * crease)[:, None] * body.normals
     # The upper lip thins as it stretches over the teeth: its edge goes up

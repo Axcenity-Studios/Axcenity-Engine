@@ -82,7 +82,13 @@ THICK_INNER, THICK_TAIL = 0.8, 1.0
 #: the inner end: at 0.62 thick the brows read as pencil lines beside the
 #: full, soft brows of Paul's photos, which he had asked for thicker and
 #: less patchy (2026-12-24 04:59Z).
-SOFTEN, DENSER, INNER_FADE_IN = 1.2, 0.8, 0.08
+SOFTEN, DENSER, INNER_FADE_IN = 1.2, 0.8, 0.2
+#: The inner end tapered: its thickness there this share of the rest of
+#: the brow's, growing to all of it over `TAPER_OVER` of the brow. Beside
+#: Paul's Happy (2026-12-24) our inner ends were thick, blunt and dark,
+#: and the smile read as stern; his taper and are lighter (faded in over
+#: a fifth of the brow, not 8 %).
+INNER_TAPER, TAPER_OVER = 0.65, 0.3
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -169,6 +175,8 @@ def thinner(alpha):
         along = (np.arange(width) - first) / span
         toward_tail = np.clip(along if inner_first else 1.0 - along, 0.0, 1.0)
         keep = THICK_INNER + (THICK_TAIL - THICK_INNER) * toward_tail
+        taper = np.clip(toward_tail / TAPER_OVER, 0.0, 1.0)
+        keep = keep * (INNER_TAPER + (1.0 - INNER_TAPER) * taper * taper * (3 - 2 * taper))
         # Each texel takes the painting's from farther out from the line.
         source = line[None, :] + (y[:, None] - line[None, :]) / keep[None, :]
         inside = (source >= top) & (source <= bottom - 1)
