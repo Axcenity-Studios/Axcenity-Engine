@@ -67,6 +67,12 @@ const WALL_THICK: f64 = 1.4;
 const WALL_ABOVE: f64 = 0.4;
 /// Units over which a wall's ends come down to nothing.
 const WALL_END: f64 = 4.0;
+/// A wall's cast panels (3.2 m), the expansion joint between two and how
+/// far it's set back, and the chamfer along the top of its face.
+const WALL_PANEL: f64 = 9.0;
+const WALL_JOINT: f64 = 0.12;
+const WALL_JOINT_DEPTH: f64 = 0.08;
+const WALL_CHAMFER: f64 = 0.2;
 
 /// Colours (sRGB) of what the props are made of.
 const STEEL: Color3 = Color3::new(0.64, 0.66, 0.67);
@@ -266,8 +272,8 @@ fn pole_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
     let half = f64::from(path.width) / 2.0;
     let span = f64::from(path.span());
     if props.barrier_on(side) {
-        // Behind the barrier, out of the way of what hits it.
-        barrier_anchor(path) + barrier_depth(props.barrier) + 1.0
+        // Behind the barrier, clear of its posts and of what hits it.
+        barrier_anchor(path) + barrier_depth(props.barrier) + 2.0
     } else if path.sidewalk > 0.0 {
         // On the sidewalk, near the curb.
         (half + f64::from(CURB_WIDTH) + 1.2).min(span - 0.5)
@@ -586,7 +592,7 @@ fn barriers(
                     }
                     let from_end = (along - a).min(b - along);
                     let t = (from_end / RAIL_END).clamp(0.0, 1.0);
-                    (RAIL_BOTTOM + 1.2) * (1.0 - t * t * (3.0 - 2.0 * t))
+                    (RAIL_BOTTOM + 1.7) * (1.0 - t * t * (3.0 - 2.0 * t))
                 };
                 let mut walked = a;
                 for i in 0..run.len() {
@@ -714,7 +720,7 @@ fn walls(
     for (a, b) in runs_on(length, cuts, side) {
         // Every unit along: how tall a wall the ground there needs.
         let steps = ((b - a) / 1.0).ceil().max(1.0) as usize;
-        let mut samples: Vec<(f64, DVec3, DVec3, f64)> = (0..=steps)
+        let mut samples: Vec<WallSample> = (0..=steps)
             .map(|k| {
                 let along = a + (b - a) * k as f64 / steps as f64;
                 let (p, way) = point_at(open, along);
@@ -750,7 +756,7 @@ fn walls(
             while k < samples.len() && samples[k].3 > 0.0 {
                 k += 1;
             }
-            let mut stretch: Vec<(f64, DVec3, DVec3, f64)> = samples[start..k].to_vec();
+            let mut stretch: Vec<WallSample> = samples[start..k].to_vec();
             if stretch.len() < 2 {
                 continue;
             }
@@ -759,7 +765,7 @@ fn walls(
                 let from_end = (s.0 - first).min(last - s.0);
                 s.3 *= (from_end / WALL_END).clamp(0.0, 1.0).max(0.05);
             }
-            let body = wall_body(&stretch, face, foot, side == 1);
+            let body = wall_panels(&stretch, face, foot, side == 1);
             put(
                 out,
                 piece(
@@ -774,43 +780,120 @@ fn walls(
     }
 }
 
-/// A wall along `stretch` (each sample's place along the road, the road's
-/// point, the way out from the road and the wall's height above `foot`):
-/// its face `face` units out, sloping back a little, a flat top, its back
-/// and two ends, buried [`BURY`] below its foot. `left` turns its
-/// triangles round, as it's mirrored.
-fn wall_body(stretch: &[(f64, DVec3, DVec3, f64)], face: f64, foot: f64, left: bool) -> Body {
+/// One sample of a wall: its place along the road, the road's point, the
+/// way out from the road, and the wall's height above its foot.
+type WallSample = (f64, DVec3, DVec3, f64);
+
+/// `stretch` (samples in order along the road) at `along`, between its
+/// samples.
+fn wall_sample_at(stretch: &[WallSample], along: f64) -> WallSample {
+    let k = stretch
+        .windows(2)
+        .position(|w| along <= w[1].0)
+        .unwrap_or(stretch.len().saturating_sub(2));
+    let (a, b) = (stretch[k], stretch[(k + 1).min(stretch.len() - 1)]);
+    let t = if b.0 > a.0 {
+        ((along - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (
+        along,
+        a.1.lerp(b.1, t),
+        a.2.lerp(b.2, t).normalize_or_zero(),
+        a.3 + (b.3 - a.3) * t,
+    )
+}
+
+/// A retaining wall along `stretch`, cast in panels [`WALL_PANEL`] long
+/// with a narrow expansion joint, set back a little, between each two.
+fn wall_panels(stretch: &[WallSample], face: f64, foot: f64, left: bool) -> Body {
     let mut body = Body::default();
-    // Across the wall, out from the road: face foot, face top, back top,
-    // back foot.
-    let corners = |&(_, p, out, h): &(f64, DVec3, DVec3, f64)| -> [DVec3; 4] {
+    let (first, last) = (stretch[0].0, stretch[stretch.len() - 1].0);
+    let between = |from: f64, to: f64| -> Vec<WallSample> {
+        let mut samples = vec![wall_sample_at(stretch, from)];
+        samples.extend(
+            stretch
+                .iter()
+                .copied()
+                .filter(|s| s.0 > from + 0.05 && s.0 < to - 0.05),
+        );
+        samples.push(wall_sample_at(stretch, to));
+        samples
+    };
+    let mut start = first;
+    while last - start > 0.1 {
+        let end = (start + WALL_PANEL).min(last);
+        let ends_here = last - end < WALL_PANEL * 0.3;
+        let end = if ends_here { last } else { end };
+        let from = if start > first {
+            start + WALL_JOINT / 2.0
+        } else {
+            start
+        };
+        let to = if end < last {
+            end - WALL_JOINT / 2.0
+        } else {
+            end
+        };
+        if to - from > 0.1 {
+            add(&mut body, wall_body(&between(from, to), face, foot, left));
+        }
+        if end < last {
+            let joint = between(end - WALL_JOINT / 2.0, end + WALL_JOINT / 2.0);
+            add(
+                &mut body,
+                wall_body(&joint, face + WALL_JOINT_DEPTH, foot, left),
+            );
+        }
+        start = end;
+    }
+    body
+}
+
+/// A wall along `stretch`: its face `face` units out, sloping back a
+/// little, a chamfer along the top of its face, a flat top, its back and
+/// two ends, buried [`BURY`] below its foot. `left` turns its triangles
+/// round, as it's mirrored.
+fn wall_body(stretch: &[WallSample], face: f64, foot: f64, left: bool) -> Body {
+    let mut body = Body::default();
+    // Across the wall, out from the road: face foot, face top, the
+    // chamfer's top, back top, back foot.
+    let corners = |&(_, p, out, h): &WallSample| -> [DVec3; 5] {
         let at = |x: f64, y: f64| p + out * x + DVec3::Y * (foot + y);
         let lean = (h * 0.04).min(0.5);
+        let chamfer = (h * 0.3).min(WALL_CHAMFER);
         [
             at(face, -BURY),
-            at(face + lean, h),
+            at(face + lean, h - chamfer),
+            at(face + lean + chamfer, h),
             at(face + WALL_THICK, h),
             at(face + WALL_THICK, -BURY),
         ]
     };
-    let rings: Vec<[DVec3; 4]> = stretch.iter().map(corners).collect();
-    let quad = |body: &mut Body, q: [DVec3; 4], uv: [[f32; 2]; 4]| {
-        // q anticlockwise seen from outside (on the right side).
-        let q = if left { [q[0], q[3], q[2], q[1]] } else { q };
-        let uv = if left {
-            [uv[0], uv[3], uv[2], uv[1]]
-        } else {
-            uv
-        };
-        let normal = (q[1] - q[0]).cross(q[2] - q[0]).normalize_or_zero();
+    let rings: Vec<[DVec3; 5]> = stretch.iter().map(corners).collect();
+    // A flat convex polygon, anticlockwise seen from outside on the right
+    // side, as a fan of triangles.
+    let polygon = |body: &mut Body, points: &[DVec3], uvs: &[[f32; 2]]| {
+        let mut points = points.to_vec();
+        let mut uvs = uvs.to_vec();
+        if left {
+            points[1..].reverse();
+            uvs[1..].reverse();
+        }
+        let normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize_or_zero();
         let base = body.positions.len() as u32;
-        for (p, uv) in q.into_iter().zip(uv) {
+        for (p, uv) in points.iter().zip(&uvs) {
             body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
             body.normals
                 .push([normal.x as f32, normal.y as f32, normal.z as f32]);
-            body.uvs.push(uv);
+            body.uvs.push(*uv);
         }
-        body.indices.extend([0, 1, 2, 0, 2, 3].map(|i| base + i));
+        for k in 1..points.len() as u32 - 1 {
+            body.indices.extend([base, base + k, base + k + 1]);
+        }
     };
     let tile = 8.0_f32;
     for k in 1..rings.len() {
@@ -819,11 +902,12 @@ fn wall_body(stretch: &[(f64, DVec3, DVec3, f64)], face: f64, foot: f64, left: b
         let v = |p: DVec3| p.y as f32 / tile;
         // Each face between two corners of the cross-section, the way
         // round that faces out of the wall.
-        for (i, j) in [(0, 1), (1, 2), (2, 3)] {
-            quad(
+        for i in 0..4 {
+            let j = i + 1;
+            polygon(
                 &mut body,
-                [r0[i], r0[j], r1[j], r1[i]],
-                [
+                &[r0[i], r0[j], r1[j], r1[i]],
+                &[
                     [u0, v(r0[i])],
                     [u0, v(r0[j])],
                     [u1, v(r1[j])],
@@ -840,19 +924,17 @@ fn wall_body(stretch: &[(f64, DVec3, DVec3, f64)], face: f64, foot: f64, left: b
         );
     }
     // Its two ends.
-    let ends = [(rings[0], true), (rings[rings.len() - 1], false)];
-    for (r, first) in ends {
-        let q = if first {
-            [r[3], r[2], r[1], r[0]]
-        } else {
-            [r[0], r[1], r[2], r[3]]
-        };
-        quad(
-            &mut body,
-            q,
-            [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
-        );
-    }
+    let flat_uv = |r: &[DVec3; 5]| -> Vec<[f32; 2]> {
+        r.iter()
+            .map(|p| [(p.x + p.z) as f32 / tile, p.y as f32 / tile])
+            .collect()
+    };
+    let first = rings[0];
+    let mut reversed = first;
+    reversed.reverse();
+    polygon(&mut body, &reversed, &flat_uv(&reversed));
+    let end = rings[rings.len() - 1];
+    polygon(&mut body, &end, &flat_uv(&end));
     body
 }
 

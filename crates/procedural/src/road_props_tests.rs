@@ -431,6 +431,10 @@ fn retaining_walls_hold_back_ground_higher_than_the_road() {
     assert!((top - (7.4 + 0.4)).abs() < 0.1, "{top}");
     // Its triangles face out of it: it closes round a positive volume.
     assert!(pieces[0].body.volume() > 0.0, "{}", pieces[0].body.volume());
+    // Cast in panels with expansion joints set back between them.
+    let feet: Vec<&DVec3> = wall.iter().filter(|p| (p.y - (5.0 - 1.5)).abs() < 1e-3).collect();
+    assert!(feet.iter().any(|p| (p.z - 11.5).abs() < 1e-3));
+    assert!(feet.iter().any(|p| (p.z - 11.58).abs() < 1e-3), "no joints");
     // What Apply holds: the walls' backs, 1.5 + 1.4 past the edge.
     let sides = road_props::wall_sides(world.get(path).unwrap());
     assert_eq!(sides, [Some(12.9), Some(12.9)]);
