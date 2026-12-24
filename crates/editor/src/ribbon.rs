@@ -1,7 +1,10 @@
 //! The toolbar's look, a quiet ribbon: icon
 //! buttons with their name underneath, in groups with a small caption
 //! ("Tools", "Parts"). When the density is compact, buttons are icons only
-//! (their name is in the tooltip) and groups have no caption.
+//! (their name is in the tooltip) and groups have no caption. Most buttons
+//! show a small coloured picture of what they make or do
+//! ([`RibbonButton::picture`], drawn in `app/ribbon_pictures`) instead of
+//! a font icon.
 
 use eframe::egui::{self, Color32, FontFamily, FontId};
 
@@ -11,11 +14,23 @@ use crate::widgets::Tip;
 /// How tall a ribbon button is, in points, for each density.
 pub fn button_height(density: Density) -> f32 {
     match density {
-        Density::Comfortable => 44.0,
+        Density::Comfortable => 52.0,
         Density::Compact => 28.0,
     }
 }
-const MIN_BUTTON_WIDTH: f32 = 46.0;
+
+/// The room a button's picture is drawn in, in points, for each density:
+/// over the name when comfortable, the whole button when compact.
+pub fn picture_size(density: Density) -> egui::Vec2 {
+    match density {
+        Density::Comfortable => egui::vec2(34.0, 28.0),
+        Density::Compact => egui::vec2(22.0, 20.0),
+    }
+}
+
+/// Draws a button's picture into the rect it's given.
+pub type Picture<'a> = Box<dyn FnOnce(&egui::Painter, egui::Rect) + 'a>;
+const MIN_BUTTON_WIDTH: f32 = 40.0;
 const ICON_SIZE: f32 = theme::size::ICON_LARGE;
 const CAPTION_HEIGHT: f32 = 13.0;
 
@@ -28,6 +43,9 @@ pub struct RibbonButton<'a> {
     color: Option<Color32>,
     family: FontFamily,
     dropdown: bool,
+    picture: Option<Picture<'a>>,
+    /// A switch (a panel shown) rather than a picked tool.
+    switch: bool,
 }
 
 impl<'a> RibbonButton<'a> {
@@ -39,7 +57,24 @@ impl<'a> RibbonButton<'a> {
             color: None,
             family: FontFamily::Proportional,
             dropdown: false,
+            picture: None,
+            switch: false,
         }
+    }
+
+    /// Shows its selection quietly, as a switch that's on (a panel that's
+    /// open), not as the solid tile of the tool that's picked.
+    pub fn switch(mut self) -> Self {
+        self.switch = true;
+        self
+    }
+
+    /// A picture in place of the icon: `draw` fills the rect it gets
+    /// ([`picture_size`]) with a drawing of what the button makes or does.
+    /// The icon is still what the tab editor and menus show.
+    pub fn picture(mut self, draw: impl FnOnce(&egui::Painter, egui::Rect) + 'a) -> Self {
+        self.picture = Some(Box::new(draw));
+        self
     }
 
     /// Highlighted with the accent, like the tool that's picked.
@@ -90,7 +125,12 @@ impl egui::Widget for RibbonButton<'_> {
         let width = if compact {
             height
         } else {
-            (label.size().x + 14.0).max(MIN_BUTTON_WIDTH)
+            let picture = if self.picture.is_some() {
+                picture_size(density).x + 4.0
+            } else {
+                0.0
+            };
+            (label.size().x + 6.0).max(MIN_BUTTON_WIDTH).max(picture)
         };
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
@@ -109,7 +149,12 @@ impl egui::Widget for RibbonButton<'_> {
             let hovered = response.hovered() && enabled;
             let painter = ui.painter();
             let hover = theme::ease(ui.ctx(), response.id.with("hover"), hovered);
-            let fill = if self.selected {
+            // A picked tool with a picture is a solid accent tile, as its
+            // picture is metal that reads on it.
+            let tile = self.selected && self.picture.is_some() && !self.switch;
+            let fill = if tile {
+                theme::mix(palette.accent_solid, palette.app_bg, 0.3)
+            } else if self.selected {
                 palette.accent_soft
             } else if response.is_pointer_button_down_on() {
                 palette.control_active
@@ -117,6 +162,14 @@ impl egui::Widget for RibbonButton<'_> {
                 palette.control_hover.gamma_multiply(hover)
             };
             painter.rect_filled(rect, theme::radius::CONTROL, fill);
+            if tile {
+                painter.rect_stroke(
+                    rect,
+                    theme::radius::CONTROL,
+                    egui::Stroke::new(1.0_f32, palette.accent),
+                    egui::StrokeKind::Inside,
+                );
+            }
             if response.has_focus() {
                 painter.rect_stroke(
                     rect,
@@ -127,6 +180,8 @@ impl egui::Widget for RibbonButton<'_> {
             }
             let text_color = if !enabled {
                 palette.text_muted
+            } else if tile {
+                palette.on_accent
             } else if self.selected {
                 palette.accent_text
             } else if hovered {
@@ -143,15 +198,30 @@ impl egui::Widget for RibbonButton<'_> {
             let icon_center = if compact {
                 rect.center()
             } else {
-                egui::pos2(rect.center().x, rect.top() + 16.0)
+                let room = picture_size(density);
+                egui::pos2(rect.center().x, rect.top() + 2.0 + room.y / 2.0)
             };
-            painter.text(
-                icon_center,
-                egui::Align2::CENTER_CENTER,
-                self.icon,
-                FontId::new(ICON_SIZE, self.family),
-                icon_color,
-            );
+            match self.picture {
+                Some(draw) => {
+                    let mut painter = painter.clone();
+                    if !enabled {
+                        painter.multiply_opacity(0.4);
+                    }
+                    draw(
+                        &painter,
+                        egui::Rect::from_center_size(icon_center, picture_size(density)),
+                    );
+                }
+                None => {
+                    painter.text(
+                        icon_center,
+                        egui::Align2::CENTER_CENTER,
+                        self.icon,
+                        FontId::new(ICON_SIZE, self.family),
+                        icon_color,
+                    );
+                }
+            }
             if compact && self.dropdown {
                 painter.text(
                     rect.right_bottom() - egui::vec2(3.0, 2.0),
@@ -164,7 +234,7 @@ impl egui::Widget for RibbonButton<'_> {
             if !compact {
                 let at = egui::pos2(
                     rect.center().x - label.size().x / 2.0,
-                    rect.bottom() - 5.0 - label.size().y,
+                    rect.bottom() - 4.0 - label.size().y,
                 );
                 painter.galley(at, label, text_color);
             }
@@ -176,6 +246,57 @@ impl egui::Widget for RibbonButton<'_> {
             response
         }
     }
+}
+
+/// A tick box with a small picture and its name beside it, as the
+/// Snapping group's switches are: a click on any of the three flips it.
+pub fn picture_switch(
+    ui: &mut egui::Ui,
+    on: &mut bool,
+    label: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    let size = match theme::density(ui.ctx()) {
+        Density::Comfortable => egui::vec2(18.0, 16.0),
+        Density::Compact => egui::vec2(18.0, 16.0),
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let mut response = ui.checkbox(on, "");
+        let (rect, picture) = ui.allocate_exact_size(size, egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            draw(&ui.painter_at(rect.expand(1.0)), rect);
+        }
+        let name = ui.add(egui::Label::new(label).sense(egui::Sense::click()));
+        if picture.clicked() || name.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        response | picture | name
+    })
+    .inner
+}
+
+/// A button with a small picture before it, sized like
+/// [`picture_switch`]'s, for a button among the switches.
+pub fn picture_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    let size = match theme::density(ui.ctx()) {
+        Density::Comfortable => egui::vec2(18.0, 16.0),
+        Density::Compact => egui::vec2(18.0, 16.0),
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let (rect, picture) = ui.allocate_exact_size(size, egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            draw(&ui.painter_at(rect.expand(1.0)), rect);
+        }
+        picture | ui.button(label)
+    })
+    .inner
 }
 
 /// A small button with a coloured icon and its name beside it, for the

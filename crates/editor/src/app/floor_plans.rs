@@ -61,8 +61,9 @@ impl EditorApp {
         };
         let editing = self.floor_plan_editing();
         ribbon::group_tinted(ui, "Architecture", Some(hue), |ui| {
-            let plan =
-                RibbonButton::new(icons::BLUEPRINT, "Floor Plan").selected(editing.is_some());
+            let plan = RibbonButton::new(icons::BLUEPRINT, "Floor Plan")
+                .picture(super::ribbon_pictures::draw_floor_plan)
+                .selected(editing.is_some());
             if ui
                 .add_enabled(can, plan)
                 .tip("Insert a floor plan where the view looks, and draw its walls, rooms, doors, windows, stairs, railings and roofs. Select a plan or anything in it to edit it.")
@@ -85,6 +86,9 @@ impl EditorApp {
                 PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
+                    .picture(move |painter, rect| {
+                        super::ribbon_pictures::draw_plan_tool(painter, rect, tool)
+                    })
                     .selected(editing.is_some() && self.viewport.plan.tool == tool);
                 if ui
                     .add_enabled(can, button)
@@ -98,7 +102,8 @@ impl EditorApp {
                     self.pick_plan_tool(tool);
                 }
             }
-            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof");
+            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof")
+                .picture(super::ribbon_pictures::draw_roof);
             if ui
                 .add_enabled(can && editing.is_some(), roof)
                 .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
