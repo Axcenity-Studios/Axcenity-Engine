@@ -82,6 +82,10 @@ serde_json.workspace = true
 toml.workspace = true
 zip.workspace = true
 profiling.workspace = true
+# Printed drawings (`sheets/`): the PDF writer's deflated streams and the
+# embedded font's glyphs and widths.
+flate2.workspace = true
+ab_glyph.workspace = true
 axcenity-workspace-hack.workspace = true
 
 # The system menu bar (`app/native_menu/macos.rs`) and the title bar's
@@ -115,8 +119,8 @@ axcenity-editor-tools = { workspace = true, features = ["test-support"] }
 minisign.workspace = true
 # Draws editor UI offscreen in tests (see `snapshot.rs`).
 pollster.workspace = true
-# Builds update archives for the install tests (`app/update_install.rs`).
-flate2.workspace = true
+# Builds update archives for the install tests (`app/update_install.rs`,
+# with flate2 from [dependencies]).
 tar.workspace = true
 
 [lints]

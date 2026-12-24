@@ -705,6 +705,8 @@ impl Plan {
                     covering: roofing::Covering::of(item.property("Covering")),
                     // Belly band:
                     belly_band: flag(item, "BellyBand", true),
+                    // Gutter layout:
+                    gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
