@@ -22,6 +22,20 @@ const AUTO_SHARE: f32 = 0.3;
 const AUTO_WIDTH: (f32, f32) = (2.0, 8.0);
 /// How deep the rake board (`Moulding::Fascia`) is, square to its slope.
 const RAKE_DEPTH: f32 = 0.8;
+/// How far the rake board's face stands out past the gable's edge
+/// (`Moulding::Fascia`, its drip lip at the foot aside).
+const RAKE_FACE: f32 = 0.15;
+/// Units an accent's front sits back from the face over it (the rake
+/// boards', or with `Fascia` off the roof slab's edge): flush to the eye,
+/// in the bargeboards' plane as a real one is fixed, without the two faces
+/// fighting over the same pixels. The rest of it sits back under the
+/// boards, in the overhang: with its back on the gable's edge instead, a
+/// deep one hung out in front of the boards, plain to see from the side.
+const SET_BACK: f32 = 0.02;
+/// Units an accent keeps clear of the gable's wall behind it: one deeper
+/// than the overhang leaves room for is made thinner, so its back doesn't
+/// sink into the wall (a deep model's middle went missing in the brick).
+const WALL_GAP: f32 = 0.05;
 
 /// One of a model's two objects: its size and the middle of its box in
 /// the file, in units.
@@ -103,8 +117,11 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         return;
     }
     let (accent_id, finial_id) = accent.mesh_ids();
-    // The peak in the file: the top of the accent's box, at its back.
-    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, own.size.z / 2.0);
+    // The peak in the file: the top of the accent's box, at its front.
+    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, -own.size.z / 2.0);
+    let face = if roof.fascia { RAKE_FACE } else { 0.0 };
+    // The gable's wall is the overhang back from its edge.
+    let room = (roof.overhang + face - SET_BACK - WALL_GAP).max(0.02);
     for peak in peaks {
         let width = if accent.width > 0.0 {
             accent.width
@@ -114,12 +131,16 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         .min(peak.width)
         .max(SMALLEST);
         let scale = width / own.size.x;
+        // No deeper than the room between the boards' face and the wall.
+        let deep = scale.min(room / own.size.z.max(1e-4));
         // 45° arms in the file to the roof's pitch.
-        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), scale);
+        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), deep);
         let rotation = turn(peak.along);
+        // The file's front (-Z) faces out from the gable.
+        let front = peak.apex + rotation * Vec3::new(0.0, 0.0, -(face - SET_BACK));
         let place = |piece: Piece, by: Vec3| {
             (
-                peak.apex + rotation * ((piece.center - peak_in_file) * by),
+                front + rotation * ((piece.center - peak_in_file) * by),
                 piece.size * by,
             )
         };
@@ -165,5 +186,19 @@ mod tests {
         let under = under_rake(10.0, pitch, true, 0.5);
         assert!((under - (10.0 - 0.8 * 2f32.sqrt())).abs() < 1e-5, "{under}");
         assert!((under_rake(10.0, 0.0, false, 0.5) - 9.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_rake_boards_depth_and_face_are_the_fascia_profiles() {
+        let profile =
+            super::super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
+        let deepest = profile.iter().fold(0.0_f64, |most, p| most.min(p.y));
+        assert!((deepest as f32 + RAKE_DEPTH).abs() < 1e-6, "{deepest}");
+        // The face: the farthest out at the board's top.
+        let face = profile
+            .iter()
+            .filter(|p| p.y.abs() < 1e-9)
+            .fold(0.0_f64, |most, p| most.max(p.x));
+        assert!((face as f32 - RAKE_FACE).abs() < 1e-6, "{face}");
     }
 }

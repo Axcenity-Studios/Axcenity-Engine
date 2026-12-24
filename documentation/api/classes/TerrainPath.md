@@ -116,7 +116,7 @@ The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 TerrainPath.Surface: any
 ```
 
-What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.
+What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.
 
 #### SurfaceMaterialVariant
 
@@ -190,6 +190,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
 
+#### Wear
+
+```luau
+TerrainPath.Wear: number
+```
+
+How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
 #### Dip
 
 ```luau
@@ -228,7 +236,7 @@ Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right
 TerrainPath.MedianBarrier: boolean
 ```
 
-If true, a concrete barrier runs down the road's middle, stopping at junctions. False by default.
+If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 
 #### StreetLights
 
@@ -269,6 +277,38 @@ TerrainPath.RetainingWalls: boolean
 ```
 
 If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
+
+#### Bridge
+
+```luau
+TerrainPath.Bridge: any
+```
+
+What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
+
+#### Tunnel
+
+```luau
+TerrainPath.Tunnel: any
+```
+
+What the road's tunnels are, where its points' `Elevation` is `Enum.RoadElevation.Tunnel` and it runs more than 18 units under the ground: `Enum.TerrainPathTunnel.Mountain` (the default: a round-topped concrete-lined bore with stone wing walls at its portals) or `Box` (a square concrete box, as under a road or a railway). Each has a walkway along each side (unless the road has sidewalks) and a portal at each end where Apply's cutting stops.
+
+#### TunnelLights
+
+```luau
+TerrainPath.TunnelLights: boolean
+```
+
+If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.
+
+#### EmbankmentSides
+
+```luau
+TerrainPath.EmbankmentSides: any
+```
+
+What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).
 
 ### Functions
 
