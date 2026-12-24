@@ -774,3 +774,96 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
         assert!((top.y - ground - 0.05).abs() < 0.05, "{top} {ground}");
     }
 }
+
+#[test]
+fn gables_take_the_outside_walls_cladding() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    let gable_looks = |world: &World| -> Vec<_> {
+        let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == "Gable")
+            .map(|b| match b.look {
+                crate::building::Look::Part { material, .. } => material,
+                other => panic!("a gable is a part: {other:?}"),
+            })
+            .collect()
+    };
+    // No cladding: the wall's own material.
+    let plain = gable_looks(&world);
+    assert!(!plain.is_empty());
+    assert!(
+        plain
+            .iter()
+            .all(|&m| m == axcenity_core::Material::SmoothPlastic)
+    );
+    // Clad in wood siding: so is the gable, up to the rake.
+    world
+        .set_property(plan, "Cladding", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(
+            plan,
+            "CladdingMaterial",
+            Value::Material(axcenity_core::Material::WoodPlanks),
+        )
+        .unwrap();
+    let clad = gable_looks(&world);
+    assert!(!clad.is_empty());
+    assert!(
+        clad.iter()
+            .all(|&m| m == axcenity_core::Material::WoodPlanks)
+    );
+}
+
+#[test]
+fn a_gable_takes_the_finish_of_the_wall_under_it() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    // Each wall its own outside finish (PlanWall OutsideFinish).
+    let finishes = [
+        ("Brick", axcenity_core::Material::Brick),
+        ("LapSiding", axcenity_core::Material::WoodPlanks),
+        ("Fieldstone", axcenity_core::Material::Slate),
+        ("Concrete", axcenity_core::Material::Concrete),
+    ];
+    for (&wall, (finish, _)) in walls.iter().zip(finishes) {
+        world
+            .set_property(
+                wall,
+                "OutsideFinish",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanWallFinish".to_owned(),
+                    item: finish.to_owned(),
+                }),
+            )
+            .unwrap();
+    }
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+    let gables: Vec<_> =
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == "Gable")
+            .collect();
+    assert!(!gables.is_empty());
+    // The square's walls run along y 0, x 20, y 20 and x 0: each gable is
+    // over the nearest one and in its finish.
+    for block in &gables {
+        let (x, z) = (block.center.x, block.center.z);
+        let away = [z.abs(), (x - 20.0).abs(), (z - 20.0).abs(), x.abs()];
+        let under = (0..4).min_by(|&a, &b| away[a].total_cmp(&away[b])).unwrap();
+        let crate::building::Look::Part { material, .. } = &block.look else {
+            panic!("a gable is a part: {:?}", block.look);
+        };
+        assert_eq!(*material, finishes[under].1, "{block:?}");
+    }
+}

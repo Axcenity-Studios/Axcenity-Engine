@@ -821,3 +821,179 @@ fn the_embedded_map_sample_is_up_to_date() {
     let texture = model.primitives[0].material.base_color_texture.as_ref();
     assert_eq!(texture.map(|t| (t.width, t.height)), Some((16, 16)));
 }
+
+/// A 2×2 JPEG all of one grey.
+fn grey_jpeg(value: u8) -> Vec<u8> {
+    let image = image::RgbImage::from_pixel(2, 2, image::Rgb([value; 3]));
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    jpeg.into_inner()
+}
+
+/// The map files of a scanned rock download, named as Megascans names
+/// them, beside a model whose material links none of them.
+const SCANNED_MAPS: &[&str] = &[
+    "AO",
+    "BaseColor",
+    "Bump",
+    "Cavity",
+    "Displacement",
+    "Gloss",
+    "Normal",
+    "Roughness",
+    "Specular",
+];
+
+fn scanned_rock_folder(name: &str) -> PathBuf {
+    let folder = temp_folder(name);
+    std::fs::write(
+        folder.join("Scan_Rock_ab12cd_High.fbx"),
+        pyramid_fbx(true, None),
+    )
+    .unwrap();
+    for (index, map) in SCANNED_MAPS.iter().enumerate() {
+        std::fs::write(
+            folder.join(format!("Scan_Rock_ab12cd_High_4K_{map}.jpg")),
+            grey_jpeg(20 * index as u8),
+        )
+        .unwrap();
+    }
+    folder
+}
+
+#[test]
+fn a_scanned_rocks_maps_beside_it_fill_its_untextured_material() {
+    let folder = scanned_rock_folder("scanned-rock");
+    let bytes = std::fs::read(folder.join("Scan_Rock_ab12cd_High.fbx")).unwrap();
+    let model = load_model(&bytes, &folder, ModelFormat::Fbx).unwrap();
+    assert!(model.warnings.is_empty(), "{:?}", model.warnings);
+    let primitive = &model.primitives[0];
+    let material = &primitive.material;
+    let file = |image: Option<&Arc<Image>>| image.and_then(|image| image.file.clone());
+    assert_eq!(
+        file(material.base_color_texture.as_ref()).as_deref(),
+        Some("Scan_Rock_ab12cd_High_4K_BaseColor.jpg")
+    );
+    // The map is the colour now, not the file's red.
+    assert_eq!(material.base_color, [1.0; 4]);
+    assert_eq!(
+        file(material.normal_texture.as_ref()).as_deref(),
+        Some("Scan_Rock_ab12cd_High_4K_Normal.jpg")
+    );
+    let roughness = material.roughness_texture.as_ref().unwrap();
+    assert_eq!(
+        roughness.image.file.as_deref(),
+        Some("Scan_Rock_ab12cd_High_4K_Roughness.jpg")
+    );
+    assert!(!roughness.invert, "roughness, not gloss");
+    assert_eq!(
+        file(material.occlusion_texture.as_ref().map(|map| &map.image)).as_deref(),
+        Some("Scan_Rock_ab12cd_High_4K_AO.jpg")
+    );
+    assert!(material.specular_texture.is_none(), "the gloss workflow's");
+    // Textured, so its coordinates and tangents are read.
+    assert_eq!(primitive.uvs.len(), primitive.positions.len());
+    assert_eq!(primitive.tangents.len(), primitive.positions.len());
+
+    let [found] = model.maps_found.as_slice() else {
+        panic!("{:?}", model.maps_found);
+    };
+    assert_eq!(found.pack, "Scan_Rock_ab12cd_High");
+    assert_eq!(found.used.len(), 4, "{:?}", found.used);
+    let why = |map: &str| {
+        found
+            .left_out
+            .iter()
+            .find(|(file, _)| file.ends_with(&format!("_{map}.jpg")))
+            .map(|(_, why)| *why)
+    };
+    assert_eq!(why("Gloss"), Some(beside::MapLeftOut::SameAs));
+    assert_eq!(why("Specular"), Some(beside::MapLeftOut::SpecularWorkflow));
+    assert_eq!(why("Cavity"), Some(beside::MapLeftOut::Cavity));
+    assert_eq!(why("Displacement"), Some(beside::MapLeftOut::Height));
+}
+
+#[test]
+fn importing_a_scanned_rock_copies_the_maps_it_uses_and_loads_them_again() {
+    let folder = scanned_rock_folder("scanned-rock-source");
+    let project = temp_folder("scanned-rock-project");
+    let (mesh_id, _) =
+        crate::import_model(&project, &folder.join("Scan_Rock_ab12cd_High.fbx")).unwrap();
+    assert_eq!(
+        mesh_id,
+        "assets/models/Scan_Rock_ab12cd_High/Scan_Rock_ab12cd_High.fbx"
+    );
+    let copy = project.join("assets/models/Scan_Rock_ab12cd_High");
+    let mut copied: Vec<String> = std::fs::read_dir(&copy)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect();
+    copied.sort();
+    assert_eq!(
+        copied,
+        [
+            "Scan_Rock_ab12cd_High.fbx",
+            "Scan_Rock_ab12cd_High_4K_AO.jpg",
+            "Scan_Rock_ab12cd_High_4K_BaseColor.jpg",
+            "Scan_Rock_ab12cd_High_4K_Displacement.jpg",
+            "Scan_Rock_ab12cd_High_4K_Normal.jpg",
+            "Scan_Rock_ab12cd_High_4K_Roughness.jpg",
+        ],
+        "the maps it uses and its height map, but not the ones that say the same again"
+    );
+    let bytes = std::fs::read(copy.join("Scan_Rock_ab12cd_High.fbx")).unwrap();
+    let again = load_model(&bytes, &copy, ModelFormat::Fbx).unwrap();
+    assert!(again.primitives[0].material.normal_texture.is_some());
+}
+
+#[test]
+fn maps_beside_a_textured_material_fill_what_it_lacks_only_when_named_for_it() {
+    let folder = temp_folder("beside-linked");
+    std::fs::write(folder.join("checker.png"), checker_png()).unwrap();
+    std::fs::write(folder.join("Pyramid_Normal.png"), checker_png()).unwrap();
+    std::fs::write(
+        folder.join("Pyramid_BaseColor.png"),
+        solid_png([9, 9, 9, 255]),
+    )
+    .unwrap();
+    // Its material is named "Red", which names no pack, and it has a map.
+    let model = load_fbx(&pyramid_fbx(false, Some("checker.png")), &folder).unwrap();
+    let material = &model.primitives[0].material;
+    assert!(material.normal_texture.is_none(), "not its pack");
+    assert!(model.maps_found.is_empty());
+    assert_eq!(
+        material
+            .base_color_texture
+            .as_ref()
+            .unwrap()
+            .file
+            .as_deref(),
+        Some("checker.png")
+    );
+    // A pack named for the material fills the maps it hasn't got.
+    std::fs::write(folder.join("Red_Normal.png"), checker_png()).unwrap();
+    std::fs::write(folder.join("Red_BaseColor.png"), solid_png([9, 9, 9, 255])).unwrap();
+    let model = load_fbx(&pyramid_fbx(false, Some("checker.png")), &folder).unwrap();
+    let material = &model.primitives[0].material;
+    let normal = material.normal_texture.as_ref().unwrap();
+    assert_eq!(normal.file.as_deref(), Some("Red_Normal.png"));
+    assert_eq!(
+        material
+            .base_color_texture
+            .as_ref()
+            .unwrap()
+            .file
+            .as_deref(),
+        Some("checker.png"),
+        "its own map stays"
+    );
+    assert_eq!(material.base_color, [1.0, 0.0, 0.0, 1.0], "and its colour");
+    let found = &model.maps_found[0];
+    assert_eq!(found.used, ["Red_Normal.png"]);
+    assert!(
+        found
+            .left_out
+            .contains(&("Red_BaseColor.png".to_owned(), beside::MapLeftOut::Linked))
+    );
+}

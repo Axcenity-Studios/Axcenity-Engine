@@ -714,8 +714,7 @@ fn command_description(command: &Command) -> String {
         ),
         Command::PluginButton { .. } => tr_key("A button a plugin added."),
         Command::PluginAction { .. } => tr_key("A command a plugin added."),
-        Command::Palette => tr_key("Run any menu or ribbon command by typing part of its name."),
-        Command::QuickOpen | Command::Search => {
+        Command::Search => {
             tr_key("Find anything: commands, tools, objects, assets, scripts, levels and settings.")
         }
         Command::FindInScripts => tr_key("Search every script for some text, and replace it."),

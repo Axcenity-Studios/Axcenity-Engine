@@ -342,10 +342,8 @@ pub(super) enum Command {
         plugin: usize,
         action: u64,
     },
-    /// The command palette itself.
-    Palette,
-    QuickOpen,
-    /// Universal search (Ctrl+K).
+    /// Search (Ctrl+K). Ctrl+Shift+P and Ctrl+P open it too, straight
+    /// from their keys (`app/search.rs`), so they aren't commands.
     Search,
     FindInScripts,
     /// Update Scripts: old names in scripts changed to the names now.
@@ -856,27 +854,20 @@ impl EditorApp {
         );
         add(
             Command::Search,
-            tr_key("Search Everything…"),
+            tr_key("Search…"),
             tr_key("Edit"),
-            &["Search", "Find", "Go to"],
+            // Its old names, and the two other ways in (Ctrl+Shift+P,
+            // Ctrl+P), so someone who knows them from elsewhere finds it.
+            &[
+                "Search everything",
+                "Command palette",
+                "Quick Open",
+                "Find",
+                "Go to",
+                "Go to file",
+            ],
             None,
             Ok(()),
-        );
-        add(
-            Command::Palette,
-            tr_key("Command Palette"),
-            tr_key("Edit"),
-            &[],
-            None,
-            Ok(()),
-        );
-        add(
-            Command::QuickOpen,
-            tr_key("Quick Open…"),
-            tr_key("Edit"),
-            &["Go to file"],
-            None,
-            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::FindInScripts,
@@ -2237,8 +2228,7 @@ impl EditorApp {
             Command::PluginAction { plugin, action } if !playing => {
                 self.trigger_plugin_action(plugin, action);
             }
-            Command::Palette => self.palette.toggle_commands(),
-            Command::QuickOpen | Command::Search => self.palette.toggle(),
+            Command::Search => self.palette.toggle(),
             Command::FindInScripts => self.find.show_and_focus(),
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
