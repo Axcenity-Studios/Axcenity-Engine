@@ -654,6 +654,54 @@ FaceControls.Smile_Fold_Right: number
 
 Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
 
+#### Brow_Outer_Raise_Left
+
+```luau
+FaceControls.Brow_Outer_Raise_Left: number
+```
+
+Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.
+
+#### Brow_Outer_Raise_Right
+
+```luau
+FaceControls.Brow_Outer_Raise_Right: number
+```
+
+Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.
+
+#### Dimple_Left
+
+```luau
+FaceControls.Dimple_Left: number
+```
+
+Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+
+#### Dimple_Right
+
+```luau
+FaceControls.Dimple_Right: number
+```
+
+Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+
+#### Nostril_Flare_Left
+
+```luau
+FaceControls.Nostril_Flare_Left: number
+```
+
+Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.
+
+#### Nostril_Flare_Right
+
+```luau
+FaceControls.Nostril_Flare_Right: number
+```
+
+Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
+
 ### Functions
 
 #### SetExpression

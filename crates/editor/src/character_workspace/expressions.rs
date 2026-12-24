@@ -153,6 +153,12 @@ pub const ROWS: &[Row] = &[
         Pair("Brow_Inward"),
     ),
     row(
+        Brows,
+        tr_key("Outer ends up"),
+        tr_key("Raises the brows' outer ends alone, as in doubt"),
+        Pair("Brow_Outer_Raise"),
+    ),
+    row(
         Eyes,
         tr_key("Blink"),
         tr_key("Closes both eyes"),
@@ -213,6 +219,12 @@ pub const ROWS: &[Row] = &[
         Pair("Nose_Sneer"),
     ),
     row(
+        Nose,
+        tr_key("Nostrils wide"),
+        tr_key("Widens the nostrils, as in anger or hard breathing"),
+        Pair("Nostril_Flare"),
+    ),
+    row(
         Mouth,
         tr_key("Smile"),
         tr_key("Pulls the corners of the mouth up and out"),
@@ -265,6 +277,12 @@ pub const ROWS: &[Row] = &[
         tr_key("Corners back"),
         tr_key("Draws the corners back toward the ears"),
         Pair("Lip_Corner_Pull"),
+    ),
+    row(
+        Mouth,
+        tr_key("Dimple"),
+        tr_key("Tightens the corners back and in with a dimple, as in contempt"),
+        Pair("Dimple"),
     ),
     row(
         Mouth,

@@ -7301,6 +7301,18 @@ declare extern type FaceControls extends Instance with
 	Smile_Fold_Left: number
 	--- Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
 	Smile_Fold_Right: number
+	--- Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.
+	Brow_Outer_Raise_Left: number
+	--- Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.
+	Brow_Outer_Raise_Right: number
+	--- Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+	Dimple_Left: number
+	--- Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+	Dimple_Right: number
+	--- Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.
+	Nostril_Flare_Left: number
+	--- Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
+	Nostril_Flare_Right: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()

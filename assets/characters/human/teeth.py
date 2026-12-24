@@ -110,7 +110,7 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.35, 0.010, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.3, 0.010, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -119,8 +119,10 @@ BACK_DARKEST, BACK_FROM, BACK_OVER = 0.35, 0.010, 0.016
 LOWER_LIGHT = 0.7
 #: The share of that darkening the gum takes: at all of it the gum above
 #: the upper back teeth, where a full smile lifts the lip off it, read as
-#: a dark strip between lip and teeth (the coordinator, 2026-12-24).
-GUM_SHARE = 0.35
+#: a dark strip between lip and teeth (the coordinator, 2026-12-24); at
+#: a third, Laughing's inner corners stood out bright from the cavity
+#: (Paul, 2026-12-24).
+GUM_SHARE = 0.5
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened

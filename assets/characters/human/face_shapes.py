@@ -77,7 +77,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 5
+VERSION = 6
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -110,6 +110,11 @@ UNIT_CONTROLS = {
     # at 1 drops the lower lip 15 mm, and a little of its pursing to round
     # the corners in.
     "Mouth_Funnel": [("mouth-protusion", 0.4), ("mouth-pursing", 0.35)],
+    # The facial action units the rig had no move of their own for
+    # (version 6, Paul's brief of 2026-12-24 to check it against FACS):
+    # the outer brow alone (AU2) and the nostrils (AU38).
+    "Brow_Outer_Raise_{Side}": [("eyebrows-{side}-extern-up", 1.0)],
+    "Nostril_Flare_{Side}": [("nose-{side}-dilatation", 1.0)],
 }
 #: The build's controls this step makes again from a share of the build's
 #: own units (`face_unit_control`) and a sculpted move (`SCULPTED`). The
@@ -163,6 +168,8 @@ SCULPTED = {
     "Upper_Lip_Raise": [("smile_lips_both", 1.0)],
     "Lip_Roll_Lower": [("lip_roll_lower", 1.0)],
     "Lip_Roll_Upper": [("lip_roll_upper", 1.0)],
+    "Brow_Outer_Raise_{Side}": [("brow_outer_up", 1.0)],
+    "Dimple_{Side}": [("dimple", 1.0)],
 }
 #: The standard controls nothing here makes.
 UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
@@ -187,6 +194,9 @@ BROW_UP, BROW_INNER_UP = 0.0032, 0.008
 #: The outer end's drop as the inner end goes up (Paul's Sad, Worried,
 #: Fearful and Grief: outer ends 1.5 mm down, inner ends 5 mm up).
 BROW_OUTER_DOWN = 0.0018
+#: The outer end's own raise (AU2, `Brow_Outer_Raise_*`): none at the
+#: inner end, all of it at the tail.
+BROW_OUTER_UP = 0.003
 BROW_DOWN = np.array([0.0, -0.0034, 0.0006])
 #: How far the brows' moves reach below the brow (into the upper lid,
 #: none at the lid's edge) and above it (into the forehead), and past its
@@ -208,6 +218,11 @@ CHEEK_AT = (0.004, -0.026)
 #: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
 #: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
 APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.006, 0.003, (0.002, -0.024), 0.012
+#: The dimpler (AU14, `Dimple_*`): the corner drawn back, in and a little
+#: up (metres), over `DIMPLE_SPREAD`, and a small dent into the skin
+#: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
+DIMPLE_CORNER, DIMPLE_SPREAD = np.array([-0.0022, 0.0008, -0.0032]), 0.009
+DIMPLE_OUT, DIMPLE_DEPTH, DIMPLE_WIDTH = 0.007, 0.003, 0.0045
 #: The puffed cheek's push out of the skin and its spread.
 PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 #: How far the mouth's middle goes sideways, and the spread of the turn
@@ -545,6 +560,7 @@ def sculpted(body, human, model):
     region *= smooth((rest[:, 1] - (eye[1] + 0.004)) / 0.004)
     toward_inner = 1.0 - np.clip((rest[:, 0] - brow_in) / (brow_out - brow_in), 0.0, 1.0)
     out["brow_up"] = (BROW_UP * region)[:, None] * np.array([0.0, 1.0, 0.0])
+    out["brow_outer_up"] = (BROW_OUTER_UP * region * (1.0 - toward_inner) ** 1.5)[:, None] * np.array([0.0, 1.0, 0.0])
     tilt = BROW_INNER_UP * toward_inner ** 2.0 - BROW_OUTER_DOWN * (1.0 - toward_inner) ** 2.0
     out["brow_inner_up"] = (tilt * region)[:, None] * np.array([0.0, 1.0, 0.0])
     # Down most at the arch, so the brow flattens as it lowers, and least
@@ -611,6 +627,14 @@ def sculpted(body, human, model):
     # at the middle) and for both (`UPPER_UNIT`).
     out["smile_lips"] = lips
     out["smile_lips_both"] = lips + body.mirror(lips)
+    # The dimpler: the corner tightened back and in, the lips round it with
+    # it less the farther they are, and a small dent beside it, averaged so
+    # it has no edge.
+    tight = np.exp(-(spread / DIMPLE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.02)) / 0.015) * left
+    dent_at = np.array([corner[0] + DIMPLE_OUT, corner[1]])
+    dent = np.exp(-(np.linalg.norm(rest[:, :2] - dent_at, axis=1) / DIMPLE_WIDTH) ** 2)
+    dent *= smooth((rest[:, 2] - (corner[2] - 0.02)) / 0.015) * left
+    out["dimple"] = relaxed(body, tight[:, None] * DIMPLE_CORNER - (DIMPLE_DEPTH * dent)[:, None] * body.normals, 3)
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     out["lip_roll_lower"], out["lip_roll_upper"] = lip_rolls(body, model, corner)

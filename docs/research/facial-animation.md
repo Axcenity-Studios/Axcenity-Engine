@@ -33,13 +33,46 @@ The control names are the spec's, used as-is for blend shape names on Axcenity c
 | Group | Controls |
 | --- | --- |
 | Eyes | Blink_Left, Blink_Right, Eye_Closed_Left, Eye_Closed_Right, Eye_Squint_Left, Eye_Squint_Right, Eye_Wide_Left, Eye_Wide_Right, Eye_Look_Up, Eye_Look_Down, Eye_Look_Left, Eye_Look_Right |
-| Eyebrows | Brow_Raise_Left, Brow_Raise_Right, Brow_Lower_Left, Brow_Lower_Right, Brow_Inward_Left, Brow_Inward_Right |
-| Mouth and lips | Mouth_Smile_Left, Mouth_Smile_Right, Mouth_Frown_Left, Mouth_Frown_Right, Mouth_Open, Mouth_Wide, Mouth_Narrow, Mouth_Pucker, Mouth_Left, Mouth_Right, Upper_Lip_Raise, Lower_Lip_Lower, Upper_Lip_Raise_Left, Upper_Lip_Raise_Right, Lower_Lip_Lower_Left, Lower_Lip_Lower_Right, Lip_Corner_Pull_Left, Lip_Corner_Pull_Right, Mouth_Press, Chin_Raise, Lip_Roll_Lower, Lip_Roll_Upper, Mouth_Funnel |
-| Cheeks and nose | Cheek_Raise_Left, Cheek_Raise_Right, Cheek_Puff, Nose_Sneer_Left, Nose_Sneer_Right, Smile_Fold_Left, Smile_Fold_Right |
+| Eyebrows | Brow_Raise_Left, Brow_Raise_Right, Brow_Lower_Left, Brow_Lower_Right, Brow_Inward_Left, Brow_Inward_Right, Brow_Outer_Raise_Left, Brow_Outer_Raise_Right |
+| Mouth and lips | Mouth_Smile_Left, Mouth_Smile_Right, Mouth_Frown_Left, Mouth_Frown_Right, Mouth_Open, Mouth_Wide, Mouth_Narrow, Mouth_Pucker, Mouth_Left, Mouth_Right, Upper_Lip_Raise, Lower_Lip_Lower, Upper_Lip_Raise_Left, Upper_Lip_Raise_Right, Lower_Lip_Lower_Left, Lower_Lip_Lower_Right, Lip_Corner_Pull_Left, Lip_Corner_Pull_Right, Mouth_Press, Chin_Raise, Lip_Roll_Lower, Lip_Roll_Upper, Mouth_Funnel, Dimple_Left, Dimple_Right |
+| Cheeks and nose | Cheek_Raise_Left, Cheek_Raise_Right, Cheek_Puff, Nose_Sneer_Left, Nose_Sneer_Right, Smile_Fold_Left, Smile_Fold_Right, Nostril_Flare_Left, Nostril_Flare_Right |
 | Jaw and tongue | Jaw_Open, Jaw_Forward, Jaw_Left, Jaw_Right, Tongue_Out, Tongue_Up, Tongue_Down |
 | Neck | Neck_Tense |
 
 `Mouth_Press`, `Chin_Raise` and `Neck_Tense` came on 2026-12-23 (Paul's four sheets of 48 expressions: determination, pouting and terror need them) and go after the first 48, so the indices sent over the network keep their meaning. ARKit models play the first two (`mouthPressLeft` and `mouthPressRight`, `mouthShrugLower`). `Lip_Roll_Lower`, `Lip_Roll_Upper` and `Mouth_Funnel` came on 2026-12-24, after those, for lip sync (F and V, M B and P, SH CH J and R; ARKit's `mouthRollLower`, `mouthRollUpper`, `mouthFunnel`), and `Smile_Fold_Left` and `Smile_Fold_Right` with them: a corrective for a broad smile, which Happy drives with its smile (the smile's own shapes together dented the skin beside the mouth's corner; the fold shape is that face smoothed there, less that face, so the expressions that don't drive it are unchanged).
+
+### Against FACS
+
+Checked 2026-12-24 against the Facial Action Coding System's action units (AUs; Ekman and Friesen), at Paul's ask. Each AU and the control that makes it:
+
+| AU | What it does | Control |
+| --- | --- | --- |
+| 1, 4 | Inner brow up; brows down and together | Brow_Inward_* (1, with some 4), Brow_Lower_* (4) |
+| 1+2 | Whole brow up | Brow_Raise_* |
+| 2 | Outer brow up alone | Brow_Outer_Raise_* (new) |
+| 5, 7 | Upper lid up; lids tightened | Eye_Wide_*, Eye_Squint_* |
+| 6 | Cheek up, lower lid pushed up | Cheek_Raise_* |
+| 9 | Nose wrinkled | Nose_Sneer_* |
+| 10 | Upper lip up | Upper_Lip_Raise, Upper_Lip_Raise_* |
+| 11 | Fold beside the mouth deepened | Smile_Fold_* (a corrective the smiles drive) |
+| 12 | Corners up and back | Mouth_Smile_*, Lip_Corner_Pull_* |
+| 13 | Sharp corner pull | not made (rare; Mouth_Smile_* with Lip_Corner_Pull_* comes near) |
+| 14 | Dimpler | Dimple_* (new) |
+| 15, 16, 17 | Corners down; lower lip down; chin up | Mouth_Frown_*, Lower_Lip_Lower*, Chin_Raise |
+| 18, 22 | Pucker; funnel | Mouth_Pucker, Mouth_Narrow; Mouth_Funnel |
+| 20 | Lips stretched sideways | Mouth_Wide |
+| 23, 24 | Lips tightened; pressed | Mouth_Press |
+| 25, 26, 27 | Lips part; jaw drops; mouth stretched open | Mouth_Open, Jaw_Open |
+| 28 | Lips sucked in | Lip_Roll_Lower, Lip_Roll_Upper |
+| 29, 30 | Jaw forward; sideways | Jaw_Forward, Jaw_Left, Jaw_Right |
+| 33, 34 | Cheeks blown, puffed | Cheek_Puff |
+| 35 | Cheeks sucked in | not made |
+| 38, 39 | Nostrils wide; narrowed | Nostril_Flare_* (new); 39 not made |
+| 21 | Neck tightened | Neck_Tense |
+| 41 to 46 | Lids down, eyes closed, blink, wink | Eye_Closed_*, Blink_* |
+| 51 to 64 | Head and eyes turning | the head's bones; Eye_Look_* |
+
+Before 2026-12-24 the outer brow could only go up with the whole brow, the dimpler had no move (Lip_Corner_Pull_* draws the corner back but doesn't tighten it or dent the cheek), and the nostrils couldn't widen; `Brow_Outer_Raise_*` (MakeHuman's outer brow unit and a raise of the brow's tail), `Dimple_*` (the corner drawn back, in and a little up with a small dent beside it) and `Nostril_Flare_*` (MakeHuman's nostril units) came then, after the others so the indices sent over the network keep their meaning. ARKit models play the first two with `browOuterUp*` and `mouthDimple*`. The correctives are `Smile_Fold_*` and the ones `correctives.py` makes for the body; combinations such as a smile with an open jaw are shaped by `face_shapes.py` itself (the smile's lower lip lift, the parting controls' later strength).
 
 ### The built-in expressions
 

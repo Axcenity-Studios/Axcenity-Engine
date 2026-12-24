@@ -301,6 +301,40 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         CheeksAndNose,
         "Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.",
     ),
+    // Added 2026-12-24, after the others: the facial action units the
+    // controls above had no independent move for (Paul's brief to check
+    // the rig against FACS): the outer brow alone (AU2), the dimpler
+    // (AU14) and the nostrils (AU38).
+    control(
+        "Brow_Outer_Raise_Left",
+        Eyebrows,
+        "Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.",
+    ),
+    control(
+        "Brow_Outer_Raise_Right",
+        Eyebrows,
+        "Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.",
+    ),
+    control(
+        "Dimple_Left",
+        Mouth,
+        "Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.",
+    ),
+    control(
+        "Dimple_Right",
+        Mouth,
+        "Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.",
+    ),
+    control(
+        "Nostril_Flare_Left",
+        CheeksAndNose,
+        "Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.",
+    ),
+    control(
+        "Nostril_Flare_Right",
+        CheeksAndNose,
+        "Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -559,7 +593,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 56);
+        assert_eq!(FACE_CONTROLS.len(), 62);
         assert_eq!(face_control("Blink"), None);
     }
 
@@ -585,7 +619,7 @@ mod tests {
         );
         assert_eq!(FaceLayer::order("").unwrap(), FaceLayer::ALL);
         assert!(FaceLayer::order("Base, Nose").is_err());
-        assert_eq!(face_mask_controls("eyebrows").unwrap().len(), 6);
+        assert_eq!(face_mask_controls("eyebrows").unwrap().len(), 8);
         assert_eq!(
             face_mask_controls("Jaw_Open"),
             face_control("Jaw_Open").map(|i| vec![i])
