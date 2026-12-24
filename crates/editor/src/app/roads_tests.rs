@@ -148,6 +148,34 @@ fn the_road_tool_goes_away_when_another_left_button_tool_comes_on() {
 }
 
 #[test]
+fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
+    let line = |options: &super::road_panel::RoadOptions| {
+        options
+            .properties()
+            .into_iter()
+            .find(|(name, _)| *name == "CenterLine")
+            .map(|(_, value)| value)
+    };
+    let mut road = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(line(&road), None, "one lane each way keeps the dashed line");
+    road.lanes = 2;
+    assert_eq!(
+        line(&road),
+        Some(Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".into(),
+            item: "DoubleSolid".into()
+        }))
+    );
+    // A kind without a dashed line keeps its own: none on a cobbled
+    // street, a solid line each side of a highway's median.
+    for kind in [PathPreset::CobblestoneStreet, PathPreset::Highway] {
+        let mut options = super::road_panel::RoadOptions::of(kind);
+        options.lanes = 3;
+        assert_eq!(line(&options), None, "{kind:?}");
+    }
+}
+
+#[test]
 fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     let (mut app, _terrain) = sloped_ground();
     assert!(!app.layout.is_open(Pane::Roads));

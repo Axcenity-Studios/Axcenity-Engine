@@ -176,7 +176,7 @@ impl RoadOptions {
 
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        vec![
+        let mut properties = vec![
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -247,7 +247,16 @@ impl RoadOptions {
             ("RetainingWalls", Value::Bool(self.walls)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
-        ]
+        ];
+        // Two or more lanes each way are kept apart by a solid double
+        // centre line, as an undivided road that wide is marked, not by
+        // the kind's dashed one that traffic may pass over.
+        let dashed = enum_value("TerrainPathLine", "Dashed");
+        let kinds_line = self.kind.properties().into_iter().find(|(name, _)| *name == "CenterLine");
+        if self.lanes >= 2 && kinds_line.is_some_and(|(_, line)| line == dashed) {
+            properties.push(("CenterLine", enum_value("TerrainPathLine", "DoubleSolid")));
+        }
+        properties
     }
 
     /// From one outer edge to the other (units): the road, its curbs and
