@@ -1151,7 +1151,10 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     shaded.base_color *= select(1.0, 1.0 + STRAND_SHADE_SPREAD * (in.slab.z - 0.5), strand);
     // A lock darkens toward its edges, and the mesh under the locks is
     // drawn darker, so neighbouring locks part with shadow between them.
-    shaded.base_color *= select(under_layer_shade(in), lock_edge_shade(in) * lock_fibres(in), strand);
+    shaded.base_color *= select(under_layer_shade(in), lock_edge_shade(in), strand);
+    // Its strand lines, for `hair_surface` (in uniform control flow: they
+    // take the pixel's derivatives).
+    lock_line = select(vec2<f32>(1.0, 0.5), lock_fibres(in), strand);
     return shaded;
 }
 

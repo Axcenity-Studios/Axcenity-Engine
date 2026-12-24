@@ -327,7 +327,8 @@ fn hair_surface(
     var data = select(HAIR_NO_DATA, data_texel, hair_has_data());
     if is_strand_pixel(in) {
         // A strand knows how far along it the pixel is and its own value.
-        data = vec4<f32>(in.slab.x, in.slab.z, data.b, data.a);
+        // On a lock, the value of the strand line the pixel is on.
+        data = vec4<f32>(in.slab.x, lock_line.y, data.b, data.a);
     }
     // (Never quite black: the lobes raise it to powers.)
     let colour = max(hair_colour(shaded.base_color, data.r, data.b), vec3<f32>(1e-4));
@@ -383,7 +384,9 @@ fn hair_surface(
         + lit_around.light * (colour + hair_within(colour))
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
             pixel, solid, lit_around) * reflectance);
-    return lit + ambient;
+    // A lock's strand lines darken or lighten all its light, its highlight
+    // too.
+    return (lit + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
     // PHONE END
 }
 
@@ -457,6 +460,10 @@ const LOCK_FRAY: f32 = 0.35;
 // the next (`lock_fibres`), and how many pixels across the finest are:
 // from 2 to 16 lines a lock, as many as are this wide.
 const LOCK_FIBRE_SPREAD: f32 = 0.5;
+// How much darker a lock's line is at its edges than along its middle
+// (as much lighter there as darker at the edges, on average the same):
+// the dark gaps between the strands of a lock.
+const LOCK_FIBRE_GAP: f32 = 0.5;
 const LOCK_FIBRE_PIXELS: f32 = 1.5;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
@@ -578,9 +585,13 @@ fn lock_frayed(in: VertexOut) -> f32 {
 // into as many lines as are `LOCK_FIBRE_PIXELS` wide (2 to 16, by halves,
 // blended between the two nearest so a line splits in two as the lock
 // nears instead of sliding), each a little darker or lighter than the
-// next and lighter along its middle. A lock under 3 pixels wide shows
-// none, which would only sparkle.
-fn lock_fibres(in: VertexOut) -> f32 {
+// next, lighter along its middle and darker at its edges, with its own
+// highlight shift (its value, `y`): so the white highlight, which colour
+// alone doesn't touch, breaks up line by line instead of lying over a
+// lock as one bright sheet (PC pictures, 2026-12-24). A lock under 3
+// pixels wide shows none, which would only sparkle. `x` is the factor for
+// all its light (`hair_surface`), 1 off a lock.
+fn lock_fibres(in: VertexOut) -> vec2<f32> {
     let across = strand_across(in);
     let pixels = 1.0 / max(fwidth(across), 1e-4);
     let level = log2(pixels / LOCK_FIBRE_PIXELS);
@@ -588,20 +599,27 @@ fn lock_fibres(in: VertexOut) -> f32 {
     let low = floor(steps);
     let split = select(steps - low, 0.0, low >= 4.0);
     let count = exp2(low);
-    let shade = mix(fibre_shade(in.slab.z, across, count),
-        fibre_shade(in.slab.z, across, 2.0 * count), split);
-    return select(1.0, mix(1.0, shade, smoothstep(0.5, 1.0, level)), in.slab.y > 0.999);
+    let lines = mix(fibre_line(in.slab.z, across, count),
+        fibre_line(in.slab.z, across, 2.0 * count), split);
+    let shown = smoothstep(0.5, 1.0, level);
+    let line = mix(vec2<f32>(1.0, in.slab.z), lines, shown);
+    return select(vec2<f32>(1.0, in.slab.z), line, in.slab.y > 0.999);
 }
 
-// The colour factor of the line `across` (0 to 1) falls on when a lock of
-// strand value `value` is split into `count` lines.
-fn fibre_shade(value: f32, across: f32, count: f32) -> f32 {
+// The line `across` (0 to 1) falls on when a lock of strand value `value`
+// is split into `count` lines: its light's factor (`x`) and its own value
+// (`y`, 0 to 1).
+fn fibre_line(value: f32, across: f32, count: f32) -> vec2<f32> {
     let at = across * count;
     let line = min(floor(at), count - 1.0);
-    let own = 1.0 + LOCK_FIBRE_SPREAD * (lock_hash(value, u32(count) * 32u + u32(line)) - 0.5);
-    let middle = 1.0 + 0.3 * (0.5 - abs(at - line - 0.5));
-    return own * (middle - 0.075);
+    let own = lock_hash(value, u32(count) * 32u + u32(line));
+    let middle = 1.0 + LOCK_FIBRE_GAP * (0.5 - abs(at - line - 0.5)) * 2.0 - LOCK_FIBRE_GAP * 0.5;
+    return vec2<f32>((1.0 + LOCK_FIBRE_SPREAD * (own - 0.5)) * middle, own);
 }
+
+// A lock pixel's line (`lock_fibres`), as the surface found it, for
+// `hair_surface`: (1, the strand's own value) off a lock.
+var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
 
 // A strand pixel's opacity: its colour's alpha times the share of the
 // drawn ribbon the strand really covers. A ribbon the strand covers whole
