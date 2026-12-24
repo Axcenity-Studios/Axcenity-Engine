@@ -4265,6 +4265,10 @@ impl ClassName {
                 // and MaterialVariant; a covering stands in for both, tinted
                 // by Color, with its own ridge caps and eave pieces.
                 ("Covering", enum_item("PlanRoofCovering", "Plain")),
+                // Belly band: a trim band in the plan's TrimColor across
+                // each gable's foot, where the gable's siding meets the
+                // wall's (only over a wall with an outside finish).
+                ("BellyBand", Value::Bool(true)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

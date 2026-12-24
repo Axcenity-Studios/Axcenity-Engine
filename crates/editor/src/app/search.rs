@@ -525,7 +525,10 @@ fn command_description(command: &Command) -> String {
             "Look for missing files, broken references, failed imports and broken dependencies.",
         ),
         Command::OrganizeTexturePacks => tr_key(
-            "Put each material's loose texture maps in a folder of their own, one tile each.",
+            "Move each material's loose texture maps into a folder of their own, one tile each. Shows what moves where first.",
+        ),
+        Command::PutBackTextureMaps => tr_key(
+            "Move texture maps an earlier Organize put in folders back where the project still looks for them. Shows what moves where first.",
         ),
         Command::SetUpAutocomplete => {
             tr_key("Write the files VS Code needs to complete Axcenity's API in your scripts.")

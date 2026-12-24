@@ -447,6 +447,7 @@ impl EditorApp {
             } else {
                 self.plugins.asset_actions()
             };
+            self.check_put_back();
             self.asset_browser
                 .show(ui, !self.playing(), can_save, picking.as_ref())
         };
@@ -525,6 +526,7 @@ impl EditorApp {
             }) => self.plugin_asset_action(plugin, action, &path),
             Some(BrowserAction::RenameAsset { from, to }) => self.rename_asset(&from, &to),
             Some(BrowserAction::OrganizeTexturePacks) => self.organize_texture_packs(),
+            Some(BrowserAction::PutBackTextureMaps) => self.put_back_texture_maps(),
             Some(BrowserAction::FindUnused(paths)) => self.find_unused_assets(&paths),
             Some(BrowserAction::SetImportPreset { path, preset }) => {
                 self.set_import_preset(&path, preset.as_deref());

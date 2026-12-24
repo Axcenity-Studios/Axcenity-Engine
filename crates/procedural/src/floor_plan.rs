@@ -702,6 +702,8 @@ impl Plan {
                     gable_accent: GableAccent::of(item),
                     // Roofing materials:
                     covering: roofing::Covering::of(item.property("Covering")),
+                    // Belly band:
+                    belly_band: flag(item, "BellyBand", true),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,

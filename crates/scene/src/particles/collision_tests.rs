@@ -9,11 +9,6 @@ use super::*;
 /// fall under strong gravity.
 fn falling_emitter(speed: f64) -> (World, InstanceId, InstanceId) {
     let mut world = World::new();
-    // Only the particles' own rays here: the weather's roof rays for the
-    // sky's light (Lighting's `SkyOcclusion`) share `surfaces`.
-    world
-        .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
-        .unwrap();
     let part = world.create(ClassName::Part).unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
     world
@@ -104,7 +99,7 @@ fn colliding_particles_land_on_a_floor_and_others_fall_through_it() {
     world
         .set_property(emitter, "Bounce", Value::Number(0.0))
         .unwrap();
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     let mut skipped = Vec::new();
     particles.emit(&world, emitter, 20);
     for _ in 0..120 {
@@ -127,7 +122,7 @@ fn colliding_particles_land_on_a_floor_and_others_fall_through_it() {
     world
         .set_property(emitter, "Collides", Value::Bool(false))
         .unwrap();
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.emit(&world, emitter, 20);
     for _ in 0..120 {
         particles.update_against(&world, 1.0 / 60.0, &mut floor(&mut Vec::new()));
@@ -148,7 +143,7 @@ fn a_bouncy_particle_bounces_back_up_and_lifetime_loss_shortens_its_life() {
     ] {
         world.set_property(emitter, name, value).unwrap();
     }
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.emit(&world, emitter, 1);
     let life = particles.emitters[&emitter].particles[0].life;
     // 10 units down at 20 a second: it lands at about half a second.
@@ -183,7 +178,7 @@ fn a_death_sub_emitter_bursts_where_its_parents_particles_die() {
     ] {
         world.set_property(sub, name, value).unwrap();
     }
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.emit(&world, emitter, 4);
     // Falling, nothing from the sub-emitter, whatever its Rate.
     for _ in 0..10 {
@@ -237,7 +232,7 @@ fn birth_and_collision_sub_emitters_give_off_at_their_events_only() {
     };
     let born = make(&mut world, "Birth");
     let landed = make(&mut world, "Collision");
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.emit(&world, emitter, 3);
     let count = |particles: &Particles, id| {
         particles
@@ -274,7 +269,7 @@ fn big_colliding_emitters_land_on_the_gpu_and_sub_emitters_stay_on_the_cpu() {
     ] {
         world.set_property(emitter, name, value).unwrap();
     }
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.set_gpu(true);
     particles.update(&world, 1.0 / 60.0);
     // R17.4b: on the GPU, told how its particles land on the prepass.
@@ -301,7 +296,7 @@ fn big_colliding_emitters_land_on_the_gpu_and_sub_emitters_stay_on_the_cpu() {
     let sub = world.create(ClassName::ParticleEmitter).unwrap();
     world.set_parent(sub, Some(emitter)).unwrap();
     world.set_property(sub, "EmitOn", emit_on("Death")).unwrap();
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     particles.set_gpu(true);
     particles.update(&world, 1.0 / 60.0);
     assert_eq!(particles.gpu_emitters(), 0);
@@ -316,7 +311,7 @@ fn big_colliding_emitters_land_on_the_gpu_and_sub_emitters_stay_on_the_cpu() {
     world
         .set_property(emitter, "Rate", Value::Number(0.0))
         .unwrap();
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     for _ in 0..10 {
         particles.update(&world, 1.0 / 60.0);
     }
@@ -340,7 +335,7 @@ fn surface_rays_are_capped_a_frame_over_every_emitter() {
         }
         ids.push(copy);
     }
-    let mut particles = Particles::new();
+    let mut particles = without_roofs();
     for &id in &ids {
         for _ in 0..4 {
             particles.emit(&world, id, 1000);
@@ -353,4 +348,13 @@ fn surface_rays_are_capped_a_frame_over_every_emitter() {
         vec![None; paths.len()]
     });
     assert_eq!(cast, MAX_SURFACE_RAYS);
+}
+
+/// Particles whose weather keeps no roofs in clear weather: only the
+/// particles' own rays here, where the weather's roof rays for the sky's
+/// light and ray traced GI share `surfaces`.
+fn without_roofs() -> Particles {
+    let mut particles = Particles::new();
+    particles.weather.no_roofs_in_clear = true;
+    particles
 }

@@ -256,6 +256,21 @@ impl EditorApp {
             }
             written += 1;
         }
+        // The start level's saved file changed with a move (Rename,
+        // Organize, their undo): that's the editor's own write, not one from
+        // outside to load.
+        if let Some(project) = &mut self.project
+            && project.level.is_none()
+            && let Some(blob) = blobs[..written]
+                .iter()
+                .rev()
+                .find(|blob| blob.path == project::WORLD_FILE)
+        {
+            project.world_text = blob
+                .after
+                .as_ref()
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+        }
         // A sidecar moved with its file (Rename, its undo, a package): IDs
         // name the new places, each sidecar read alone.
         for blob in &blobs[..written] {
