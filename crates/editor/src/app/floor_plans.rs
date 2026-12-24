@@ -888,6 +888,11 @@ impl EditorApp {
                     paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
+                // Sketches drawn on it stay sketches, in the Model: their
+                // cuts are in the baked parts now.
+                for sketch in axcenity_procedural::plan_sketches::sketches_on(&self.world, item) {
+                    let _ = self.world.set_parent(sketch, Some(model));
+                }
             }
         }
         model

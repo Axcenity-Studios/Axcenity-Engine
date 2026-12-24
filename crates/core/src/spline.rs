@@ -565,11 +565,12 @@ pub fn is_generator(class: ClassName) -> bool {
 }
 
 /// What a generator holds that it didn't make: a SurfacePaint (scene
-/// paint), which is the user's paint on what it makes, so it's kept when
-/// the generator makes its pieces again, and saved and sent like anything
-/// else (it and everything in it).
+/// paint), which is the user's paint on what it makes, and a Sketch drawn
+/// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
+/// cuts cut it. They're kept when the generator makes its pieces again,
+/// and saved and sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
-    class == ClassName::SurfacePaint
+    matches!(class, ClassName::SurfacePaint | ClassName::Sketch)
 }
 
 /// The children of the generator `id` that it made: all of them but those
