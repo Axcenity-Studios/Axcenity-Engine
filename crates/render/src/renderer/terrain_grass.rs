@@ -62,8 +62,12 @@ pub(super) struct GrassUnder {
 const FAR_TIP: f32 = 0.65;
 /// How dark grass seen from afar is against its blades' own colour: the
 /// blades shade one another and the ground between them (`grass_cover_light`,
-/// down to half the sky at the foot), and lit as leaves from above.
-const FAR_SHADE: f32 = 0.72;
+/// down to half the sky at the foot), and lit as leaves from above. Measured
+/// on Overgrown Street's high street view with its exposure held (PC,
+/// 2026-12-24): of 0.72, 0.6, 0.5 and 0.4, 0.6 left the ground's brightness
+/// the flattest from the grass out past it (spread 0.16 against 0.26 on
+/// main), and below 0.5 the ground just past the grass read as a darker band.
+const FAR_SHADE: f32 = 0.6;
 /// How much of the ground a layer hides for each unit of its blades' area
 /// over a square unit of ground (`Density` × 6 blades × `BladeWidth` ×
 /// `BladeHeight`, half facing up).
@@ -85,43 +89,6 @@ const NEAR_SHARE: f32 = 0.0;
 /// (Overgrown Street's high view, PC 2026-12-24: starting at 0.35, the
 /// ground in the grass darkened as fast as past it, at every shade).
 const TINT_FROM: [f32; 2] = [0.65, 0.85];
-
-/// The constants above, which `AXCENITY_GRASS_FAR` (`shade,near,cover,clumps`)
-/// replaces, for measuring them on a real scene.
-#[derive(Clone, Copy, Debug)]
-struct Tuning {
-    shade: f32,
-    near: f32,
-    cover: f32,
-    clumps: f32,
-}
-
-fn tuning() -> Tuning {
-    static TUNING: std::sync::OnceLock<Tuning> = std::sync::OnceLock::new();
-    *TUNING.get_or_init(|| {
-        let set = std::env::var("AXCENITY_GRASS_FAR").ok().and_then(|text| {
-            let values: Vec<f32> = text
-                .split(',')
-                .filter_map(|v| v.trim().parse().ok())
-                .collect();
-            match values[..] {
-                [shade, near, cover, clumps] => Some(Tuning {
-                    shade,
-                    near,
-                    cover,
-                    clumps,
-                }),
-                _ => None,
-            }
-        });
-        set.unwrap_or(Tuning {
-            shade: FAR_SHADE,
-            near: NEAR_SHARE,
-            cover: FAR_COVER,
-            clumps: FAR_CLUMPS,
-        })
-    })
-}
 
 /// The share of the year's dryness (`Season::uniform`'s z) the grass's
 /// blades are dried by on average (`grass_season_dry` in grass.wgsl: its
@@ -177,7 +144,7 @@ pub(super) fn far_color(look: &GrassLook, season: [f32; 4]) -> [f32; 3] {
     let year_dry = (year * SEASON_DRY_MEAN).clamp(0.0, 1.0);
     let root = seasoned(root, year_dry, fresh, 1.0, straw);
     let tip = seasoned(tip, year_dry, fresh, 0.0, straw);
-    mix(root, tip, FAR_TIP).map(|c| c * tuning().shade)
+    mix(root, tip, FAR_TIP).map(|c| c * FAR_SHADE)
 }
 
 /// How `look` hides the ground from afar: x how fast its blades hide it
@@ -195,9 +162,8 @@ pub(super) fn far_hiding(look: &GrassLook) -> [f32; 2] {
         * 6.0
         * look.blade_width.max(0.002)
         * look.blade_height.max(0.01);
-    let tuning = tuning();
-    let fill = 1.0 - tuning.clumps * look.clumping.clamp(0.0, 1.0);
-    [tuning.cover * area, fill.clamp(0.0, 1.0)]
+    let fill = 1.0 - FAR_CLUMPS * look.clumping.clamp(0.0, 1.0);
+    [FAR_COVER * area, fill.clamp(0.0, 1.0)]
 }
 
 /// How much of the ground `look` hides from afar where `cover` of it grows
@@ -223,7 +189,7 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let all = (4.0 * full).clamp(TINT_FROM[1] * ends, ends);
     GrassFarRaw {
         color: [color[0], color[1], color[2], hiding[0]],
-        reach: [thin, all, tuning().near, hiding[1]],
+        reach: [thin, all, NEAR_SHARE, hiding[1]],
     }
 }
 
