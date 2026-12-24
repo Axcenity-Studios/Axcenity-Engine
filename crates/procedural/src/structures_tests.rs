@@ -177,6 +177,21 @@ fn update(world: &mut World) {
 }
 
 #[test]
+fn a_bridge_over_gently_rolling_ground_stays_on_its_fill() {
+    // The road held 3.5 to 5 units over waves of ground: never high enough
+    // anywhere to need a span, so no deck, only its ramps' fill.
+    let mut world = World::new();
+    terrain(&mut world, |x| 25.75 - 0.75 * (x / 6.0).cos());
+    let path = bridge(&mut world);
+    let pieces = structure(&world, path);
+    assert!(
+        pieces.iter().all(|p| !p.name.starts_with("Bridge")),
+        "{:?}",
+        names_of(&pieces)
+    );
+}
+
+#[test]
 fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
     let mut world = World::new();
     terrain(&mut world, valley);
@@ -777,6 +792,7 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
         "DeckDrains",
         "DeckDrainPockets",
         "ApproachSlabs",
+        "ApproachJointSeals",
     ] {
         assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
     }
@@ -800,9 +816,18 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
         joint_top > surface && joint_top < surface + 0.05,
         "{joint_top}"
     );
-    // Each approach slab's lip stands about 25 mm proud of the road, past
-    // the deck's ends on the fill.
+    // Each approach slab lies past the deck's ends on the fill, level with
+    // the road but for a few millimetres, and ends at a sealed joint.
     let slab = named(&pieces, "ApproachSlabs");
+    let slab_top = points(slab).map(|p| p.y).fold(f64::MIN, f64::max);
+    let seal_top = points(named(&pieces, "ApproachJointSeals"))
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        slab_top - surface < 0.02 && slab_top > surface,
+        "{slab_top}"
+    );
+    assert!((seal_top - slab_top).abs() < 1e-6, "{seal_top} {slab_top}");
     let deck_ends = points(named(&pieces, "BridgeDeck"))
         .map(|p| p.x.abs())
         .fold(0.0, f64::max);
@@ -831,6 +856,6 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
     assert!(
         pieces
             .iter()
-            .all(|p| !p.name.starts_with("Deck") && p.name != "ApproachSlabs")
+            .all(|p| !p.name.starts_with("Deck") && !p.name.starts_with("Approach"))
     );
 }

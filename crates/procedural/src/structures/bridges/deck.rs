@@ -47,12 +47,11 @@ const DOWNSPOUT_LONG: f64 = 1.6 * M;
 const DOWNSPOUT_IN: f64 = 0.24 * M;
 
 /// An approach slab: how long it is, how far its top stands over the road
-/// (under the paint), and at its far edge the lip, how long and how
-/// proud.
+/// (under the paint), and at its far edge the sealed joint to the road,
+/// how wide (level with the slab: a proud lip read as a black step).
 const APPROACH_LONG: f64 = 6.0 * M;
 const APPROACH_RISE: f64 = 0.004 * M;
-const LIP_LONG: f64 = 0.15 * M;
-const LIP_PROUD: f64 = 0.025 * M;
+const SEALED_JOINT: f64 = 0.02 * M;
 
 /// The approach slabs' traffic-worn concrete, the joints' steel, the
 /// seals' rubber and the drains' cast iron.
@@ -60,6 +59,9 @@ const APPROACH_CONCRETE: Color3 = Color3::new(0.55, 0.54, 0.51);
 const JOINT_STEEL: Color3 = Color3::new(0.29, 0.29, 0.3);
 const SEAL_RUBBER: Color3 = Color3::new(0.05, 0.05, 0.055);
 const CAST_IRON: Color3 = Color3::new(0.16, 0.16, 0.17);
+/// The poured sealant in the joint at an approach slab's far edge: dark,
+/// but lighter than the finger joints' rubber, as dust greys it.
+const JOINT_SEALANT: Color3 = Color3::new(0.2, 0.2, 0.2);
 
 /// Lays the details of the girder bridge `span` of `path`, whose piers
 /// stand at `piers` (units along the road), reading the road's frames
@@ -224,7 +226,7 @@ fn drains(span: &Span, across: [f64; 2], surface: f64, out: &mut Vec<Piece>) {
 
 /// An approach slab on the fill from the deck's end `from` (units along
 /// the road) `way` (-1 back, +1 on), `paved` units each side of the line,
-/// its far edge a lip standing proud of the road.
+/// ending at a sealed joint to the road level with it.
 fn approach(road: &[Frame], from: f64, way: f64, paved: f64, surface: f64, out: &mut Vec<Piece>) {
     let concrete = |body| piece("ApproachSlabs", body, Material::Concrete, APPROACH_CONCRETE);
     let lofted = |a: f64, b: f64, top: f64| {
@@ -233,10 +235,16 @@ fn approach(road: &[Frame], from: f64, way: f64, paved: f64, surface: f64, out: 
         let sections = vec![rect(-paved, paved, surface - 0.3 * M, top); frames.len()];
         loft(&frames, &sections, 0.0)
     };
-    let far = APPROACH_LONG - LIP_LONG;
-    put(out, concrete(lofted(0.0, far, surface + APPROACH_RISE)));
+    let far = APPROACH_LONG - SEALED_JOINT;
+    let top = surface + APPROACH_RISE;
+    put(out, concrete(lofted(0.0, far, top)));
     put(
         out,
-        concrete(lofted(far, APPROACH_LONG, surface + LIP_PROUD)),
+        piece(
+            "ApproachJointSeals",
+            lofted(far, APPROACH_LONG, top),
+            Material::Rubber,
+            JOINT_SEALANT,
+        ),
     );
 }
