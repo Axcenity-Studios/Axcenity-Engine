@@ -120,7 +120,8 @@ fn without_taa_a_legs_soft_shadow_has_no_sawtooth_beside_it() {
     // The legs' shadow runs across the frame's upper middle. Its edge had
     // a sawtooth from the contact shadows' still steps and faint copies of
     // the legs from the soft filter's 16 still samples: 398 turns here
-    // then, 45 now.
+    // then, 45 to 52 after PR 1358, and 35 since its steps are blocked by degrees
+    // (the specks along the edge by the leg went).
     let list = legs_on_a_floor();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     renderer.set_graphics(&GraphicsSettings {
@@ -131,6 +132,7 @@ fn without_taa_a_legs_soft_shadow_has_no_sawtooth_beside_it() {
     let pixels = frame(&mut renderer, &list);
     keep("legs-msaa", &pixels);
     let turns = wiggles(&pixels, 60..250, 80..135);
+    eprintln!("edge turns: {turns}");
     assert!(
         turns <= 100,
         "the shadow's edge turns back on itself {turns} times"
