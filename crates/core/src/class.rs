@@ -4962,6 +4962,12 @@ impl ClassName {
                     ("VisemeMap", Value::String(String::new())),
                     ("LipSyncSmoothing", Value::Number(0.06)),
                     ("LipSyncAnticipation", Value::Number(0.04)),
+                    // Speech: how mouth shapes run together (Natural or
+                    // Simple, the cross-fade lip syncs had before), and how
+                    // much the brows and head mark a line's stressed words
+                    // (0 none, 1 normal, 2 strong).
+                    ("LipSyncStyle", Value::String("Natural".to_owned())),
+                    ("SpeechExpressiveness", Value::Number(1.0)),
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),

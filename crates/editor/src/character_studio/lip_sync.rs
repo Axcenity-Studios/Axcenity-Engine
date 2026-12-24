@@ -9,7 +9,7 @@ use axcenity_locale::tr;
 use std::path::Path;
 
 use axcenity_anim::{
-    CompiledVisemes, LipTiming, default_viseme_map, find_viseme_map, viseme_weights,
+    CompiledVisemes, LipStyle, LipTiming, default_viseme_map, find_viseme_map,
 };
 use axcenity_assets::{Assets, LIP_SYNC_EXTENSION, LipSync, VisemeKey};
 use axcenity_core::face::{FACE_CONTROLS, VISEMES};
@@ -177,9 +177,13 @@ impl LipSyncEditor {
         let timing = LipTiming {
             smoothing: number("LipSyncSmoothing").unwrap_or(defaults.smoothing),
             anticipation: number("LipSyncAnticipation").unwrap_or(defaults.anticipation),
+            style: LipStyle::from_name(
+                face.and_then(|face| face.property("LipSyncStyle"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            ),
         };
-        let weights = viseme_weights(&self.lip, self.time, timing);
-        compiled.apply(&weights, &mut controls);
+        compiled.apply_at(&self.lip, self.time, timing, &mut controls);
         controls
     }
 

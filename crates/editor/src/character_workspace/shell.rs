@@ -339,6 +339,19 @@ impl CharacterWorkspace {
             Intent::PreviewFaceControl { name, value } => self.preview_face_control(&name, value),
             Intent::FacePreview(on) => self.face_preview(on),
             Intent::FacePreviewMotion { blink, idle } => self.face_preview_motion(blink, idle),
+            Intent::Speak(text) => self.speak(&text),
+            Intent::StopSpeaking => self.stop_speaking(),
+            Intent::SpeechPace(pace) => self.speech.pace = pace,
+            Intent::PickRecording => {
+                let picked = rfd::FileDialog::new()
+                    .set_title(tr("A recording of the line"))
+                    .add_filter(tr("Sound"), &["wav", "ogg", "mp3", "flac"])
+                    .pick_file();
+                if picked.is_some() {
+                    self.set_recording(picked);
+                }
+            }
+            Intent::SetRecording(path) => self.set_recording(path),
             Intent::Sides { tool, of } => self.use_sides(tool, &of),
             Intent::Randomize(scope) => self.randomize(scope),
             Intent::SetLock { ids, locked } => self.set_lock(&ids, locked),

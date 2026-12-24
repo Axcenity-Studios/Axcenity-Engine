@@ -12,6 +12,7 @@ mod materials;
 mod measures;
 mod parameters;
 mod row;
+mod speech;
 #[cfg(test)]
 mod tests;
 mod wardrobe;

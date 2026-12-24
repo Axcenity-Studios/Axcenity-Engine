@@ -15,7 +15,10 @@
       "Mouth_Wide": 0.6
     },
     "FV": {
-      "Upper_Lip_Raise": 0.45
+      "Chin_Raise": 0.3,
+      "Mouth_Open": 0.06,
+      "Mouth_Press": 0.2,
+      "Upper_Lip_Raise": 0.25
     },
     "KG": {
       "Mouth_Open": 0.4,
@@ -26,6 +29,7 @@
       "Tongue_Up": 0.7
     },
     "MBP": {
+      "Mouth_Press": 0.45,
       "Mouth_Pucker": 0.1
     },
     "O": {

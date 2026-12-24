@@ -4884,6 +4884,21 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::FaceControls,
         Function {
+            name: "Say",
+            doc: "Says `text` on the face: its mouth shapes, the words said with weight and the pauses at punctuation are worked out from the words (mark a word to stress with `*stars*` or CAPITALS), and the line plays on the Dialogue layer as `PlayLipSync` would. `options` may set `Mood` (an expression the face wears under the mouth while it speaks, such as \"Happy\" or \"Angry\"), `Rate` (speaking speed, 1), `Weight` (0 to 1) and `Sound`, a voice line to keep time with (call it just before `sound:Play()`). Silent without a Sound, for speech bubbles and placeholder lines. Returns the line's length in seconds.",
+            params: &[
+                ("text", "string"),
+                (
+                    "options?",
+                    "{ Mood: string?, Rate: number?, Weight: number?, Sound: Sound? }",
+                ),
+            ],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::FaceControls,
+        Function {
             name: "StopLipSync",
             doc: "Fades the lip sync out over `fadeTime` seconds (its own fade time if left out); the mouth goes back to the layers under it.",
             params: &[("fadeTime?", "number")],

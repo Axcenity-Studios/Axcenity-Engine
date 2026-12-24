@@ -7331,6 +7331,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FaceControls,
+        "LipSyncStyle",
+        "How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an \"oo\", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.",
+    ),
+    (
+        ClassName::FaceControls,
+        "SpeechExpressiveness",
+        "How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync, made in Character Studio's Speech section.",
+    ),
+    (
+        ClassName::FaceControls,
         "ProceduralEnabled",
         "If false, the face doesn't blink, look about or move by itself: it shows only its controls, expressions, lip sync and overrides. For background characters, or a face a cutscene keys whole.",
     ),

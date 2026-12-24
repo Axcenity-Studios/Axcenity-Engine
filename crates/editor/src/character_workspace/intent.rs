@@ -204,6 +204,18 @@ pub enum Intent {
         blink: bool,
         idle: bool,
     },
+    /// The Expressions page's speech test (`speech.rs`; editor state):
+    /// the face says the line typed, in the mood of the expression shown,
+    /// timed to the recording picked if there is one.
+    Speak(String),
+    /// Stops the line being said and its recording.
+    StopSpeaking,
+    /// How fast lines are said.
+    SpeechPace(super::speech::Pace),
+    /// Asks for a recording to time lines to (a file dialog).
+    PickRecording,
+    /// Times lines to this recording, or to none.
+    SetRecording(Option<PathBuf>),
     /// Mirrors a side onto the other, or resets a side, for a feature's
     /// left and right pairs or one pair (one undo step).
     Sides {

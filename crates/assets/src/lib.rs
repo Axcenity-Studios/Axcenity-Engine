@@ -121,7 +121,8 @@ pub use light_probes::{
     read_light_probes, write_light_probes,
 };
 pub use lip_sync::{
-    LIP_SYNC_EXTENSION, LipSync, VISEMES_EXTENSION, VISEMES_FOLDER, VisemeKey, VisemeMap,
+    CueKind, LIP_SYNC_EXTENSION, LipSync, SpeechCue, VISEMES_EXTENSION, VISEMES_FOLDER, VisemeKey,
+    VisemeMap,
     VisemeMaps, is_lip_sync, is_viseme_map, read_lip_sync, read_viseme_maps, viseme_map_name,
     write_lip_sync, write_viseme_map,
 };
@@ -1184,6 +1185,17 @@ impl Assets {
             .entry(path.to_owned())
             .or_insert(read)
             .clone()
+    }
+
+    /// Keeps `lip_sync` as the lip sync at `path` without a file (a line
+    /// made while the game or the editor runs, such as a script's `Say`),
+    /// in place of anything read there before.
+    pub fn insert_lip_sync(&self, path: &str, lip_sync: LipSync) -> Arc<LipSync> {
+        let lip_sync = Arc::new(lip_sync);
+        self.lock()
+            .lip_syncs
+            .insert(path.to_owned(), Ok(lip_sync.clone()));
+        lip_sync
     }
 
     /// Reads the project's fonts again next time, after one was added,
