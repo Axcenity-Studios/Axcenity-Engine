@@ -937,7 +937,9 @@ impl EditorApp {
 
     /// The Floor Plan panel: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
+    /// the windows' layer, so a window opened from it (Export as Model,
+    /// Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         if self.layout.is_open(Pane::FloorPlan) {
             return;
@@ -951,7 +953,7 @@ impl EditorApp {
             .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
             .constrain_to(below_bar)
             .movable(true)
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .corner_radius(0)
