@@ -24,3 +24,6 @@ Each set has three 1024 × 1024 JPEG maps:
 | `mud_*` | Brown Mud 02 (https://polyhaven.com/a/brown_mud_02) | Rob Tuytel |
 | `gravel_*` | Gravel Ground 01 (https://polyhaven.com/a/gravel_ground_01) | Rob Tuytel |
 | `leaf_litter_*` | Dry Decay Leaves (https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar |
+| `needle_litter_*` | Forest Ground 03 (https://polyhaven.com/a/forrest_ground_03): pine needles over soil | Rob Tuytel |
+| `swamp_mud_*` | Mud Forest (https://polyhaven.com/a/mud_forest): dark wet mud with sprouts | eye-candy.xyz |
+| `dune_sand_*` | Aerial Beach 01 (https://polyhaven.com/a/aerial_beach_01): wind ripples in sand, drawn 20 units a tile by the Desert Dunes biome so the ripples are about 12 cm apart | Rob Tuytel |
