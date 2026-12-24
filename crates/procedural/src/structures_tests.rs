@@ -276,7 +276,14 @@ fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
 #[test]
 fn every_bridge_kind_lays_its_own_structure() {
     for (kind, expect) in [
-        ("Girder", &["BridgeGirders", "BridgePiers"][..]),
+        (
+            "Girder",
+            &["BridgeGirders", "BridgePiers", "BridgeBearings"][..],
+        ),
+        (
+            "SteelGirder",
+            &["SteelGirders", "BridgePiers", "BridgeBearings"],
+        ),
         ("Viaduct", &["BridgeGirders", "BridgePiers"]),
         ("Arch", &["BridgeArches", "ArchRings", "StoneParapets"]),
         ("Truss", &["BridgeTruss"]),
@@ -293,6 +300,27 @@ fn every_bridge_kind_lays_its_own_structure() {
         for name in expect.iter().chain(&["BridgeAbutments"]) {
             named(&pieces, name);
         }
+        // Cast concrete and weathering steel are drawn photographed; the
+        // rest keeps its plain material.
+        for piece in pieces
+            .iter()
+            .filter(|p| !p.name.starts_with("AbutmentPanels"))
+        {
+            let look = if piece.name == "SteelGirders" {
+                structures::WEATHERING_STEEL_MATERIAL
+            } else if piece.material == axcenity_core::Material::Concrete
+                && piece.name.starts_with("Bridge")
+            {
+                structures::BRIDGE_CONCRETE_MATERIAL
+            } else {
+                ""
+            };
+            assert_eq!(piece.variant, look, "{kind} {}", piece.name);
+        }
+        assert_eq!(
+            named(&pieces, "BridgeAbutments").variant,
+            structures::BRIDGE_CONCRETE_MATERIAL
+        );
         // Each is closed (its faces face out) and collides.
         for piece in &pieces {
             assert!(piece.body.volume() > 0.0, "{kind} {}", piece.name);
@@ -309,6 +337,34 @@ fn every_bridge_kind_lays_its_own_structure() {
             let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
             assert!(foot < 0.0, "{foot}");
             assert!(!names_of(&pieces).contains(&"BridgeDeck"));
+        }
+        if kind == "Girder" || kind == "SteelGirder" {
+            // Girders as deep as real ones for their span (1.4 to 1.8 m
+            // concrete, 1.2 to 3 m steel), the deck on them, on bearing
+            // pads over the piers' caps; the piers stand on pedestals down
+            // into the valley floor.
+            let name = if kind == "Girder" {
+                "BridgeGirders"
+            } else {
+                "SteelGirders"
+            };
+            let girders = named(&pieces, name);
+            let (low, high) = points(girders)
+                .filter(|p| p.x.abs() < 20.0)
+                .fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+            let deep = (high - low) * 0.35;
+            let (least, most) = if kind == "Girder" {
+                (1.3, 1.9)
+            } else {
+                (1.1, 3.1)
+            };
+            assert!(deep > least && deep < most, "{kind} {deep} m");
+            let pads = named(&pieces, "BridgeBearings");
+            let pad_top = points(pads).map(|p| p.y).fold(f64::MIN, f64::max);
+            assert!((pad_top - low).abs() < 0.05, "{pad_top} {low}");
+            let piers = named(&pieces, "BridgePiers");
+            let foot = points(piers).map(|p| p.y).fold(f64::MAX, f64::min);
+            assert!(foot < 0.0, "{foot}");
         }
         if kind == "Suspension" {
             // Its cables go into anchorages on the ground past each end of
@@ -686,4 +742,150 @@ fn a_deck_makes_room_for_a_barrier_and_lowers_its_edge_for_it() {
     update(&mut world);
     let children = made(&world, path);
     assert!(children.iter().any(|n| n == "Guardrails"), "{children:?}");
+}
+
+#[test]
+fn girder_bridges_end_on_panel_walls_under_their_bearings() {
+    // A gorge: steep sides from 30 high down to its floor.
+    let gorge = |x: f32| 30.0 * ((x.abs() - 30.0) / 10.0).clamp(0.0, 1.0);
+    for kind in ["Girder", "SteelGirder"] {
+        let mut world = World::new();
+        terrain(&mut world, gorge);
+        let path = bridge(&mut world);
+        set(&mut world, path, "Bridge", item("TerrainPathBridge", kind));
+        let pieces = structure(&world, path);
+        // In three batches a shade apart, the bridge's concrete and it
+        // darker.
+        let batches: Vec<&Piece> = pieces
+            .iter()
+            .filter(|p| p.name.starts_with("AbutmentPanels"))
+            .collect();
+        assert_eq!(batches.len(), 3, "{kind}");
+        let mut looks: Vec<&str> = batches.iter().map(|p| p.variant.as_str()).collect();
+        looks.sort_unstable();
+        let mut want = [
+            structures::BRIDGE_CONCRETE_MATERIAL,
+            structures::BRIDGE_PANEL_DARK_MATERIAL,
+            structures::BRIDGE_PANEL_GREY_MATERIAL,
+        ];
+        want.sort_unstable();
+        assert_eq!(looks, want, "{kind}");
+        let panel_points = || batches.iter().flat_map(|p| points(p));
+        for batch in &batches {
+            assert!(batch.body.volume() > 0.0, "{kind}");
+        }
+        // Under the coping, which is under the bearings' seats.
+        let highest = panel_points().map(|p| p.y).fold(f64::MIN, f64::max);
+        let pads = points(named(&pieces, "BridgeBearings"))
+            .map(|p| p.y)
+            .fold(f64::MAX, f64::min);
+        assert!(highest < pads - 1.0, "{kind}: {highest} {pads}");
+        // Some of them stand over the ground at both ends.
+        for end in [-1.0, 1.0] {
+            let shows = panel_points()
+                .filter(|p| p.x * end > 0.0)
+                .any(|p| p.y > f64::from(gorge(p.x as f32)) + 0.5);
+            assert!(shows, "{kind} {end}");
+        }
+        // The abutment still reaches the deck behind the girders' ends.
+        let abutment_top = points(named(&pieces, "BridgeAbutments"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        let deck_top = points(named(&pieces, "BridgeDeck"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        assert!((abutment_top - deck_top).abs() < 0.5, "{kind}");
+    }
+    // Other bridges keep their plain walls.
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Viaduct"),
+    );
+    let pieces = structure(&world, path);
+    assert!(pieces.iter().all(|p| p.name != "AbutmentPanels"));
+}
+
+#[test]
+fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    let pieces = structure(&world, path);
+    for name in [
+        "DeckJoints",
+        "DeckJointSeals",
+        "DeckDrains",
+        "DeckDrainPockets",
+        "ApproachSlabs",
+        "ApproachJointSeals",
+    ] {
+        assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
+    }
+    // A joint where the deck meets each approach slab and over each bent:
+    // clusters of steel along the road.
+    let mut xs: Vec<f64> = points(named(&pieces, "DeckJoints")).map(|p| p.x).collect();
+    xs.sort_by(f64::total_cmp);
+    let clusters = 1 + xs.windows(2).filter(|w| w[1] - w[0] > 3.0).count();
+    let bents = points(named(&pieces, "BridgePiers"))
+        .map(|p| (p.x / 5.0).round() as i64)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert!(clusters >= 3, "{clusters}");
+    assert!(bents.len() >= clusters - 2, "{clusters} {bents:?}");
+    // The joints stand just over the road, never in it.
+    let surface = 30.0 + f64::from(crate::paths::SURFACE_RISE);
+    let joint_top = points(named(&pieces, "DeckJoints"))
+        .filter(|p| p.x.abs() < 30.0)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        joint_top > surface && joint_top < surface + 0.05,
+        "{joint_top}"
+    );
+    // Each approach slab lies past the deck's ends on the fill, level with
+    // the road but for a few millimetres, and ends at a sealed joint.
+    let slab = named(&pieces, "ApproachSlabs");
+    let slab_top = points(slab).map(|p| p.y).fold(f64::MIN, f64::max);
+    let seal_top = points(named(&pieces, "ApproachJointSeals"))
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        slab_top - surface < 0.02 && slab_top > surface,
+        "{slab_top}"
+    );
+    assert!((seal_top - slab_top).abs() < 1e-6, "{seal_top} {slab_top}");
+    let deck_ends = points(named(&pieces, "BridgeDeck"))
+        .map(|p| p.x.abs())
+        .fold(0.0, f64::max);
+    assert!(points(slab).all(|p| p.x.abs() > deck_ends - 0.01));
+    assert!(points(slab).any(|p| p.x.abs() > deck_ends + 15.0));
+    // The deck's soffit sits below the road's buried underside, so the
+    // asphalt never shows through it.
+    let soffit = points(named(&pieces, "BridgeDeck"))
+        .filter(|p| p.x.abs() < 30.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(soffit < 30.0 - crate::roads::BURY - 0.03, "{soffit}");
+    // Downspouts reach down under the deck.
+    let lowest = points(named(&pieces, "DeckDrains"))
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(lowest < 30.0 - 4.0, "{lowest}");
+    // A viaduct has none of them.
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Viaduct"),
+    );
+    let pieces = structure(&world, path);
+    assert!(
+        pieces
+            .iter()
+            .all(|p| !p.name.starts_with("Deck") && !p.name.starts_with("Approach"))
+    );
 }

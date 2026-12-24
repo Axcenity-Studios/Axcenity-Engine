@@ -207,7 +207,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct"],
+        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
