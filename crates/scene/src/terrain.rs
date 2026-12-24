@@ -770,6 +770,13 @@ fn chunk_ground(
     }
 }
 
+/// The [`TerrainLayers::id`] of the Terrain `id`.
+pub(crate) fn layers_id(id: InstanceId) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    ("terrain layers", id).hash(&mut hasher);
+    hasher.finish()
+}
+
 /// How the Terrain `id`'s layers are drawn.
 fn layers_of(
     world: &World,
@@ -820,10 +827,8 @@ fn layers_of(
         ];
         keys.hash(&mut hasher);
     }
-    let mut id_hasher = DefaultHasher::new();
-    ("terrain layers", id).hash(&mut id_hasher);
     TerrainLayers {
-        id: id_hasher.finish(),
+        id: layers_id(id),
         key: hasher.finish(),
         layers,
         view,

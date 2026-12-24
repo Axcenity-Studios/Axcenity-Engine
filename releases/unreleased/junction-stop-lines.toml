@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Roads know where their stop lines are"
+details = "Each road can now say where traffic stops at its junctions, the same places its stop lines are painted. Stop signs and traffic signals will use it to stand in the right spot."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1007,6 +1007,23 @@ fn ints(value: &sdf::Value) -> Option<Vec<i32>> {
     }
 }
 
+/// Packs `files` (archive paths and bytes; the root layer first) into a
+/// `.usdz`: a zip whose entries are stored uncompressed, each one's data
+/// on a 64-byte boundary, as the USDZ format asks (Export as Model writes
+/// its `.usda` and textures this way).
+pub fn pack_usdz(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    let mut archive = openusd::usdz::ArchiveWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in files {
+        archive
+            .add_layer(name, bytes)
+            .map_err(|err| format!("couldn't pack {name}: {err}"))?;
+    }
+    archive
+        .finish()
+        .map(std::io::Cursor::into_inner)
+        .map_err(|err| format!("couldn't finish the archive: {err}"))
+}
+
 mod resolver;
 
 #[cfg(test)]
