@@ -3896,6 +3896,16 @@ impl ClassName {
                 ("StreetTree", enum_item("TerrainPathStreetTree", "Maple")),
                 ("StripBenches", Value::Bool(true)),
                 ("CurbRamps", Value::Bool(true)),
+                // A boardwalk's (Surface Planks) edges: None, Posts (low
+                // posts over an edge board) or Railing (a 1.07 m guard),
+                // RailingPostSpacing units between their posts; and
+                // PlankGap units between its boards.
+                (
+                    "BoardwalkRailing",
+                    enum_item("TerrainPathBoardwalkRailing", "None"),
+                ),
+                ("RailingPostSpacing", Value::Number(5.0)),
+                ("PlankGap", Value::Number(0.05)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;

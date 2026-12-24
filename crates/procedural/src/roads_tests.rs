@@ -783,6 +783,109 @@ fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
 }
 
 #[test]
+fn a_boardwalks_railing_posts_and_board_gaps_follow_its_settings() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = preset_road(&mut world, PathPreset::Boardwalk);
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "Railing"),
+    );
+    set(&mut world, path, "PlankGap", Value::Number(0.2));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let piece = |name: &str| {
+        pieces
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no {name} in {pieces:?}"))
+            .1
+    };
+    for name in ["BoardwalkPosts", "BoardwalkRails"] {
+        let collides = world
+            .get(piece(name))
+            .unwrap()
+            .property("CanCollide")
+            .cloned();
+        assert_eq!(collides, Some(Value::Bool(true)), "{name}");
+    }
+    let top = |name: &str| {
+        let (center, size) = (
+            vector(&world, piece(name), "Position"),
+            vector(&world, piece(name), "Size"),
+        );
+        center.y + size.y / 2.0
+    };
+    // A guard's height over the boards, its cap rail on the posts.
+    let high = top("BoardwalkPosts") - top("Boards");
+    assert!((high - 1.07 / 0.35).abs() < 0.02, "{high}");
+    let cap = top("BoardwalkRails") - top("BoardwalkPosts");
+    assert!((cap - 0.038 / 0.35).abs() < 0.02, "{cap}");
+    // Along the model's X (the road's 120 units, scaled to its box):
+    // clusters of corners split by gaps, so posts every 5 units (25 down
+    // each side, both sides at the same places) and boards 0.6 apart.
+    let clusters = |name: &str, gap: f32| {
+        let mesh = world
+            .get(piece(name))
+            .unwrap()
+            .property("MeshId")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let mut xs: Vec<f32> = model
+            .primitives
+            .iter()
+            .flat_map(|p| p.positions.iter().map(|c| c[0]))
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        let run = xs.last().unwrap() - xs[0];
+        1 + xs
+            .windows(2)
+            .filter(|w| w[1] - w[0] > run / 120.0 * gap)
+            .count()
+    };
+    assert_eq!(clusters("BoardwalkPosts", 1.0), 25);
+    let boards = clusters("Boards", 0.1) / 2;
+    assert!((195..=202).contains(&boards), "{boards}");
+
+    // Low posts over the edge board, no rails up high.
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "Posts"),
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let top = |name: &str| {
+        let id = pieces.iter().find(|(n, _)| n == name).unwrap().1;
+        let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+        center.y + size.y / 2.0
+    };
+    let high = top("BoardwalkPosts") - top("Boards");
+    assert!((high - 0.6 / 0.35).abs() < 0.02, "{high}");
+    assert!(top("BoardwalkRails") < top("Boards") + 0.14 / 0.35 + 0.02);
+
+    // None: bare edges, as a saved boardwalk has.
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "None"),
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Surface", "Boards"]);
+}
+
+#[test]
 fn a_long_road_is_cut_into_stretches_that_together_make_it() {
     use crate::roads::{CHUNK, chunks, outlines};
     let mut world = World::new();

@@ -157,6 +157,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathStreetTree",
         items: &["Maple", "Oak", "Birch", "Poplar"],
     },
+    // What stands along a boardwalk TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathBoardwalkRailing",
+        items: &["None", "Posts", "Railing"],
+    },
     // A TerrainPath's bike lanes.
     PropertyEnum {
         name: "TerrainPathBikeLane",
