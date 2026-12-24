@@ -287,7 +287,7 @@ impl ControllerDoc {
                     // Default value (compact) + live preview control right beside it.
                     match def {
                         ParameterDef::Bool { default, .. } => {
-                            ui.checkbox(default, "")
+                            crate::widgets::toggle(ui, default)
                                 .on_hover_text(tr("Default value at start"));
                             if let Some(run) = &mut self.preview {
                                 let slot = run
@@ -812,7 +812,13 @@ impl ControllerDoc {
                     ui.end_row();
                     ui.label(tr("Blend"));
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(egui::Slider::new(&mut returns.blend, 0.0..=2.0).suffix(" s"));
+                        axcenity_editor_kit::numeric::slider(
+                            ui,
+                            "returns.blend",
+                            &mut returns.blend,
+                            0.0..=2.0,
+                            "s",
+                        );
                     });
                     ui.end_row();
                 });
@@ -971,7 +977,7 @@ impl ControllerDoc {
         });
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Preview the blend:"));
-            ui.add(egui::Slider::new(&mut self.scrub, 0.0..=1.0).show_value(false));
+            axcenity_editor_kit::numeric::slider(ui, "self.scrub", &mut self.scrub, 0.0..=1.0, "");
         });
         let new = (self.scrub * 100.0).round();
         ui.weak(format!(
@@ -993,8 +999,7 @@ impl ControllerDoc {
             ));
             ui.horizontal_wrapped(|ui| {
                 let mut on = transition.exit_time.is_some();
-                if ui
-                    .checkbox(&mut on, "")
+                if crate::widgets::toggle(ui, &mut on)
                     .on_hover_text(tr(
                         "Only once the state has played this much of its clip (1 is once through)",
                     ))
@@ -1010,7 +1015,7 @@ impl ControllerDoc {
             ui.end_row();
             ui.label(tr("Can be cut short"))
                 .on_hover_text(tr("In the file: interruptible"));
-            ui.checkbox(&mut transition.interruptible, "")
+            crate::widgets::toggle(ui, &mut transition.interruptible)
                 .on_hover_text(tr("On, another rule can take over while this one blends"));
             ui.end_row();
             ui.label(tr("Goes first if tied"))
