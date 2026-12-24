@@ -167,6 +167,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathBarrierEnds",
         items: &["TurnedDown", "ExtruderHead", "Rounded"],
     },
+    // What shields a concrete barrier's ends from oncoming traffic.
+    PropertyEnum {
+        name: "TerrainPathCushions",
+        items: &["None", "SandBarrels", "CrashCushion"],
+    },
     PropertyEnum {
         name: "TerrainPathSides",
         items: &["Both", "Right", "Left", "Staggered"],

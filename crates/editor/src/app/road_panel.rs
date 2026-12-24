@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Ends, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, Lights, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
@@ -65,6 +65,8 @@ pub(crate) struct RoadOptions {
     pub barrier: Barrier,
     pub barrier_sides: Sides,
     pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends facing traffic.
+    pub cushions: Cushions,
     pub median: bool,
     pub lights: Lights,
     pub light_sides: Sides,
@@ -133,6 +135,11 @@ impl RoadOptions {
                 "Rounded" => Ends::Rounded,
                 _ => Ends::TurnedDown,
             },
+            cushions: match item("BarrierCushions").as_str() {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             median: on("MedianBarrier"),
             lights: LIGHTS
                 .into_iter()
@@ -191,6 +198,10 @@ impl RoadOptions {
             (
                 "BarrierEnds",
                 enum_value("TerrainPathBarrierEnds", ends_name(self.barrier_ends)),
+            ),
+            (
+                "BarrierCushions",
+                enum_value("TerrainPathCushions", cushions_name(self.cushions)),
             ),
             ("MedianBarrier", Value::Bool(self.median)),
             (
@@ -995,6 +1006,14 @@ fn ends_name(ends: Ends) -> &'static str {
     }
 }
 
+fn cushions_name(cushions: Cushions) -> &'static str {
+    match cushions {
+        Cushions::None => "None",
+        Cushions::SandBarrels => "SandBarrels",
+        Cushions::CrashCushion => "CrashCushion",
+    }
+}
+
 fn lights_name(lights: Lights) -> &'static str {
     match lights {
         Lights::None => "None",
@@ -1173,6 +1192,16 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 crate::widgets::toggle(ui, &mut options.median);
                 ui.end_row();
             }
+            if options.barrier == Barrier::ConcreteBarrier || (options.paved() && options.median) {
+                row(
+                    ui,
+                    tr("Barrier ends"),
+                    "BarrierCushions",
+                    tr("What shields a concrete barrier's end where traffic comes towards it."),
+                );
+                cushion_choices(ui, &mut options.cushions);
+                ui.end_row();
+            }
             row(
                 ui,
                 tr("Retaining walls"),
@@ -1182,6 +1211,39 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             crate::widgets::toggle(ui, &mut options.walls);
             ui.end_row();
         });
+}
+
+/// The crash cushions a concrete barrier's ends can have.
+fn cushion_choices(ui: &mut egui::Ui, cushions: &mut Cushions) {
+    let choices = [
+        (
+            Cushions::None,
+            tr("Flared"),
+            tr(
+                "The barrier's end turns away from the road, with nothing before it (None in scripts).",
+            ),
+        ),
+        (
+            Cushions::SandBarrels,
+            tr("Sand barrels"),
+            tr(
+                "Rows of yellow sand-filled barrels before the end, each 0.9 m across (SandBarrels in scripts).",
+            ),
+        ),
+        (
+            Cushions::CrashCushion,
+            tr("Crash cushion"),
+            tr(
+                "A steel crash cushion 5.5 m long with a yellow and black striped nose (CrashCushion in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (choice, name, tip) in choices {
+            ui.selectable_value(cushions, choice, name)
+                .tip(scripted(tip, "BarrierCushions"));
+        }
+    });
 }
 
 /// Which edges a prop stands on. Right and left are as seen going from

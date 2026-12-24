@@ -3926,6 +3926,8 @@ impl ClassName {
                     "BarrierEnds",
                     enum_item("TerrainPathBarrierEnds", "TurnedDown"),
                 ),
+                // What shields a concrete barrier's ends facing traffic.
+                ("BarrierCushions", enum_item("TerrainPathCushions", "None")),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

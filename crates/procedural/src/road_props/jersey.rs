@@ -87,8 +87,10 @@ pub(super) struct Run<'a> {
     pub face: f64,
     pub foot: &'a dyn Fn(f64) -> f64,
     pub sign: f64,
-    /// Whether its ends flare away from the road (an edge barrier's do).
-    pub flared: bool,
+    /// Whether its ends (at `from`, at `to`) flare away from the road (an
+    /// edge barrier's do, but where a crash cushion stands).
+    pub flare_from: bool,
+    pub flare_to: bool,
     /// The reflectors' colour, and whether they face both ways (a median
     /// barrier's, seen by both carriageways).
     pub lens: Color3,
@@ -113,10 +115,14 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
     let each = length / count;
     let flare_reach = FLARE_SEGMENTS * each;
     let flare = |along: f64| {
-        if !run.flared || run.closed {
+        let (from_end, flares) = if along - run.from < run.to - along {
+            (along - run.from, run.flare_from)
+        } else {
+            (run.to - along, run.flare_to)
+        };
+        if !flares || run.closed {
             return 0.0;
         }
-        let from_end = (along - run.from).min(run.to - along);
         let t = (1.0 - from_end / flare_reach).max(0.0);
         flare_reach / FLARE_RATE * t * t
     };

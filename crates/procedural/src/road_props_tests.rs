@@ -551,6 +551,163 @@ fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
 }
 
 #[test]
+fn concrete_barrier_ends_facing_traffic_get_crash_cushions() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "ConcreteBarrier"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "SandBarrels"),
+    );
+    let mm = 1.0 / 350.0;
+    let lay = |world: &World| {
+        let (path_settings, props) = settings(world, path);
+        road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap()
+    };
+    let centres = |piece: &crate::roads::Piece| -> Vec<DVec3> {
+        piece
+            .body
+            .pieces
+            .iter()
+            .map(|hull| {
+                let sum = hull.iter().fold(DVec3::ZERO, |s, p| {
+                    s + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64)
+                });
+                sum / hull.len() as f64
+            })
+            .collect()
+    };
+    let pieces = lay(&world);
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    // Traffic on the right comes on along the line and on the left back
+    // along it: nine barrels before each barrier's first end, in rows of
+    // 3, 3, 2 and 1 from the barrier out, each 0.9 m across, on its side
+    // of the road and none in the lanes.
+    let barrels = centres(find("SandBarrels"));
+    assert!(find("SandBarrels").collides && !find("SandBarrelLids").collides);
+    assert_eq!(barrels.len(), 18, "{barrels:?}");
+    let right: Vec<&DVec3> = barrels.iter().filter(|c| c.x < -100.0).collect();
+    let left: Vec<&DVec3> = barrels.iter().filter(|c| c.x > 100.0).collect();
+    assert_eq!((right.len(), left.len()), (9, 9));
+    assert!(right.iter().all(|c| c.z > 12.0) && left.iter().all(|c| c.z < -12.0));
+    assert!(right.iter().all(|c| c.x > -100.0 - 4.5 * 965.0 * mm));
+    let across = 2.0
+        * points(find("SandBarrels"))
+            .iter()
+            .filter(|p| (p.x - right[0].x).abs() < 1.3 && (p.z - right[0].z).abs() < 1.3)
+            .map(|p| p.z - right[0].z)
+            .fold(0.0, f64::max);
+    assert!((across / mm - 910.0).abs() < 15.0, "{}", across / mm);
+    let row = |c: &DVec3| ((-100.0 - c.x) / (965.0 * mm)).floor() as usize;
+    let mut rows = [0; 4];
+    for c in &right {
+        rows[row(c)] += 1;
+    }
+    assert_eq!(rows, [3, 3, 2, 1]);
+    // The cushioned end stays straight; the other still flares away.
+    let concrete = points(find("ConcreteBarriers"));
+    let toe = |x: f64| {
+        concrete
+            .iter()
+            .filter(|p| (p.x - x).abs() < 0.6 && (p.y - 5.0 - 76.0 * mm).abs() < 1e-6 && p.z > 0.0)
+            .map(|p| p.z)
+            .fold(f64::MAX, f64::min)
+    };
+    assert!((toe(-99.5) - 12.0).abs() < 1e-6, "{}", toe(-99.5));
+    assert!(toe(99.5) > 12.5, "{}", toe(99.5));
+    let triangles = |piece: &str| find(piece).body.indices.len() / 3;
+    eprintln!(
+        "triangles nine sand barrels: barrels {}, lids {}",
+        triangles("SandBarrels") / 2,
+        triangles("SandBarrelLids") / 2
+    );
+
+    // A steel crash cushion: six bays of telescoping thrie-beam panels
+    // reaching 5.5 m from the end, a striped nose facing the traffic.
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "CrashCushion"),
+    );
+    let pieces = lay(&world);
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    assert!(pieces.iter().all(|p| p.name != "SandBarrels"));
+    let panels = points(find("CrashCushionPanels"));
+    let first: Vec<&DVec3> = panels.iter().filter(|p| p.x < 0.0).collect();
+    let reach = first.iter().map(|p| -100.0 - p.x).fold(0.0, f64::max);
+    assert!((reach - 6.0 * 915.0 * mm).abs() < 0.3, "{}", reach / mm);
+    let middle = 12.0 + 305.0 * mm;
+    assert!(first.iter().all(|p| (p.z - middle).abs() < 420.0 * mm));
+    let stripes = find("CrashCushionStripes");
+    // Rounded in plan, its stripes wrapping round the front.
+    let front: Vec<(&[f32; 3], &[f32; 3])> = stripes
+        .body
+        .positions
+        .iter()
+        .zip(&stripes.body.normals)
+        .filter(|(p, _)| p[0] < 0.0)
+        .collect();
+    assert!(front.iter().all(|(_, n)| n[0] < 0.01 && n[1].abs() < 1e-6));
+    assert!(front.iter().any(|(_, n)| n[0] < -0.99));
+    let nose = points(stripes);
+    assert!(
+        nose.iter()
+            .filter(|p| p.x < 0.0)
+            .all(|p| p.x < -100.0 - 6.0 * 915.0 * mm + 0.01)
+    );
+    let tip = nose.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(
+        (tip + 100.0 + (6.0 * 915.0 + 420.0) * mm).abs() < 0.05,
+        "{tip}"
+    );
+    let triangles = |piece: &str| find(piece).body.indices.len() / 3 / 2;
+    eprintln!(
+        "triangles a crash cushion: panels {}, frames {}, nose {}, stripes {}",
+        triangles("CrashCushionPanels"),
+        triangles("CrashCushionFrames"),
+        triangles("CrashCushionNoses"),
+        triangles("CrashCushionStripes")
+    );
+
+    // A median meets traffic at both its ends: barrels centred on it.
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "None"),
+    );
+    set(&mut world, path, "MedianBarrier", Value::Bool(true));
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "SandBarrels"),
+    );
+    let pieces = lay(&world);
+    let barrels = centres(pieces.iter().find(|p| p.name == "SandBarrels").unwrap());
+    assert_eq!(barrels.len(), 10);
+    let sum = barrels.iter().fold(DVec3::ZERO, |s, c| s + *c);
+    assert!(sum.z.abs() < 1e-6 && barrels.iter().all(|c| c.x.abs() > 100.0));
+}
+
+#[test]
 fn streetlights_stand_every_spacing_and_shine_real_lights() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
