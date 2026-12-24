@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "Hand guides for playing VR with bare hands"
+details = "Playing in VR with your bare hands, a see-through hand now floats beside each of yours. It shows the gesture that hand can make, with a short caption: pinch to click and drag to scroll on the menu, pinch and aim to teleport, open your hand to cancel, pinch and swipe to turn, pinch and push to walk, and turn your palm to you for the menu. Each guide goes away once you've done its gesture three times. Pinching forward to walk also works every time now. Before, the invisible screen panel in front of you took the pinch."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

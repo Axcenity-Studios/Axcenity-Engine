@@ -408,6 +408,12 @@ impl Mover {
         self.buzz.take()
     }
 
+    /// Whether a teleport stood the body somewhere that hasn't been taken
+    /// yet ([`Mover::take_landed`]).
+    pub(crate) fn has_landed(&self) -> bool {
+        self.landed.is_some()
+    }
+
     /// Where a teleport stood the body's feet, once.
     pub(crate) fn take_landed(&mut self) -> Option<Vec3> {
         self.landed.take()
