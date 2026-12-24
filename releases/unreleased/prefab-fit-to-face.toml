@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Prefabs that fit the face they're dropped on"
+details = "Tick Fits the face it's dropped on in a prefab's right-click menu in the Assets panel. Dropped on a wall, floor or other part, the prefab turns flat against that face and takes its width and height, through its Width, Height and Depth parameters when it has them or by stretching its parts, and sits centred on the face. It's all one undo step."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = [1536]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
