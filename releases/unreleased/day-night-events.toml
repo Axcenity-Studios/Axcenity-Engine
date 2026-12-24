@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "scripting"
+title = "Script events for sunrise, sunset, new days, seasons and years, and a time each day"
+details = "A Climate fires DayStarted (with the year and day of the year), Sunrise, Sunset, SeasonChanged (with the new season) and YearStarted as its clock passes them, on every device. climate:AtTime(18, handler) runs code each day at six in the evening, climate:GetDate() gives the year, season, day and clock with ready-to-show text such as \"Spring 3, Year 1, 06:30\", climate:GetSunTimes() today's sunrise and sunset, and climate:SetTime(hour) moves the clock."
+features = ["scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
