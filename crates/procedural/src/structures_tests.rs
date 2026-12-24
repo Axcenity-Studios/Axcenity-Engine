@@ -258,6 +258,24 @@ fn every_bridge_kind_lays_its_own_structure() {
         for name in expect.iter().chain(&["BridgeAbutments"]) {
             named(&pieces, name);
         }
+        // Cast concrete and weathering steel are drawn photographed; the
+        // rest keeps its plain material.
+        for piece in &pieces {
+            let look = if piece.name == "SteelGirders" {
+                structures::WEATHERING_STEEL_MATERIAL
+            } else if piece.material == axcenity_core::Material::Concrete
+                && piece.name.starts_with("Bridge")
+            {
+                structures::BRIDGE_CONCRETE_MATERIAL
+            } else {
+                ""
+            };
+            assert_eq!(piece.variant, look, "{kind} {}", piece.name);
+        }
+        assert_eq!(
+            named(&pieces, "BridgeAbutments").variant,
+            structures::BRIDGE_CONCRETE_MATERIAL
+        );
         // Each is closed (its faces face out) and collides.
         for piece in &pieces {
             assert!(piece.body.volume() > 0.0, "{kind} {}", piece.name);

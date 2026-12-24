@@ -18,6 +18,14 @@ use crate::roads::Piece;
 
 mod girders;
 
+/// The material file of a bridge's cast concrete: plywood form panels
+/// with their joints and tie holes, and rain stains run down it (piers,
+/// caps, girders, deck edges, parapets, abutments).
+pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.material.json";
+/// The material file of a steel girder bridge's girders: weathering
+/// steel's dark brown patina.
+pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
+
 /// Units thick a deck's concrete slab is (about 28 cm).
 pub(crate) const SLAB: f64 = 0.8;
 /// Units past the road's span (or what stands beside it) a deck reaches.
@@ -135,6 +143,26 @@ pub(super) fn bridge(
     }
     for at_start in [true, false] {
         abutment(&span, at_start, ground, out);
+    }
+    for piece in out.iter_mut() {
+        if let Some(look) = photographed(piece) {
+            piece.variant = look.to_owned();
+        }
+    }
+}
+
+/// The photographed look a bridge's piece is drawn with, where it has
+/// one: its cast concrete, and weathering steel girders. The editor
+/// writes these material files into a project once a road lays a bridge;
+/// until then (or where one is missing) a piece keeps its plain
+/// material.
+fn photographed(piece: &Piece) -> Option<&'static str> {
+    if piece.name == "SteelGirders" {
+        Some(WEATHERING_STEEL_MATERIAL)
+    } else if piece.material == Material::Concrete && piece.name.starts_with("Bridge") {
+        Some(BRIDGE_CONCRETE_MATERIAL)
+    } else {
+        None
     }
 }
 

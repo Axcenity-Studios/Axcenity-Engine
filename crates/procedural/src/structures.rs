@@ -39,6 +39,11 @@ use crate::road_props::PropSettings;
 use crate::roads::Piece;
 use shapes::Frame;
 
+pub use bridges::{BRIDGE_CONCRETE_MATERIAL, WEATHERING_STEEL_MATERIAL};
+/// Units one copy of a structure's texture coordinates covers (a
+/// photographed look's `tiling` fits its photo to it).
+pub const TEXTURE_UNITS: f64 = shapes::TILE;
+
 /// The fewest points a part runs through to get a structure.
 const SHORTEST_PART: usize = 3;
 /// Units the ground under a road off the ground may stand above it and
