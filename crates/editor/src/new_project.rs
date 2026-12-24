@@ -18,7 +18,7 @@ use axcenity_project::Template;
 pub const FLAG: &str = "--new-project";
 
 /// The name a project gets when `--name` doesn't give one, as New Project's.
-const DEFAULT_NAME: &str = "My Game";
+const DEFAULT_NAME: &str = "New Project";
 
 /// What the command was asked to make.
 #[derive(Debug, PartialEq)]
