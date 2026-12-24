@@ -403,6 +403,25 @@ const STRAND_MARK: f32 = 2.0;
 const STRAND_SHADOW_TEXELS: f32 = 2048.0;
 // How much darker or lighter one strand is than the next.
 const STRAND_SHADE_SPREAD: f32 = 0.2;
+// How far toward the camera a strand is drawn (units: 7 mm). The grower
+// lays strands from on the hairstyle's own mesh to 7 mm under it, and the
+// mesh is drawn under them to cover the scalp: drawn where they are, it
+// hid nearly all of them; sunk below them, it opened the scalp. Moved
+// along the line of sight, a strand stays on the same pixels.
+const STRAND_LIFT: f32 = 0.02;
+
+// A strand's point `world` drawn `STRAND_LIFT` nearer the camera at `eye`,
+// along the line between them (so it lands on the same pixel). Every pass
+// that draws strands into the depth buffer places them with this, so their
+// depths agree; shadows cast from where they are.
+fn strand_lifted(world: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
+    let to_eye = eye - world;
+    let distance = length(to_eye);
+    if distance < 1e-5 {
+        return world;
+    }
+    return world + to_eye * (min(STRAND_LIFT, 0.5 * distance) / distance);
+}
 
 // The side a pixel is seen from (1 the front): always the front for a
 // strand, a ribbon turned to the camera whose corners' order says nothing.
