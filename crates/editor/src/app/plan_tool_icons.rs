@@ -9,8 +9,8 @@ use axcenity_render::glam::Vec3;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use super::option_pictures::{
-    GLASS_TOP, HOUSE, INK, RAIL, ROOF, Scene, TRIM, WOOD, WOOD_DARK, WOOD_LIGHT, card, draw_door,
-    draw_opening, draw_stairs, draw_window,
+    GLASS_TOP, HOLE, HOUSE, INK, RAIL, ROOF, Scene, TRIM, TRIM_SHADE, WALL, WOOD, WOOD_DARK,
+    WOOD_LIGHT, block, card, draw_door, draw_stairs, draw_window,
 };
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -43,21 +43,25 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
     let preset = |name: &str| PRESETS.iter().find(|p| p.name == name);
     match tool {
         PlanTool::Select => draw_select(painter, rect, accent),
+        // Doors and windows stand in a piece of grey wall, as openings do,
+        // so the row's 2D pictures look like one set.
         PlanTool::Door => {
             if let Some(door) = preset("Panel Door") {
-                draw_door(painter, rect, door);
+                painter.rect_filled(rect, 2.0, WALL);
+                draw_door(
+                    painter,
+                    rect.shrink2(vec2(5.0, 0.0)).with_min_y(rect.min.y + 4.0),
+                    door,
+                );
             }
         }
         PlanTool::Window => {
             if let Some(window) = preset("Single") {
-                draw_window(painter, rect, window);
+                painter.rect_filled(rect, 2.0, WALL);
+                draw_window(painter, rect.shrink(4.0), window);
             }
         }
-        PlanTool::Opening => {
-            if let Some(opening) = preset("Opening") {
-                draw_opening(painter, rect, opening);
-            }
-        }
+        PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
         tool => {
             let mut scene = house_view();
@@ -126,6 +130,45 @@ fn draw_select(painter: &Painter, rect: Rect, accent: Color32) {
     }
     painter.add(Shape::mesh(mesh));
     painter.add(Shape::closed_line(points.to_vec(), Stroke::new(0.9, INK)));
+}
+
+/// The Opening tool: one wall with both kinds of hole it makes, one down
+/// to the floor and a pass-through on its ledge, so it doesn't look like
+/// one of its own presets.
+fn draw_openings(painter: &Painter, rect: Rect) {
+    painter.rect_filled(rect, 2.0, WALL);
+    let at = |x: f32, y: f32| {
+        pos2(
+            rect.min.x + rect.width() * x,
+            rect.min.y + rect.height() * y,
+        )
+    };
+    for hole in [
+        Rect::from_min_max(at(0.1, 0.22), at(0.42, 1.0)),
+        Rect::from_min_max(at(0.54, 0.22), at(0.9, 0.62)),
+    ] {
+        block(painter, hole, HOLE);
+        painter.rect_stroke(
+            hole,
+            0.0,
+            Stroke::new(1.0, TRIM_SHADE),
+            egui::StrokeKind::Middle,
+        );
+        painter.extend(Shape::dashed_line(
+            &[
+                pos2(hole.min.x - 1.5, hole.min.y - 2.5),
+                pos2(hole.max.x + 1.5, hole.min.y - 2.5),
+            ],
+            Stroke::new(0.8, TRIM_SHADE),
+            2.5,
+            1.5,
+        ));
+    }
+    block(
+        painter,
+        Rect::from_min_max(at(0.52, 0.62), at(0.92, 0.62) + vec2(0.0, 2.2)),
+        TRIM,
+    );
 }
 
 /// Two walls meeting at a corner.
