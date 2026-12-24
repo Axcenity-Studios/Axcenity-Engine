@@ -104,6 +104,9 @@ pub struct PathSettings {
     /// span where less. Not read from the path by [`of`](Self::of): who
     /// applies the road sets it.
     pub shelf: [f32; 2],
+    /// Whether it lays box culverts through its fill (`Culverts`), so
+    /// Apply opens their mouths.
+    pub culverts: bool,
 }
 
 /// What a TerrainPath lays on the ground.
@@ -217,6 +220,10 @@ impl PathSettings {
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
+            culverts: matches!(
+                instance.property("Culverts"),
+                Some(Value::EnumItem(item)) if item.item == "Box"
+            ),
         })
     }
 }
@@ -762,6 +769,9 @@ pub fn apply_line_held(
         .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
     let shapes = crate::elevation::shapes(&line, held, &under);
+    // Box culverts through the fill: their aprons' ground lowered and
+    // their mouths holed, read before anything here changes.
+    let culverts = crate::structures::culverts_of(data, placement, path, &line, held);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line
@@ -820,7 +830,11 @@ pub fn apply_line_held(
             // Behind a retaining wall, ground higher than the road stays.
             let walled = wall_behind(path, &line, segment, at, away)
                 .is_some_and(|_| placement.world_y(height) > y);
-            if walled {
+            if let Some(low) = crate::structures::lower_culverts(&culverts, at.x, at.y) {
+                if path.flatten {
+                    height = height.min(placement.height_of(low));
+                }
+            } else if walled {
                 // Left for the wall to hold back.
             } else if shape == Shape::Skirted {
                 if path.flatten {
@@ -876,6 +890,7 @@ pub fn apply_line_held(
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
+        applied.samples += crate::structures::hole_culverts(data, placement, &culverts);
     }
     applied
 }

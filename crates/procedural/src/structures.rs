@@ -27,6 +27,7 @@
 
 mod bridges;
 mod causeway;
+mod culverts;
 mod shapes;
 mod tunnels;
 
@@ -133,6 +134,8 @@ pub struct StructureSettings {
     /// A row of lamps along each side of a tunnel, and lights.
     pub tunnel_lights: bool,
     pub embankment: EmbankmentSides,
+    /// Whether it lays box culverts through its fill (`Culverts`).
+    pub culverts: bool,
 }
 
 impl StructureSettings {
@@ -163,6 +166,7 @@ impl StructureSettings {
                 "Riprap" => EmbankmentSides::Riprap,
                 _ => EmbankmentSides::Earth,
             },
+            culverts: item("Culverts") == "Box",
         })
     }
 }
@@ -264,7 +268,8 @@ pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
     held.iter().any(|h| {
         !h.on_ground()
             && (h.elevation != Elevation::Embankment
-                || settings.embankment == EmbankmentSides::Riprap)
+                || settings.embankment == EmbankmentSides::Riprap
+                || settings.culverts)
     })
 }
 
@@ -350,7 +355,50 @@ pub(crate) fn pieces(
             Part::Fill => {}
         }
     }
+    let shelf = crate::road_props::shelf_of(path, props).map(f64::from);
+    culverts::lay(
+        &culverts::culverts(path, shelf, line, held, ground),
+        &mut out,
+    );
     Ok(out)
+}
+
+/// The box culverts Apply opens along `line` (held up by `held`) of
+/// `path`, read from `data`'s ground (placed by `placement`) before it
+/// changes it: see [`lower_culverts`] and [`hole_culverts`].
+pub(crate) fn culverts_of(
+    data: &TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> Vec<culverts::Culvert> {
+    if !path.culverts {
+        return Vec::new();
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let ground = |at: DVec2| {
+        crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    let half = path.span();
+    let shelf = path.shelf.map(|s| f64::from(s.max(half)));
+    culverts::culverts(path, shelf, &line, held, &ground)
+}
+
+/// The height Apply lowers the ground at world (`x`, `z`) to, on one of
+/// `culverts`' aprons: just under it.
+pub(crate) fn lower_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Option<f32> {
+    culverts::lowered_at(culverts, x, z)
+}
+
+/// Holes `data`'s cells across `culverts`' mouths, as Apply does, so the
+/// fill over each box doesn't close it. Returns how many cells it holed.
+pub(crate) fn hole_culverts(
+    data: &mut TerrainData,
+    placement: &Placement,
+    culverts: &[culverts::Culvert],
+) -> usize {
+    culverts::hole_mouths(data, placement, culverts)
 }
 
 /// Holes `data`'s cells (placed by `placement`) in the mouth of each of

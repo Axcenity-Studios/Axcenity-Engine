@@ -261,17 +261,22 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
+    shelf_of(&path, PropSettings::of(instance).as_ref())
+}
+
+/// [`shelf_sides`] for a road with settings `path` and roadside `props`.
+pub(crate) fn shelf_of(path: &PathSettings, props: Option<&PropSettings>) -> [f32; 2] {
     let span = f64::from(path.span());
-    let Some(props) = PropSettings::of(instance) else {
+    let Some(props) = props else {
         return [span as f32; 2];
     };
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
-            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+            out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + SHELF_MARGIN);
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
-            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         out as f32
     })
