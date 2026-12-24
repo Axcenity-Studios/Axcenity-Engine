@@ -634,8 +634,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         }
         OpeningKind::Door => {
             let look = match &opening.leaf_variant {
-                Some(path) => part(Material::Wood, Color3::new(1.0, 1.0, 1.0), 0.0)
-                    .with_variant(Some(path)),
+                Some(path) => {
+                    part(Material::Wood, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path))
+                }
                 None => part(Material::Wood, opening.leaf_color, 0.0),
             };
             let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
