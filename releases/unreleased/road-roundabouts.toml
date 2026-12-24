@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roundabouts"
+details = "The Draw Road tool draws a roundabout in two clicks: its middle, then its size. Roads drawn to its ring give way to it at a dashed line, with their zebra crossings a car length back, and their corners follow the ring's curve."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

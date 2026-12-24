@@ -187,6 +187,8 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
+            PlanAction::Gutter { plan, ray } => self.gutter_click(plan, ray),
+            PlanAction::Downspout { plan, from, to } => self.downspout_click(plan, from, to),
             PlanAction::AddSkylight { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Skylight");
                 let light = self.new_plan_item(
@@ -376,7 +378,7 @@ impl EditorApp {
     }
 
     /// A new, unparented `class` named `name` with `properties`.
-    fn new_plan_item(
+    pub(super) fn new_plan_item(
         &mut self,
         class: ClassName,
         name: &str,
@@ -1145,7 +1147,7 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
     })
 }
 
-fn tidy(value: f32) -> f32 {
+pub(super) fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0 + 0.0
 }
 
