@@ -30,8 +30,6 @@ pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
-mod floor_plan_stair_tests;
-#[cfg(test)]
 mod floor_plan_tests;
 mod footprint;
 #[cfg(test)]
@@ -268,12 +266,12 @@ fn model_ids(instance: &axcenity_core::Instance) -> Vec<String> {
     }
 }
 
-/// A FloorPlan's PlanWall, PlanOpening, PlanRoom or PlanStair: made from its whole
+/// A FloorPlan's PlanWall, PlanOpening or PlanRoom: made from its whole
 /// plan.
 fn is_plan_item(class: ClassName) -> bool {
     matches!(
         class,
-        ClassName::PlanWall | ClassName::PlanOpening | ClassName::PlanRoom | ClassName::PlanStair
+        ClassName::PlanWall | ClassName::PlanOpening | ClassName::PlanRoom
     )
 }
 
@@ -305,25 +303,6 @@ fn plan_entry(
                         format!("{value:?}").hash(&mut hasher);
                     }
                 }
-                // A level above: the level below's stairs cut its floors.
-                if let Some(below) = instance
-                    .parent()
-                    .and_then(|parent| world.get(parent))
-                    .filter(|below| below.class() == ClassName::FloorPlan)
-                {
-                    for (name, value) in below.properties() {
-                        name.hash(&mut hasher);
-                        format!("{value:?}").hash(&mut hasher);
-                    }
-                    for stair in below.children().iter().filter_map(|&id| world.get(id)) {
-                        if stair.class() == ClassName::PlanStair {
-                            for (name, value) in stair.properties() {
-                                name.hash(&mut hasher);
-                                format!("{value:?}").hash(&mut hasher);
-                            }
-                        }
-                    }
-                }
             }
             let layout = floor_plan::Plan::of(world, plan)
                 .map(|plan| floor_plan::Layout::of(&plan))
@@ -333,7 +312,7 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom or PlanStair makes from its plan.
+/// What a PlanWall, PlanOpening or PlanRoom makes from its plan.
 fn make_plan_item(
     world: &mut World,
     item: InstanceId,
@@ -351,9 +330,6 @@ fn make_plan_item(
             ClassName::PlanRoom => {
                 let room = plan.rooms.iter().find(|r| r.id == item)?;
                 floor_plan::room_blocks(&plan, layout, room)
-            }
-            ClassName::PlanStair => {
-                floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)
             }
             _ => return None,
         };

@@ -8,4 +8,4 @@
 
 local camera = world.CurrentCamera
 camera.CameraType = Enum.CameraType.Scriptable
-camera.Transform = Transform.lookAt(Vector3.new(-2, 50, -46), Vector3.new(0, 6, 0))
+camera.Transform = Transform.lookAt(Vector3.new(-2, 38, -42), Vector3.new(0, 0, 0))

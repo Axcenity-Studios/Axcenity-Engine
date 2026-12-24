@@ -29,9 +29,7 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod openings;
-mod stairs;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
-pub use stairs::{Stair, StairShape, stair_blocks, well};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -181,11 +179,6 @@ pub struct Plan {
     pub walls: Vec<Wall>,
     pub openings: Vec<Opening>,
     pub rooms: Vec<Room>,
-    pub stairs: Vec<Stair>,
-    /// The stairwells the level below's stairs need in this plan's
-    /// floors, on this plan (anticlockwise), when it's a level above:
-    /// inside another FloorPlan.
-    pub wells_below: Vec<[Vec2; 4]>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -264,7 +257,6 @@ impl Plan {
         let mut walls = Vec::new();
         let mut openings = Vec::new();
         let mut rooms = Vec::new();
-        let mut stairs = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -327,49 +319,15 @@ impl Plan {
                     ceiling: flag(item, "Ceiling", false),
                     ceiling_color: color(item, "CeilingColor", Color3::new(0.95, 0.95, 0.93)),
                 }),
-                ClassName::PlanStair => stairs.push(Stair {
-                    id: child,
-                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
-                    end: vector2(item, "End").unwrap_or(Vec2::new(0.0, 12.0)),
-                    shape: StairShape::of(item.property("Shape")),
-                    turn_left: !matches!(
-                        item.property("Turn"),
-                        Some(Value::EnumItem(turn)) if turn.item == "Right"
-                    ),
-                    width: number(item, "Width", 4.0).clamp(0.5, 100.0),
-                    rise: match number(item, "Rise", 0.0) {
-                        rise if rise > 0.0 => rise.min(1000.0),
-                        _ => wall_height + settings.floor_thickness,
-                    },
-                    step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
-                    material: material(item, "Material", Material::Wood),
-                    color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
-                }),
                 _ => {}
             }
         }
-        let mut plan = Plan {
+        Some(Plan {
             settings,
             walls,
             openings,
             rooms,
-            stairs,
-            wells_below: Vec::new(),
-        };
-        // A level above: the level below's stairs come up through it.
-        if let Some(below) = instance
-            .parent()
-            .filter(|&parent| world.get(parent).map(|p| p.class()) == Some(ClassName::FloorPlan))
-            .and_then(|parent| Plan::of(world, parent))
-        {
-            plan.wells_below = below
-                .stairs
-                .iter()
-                .filter_map(Stair::well)
-                .map(|well| well.map(|p| plan.to_plan(below.to_world(p, 0.0))))
-                .collect();
-        }
-        Some(plan)
+        })
     }
 
     /// The wall `id` stands for, by its place in `walls`.
@@ -461,64 +419,6 @@ impl Plan {
 
     fn wall_look(&self) -> Look {
         part(self.settings.wall_material, self.settings.wall_color, 0.0)
-    }
-}
-
-/// The turn of a box whose X runs along `x`, on the plan.
-pub(crate) fn turn(x: Vec2) -> Quat {
-    Quat::from_rotation_y((-x.y).atan2(x.x))
-}
-
-/// Somewhere on the plan to put boxes: `x` along and `z` across (each one
-/// unit long, square to each other) from `origin`.
-#[derive(Clone, Copy)]
-struct Frame {
-    origin: Vec2,
-    x: Vec2,
-    z: Vec2,
-}
-
-impl Frame {
-    /// A box from `x.0` to `x.1` along, `y.0` to `y.1` up and `z.0` to
-    /// `z.1` across, or nothing if it's too thin to see.
-    fn block(
-        &self,
-        name: &'static str,
-        x: (f32, f32),
-        y: (f32, f32),
-        z: (f32, f32),
-        look: &Look,
-    ) -> Option<Block> {
-        let size = Vec3::new(x.1 - x.0, y.1 - y.0, z.1 - z.0);
-        if size.min_element() < 0.01 {
-            return None;
-        }
-        let middle = self.origin + self.x * (x.0 + x.1) / 2.0 + self.z * (z.0 + z.1) / 2.0;
-        Some(Block {
-            name,
-            center: Vec3::new(middle.x, (y.0 + y.1) / 2.0, middle.y),
-            rotation: turn(self.x),
-            size,
-            look: look.clone(),
-        })
-    }
-}
-
-/// `look`, as a wedge.
-fn as_wedge(look: &Look) -> Look {
-    match look {
-        Look::Part {
-            material,
-            color,
-            transparency,
-            ..
-        } => Look::Part {
-            wedge: true,
-            material: *material,
-            color: *color,
-            transparency: *transparency,
-        },
-        other => other.clone(),
     }
 }
 
@@ -936,18 +836,25 @@ fn wall_box(
     })
 }
 
-/// A prism over the flat triangle `corners` (on the plan), from `bottom`
-/// to `top`.
-fn prism(
-    name: &'static str,
-    corners: [Vec2; 3],
-    (bottom, top): (f32, f32),
-    look: &Look,
-) -> Vec<Block> {
-    let lift = |p: Vec2| Vec3::new(p.x, (bottom + top) / 2.0, p.y);
-    let wedge = as_wedge(look);
+/// A prism over the flat triangle `corners` (on the plan), `height` tall.
+fn prism(name: &'static str, corners: [Vec2; 3], height: f32, look: &Look) -> Vec<Block> {
+    let lift = |p: Vec2| Vec3::new(p.x, height / 2.0, p.y);
+    let wedge = match look {
+        Look::Part {
+            material,
+            color,
+            transparency,
+            ..
+        } => Look::Part {
+            wedge: true,
+            material: *material,
+            color: *color,
+            transparency: *transparency,
+        },
+        other => other.clone(),
+    };
     let [a, b, c] = corners;
-    triangle_wedges(lift(a), lift(b), lift(c), top - bottom)
+    triangle_wedges(lift(a), lift(b), lift(c), height)
         .into_iter()
         .map(|(center, rotation, size)| Block {
             name,
@@ -967,9 +874,6 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let look = plan.wall_look();
     let holes = plan.holes(index);
     let height = wall.height;
-    // Walls run down through the floor, so the walls of a level above
-    // meet these under its floor.
-    let base = -plan.settings.floor_thickness;
     let d = wall.direction();
     let n = d.perp();
     let half = wall.thickness / 2.0;
@@ -988,7 +892,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 face(segment.start_b, -1.0),
             ];
             for triangle in triangulate(&quad) {
-                out.extend(prism("Wall", triangle, (base, height), &look));
+                out.extend(prism("Wall", triangle, height, &look));
             }
             continue;
         }
@@ -1008,7 +912,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism(
                 "Wall",
                 [face(a, 1.0), face(b, -1.0), short],
-                (base, height),
+                height,
                 &look,
             ));
         }
@@ -1019,8 +923,8 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             if to <= from {
                 continue;
             }
-            out.extend(wall_box(plan, index, (cursor, from), (base, height), &look));
-            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
+            out.extend(wall_box(plan, index, (cursor, from), (0.0, height), &look));
+            out.extend(wall_box(plan, index, (from, to), (0.0, hole.sill), &look));
             out.extend(wall_box(plan, index, (from, to), (hole.top, height), &look));
             cursor = to;
         }
@@ -1028,13 +932,13 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             plan,
             index,
             (cursor, core_to),
-            (base, height),
+            (0.0, height),
             &look,
         ));
     }
     for hub in layout.hubs.iter().filter(|hub| hub.wall == index) {
         for triangle in triangulate(&hub.corners) {
-            out.extend(prism("Wall", triangle, (base, hub.height), &look));
+            out.extend(prism("Wall", triangle, hub.height, &look));
         }
     }
     out.truncate(MAX_BLOCKS);
@@ -1042,10 +946,8 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
 }
 
 /// What `room` makes, on the plan: a floor under the plan's ground over
-/// the space the walls close round its point (in to the walls' faces,
-/// leaving stairwells for the level below's stairs), and a ceiling under
-/// the top of its walls if asked (leaving stairwells for this plan's
-/// stairs). Nothing if no walls close round it.
+/// the space the walls close round its point, and a ceiling under the top
+/// of its walls if asked. Nothing if no walls close round it.
 pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let Some(outline) = layout.room(plan, room.point) else {
         return Vec::new();
@@ -1055,28 +957,26 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     if thickness < 0.01 {
         return out;
     }
-    // In from the walls' middles to their faces: the walls run down
-    // through the floor and up to the ceiling.
-    let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+    let rectangle = is_rectangle(&outline);
     if room.floor {
         let look = part(room.floor_material, room.floor_color, 0.0);
-        out.extend(stairs::holed_slab(
-            "Floor",
-            &inner,
-            (-thickness, thickness),
-            &plan.wells_below,
-            &look,
+        out.extend(slab_blocks(
+            "Floor", &outline, -thickness, thickness, rectangle, &look,
         ));
     }
     if room.ceiling {
+        let half = plan.settings.wall_thickness / 2.0;
+        // In from the walls' middles to their faces, so it doesn't share
+        // the tops of the walls.
+        let inner = shrink(&outline, half);
         let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);
         let top = plan.settings.wall_height;
-        let wells: Vec<[Vec2; 4]> = plan.stairs.iter().filter_map(Stair::well).collect();
-        out.extend(stairs::holed_slab(
+        out.extend(slab_blocks(
             "Ceiling",
             &inner,
-            (top - thickness, thickness),
-            &wells,
+            top - thickness,
+            thickness,
+            rectangle,
             &look,
         ));
     }

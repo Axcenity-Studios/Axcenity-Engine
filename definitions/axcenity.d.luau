@@ -7968,7 +7968,7 @@ declare extern type BuildingGenerator extends Instance with
 	[string]: any
 end
 
---- A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms and PlanStairs in it; it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
+--- A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings and PlanRooms in it; it stands on its own flat ground at Position, turned round Y by Orientation. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
 declare extern type FloorPlan extends Instance with
 	--- Where the plan's ground is, in units: the top of its room floors, and the foot of its walls. Its walls, openings and rooms are placed from here.
 	Position: Vector3
@@ -8053,29 +8053,6 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	[string]: any
-end
-
---- Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. Straight stairs run from Start to End; L and U stairs climb half way along Start to End to a landing and turn (a quarter or half turn, Turn Left or Right seen walking up) for their second flight; a Spiral winds once round a post at Start, its treads reaching out to End. A FloorPlan inside this one is the level above: its floors (and this plan's ceilings) leave a stairwell over the stairs. Its steps are made again on every device whenever the plan changes and are never saved.
-declare extern type PlanStair extends Instance with
-	--- The middle of its bottom step, on the plan (X across, Y deep, in units); for a spiral, the middle of its post.
-	Start: Vector2
-	--- Where its first flight ends, on the plan: the top of straight stairs, the landing of L and U stairs, and a point on a spiral's edge (its treads reach out this far).
-	End: Vector2
-	--- Straight, L (a quarter turn at a landing half way up), U (a half turn, the second flight running back beside the first) or Spiral (`PlanStairShape`).
-	Shape: any
-	--- Which way L and U stairs turn, and a spiral winds, seen walking up them: Left or Right (`PlanStairTurn`).
-	Turn: any
-	--- How wide its flights and landing are, in units. A spiral's size comes from End.
-	Width: number
-	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.
-	Rise: number
-	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
-	StepHeight: number
-	--- What its steps are made of.
-	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The colour of its steps.
-	Color: Color
 	[string]: any
 end
 
@@ -8246,7 +8223,6 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanWall") -> PlanWall)
 		& ((className: "PlanOpening") -> PlanOpening)
 		& ((className: "PlanRoom") -> PlanRoom)
-		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

@@ -21,7 +21,7 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, StairShape, inside_side, plan_of, well,
+    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, inside_side, plan_of,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -43,8 +43,6 @@ const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
 const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
-const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
-const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,18 +54,16 @@ pub enum PlanTool {
     Door,
     Window,
     Opening,
-    Stairs,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 7] = [
+    pub const ALL: [PlanTool; 6] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
         PlanTool::Door,
         PlanTool::Window,
         PlanTool::Opening,
-        PlanTool::Stairs,
     ];
 
     pub fn label(self) -> &'static str {
@@ -78,7 +74,6 @@ impl PlanTool {
             PlanTool::Door => "Door",
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
-            PlanTool::Stairs => "Stairs",
         }
     }
 
@@ -95,9 +90,6 @@ impl PlanTool {
             PlanTool::Door => "Click a wall to put a door in it.",
             PlanTool::Window => "Click a wall to put a window in it.",
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
-            PlanTool::Stairs => {
-                "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above."
-            }
         }
     }
 
@@ -138,13 +130,6 @@ pub enum PlanAction {
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
-    /// New stairs from `start` (the foot) to `end` (the end of their first
-    /// flight), shaped as the Stairs tool says.
-    AddStair {
-        plan: InstanceId,
-        start: Vec2,
-        end: Vec2,
-    },
 }
 
 /// What a point snapped to.
@@ -189,7 +174,7 @@ pub struct PlanInput {
     pub grid: f32,
     /// The plan being drawn on and the last corner placed with Wall.
     chain: Option<(InstanceId, Vec2)>,
-    /// Where a Room or Stairs drag started.
+    /// Where a Room drag started.
     room_from: Option<Vec2>,
     drag: Option<Drag>,
     pressed: bool,
@@ -202,9 +187,6 @@ pub struct PlanInput {
     /// The preset (its place in `PRESETS`) the Door, Window and Opening
     /// tools make, in that order.
     pub presets: [usize; 3],
-    /// The shape of stairs the Stairs tool makes, and which way they turn.
-    pub stair_shape: StairShape,
-    pub stair_turn_left: bool,
 }
 
 impl Default for PlanInput {
@@ -221,8 +203,6 @@ impl Default for PlanInput {
             released: false,
             presets: [OpeningKind::Door, OpeningKind::Window, OpeningKind::Opening]
                 .map(|kind| Preset::of_kind(kind).next().map_or(0, |(i, _)| i)),
-            stair_shape: StairShape::Straight,
-            stair_turn_left: true,
         }
     }
 }
@@ -568,34 +548,6 @@ impl PlanInput {
                     true,
                 )
             }
-            PlanTool::Stairs => {
-                let from = self.room_from;
-                self.hover =
-                    over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
-                if pressed && over.is_some() {
-                    self.room_from = self.hover.map(|h| h.at);
-                    return (None, true);
-                }
-                let Some(from) = from else {
-                    return (None, over.is_some());
-                };
-                if down {
-                    return (None, true);
-                }
-                self.room_from = None;
-                let to = self.hover.map_or(from, |h| h.at);
-                if from.distance(to) < 1.0 {
-                    return (None, true);
-                }
-                (
-                    Some(PlanAction::AddStair {
-                        plan: plan_id,
-                        start: from,
-                        end: to,
-                    }),
-                    true,
-                )
-            }
             PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
                 let kind = self.tool.opening().unwrap_or(OpeningKind::Window);
                 self.hover_opening = over.and_then(|p| self.opening_spot(screen, world, &plan, p));
@@ -773,45 +725,6 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     );
 }
 
-/// The closed outline `corners`, drawn by `line`.
-fn outline_on(
-    painter: &egui::Painter,
-    line: &impl Fn(Vec2, Vec2) -> Option<[egui::Pos2; 2]>,
-    corners: &[Vec2],
-    stroke: egui::Stroke,
-) {
-    for i in 0..corners.len() {
-        if let Some(segment) = line(corners[i], corners[(i + 1) % corners.len()]) {
-            painter.line_segment(segment, stroke);
-        }
-    }
-}
-
-/// An arrow from `from` to `to` (the way up stairs), drawn by `line`.
-fn arrow(
-    painter: &egui::Painter,
-    line: &impl Fn(Vec2, Vec2) -> Option<[egui::Pos2; 2]>,
-    from: Vec2,
-    to: Vec2,
-    color: egui::Color32,
-) {
-    let stroke = egui::Stroke::new(2.0, color);
-    let Some(d) = (to - from).try_normalize() else {
-        return;
-    };
-    let head = (to - from).length().min(3.0) * 0.3;
-    for segment in [
-        line(from, to),
-        line(to, to - d * head + d.perp() * head * 0.6),
-        line(to, to - d * head - d.perp() * head * 0.6),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        painter.line_segment(segment, stroke);
-    }
-}
-
 /// Where `kind`'s tool keeps its preset in `PlanInput::presets`.
 fn slot(kind: OpeningKind) -> usize {
     match kind {
@@ -919,30 +832,6 @@ pub fn paint(
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
         }
     }
-    // The level below, faintly, to draw this one over.
-    if let Some(below) = editing
-        .and_then(|id| world.get(id)?.parent())
-        .and_then(|parent| Plan::of(world, parent))
-    {
-        let here = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
-        for wall in &below.walls {
-            if let Some(segment) = line(here(wall.start), here(wall.end)) {
-                painter.line_segment(segment, egui::Stroke::new(1.5, BELOW_COLOR));
-            }
-        }
-    }
-    // Stairs: their outline, and an arrow up their first flight.
-    for stair in &plan.stairs {
-        let color = if selection.contains(&stair.id) {
-            SELECTED_COLOR
-        } else {
-            STAIR_COLOR
-        };
-        if let Some(outline) = stair.well() {
-            outline_on(painter, &line, &outline, egui::Stroke::new(1.5, color));
-        }
-        arrow(painter, &line, stair.start, stair.end, color);
-    }
     // Doors: each leaf's swing, as on a drawn plan.
     let layout = Layout::of(&plan);
     for opening in &plan.openings {
@@ -1016,22 +905,6 @@ pub fn paint(
                     format!("{} × {}", length_text(size.x), length_text(size.y)),
                 );
             }
-        }
-        if let (Some(from), PlanTool::Stairs) = (input.room_from, input.tool)
-            && let Some(outline) = well(
-                input.stair_shape,
-                input.stair_turn_left,
-                (from, hover.at),
-                4.0,
-            )
-        {
-            outline_on(
-                painter,
-                &line,
-                &outline,
-                egui::Stroke::new(2.5, GHOST_COLOR),
-            );
-            arrow(painter, &line, from, hover.at, GHOST_COLOR);
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
@@ -1227,32 +1100,6 @@ mod tests {
         assert!(closed);
         assert_eq!(corners[0], Vec2::new(-4.0, -3.0));
         assert_eq!(corners[2], Vec2::new(8.0, 6.0));
-    }
-
-    #[test]
-    fn dragging_with_the_stairs_tool_adds_stairs_up_the_drag() {
-        let (ctx, world, plan) = setup();
-        let mut input = PlanInput {
-            tool: PlanTool::Stairs,
-            ..PlanInput::default()
-        };
-        let (from, to) = (spot((2.0, -6.0)), spot((2.0, 6.0)));
-        let mut actions = Vec::new();
-        for events in [
-            vec![egui::Event::PointerMoved(from)],
-            vec![button(from, true)],
-            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
-            vec![egui::Event::PointerMoved(to)],
-            vec![button(to, false)],
-        ] {
-            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
-        }
-        let [PlanAction::AddStair { start, end, .. }] = actions.as_slice() else {
-            panic!("{actions:?}");
-        };
-        // Snapped to the grid (and the angle from the foot).
-        assert!(start.distance(Vec2::new(2.0, -6.0)) < 1e-3, "{start}");
-        assert!(end.distance(Vec2::new(2.0, 6.0)) < 1e-3, "{end}");
     }
 
     #[test]

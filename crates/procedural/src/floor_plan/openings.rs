@@ -243,6 +243,46 @@ pub fn inside_side(plan: &Plan, layout: &Layout, opening: &Opening) -> f32 {
     side * flip
 }
 
+/// The turn of a box whose X runs along `x`, on the plan.
+fn turn(x: Vec2) -> Quat {
+    Quat::from_rotation_y((-x.y).atan2(x.x))
+}
+
+/// Somewhere on the plan to put boxes: `x` along and `z` across (each one
+/// unit long, square to each other) from `origin`.
+#[derive(Clone, Copy)]
+struct Frame {
+    origin: Vec2,
+    x: Vec2,
+    z: Vec2,
+}
+
+impl Frame {
+    /// A box from `x.0` to `x.1` along, `y.0` to `y.1` up and `z.0` to
+    /// `z.1` across, or nothing if it's too thin to see.
+    fn block(
+        &self,
+        name: &'static str,
+        x: (f32, f32),
+        y: (f32, f32),
+        z: (f32, f32),
+        look: &Look,
+    ) -> Option<Block> {
+        let size = Vec3::new(x.1 - x.0, y.1 - y.0, z.1 - z.0);
+        if size.min_element() < 0.01 {
+            return None;
+        }
+        let middle = self.origin + self.x * (x.0 + x.1) / 2.0 + self.z * (z.0 + z.1) / 2.0;
+        Some(Block {
+            name,
+            center: Vec3::new(middle.x, (y.0 + y.1) / 2.0, middle.y),
+            rotation: turn(self.x),
+            size,
+            look: look.clone(),
+        })
+    }
+}
+
 /// Glass from `x.0` to `x.1` and `y.0` to `y.1` split into `panes` (as
 /// many as fit), centred `z` across: each pane and the bars between them.
 fn glazing(

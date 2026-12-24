@@ -142,16 +142,6 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningHinge",
         items: &["Left", "Right"],
     },
-    // The shape of a FloorPlan's PlanStair (world building).
-    PropertyEnum {
-        name: "PlanStairShape",
-        items: &["Straight", "L", "U", "Spiral"],
-    },
-    // Which way a PlanStair turns (world building).
-    PropertyEnum {
-        name: "PlanStairTurn",
-        items: &["Left", "Right"],
-    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

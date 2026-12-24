@@ -554,11 +554,6 @@ pub enum ClassName {
     /// `Point`. It lays a floor there (and a ceiling, if asked), made
     /// again whenever the plan changes and never saved.
     PlanRoom,
-    /// Inside a FloorPlan: stairs from `Start` up to the floor above,
-    /// straight, turning (L or U) or spiral. They cut a stairwell in the
-    /// floor of a FloorPlan inside this one (the level above). Made again
-    /// whenever the plan changes and never saved.
-    PlanStair,
 }
 
 impl ClassName {
@@ -732,7 +727,6 @@ impl ClassName {
         ClassName::PlanWall,
         ClassName::PlanOpening,
         ClassName::PlanRoom,
-        ClassName::PlanStair,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -892,7 +886,6 @@ impl ClassName {
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
             ClassName::PlanRoom => "PlanRoom",
-            ClassName::PlanStair => "PlanStair",
         }
     }
 
@@ -3461,24 +3454,6 @@ impl ClassName {
                 ("Ceiling", Value::Bool(false)),
                 ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
             ],
-            ClassName::PlanStair => vec![
-                // The middle of its bottom step, on the plan.
-                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
-                // Where its first flight ends: for straight stairs the
-                // top; for a spiral, a point on its edge.
-                ("End", Value::Vector2(Vector2::new(0.0, 12.0))),
-                ("Shape", enum_item("PlanStairShape", "Straight")),
-                // Which way L and U stairs turn, and a spiral winds.
-                ("Turn", enum_item("PlanStairTurn", "Left")),
-                ("Width", Value::Number(4.0)),
-                // How high they climb; 0 is up to the floor above (the
-                // plan's WallHeight and FloorThickness).
-                ("Rise", Value::Number(0.0)),
-                // The tallest a step may be; they're all the same.
-                ("StepHeight", Value::Number(0.75)),
-                ("Material", Value::Material(Material::Wood)),
-                ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
-            ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4207,7 +4182,6 @@ impl ClassName {
             | ClassName::PlanWall
             | ClassName::PlanOpening
             | ClassName::PlanRoom
-            | ClassName::PlanStair
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

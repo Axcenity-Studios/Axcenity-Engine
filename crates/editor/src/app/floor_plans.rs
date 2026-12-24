@@ -10,7 +10,7 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, StairShape, inner_point, smallest_round,
+    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, inner_point, smallest_round,
 };
 use axcenity_render::glam::Vec2;
 
@@ -78,7 +78,6 @@ impl EditorApp {
                 kind,
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
-            PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
             PlanAction::MoveOpening { opening, offset } => {
                 let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
                 self.change(
@@ -235,129 +234,6 @@ impl EditorApp {
         self.select_from_viewport(Some(opening));
     }
 
-    /// New stairs in `plan` from `start` up their first flight to `end`,
-    /// shaped as the Stairs tool says, as one step. They're selected.
-    pub(super) fn add_plan_stair(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
-        let input = &self.viewport.plan;
-        let name = tree::unique_name(&self.world, plan, "Stairs");
-        let enum_value = |enum_name: &str, item: &str| {
-            Value::EnumItem(axcenity_core::EnumItem {
-                enum_name: enum_name.to_owned(),
-                item: item.to_owned(),
-            })
-        };
-        let stair = self.new_plan_item(
-            ClassName::PlanStair,
-            &name,
-            vec![
-                (
-                    "Start",
-                    Value::Vector2(Vector2::new(tidy(start.x), tidy(start.y))),
-                ),
-                (
-                    "End",
-                    Value::Vector2(Vector2::new(tidy(end.x), tidy(end.y))),
-                ),
-                (
-                    "Shape",
-                    enum_value("PlanStairShape", input.stair_shape.name()),
-                ),
-                (
-                    "Turn",
-                    enum_value(
-                        "PlanStairTurn",
-                        if input.stair_turn_left {
-                            "Left"
-                        } else {
-                            "Right"
-                        },
-                    ),
-                ),
-            ],
-        );
-        self.place_in_plan(plan, vec![stair], format!("Add {name}"));
-        self.select_from_viewport(Some(stair));
-    }
-
-    /// A level above `plan`: a FloorPlan inside it, standing on its walls
-    /// (WallHeight and FloorThickness higher), with its settings and a
-    /// copy of its walls, rooms and windows, as one step. It's selected,
-    /// so the Floor Plan panel draws on it.
-    pub(super) fn add_level_above(&mut self, plan: InstanceId) {
-        if self.playing() {
-            return;
-        }
-        let Some(read) = Plan::of(&self.world, plan) else {
-            return;
-        };
-        let Some(instance) = self.world.get(plan) else {
-            return;
-        };
-        let mut properties: Vec<(&'static str, Value)> = ClassName::FloorPlan
-            .default_properties()
-            .into_iter()
-            .filter_map(|(name, _)| Some((name, instance.property(name)?.clone())))
-            .collect();
-        let up = read.settings.wall_height + read.settings.floor_thickness;
-        let at = read.settings.origin + axcenity_render::glam::Vec3::Y * up;
-        for (name, value) in &mut properties {
-            if *name == "Position" {
-                *value = Value::Vector3(Vector3::new(tidy(at.x), tidy(at.y), tidy(at.z)));
-            }
-        }
-        // Its number counts the levels down to the ground floor.
-        let mut number = 2;
-        let mut below = instance.parent();
-        while let Some(id) =
-            below.filter(|&id| self.world.get(id).map(|i| i.class()) == Some(ClassName::FloorPlan))
-        {
-            number += 1;
-            below = self.world.get(id).and_then(|i| i.parent());
-        }
-        let items: Vec<InstanceId> = instance.children().to_vec();
-        let name = tree::unique_name(&self.world, plan, &format!("Level {number}"));
-        let level = self.new_plan_item(ClassName::FloorPlan, &name, properties);
-        let copy = |app: &mut EditorApp, from: InstanceId| -> Option<InstanceId> {
-            let source = app.world.get(from)?;
-            let (class, item_name) = (source.class(), source.name().to_owned());
-            let values: Vec<(&'static str, Value)> = class
-                .default_properties()
-                .into_iter()
-                .filter_map(|(name, _)| Some((name, source.property(name)?.clone())))
-                .collect();
-            let id = app.new_plan_item(class, &item_name, values);
-            app.world.set_parent(id, Some(level)).ok()?;
-            Some(id)
-        };
-        let mut walls = std::collections::HashMap::new();
-        for &item in &items {
-            let class = self.world.get(item).map(|i| i.class());
-            if matches!(class, Some(ClassName::PlanWall | ClassName::PlanRoom))
-                && let Some(id) = copy(self, item)
-                && class == Some(ClassName::PlanWall)
-            {
-                walls.insert(item, id);
-            }
-        }
-        for opening in read
-            .openings
-            .iter()
-            .filter(|o| o.kind == OpeningKind::Window)
-        {
-            if let Some(&wall) = opening.wall.and_then(|w| walls.get(&w))
-                && let Some(id) = copy(self, opening.id)
-            {
-                let _ = self
-                    .world
-                    .set_property(id, "Wall", Value::Instance(Some(wall)));
-            }
-        }
-        self.place_in_plan(plan, vec![level], format!("Add {name}"));
-        self.select_from_viewport(Some(level));
-        self.viewport.plan.stop();
-        self.viewport.plan.tool = PlanTool::Select;
-    }
-
     /// Bake for a FloorPlan or anything in one: every part its walls,
     /// openings and rooms made becomes ordinary parts in a Model where the
     /// plan was, and the plan is removed, as one undo step.
@@ -366,16 +242,6 @@ impl EditorApp {
             return;
         }
         self.generate_frame();
-        // The whole building: from its ground floor up.
-        let mut plan = plan;
-        while let Some(below) = self
-            .world
-            .get(plan)
-            .and_then(|i| i.parent())
-            .filter(|&p| self.world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
-        {
-            plan = below;
-        }
         let Some(instance) = self.world.get(plan) else {
             return;
         };
@@ -383,15 +249,26 @@ impl EditorApp {
         let Some(parent) = instance.parent() else {
             return;
         };
-        let count = made_count(&self.world, plan);
-        if count == 0 {
+        let results: Vec<InstanceId> = instance
+            .children()
+            .iter()
+            .flat_map(|&item| self.world.get(item).map(|i| i.children().to_vec()))
+            .flatten()
+            .collect();
+        if results.is_empty() {
             self.output.warning(format!(
                 "{name} hasn't made anything to bake: draw some walls first."
             ));
             return;
         }
         let before = self.world.clone();
-        let model = self.bake_level(plan);
+        let model = self
+            .world
+            .create(ClassName::Model)
+            .expect("a Model can be made");
+        for &id in &results {
+            let _ = self.world.set_parent(id, Some(model));
+        }
         let index = self
             .world
             .get(parent)
@@ -404,37 +281,8 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, format!("Bake {name}"), before);
         self.select_from_viewport(Some(model));
-        self.output.info(format!("Baked {name}: {count} parts."));
-    }
-
-    /// A Model holding every part `plan`'s items made, and a Model of
-    /// each level above it, named after it.
-    fn bake_level(&mut self, plan: InstanceId) -> InstanceId {
-        let model = self
-            .world
-            .create(ClassName::Model)
-            .expect("a Model can be made");
-        let items = self
-            .world
-            .get(plan)
-            .map(|i| i.children().to_vec())
-            .unwrap_or_default();
-        for item in items {
-            let Some(instance) = self.world.get(item) else {
-                continue;
-            };
-            if instance.class() == ClassName::FloorPlan {
-                let name = instance.name().to_owned();
-                let level = self.bake_level(item);
-                let _ = self.world.set_name(level, name);
-                let _ = self.world.set_parent(level, Some(model));
-            } else {
-                for part in instance.children().to_vec() {
-                    let _ = self.world.set_parent(part, Some(model));
-                }
-            }
-        }
-        model
+        self.output
+            .info(format!("Baked {name}: {} parts.", results.len()));
     }
 
     /// The Floor Plan panel: the tools, the grid and a view from above, at
@@ -456,7 +304,6 @@ impl EditorApp {
         let mut change = None;
         let input = &mut self.viewport.plan;
         let mut top_view = false;
-        let mut level_above = false;
         egui::Area::new(egui::Id::new("floor plan panel"))
             .pivot(egui::Align2::CENTER_TOP)
             .fixed_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
@@ -478,7 +325,6 @@ impl EditorApp {
                                     PlanTool::Door => icons::DOOR,
                                     PlanTool::Window => icons::FRAME_CORNERS,
                                     PlanTool::Opening => icons::DOOR_OPEN,
-                                    PlanTool::Stairs => icons::LADDER,
                                 };
                                 if ui
                                     .selectable_label(
@@ -508,42 +354,8 @@ impl EditorApp {
                             {
                                 top_view = true;
                             }
-                            if ui
-                                .button(theme::with_icon(icons::STACK, "Add Level Above"))
-                                .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
-                                .clicked()
-                            {
-                                level_above = true;
-                            }
                         });
-                        if input.tool == PlanTool::Stairs {
-                            ui.horizontal_wrapped(|ui| {
-                                for shape in StairShape::ALL {
-                                    let label = match shape {
-                                        StairShape::Straight => "Straight",
-                                        StairShape::L => "L (quarter turn)",
-                                        StairShape::U => "U (half turn)",
-                                        StairShape::Spiral => "Spiral",
-                                    };
-                                    if ui
-                                        .selectable_label(input.stair_shape == shape, label)
-                                        .clicked()
-                                    {
-                                        input.stair_shape = shape;
-                                    }
-                                }
-                                ui.separator();
-                                for (left, label) in [(true, "Turn Left"), (false, "Turn Right")] {
-                                    if ui
-                                        .selectable_label(input.stair_turn_left == left, label)
-                                        .tip("Which way L and U stairs turn, and a spiral winds, going up.")
-                                        .clicked()
-                                    {
-                                        input.stair_turn_left = left;
-                                    }
-                                }
-                            });
-                        } else if let Some(kind) = input.tool.opening() {
+                        if let Some(kind) = input.tool.opening() {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label("Make");
                                 for (index, preset) in Preset::of_kind(kind) {
@@ -600,9 +412,6 @@ impl EditorApp {
         }
         if let Some(change) = change {
             self.change_openings(&chosen, change);
-        }
-        if level_above {
-            self.add_level_above(plan);
         }
     }
 
@@ -681,24 +490,6 @@ pub(super) enum OpeningChange {
     Preset(usize),
     Flip,
     SwapHinge,
-}
-
-/// How many parts `plan`'s items (and its levels above) have made.
-fn made_count(world: &World, plan: InstanceId) -> usize {
-    world.get(plan).map_or(0, |instance| {
-        instance
-            .children()
-            .iter()
-            .filter_map(|&id| Some((id, world.get(id)?)))
-            .map(|(id, item)| {
-                if item.class() == ClassName::FloorPlan {
-                    made_count(world, id)
-                } else {
-                    item.children().len()
-                }
-            })
-            .sum()
-    })
 }
 
 fn tidy(value: f32) -> f32 {

@@ -118,14 +118,13 @@ fn four_walls_close_a_square_with_clean_corners() {
     let walls = square(&mut world, plan);
     make(&mut world);
     let made = parts(&world, &walls);
-    // 21 x 21 outside, 19 x 19 inside, 11 tall: nothing overlaps.
-    assert!((volume(&made) - 880.0).abs() < 0.5, "{}", volume(&made));
-    // Every wall is 10 tall above the plan's ground, and runs down
-    // through its floor (1 thick).
+    // 21 x 21 outside, 19 x 19 inside, 10 tall: nothing overlaps.
+    assert!((volume(&made) - 800.0).abs() < 0.5, "{}", volume(&made));
+    // Every wall is 10 tall, from the plan's ground.
     for (_, center, size, wedge) in &made {
         let tall = if *wedge { size.x } else { size.y };
-        assert!((tall - 11.0).abs() < 1e-3, "{size}");
-        assert!((center.y - 4.5).abs() < 1e-3, "{center}");
+        assert!((tall - 10.0).abs() < 1e-3, "{size}");
+        assert!((center.y - 5.0).abs() < 1e-3, "{center}");
     }
 }
 
@@ -145,7 +144,7 @@ fn a_mitred_corner_at_any_angle_neither_overlaps_nor_leaves_a_gap() {
         // thickness exactly.
         let made = parts(&world, &walls);
         assert!(
-            (volume(&made) - 220.0).abs() < 0.5,
+            (volume(&made) - 200.0).abs() < 0.5,
             "{degrees}: {}",
             volume(&made)
         );
@@ -162,16 +161,16 @@ fn an_interior_wall_ending_on_another_makes_a_t_and_two_rooms() {
     let right = room(&mut world, plan, (15.0, 10.0));
     make(&mut world);
     // The square's 80 square units plus the inside wall's 19 between the
-    // outer walls' faces, 11 tall.
+    // outer walls' faces, 10 tall.
     let made = parts(&world, &walls);
-    assert!((volume(&made) - 1089.0).abs() < 0.5, "{}", volume(&made));
-    // Each room's floor covers its half, up to the walls' faces.
+    assert!((volume(&made) - 990.0).abs() < 0.5, "{}", volume(&made));
+    // Each room's floor covers its half, up to the walls' middles.
     for room in [left, right] {
         let floor = parts(&world, &[room]);
         assert_eq!(floor.len(), 1, "{floor:?}");
         let (name, center, size, _) = &floor[0];
         assert_eq!(name, "Floor");
-        assert!((size.x * size.z - 9.0 * 19.0).abs() < 0.01, "{size}");
+        assert!((size.x * size.z - 200.0).abs() < 0.01, "{size}");
         assert!((size.y - 1.0).abs() < 1e-3);
         // Its top is the plan's ground.
         assert!((center.y + 0.5).abs() < 1e-3, "{center}");
@@ -187,9 +186,9 @@ fn crossing_walls_join_in_the_middle_without_overlapping() {
         wall(&mut world, plan, (0.0, -10.0), (0.0, 10.0)),
     ];
     make(&mut world);
-    // 20 + 20 less the 1 x 1 they share, 11 tall.
+    // 20 + 20 less the 1 x 1 they share, 10 tall.
     let made = parts(&world, &walls);
-    assert!((volume(&made) - 429.0).abs() < 0.5, "{}", volume(&made));
+    assert!((volume(&made) - 390.0).abs() < 0.5, "{}", volume(&made));
 }
 
 #[test]
@@ -201,7 +200,7 @@ fn a_window_cuts_its_hole_and_fills_it_with_a_frame_and_glass() {
     make(&mut world);
     // 4 wide, 4 tall, through a wall 1 thick.
     let made = parts(&world, &walls);
-    assert!((volume(&made) - 864.0).abs() < 0.5, "{}", volume(&made));
+    assert!((volume(&made) - 784.0).abs() < 0.5, "{}", volume(&made));
     let frame = parts(&world, &[window]);
     assert!(frame.iter().any(|(name, ..)| name == "Glass"));
     assert_eq!(frame.iter().filter(|(name, ..)| name == "Frame").count(), 4);
@@ -230,7 +229,7 @@ fn a_door_reaches_the_floor_and_a_plain_opening_makes_no_frame() {
     // The door's 4 x 7 and the opening's 4 x 4 go through walls 1 thick.
     let made = parts(&world, &walls);
     assert!(
-        (volume(&made) - (880.0 - 28.0 - 16.0)).abs() < 0.5,
+        (volume(&made) - (800.0 - 28.0 - 16.0)).abs() < 0.5,
         "{}",
         volume(&made)
     );
@@ -287,9 +286,8 @@ fn an_l_shaped_room_gets_a_floor_of_its_own_shape_and_a_ceiling() {
         .filter(|(n, ..)| n == "Ceiling")
         .cloned()
         .collect();
-    // Wedge pairs 1 thick over its 300 square units, less the half wall
-    // round it (19 x 9 and 9 x 10).
-    assert!((volume(&floors) - 261.0).abs() < 0.5, "{}", volume(&floors));
+    // Wedge pairs 1 thick over its 300 square units.
+    assert!((volume(&floors) - 300.0).abs() < 0.5, "{}", volume(&floors));
     // The ceiling stops at the walls' faces, under their tops.
     assert!(volume(&ceilings) < 300.0 && volume(&ceilings) > 250.0);
     for (_, center, ..) in &ceilings {
@@ -321,7 +319,7 @@ fn the_plan_stands_where_its_position_and_turn_put_it() {
     assert_eq!(made.len(), 1);
     // Turned a quarter round Y: +X on the plan is -Z in the world.
     assert!(
-        made[0].1.distance(Vec3::new(100.0, 9.5, -5.0)) < 1e-3,
+        made[0].1.distance(Vec3::new(100.0, 10.0, -5.0)) < 1e-3,
         "{}",
         made[0].1
     );
