@@ -769,10 +769,11 @@ fn the_overlay_is_drawn_only_where_the_feature_shows() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// Wears the casual suit, the fedora and the long hair.
+/// Wears the navy shirt and dark jeans, the fedora and the long hair.
 fn dress(studio: &mut Studio) {
     for (slot, item) in [
-        ("top", "makehuman/male-casualsuit01"),
+        ("top", "makehuman/male-casualsuit01-shirt"),
+        ("bottom", "makehuman/male-casualsuit01-jeans"),
         ("headwear", "makehuman/fedora"),
         ("hair", "makehuman/hair-long01"),
     ] {

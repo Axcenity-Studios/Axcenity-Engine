@@ -162,6 +162,7 @@ fn graphics_settings_survive_a_restart() {
         ray_traced_global_illumination: Some(axcenity_render::RayTracedGlobalIllumination::High),
         ray_traced_reflections: Some(axcenity_render::RayTracedReflections::Medium),
         ray_tracing: Some(true),
+        headset: false,
     };
     let mut storage = MemoryStorage::default();
     eframe::App::save(&mut app, &mut storage);

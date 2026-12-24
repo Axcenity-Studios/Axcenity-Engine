@@ -128,6 +128,10 @@ struct JobRaw {
     moves_start: u32,
     vertices: u32,
     skin: u32,
+    /// For a hairstyle's strands, how many corners come before the
+    /// strands', each strand corner moving with one of those's sums
+    /// (its anchor, `GpuSkin::anchored`); 0 for any other mesh.
+    anchored: u32,
 }
 
 /// The frame's totals. Must match `Totals` in posing.wgsl.
@@ -395,6 +399,9 @@ pub(super) struct Posing {
     /// skin's address (only compared, never followed, so the pass stays
     /// `Send`) and the mesh.
     offsets: FxHashMap<(usize, MeshKey), u32>,
+    /// The bytes of `sums` (offset, size) to set back to 0 after this
+    /// frame's posing: those strands read ([`JobRaw::anchored`]).
+    clears: Vec<(u64, u64)>,
     /// Counts up whenever `posed` or `previous` is made again, so the
     /// bindings holding them are made again too.
     pub(super) generation: u64,
@@ -499,7 +506,12 @@ impl Posing {
             ),
             jobs: buffer(device, "posed items", 64, storage),
             active: buffer(device, "active shapes", 64, storage),
-            sums: buffer(device, "shape sums", 64, wgpu::BufferUsages::STORAGE),
+            sums: buffer(
+                device,
+                "shape sums",
+                64,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            ),
             arena: Arena::new(device),
             posed: buffer(device, "posed corners", 64, posed_usage(device)),
             previous: buffer(
@@ -514,6 +526,7 @@ impl Posing {
             moves: 0,
             copy_previous: false,
             offsets: FxHashMap::default(),
+            clears: Vec::new(),
             generation: 0,
             stats: PosingStats::default(),
         }
@@ -566,6 +579,7 @@ impl Posing {
         self.last_corners = self.corners;
         self.copy_previous = keep_previous && self.last_corners > 0;
         self.offsets.clear();
+        self.clears.clear();
         // Each pair (the requests name each once: `pose_frame` lists them
         // so), with its mesh, joints and active shapes.
         struct Candidate<'a> {
@@ -631,6 +645,12 @@ impl Posing {
             }
             let shape_moves: u32 = candidate.shapes.iter().map(|(_, shape)| shape.count).sum();
             let offset = corners as u32;
+            // A hairstyle's strands have sums only for the corners before
+            // them, which they read (`cs_pose`), so those are cleared after.
+            let gpu_skin_anchored = match candidate.shapes.is_empty() {
+                true => 0,
+                false => candidate.gpu.skin.as_ref().map_or(0, |skin| skin.anchored),
+            };
             jobs.push(JobRaw {
                 posed: offset,
                 corners: candidate.gpu.vertex_count,
@@ -647,6 +667,7 @@ impl Posing {
                 moves_start: moves as u32,
                 vertices: source.vertices,
                 skin: source.skin,
+                anchored: gpu_skin_anchored,
             });
             // Each shape's moves are where the arena took them up.
             active.extend(
@@ -656,7 +677,12 @@ impl Posing {
                     .zip(firsts)
                     .map(|((_, shape), first)| ActiveShape { first, ..*shape }),
             );
-            if !candidate.shapes.is_empty() {
+            if gpu_skin_anchored > 0 {
+                let bytes = SUMS_PER_CORNER * 4;
+                self.clears
+                    .push((sums * bytes, u64::from(gpu_skin_anchored) * bytes));
+                sums += u64::from(gpu_skin_anchored);
+            } else if !candidate.shapes.is_empty() {
                 sums += u64::from(candidate.gpu.vertex_count);
             }
             corners += u64::from(candidate.gpu.vertex_count);
@@ -725,12 +751,13 @@ impl Posing {
             size_of_val(active) as u64,
             storage,
         );
-        // New sums are zeroed; `cs_pose` sets each back to 0 once read.
+        // New sums are zeroed; `cs_pose` sets each back to 0 once read (or
+        // `record` clears them, for strands).
         grow(
             &mut self.sums,
             "shape sums",
             sums * SUMS_PER_CORNER * 4,
-            wgpu::BufferUsages::STORAGE,
+            storage,
         );
         let posed_bytes = self.corners * POSED_STRIDE;
         if posed_bytes > self.posed.size() {
@@ -832,6 +859,11 @@ impl Posing {
         pass.set_pipeline(&self.pose_pipeline);
         let (x, y) = rows(self.corners, POSE_GROUP);
         pass.dispatch_workgroups(x, y, 1);
+        drop(pass);
+        // Strands' sums were only read, so they're set back to 0 here.
+        for &(offset, size) in &self.clears {
+            encoder.clear_buffer(&self.sums, offset, Some(size));
+        }
         true
     }
 

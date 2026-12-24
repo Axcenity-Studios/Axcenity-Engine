@@ -2762,6 +2762,16 @@ impl ClassName {
                 // From the point to its handles, in units (Free only).
                 ("InTangent", Value::Vector3(Vector3::new(-2.0, 0.0, 0.0))),
                 ("OutTangent", Value::Vector3(Vector3::new(2.0, 0.0, 0.0))),
+                // For a road on the Spline, what holds it up from here to
+                // the next point: the ground, raised earth, a bridge or a
+                // tunnel. Off the ground it's at the points' own heights.
+                (
+                    "Elevation",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "RoadElevation".to_owned(),
+                        item: "Ground".to_owned(),
+                    }),
+                ),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its

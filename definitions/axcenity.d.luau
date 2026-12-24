@@ -1027,6 +1027,8 @@ declare extern type UserGameSettings with
 	XRMoveHand: EnumXRHand
 	--- Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
 	XRSeated: boolean
+	--- Whether a see-through hand beside each of the player's bare hands shows the gestures that hand can make (pinch to click, teleport, turn, the palm menu), each until it has been done three times. True by default; nil goes back to true.
+	XRHandGuides: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -6372,6 +6374,8 @@ declare extern type SplinePoint extends Instance with
 	InTangent: Vector3
 	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
+	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
+	Elevation: any
 	[string]: any
 end
 
@@ -7281,6 +7285,12 @@ declare extern type FaceControls extends Instance with
 	Tongue_Up: number
 	--- Curls the tongue's tip down, 0 to 1.
 	Tongue_Down: number
+	--- Presses the lips together and tight, 0 to 1, as in determination or holding something back.
+	Mouth_Press: number
+	--- Pushes the chin up into the lower lip, 0 to 1, so the lower lip pushes up and out, as in a pout or holding back tears.
+	Chin_Raise: number
+	--- Draws the neck's cords tight, 0 to 1, as in terror or strain.
+	Neck_Tense: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()

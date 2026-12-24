@@ -1134,7 +1134,9 @@ struct ModelMesh {
     /// stand-in.
     index: usize,
     stand_in_primitive: bool,
-    /// 0 for the primitive itself, else which of its simpler copies.
+    /// Which of its levels: for a hairstyle, first its strands (all of
+    /// them, then a share, `Primitive::strands`), then the primitive
+    /// itself and then its simpler copies.
     level: usize,
     /// Its simpler copies, each made the first time it's drawn and kept:
     /// the renderer asks for one per draw.
@@ -1150,7 +1152,7 @@ impl ModelMesh {
             index,
             stand_in_primitive: false,
             level: 0,
-            copies: (0..model.primitives[index].lods.len())
+            copies: (0..model.primitives[index].lods.len() + model.primitives[index].strands.len())
                 .map(|_| OnceLock::new())
                 .collect(),
             stand_in: (stand_in, OnceLock::new()),
@@ -1168,9 +1170,11 @@ impl ModelMesh {
 
     fn primitive(&self) -> &Primitive {
         let full = self.full();
+        let strands = full.strands.len();
         match self.level {
-            0 => full,
-            level => &full.lods[level - 1],
+            level if level < strands => &full.strands[level],
+            level if level == strands => full,
+            level => &full.lods[level - strands - 1],
         }
     }
 }
@@ -1211,6 +1215,9 @@ impl MeshSource for ModelMesh {
     }
     fn skin_weights(&self) -> &[[f32; 4]] {
         &self.primitive().weights
+    }
+    fn anchors(&self) -> &[u32] {
+        &self.primitive().anchors
     }
     fn morph_count(&self) -> usize {
         self.primitive().morphs.len()
@@ -1261,8 +1268,11 @@ impl MeshSource for ModelMesh {
     }
     fn clusters(&self) -> Option<&Arc<axcenity_render::clusters::ClusterMesh>> {
         // Only the full mesh: its clusters index its own corners.
+        // (A hairstyle with strands has none: its level 0 is its strands.)
         match self.level {
-            0 if !self.stand_in_primitive => self.full().clusters.as_ref(),
+            0 if !self.stand_in_primitive && self.full().strands.is_empty() => {
+                self.full().clusters.as_ref()
+            }
             _ => None,
         }
     }

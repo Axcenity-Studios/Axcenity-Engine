@@ -446,7 +446,7 @@ pub fn show(
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let filter = filter.trim();
             let filtering = !filter.is_empty();
-            let open = filtering.then_some(true);
+            let open = (filtering || every_section_open(ui.ctx())).then_some(true);
             let shows = |title: &str, name: &str| {
                 !filtering
                     || name_matches(instance.class(), name, filter)
@@ -1059,6 +1059,23 @@ fn section_with_header(
 /// hand it on (the header is drawn inside the section's own closure).
 fn preset_pick_id() -> egui::Id {
     egui::Id::new("properties preset picked")
+}
+
+/// Draws every section and Advanced fold open in `ctx` from now on, for
+/// the panel gallery's pictures (`scripts/panel-gallery/`).
+#[cfg(test)]
+pub(crate) fn open_every_section(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(every_section_open_id(), true));
+}
+
+/// Whether [`open_every_section`] was called for `ctx`.
+fn every_section_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(every_section_open_id()))
+        .unwrap_or(false)
+}
+
+fn every_section_open_id() -> egui::Id {
+    egui::Id::new("properties every section open")
 }
 
 /// The fold at the end of a section with its rare settings: "Advanced

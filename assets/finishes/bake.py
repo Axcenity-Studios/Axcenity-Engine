@@ -183,6 +183,31 @@ def per_metre(metres: float) -> float:
     return SIZE / TILE_METRES * metres
 
 
+def under_butt(rows: np.ndarray) -> np.ndarray:
+    """How much light reaches `rows` (picture rows down from a course's
+    butt above): the overlap's shadow, darkest against the butt."""
+    rows = np.maximum(rows, 0)
+    near, far = per_metre(0.01), per_metre(0.04)
+    return 1.0 - 0.5 * np.exp(-rows / near) - 0.12 * np.exp(-rows / far)
+
+
+def lap_lines(out: Path) -> None:
+    """Deepens the lap siding photo's line under each board's butt, in its
+    colour and occlusion, so the courses read from across a street: 16
+    courses to a copy, their feet where `relief.rs` puts them (0.47 units,
+    0.1645 m, above the map's bottom, and every 0.175 m up)."""
+    color = to_linear(load(out / "lap_siding_color.jpg"))
+    packed_maps = load(out / "lap_siding_rough_ao.jpg")
+    row = SIZE / 16
+    foot = SIZE - 0.47 * 0.35 / TILE_METRES * SIZE
+    rows = np.mod(np.arange(SIZE, dtype=np.float32) - foot, row)
+    light = under_butt(rows)
+    color *= light[:, None, None]
+    packed_maps[..., 1] *= light[:, None]
+    save(to_srgb(color), out / "lap_siding_color.jpg")
+    save(packed_maps, out / "lap_siding_rough_ao.jpg")
+
+
 def shingles(out: Path) -> None:
     """Cedar shingles in staggered courses, 0.18 m to the weather, each its
     own width and shade, their butts shadowed."""
@@ -217,9 +242,9 @@ def shingles(out: Path) -> None:
                 color[top:bottom][:, gap] *= 0.35
                 height[top:bottom][:, gap] = 0.0
             x += width
-        # Shadow under the course above.
-        shadow = slice(top, min(top + 3, bottom))
-        color[shadow] *= 0.45
+        # Shadow under the course above, deepest at its butt and fading
+        # over 2 cm, so the courses still read when the map is seen small.
+        color[top:bottom] *= under_butt(ys[top:bottom] - top)[:, None, None]
     color *= (1.0 + 0.1 * grain + 0.35 * streaks / max(np.abs(streaks).max(), 1e-6))[..., None]
     save(to_srgb(color), out / "wood_shingles_color.jpg")
     save(normals_of(height + 0.05 * grain, 6.0), out / "wood_shingles_normal.jpg")
@@ -388,16 +413,19 @@ def geometric_wallpaper(out: Path) -> None:
 
 
 def wainscoting(out: Path) -> None:
-    """White painted raised panels for the lower part of a wall: rails and
-    stiles round panels 0.7 m apart, from the floor up to 0.8 m (the
-    picture's bottom is the floor), plain paint above."""
+    """White painted raised panels for the lower part of a wall, from the
+    floor (the picture's bottom) up to 0.91 m (36 in), where the chair rail
+    caps them (`WAINSCOT_HEIGHT` in `floor_plan/wall_sides.rs`; above it the
+    wall is painted drywall). A flat base board 0.15 m tall, a bottom rail
+    and a top rail, and stiles 0.56 m apart round panels taller than wide
+    (about 0.48 by 0.53 m). Plain paint above the top."""
     rng = np.random.default_rng(13)
     height = np.zeros((SIZE, SIZE), np.float32)
     px = per_metre(1.0)
-    top = SIZE - int(0.8 * px)  # rows from the top: the top rail's top
-    base = SIZE - int(0.12 * px)
-    stile = 0.09 * px
-    pitch = SIZE / 4
+    top = SIZE - int(0.91 * px)  # rows from the top: the top rail's top
+    base = SIZE - int(0.15 * px)  # the base board's top
+    stile = 0.08 * px
+    pitch = SIZE / 5
     xs = np.arange(SIZE, dtype=np.float32)
     ys = np.arange(SIZE, dtype=np.float32)
     # The frame (rails and stiles) stands at 0.6; each panel's field sinks
@@ -405,13 +433,17 @@ def wainscoting(out: Path) -> None:
     band = (ys >= top) & (ys < base)
     u = np.mod(xs, pitch)
     du = np.minimum(u - stile / 2, pitch - stile / 2 - u)
-    rail = 0.1 * px
-    dv = np.minimum(ys - (top + rail), (base - rail) - ys)
+    # The top rail is deeper than the bottom one: the chair rail covers its
+    # top 5.6 cm.
+    dv = np.minimum(ys - (top + 0.15 * px), (base - 0.08 * px) - ys)
     inside = np.minimum(du[None, :], dv[:, None])
     field = np.where(inside < 0, 0.6, np.clip(0.3 + inside / (0.04 * px) * 0.25, 0.3, 0.55))
     height[band] = field[band]
     height[:top] = 0.6
-    height[base:] = 0.6
+    # The base board stands a little proud of the frame, with a groove at
+    # its top.
+    height[base:] = 0.7
+    height[base : base + max(int(0.01 * px), 1)] = 0.45
     grain = noise(rng, 2.0)
     color = np.full((SIZE, SIZE, 3), 0.83, np.float32) * np.array([1.0, 0.99, 0.96])
     ao = np.clip(1.0 - np.maximum(0.6 - height, 0) * 1.2, 0, 1)
@@ -419,6 +451,157 @@ def wainscoting(out: Path) -> None:
     save(to_srgb(color), out / "wainscoting_color.jpg")
     save(normals_of(height + 0.003 * grain, 40.0), out / "wainscoting_normal.jpg")
     save(packed(0.6 + 0.02 * grain, 0.5, ao, 0.0), out / "wainscoting_rough_ao.jpg")
+
+
+# Finishes whose bricks or stones stand out of the wall as real shapes
+# (`floor_plan/wall_sides/relief.rs` `Relief::Units`): our name -> (how
+# far over the displacement map's local level a pixel must be to count as
+# brick or stone, the smallest one kept in m², whether each is kept as its
+# box (bricks) or its outline (stones)).
+UNITS = {
+    "brick": (0.0, 0.004, True),
+    "fieldstone": (0.02, 0.01, False),
+}
+
+
+def components(mask: np.ndarray) -> list[np.ndarray]:
+    """Each piece of `mask` (a map that repeats), as its pixels' (row,
+    column), a piece over an edge carried on past it: each once, the copy
+    whose middle is in the map."""
+    size = mask.shape[0]
+    big = np.tile(mask, (3, 3))
+    seen = np.zeros(big.shape, bool)
+    found = []
+    for y0, x0 in zip(*np.nonzero(mask)):
+        y0, x0 = y0 + size, x0 + size
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        todo, pixels = [(y0, x0)], []
+        while todo:
+            y, x = todo.pop()
+            pixels.append((y, x))
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < 3 * size and 0 <= xx < 3 * size and big[yy, xx] and not seen[yy, xx]:
+                    seen[yy, xx] = True
+                    todo.append((yy, xx))
+        pixels = np.array(pixels) - size
+        middle = pixels.mean(axis=0)
+        if 0 <= middle[0] < size and 0 <= middle[1] < size:
+            found.append(pixels)
+    return found
+
+
+def hull(points: np.ndarray) -> np.ndarray:
+    """The convex hull of `points` (x, y), anticlockwise (monotone chain)."""
+    pts = sorted(set(map(tuple, points.tolist())))
+    if len(pts) < 3:
+        return np.array(pts, np.float32)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return np.array(lower[:-1] + upper[:-1], np.float32)
+
+
+def fewer(polygon: np.ndarray, most: int) -> np.ndarray:
+    """`polygon` (convex) with its least telling corners dropped, one at a
+    time (the one cutting the least area off), down to `most`."""
+    poly = list(polygon)
+    while len(poly) > most:
+        def area(i):
+            a, b, c = poly[i - 1], poly[i], poly[(i + 1) % len(poly)]
+            return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        poly.pop(min(range(len(poly)), key=area))
+    return np.array(poly, np.float32)
+
+
+def overlap(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether the convex polygons `a` and `b` overlap (no line between
+    them along any of their sides' normals)."""
+    for poly in (a, b):
+        for i in range(len(poly)):
+            edge = poly[(i + 1) % len(poly)] - poly[i]
+            axis = np.array([-edge[1], edge[0]])
+            pa, pb = a @ axis, b @ axis
+            if pa.max() <= pb.min() + 1e-6 or pb.max() <= pa.min() + 1e-6:
+                return False
+    return True
+
+
+def merged(shapes: list[np.ndarray], boxes: bool) -> list[np.ndarray]:
+    """`shapes` with any that overlap joined into one (their box, or the
+    hull of both), until none do: two shapes in one place would stand
+    their faces in one plane."""
+    shapes = list(shapes)
+    joined = True
+    while joined:
+        joined = False
+        for i in range(len(shapes)):
+            for j in range(i + 1, len(shapes)):
+                if overlap(shapes[i], shapes[j]):
+                    both = np.concatenate([shapes[i], shapes[j]])
+                    if boxes:
+                        (x0, y0), (x1, y1) = both.min(axis=0), both.max(axis=0)
+                        shape = np.array([[x0, y1], [x1, y1], [x1, y0], [x0, y0]], np.float32)
+                    else:
+                        shape = fewer(hull(both), 10)
+                    shapes[i] = shape
+                    shapes.pop(j)
+                    joined = True
+                    break
+            if joined:
+                break
+    return shapes
+
+
+def units(folder: Path, out: Path) -> None:
+    """Writes `<name>_units.json` for each of UNITS: its bricks or stones
+    found in its set's displacement map (as the colour map lays it), each
+    a convex outline in units (8 to a copy of the map) across and up from
+    the map's bottom left, so the wall's shapes stand where the picture
+    draws them."""
+    import json
+
+    scale = 8.0 / SIZE
+    for name, (over, smallest, boxes) in UNITS.items():
+        set_id, copies, turn, *_ = PHOTOS[name]
+        height = tiled(find(folder, set_id, "Displacement"), copies, turn, "L")
+        level = broad(height, SIZE / copies / 6)
+        mask = height - level > over
+        least = smallest / (TILE_METRES / SIZE) ** 2
+        shapes = []
+        for pixels in components(mask):
+            if len(pixels) < least:
+                continue
+            rows, cols = pixels[:, 0], pixels[:, 1]
+            if boxes:
+                # Its box, a pixel in from each side, as the mortar's edge
+                # wanders.
+                x0, x1 = cols.min() + 1, cols.max()
+                y0, y1 = rows.min() + 1, rows.max()
+                corners = np.array([[x0, y1], [x1, y1], [x1, y0], [x0, y0]], np.float32)
+            else:
+                corners = fewer(hull(np.stack([cols, rows], axis=1)), 10)
+            shapes.append(corners)
+        found = []
+        for corners in merged(shapes, boxes):
+            # Picture (column, row) to (across, up): rows run down from the
+            # map's top, so up is 8 less the row, which turns the corners'
+            # order round: anticlockwise again, reversed.
+            if not boxes:
+                corners = corners[::-1]
+            found.append([[round(float(x) * scale, 3), round(8.0 - float(y) * scale, 3)] for x, y in corners])
+        (out / f"{name}_units.json").write_text(json.dumps({"tile": 8, "units": found}, separators=(",", ":")) + "\n")
 
 
 def concrete_marks(out: Path) -> None:
@@ -465,7 +648,9 @@ def bake(folder: Path, out: Path) -> None:
         ao_path = find(folder, set_id, "AmbientOcclusion")
         ao = tiled(ao_path, copies, turn, "L") if ao_path else np.ones_like(rough)
         save(packed(rough, rough_mean, ao, METAL.get(name, 0.0)), out / f"{name}_rough_ao.jpg")
+    units(folder, out)
     concrete_marks(out)
+    lap_lines(out)
     shingles(out)
     subway_tile(out)
     floral_wallpaper(out)

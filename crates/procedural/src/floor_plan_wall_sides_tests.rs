@@ -58,6 +58,10 @@ fn an_outside_finish_skins_only_the_outside_faces_in_its_material_file() {
     // Lap siding is 0.15 of the wall, from inside its outer face (z -0.5)
     // to 0.01 out of it.
     for (at, size, _) in skins(&world, &[walls[0]], "Cladding") {
+        if size.x < 0.02 {
+            // The post closing the outside corner at the face's start.
+            continue;
+        }
         assert!((size.z - 0.16).abs() < 1e-3, "{size}");
         assert!((at.z - (-0.5 + 0.07)).abs() < 1e-3, "{at}");
     }
@@ -172,7 +176,7 @@ fn an_inside_finish_is_cut_round_a_window_and_lines_its_texture_up() {
 }
 
 #[test]
-fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
+fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
     let mut world = World::new();
     let plan = floor_plan(&mut world);
     let walls = square(&mut world, plan);
@@ -211,12 +215,51 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
     // A corner board at each end of each face, up every outside corner.
     let boards = |world: &World| skins(world, &walls, "CornerBoard").len();
     assert_eq!(boards(&world), 8);
+    // Stucco is flat.
     world
-        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .set_property(plan, "OutsideFinish", finish("Stucco"))
         .unwrap();
     make(&mut world);
     assert!(reliefs(&world).is_empty());
     assert_eq!(boards(&world), 0);
+    // Brick's bricks stand out of each face too, cut flush at the corners
+    // with no boards over them.
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    make(&mut world);
+    assert_eq!(reliefs(&world).len(), 4);
+    assert_eq!(boards(&world), 0);
+    // Drawn only, and only near: the wall under it collides, and far
+    // away its one simpler copy draws nothing, leaving the flat skin.
+    let assets = crate::floor_plan_tests::assets();
+    let mut generators = crate::Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let mut checked = 0;
+    for &id in &walls {
+        for &child in world.get(id).unwrap().children() {
+            let part = world.get(child).unwrap();
+            if part.name() == "Relief" {
+                assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+                let mesh = part.property("MeshId").unwrap().as_str().unwrap();
+                let model = assets.model_blocking(mesh).unwrap();
+                for primitive in &model.primitives {
+                    assert!(primitive.indices.len() > 300);
+                    let [far] = &primitive.lods[..] else {
+                        panic!("{} copies", primitive.lods.len());
+                    };
+                    let [a, b, c] = [0, 1, 2].map(|i| glam::Vec3::from(far.positions[i]));
+                    assert_eq!(far.indices.len(), 3);
+                    assert_eq!((b - a).cross(c - a).length(), 0.0);
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 4);
+    world
+        .set_property(plan, "OutsideFinish", finish("Stucco"))
+        .unwrap();
     // Inside, wainscoting's chair rail round the room.
     world
         .set_property(plan, "InsideFinish", finish("Wainscoting"))
@@ -225,6 +268,92 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
     make(&mut world);
     let rails = reliefs(&world);
     assert_eq!(rails.len(), 4, "{rails:?}");
+}
+
+#[test]
+fn skins_never_overlap_at_a_corner_and_stop_under_the_walls_top() {
+    // Overlapping, one skin's end and top lay in the same planes as the
+    // next one's face and top, and flickered against them.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    make(&mut world);
+    // The square's walls run along the axes, so each skin is a box.
+    let boxes: Vec<(usize, glam::Vec3, glam::Vec3)> = walls
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &id)| {
+            skins(&world, &[id], "Cladding")
+                .into_iter()
+                .map(move |(at, size, _)| (i, at, size))
+        })
+        .collect();
+    let extent = |at: glam::Vec3, size: glam::Vec3, turned: bool| {
+        // A skin's size is along its face, up, out: across the axes of a
+        // wall along z it's turned a quarter.
+        let size = if turned {
+            glam::Vec3::new(size.z, size.y, size.x)
+        } else {
+            size
+        };
+        (at - size / 2.0, at + size / 2.0)
+    };
+    let turned = |i: usize| i % 2 == 1;
+    for (n, &(i, a, sa)) in boxes.iter().enumerate() {
+        let (a0, a1) = extent(a, sa, turned(i));
+        assert!(a1.y <= 10.0 - 0.005, "wall {i}: {a} {sa}");
+        for &(j, b, sb) in &boxes[n + 1..] {
+            if i == j {
+                continue;
+            }
+            let (b0, b1) = extent(b, sb, turned(j));
+            let (lo, hi) = (a0.max(b0), a1.min(b1));
+            let overlap = (hi - lo).min_element();
+            // Inside the walls' corner (their outer faces at -0.5 and
+            // 20.5) they may meet unseen, under the wall's top.
+            let within = lo.x >= -0.5 - 1e-4
+                && hi.x <= 20.5 + 1e-4
+                && lo.z >= -0.5 - 1e-4
+                && hi.z <= 20.5 + 1e-4;
+            assert!(
+                overlap < 1e-4 || within,
+                "walls {i} and {j}: {a} {sa} / {b} {sb}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wainscoting_stops_at_its_chair_rail_with_painted_drywall_above() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    world
+        .set_property(plan, "InsideFinish", finish("Wainscoting"))
+        .unwrap();
+    make(&mut world);
+    let height = crate::floor_plan::WAINSCOT_HEIGHT;
+    let made = skins(&world, &walls, "Finish");
+    let (wainscot, drywall): (Vec<_>, Vec<_>) = made
+        .iter()
+        .partition(|(_, _, variant)| variant.contains("Wainscoting"));
+    assert_eq!(wainscot.len(), 4, "{made:?}");
+    assert_eq!(drywall.len(), 4, "{made:?}");
+    for (at, size, _) in &wainscot {
+        assert!((at.y - size.y / 2.0).abs() < 1e-3, "{at} {size}");
+        assert!((at.y + size.y / 2.0 - height).abs() < 1e-3, "{at} {size}");
+    }
+    for (at, size, variant) in &drywall {
+        assert!(variant.contains("Painted drywall"), "{variant}");
+        assert!((at.y - size.y / 2.0 - height).abs() < 1e-3, "{at} {size}");
+        // On up to the ceiling, far past one copy of the map (8).
+        assert!(at.y + size.y / 2.0 > 8.0, "{at} {size}");
+    }
 }
 
 #[test]
@@ -259,10 +388,10 @@ fn a_finish_runs_up_to_a_sloping_wall_top_inside_and_out() {
             })
             .collect()
     };
-    // From the rectangle's top up to the slope at the face's high end:
-    // outside 10 to 14 (round the corners), inside 10.1 to 13.9 (the
-    // room's face is 0.5 in from each end of the wall's 20).
-    for (name, low, high) in [("Cladding", 10.0, 14.0), ("Finish", 10.1, 13.9)] {
+    // From the rectangle's top up to the slope at the face's high end, a
+    // lip (0.01) under the wall's own top: outside 10 to 14, inside 10.1
+    // to 13.9 (the room's face is 0.5 in from each end of the wall's 20).
+    for (name, low, high) in [("Cladding", 9.99, 13.99), ("Finish", 10.09, 13.89)] {
         let made = meshes(name);
         assert_eq!(made.len(), 1, "{name}: {made:?}");
         let (at, size) = made[0];

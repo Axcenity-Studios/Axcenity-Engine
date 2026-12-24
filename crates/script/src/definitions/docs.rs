@@ -7563,6 +7563,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.",
     ),
     (
+        ClassName::SplinePoint,
+        "Elevation",
+        "For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.",
+    ),
+    (
         ClassName::Ability,
         "Cooldown",
         "Seconds after it activates before it can activate again.",

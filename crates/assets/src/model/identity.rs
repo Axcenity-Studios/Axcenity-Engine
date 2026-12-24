@@ -566,6 +566,9 @@ impl Model {
                 .cloned()
                 .collect();
             morph::apply(&identity_morphs, &weights, &mut positions, &mut normals);
+            // A strand's corners move as their anchors did; they keep their
+            // anchors for the shapes left live.
+            super::groom::anchor_moves(primitive, &mut positions);
             let mut morphs: Vec<PrimitiveMorph> = primitive
                 .morphs
                 .iter()
@@ -644,6 +647,8 @@ impl Model {
                 joints: primitive.joints.clone(),
                 weights: primitive.weights.clone(),
                 morphs,
+                anchors: primitive.anchors.clone(),
+                strands: Vec::new(),
                 lods: Vec::new(),
                 clusters: None,
                 level: primitive.level,
@@ -659,6 +664,13 @@ impl Model {
                     .lods
                     .iter()
                     .map(|lod| bake_primitive(lod, new_key()))
+                    .collect();
+                // A hairstyle's strands carry the shell's corners and shapes
+                // they move with, so they bake as it does.
+                made.strands = primitive
+                    .strands
+                    .iter()
+                    .map(|strand| bake_primitive(strand, new_key()))
                     .collect();
                 made
             })

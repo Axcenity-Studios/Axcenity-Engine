@@ -44,6 +44,7 @@ mod grass;
 mod grid;
 mod grouped_items;
 mod hair;
+mod hair_strands;
 mod index_widths;
 mod leaf_light;
 mod lens;
@@ -648,13 +649,42 @@ fn parts_shadow_others_unless_they_dont_cast_shadows() {
 
 #[test]
 fn cascades_end_further_out_each_time_and_the_last_at_the_distance() {
-    let ends = cascade_ends(150.0, 3);
+    let ends = cascade_ends(150.0, 3, false);
     assert!(ends[0] > 1.0 && ends[0] < ends[1] && ends[1] < ends[2]);
     assert!((ends[2] - 150.0).abs() < 1e-3);
-    let two = cascade_ends(150.0, 2);
+    let two = cascade_ends(150.0, 2, false);
     assert!(two[0] < two[1] && (two[1] - 150.0).abs() < 1e-3);
     // The nearest cascade is small, so it's the sharpest.
     assert!(ends[0] < 25.0, "{ends:?}");
+}
+
+#[test]
+fn in_a_headset_the_nearest_cascade_ends_where_the_hands_floor_is_and_its_texels_are_fine() {
+    // A Quest 3's eye: about 104 by 96 degrees, at the High preset's
+    // reach and maps (150 units, three of 2048²).
+    let (tan_half, aspect) = (1.1_f32, 0.9_f32);
+    let k2 = tan_half * tan_half * (1.0 + aspect * aspect);
+    let (distance, size) = (150.0, 2048.0);
+    let texel = |headset: bool| {
+        let first = cascade_ends(distance, 3, headset)[0];
+        (
+            first,
+            2.0 * lighting::slice_sphere(NEAR_PLANE, first, k2).1 / size,
+        )
+    };
+    let (window_end, window_texel) = texel(false);
+    let (headset_end, headset_texel) = texel(true);
+    // A finger is about 0.045 units thick: the window's split gives it
+    // under two texels, the headset's about six.
+    assert!(window_texel > 0.02, "{window_texel}");
+    assert!(headset_texel < 0.01, "{headset_texel}");
+    // Still past the floor under a hand held out (about 1.5 m, 4 units).
+    assert!(
+        headset_end > 4.0 && headset_end < window_end,
+        "{headset_end}"
+    );
+    let ends = cascade_ends(distance, 3, true);
+    assert!(ends[0] < ends[1] && ends[1] < ends[2] && (ends[2] - distance).abs() < 1e-3);
 }
 
 #[test]

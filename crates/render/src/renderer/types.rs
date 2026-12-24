@@ -458,6 +458,13 @@ pub(super) const SHADOW_CASCADES: usize = 4;
 /// that grow by the same factor each time (1). Mostly the second, so the
 /// nearest cascade is small and sharp.
 pub(super) const CASCADE_SPLIT_BLEND: f32 = 0.75;
+/// [`CASCADE_SPLIT_BLEND`] in a VR headset: steps that all grow by the
+/// same factor. A headset's view is so wide that the nearest cascade's
+/// sphere, around its whole slice, gets large: at 0.75 its texels were
+/// about the width of a finger, so the wearer's hands threw blurred blobs
+/// (Paul's Quest check, 2026-12-24). Growing steps end it about 4 units
+/// out, as far as the floor under the hands, at a fifth of the size.
+pub(super) const HEADSET_CASCADE_SPLIT_BLEND: f32 = 1.0;
 /// How far behind the visible area (toward the sun) things still cast shadows into it.
 pub(super) const SHADOW_CASTER_RANGE: f32 = 500.0;
 /// How wide the sun looks at `ShadowSoftness` 1: the width of a soft edge
