@@ -284,14 +284,16 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
     ..LEAF_DRIFTS
 };
 
-/// A taiga's trees: mostly pines, whose tall, thin trunks the target's
-/// wide view looks between, and a spruce for every two of them, a little
-/// further apart than Conifers (the engine shots, 2026-12-24: spruces
-/// close together read as one dark wall).
+/// A taiga's trees: mostly pines, whose tall, thin trunks bare below
+/// their crowns the target's wide view looks between, and a spruce for
+/// every three of them, further apart than Conifers so light gets down to
+/// the floor (the engine shots, 2026-12-24: spruces close together, low
+/// branches and all, read as one dark wall).
 pub const TAIGA_TREES: RulePreset = RulePreset {
     name: "Taiga Trees",
-    models: "assets/trees/Pine.glb; assets/trees/Pine.glb; assets/trees/Spruce.glb",
-    spacing: 15.0,
+    models: "assets/trees/Pine.glb; assets/trees/Pine.glb; assets/trees/Pine.glb; \
+             assets/trees/Spruce.glb",
+    spacing: 17.0,
     ..CONIFERS
 };
 /// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
@@ -497,8 +499,9 @@ pub const DUCKWEED: RulePreset = RulePreset {
     shore: 3.0,
     ..LEAF_DRIFTS
 };
-/// Sticks, branches and the odd stump on the margins and in the water (no
-/// logs: one filled the wide view in the engine shots of 2026-12-24).
+/// Sticks, branches and the odd stump on the margins and in the water
+/// (logs are a rule of their own, small: a full-sized one filled the wide
+/// view in the engine shots of 2026-12-24).
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     name: "Fallen Wood",
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
@@ -511,6 +514,24 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     ..FOREST_DEBRIS
 };
 
+/// Now and then a small mossy log lying half sunk at the bank (Paul liked
+/// the mossy log, 2026-12-24 05:02Z; full-sized ones filled the swamp's
+/// wide view, so these are small and few).
+pub const SWAMP_LOGS: RulePreset = RulePreset {
+    name: "Sunken Logs",
+    models: "assets/debris/ForestLog.glb",
+    spacing: 24.0,
+    density: 0.08,
+    clumping: 0.0,
+    scale: (0.45, 0.65),
+    seed: 197.0,
+    lean: 1.0,
+    // About half its thickness, at these sizes.
+    sink: 0.35,
+    underwater: true,
+    shore: 3.0,
+    ..FOREST_DEBRIS
+};
 /// Old, dark leaves blown onto a swamp's muddy banks, thinning out away
 /// from the water (Paul's target: wet mud with old leaves, not bare
 /// grit).
@@ -658,14 +679,15 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
 ];
 
 /// A swamp: a few trees, then cattails, sedges, duckweed, moss, fallen
-/// wood and old leaves on the banks.
-pub const SWAMP_SET: [RulePreset; 7] = [
+/// wood, a few small sunken logs and old leaves on the banks.
+pub const SWAMP_SET: [RulePreset; 8] = [
     SWAMP_TREES,
     CATTAILS,
     SEDGES,
     DUCKWEED,
     MOSS_PATCHES,
     SWAMP_DEBRIS,
+    SWAMP_LOGS,
     SWAMP_LEAVES,
 ];
 

@@ -89,6 +89,9 @@ impl EditorApp {
             ));
             return true;
         }
+        if let Some(density) = preset.fog_density {
+            self.thin_default_fog(&preset.name, density);
+        }
         self.write_built_in_files(terrain);
         self.history
             .record_world(&mut self.world, format!("Generate {}", preset.name), before);
@@ -105,6 +108,9 @@ impl EditorApp {
         let before = self.world.clone();
         match preset.apply_objects(&mut self.world, terrain) {
             Ok(_) => {
+                if let Some(density) = preset.fog_density {
+                    self.thin_default_fog(&preset.name, density);
+                }
                 self.write_built_in_files(terrain);
                 self.history.record_world(
                     &mut self.world,
@@ -120,6 +126,34 @@ impl EditorApp {
                     preset.name
                 ));
             }
+        }
+    }
+
+    /// Sets the world's Atmosphere's `FogDensity` to `density` if it's
+    /// still the default 1, saying so in Output (a world preset's air,
+    /// `WorldPreset::fog_density`): a density set by hand is kept.
+    fn thin_default_fog(&mut self, preset: &str, density: f64) {
+        let Some(lighting) = self.world.get(self.world.lighting()) else {
+            return;
+        };
+        let atmosphere = lighting.children().iter().copied().find(|&id| {
+            self.world.get(id).is_some_and(|child| {
+                child.class() == ClassName::Atmosphere
+                    && matches!(child.property("FogDensity"), Some(Value::Number(d)) if *d == 1.0)
+            })
+        });
+        let Some(atmosphere) = atmosphere else {
+            return;
+        };
+        if self
+            .world
+            .set_property(atmosphere, "FogDensity", Value::Number(density))
+            .is_ok()
+        {
+            self.output.info(format!(
+                "Thinned the haze for {preset}: the Atmosphere's fog is now {density} as thick \
+                 (FogDensity), so far ground keeps its colour."
+            ));
         }
     }
 

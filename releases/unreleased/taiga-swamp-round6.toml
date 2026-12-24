@@ -1,6 +1,6 @@
 category = "improvement"
 subsystem = "terrain"
-title = "Rounder pine cones and grassy swamp banks"
-details = "The Taiga Forest biome's pine cones are open and egg-shaped, lying at every angle, with bigger bark slabs, olive moss, more varied ferns, more pines than spruces and more seedlings. The Swamp biome's banks get low marsh grass, with reeds only in clumps at the water's edge, brown cattail heads, old leaves on darker mud, and no logs."
+title = "Rounder pine cones, grassy swamp banks, clear desert air"
+details = "The Taiga Forest biome's pine cones are open and egg-shaped, lying at every angle, with bigger bark slabs, olive moss, more varied ferns, pines set further apart and more seedlings. The Swamp biome's banks get low marsh grass, with reeds only in clumps at the water's edge, brown cattail heads, old leaves on darker mud, and now and then a small mossy log half sunk at the bank. The Desert Dunes scrub is small, round dry bushes, and the Desert world preset thins the fog where it's still at its default, so far dunes keep their sand colour."
 features = ["terrain.studio"]
 prs = []

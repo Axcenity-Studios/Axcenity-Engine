@@ -520,7 +520,14 @@ def blade_maps(src: Path, out: Path):
         rects.append((x0 / 1024, (x1 + 1) / 1024, 1 - (y1 + 1) / 1024, 1 - y0 / 1024))
     alpha = np.where(keep, alpha, 0.0)
     rough = orm(arm[..., 0], np.clip(arm[..., 1] * 0.9 + 0.1, 0, 1))
-    for stem, rgb, mean in (("blades", green, (76, 94, 38)), ("dryblades", dry, (150, 128, 84))):
+    # And a desert scrub's: the dry picture, darker and browner with a
+    # little olive, so a far bush reads against pale sand (the round 6
+    # shots: tan blades vanished into it).
+    for stem, rgb, mean in (
+        ("blades", green, (76, 94, 38)),
+        ("dryblades", dry, (150, 128, 84)),
+        ("scrubblades", dry * 0.6 + green * 0.4, (92, 82, 50)),
+    ):
         save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
         save_jpg(out / f"{stem}_orm.jpg", rough)
@@ -1788,12 +1795,13 @@ def build(src: Path, names: list[str]) -> None:
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
         ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
-        # The same tuft, sparse, drawn out to 400 units (2 m tufts would
-        # go at 200 by their size): a few still dot the midground ridges
-        # (Paul's notes, 2026-12-24), with the horizon left clear. Its far
-        # levels' blades are wider, so a few pixels off it's a tuft, not
-        # a scratch (the round 6 shots).
-        ("DuneScrub", lambda: tuft("DuneScrub", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 83, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.55, (1.4, 2.2))),
+        # A small, round dry bush (Paul's notes, 2026-12-24: a handful of
+        # tiny, low scrub tufts across the midground ridges), sparse, drawn
+        # out to 400 units (it would go at 200 by its size), the horizon
+        # left clear: many short blades domed over a wide foot, browner
+        # than the dune grass, its far levels' blades wider so a few
+        # pixels off it's a bush, not a scratch (the round 6 shots).
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "scrubblades", blades, 120, 0.28 * UNITS_PER_METRE, 83, (35, 88), (25, 75), 0.08 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.75, (1.5, 2.6))),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

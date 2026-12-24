@@ -61,7 +61,10 @@ SOFTEN = {"swamp_mud": 0.7}
 # Paul's target). Only the fine relief is used, so the colour's broad
 # patches stay flattened, and far off the mipmaps average it away, so the
 # ripples don't stripe a distant dune.
-TROUGHS = {"dune_sand": 0.3}
+# Forest Ground 03's needles too: flattened, the floor between the litter
+# read smooth and even (the round 6 shots), so the gaps between its
+# needles darken.
+TROUGHS = {"dune_sand": 0.3, "needle_litter": 0.4}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024

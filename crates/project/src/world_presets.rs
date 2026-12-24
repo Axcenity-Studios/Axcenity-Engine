@@ -55,6 +55,11 @@ pub struct WorldPreset {
     /// The water level, 0 (the terrain's bottom) to 1 (its top), if it has water.
     #[serde(default)]
     pub water: Option<f32>,
+    /// The Atmosphere's `FogDensity` it brings, set where the world's is
+    /// still the default 1 (a desert's dry, clear air: far dunes keep
+    /// their sand's colour). `None` leaves the air as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fog_density: Option<f64>,
     /// The terrain's layers, biomes and rules, as a prefab file's JSON.
     pub objects: serde_json::Value,
 }
@@ -119,6 +124,7 @@ impl WorldPreset {
             generator,
             height: placement.size.y,
             water,
+            fog_density: None,
             objects: serde_json::from_str(&objects)?,
         })
     }
