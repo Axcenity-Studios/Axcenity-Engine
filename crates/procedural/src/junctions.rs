@@ -604,6 +604,9 @@ pub struct Cuts {
     pub edge: [Vec<(f64, f64)>; 2],
     /// Where its surface sinks under a bigger road's.
     pub sink: Vec<(f64, f64)>,
+    /// The bigger roads it runs into: its surface is cut away along each
+    /// one's surface edge, so the two meet flush.
+    pub under: Vec<Paved>,
     /// Where it has no surface at all: past the middle of a bigger road it
     /// ends in, so its square end doesn't poke out of the far side.
     pub surface: Vec<(f64, f64)>,
@@ -670,6 +673,9 @@ pub fn layout(
                 let shared = share_corners(road, other, &mut mouth, &neighbours);
                 let (start, end) = mouth.inside;
                 cuts.sink.push((start, end));
+                if !cuts.under.iter().any(|under| under.id == other.id) {
+                    cuts.under.push(other.clone());
+                }
                 // Ending inside it: stop at its middle.
                 let ends_inside = if mouth.forward {
                     start <= 1e-6
