@@ -933,14 +933,14 @@ impl TreeRecipe {
                     fold: 0.04,
                     face_out: 0.55,
                     twig_start: 0.2,
-                    limb_start: 0.6,
+                    limb_start: 0.35,
                     crossed: 0.35,
                     pockets: 0.5,
                     pocket_size: 5.0,
                     shade_thinning: 0.85,
                     soft_normals: 0.3,
-                    translucency: 0.55,
-                    color: [0.1, 0.145, 0.026],
+                    translucency: 0.65,
+                    color: [0.135, 0.175, 0.028],
                     // The paintable sprays, a little lighter and warmer than the
                     // measured summer green: an oak's sunlit crown (Paul,
                     // 2026-12-24: "lift the leaf albedo slightly").

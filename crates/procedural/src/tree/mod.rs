@@ -93,6 +93,9 @@ pub struct LeafAnchor {
     /// How far its limb carries it in the wind (the `G` of its leaves'
     /// colour, `paint.rs`).
     pub sway: f32,
+    /// The end of its limb: it always keeps a cluster, so no twig sticks
+    /// out of the crown bare.
+    pub tip: bool,
 }
 
 /// The most of a leafy copy's triangle budget its bark may take (thinner
@@ -180,6 +183,7 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
                         direction: stem.direction(k),
                         radius: stem.radii[k],
                         sway: sway.at(&skeleton.stems, index, stem.along[k] / length),
+                        tip: k + 1 == stem.points.len(),
                     });
                 }
             }
@@ -202,6 +206,7 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
                     direction: stem.direction(k),
                     radius: stem.radii[k],
                     sway: sway.at(&skeleton.stems, index, stem.along[k] / length),
+                    tip: k + 1 == stem.points.len(),
                 });
             }
         }

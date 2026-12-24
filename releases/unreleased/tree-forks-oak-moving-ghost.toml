@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "editor"
 title = "Trees: no open joints at big forks, a fuller oak, and a moving tree keeps its leaves"
-details = "Where a big limb leaves the trunk, the trunk now swells out to meet it, so forks no longer show a hard edge and a see-through gap. The Oak grows a stouter trunk with its main limbs spread up it, a wider, lumpier crown with sky showing between its leafy masses, about twice as many twigs, and lighter, warmer leaves that let more light through. While a tree is being moved, its faded preview copy keeps its leaves instead of showing a bare tree. Trees from a species card or Reset grow with the new look; saved trees keep theirs until regrown."
+details = "Where a big limb leaves the trunk, the trunk now swells out to meet it, so forks no longer show a hard edge and a see-through gap. The Oak grows a stouter trunk with its main limbs spread up it, a wider, lumpier crown with sky showing between its leafy masses, about twice as many twigs, and lighter, warmer leaves that let more light through. Every tree's twig ends keep their leaves, so no bare twig sticks out of a crown. While a tree is being moved, its faded preview copy keeps its leaves instead of showing a bare tree. Trees from a species card or Reset grow with the new look; saved trees keep theirs until regrown."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []
