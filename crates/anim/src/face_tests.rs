@@ -721,7 +721,7 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
     let controls = compose(&mut world, 0.0);
     assert_eq!(
         at(&controls, "Mouth_Smile_Left"),
-        0.8,
+        1.0,
         "Happy over the base"
     );
 
