@@ -51,10 +51,12 @@
 //!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
 //!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`, `play`, `play-front` (a game's third
-//!   person camera, from behind and from in front); from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   person camera, from behind and from in front), `play-close` (over the shoulder); from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
+//! - `AXCENITY_CAPTURE_STRANDS_ALONE=1`: hairstyles with strands drawn
+//!   without their own mesh under them (`groom::draw_strands_alone`).
 //! - `AXCENITY_CAPTURE_TIME=<frames>`: that many more frames of each view,
 //!   with the GPU's median time for them, its triangles and each part's
 //!   level of detail written out.
@@ -241,7 +243,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 10] = [
+pub(crate) const MORE_VIEWS: [View; 11] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -265,6 +267,15 @@ pub(crate) const MORE_VIEWS: [View; 10] = [
         name: "play",
         eye: [3.0, 6.4, 11.6],
         target: [0.0, 4.4, 0.0],
+        fov: 70.0,
+    },
+    // As close as a game's camera comes over the shoulder: the head about
+    // 200 pixels across in a picture 1080 high, from behind and aside, as
+    // in Paul's picture of 2026-12-24.
+    View {
+        name: "play-close",
+        eye: [1.3, 5.2, 2.0],
+        target: [0.0, 4.5, 0.0],
         fov: 70.0,
     },
     View {
@@ -1707,6 +1718,9 @@ fn capture_characters() {
         eprintln!("skipped capture_characters: set AXCENITY_CAPTURE_DESCRIPTIONS and _DIR");
         return;
     };
+    if std::env::var_os("AXCENITY_CAPTURE_STRANDS_ALONE").is_some() {
+        axcenity_assets::groom::draw_strands_alone(true);
+    }
     let mut out = PathBuf::from(out);
     if out.is_relative() {
         out = Path::new(env!("CARGO_MANIFEST_DIR"))

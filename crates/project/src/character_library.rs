@@ -87,6 +87,40 @@ pub fn add_character_packages(project: &Path, from: &Path) -> Result<Vec<String>
     copy_packages(project, from, &shipped, |_| true, true)
 }
 
+/// Brings the shipped packages `project`'s library already holds up to
+/// date from the engine's library ([`shipped_character_library`]): each
+/// base model and item the project has at the shipped path gets the
+/// engine's files where its copy is missing one or differs (a hairstyle's
+/// strands, a garment's newer fit, the base's faces), as
+/// [`add_character_packages`] does; nothing new is added, and the
+/// project's own packages and files aren't touched. The editor calls it
+/// when it opens a project, since a project's library is a copy made
+/// when its character was first added and was otherwise only renewed
+/// when Character Studio saved a character into it (a project last
+/// saved before the strand files never drew them). Returns the IDs
+/// brought up to date; nothing when the engine's library isn't found.
+pub fn refresh_character_packages(project: &Path) -> Result<Vec<String>, SaveError> {
+    let root = project.join(CHARACTER_LIBRARY_PATH);
+    if !root.join("catalogue.json").fs_is_file() {
+        return Ok(Vec::new());
+    }
+    let Some(from) = shipped_character_library() else {
+        return Ok(Vec::new());
+    };
+    refresh_character_packages_from(project, &from)
+}
+
+/// [`refresh_character_packages`] from the library in `from`.
+pub fn refresh_character_packages_from(
+    project: &Path,
+    from: &Path,
+) -> Result<Vec<String>, SaveError> {
+    let (held, _, _) = Library::read(&project.join(CHARACTER_LIBRARY_PATH));
+    let (shipped, _, _) = Library::read(from);
+    let has = |id: &str| held.base(id).is_some() || held.item(id).is_some();
+    copy_packages(project, from, &shipped, has, false)
+}
+
 /// Takes the base models the engine no longer ships
 /// ([`axcenity_avatar::RETIRED_BASES`]) out of `folder`'s library, with
 /// the items made only for them and the presets on them: their catalogue
@@ -372,6 +406,45 @@ mod tests {
         // A second time changes nothing.
         let again = add_character_packages_for(&project, &shipped(), &[&description]).unwrap();
         assert!(again.is_empty(), "{again:?}");
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    /// A project whose library was copied before the hairstyles had
+    /// strand files gets them, and its newer files, when it's refreshed,
+    /// and nothing it didn't hold.
+    #[test]
+    fn an_older_project_library_is_brought_up_to_date_with_what_it_holds() {
+        let project = temp("refresh");
+        let mut description = Description::new("Ada", HUMAN);
+        description
+            .items
+            .push(axcenity_avatar::WornItem::new("makehuman/hair-short02"));
+        add_character_packages_for(&project, &shipped(), &[&description]).unwrap();
+        let root = project.join(CHARACTER_LIBRARY_PATH);
+        let (before, _, _) = Library::read(&root);
+
+        // As an older engine left it: the hairstyle without its strands.
+        let folder = root.join("human/hair/short02");
+        fs::remove_file(folder.join("HairShort02.groom")).unwrap();
+        let manifest = folder.join("HairShort02.item.json");
+        let text = fs::read_to_string(&manifest).unwrap();
+        let older = text.replacen("\"strands\": \"HairShort02.groom\",", "", 1);
+        assert_ne!(older, text);
+        fs::write(&manifest, older).unwrap();
+        fs::write(folder.join("Mine.txt"), "the project's own").unwrap();
+
+        let refreshed = refresh_character_packages_from(&project, &shipped()).unwrap();
+        assert_eq!(refreshed, ["makehuman/hair-short02"]);
+        assert!(folder.join("HairShort02.groom").is_file());
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), text);
+        assert!(folder.join("Mine.txt").is_file());
+        let (after, _, _) = Library::read(&root);
+        assert_eq!(after, before, "nothing more than it held");
+        assert!(
+            refresh_character_packages_from(&project, &shipped())
+                .unwrap()
+                .is_empty()
+        );
         let _ = fs::remove_dir_all(&project);
     }
 

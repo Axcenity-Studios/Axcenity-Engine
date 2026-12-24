@@ -281,6 +281,18 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
 /// units, `middle` is the inside of the hair (fitted), and `fit` turns the
 /// file's units into the model's fitted space (with how much it stretches
 /// each axis and the model's height in the file's units).
+/// Whether [`attach`] leaves the hairstyle's own mesh out of the strand
+/// levels ([`draw_strands_alone`]).
+static STRANDS_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Has every groom attached from now on draw its strands without the
+/// hairstyle's own mesh under them, to judge what the strands alone show
+/// (the character capture tool's `AXCENITY_CAPTURE_STRANDS_ALONE`). Not
+/// for games: the scalp shows between the strands.
+pub fn draw_strands_alone(alone: bool) {
+    STRANDS_ALONE.store(alone, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn strands_primitive(
     shell: &Primitive,
     groom: &Groom,
@@ -320,7 +332,9 @@ fn strands_primitive(
     // The shell itself is drawn under the strands, as it is without them:
     // it covers the scalp between them and gives the hair its body from
     // further off, the strands its fibres up close.
-    out.indices.extend_from_slice(&shell.indices);
+    if !STRANDS_ALONE.load(std::sync::atomic::Ordering::Relaxed) {
+        out.indices.extend_from_slice(&shell.indices);
+    }
 
     for strand in 0..strands {
         let (points, widths) = groom.strand(strand);

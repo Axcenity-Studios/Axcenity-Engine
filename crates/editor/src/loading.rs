@@ -46,6 +46,18 @@ pub struct Loaded {
     pub assets: Assets,
     /// Holding every Terrain's chunks, as seen from the starting camera.
     pub terrain: TerrainCache,
+    /// The character parts brought up to date ([`refresh_characters`]).
+    pub refreshed: Result<Vec<String>, String>,
+}
+
+/// Brings the shipped hairstyles, clothes and base models in the
+/// project's character library up to date with this engine's, before the
+/// project is read (`project::refresh_character_packages`): characters
+/// are drawn from the project's copy, which an older engine made, so a
+/// project would otherwise never get a hairstyle's strands or a newer
+/// fit. Returns their IDs, or why it couldn't.
+pub(crate) fn refresh_characters(folder: &std::path::Path) -> Result<Vec<String>, String> {
+    axcenity_project::refresh_character_packages(folder).map_err(|err| err.to_string())
 }
 
 /// What the loading thread is on, read by the screen each frame.
@@ -326,6 +338,7 @@ struct Job {
 
 impl Job {
     fn run(&self, mut terrain: TerrainCache, camera: Camera) -> Result<Loaded, LoadError> {
+        let refreshed = refresh_characters(&self.folder);
         let project =
             axcenity_project::load_with_level(&self.folder, self.level.as_deref(), &mut |step| {
                 let upgrading = matches!(step, LoadStep::Upgrade { .. });
@@ -360,6 +373,7 @@ impl Job {
             project,
             assets,
             terrain,
+            refreshed,
         })
     }
 
