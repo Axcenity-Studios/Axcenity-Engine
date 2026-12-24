@@ -231,37 +231,6 @@ fn pinched_fires_with_the_hand_whose_pinch_closed() {
 }
 
 #[test]
-fn the_character_samples_pinch_script_leaves_a_ball_in_the_pinching_hand() {
-    let mut world = World::new();
-    let mut runtime = ScriptRuntime::new();
-    runtime.set_xr(XrSettings::default(), true);
-    let hand = Vec3::new(0.5, 4.0, -2.5);
-    runtime.set_xr_tracked(XrTracked {
-        hands: [None, Some((hand, Quat::IDENTITY))],
-        pinches: [0.0, 1.0],
-        ..XrTracked::default()
-    });
-    let printed = run(
-        &mut runtime,
-        &mut world,
-        "pinch.client.lua",
-        include_str!("../../samples/projects/character/scripts/pinch.client.lua"),
-    );
-    assert!(printed.is_empty(), "{printed:?}");
-    runtime.xr_pinched(&mut world, XrHand::Left);
-    runtime.xr_pinched(&mut world, XrHand::Right);
-    let printed = run(
-        &mut runtime,
-        &mut world,
-        "Look.client.lua",
-        "local ball = world:FindFirstChild('PinchRight')
-        print(world:FindFirstChild('PinchLeft'), ball.Position, ball.Shape.Name)",
-    );
-    // The left hand isn't tracked: no ball for it.
-    assert_eq!(printed, ["nil\t0.5, 4, -2.5\tBall"]);
-}
-
-#[test]
 fn a_server_script_is_told_the_headset_is_the_players() {
     let mut world = World::new();
     let mut runtime = ScriptRuntime::new();

@@ -32,11 +32,11 @@ use super::terrain::LastArrays;
 use super::terrain_blend::{BlendItem, GroundChunk};
 use super::{
     Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
-    CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
-    LightRaw, MATERIAL_TEXTURES, MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES,
-    MAX_SPOT_SHADOWS, MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey,
-    NEAR_PLANE, POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR,
-    SHADING_SKIN, SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES,
+    CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, HEADSET_CASCADE_SPLIT_BLEND, InstanceRaw,
+    LIGHT_SCALE, LIGHTS_PER_TILE, LightRaw, MATERIAL_TEXTURES, MAX_LIGHTS, MAX_POINT_SHADOWS,
+    MAX_SPOT_SHADOW_DEGREES, MAX_SPOT_SHADOWS, MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform,
+    MaterialKey, MeshKey, NEAR_PLANE, POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH,
+    SHADING_HAIR, SHADING_SKIN, SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES,
     SHADOW_CASTER_RANGE, SpotShadow, StandInKey, WeatherBoxRaw,
 };
 use crate::{HairShading, SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, SkinLayers};
@@ -161,6 +161,7 @@ pub(super) fn frame_uniform(
         shadows_drawn(list.shadows, graphics),
         (sun_direction, aspect),
         cascades_under_rays(list, graphics, aspect),
+        graphics.headset,
     );
     let sky = &list.sky;
     let environment = if sky.environment_intensity.is_finite() {
@@ -1020,9 +1021,15 @@ pub(super) struct ShadowSetup {
 
 /// Where each of `count` shadow cascades ends, in units from the camera
 /// along the view. The ends are spread so each cascade reaches a few times
-/// further than the one before (see [`CASCADE_SPLIT_BLEND`]), and the last
-/// ends at `distance`. Entries past `count` are `distance` too.
-pub(super) fn cascade_ends(distance: f32, count: usize) -> [f32; SHADOW_CASCADES] {
+/// further than the one before (see [`CASCADE_SPLIT_BLEND`], and
+/// [`HEADSET_CASCADE_SPLIT_BLEND`] for a `headset`), and the last ends at
+/// `distance`. Entries past `count` are `distance` too.
+pub(super) fn cascade_ends(distance: f32, count: usize, headset: bool) -> [f32; SHADOW_CASCADES] {
+    let blend = if headset {
+        HEADSET_CASCADE_SPLIT_BLEND
+    } else {
+        CASCADE_SPLIT_BLEND
+    };
     // From 1 unit, not the near plane, or the first cascade would be tiny.
     let near = 1.0_f32.min(distance * 0.5);
     let count = count.clamp(1, SHADOW_CASCADES);
@@ -1030,7 +1037,7 @@ pub(super) fn cascade_ends(distance: f32, count: usize) -> [f32; SHADOW_CASCADES
         let fraction = ((index + 1) as f32 / count as f32).min(1.0);
         let even = near + (distance - near) * fraction;
         let growing = near * (distance / near).powf(fraction);
-        even + (growing - even) * CASCADE_SPLIT_BLEND
+        even + (growing - even) * blend
     })
 }
 
@@ -1077,7 +1084,7 @@ pub(super) fn cascades_under_rays(
     // How much further a slice's far corner is than its far end.
     let corner = (1.0 + tan_half * tan_half * (1.0 + aspect * aspect)).sqrt();
     let whole = rays.reach * RAY_SHADOW_BLEND_START;
-    cascade_ends(distance, cascades)
+    cascade_ends(distance, cascades, graphics.headset)
         .into_iter()
         .take(cascades.saturating_sub(1))
         .take_while(|end| end * corner <= whole)
@@ -1113,6 +1120,7 @@ pub(super) fn shadow_setup(
     drawn: Option<(Shadows, ShadowMapSize)>,
     (sun_direction, aspect): (Vec3, f32),
     under_rays: usize,
+    headset: bool,
 ) -> ShadowSetup {
     let mut setup = ShadowSetup {
         cascades: [Mat4::IDENTITY; SHADOW_CASCADES],
@@ -1141,7 +1149,7 @@ pub(super) fn shadow_setup(
     let up = right.cross(-toward_sun);
 
     let mut slice_near = NEAR_PLANE;
-    let ends = cascade_ends(distance, cascades);
+    let ends = cascade_ends(distance, cascades, headset);
     for (index, far) in ends.into_iter().take(cascades).enumerate() {
         if index < under_rays {
             setup.cascades[index] = COVERS_NOTHING;
