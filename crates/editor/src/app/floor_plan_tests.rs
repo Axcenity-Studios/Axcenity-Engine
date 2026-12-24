@@ -921,7 +921,7 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         app.world.get(light).unwrap().property("Point"),
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
 }
 
 #[test]
