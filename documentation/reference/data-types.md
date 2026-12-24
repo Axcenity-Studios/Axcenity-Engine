@@ -6,14 +6,14 @@ samples: [tween, physics]
 
 # Data types
 
-Values that aren't Instances: positions, rotations, colours, sizes and settings. They're made with a constructor such as `Vector3.new()` and never change: maths on one makes a new one.
+Values that aren't Instances: positions, rotations, colors, sizes and settings. They're made with a constructor such as `Vector3.new()` and never change: maths on one makes a new one.
 
 | Type | What it holds | Make one with |
 |---|---|---|
 | Vector3 | A position, direction or size in units: X, Y, Z | `Vector3.new(x, y, z)`, `Vector3.zero`, `Vector3.one` |
 | Vector2 | A 2D point or size, such as a screen position in pixels | `Vector2.new(x, y)` |
 | Transform | A position and a rotation together | `Transform.new()`, `Transform.lookAt()`, `Transform.Angles()` |
-| Color | A colour, channels from 0 to 1 | `Color.new()`, `Color.fromRGB()`, `Color.fromHSV()`, `Color.fromHex()` |
+| Color | A color, channels from 0 to 1 | `Color.new()`, `Color.fromRGB()`, `Color.fromHSV()`, `Color.fromHex()` |
 | Span | One UI measurement: a scale of the parent plus pixels | — |
 | Span2 | A UI position or size: an X and a Y Span | `Span2.new()`, `Span2.fromScale()`, `Span2.fromOffset()` |
 | Random | A seeded random number generator | `Random.new(seed)` |
@@ -46,9 +46,9 @@ part.Transform = part.Transform * Transform.Angles(0, math.rad(90), 0)
 
 `Transform.LookVector`, `Transform.RightVector` and `Transform.UpVector` are its directions; `Transform:ToWorldSpace()` and `Transform:ToObjectSpace()` convert between frames, and `Transform:Inverse()` undoes one.
 
-## Colours
+## Colors
 
-`Color.fromRGB(255, 128, 0)` takes 0–255 channels, as paint programs show them; `Color.new()` takes 0–1. `Color:Lerp()` blends two colours, `Color:ToHSV()` and `Color:ToHex()` convert.
+`Color.fromRGB(255, 128, 0)` takes 0–255 channels, as paint programs show them; `Color.new()` takes 0–1. `Color:Lerp()` blends two colors, `Color:ToHSV()` and `Color:ToHex()` convert.
 
 ## UI sizes
 

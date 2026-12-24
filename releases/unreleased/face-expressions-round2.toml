@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Expressions read better: lips keep their colour, Crying shuts its eyes, smiles reach the eyes"
+details = "On the human base, Sad, Worried and Crying no longer wash the lower lip out to skin colour, Crying and Grief squeeze the eyes shut, Frustrated presses its lips together instead of grinning, smiles curve up into the cheeks with a fold beside the nose and show the upper teeth, without sharp hooked corners, open mouths open from the jaw (Surprised is a tall oval), the eyebrows bend smoothly with the brow movements instead of kinking, and the back of an open mouth is less of a dark hollow."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = [1354]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

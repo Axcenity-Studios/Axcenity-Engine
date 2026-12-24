@@ -201,23 +201,23 @@ impl EditorApp {
         section(ui, tr_key("Steamworks SDK"));
         let row = ui
             .horizontal(|ui| {
-                ui.label(theme::with_icon(
-                    icons::GAME_CONTROLLER,
-                    tr("Steamworks SDK"),
-                ));
-                let width = (ui.available_width() - 90.0).max(120.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.steam_sdk)
-                        .desired_width(width)
-                        .hint_text(tr("Not set")),
-                );
-                if ui.button(tr("Browse…")).clicked()
-                    && let Some(folder) = rfd::FileDialog::new()
-                        .set_title("Where is your Steamworks SDK?")
-                        .pick_folder()
-                {
-                    self.steam_sdk = folder.to_string_lossy().into_owned();
-                }
+                ui.label(theme::with_icon(icons::GAME_CONTROLLER, tr("Folder")));
+                // Browse… first from the right, so the box takes what's
+                // left whatever length the button's word has.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr("Browse…")).clicked()
+                        && let Some(folder) = rfd::FileDialog::new()
+                            .set_title("Where is your Steamworks SDK?")
+                            .pick_folder()
+                    {
+                        self.steam_sdk = folder.to_string_lossy().into_owned();
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.steam_sdk)
+                            .desired_width(ui.available_width().max(120.0))
+                            .hint_text(tr("Not set")),
+                    );
+                });
             })
             .response
             .tip(tr(

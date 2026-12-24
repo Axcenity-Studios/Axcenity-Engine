@@ -186,7 +186,7 @@ impl PropertyDoc {
             ui.label("");
             if ui
                 .button(format!("{} Smooth", icons::WAVE_SINE))
-                .on_hover_text(tr("Move each key toward its neighbours, softening jitter"))
+                .on_hover_text(tr("Move each key toward its neighbors, softening jitter"))
                 .clicked()
             {
                 note = Some(self.smooth_keys());
@@ -201,7 +201,7 @@ impl PropertyDoc {
                         .range(0.0..=10.0)
                         .max_decimals(4),
                 )
-                .on_hover_text(tr("How far a value may move (units, colour, scale)"));
+                .on_hover_text(tr("How far a value may move (units, color, scale)"));
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.tolerance.angle)
                         .speed(0.01)

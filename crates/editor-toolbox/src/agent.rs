@@ -225,7 +225,7 @@ pub fn install_asset(assets: &Path, project: &Path, fetched: &Fetched) -> Result
     let cancel = AtomicBool::new(false);
     let installed = match download(&Offline, *source, assets, project, record, variant, &cancel)? {
         DownloadResult::Saved { installed, .. } => installed,
-        DownloadResult::Cancelled => return Err("the download was cancelled".to_owned()),
+        DownloadResult::Cancelled => return Err("the download was canceled".to_owned()),
     };
     let code = license::normalize(&record.license);
     Ok(Got {

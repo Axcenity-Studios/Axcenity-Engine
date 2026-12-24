@@ -72,8 +72,8 @@ impl ViewMode {
                     tr("The way each surface faces, normal maps included: X red, Y green, Z blue.")
                 }
                 DebugView::BaseColor => tr("Each surface's base color, its color map included."),
-                DebugView::Metalness => tr("Metalness as grey: black is 0, white is 1."),
-                DebugView::Roughness => tr("Roughness as grey: black is 0, white is 1."),
+                DebugView::Metalness => tr("Metalness as gray: black is 0, white is 1."),
+                DebugView::Roughness => tr("Roughness as gray: black is 0, white is 1."),
                 DebugView::AmbientOcclusion => tr(
                     "How much surrounding light reaches each surface, from occlusion maps and \
                      the Ambient Occlusion graphics setting: white is wholly open.",
@@ -84,7 +84,7 @@ impl ViewMode {
                 ),
                 DebugView::LodLevels => tr(
                     "Each model's level of detail: green is its own mesh, then yellow, orange \
-                     and red for simpler copies. Grey has none.",
+                     and red for simpler copies. Gray has none.",
                 ),
                 DebugView::RayHits => tr(
                     "What the camera's rays hit with hardware ray tracing: each item its own \

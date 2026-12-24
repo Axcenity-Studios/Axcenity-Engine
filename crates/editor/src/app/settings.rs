@@ -180,6 +180,9 @@ pub(super) struct SettingsWindow {
         egui::KeyboardShortcut,
         Vec<shortcuts::Action>,
     )>,
+    /// The Shortcuts page's groups folded to their headers. A search opens
+    /// every group that has a match.
+    pub folded_shortcuts: std::collections::HashSet<shortcuts::Context>,
 }
 
 const WINDOW_SIZE: egui::Vec2 = egui::vec2(780.0, 540.0);
@@ -334,10 +337,16 @@ impl EditorApp {
         let palette = theme::palette(ui.ctx());
         // The presets and saved layouts of View › Layout (design system V17).
         section(ui, tr_key("Layouts"));
+        // The one in use is outlined in the accent, as View › Layout ticks it.
         ui.horizontal_wrapped(|ui| {
             for preset in crate::layout::Preset::ALL {
+                let in_use = self.layout.is_preset(preset);
                 if ui
-                    .button(theme::with_icon(preset.icon(), preset.label()))
+                    .add(layout_choice(
+                        in_use,
+                        theme::with_icon(preset.icon(), preset.label()),
+                        &palette,
+                    ))
                     .tip(preset.about())
                     .clicked()
                 {
@@ -347,10 +356,15 @@ impl EditorApp {
         });
         let mut delete = None;
         let mut switch = None;
-        for (name, _) in &self.saved_layouts.0 {
+        for (name, text) in &self.saved_layouts.0 {
             ui.horizontal(|ui| {
+                let in_use = self.layout.is_saved(text);
                 if ui
-                    .button(theme::with_icon(icons::BOOKMARK_SIMPLE, name))
+                    .add(layout_choice(
+                        in_use,
+                        theme::with_icon(icons::BOOKMARK_SIMPLE, name),
+                        &palette,
+                    ))
                     .tip(tr("Switch to this saved layout."))
                     .clicked()
                 {
@@ -583,19 +597,26 @@ impl EditorApp {
                 "Lines and distances in units on the ground plate, while editing.",
             ));
         found(ui, &row, "Show the measuring grid");
+        // Shown in percent, kept as a fraction.
+        let mut percent = self.grid_strength * 100.0;
         let row = ui
-            .add_enabled(
-                self.grid,
-                egui::Slider::new(
-                    &mut self.grid_strength,
-                    MIN_GRID_STRENGTH..=MAX_GRID_STRENGTH,
+            .add_enabled_ui(self.grid, |ui| {
+                scrub_row(
+                    ui,
+                    tr("Grid strength"),
+                    &mut percent,
+                    MIN_GRID_STRENGTH * 100.0..=MAX_GRID_STRENGTH * 100.0,
+                    "%",
+                    DEFAULT_GRID_STRENGTH * 100.0,
                 )
-                .text(tr("Grid strength"))
-                .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
-            )
+            })
+            .inner
             .tip(tr(
                 "How solid the grid's lines are. Lower is easier on the eyes.",
             ));
+        if row.changed() {
+            self.grid_strength = (percent / 100.0).clamp(MIN_GRID_STRENGTH, MAX_GRID_STRENGTH);
+        }
         found(ui, &row, "Grid strength");
         let row = ui.checkbox(
             &mut self.view_cube,
@@ -658,139 +679,132 @@ impl EditorApp {
         found(ui, &row, "Show lengths in");
         ui.add_space(space::L);
         section(ui, tr_key("Overlays"));
-        let row = ui
-            .checkbox(
-                &mut self.overlays.colliders,
-                theme::with_icon(icons::CUBE, tr("Show colliders")),
-            )
-            .tip(tr(
-                "The shape each part collides with, including sensors and terrain.",
-            ));
-        found(ui, &row, "Show colliders");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.raycasts,
-                theme::with_icon(icons::LINE_SEGMENT, tr("Show raycasts")),
-            )
-            .tip(tr("Recent workspace:Raycast calls during Play."));
-        found(ui, &row, "Show raycasts");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.bounds,
-                theme::with_icon(icons::SQUARE, tr("Show bounds")),
-            )
-            .tip(tr("Each part's Size box."));
-        found(ui, &row, "Show bounds");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.emitters,
-                theme::with_icon(icons::SPEAKER_HIGH, tr("Show audio emitters")),
-            )
-            .tip(tr("Where each spatial Sound is heard from."));
-        found(ui, &row, "Show audio emitters");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.nav_mesh,
-                theme::with_icon(icons::FOOTPRINTS, tr("Show navigation mesh")),
-            )
-            .tip(tr(
-                "Where characters can walk, coloured by connected ground.",
-            ));
-        found(ui, &row, "Show navigation mesh");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.agent_paths,
-                theme::with_icon(icons::PATH, tr("Show agent paths")),
-            )
-            .tip(tr("The path each NavigationAgent is walking, during Play."));
-        found(ui, &row, "Show agent paths");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.constraints,
-                theme::with_icon(icons::LINK_SIMPLE, tr("Show constraints")),
-            )
-            .tip(tr(
-                "Welds as lines between their parts, and every Attachment.",
-            ));
-        found(ui, &row, "Show constraints");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.contacts,
-                theme::with_icon(icons::ARROWS_IN_LINE_VERTICAL, tr("Show contacts")),
-            )
-            .tip(tr("Where parts touch and how hard they push, during Play."));
-        found(ui, &row, "Show contacts");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.bodies,
-                theme::with_icon(icons::CROSSHAIR, tr("Show bodies")),
-            )
-            .tip(tr(
-                "Each moving body's center of mass, awake or asleep, during Play.",
-            ));
-        found(ui, &row, "Show bodies");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.water,
-                theme::with_icon(icons::WAVES, tr("Show water")),
-            )
-            .tip(tr(
-                "Where water holds up moving parts, and how hard, during Play.",
-            ));
-        found(ui, &row, "Show water");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.streaming,
-                theme::with_icon(icons::BROADCAST, tr("Show streaming")),
-            )
-            .tip(tr(
-                "What streams around the camera, with World streaming on.",
-            ));
-        found(ui, &row, "Show streaming");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.stream_editing,
-                theme::with_icon(icons::BROADCAST, tr("Stream while editing")),
-            )
-            .tip(tr("With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows."));
-        found(ui, &row, "Stream while editing");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.light_probes,
-                theme::with_icon(icons::LIGHTBULB, tr("Show light probes")),
-            )
-            .tip(
-                tr("Each light probe volume's probes, filled with their baked light, and which bakes are missing or out of date."),
-            );
-        found(ui, &row, "Show light probes");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.skeletons,
-                theme::with_icon(icons::BONE, tr("Show skeletons")),
-            )
-            .tip(tr(
-                "Rigged MeshParts' bones, posed during Play and at rest while editing.",
-            ));
-        found(ui, &row, "Show skeletons");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.clearances,
-                theme::with_icon(icons::RULER, tr("Show clearances")),
-            )
-            .tip(tr(
-                "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
-            ));
-        found(ui, &row, "Show clearances");
-        let row = ui
-            .checkbox(
-                &mut self.overlays.culling,
-                theme::with_icon(icons::FRAME_CORNERS, tr("Show culling")),
-            )
-            .tip(tr(
-                "Holds what's drawn to the current view, and outlines what's drawn and culled. \
-             Not saved between runs.",
-            ));
-        found(ui, &row, "Show culling");
+        // Two columns, so the list fits without scrolling: what parts and
+        // physics do, and sound, AI, streaming and rendering.
+        let o = &mut self.overlays;
+        let physics: [Overlay<'_>; 8] = [
+            (
+                &mut o.colliders,
+                icons::CUBE,
+                tr_key("Show colliders"),
+                tr_key("The shape each part collides with, including sensors and terrain."),
+            ),
+            (
+                &mut o.bounds,
+                icons::SQUARE,
+                tr_key("Show bounds"),
+                tr_key("Each part's Size box."),
+            ),
+            (
+                &mut o.constraints,
+                icons::LINK_SIMPLE,
+                tr_key("Show constraints"),
+                tr_key("Welds as lines between their parts, and every Attachment."),
+            ),
+            (
+                &mut o.contacts,
+                icons::ARROWS_IN_LINE_VERTICAL,
+                tr_key("Show contacts"),
+                tr_key("Where parts touch and how hard they push, during Play."),
+            ),
+            (
+                &mut o.bodies,
+                icons::CROSSHAIR,
+                tr_key("Show bodies"),
+                tr_key("Each moving body's center of mass, awake or asleep, during Play."),
+            ),
+            (
+                &mut o.water,
+                icons::WAVES,
+                tr_key("Show water"),
+                tr_key("Where water holds up moving parts, and how hard, during Play."),
+            ),
+            (
+                &mut o.raycasts,
+                icons::LINE_SEGMENT,
+                tr_key("Show raycasts"),
+                tr_key("Recent workspace:Raycast calls during Play."),
+            ),
+            (
+                &mut o.clearances,
+                icons::RULER,
+                tr_key("Show clearances"),
+                tr_key(
+                    "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+                ),
+            ),
+        ];
+        let rest: [Overlay<'_>; 8] = [
+            (
+                &mut o.emitters,
+                icons::SPEAKER_HIGH,
+                tr_key("Show audio emitters"),
+                tr_key("Where each spatial Sound is heard from."),
+            ),
+            (
+                &mut o.nav_mesh,
+                icons::FOOTPRINTS,
+                tr_key("Show navigation mesh"),
+                tr_key("Where characters can walk, colored by connected ground."),
+            ),
+            (
+                &mut o.agent_paths,
+                icons::PATH,
+                tr_key("Show agent paths"),
+                tr_key("The path each NavigationAgent is walking, during Play."),
+            ),
+            (
+                &mut o.streaming,
+                icons::BROADCAST,
+                tr_key("Show streaming"),
+                tr_key("What streams around the camera, with World streaming on."),
+            ),
+            (
+                &mut o.stream_editing,
+                icons::BROADCAST,
+                tr_key("Stream while editing"),
+                tr_key(
+                    "With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.",
+                ),
+            ),
+            (
+                &mut o.light_probes,
+                icons::LIGHTBULB,
+                tr_key("Show light probes"),
+                tr_key(
+                    "Each light probe volume's probes, filled with their baked light, and which bakes are missing or out of date.",
+                ),
+            ),
+            (
+                &mut o.skeletons,
+                icons::BONE,
+                tr_key("Show skeletons"),
+                tr_key("Rigged MeshParts' bones, posed during Play and at rest while editing."),
+            ),
+            (
+                &mut o.culling,
+                icons::FRAME_CORNERS,
+                tr_key("Show culling"),
+                tr_key(
+                    "Holds what's drawn to the current view, and outlines what's drawn and culled. Not saved between runs.",
+                ),
+            ),
+        ];
+        ui.columns(2, |columns| {
+            for (ui, (heading, overlays)) in columns.iter_mut().zip([
+                (tr("Parts and physics"), physics),
+                (tr("Sound, AI and rendering"), rest),
+            ]) {
+                let palette = theme::palette(ui.ctx());
+                ui.label(widgets::micro(heading, palette.text_weak));
+                for (on, icon, name, tip) in overlays {
+                    let row = ui
+                        .checkbox(on, theme::with_icon(icon, tr(name)))
+                        .tip(tr(tip));
+                    found(ui, &row, name);
+                }
+            }
+        });
     }
 
     fn saving_page(&mut self, ui: &mut egui::Ui) {
@@ -873,22 +887,31 @@ impl EditorApp {
         );
         section(ui, tr_key("Blender"));
         let blender = crate::blender::find_blender(&self.blender_path);
+        // The section names the program, so the row only says what goes in
+        // the box; empty, the box says whether it was found anyway.
         let row = ui
             .horizontal(|ui| {
-                ui.label(theme::with_icon(icons::ARROW_SQUARE_OUT, tr("Blender")));
-                let width = (ui.available_width() - 90.0).max(120.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.blender_path)
-                        .desired_width(width)
-                        .hint_text(tr("Found by itself")),
-                );
-                if ui.button(tr("Browse…")).clicked()
-                    && let Some(file) = rfd::FileDialog::new()
-                        .set_title("Where is Blender?")
-                        .pick_file()
-                {
-                    self.blender_path = file.to_string_lossy().into_owned();
-                }
+                ui.label(theme::with_icon(icons::ARROW_SQUARE_OUT, tr("Program")));
+                // Browse… first from the right, so the box takes what's
+                // left whatever length the button's word has.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr("Browse…")).clicked()
+                        && let Some(file) = rfd::FileDialog::new()
+                            .set_title("Where is Blender?")
+                            .pick_file()
+                    {
+                        self.blender_path = file.to_string_lossy().into_owned();
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.blender_path)
+                            .desired_width(ui.available_width().max(120.0))
+                            .hint_text(if blender.is_some() {
+                                tr("Found automatically")
+                            } else {
+                                tr("Not found")
+                            }),
+                    );
+                });
             })
             .response
             .tip(tr(
@@ -929,31 +952,27 @@ impl EditorApp {
         section(ui, tr_key("Luau language server"));
         let palette = theme::palette(ui.ctx());
         let pinned = crate::luau_lsp::pinned();
-        let row = ui.label(theme::with_icon(icons::CODE, tr("Luau language server")));
-        found(ui, &row, "Luau language server");
-        // Looked for now, so the page says what the tabs will use.
+        // Looked for now, so the page says what the tabs will use. The
+        // section names it, so the first line is what was found.
         self.luau.look();
-        match &self.luau.found {
-            Some((program, source)) => {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Uses {} ({}).",
-                        program.display(),
-                        source.describe()
-                    ))
-                    .color(palette.text_weak),
-                );
-            }
-            None => {
-                ui.colored_label(
-                    palette.warning,
-                    tr(
-                        "Not found, so scripts get only the editor's own checks (syntax errors and \
+        let row = match &self.luau.found {
+            Some((program, source)) => ui.label(
+                egui::RichText::new(format!(
+                    "Uses {} ({}).",
+                    program.display(),
+                    source.describe()
+                ))
+                .color(palette.text_weak),
+            ),
+            None => ui.colored_label(
+                palette.warning,
+                tr(
+                    "Not found, so scripts get only the editor's own checks (syntax errors and \
                      names the API doesn't have).",
-                    ),
-                );
-            }
-        }
+                ),
+            ),
+        };
+        found(ui, &row, "Luau language server");
         if let Some(download) = &self.luau.download {
             ui.add(
                 egui::ProgressBar::new(download.progress.fraction())
@@ -1025,45 +1044,63 @@ impl EditorApp {
                 )
                 .on_disabled_hover_text(tr("Press Stop to change it."));
             found(ui, &button, name);
-            ui.label(
-                egui::RichText::new(about)
-                    .size(type_scale::SMALL)
-                    .color(palette.text_secondary),
-            );
+            // Its own column, which isn't justified, so the words keep even
+            // spaces (a column stretches each line to both edges).
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new(about)
+                        .size(type_scale::SMALL)
+                        .color(palette.text_secondary),
+                );
+            });
             ui.add_space(space::S);
             button.clicked()
         };
-        if row(
-            ui,
-            icons::GAME_CONTROLLER,
-            tr("Input…"),
-            tr("The game's actions and the keys and buttons bound to them."),
-        ) {
+        // Two by two, so the four take half the height.
+        let links = [
+            (
+                icons::GAME_CONTROLLER,
+                tr("Input…"),
+                tr("The game's actions and the keys and buttons bound to them."),
+            ),
+            (
+                icons::INTERSECT,
+                tr("Collision Groups…"),
+                tr("Which groups of parts pass through each other."),
+            ),
+            (
+                icons::GLOBE_HEMISPHERE_WEST,
+                "Workspace",
+                tr("Gravity, physics and streaming: select it to see them in Properties."),
+            ),
+            (
+                icons::SUN,
+                tr("Lighting"),
+                tr("The game's sky, time of day, fog and post effects, in Properties."),
+            ),
+        ];
+        let mut clicked = [false; 4];
+        for (pair, clicks) in links.chunks(2).zip(clicked.chunks_mut(2)) {
+            ui.columns(2, |columns| {
+                for ((ui, (icon, name, about)), click) in
+                    columns.iter_mut().zip(pair).zip(clicks.iter_mut())
+                {
+                    *click = row(ui, icon, name, about);
+                }
+            });
+        }
+        let [input, groups, workspace, lighting] = clicked;
+        if input {
             self.input_settings.open = true;
         }
-        if row(
-            ui,
-            icons::INTERSECT,
-            tr("Collision Groups…"),
-            tr("Which groups of parts pass through each other."),
-        ) {
+        if groups {
             self.collision_groups.open = true;
         }
-        if row(
-            ui,
-            icons::GLOBE_HEMISPHERE_WEST,
-            "Workspace",
-            tr("Gravity, physics and streaming: select it to see them in Properties."),
-        ) {
+        if workspace {
             let workspace = self.world.workspace();
             self.select_from_viewport(Some(workspace));
         }
-        if row(
-            ui,
-            icons::SUN,
-            tr("Lighting"),
-            tr("The game's sky, time of day, fog and post effects, in Properties."),
-        ) {
+        if lighting {
             let lighting = self.world.lighting();
             self.select_from_viewport(Some(lighting));
         }
@@ -1084,6 +1121,46 @@ impl EditorApp {
             .size(type_scale::SMALL)
             .color(palette.text_weak),
         );
+    }
+}
+
+/// An overlay's switch on the Viewport page: the flag, its icon, its name
+/// (also what search finds) and its tip.
+type Overlay<'a> = (&'a mut bool, &'static str, &'static str, &'static str);
+
+/// How wide a number's scrub bar is on a Settings page.
+const SCRUB_WIDTH: f32 = 220.0;
+
+/// A number on a Settings page as the inspectors draw one (the flat scrub
+/// bar of `numeric::scrub`): `name`, then the bar, [`SCRUB_WIDTH`] wide.
+/// Returns the bar's response, changed when the value was.
+pub(super) fn scrub_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    unit: &str,
+    default: f32,
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.label(name);
+        ui.allocate_ui(
+            egui::vec2(SCRUB_WIDTH, ui.spacing().interact_size.y),
+            |ui| axcenity_editor_kit::numeric::scrub(ui, name, value, range, unit, Some(default)),
+        )
+        .inner
+    })
+    .inner
+}
+
+/// A layout's button in Layout & ribbon: outlined in the accent, with the
+/// accent's tint behind it, while it's the layout in use.
+fn layout_choice(in_use: bool, text: String, palette: &Palette) -> egui::Button<'static> {
+    let button = egui::Button::new(text).selected(in_use);
+    if in_use {
+        button.stroke(egui::Stroke::new(1.0, palette.accent))
+    } else {
+        button
     }
 }
 
@@ -1133,16 +1210,9 @@ impl EditorApp {
 
         // Top search bar + customized count + Reset all button.
         let customized = shortcuts::customized_count();
+        // Reset all first from the right, so the search takes what's left
+        // whatever length the button's words have.
         ui.horizontal(|ui| {
-            let search_w = (ui.available_width() - 120.0).max(160.0);
-            ui.allocate_ui(egui::vec2(search_w, 26.0), |ui| {
-                widgets::search_field(
-                    ui,
-                    &mut self.settings.shortcut_query,
-                    tr("Search shortcuts by action, category or key…"),
-                    search_w,
-                );
-            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(
@@ -1161,6 +1231,19 @@ impl EditorApp {
                     self.settings.recording_shortcut = None;
                     self.settings.shortcut_conflict = None;
                 }
+                let search_w = ui.available_width().max(160.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(search_w, 26.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        widgets::search_field(
+                            ui,
+                            &mut self.settings.shortcut_query,
+                            tr("Search shortcuts by action, category or key…"),
+                            search_w,
+                        );
+                    },
+                );
             });
         });
 
@@ -1267,7 +1350,20 @@ impl EditorApp {
             }
             total_shown += matching.len();
 
-            widgets::section_label(ui, context.label());
+            // The group's header folds it; a search shows every match.
+            let folded = query.is_empty() && self.settings.folded_shortcuts.contains(&context);
+            let header = shortcut_group_header(ui, context, matching.len(), folded, &palette);
+            if header.clicked() && query.is_empty() {
+                if folded {
+                    self.settings.folded_shortcuts.remove(&context);
+                } else {
+                    self.settings.folded_shortcuts.insert(context);
+                }
+            }
+            if folded {
+                ui.add_space(space::XXS);
+                continue;
+            }
             ui.label(
                 egui::RichText::new(context.about())
                     .size(type_scale::SMALL)
@@ -1411,6 +1507,35 @@ impl EditorApp {
     }
 }
 
+/// A Shortcuts group's header: a chevron, the group's name in small
+/// capitals and how many shortcuts it has. Clicking it folds or opens the
+/// group.
+fn shortcut_group_header(
+    ui: &mut egui::Ui,
+    context: shortcuts::Context,
+    count: usize,
+    folded: bool,
+    palette: &Palette,
+) -> egui::Response {
+    let chevron = if folded {
+        icons::CARET_RIGHT
+    } else {
+        icons::CARET_DOWN
+    };
+    let chevron = egui::RichText::new(chevron)
+        .size(type_scale::CAPTION)
+        .color(palette.text_weak);
+    let name = widgets::micro(context.label(), palette.text_secondary);
+    let count = widgets::micro(&count.to_string(), palette.text_weak);
+    ui.add(egui::Button::new((chevron, name, count)).frame(false))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .tip(if folded {
+            tr("Show this group's shortcuts.")
+        } else {
+            tr("Fold this group to its name.")
+        })
+}
+
 /// Interactive keycap button for rebindable shortcuts.
 fn keycap_button(
     ui: &mut egui::Ui,
@@ -1468,9 +1593,9 @@ fn length_unit_label(unit: axcenity_core::units::LengthUnit) -> &'static str {
     use axcenity_core::units::LengthUnit;
     match unit {
         LengthUnit::Units => tr("Units"),
-        LengthUnit::Millimetres => tr("Millimetres"),
-        LengthUnit::Centimetres => tr("Centimetres"),
-        LengthUnit::Metres => tr("Metres"),
+        LengthUnit::Millimetres => tr("Millimeters"),
+        LengthUnit::Centimetres => tr("Centimeters"),
+        LengthUnit::Metres => tr("Meters"),
         LengthUnit::Inches => tr("Inches"),
         LengthUnit::Feet => tr("Feet"),
         LengthUnit::FeetAndInches => tr("Feet and inches"),

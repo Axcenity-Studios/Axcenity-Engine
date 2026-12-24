@@ -426,7 +426,7 @@ fn update_file(folder: &Path, change: impl FnOnce(&mut FavouritesFile)) {
     change(&mut file);
     let text = serde_json::to_string_pretty(&file).expect("plain data");
     if let Err(err) = std::fs::write(folder.join(FAVOURITES_FILE), text) {
-        log::warn!("could not write Character Studio's favourites: {err}");
+        log::warn!("could not write Character Studio's favorites: {err}");
     }
 }
 

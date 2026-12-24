@@ -377,7 +377,7 @@ mod tests {
             text.contains("- \"Rain\" by Ann, from Openverse, CC BY (https://example.com/rain)")
         );
         assert!(text.contains("- \"Brick\" by Ann, from Poly Haven, CC0"));
-        assert!(text.contains("- Song: its licence is non-commercial"));
+        assert!(text.contains("- Song: its license is non-commercial"));
         let only_cc0 = credits("Farm", &[&cc0]).unwrap();
         assert!(!only_cc0.contains("\nCredits\n") && only_cc0.contains("With thanks"));
         assert_eq!(credits("Farm", &[]), None);

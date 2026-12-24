@@ -17,7 +17,7 @@ Axcenity Engine is **AI-developed**: AI coding agents (such as Claude Code, Code
 | **Rust engine & editor code** | Writes most of the subsystems, editor UI, refactors, and bug fixes | Plays the builds on his own Windows and Linux PCs and sends back what looks or feels wrong; every change waits for him to merge it |
 | **Automated tests** | Writes and runs the unit, integration, doc, and UI snapshot tests and benchmarks before a change is offered | Decides what has to be measured and on which machines, and reviews the captures and results |
 | **User & developer docs** | Writes the guides, reference pages, diagrams, and the engineering wiki, checked against the code by automated documentation tests | Merges every docs change, like every code change |
-| **Releases & licensing** | Prepares release notes, packaging scripts, and licence checks | Final builds, release tags, dependency choices, assets, and licence compliance are his calls |
+| **Releases & licensing** | Prepares release notes, packaging scripts, and license checks | Final builds, release tags, dependency choices, assets, and license compliance are his calls |
 
 ## Engine development vs. games you build
 

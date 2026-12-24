@@ -4,7 +4,9 @@
 //! layer and rules), edited here or in Properties, painted with the Paint
 //! tool on their ground layer (`docs/terrain.md`).
 
-use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, REEDS, WILDFLOWERS, WOODLAND_GRASS};
+use super::grass::{
+    ALPINE_GRASS, FOREST_GRASS, GrassPreset, MARSH_REEDS, WILDFLOWERS, WOODLAND_GRASS,
+};
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
 use super::scatter::{
     DECIDUOUS_FLOOR_SET, DUNE_SET, FOREST_SET, RulePreset, SWAMP_SET, TAIGA_FLOOR_SET,
@@ -166,7 +168,9 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     max_slope: 40.0,
     moisture: (0.3, 1.0),
     rules: &TAIGA_FLOOR_SET,
-    grass: Some(WOODLAND_GRASS),
+    // No grass: a pine floor is needles and moss (Paul's notes,
+    // 2026-12-24: grass made it read as a meadow).
+    grass: None,
     pools: None,
 };
 /// The Swamp's open water: about half of it, in wide pools some 8 m
@@ -175,9 +179,10 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
 /// then wide, joined-up pools rather than small, separate ones).
 pub const SWAMP_POOLS: BiomePools = BiomePools {
     pools: Pools {
-        share: 0.5,
+        share: 0.45,
         depth: 1.0,
         size: 22.0,
+        channels: 1.0,
         seed: 163,
     },
     look: SWAMP_WATER,
@@ -200,7 +205,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     max_slope: 15.0,
     moisture: (0.6, 1.0),
     rules: &SWAMP_SET,
-    grass: Some(REEDS),
+    grass: Some(MARSH_REEDS),
     pools: Some(&SWAMP_POOLS),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.

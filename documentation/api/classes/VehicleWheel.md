@@ -68,7 +68,7 @@ How much the spring holds back bouncing. Higher settles the car sooner; the engi
 VehicleWheel.Friction: number
 ```
 
-How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
+How much grip the tire has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
 
 #### Steers
 

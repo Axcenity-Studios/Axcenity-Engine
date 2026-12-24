@@ -87,9 +87,18 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
         };
         let radial = n * angle.cos() + b * angle.sin();
         let out = Vec3::new(radial.x, 0.0, radial.z).normalize_or(Vec3::X);
-        let shelves = rng.range(2.0, 4.0 + amount).round() as usize;
-        let mut reach = radius * rng.range(0.3, 0.42);
-        let mut at = p + radial * radius * 0.98;
+        let stump = recipe.kind == Kind::Stump;
+        // On a stump they're bigger and stand out on a bark ridge in a
+        // column, where they read from a distance.
+        let shelves = rng.range(2.0, 4.0 + amount + f32::from(stump)).round() as usize;
+        let mut reach = radius
+            * if stump {
+                rng.range(0.4, 0.55)
+            } else {
+                rng.range(0.3, 0.42)
+            };
+        let mut at = p + radial * radius * if stump { 1.03 } else { 0.98 };
+        let aside = if stump { 0.15 } else { 0.4 };
         let step_up = if recipe.kind == Kind::Stump {
             dir
         } else {
@@ -107,7 +116,7 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
             });
             // The next one a little higher and smaller, a little aside.
             at += step_up * reach * rng.range(0.45, 0.7)
-                + out.cross(Vec3::Y) * reach * rng.range(-0.4, 0.4);
+                + out.cross(Vec3::Y) * reach * rng.range(-aside, aside);
             reach *= rng.range(0.7, 0.95);
         }
     }

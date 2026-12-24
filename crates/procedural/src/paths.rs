@@ -97,6 +97,13 @@ pub struct PathSettings {
     /// for the wall to keep back. Not read from the path by
     /// [`of`](Self::of): who applies the road sets it.
     pub walls: [Option<f32>; 2],
+    /// On a raised or sunk stretch, each side's (right, then left) units
+    /// from the line Apply keeps the ground level before its sloped sides
+    /// start, so barriers and poles stand on it
+    /// ([`road_props::shelf_sides`](crate::road_props::shelf_sides)); the
+    /// span where less. Not read from the path by [`of`](Self::of): who
+    /// applies the road sets it.
+    pub shelf: [f32; 2],
 }
 
 /// What a TerrainPath lays on the ground.
@@ -209,6 +216,7 @@ impl PathSettings {
             follow_ground: on("FollowGround"),
             median: on("MedianBarrier"),
             walls: [None; 2],
+            shelf: [0.0; 2],
         })
     }
 }
@@ -447,6 +455,7 @@ pub fn road_line_held(
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         let read = settings.span() + settings.falloff + GROUND_READ;
+        let shelf = crate::road_props::shelf_sides(world.get(path)?);
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
                 if held[i].lift >= 1.0 {
@@ -459,9 +468,22 @@ pub fn road_line_held(
                 let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
                 let right = Vec2::new(-along.y, along.x);
                 let at = Vec2::new(here.x, here.z);
-                let sides: Vec<f32> = [at + right * read, at - right * read]
+                let sides: Vec<f32> = [(right, shelf[0]), (-right, shelf[1])]
                     .into_iter()
-                    .filter_map(|p| ground_at(&terrains, p))
+                    .filter_map(|(out, shelf)| {
+                        if held[i].lift <= 0.0 {
+                            return ground_at(&terrains, at + out * read);
+                        }
+                        ramp_ground(
+                            &terrains,
+                            at,
+                            out,
+                            here.y,
+                            held[i].lift,
+                            shelf,
+                            settings.falloff,
+                        )
+                    })
                     .collect();
                 if sides.is_empty() {
                     ground_at(&terrains, at)
@@ -482,6 +504,45 @@ pub fn road_line_held(
     });
     Some((line, held))
 }
+
+/// The ground beside a point of a road part way up a ramp (`lift`, 0 to
+/// 1, of the way from the ground to the curve's height `curve_y`), at
+/// world `at`, read out along `out` past where Apply's sloped sides could
+/// reach: they start at `shelf` units out and run [`SKIRT_RUN`] across for
+/// each unit the road stands off the ground. The first spot far enough
+/// out for the ground found there, so reading again after Apply finds the
+/// same unchanged ground (inside the slope the ground is nearer the road,
+/// and the spot isn't far enough out for it).
+///
+/// [`SKIRT_RUN`]: crate::elevation::SKIRT_RUN
+fn ramp_ground(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+    out: Vec2,
+    curve_y: f32,
+    lift: f32,
+    shelf: f32,
+    falloff: f32,
+) -> Option<f32> {
+    use crate::elevation::{LONGEST_SKIRT, SKIRT_RUN};
+    let start = shelf + falloff + GROUND_READ;
+    let mut last = None;
+    let mut away = start;
+    while away <= start + LONGEST_SKIRT {
+        if let Some(ground) = ground_at(terrains, at + out * away) {
+            let stands = (curve_y - ground).abs() * lift;
+            if away >= start + stands * SKIRT_RUN {
+                return Some(ground);
+            }
+            last = Some(ground);
+        }
+        away += RAMP_READ_STEP;
+    }
+    last
+}
+
+/// Units between the spots [`ramp_ground`] tries.
+const RAMP_READ_STEP: f32 = 1.0;
 
 /// `curve`'s points about `spacing` units apart, at most 4000 however long
 /// it is: a road's line, before its heights follow the ground.
@@ -720,7 +781,8 @@ pub fn apply_line_held(
     };
     let base_reach = reach;
     let reach = if skirts > 0.0 {
-        reach.max(half + skirt_reach)
+        let shelf = path.shelf[0].max(path.shelf[1]).max(half);
+        reach.max(shelf + skirt_reach)
     } else {
         reach
     };
@@ -763,9 +825,12 @@ pub fn apply_line_held(
                 // Left for the wall to hold back.
             } else if shape == Shape::Skirted {
                 if path.flatten {
+                    // Level out past what stands beside the road, then
+                    // sloping.
+                    let shelf = path.shelf[side_of(&line, segment, at)].max(half);
                     let edge = y + path.ground_offset(away.min(half));
                     let ground = placement.world_y(height);
-                    height = placement.height_of(skirt(edge, away - half, ground));
+                    height = placement.height_of(skirt(edge, away - shelf, ground));
                 }
             } else if away > level_reach {
                 // Only paint reaches out here.
@@ -829,17 +894,25 @@ fn wall_behind(
     if path.walls.iter().all(Option::is_none) || line.len() < 2 {
         return None;
     }
+    path.walls[side_of(line, segment, at)].filter(|&back| away >= back)
+}
+
+/// Which side of `line` (0 right, 1 left) world `at` is on, by its stretch
+/// from point `segment`.
+fn side_of(line: &[Vec3], segment: usize, at: Vec2) -> usize {
+    if line.len() < 2 {
+        return 0;
+    }
     let a = line[segment.min(line.len() - 2)];
     let b = line[segment.min(line.len() - 2) + 1];
     let way = Vec2::new(b.x - a.x, b.z - a.z);
     // The road's right is (-Z, X) of its way, as its pieces' profiles are.
     let right = Vec2::new(-way.y, way.x);
-    let side = if (at - Vec2::new(a.x, a.z)).dot(right) >= 0.0 {
+    if (at - Vec2::new(a.x, a.z)).dot(right) >= 0.0 {
         0
     } else {
         1
-    };
-    path.walls[side].filter(|&back| away >= back)
+    }
 }
 
 /// Takes `data`'s painted foliage off `path`'s strip along `line`, thinning

@@ -215,7 +215,7 @@ Takes it out of its Inventory (and the hand) and puts its Handle on the ground i
 Tool:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 #### PivotTo
 

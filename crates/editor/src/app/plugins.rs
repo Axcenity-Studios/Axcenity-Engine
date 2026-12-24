@@ -116,7 +116,7 @@ impl EditorApp {
             .count();
         if waiting > 0 {
             self.output.warning(format!(
-                "This project has {waiting} plugin{} that won't run until you trust {} on this computer: Plugins panel ▸ Trust and start.",
+                "This project has {waiting} plugin{} that won't run until you trust {} on this computer: Plugins panel › Trust and start.",
                 if waiting == 1 { "" } else { "s" },
                 if waiting == 1 { "it" } else { "them" },
             ));

@@ -39,6 +39,7 @@ pub mod branding;
 mod build_profiles;
 mod built_in_menu;
 mod character_library;
+mod character_refresh;
 mod character_trim;
 mod collaborate_file;
 mod compat;
@@ -84,6 +85,10 @@ pub use built_in_menu::*;
 pub use character_library::{
     CHARACTER_LIBRARY_PATH, add_character_library, add_character_packages,
     add_character_packages_for, remove_retired_packages,
+};
+pub use character_refresh::{
+    CHARACTER_UPDATES_FOLDER, CharacterRefresh, SHIPPED_VERSIONS_FILE, refresh_character_packages,
+    refresh_character_packages_from,
 };
 pub use collision_groups::{
     COLLISION_GROUPS_FILE, parse_collision_groups, save_collision_groups, write_collision_groups,

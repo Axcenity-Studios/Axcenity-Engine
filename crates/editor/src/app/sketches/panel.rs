@@ -316,7 +316,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
                             }
                         }
                         if splines.is_empty() {
-                            ui.label("No Splines yet: insert one (Insert ▸ Spline) and draw the path.");
+                            ui.label("No Splines yet: insert one (Insert › Spline) and draw the path.");
                         }
                     })
                     .response

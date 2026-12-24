@@ -293,6 +293,13 @@ impl EditorApp {
                 }
                 return;
             }
+            // Started next frame, as the ribbon's Bake Probes does.
+            Edit::BakeProbes => {
+                if !self.playing() {
+                    self.bake_probes_asked = true;
+                }
+                return;
+            }
             Edit::FlattenTerrainAlong => {
                 self.flatten_terrain_along(id);
                 return;
@@ -2040,6 +2047,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::GenerateFracture
         | Edit::BakeSpline
         | Edit::BakeAsMeshes
+        | Edit::BakeProbes
         | Edit::FlattenTerrainAlong
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath

@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 DataLayer.Color: Color
 ```
 
-The colour the editor's Layers panel marks the layer with (roadmap R16).
+The color the editor's Layers panel marks the layer with (roadmap R16).
 
 #### ActiveOnStart
 
