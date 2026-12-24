@@ -13,20 +13,24 @@ impl TerrainStudio {
         section(ui, tr("Brush"), |ui| {
             responsive::form(ui, "brush", |ui| {
                 field(ui, tr("Size")).on_hover_text(tr("The brush's radius. [ and ] change it."));
-                responsive::wide_slider(
+                numeric::scrub_with(
                     ui,
-                    egui::Slider::new(&mut brush.radius, 0.5..=256.0)
-                        .logarithmic(true)
-                        .max_decimals(1)
-                        .suffix(" units"),
+                    "brush.radius",
+                    &mut brush.radius,
+                    &numeric::Scrub {
+                        range: [0.5, 256.0],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Log,
+                    },
                 );
                 ui.end_row();
                 field(ui, tr("Strength"));
-                responsive::wide_slider(ui, egui::Slider::new(&mut brush.strength, 0.01..=1.0));
+                numeric::slider(ui, "brush.strength", &mut brush.strength, 0.01..=1.0, "");
                 ui.end_row();
                 field(ui, tr("Falloff"))
                     .on_hover_text(tr("How much of the brush fades toward its rim."));
-                responsive::wide_slider(ui, egui::Slider::new(&mut brush.falloff, 0.0..=1.0));
+                numeric::slider(ui, "brush.falloff", &mut brush.falloff, 0.0..=1.0, "");
                 ui.end_row();
                 if let Some(extra) = extra {
                     extra(ui);
@@ -59,7 +63,7 @@ impl TerrainStudio {
                         field(ui, tr("Spacing")).on_hover_text(tr(
                             "How far apart stamps are along a stroke, as a part of the size.",
                         ));
-                        ui.add(egui::Slider::new(&mut brush.spacing, 0.05..=1.0));
+                        numeric::slider(ui, "brush.spacing", &mut brush.spacing, 0.05..=1.0, "");
                         ui.end_row();
                         field(ui, tr("Symmetry"))
                             .on_hover_text(tr("Mirror every stamp across the terrain's middle."));
@@ -222,7 +226,13 @@ impl TerrainStudio {
                 ui.add(units(&mut stamp.height, -512.0..=512.0));
                 ui.end_row();
                 field(ui, tr("Turn"));
-                ui.add(egui::Slider::new(&mut stamp.rotation, -180.0..=180.0).suffix("°"));
+                numeric::slider(
+                    ui,
+                    "stamp.rotation",
+                    &mut stamp.rotation,
+                    -180.0..=180.0,
+                    "°",
+                );
                 ui.end_row();
                 field(ui, tr("Combine"));
                 egui::ComboBox::from_id_salt("stamp mode")
@@ -418,35 +428,65 @@ impl TerrainStudio {
                 });
                 ui.end_row();
                 field(ui, tr("Height"));
-                ui.add(egui::Slider::new(&mut settings.amplitude, 0.0..=1.0))
-                    .on_hover_text(tr(
-                        "How much the land rises and falls, as part of the height range.",
-                    ));
+                numeric::slider(
+                    ui,
+                    "settings.amplitude",
+                    &mut settings.amplitude,
+                    0.0..=1.0,
+                    "",
+                )
+                .on_hover_text(tr(
+                    "How much the land rises and falls, as part of the height range.",
+                ));
                 ui.end_row();
                 field(ui, tr("Base elevation"));
-                ui.add(egui::Slider::new(&mut settings.base_height, 0.0..=1.0));
+                numeric::slider(
+                    ui,
+                    "settings.base_height",
+                    &mut settings.base_height,
+                    0.0..=1.0,
+                    "",
+                );
                 ui.end_row();
                 field(ui, tr("Feature size"));
-                ui.add(
-                    egui::Slider::new(&mut settings.feature_size, 8.0..=4096.0)
-                        .logarithmic(true)
-                        .suffix(" units"),
+                numeric::scrub_with(
+                    ui,
+                    "settings.feature_size",
+                    &mut settings.feature_size,
+                    &numeric::Scrub {
+                        range: [8.0, 4096.0],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Log,
+                    },
                 );
                 ui.end_row();
                 field(ui, tr("Mountains"));
-                ui.add(egui::Slider::new(&mut settings.mountains, 0.0..=1.0));
+                numeric::slider(
+                    ui,
+                    "settings.mountains",
+                    &mut settings.mountains,
+                    0.0..=1.0,
+                    "",
+                );
                 ui.end_row();
                 field(ui, tr("Valleys"));
-                ui.add(egui::Slider::new(&mut settings.valleys, 0.0..=1.0));
+                numeric::slider(ui, "settings.valleys", &mut settings.valleys, 0.0..=1.0, "");
                 ui.end_row();
                 field(ui, tr("Roughness"));
-                ui.add(egui::Slider::new(&mut settings.roughness, 0.0..=1.0));
+                numeric::slider(
+                    ui,
+                    "settings.roughness",
+                    &mut settings.roughness,
+                    0.0..=1.0,
+                    "",
+                );
                 ui.end_row();
                 field(ui, tr("Island"));
-                ui.add(egui::Slider::new(&mut settings.island, 0.0..=1.0));
+                numeric::slider(ui, "settings.island", &mut settings.island, 0.0..=1.0, "");
                 ui.end_row();
                 field(ui, tr("Plains"));
-                ui.add(egui::Slider::new(&mut settings.plains, 0.0..=1.0))
+                numeric::slider(ui, "settings.plains", &mut settings.plains, 0.0..=1.0, "")
                     .on_hover_text(tr("Flattens the lowlands."));
                 ui.end_row();
             });
@@ -456,45 +496,84 @@ impl TerrainStudio {
                 .show(ui, |ui| {
                     responsive::form(ui, "generate advanced grid", |ui| {
                         field(ui, tr("Octaves"));
-                        ui.add(egui::Slider::new(&mut settings.octaves, 1..=10));
+                        numeric::slider(ui, "settings.octaves", &mut settings.octaves, 1..=10, "");
                         ui.end_row();
                         field(ui, tr("Persistence"));
-                        ui.add(egui::Slider::new(&mut settings.persistence, 0.1..=0.9));
+                        numeric::slider(
+                            ui,
+                            "settings.persistence",
+                            &mut settings.persistence,
+                            0.1..=0.9,
+                            "",
+                        );
                         ui.end_row();
                         field(ui, tr("Lacunarity"));
-                        ui.add(egui::Slider::new(&mut settings.lacunarity, 1.5..=3.5));
+                        numeric::slider(
+                            ui,
+                            "settings.lacunarity",
+                            &mut settings.lacunarity,
+                            1.5..=3.5,
+                            "",
+                        );
                         ui.end_row();
                         field(ui, tr("Warp"));
-                        ui.add(egui::Slider::new(&mut settings.warp, 0.0..=1.0))
+                        numeric::slider(ui, "settings.warp", &mut settings.warp, 0.0..=1.0, "")
                             .on_hover_text(tr("Bends shapes so they swirl and branch."));
                         ui.end_row();
                         field(ui, tr("Height curve"));
-                        ui.add(egui::Slider::new(&mut settings.curve, 0.3..=3.0))
+                        numeric::slider(ui, "settings.curve", &mut settings.curve, 0.3..=3.0, "")
                             .on_hover_text(tr("Above 1: broad valleys and steep peaks."));
                         ui.end_row();
                         field(ui, tr("Terraces"));
-                        ui.add(egui::Slider::new(&mut settings.terraces, 0..=24));
+                        numeric::slider(
+                            ui,
+                            "settings.terraces",
+                            &mut settings.terraces,
+                            0..=24,
+                            "",
+                        );
                         ui.end_row();
                         field(ui, tr("Terrace sharpness"));
-                        ui.add(egui::Slider::new(&mut settings.terrace_strength, 0.0..=1.0));
+                        numeric::slider(
+                            ui,
+                            "settings.terrace_strength",
+                            &mut settings.terrace_strength,
+                            0.0..=1.0,
+                            "",
+                        );
                         ui.end_row();
                         field(ui, tr("Dunes"));
-                        ui.add(egui::Slider::new(&mut settings.dunes, 0.0..=1.0));
+                        numeric::slider(ui, "settings.dunes", &mut settings.dunes, 0.0..=1.0, "");
                         ui.end_row();
                         field(ui, tr("Dune direction"));
-                        ui.add(
-                            egui::Slider::new(&mut settings.dune_direction, 0.0..=180.0)
-                                .suffix("°"),
+                        numeric::slider(
+                            ui,
+                            "settings.dune_direction",
+                            &mut settings.dune_direction,
+                            0.0..=180.0,
+                            "°",
                         );
                         ui.end_row();
                         field(ui, tr("Crater"));
-                        ui.add(egui::Slider::new(&mut settings.crater, 0.0..=1.0));
+                        numeric::slider(ui, "settings.crater", &mut settings.crater, 0.0..=1.0, "");
                         ui.end_row();
                         field(ui, tr("Lowest"));
-                        ui.add(egui::Slider::new(&mut settings.min_height, 0.0..=1.0));
+                        numeric::slider(
+                            ui,
+                            "settings.min_height",
+                            &mut settings.min_height,
+                            0.0..=1.0,
+                            "",
+                        );
                         ui.end_row();
                         field(ui, tr("Highest"));
-                        ui.add(egui::Slider::new(&mut settings.max_height, 0.0..=1.0));
+                        numeric::slider(
+                            ui,
+                            "settings.max_height",
+                            &mut settings.max_height,
+                            0.0..=1.0,
+                            "",
+                        );
                         ui.end_row();
                     });
                 });
@@ -674,25 +753,55 @@ impl TerrainStudio {
                     );
                     ui.end_row();
                     field(ui, tr("Erosion"));
-                    ui.add(egui::Slider::new(&mut settings.erosion, 0.0..=1.0));
+                    numeric::slider(ui, "settings.erosion", &mut settings.erosion, 0.0..=1.0, "");
                     ui.end_row();
                     field(ui, tr("Deposition"));
-                    ui.add(egui::Slider::new(&mut settings.deposition, 0.0..=1.0));
+                    numeric::slider(
+                        ui,
+                        "settings.deposition",
+                        &mut settings.deposition,
+                        0.0..=1.0,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Evaporation"));
-                    ui.add(egui::Slider::new(&mut settings.evaporation, 0.0..=0.2));
+                    numeric::slider(
+                        ui,
+                        "settings.evaporation",
+                        &mut settings.evaporation,
+                        0.0..=0.2,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Capacity")).on_hover_text(tr("How much soil water carries."));
-                    ui.add(egui::Slider::new(&mut settings.capacity, 0.5..=16.0));
+                    numeric::slider(
+                        ui,
+                        "settings.capacity",
+                        &mut settings.capacity,
+                        0.5..=16.0,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Inertia"));
-                    ui.add(egui::Slider::new(&mut settings.inertia, 0.0..=0.5));
+                    numeric::slider(ui, "settings.inertia", &mut settings.inertia, 0.0..=0.5, "");
                     ui.end_row();
                     field(ui, tr("Radius"));
-                    ui.add(egui::Slider::new(&mut settings.radius, 1..=6).suffix(" samples"));
+                    numeric::slider(
+                        ui,
+                        "settings.radius",
+                        &mut settings.radius,
+                        1..=6,
+                        "samples",
+                    );
                     ui.end_row();
                     field(ui, tr("Drop lifetime"));
-                    ui.add(egui::Slider::new(&mut settings.lifetime, 8..=96).suffix(" steps"));
+                    numeric::slider(
+                        ui,
+                        "settings.lifetime",
+                        &mut settings.lifetime,
+                        8..=96,
+                        "steps",
+                    );
                     ui.end_row();
                     field(ui, tr("Seed"));
                     ui.horizontal(|ui| {
@@ -706,13 +815,31 @@ impl TerrainStudio {
                 ErosionKind::Thermal => {
                     let settings = &mut self.thermal;
                     field(ui, tr("Talus angle"));
-                    ui.add(egui::Slider::new(&mut settings.talus_angle, 5.0..=80.0).suffix("°"));
+                    numeric::slider(
+                        ui,
+                        "settings.talus_angle",
+                        &mut settings.talus_angle,
+                        5.0..=80.0,
+                        "°",
+                    );
                     ui.end_row();
                     field(ui, tr("Strength"));
-                    ui.add(egui::Slider::new(&mut settings.strength, 0.05..=1.0));
+                    numeric::slider(
+                        ui,
+                        "settings.strength",
+                        &mut settings.strength,
+                        0.05..=1.0,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Iterations"));
-                    ui.add(egui::Slider::new(&mut settings.iterations, 1..=400));
+                    numeric::slider(
+                        ui,
+                        "settings.iterations",
+                        &mut settings.iterations,
+                        1..=400,
+                        "",
+                    );
                     ui.end_row();
                 }
             });

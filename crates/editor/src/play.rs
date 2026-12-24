@@ -1129,12 +1129,13 @@ impl Session {
         let weather = self
             .sim
             .weather_sounds
-            .step(&self.sim.world, camera.position);
+            .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio.set_weather(
             axcenity_audio::WeatherLayers {
                 rain: weather.rain,
                 snow: weather.snow,
                 wind: weather.wind,
+                surfaces: weather.surfaces,
             },
             weather
                 .thunder

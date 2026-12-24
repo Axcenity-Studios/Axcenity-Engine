@@ -418,7 +418,10 @@
             "properties": {
               "BlendTime": 0.5,
               "Enabled": false,
-              "GetUpState": ""
+              "GetUpFaceDownState": "",
+              "GetUpState": "",
+              "HitReaction": 1,
+              "Strength": 0
             },
             "children": [
               {
@@ -447,6 +450,7 @@
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.0552213, 0.58457303, 0.58457303],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -460,7 +464,7 @@
                     "name": "Bone",
                     "properties": {
                       "Orientation": [-83.067696, 179.99995, 0.000041197043],
-                      "Position": [0, 0.013839722, -0.0767293]
+                      "Position": [0, 0.013839245, -0.07672906]
                     }
                   },
                   {
@@ -468,7 +472,7 @@
                     "name": "WaistAttachment",
                     "properties": {
                       "Orientation": [-0, -90, -1.3128068],
-                      "Position": [0, 0.02418518, 0.008358002]
+                      "Position": [0, 0.024184227, 0.008358717]
                     }
                   },
                   {
@@ -476,7 +480,7 @@
                     "name": "LeftHipAttachment",
                     "properties": {
                       "Orientation": [-0.0000026648097, 90, 0.015751164],
-                      "Position": [-0.31376553, -0.008060455, -0.0027866364]
+                      "Position": [-0.31376576, -0.008061886, -0.002785921]
                     }
                   },
                   {
@@ -484,7 +488,7 @@
                     "name": "RightHipAttachment",
                     "properties": {
                       "Orientation": [-0.0000026648097, 90, 0.015751164],
-                      "Position": [0.31376553, -0.008060455, -0.0027866364]
+                      "Position": [0.31376576, -0.008061886, -0.002785921]
                     }
                   }
                 ]
@@ -515,6 +519,7 @@
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [0.9819866, 0.60546786, 0.60546786],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -528,7 +533,7 @@
                     "name": "Bone",
                     "properties": {
                       "Orientation": [-88.69652, -0.00057290046, -179.99942],
-                      "Position": [0, 0.014434814, -0.51535034]
+                      "Position": [0, 0.014433384, -0.51534986]
                     }
                   },
                   {
@@ -536,19 +541,20 @@
                     "name": "WaistAttachment",
                     "properties": {
                       "Orientation": [-0, -90, -1.3128068],
-                      "Position": [0, 0.014434814, -0.51535034]
+                      "Position": [0, 0.014433384, -0.51534986]
                     }
                   },
                   {
                     "class": "BallSocketConstraint",
                     "name": "Waist",
                     "properties": {
-                      "AngularDamping": 1.2541263103485107,
-                      "AngularStiffness": 8.95804500579834,
+                      "AngularDamping": 1.254125714302063,
+                      "AngularStiffness": 8.958041191101074,
                       "Attachment0": ["World", "Dummy", "Ragdoll", "Hips", "WaistAttachment"],
                       "Attachment1": ["World", "Dummy", "Ragdoll", "Spine", "WaistAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -557,6 +563,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 15,
                       "SwingUpAngle": 30,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -15,
                       "TwistUpperAngle": 15,
@@ -569,7 +576,7 @@
                     "name": "ChestAttachment",
                     "properties": {
                       "Orientation": [0.0000008299933, -90, -1.8373243],
-                      "Position": [0, 0.003938675, -0.057403564]
+                      "Position": [0, 0.003938198, -0.057403088]
                     }
                   }
                 ]
@@ -596,10 +603,11 @@
                   "Metalness": 0,
                   "Orientation": [-83.067696, 180, 0],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-3, 3.8675697, -7.182276],
+                  "Position": [-3, 3.8675697, -7.1822762],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.338196, 0.691767, 0.691767],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -613,7 +621,7 @@
                     "name": "Bone",
                     "properties": {
                       "Orientation": [-66.57882, -179.99995, -0.00003634415],
-                      "Position": [0, -0.13788223, -0.16253471]
+                      "Position": [0, -0.13788128, -0.16253424]
                     }
                   },
                   {
@@ -621,7 +629,7 @@
                     "name": "ChestAttachment",
                     "properties": {
                       "Orientation": [0.0000008299933, -90, -1.8373243],
-                      "Position": [0, -0.11951065, -0.7352886]
+                      "Position": [0, -0.11950874, -0.73528814]
                     }
                   },
                   {
@@ -634,6 +642,7 @@
                       "Attachment1": ["World", "Dummy", "Ragdoll", "UpperChest", "ChestAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -642,6 +651,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 22,
                       "SwingUpAngle": 45,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -30,
                       "TwistUpperAngle": 30,
@@ -654,23 +664,23 @@
                     "name": "NeckAttachment",
                     "properties": {
                       "Orientation": [0.000009387262, -90, 27.262768],
-                      "Position": [0, 0.110177994, 0.40962982]
+                      "Position": [0, 0.11017895, 0.4096303]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftShoulderAttachment",
                     "properties": {
-                      "Orientation": [-44.97583, 89.98426, 90.01113],
-                      "Position": [-0.53869104, 0.09192085, 0.108356]
+                      "Orientation": [-64.99999, 89.96622, 90.03062],
+                      "Position": [-0.53869104, 0.09192181, 0.108356]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightShoulderAttachment",
                     "properties": {
-                      "Orientation": [44.975834, 90.01573, 90.01112],
-                      "Position": [0.5386915, 0.09192085, 0.108356476]
+                      "Orientation": [64.99999, 90.03379, 90.030624],
+                      "Position": [0.53869104, 0.09192181, 0.108356476]
                     }
                   }
                 ]
@@ -688,19 +698,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 1.2709111, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 1.2709105, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-0.0000019821027, 90, 110.33032],
+                  "Orientation": [-0.0000019821043, 90, 110.33046],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
                   "Position": [-3, 4.6370926, -6.992815],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.8529976, 0.46527168, 0.46527168],
+                  "Size": [0.8529979, 0.46527168, 0.46527168],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -713,28 +724,29 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-69.66968, 89.99997, -179.99997],
-                      "Position": [-0.07456231, 0, 0.00000047683716]
+                      "Orientation": [-69.66955, 89.999985, -179.99998],
+                      "Position": [-0.07456279, -0.0000009536743, -0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "NeckAttachment",
                     "properties": {
-                      "Orientation": [0.000005811451, -0.000003974194, 0.00013233487],
-                      "Position": [-0.37281394, -0.0000019073486, 0.00000047683716]
+                      "Orientation": [0.000005811437, -0.0000039742154, -0.00000000000020154978],
+                      "Position": [-0.37281394, -0.0000009536743, -0.00000023841858]
                     }
                   },
                   {
                     "class": "BallSocketConstraint",
                     "name": "Neck",
                     "properties": {
-                      "AngularDamping": 0.4214603006839752,
-                      "AngularStiffness": 3.0104308128356934,
+                      "AngularDamping": 0.4214606285095215,
+                      "AngularStiffness": 3.0104331970214844,
                       "Attachment0": ["World", "Dummy", "Ragdoll", "UpperChest", "NeckAttachment"],
                       "Attachment1": ["World", "Dummy", "Ragdoll", "Head", "NeckAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -743,6 +755,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 45,
                       "SwingUpAngle": 65,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -80,
                       "TwistUpperAngle": 80,
@@ -765,19 +778,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 0.8607333, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 0.8607334, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [44.797894, -83.06573, -85.10203],
+                  "Orientation": [44.79789, -83.06573, -85.10203],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-2.203936, 3.728929, -7.104105],
+                  "Position": [-2.2039359, 3.728929, -7.104105],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [1.0172485, 0.2893918, 0.2893918],
+                  "Size": [1.0172484, 0.2893918, 0.2893918],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -790,28 +804,29 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-85.085434, 0.000050592753, -90.00827],
-                      "Position": [-0.36392832, 0, 0.00000011920929]
+                      "Orientation": [-85.08544, 0.0000332534, -90.00825],
+                      "Position": [-0.36392784, 0, 0]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftShoulderAttachment",
                     "properties": {
-                      "Orientation": [-72.2887, -0.0000456311, 0.00003588012],
-                      "Position": [-0.36392832, 0, 0.00000011920929]
+                      "Orientation": [-81.50097, -0.000059525657, 0.000054923566],
+                      "Position": [-0.36392784, 0, 0]
                     }
                   },
                   {
                     "class": "BallSocketConstraint",
                     "name": "LeftShoulder",
                     "properties": {
-                      "AngularDamping": 0.06839790940284729,
+                      "AngularDamping": 0.06839786469936371,
                       "AngularStiffness": 0,
                       "Attachment0": ["World", "Dummy", "Ragdoll", "UpperChest", "LeftShoulderAttachment"],
                       "Attachment1": ["World", "Dummy", "Ragdoll", "LeftUpperArm", "LeftShoulderAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0.5396373271942139,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": true,
@@ -820,10 +835,11 @@
                       "SwingLimitsEnabled": false,
                       "SwingRightAngle": 45,
                       "SwingUpAngle": 45,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -90,
                       "TwistUpperAngle": 90,
-                      "UpperAngle": 130,
+                      "UpperAngle": 110,
                       "Visible": false
                     }
                   },
@@ -831,8 +847,8 @@
                     "class": "Attachment",
                     "name": "LeftElbowAttachment",
                     "properties": {
-                      "Orientation": [-89.99017, -179.93843, 89.922134],
-                      "Position": [0.3639288, 0, 0.00000035762787]
+                      "Orientation": [-89.99017, -179.91855, 89.90225],
+                      "Position": [0.36392856, 0, 0]
                     }
                   }
                 ]
@@ -850,19 +866,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 1.4472697, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 1.4472694, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [44.797897, -83.06572, -85.10202],
+                  "Orientation": [44.79791, -83.06572, -85.10202],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-1.673544, 3.1986885, -7.104105],
+                  "Position": [-1.6735435, 3.1986885, -7.104105],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.9440195, 0.17191504, 0.17191504],
+                  "Size": [0.9440196, 0.17191504, 0.17191504],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -875,16 +892,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-85.085434, 0.00007136212, -90.00829],
-                      "Position": [-0.38605213, 0.0000019073486, -0.0000005364418]
+                      "Orientation": [-85.085434, 0.000085291984, -90.008316],
+                      "Position": [-0.38605237, -0.00000047683716, -0.00000011920929]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftElbowAttachment",
                     "properties": {
-                      "Orientation": [-89.99018, -179.93839, 89.92209],
-                      "Position": [-0.38605213, 0.0000019073486, -0.0000005364418]
+                      "Orientation": [-89.99018, -179.91849, 89.902176],
+                      "Position": [-0.38605237, -0.00000047683716, -0.00000011920929]
                     }
                   },
                   {
@@ -892,7 +909,7 @@
                     "name": "LeftElbow",
                     "properties": {
                       "ActuatorType": "ActuatorType.Spring",
-                      "AngularDamping": 0.03991097956895828,
+                      "AngularDamping": 0.03991100192070007,
                       "AngularFriction": 0,
                       "AngularSpeed": 2,
                       "AngularStiffness": 0,
@@ -916,8 +933,8 @@
                     "class": "Attachment",
                     "name": "LeftWristAttachment",
                     "properties": {
-                      "Orientation": [83.63752, 128.30461, 129.76703],
-                      "Position": [0.38605213, 0.0000019073486, -0.0000005364418]
+                      "Orientation": [83.63753, 128.30464, 129.76707],
+                      "Position": [0.38605237, -0.00000047683716, -0.00000023841858]
                     }
                   }
                 ]
@@ -935,19 +952,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 0.5728694, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 0.5728695, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [43.190403, -83.44609, -80.47785],
+                  "Orientation": [43.19041, -83.44609, -80.47791],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-1.214908, 2.7321699, -7.0806],
+                  "Position": [-1.2149078, 2.7321699, -7.0806007],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.62948334, 0.21070041, 0.21070041],
+                  "Size": [0.6294833, 0.21070041, 0.21070041],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -960,28 +978,29 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-85.298485, 8.238855, -100.01896],
-                      "Position": [-0.26921844, 0, -0.00000017881393]
+                      "Orientation": [-85.298485, 8.238134, -100.01824],
+                      "Position": [-0.26921797, -0.00000047683716, 0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftWristAttachment",
                     "properties": {
-                      "Orientation": [86.05987, -179.99991, -179.9999],
-                      "Position": [-0.26921844, 0, -0.00000017881393]
+                      "Orientation": [86.05986, 179.99925, 179.99927],
+                      "Position": [-0.26921797, -0.00000047683716, 0.00000023841858]
                     }
                   },
                   {
                     "class": "BallSocketConstraint",
                     "name": "LeftWrist",
                     "properties": {
-                      "AngularDamping": 0.007071018218994141,
+                      "AngularDamping": 0.007071015425026417,
                       "AngularStiffness": 0,
                       "Attachment0": ["World", "Dummy", "Ragdoll", "LeftLowerArm", "LeftWristAttachment"],
                       "Attachment1": ["World", "Dummy", "Ragdoll", "LeftHand", "LeftWristAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -990,6 +1009,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 35,
                       "SwingUpAngle": 75,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -85,
                       "TwistUpperAngle": 85,
@@ -1025,6 +1045,7 @@
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.0173205, 0.28946415, 0.28946415],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1038,15 +1059,15 @@
                     "name": "Bone",
                     "properties": {
                       "Orientation": [-85.085434, 180, 90.0082],
-                      "Position": [-0.3639288, 0, 0]
+                      "Position": [-0.36392847, -0.00000047683716, 0]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightShoulderAttachment",
                     "properties": {
-                      "Orientation": [72.2887, 0.000035821307, 0.00004568023],
-                      "Position": [-0.3639288, 0, 0]
+                      "Orientation": [81.50096, 0.0000307646, 0.000033226424],
+                      "Position": [-0.36392847, -0.00000047683716, 0]
                     }
                   },
                   {
@@ -1059,6 +1080,7 @@
                       "Attachment1": ["World", "Dummy", "Ragdoll", "RightUpperArm", "RightShoulderAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0.5396771430969238,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": true,
@@ -1067,10 +1089,11 @@
                       "SwingLimitsEnabled": false,
                       "SwingRightAngle": 45,
                       "SwingUpAngle": 45,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -90,
                       "TwistUpperAngle": 90,
-                      "UpperAngle": 130,
+                      "UpperAngle": 110,
                       "Visible": false
                     }
                   },
@@ -1079,7 +1102,7 @@
                     "name": "RightElbowAttachment",
                     "properties": {
                       "Orientation": [-89.99019, -0.06165937, -89.922035],
-                      "Position": [0.3639276, 0, 0]
+                      "Position": [0.3639277, -0.00000047683716, 0]
                     }
                   }
                 ]
@@ -1097,19 +1120,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 1.4552598, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 1.4552593, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-44.79784, -96.93426, -85.10204],
+                  "Orientation": [-44.79786, -96.934265, -85.10203],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
                   "Position": [-4.326456, 3.198689, -7.104105],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.9435751, 0.1714711, 0.1714711],
+                  "Size": [0.9435754, 0.1714711, 0.1714711],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1122,16 +1146,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-85.08544, 179.99998, 90.00819],
-                      "Position": [-0.38605165, 0.0000019073486, 0.0000009536743]
+                      "Orientation": [-85.08544, -179.99995, 90.00813],
+                      "Position": [-0.38605246, -0.00000047683716, -0.00000047683716]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightElbowAttachment",
                     "properties": {
-                      "Orientation": [-89.99017, -0.081459925, -89.90225],
-                      "Position": [-0.38605165, 0.0000019073486, 0.0000009536743]
+                      "Orientation": [-89.9902, -0.04173557, -89.94197],
+                      "Position": [-0.38605246, -0.00000047683716, -0.00000047683716]
                     }
                   },
                   {
@@ -1139,7 +1163,7 @@
                     "name": "RightElbow",
                     "properties": {
                       "ActuatorType": "ActuatorType.Spring",
-                      "AngularDamping": 0.03989844024181366,
+                      "AngularDamping": 0.03989849239587784,
                       "AngularFriction": 0,
                       "AngularSpeed": 2,
                       "AngularStiffness": 0,
@@ -1163,8 +1187,8 @@
                     "class": "Attachment",
                     "name": "RightWristAttachment",
                     "properties": {
-                      "Orientation": [-83.637566, -128.304, 129.76634],
-                      "Position": [0.3860526, 0.0000019073486, 0.0000009536743]
+                      "Orientation": [-83.63756, -128.30403, 129.76637],
+                      "Position": [0.38605154, -0.00000047683716, -0.00000047683716]
                     }
                   }
                 ]
@@ -1182,19 +1206,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 0.57286197, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 0.5728621, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-43.190403, -96.55391, -80.47785],
+                  "Orientation": [-43.19041, -96.55391, -80.47791],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-4.785091, 2.7321703, -7.0806],
+                  "Position": [-4.7850914, 2.7321703, -7.0806007],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.62948453, 0.2107016, 0.2107016],
+                  "Size": [0.6294845, 0.2107016, 0.2107016],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1207,28 +1232,29 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-85.298485, 171.76099, 100.019135],
-                      "Position": [-0.26921797, 0, -0.0000009536743]
+                      "Orientation": [-85.298485, 171.76178, 100.01833],
+                      "Position": [-0.2692178, -0.0000009536743, -0.00000047683716]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightWristAttachment",
                     "properties": {
-                      "Orientation": [-86.05994, 179.99995, -179.99998],
-                      "Position": [-0.26921797, 0, -0.0000009536743]
+                      "Orientation": [-86.05994, -179.99913, 179.9991],
+                      "Position": [-0.2692178, -0.0000009536743, -0.00000047683716]
                     }
                   },
                   {
                     "class": "BallSocketConstraint",
                     "name": "RightWrist",
                     "properties": {
-                      "AngularDamping": 0.007071021944284439,
+                      "AngularDamping": 0.0070710210129618645,
                       "AngularStiffness": 0,
                       "Attachment0": ["World", "Dummy", "Ragdoll", "RightLowerArm", "RightWristAttachment"],
                       "Attachment1": ["World", "Dummy", "Ragdoll", "RightHand", "RightWristAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -1237,6 +1263,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 20,
                       "SwingUpAngle": 75,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -85,
                       "TwistUpperAngle": 85,
@@ -1266,12 +1293,13 @@
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [5.8534317, -89.285805, -85.20079],
+                  "Orientation": [5.8534083, -89.28581, -85.200775],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-2.62427, 2.0566182, -7.127407],
+                  "Position": [-2.6242702, 2.0566182, -7.127409],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.6684043, 0.46124637, 0.46124637],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1284,16 +1312,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-89.28741, 0.43261048, -90.43428],
-                      "Position": [-0.60357904, 0, 0]
+                      "Orientation": [-89.287415, 0.4342745, -90.43593],
+                      "Position": [-0.60357904, 0.00000047683716, -0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftHipAttachment",
                     "properties": {
-                      "Orientation": [0.11094359, -0.00001662353, 0.000015565292],
-                      "Position": [-0.60357904, 0, 0]
+                      "Orientation": [0.11093872, 0.000004433798, -0.0000053317976],
+                      "Position": [-0.60357904, 0.00000047683716, -0.00000023841858]
                     }
                   },
                   {
@@ -1306,6 +1334,7 @@
                       "Attachment1": ["World", "Dummy", "Ragdoll", "LeftUpperLeg", "LeftHipAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -1314,6 +1343,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 30,
                       "SwingUpAngle": 125,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -40,
                       "TwistUpperAngle": 40,
@@ -1325,8 +1355,8 @@
                     "class": "Attachment",
                     "name": "LeftKneeAttachment",
                     "properties": {
-                      "Orientation": [83.71293, -89.56872, -179.8774],
-                      "Position": [0.60357904, -0.0000019073486, -0.00000047683716]
+                      "Orientation": [83.712906, -89.56864, -179.87735],
+                      "Position": [0.60357904, 0, 0]
                     }
                   }
                 ]
@@ -1351,12 +1381,13 @@
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [6.1641073, -89.24761, -91.48384],
+                  "Orientation": [6.164138, -89.247604, -91.48382],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-2.494939, 0.8324893, -7.09487],
+                  "Position": [-2.4949386, 0.8324893, -7.0948706],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [1.5104162, 0.2511114, 0.2511114],
+                  "Size": [1.5104163, 0.2511114, 0.2511114],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1369,16 +1400,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-89.25156, -0.13629287, -89.86544],
-                      "Position": [-0.62965226, -0.0000019073486, 0]
+                      "Orientation": [-89.25153, -0.13434546, -89.867424],
+                      "Position": [-0.6296523, 0, 0]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftKneeAttachment",
                     "properties": {
-                      "Orientation": [89.998795, 0.6456304, -89.35087],
-                      "Position": [-0.62965226, -0.0000019073486, 0]
+                      "Orientation": [89.99881, -0.5755265, -90.57199],
+                      "Position": [-0.6296523, 0, 0]
                     }
                   },
                   {
@@ -1386,7 +1417,7 @@
                     "name": "LeftKnee",
                     "properties": {
                       "ActuatorType": "ActuatorType.Spring",
-                      "AngularDamping": 0.3046904504299164,
+                      "AngularDamping": 0.30469048023223877,
                       "AngularFriction": 0,
                       "AngularSpeed": 2,
                       "AngularStiffness": 0,
@@ -1410,8 +1441,8 @@
                     "class": "Attachment",
                     "name": "LeftAnkleAttachment",
                     "properties": {
-                      "Orientation": [20.116867, 83.19761, -1.0875105],
-                      "Position": [0.62965244, 0, -0.00000047683716]
+                      "Orientation": [20.116892, 83.19757, -1.0875027],
+                      "Position": [0.6296523, 0, 0]
                     }
                   }
                 ]
@@ -1429,19 +1460,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 2.3207061, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 2.3207023, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [3.5556734, -89.56712, -21.643515],
+                  "Orientation": [3.555668, -89.56712, -21.64347],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-2.419103, 0.10241004, -6.84882],
+                  "Position": [-2.4191024, 0.10241004, -6.8488197],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.61225265, 0.16292943, 0.16292943],
+                  "Size": [0.61225355, 0.16292943, 0.16292943],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1454,16 +1486,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-86.17349, 179.66446, 90.33625],
-                      "Position": [-0.28326797, 0, 0.00000047683716]
+                      "Orientation": [-86.17351, 179.66377, 90.336945],
+                      "Position": [-0.2832694, 0.00000023841858, 0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "LeftAnkleAttachment",
                     "properties": {
-                      "Orientation": [85.9206, 0.0007897383, -90.00237],
-                      "Position": [-0.28326797, 0, 0.00000047683716]
+                      "Orientation": [85.92061, 0.0001395022, -90.00302],
+                      "Position": [-0.2832694, 0.00000023841858, 0.00000023841858]
                     }
                   },
                   {
@@ -1471,7 +1503,7 @@
                     "name": "LeftAnkle",
                     "properties": {
                       "ActuatorType": "ActuatorType.Spring",
-                      "AngularDamping": 0.01805688999593258,
+                      "AngularDamping": 0.018056945875287056,
                       "AngularFriction": 0,
                       "AngularSpeed": 2,
                       "AngularStiffness": 0,
@@ -1513,12 +1545,13 @@
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-5.853405, -90.71419, -85.2008],
+                  "Orientation": [-5.8534083, -90.71419, -85.200775],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-3.37573, 2.0566182, -7.127407],
+                  "Position": [-3.3757298, 2.0566182, -7.127409],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.6685026, 0.4613443, 0.4613443],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1531,16 +1564,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-89.28743, 179.56805, 90.43359],
-                      "Position": [-0.60357904, -0.0000019073486, 0]
+                      "Orientation": [-89.28744, 179.56668, 90.43498],
+                      "Position": [-0.60357904, 0.0000009536743, 0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightHipAttachment",
                     "properties": {
-                      "Orientation": [-0.11094139, -0.000016529235, 0.000017945264],
-                      "Position": [-0.60357904, -0.0000019073486, 0]
+                      "Orientation": [-0.1109403, -0.000007236267, -0.0000025543177],
+                      "Position": [-0.60357904, 0.0000009536743, 0.00000023841858]
                     }
                   },
                   {
@@ -1553,6 +1586,7 @@
                       "Attachment1": ["World", "Dummy", "Ragdoll", "RightUpperLeg", "RightHipAttachment"],
                       "BreakForce": 0,
                       "BreakTorque": 0,
+                      "CollideBeyond": 0,
                       "Color": [0.62, 0.64, 0.68],
                       "Enabled": true,
                       "LimitsEnabled": false,
@@ -1561,6 +1595,7 @@
                       "SwingLimitsEnabled": true,
                       "SwingRightAngle": 45,
                       "SwingUpAngle": 125,
+                      "TargetOrientation": [0, 0, 0],
                       "TwistLimitsEnabled": true,
                       "TwistLowerAngle": -40,
                       "TwistUpperAngle": 40,
@@ -1572,8 +1607,8 @@
                     "class": "Attachment",
                     "name": "RightKneeAttachment",
                     "properties": {
-                      "Orientation": [83.71292, -90.43126, 179.87743],
-                      "Position": [0.60357904, -0.0000019073486, 0.0000009536743]
+                      "Orientation": [83.7129, -90.431335, 179.87735],
+                      "Position": [0.6035793, 0.00000047683716, -0.00000023841858]
                     }
                   }
                 ]
@@ -1598,12 +1633,13 @@
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-6.164128, -90.75239, -91.48384],
+                  "Orientation": [-6.164138, -90.752396, -91.48382],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-3.505061, 0.83248895, -7.09487],
+                  "Position": [-3.5050614, 0.83248895, -7.0948706],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
                   "Size": [1.5091189, 0.24981399, 0.24981399],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1616,16 +1652,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-89.25156, -179.86343, 89.8652],
-                      "Position": [-0.6296525, 0, -0.0000009536743]
+                      "Orientation": [-89.25155, -179.86499, 89.866776],
+                      "Position": [-0.6296524, 0, -0.00000047683716]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightKneeAttachment",
                     "properties": {
-                      "Orientation": [89.9988, 179.18564, 89.182106],
-                      "Position": [-0.6296525, 0, -0.0000009536743]
+                      "Orientation": [89.99881, -179.42117, 90.57529],
+                      "Position": [-0.6296524, 0, -0.00000047683716]
                     }
                   },
                   {
@@ -1657,8 +1693,8 @@
                     "class": "Attachment",
                     "name": "RightAnkleAttachment",
                     "properties": {
-                      "Orientation": [20.116867, 96.80242, 1.0875037],
-                      "Position": [0.6296523, 0, -0.0000009536743]
+                      "Orientation": [20.11689, 96.80243, 1.0874968],
+                      "Position": [0.6296523, 0, -0.00000071525574]
                     }
                   }
                 ]
@@ -1676,19 +1712,20 @@
                   "CastShadow": false,
                   "CollisionGroup": "Default",
                   "Color": [0.64, 0.64, 0.64],
-                  "CustomPhysicalProperties": { "Density": 2.3233402, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
+                  "CustomPhysicalProperties": { "Density": 2.3233364, "Friction": 0.8, "Elasticity": 0, "FrictionWeight": 1, "ElasticityWeight": 100 },
                   "Emission": 0,
                   "EmissiveColor": [1, 1, 1],
                   "Massless": false,
                   "Material": "Plastic",
                   "MaterialVariant": "",
                   "Metalness": 0,
-                  "Orientation": [-3.5557966, -90.43289, -21.643509],
+                  "Orientation": [-3.5556767, -90.43288, -21.643469],
                   "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
-                  "Position": [-3.580897, 0.10240976, -6.84882],
+                  "Position": [-3.5808976, 0.10240976, -6.8488197],
                   "Roughness": 0.5,
                   "Shape": "Capsule",
-                  "Size": [0.61216843, 0.16284524, 0.16284524],
+                  "Size": [0.6121693, 0.16284524, 0.16284524],
+                  "TerrainBlend": 0,
                   "TextureOffset": [0, 0],
                   "TextureRotation": 0,
                   "TileSize": 8,
@@ -1701,16 +1738,16 @@
                     "class": "Attachment",
                     "name": "Bone",
                     "properties": {
-                      "Orientation": [-86.17338, 0.3357433, -90.33639],
-                      "Position": [-0.28326988, -0.00000047683716, 0.0000009536743]
+                      "Orientation": [-86.17349, 0.33626047, -90.33697],
+                      "Position": [-0.28326893, 0.00000023841858, -0.00000023841858]
                     }
                   },
                   {
                     "class": "Attachment",
                     "name": "RightAnkleAttachment",
                     "properties": {
-                      "Orientation": [85.92049, 179.99937, 90.00246],
-                      "Position": [-0.28326988, -0.00000047683716, 0.0000009536743]
+                      "Orientation": [85.9206, 179.99988, 90.003044],
+                      "Position": [-0.28326893, 0.00000023841858, -0.00000023841858]
                     }
                   },
                   {
@@ -1718,7 +1755,7 @@
                     "name": "RightAnkle",
                     "properties": {
                       "ActuatorType": "ActuatorType.Spring",
-                      "AngularDamping": 0.018055494874715805,
+                      "AngularDamping": 0.018055550754070282,
                       "AngularFriction": 0,
                       "AngularSpeed": 2,
                       "AngularStiffness": 0,
