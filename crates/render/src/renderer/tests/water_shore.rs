@@ -345,10 +345,10 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         return;
     };
     // Rings of ripples 0.16 units long fade out where a pixel spans more
-    // than about a tenth of that, as in a game a few metres off, so this
-    // frame is finer than the others: at 96 pixels the stirs faded away
-    // and none showed (the PC run, 2026-12-24).
-    const STIR_SIZE: u32 = 320;
+    // than about a twentieth of that, as in a game some metres off, so
+    // this frame is finer than the others: at 96 pixels the stirs faded
+    // away and none showed (the PC run, 2026-12-24).
+    const STIR_SIZE: u32 = 640;
     let mut renderer = TextureRenderer::new(&device, &queue, STIR_SIZE, STIR_SIZE);
     renderer.set_graphics(&graphics());
     let calm = still([0.02, 0.1, 0.12], 4.0);
@@ -390,7 +390,7 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         ..calm
     };
     let first = at(&mut renderer, stirred, 3.0);
-    // To judge the rings by eye: raw 320 × 320 RGBA frames, still and
+    // To judge the rings by eye: raw 640 × 640 RGBA frames, still and
     // stirred over a second and a half.
     if let Some(folder) = std::env::var_os("AXCENITY_WATER_PICTURES") {
         let folder = std::path::Path::new(&folder);
