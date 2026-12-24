@@ -952,7 +952,10 @@ fn water_stirs(rest: vec2<f32>, time: f32, look: WaterLook, footprint: f32) -> v
                 continue;
             }
             let life = 1.0 - age / WATER_STIR_LIFE;
-            let height = WATER_STIR_HEIGHT * life
+            // Rising over its first third of a second: born at full
+            // height, a ring's tight first crests were steep enough to
+            // catch the sun in a patch of sparkles (the round 10 swamp).
+            let height = WATER_STIR_HEIGHT * life * smoothstep(0.0, 0.35, age)
                 * inverseSqrt(1.0 + WATER_STIR_SPEED * age / WATER_STIR_WAVE);
             let envelope = exp(-(s * s) / (width * width));
             let along = height * envelope

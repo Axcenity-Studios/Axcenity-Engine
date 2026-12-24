@@ -103,8 +103,10 @@ pub const SWAMP_WATER: WaterPreset = WaterPreset {
     swell_length: 160.0,
     swell_turn: 0.0,
     // Peat silt held in it, browning what's under it with depth, and a
-    // few rings from insects and bubbles on its still top.
-    turbidity: 0.3,
+    // few rings from insects and bubbles on its still top. Lightly: at 0.3
+    // the pools were one even brown, the floor gone at the edge (the
+    // round 10 shots).
+    turbidity: 0.1,
     turbidity_color: [0.3, 0.26, 0.15],
     depth_tint: 0.85,
     disturbance: 0.4,
