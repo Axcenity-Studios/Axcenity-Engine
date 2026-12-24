@@ -286,13 +286,37 @@ TerrainPath.FollowGround: boolean
 
 If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 
+#### UtilityPoles
+
+```luau
+TerrainPath.UtilityPoles: any
+```
+
+Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
+
+#### UtilityPoleSides
+
+```luau
+TerrainPath.UtilityPoleSides: any
+```
+
+Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.
+
+#### UtilityPoleSpacing
+
+```luau
+TerrainPath.UtilityPoleSpacing: number
+```
+
+Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
+
 #### Barrier
 
 ```luau
 TerrainPath.Barrier: any
 ```
 
-What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (hollow plastic segments 1.83 m long, 810 mm tall and 460 mm across, orange and white by turns, with two fork pockets, a fill cap, steel pins through hooked knuckles and a short chain between eye bolts over each joint; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
+What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 
 #### BarrierSides
 
@@ -316,7 +340,7 @@ If true, a concrete barrier (the same precast Jersey segments, with yellow refle
 TerrainPath.StreetLights: any
 ```
 
-The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 
 #### StreetLightSides
 
@@ -333,6 +357,14 @@ TerrainPath.StreetLightSpacing: number
 ```
 
 Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
+
+#### StreetLightBase
+
+```luau
+TerrainPath.StreetLightBase: any
+```
+
+What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.
 
 #### StreetLightColor
 

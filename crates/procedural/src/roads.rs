@@ -20,7 +20,7 @@
 //! trail down an unpaved path that isn't gravel. Their seed comes from the
 //! road's line, so every device lays the same ones.
 
-use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
+use axcenity_assets::{Assets, Model, Primitive};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
@@ -66,6 +66,11 @@ const SINK: f64 = 0.03;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
+/// Units at most between the corners across a road's surface, for its
+/// marks of where water gathers ([`lowness`]).
+const MARK_STEP: f64 = 0.8;
+/// Units from a lane's middle to each of its wheel paths (0.85 m).
+const WHEEL_PATH: f64 = 0.85 / 0.35;
 /// Units a solid line must run to be painted: shorter, it's a stub left
 /// between two junctions.
 const SHORTEST_LINE: f64 = 8.0;
@@ -133,7 +138,16 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
         } else {
             top
         };
-        out.push(("Surface", rectangle(-edge, edge, -BURY, under), false));
+        let mut surface = rectangle(-edge, edge, -BURY, under);
+        if path.surface != Surface::Planks {
+            // Corners across its top, so where water gathers can be
+            // marked between the crown and the gutters ([`lowness`]).
+            let steps = (2.0 * edge / MARK_STEP).ceil().max(1.0) as usize;
+            let across =
+                (1..steps).map(|k| DVec2::new(edge - 2.0 * edge * k as f64 / steps as f64, under));
+            surface.splice(3..3, across);
+        }
+        out.push(("Surface", surface, false));
     }
     let curb_top = top + f64::from(path.curb_height);
     if path.curbs {
@@ -1378,17 +1392,27 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
+    let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
     for piece in pieces.into_iter().flat_map(|piece| chunks(piece, &line)) {
-        let primitive = Primitive::new(
+        let mut look = material_look(piece.material, piece.color);
+        look.retroreflection = piece.retroreflection;
+        // A street kit's wires stay smooth far away.
+        look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
+        let colors = match &marks {
+            Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
+                look.lowness_data = true;
+                lowness_marks(&path, index, &piece.body.positions)
+            }
+            _ => Vec::new(),
+        };
+        let mut primitive = Primitive::new(
             piece.body.positions,
             piece.body.normals,
             piece.body.uvs,
             piece.body.indices,
-            ModelMaterial {
-                retroreflection: piece.retroreflection,
-                ..material_look(piece.material, piece.color)
-            },
+            look,
         );
+        primitive.colors = colors;
         let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
             Ok(model) => model,
             Err(err) => {
@@ -1443,6 +1467,63 @@ pub(crate) const CHUNK: f64 = 64.0;
 
 fn seen_from_above(p: DVec3) -> DVec2 {
     DVec2::new(p.x, p.z)
+}
+
+/// Where water gathers on the road `path` at each of `positions` (world
+/// units), for rain's puddles: red how low it lies ([`lowness`]), green how
+/// worn it is by wheels, blue and alpha 0.
+fn lowness_marks(path: &PathSettings, index: &LineIndex, positions: &[[f32; 3]]) -> Vec<[f32; 4]> {
+    positions
+        .iter()
+        .map(|&[x, y, z]| {
+            let at = DVec2::new(f64::from(x), f64::from(z));
+            let along = index.along(at);
+            let (point, way) = index.point(along);
+            let away = (at - point).dot(right(way)).abs();
+            let above = f64::from(y) - index.height(along) - f64::from(SURFACE_RISE);
+            let (low, worn) = lowness(path, away, above);
+            [low as f32, worn as f32, 0.0, 0.0]
+        })
+        .collect()
+}
+
+/// How low a corner of `path`'s surface or curbs lies, `away` units from
+/// its line and `above` over its surface's top there, and how worn by
+/// wheels: 0 on the crown, rising gently out to the lanes' edges (0.15)
+/// and on down the gutter pan to 1 at a curb's foot, about 0.3 in the
+/// wheel paths; 0 on a curb's top. Without curbs the edges are 0.5.
+pub(crate) fn lowness(path: &PathSettings, away: f64, above: f64) -> (f64, f64) {
+    if above > 0.02 {
+        return (0.0, 0.0);
+    }
+    let half = f64::from(path.width) / 2.0;
+    let gutter = if path.curbs {
+        f64::from(GUTTER).min(half)
+    } else {
+        0.0
+    };
+    let edge = half - gutter;
+    let rise = if path.curbs { 0.15 } else { 0.5 };
+    if path.curbs && away >= edge {
+        // Down the gutter pan, from the lanes' edge to the curb's foot.
+        let t = ((away - edge) / gutter.max(1e-6)).clamp(0.0, 1.0);
+        return (rise + (1.0 - rise) * t, 0.0);
+    }
+    let base = rise * (away / edge.max(1e-6)).clamp(0.0, 1.0).powi(2);
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let lanes = f64::from(path.lanes_each_way.max(1));
+    let lane = (edge - inner) / lanes;
+    let mut worn: f64 = 0.0;
+    if lane > 0.0 {
+        let reach = WHEEL_PATH.min(lane * 0.3);
+        for k in 0..path.lanes_each_way.max(1) {
+            let middle = inner + lane * (f64::from(k) + 0.5);
+            for wheel in [middle - reach, middle + reach] {
+                worn = worn.max((-((away - wheel) / 0.7).powi(2)).exp());
+            }
+        }
+    }
+    (base.max(0.3 * worn), worn)
 }
 
 /// A road's line seen from above, with how far along it each point is,
@@ -1530,6 +1611,17 @@ impl<'a> LineIndex<'a> {
             }
         }
         best.1
+    }
+
+    /// The line's height `along` it.
+    fn height(&self, along: f64) -> f64 {
+        let lengths = &self.lengths;
+        let i = lengths
+            .partition_point(|&l| l < along)
+            .clamp(1, lengths.len() - 1);
+        let span = (lengths[i] - lengths[i - 1]).max(1e-12);
+        let t = ((along - lengths[i - 1]) / span).clamp(0.0, 1.0);
+        self.line[i - 1].y + (self.line[i].y - self.line[i - 1].y) * t
     }
 
     /// Where along the line `along` is, and which way it runs there, seen

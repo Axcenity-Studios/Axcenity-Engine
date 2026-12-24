@@ -8714,18 +8714,26 @@ declare extern type TerrainPath extends Instance with
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
-	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (hollow plastic segments 1.83 m long, 810 mm tall and 460 mm across, orange and white by turns, with two fork pockets, a fill cap, steel pins through hooked knuckles and a short chain between eye bolts over each joint; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
+	--- Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
+	UtilityPoles: any
+	--- Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.
+	UtilityPoleSides: any
+	--- Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
+	UtilityPoleSpacing: number
+	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
 	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
 	BarrierSides: any
 	--- If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 	MedianBarrier: boolean
-	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 	StreetLights: any
 	--- Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
 	StreetLightSides: any
 	--- Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
 	StreetLightSpacing: number
+	--- What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.
+	StreetLightBase: any
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
 	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
@@ -8859,6 +8867,23 @@ declare extern type BuildingGenerator extends Instance with
 	--- The roof's color.
 	RoofColor: Color
 	--- If true (the default), its parts are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A street kit piece standing on its own: a wooden or concrete utility pole, with or without a transformer, at its real size (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model.
+declare extern type StreetFixture extends Instance with
+	--- The street kit piece it is, by its name in the kit: "WoodUtilityPole", "WoodUtilityPoleTransformer", "ConcreteUtilityPole" or "ConcreteUtilityPoleTransformer" so far. A name the kit doesn't have makes nothing and says so in Output.
+	Piece: string
+	--- The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.
+	Position: Vector3
+	--- How it's turned, in degrees round X, Y and Z, as a part's. A pole's crossarm runs along its X and its lines along its Z.
+	Orientation: Vector3
+	--- Its box, in units, which its model is stretched to fill. A new one is the piece's real size (a wooden pole is 6.971 by 31.266 by 1.179 units).
+	Size: Vector3
+	--- Another StreetFixture its lines run to: each line from one of its points (Primary1, Neutral, Secondary1, Telecom1…) to the point of the same name on that pole, sagging as real lines do. They're strung again whenever either pole moves, turns or changes. nil strings nothing.
+	LinesTo: Instance?
+	--- Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 	CanCollide: boolean
 	[string]: any
 end
@@ -9986,6 +10011,7 @@ declare extern type InstanceLibrary with
 		& ((className: "TerrainPath") -> TerrainPath)
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
+		& ((className: "StreetFixture") -> StreetFixture)
 		& ((className: "FloorPlan") -> FloorPlan)
 		& ((className: "PlanWall") -> PlanWall)
 		& ((className: "PlanOpening") -> PlanOpening)

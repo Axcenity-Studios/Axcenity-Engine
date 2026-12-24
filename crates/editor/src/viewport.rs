@@ -39,7 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
-use axcenity_locale::{tr, tr_args};
+use axcenity_locale::tr_args;
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -1633,21 +1633,11 @@ impl Viewport {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
         // The renderer made while the project loaded isn't here yet: say
-        // so (the loading screen covers this while it's up), never wait
-        // for it, so the window keeps answering.
+        // so with the loading screen's sliding bar (the loading screen
+        // covers this while it's up), never wait for it, so the window
+        // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            let palette = theme::palette(ui.ctx());
-            let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 0, palette.app_bg);
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(theme::type_scale::BODY),
-                palette.text_secondary,
-            );
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            crate::loading::paint_scene_view_wait(ui, rect);
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();

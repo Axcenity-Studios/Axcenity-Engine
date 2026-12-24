@@ -1,0 +1,549 @@
+//! The street kit: utility poles at real sizes, the lines that sag
+//! between them, and poles laid along a road.
+
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use glam::DVec3;
+
+use crate::junctions::Cuts;
+use crate::paths::PathSettings;
+use crate::road_props::{self, PropSettings};
+use crate::street_kit::poles::{self, PoleKind};
+use crate::street_kit::wires::{self, Wire};
+use crate::street_kit::{self, KIT, m};
+
+fn triangles(parts: &[street_kit::Part]) -> usize {
+    parts.iter().map(|p| p.body.indices.len() / 3).sum()
+}
+
+fn corners(body: &axcenity_mesh_edit::profile::Body) -> impl Iterator<Item = DVec3> + '_ {
+    body.positions
+        .iter()
+        .map(|p| DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
+}
+
+#[test]
+fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
+    for piece in KIT {
+        let fixture = (piece.build)();
+        assert!(!fixture.parts.is_empty(), "{} has no parts", piece.name);
+        let tris = triangles(&fixture.parts);
+        assert!(
+            tris > 200 && tris < 12_000,
+            "{}: {tris} triangles",
+            piece.name
+        );
+        for part in &fixture.parts {
+            let body = &part.body;
+            assert_eq!(body.positions.len(), body.normals.len());
+            assert_eq!(body.positions.len(), body.uvs.len());
+            assert!(
+                body.indices
+                    .iter()
+                    .all(|&i| (i as usize) < body.positions.len())
+            );
+            assert!(
+                body.positions.iter().flatten().all(|v| v.is_finite()),
+                "{} {} has a corner that isn't a number",
+                piece.name,
+                part.name
+            );
+        }
+        // Stands on its foot: nothing above 12 m, nothing more than the
+        // bury below the ground, nothing more than 2 m out from the pole.
+        let all: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        let bottom = all.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        let wide = all
+            .iter()
+            .map(|p| p.x.abs().max(p.z.abs()))
+            .fold(0.0, f64::max);
+        assert!(top > m(10.0) && top < m(12.0), "{} top {top}", piece.name);
+        assert!(
+            bottom >= -poles::POLE_BURY - 1e-6,
+            "{} bottom {bottom}",
+            piece.name
+        );
+        assert!(wide < m(1.4), "{} reaches {wide} out", piece.name);
+        println!("{}: {tris} triangles", piece.name);
+    }
+}
+
+#[test]
+fn a_pole_faces_out_and_collides_as_its_shaft() {
+    for kind in [PoleKind::Wood, PoleKind::Concrete] {
+        let pole = poles::pole(kind, true);
+        let shaft = pole
+            .parts
+            .iter()
+            .find(|p| p.name == "UtilityPoles")
+            .unwrap();
+        assert!(shaft.collides);
+        assert!(shaft.body.volume() > 0.0, "{kind:?} pole is inside out");
+        assert_eq!(shaft.body.pieces.len(), 1);
+        let can = pole
+            .parts
+            .iter()
+            .find(|p| p.name == "UtilityTransformers")
+            .expect("a transformer");
+        assert!(
+            can.body.volume() > 0.0,
+            "{kind:?} transformer is inside out"
+        );
+        // It hangs toward -X, below the arm.
+        let x = corners(&can.body).map(|p| p.x).fold(f64::MIN, f64::max);
+        assert!(x < 0.0);
+        assert!(
+            !poles::pole(kind, false)
+                .parts
+                .iter()
+                .any(|p| p.name == "UtilityTransformers")
+        );
+    }
+}
+
+#[test]
+fn a_poles_lines_run_from_the_arm_down_to_the_phone_lines_at_real_heights() {
+    for kind in [PoleKind::Wood, PoleKind::Concrete] {
+        let pole = poles::pole(kind, false);
+        let kinds: Vec<Wire> = pole.points.iter().map(|p| p.wire).collect();
+        assert_eq!(
+            kinds,
+            [
+                Wire::Primary,
+                Wire::Primary,
+                Wire::Primary,
+                Wire::Neutral,
+                Wire::Secondary,
+                Wire::Secondary,
+                Wire::Secondary,
+                Wire::Telecom,
+                Wire::Telecom,
+            ]
+        );
+        let height = |w: Wire| {
+            pole.points
+                .iter()
+                .filter(|p| p.wire == w)
+                .map(|p| p.at.y)
+                .fold(f64::MAX, f64::min)
+        };
+        // Primaries about 10 m up, the phone lines at 5.4 m or more (the
+        // clearance over a road), each kind below the one before.
+        assert!(height(Wire::Primary) > m(9.5));
+        assert!(height(Wire::Primary) > height(Wire::Neutral) + m(0.8));
+        assert!(height(Wire::Neutral) > height(Wire::Secondary));
+        assert!(height(Wire::Secondary) > height(Wire::Telecom) + m(1.5));
+        assert!(height(Wire::Telecom) > m(5.4));
+        // The primaries are spread across the arm, clear of the pole.
+        let xs: Vec<f64> = pole.points[..3].iter().map(|p| p.at.x).collect();
+        assert!(xs.iter().all(|x| x.abs() > m(0.3)));
+        // The low lines run beside the pole, not through it.
+        assert!(pole.points[3..].iter().all(|p| p.at.x > m(0.15)));
+    }
+}
+
+#[test]
+fn a_line_sags_by_its_share_of_the_span_and_meets_both_ends() {
+    let a = DVec3::new(0.0, 30.0, 0.0);
+    let b = DVec3::new(115.0, 30.0, 0.0);
+    let points = wires::span_points(a, b, 0.02);
+    assert!(points.first().unwrap().distance(a) < 1e-3);
+    assert!(points.last().unwrap().distance(b) < 1e-3);
+    let lowest = points.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let sag = 30.0 - lowest;
+    assert!((sag - 2.3).abs() < 0.25, "sagged {sag}");
+    // Lowest in the middle, never above the ends.
+    assert!(points.iter().all(|p| p.y <= 30.0 + 1e-3));
+    // Between poles at two heights it still sags below the lower end's
+    // line somewhere and climbs to the higher.
+    let high = DVec3::new(115.0, 40.0, 0.0);
+    let climbing = wires::span_points(a, high, 0.02);
+    assert!(climbing.last().unwrap().distance(high) < 1e-3);
+    assert!(climbing.windows(2).all(|w| w[0].distance(w[1]) < m(2.6)));
+}
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn item(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+fn road(world: &mut World, poles: &str, sides: &str) -> InstanceId {
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    for x in [-300.0, 300.0] {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, 5.0, 0.0)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    set(world, path, "Width", Value::Number(20.0));
+    set(
+        world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
+    set(
+        world,
+        path,
+        "UtilityPoles",
+        item("TerrainPathUtilityPoles", poles),
+    );
+    set(
+        world,
+        path,
+        "UtilityPoleSides",
+        item("TerrainPathSides", sides),
+    );
+    path
+}
+
+fn laid(world: &World, path: InstanceId, line: &[DVec3]) -> Vec<crate::roads::Piece> {
+    let instance = world.get(path).unwrap();
+    let (settings, props) = (
+        PathSettings::of(instance).unwrap(),
+        PropSettings::of(instance).unwrap(),
+    );
+    road_props::pieces(&settings, &props, line, false, &Cuts::default(), |_| {
+        Some(5.0)
+    })
+    .unwrap()
+}
+
+fn straight() -> Vec<DVec3> {
+    (0..=600)
+        .map(|k| DVec3::new(-300.0 + k as f64, 5.0, 0.0))
+        .collect()
+}
+
+#[test]
+fn utility_poles_are_off_until_a_road_asks_for_them() {
+    let mut world = World::new();
+    let path = road(&mut world, "None", "Right");
+    let pieces = laid(&world, path, &straight());
+    assert!(pieces.iter().all(|p| !p.name.starts_with("Utility")));
+}
+
+#[test]
+fn a_road_strings_poles_at_their_spacing_along_its_right_side_with_lines_and_guys() {
+    let mut world = World::new();
+    let path = road(&mut world, "Wood", "Right");
+    let line = straight();
+    let pieces = laid(&world, path, &line);
+    let piece = |name: &str| pieces.iter().find(|p| p.name == name);
+    let shafts = piece("UtilityPoles").expect("poles");
+    // One collision piece per pole: 600 units at 115 apart.
+    let count = shafts.body.pieces.len();
+    assert_eq!(count, 5, "{count} poles");
+    // All on the right (+Z, going along +X), past the asphalt's edge.
+    let zs: Vec<f64> = corners(&shafts.body).map(|p| p.z).collect();
+    assert!(zs.iter().all(|&z| z > 10.0 + m(1.0) && z < 20.0), "{zs:?}");
+    // Lines hang from pole to pole, and the two ends are guyed.
+    let lines = piece("UtilityLines").expect("lines");
+    let span_x = corners(&lines.body).map(|p| p.x).fold(f64::MIN, f64::max)
+        - corners(&lines.body).map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(span_x > 115.0 * 3.5, "lines span {span_x}");
+    assert!(piece("UtilityCables").is_some());
+    let guards = piece("UtilityGuyGuards").expect("guy guards at the ends");
+    assert!(guards.body.volume() > 0.0);
+    // The same road always comes out the same.
+    let again = laid(&world, path, &line);
+    assert_eq!(pieces.len(), again.len());
+    for (a, b) in pieces.iter().zip(&again) {
+        assert_eq!(a.body.positions, b.body.positions);
+    }
+    // Their reach is counted, so a raised road's shelf holds their feet.
+    let props = PropSettings::of(world.get(path).unwrap()).unwrap();
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    assert!(road_props::reach(&settings, &props, 0) > 10.0 + m(1.0));
+    assert_eq!(road_props::reach(&settings, &props, 1), 0.0);
+}
+
+#[test]
+fn both_sides_take_turns_and_concrete_poles_are_concrete() {
+    let mut world = World::new();
+    let path = road(&mut world, "Concrete", "Both");
+    let pieces = laid(&world, path, &straight());
+    let shafts = pieces.iter().find(|p| p.name == "UtilityPoles").unwrap();
+    assert_eq!(shafts.material, axcenity_core::Material::Concrete);
+    let (right, left): (Vec<DVec3>, Vec<DVec3>) = corners(&shafts.body).partition(|p| p.z > 0.0);
+    assert!(!right.is_empty() && !left.is_empty());
+    // The left's poles stand between the right's.
+    let first = |side: &[DVec3]| side.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(
+        (first(&left) - first(&right)).abs() > 40.0,
+        "{} {}",
+        first(&left),
+        first(&right)
+    );
+}
+
+/// A colour's brightness, its channels' mean.
+fn bright(color: axcenity_core::Color3) -> f32 {
+    (color.r + color.g + color.b) / 3.0
+}
+
+#[test]
+fn a_wooden_pole_is_tar_dark_at_its_foot_weathered_up_high_and_checked() {
+    let pole = poles::pole(PoleKind::Wood, false);
+    let part = |name: &str| {
+        pole.parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let (foot, soak, shaft, top) = (
+        part("UtilityPoleFeet"),
+        part("UtilityPoleSoak1"),
+        part("UtilityPoles"),
+        part("UtilityPoleTops"),
+    );
+    // Mid brown, not near black: Wood's grain map darkens it a fifth more.
+    assert!(bright(shaft.color) > 0.4, "{:?}", shaft.color);
+    assert!(
+        shaft.color.r > shaft.color.b + 0.15,
+        "brown: {:?}",
+        shaft.color
+    );
+    assert!(bright(foot.color) < bright(soak.color));
+    assert!(bright(soak.color) < bright(shaft.color));
+    // Weathered: lighter and greyer (bluer for its red) than the brown.
+    assert!(top.color.b / top.color.r > shaft.color.b / shaft.color.r);
+    // The skins stand a hair out of the pole, round it, at their heights.
+    let foot_top = corners(&foot.body).map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((foot_top - m(0.7)).abs() < 1e-6, "{foot_top}");
+    // Fading up in steps: each band lighter than the one under it.
+    let soaks: Vec<f32> = (1..=4)
+        .map(|k| bright(part(&format!("UtilityPoleSoak{k}")).color))
+        .collect();
+    assert!(soaks.windows(2).all(|w| w[0] < w[1]), "{soaks:?}");
+    assert!(soaks[3] < bright(shaft.color));
+    let top_low = corners(&top.body).map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(top_low > m(5.0), "the weathering starts high up: {top_low}");
+    // Its checks: thin strips up its sides, just outside the pole, and
+    // none of them inside out (their faces look out from the pole).
+    let checks = part("UtilityPoleChecks");
+    assert!(triangles(std::slice::from_ref(checks)) >= 9 * 10 * 2);
+    let positions = &checks.body.positions;
+    for triangle in checks.body.indices.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| {
+            let p = positions[triangle[k] as usize];
+            DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+        });
+        let facing = (b - a).cross(c - a);
+        let out = DVec3::new(a.x, 0.0, a.z);
+        assert!(facing.dot(out) >= 0.0, "a check faces into the pole");
+    }
+    for p in corners(&checks.body) {
+        let from_axis = p.x.hypot(p.z);
+        assert!(from_axis > m(0.1) && from_axis < m(0.17), "{from_axis}");
+        assert!(p.y > 0.0 && p.y < m(9.0));
+    }
+}
+
+#[test]
+fn wires_are_marked_for_the_renderer_and_nothing_else_is() {
+    for piece in KIT {
+        for part in (piece.build)().parts {
+            let look = part.look();
+            let expected = match part.name {
+                "UtilityLines" => wires::LINE_RADIUS as f32,
+                "UtilityCables" => wires::TELECOM_RADIUS as f32,
+                "UtilityGuys" => wires::GUY_RADIUS as f32,
+                _ => 0.0,
+            };
+            assert_eq!(look.wire_radius, expected, "{} {}", piece.name, part.name);
+        }
+    }
+    // Every line's tube is at least as thick as its mark says (the
+    // renderer only spreads a tube thinner than a pixel; a tube thinner
+    // than its mark would be drawn too fat far away).
+    for wire in [Wire::Primary, Wire::Neutral, Wire::Secondary, Wire::Telecom] {
+        let name = if wire == Wire::Telecom {
+            "UtilityCables"
+        } else {
+            "UtilityLines"
+        };
+        assert!(wire.radius() as f32 >= wires::radius_of(name));
+    }
+}
+
+#[test]
+fn a_point_names_its_line() {
+    assert_eq!(Wire::of_point("Primary2"), Some(Wire::Primary));
+    assert_eq!(Wire::of_point("Neutral"), Some(Wire::Neutral));
+    assert_eq!(Wire::of_point("Secondary1"), Some(Wire::Secondary));
+    assert_eq!(Wire::of_point("Telecom3"), Some(Wire::Telecom));
+    assert_eq!(Wire::of_point("PrimaryArm"), None);
+    assert_eq!(Wire::of_point("Guy"), None);
+}
+
+fn kit_assets() -> axcenity_assets::Assets {
+    axcenity_assets::Assets::new(std::env::temp_dir())
+}
+
+/// A StreetFixture standing in the Workspace with its class's defaults
+/// but for `piece` and `position`.
+fn standing(world: &mut World, piece: &str, position: Vector3) -> InstanceId {
+    let id = world.create(ClassName::StreetFixture).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(world, id, "Piece", Value::String(piece.to_owned()));
+    set(world, id, "Position", Value::Vector3(position));
+    id
+}
+
+fn made_named(world: &World, id: InstanceId, name: &str) -> Option<InstanceId> {
+    axcenity_core::spline::made_children(world, id)
+        .into_iter()
+        .find(|&child| world.get(child).is_some_and(|c| c.name() == name))
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
+    world
+        .get(id)
+        .and_then(|i| i.property(name))
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+#[test]
+fn a_new_street_fixtures_box_is_a_wooden_poles_with_its_foot_buried_at_the_ground() {
+    let model = street_kit::make("WoodUtilityPole")
+        .unwrap()
+        .model()
+        .unwrap();
+    let defaults = ClassName::StreetFixture.default_properties();
+    let default = |name| {
+        defaults
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, v)| v.as_vector3())
+            .unwrap()
+    };
+    let (size, position) = (default("Size"), default("Position"));
+    let size = [size.x, size.y, size.z];
+    let position = [position.x, position.y, position.z];
+    for axis in 0..3 {
+        assert!(
+            (size[axis] - model.size[axis]).abs() < 0.05,
+            "default Size {size:?}, the pole's box {:?}",
+            model.size
+        );
+        // Standing at the origin: its box's middle is where the pole's is
+        // over its foot.
+        assert!(
+            (position[axis] - model.center[axis]).abs() < 0.05,
+            "default Position {position:?}, the pole's middle {:?}",
+            model.center
+        );
+    }
+    // Its foot is buried: the box reaches below the ground.
+    assert!(position[1] - size[1] / 2.0 < -1.0);
+}
+
+#[test]
+fn a_street_fixture_fills_its_box_and_strings_lines_that_follow_either_pole() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let first = standing(&mut world, "WoodUtilityPole", Vector3::new(0.0, 14.0, 0.0));
+    let second = standing(
+        &mut world,
+        "WoodUtilityPole",
+        Vector3::new(0.0, 14.0, 100.0),
+    );
+    let mut generators = crate::Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    // On its own: the pole and no lines.
+    let pole = made_named(&world, first, "WoodUtilityPole").unwrap();
+    assert_eq!(vector(&world, pole, "Size"), vector(&world, first, "Size"));
+    assert_eq!(
+        vector(&world, pole, "Position"),
+        vector(&world, first, "Position")
+    );
+    assert!(made_named(&world, first, "Lines").is_none());
+
+    set(&mut world, first, "LinesTo", Value::Instance(Some(second)));
+    generators.update(&mut world, &assets);
+    let lines = made_named(&world, first, "Lines").expect("lines to the second pole");
+    let reach = |world: &World| {
+        let lines = lines_of(world, first);
+        let (at, size) = (
+            vector(world, lines, "Position"),
+            vector(world, lines, "Size"),
+        );
+        (
+            at.z - size.z / 2.0,
+            at.z + size.z / 2.0,
+            at.y + size.y / 2.0,
+        )
+    };
+    let (near, far, top) = reach(&world);
+    // From one crossarm to the other, along Z, at about the arm's height.
+    assert!(
+        near.abs() < 1.0 && (far - 100.0).abs() < 1.0,
+        "{near} to {far}"
+    );
+    assert!(top > 25.0 && top < 32.0, "top {top}");
+    assert_eq!(
+        world.get(lines).and_then(|l| l.property("CanCollide")),
+        Some(&Value::Bool(false))
+    );
+
+    // Moving the far pole (which has no lines of its own) strings them again.
+    set(
+        &mut world,
+        second,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 14.0, 140.0)),
+    );
+    generators.update(&mut world, &assets);
+    let (_, far, _) = reach(&world);
+    assert!((far - 140.0).abs() < 1.0, "the lines reach {far}");
+    // And the near one too.
+    set(
+        &mut world,
+        first,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 14.0, 20.0)),
+    );
+    generators.update(&mut world, &assets);
+    let (near, _, _) = reach(&world);
+    assert!((near - 20.0).abs() < 1.0, "the lines start at {near}");
+
+    // Deleting the far pole takes the lines down with it.
+    world.destroy(second).unwrap();
+    generators.update(&mut world, &assets);
+    assert!(made_named(&world, first, "Lines").is_none());
+}
+
+fn lines_of(world: &World, fixture: InstanceId) -> InstanceId {
+    made_named(world, fixture, "Lines").unwrap()
+}
+
+#[test]
+fn a_street_fixture_names_a_piece_the_kit_doesnt_have() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let id = standing(&mut world, "FlyingCar", Vector3::new(0.0, 0.0, 0.0));
+    let problems = crate::Generators::default().update(&mut world, &assets);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("FlyingCar"));
+    assert!(axcenity_core::spline::made_children(&world, id).is_empty());
+}

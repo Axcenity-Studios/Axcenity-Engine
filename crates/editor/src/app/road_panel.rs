@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Poles, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
@@ -72,12 +72,19 @@ pub(crate) struct RoadOptions {
     pub light_sides: Sides,
     /// Units between one streetlight and the next on a side.
     pub light_spacing: f64,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
     /// The posts marking its edges, on which sides, and units apart on
     /// the straight.
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
     pub walls: bool,
+    /// Utility poles strung with their lines (`procedural::street_kit`),
+    /// on which edges and how far apart (units).
+    pub poles: Poles,
+    pub pole_sides: Sides,
+    pub pole_spacing: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
 }
@@ -149,6 +156,10 @@ impl RoadOptions {
             light_spacing: get("StreetLightSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(90.0),
+            light_base: match item("StreetLightBase").as_str() {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
             delineators: DELINEATORS
                 .into_iter()
                 .find(|d| delineators_name(*d) == item("Delineators"))
@@ -158,6 +169,17 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
             walls: on("RetainingWalls"),
+            poles: POLES
+                .into_iter()
+                .find(|p| poles_name(*p) == item("UtilityPoles"))
+                .unwrap_or_default(),
+            pole_sides: match item("UtilityPoleSides").as_str() {
+                "" => Sides::Right,
+                _ => sides("UtilityPoleSides"),
+            },
+            pole_spacing: get("UtilityPoleSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             wear: number("Wear").clamp(0.0, 1.0),
         }
     }
@@ -214,6 +236,16 @@ impl RoadOptions {
             ),
             ("StreetLightSpacing", Value::Number(self.light_spacing)),
             (
+                "StreetLightBase",
+                enum_value(
+                    "TerrainPathLightBases",
+                    match self.light_base {
+                        LightBase::Cover => "Cover",
+                        LightBase::Plate => "Plate",
+                    },
+                ),
+            ),
+            (
                 "Delineators",
                 enum_value("TerrainPathDelineators", delineators_name(self.delineators)),
             ),
@@ -223,6 +255,15 @@ impl RoadOptions {
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
+            (
+                "UtilityPoles",
+                enum_value("TerrainPathUtilityPoles", poles_name(self.poles)),
+            ),
+            (
+                "UtilityPoleSides",
+                enum_value("TerrainPathSides", sides_name(self.pole_sides)),
+            ),
+            ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
         ]
     }
@@ -995,7 +1036,7 @@ const BARRIERS: [Barrier; 8] = [
     Barrier::Cable,
     Barrier::WaterFilled,
 ];
-const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+const LIGHTS: [Lights; 4] = [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast];
 const DELINEATORS: [Delineators; 4] = [
     Delineators::None,
     Delineators::WhitePosts,
@@ -1003,6 +1044,16 @@ const DELINEATORS: [Delineators; 4] = [
     Delineators::SnowPoles,
 ];
 const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
+const POLES: [Poles; 3] = [Poles::None, Poles::Wood, Poles::Concrete];
+
+/// The names scripts and saved files use (`Enum.TerrainPathUtilityPoles`).
+fn poles_name(poles: Poles) -> &'static str {
+    match poles {
+        Poles::None => "None",
+        Poles::Wood => "Wood",
+        Poles::Concrete => "Concrete",
+    }
+}
 
 /// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
 fn barrier_name(barrier: Barrier) -> &'static str {
@@ -1039,6 +1090,7 @@ fn lights_name(lights: Lights) -> &'static str {
         Lights::None => "None",
         Lights::Arm => "Arm",
         Lights::Lantern => "Lantern",
+        Lights::HighMast => "HighMast",
     }
 }
 
@@ -1185,13 +1237,20 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             Lights::Arm,
             tr("Tall pole"),
             tr(
-                "A tall pole with an arm reaching over the road, as on a main road (Arm in scripts).",
+                "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).",
             ),
         ),
         (
             Lights::Lantern,
             tr("Lantern"),
             tr("A short post with a lantern on top, as on a town street or in a park."),
+        ),
+        (
+            Lights::HighMast,
+            tr("High mast"),
+            tr(
+                "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
@@ -1204,11 +1263,44 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             .clicked()
             {
                 options.lights = light;
+                // High masts light far more road each: stand them further
+                // apart than streetlights.
+                if light == Lights::HighMast {
+                    options.light_spacing = options.light_spacing.max(HIGH_MAST_SPACING);
+                }
             }
         }
     });
     if options.lights != Lights::None {
         sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
+    }
+    if options.lights == Lights::Arm {
+        let bases = [
+            (
+                LightBase::Cover,
+                tr("Base cover"),
+                tr(
+                    "A tapered square cover hides the pole's base plate and its anchor bolts (Cover in scripts).",
+                ),
+            ),
+            (
+                LightBase::Plate,
+                tr("Bolted plate"),
+                tr(
+                    "The pole's square base plate shows, bolted down to the concrete with four anchor bolts (Plate in scripts).",
+                ),
+            ),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Pole base")).on_hover_text(scripted(
+                tr("What each streetlight pole stands on."),
+                "StreetLightBase",
+            ));
+            for (choice, name, tip) in bases {
+                ui.selectable_value(&mut options.light_base, choice, name)
+                    .tip(scripted(tip, "StreetLightBase"));
+            }
+        });
     }
     ui.add_space(4.0);
     delineator_options(ui, options);
@@ -1259,6 +1351,109 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             crate::widgets::toggle(ui, &mut options.walls);
             ui.end_row();
         });
+    utility_options(ui, options);
+}
+
+/// The Roadside section's utility poles: their kind as tiles, their
+/// edges and how far apart they stand.
+fn utility_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.add_space(4.0);
+    ui.label(tr("Utility poles")).on_hover_text(scripted(
+        tr("Power and phone poles beside the road, with their lines hanging from pole to pole."),
+        "UtilityPoles",
+    ));
+    let poles = [
+        (Poles::None, tr("None"), tr("No utility poles.")),
+        (
+            Poles::Wood,
+            tr("Wood"),
+            tr(
+                "Wooden poles with a timber crossarm, porcelain insulators and a transformer on some.",
+            ),
+        ),
+        (
+            Poles::Concrete,
+            tr("Concrete"),
+            tr("Concrete poles with a steel crossarm and grey polymer insulators."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in poles {
+            let on = options.poles == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_poles(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.poles = kind;
+            }
+        }
+    });
+    if options.poles == Poles::None {
+        return;
+    }
+    sides_row(ui, "UtilityPoleSides", &mut options.pole_sides, false);
+    egui::Grid::new("road utility poles")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            ui.label(tr("Pole spacing")).on_hover_text(scripted(
+                tr("How far apart the poles on one side are. Real lines are strung 30 to 50 m apart."),
+                "UtilityPoleSpacing",
+            ));
+            length_box(ui, &mut options.pole_spacing, 40.0, 400.0);
+            ui.end_row();
+        });
+}
+
+/// A utility pole tile's picture: a pole with its crossarm and two
+/// lines sagging away from it.
+fn paint_poles(painter: &egui::Painter, rect: Rect, poles: Poles) {
+    let ground = paint_roadside(painter, rect);
+    let x = rect.min.x + rect.width() * 0.62;
+    let (pole, arm) = match poles {
+        Poles::None => return,
+        Poles::Wood => (
+            Color32::from_rgb(112, 86, 62),
+            Color32::from_rgb(132, 118, 100),
+        ),
+        Poles::Concrete => (Color32::from_rgb(178, 176, 170), STEEL),
+    };
+    let top = rect.min.y + 8.0;
+    painter.line_segment(
+        [Pos2::new(x, ground), Pos2::new(x, top)],
+        Stroke::new(3.0, pole),
+    );
+    let arm_y = top + 3.0;
+    painter.line_segment(
+        [Pos2::new(x - 13.0, arm_y), Pos2::new(x + 13.0, arm_y)],
+        Stroke::new(2.0, arm),
+    );
+    let wire = Stroke::new(1.0, Color32::from_rgb(70, 72, 74));
+    for (dx, dy) in [
+        (-11.0, -2.0),
+        (11.0, -2.0),
+        (5.0, -2.0),
+        (3.0, 9.0),
+        (3.0, 18.0),
+    ] {
+        let from = Pos2::new(x + dx, arm_y + dy);
+        let away = Pos2::new(rect.min.x + 4.0, from.y + 2.0);
+        let middle = Pos2::new((from.x + away.x) / 2.0, from.y + 5.0);
+        painter.add(egui::Shape::line(vec![from, middle, away], wire));
+        let back = Pos2::new(rect.max.x - 2.0, from.y + 1.5);
+        painter.add(egui::Shape::line(
+            vec![from, Pos2::new((from.x + back.x) / 2.0, from.y + 3.0), back],
+            wire,
+        ));
+    }
+    // The transformer can, hanging below the arm.
+    painter.rect_filled(
+        Rect::from_x_y_ranges(x - 9.0..=x - 3.5, arm_y + 6.0..=arm_y + 14.0),
+        1.5,
+        Color32::from_rgb(150, 160, 156),
+    );
 }
 
 /// The crash cushions a concrete barrier's ends can have.
@@ -1540,8 +1735,12 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
     }
 }
 
+/// The least spacing the panel gives high masts, units (150 m).
+const HIGH_MAST_SPACING: f64 = 430.0;
+
 /// `lights` from the road: a tall pole with its arm reaching left over
-/// the road, or a short post with a lantern.
+/// the road, a short post with a lantern, or a high mast crowned with
+/// floodlights.
 fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
     let ground = paint_roadside(painter, rect);
     let x = rect.min.x + rect.width() * 0.68;
@@ -1566,6 +1765,30 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
                 STEEL,
             );
             painter.circle_filled(Pos2::new(reach - 1.0, top + 4.0), 2.5, LAMP);
+        }
+        Lights::HighMast => {
+            let top = rect.min.y + 6.0;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 2.5, ground),
+                    Pos2::new(x + 2.5, ground),
+                    Pos2::new(x + 1.0, top),
+                    Pos2::new(x - 1.0, top),
+                ],
+                STEEL,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(x - 7.0, top + 1.0), Pos2::new(x + 7.0, top + 1.0)],
+                Stroke::new(1.5, STEEL),
+            );
+            for dx in [-7.0, -3.5, 3.5, 7.0] {
+                painter.rect_filled(
+                    Rect::from_center_size(Pos2::new(x + dx, top + 3.0), vec2(3.0, 2.5)),
+                    0.5,
+                    LAMP,
+                );
+            }
         }
         Lights::Lantern => {
             let black = Color32::from_rgb(34, 34, 36);
