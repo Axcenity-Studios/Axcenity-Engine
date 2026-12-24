@@ -57,6 +57,8 @@
 //!   as before.
 //! - `AXCENITY_CAPTURE_STRANDS_ALONE=1`: hairstyles with strands drawn
 //!   without their own mesh under them (`groom::draw_strands_alone`).
+//! - `AXCENITY_CAPTURE_LOCKS=<0, 1 or 2>`: which of `groom::LOCK_STYLES`
+//!   hairstyles' locks are grown in (1 without it).
 //! - `AXCENITY_CAPTURE_TIME=<frames>`: that many more frames of each view,
 //!   with the GPU's median time for them, its triangles and each part's
 //!   level of detail written out.
@@ -1720,6 +1722,12 @@ fn capture_characters() {
     };
     if std::env::var_os("AXCENITY_CAPTURE_STRANDS_ALONE").is_some() {
         axcenity_assets::groom::draw_strands_alone(true);
+    }
+    if let Some(style) = std::env::var("AXCENITY_CAPTURE_LOCKS")
+        .ok()
+        .and_then(|style| style.trim().parse::<usize>().ok())
+    {
+        axcenity_assets::groom::use_lock_style(style);
     }
     let mut out = PathBuf::from(out);
     if out.is_relative() {

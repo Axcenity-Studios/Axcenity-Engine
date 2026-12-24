@@ -395,8 +395,10 @@ const STRAND_WIDTH_STEPS: f32 = 1.0e6;
 // middles covers neither (without TAA's jitter, it's never drawn).
 const STRAND_LEAST_PIXELS: f32 = 1.0;
 // How far out across a lock (from its middle, 0, to its edge, 1) its
-// opacity starts to fade.
-const STRAND_SOFT_EDGE: f32 = 0.35;
+// opacity starts to fade (after its colour has started to darken).
+const STRAND_SOFT_EDGE: f32 = 0.6;
+// How dark a lock is at its edges, against its middle.
+const LOCK_EDGE_SHADE: f32 = 0.55;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -449,6 +451,36 @@ fn is_strand_pixel(in: VertexOut) -> bool {
 // the other, always below 0 so no snow is drawn on it.
 fn strand_rise(side: f32) -> f32 {
     return -2.0 - side;
+}
+
+// How much darker a hairstyle's mesh under its locks is drawn (0 to 1),
+// from its corner's tangent `w`: between 1.05 and 1.45 (`groom::under_code`),
+// where other corners' is 1 and strands' 2 or more; 0 for any other.
+fn under_layer(w: f32) -> f32 {
+    let size = abs(w);
+    return select(0.0, clamp((size - 1.05) / 0.4, 0.0, 1.0), size > 1.02 && size < 1.5);
+}
+
+// The `rise` a corner of that mesh carries its darkness in: from -0.05
+// (none) to -0.55 (black), between snow's (0 and over) and strands' (-1 and
+// under).
+fn under_rise(under: f32) -> f32 {
+    return -0.05 - 0.5 * under;
+}
+
+// A pixel's colour factor for being on that mesh: 1 off it.
+fn under_layer_shade(in: VertexOut) -> f32 {
+    let on = in.rise < -0.02 && in.rise > -0.8;
+    return select(1.0, 1.0 - clamp((-in.rise - 0.05) / 0.5, 0.0, 1.0), on);
+}
+
+// A lock's colour factor: full in its middle, darker toward its edges
+// (`LOCK_EDGE_SHADE` at them). A thin strand, which its ribbon doesn't
+// show whole, is left as it is.
+fn lock_edge_shade(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = mix(1.0, LOCK_EDGE_SHADE, smoothstep(0.2, 1.0, across));
+    return select(1.0, edge, in.slab.y > 0.999);
 }
 
 // A strand pixel's opacity: its colour's alpha times the share of the

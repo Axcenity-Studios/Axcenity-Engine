@@ -47,20 +47,65 @@ pub const STRAND_CODE: f32 = 2.0;
 /// A strand's width in a corner's code: in millionths of its model's height.
 const WIDTH_STEPS: f32 = 1.0e6;
 
-/// The share of the strands the nearer simpler copy draws as thin locks of
-/// hair, each [`LOCK_WIDEN`] times as wide as the strand it follows (about
-/// 2 mm at the root): a head from about 145 to 370 pixels across, where a
-/// single hair is a few hundredths of a pixel and 22,000 of them only
-/// blended into the hairstyle's mesh (PC pictures, 2026-12-24), draws
-/// about 1,400 locks 1.5 to 3.5 pixels wide, each its own shade with its
-/// own highlight, over the mesh.
-const LOCK_SHARE: f32 = 0.06;
-const LOCK_WIDEN: f32 = 25.0;
-/// The farther copy's share and widening: a head from about 60 to 145
-/// pixels across draws half as many locks of the same strands (so one copy
-/// hands over to the next without the hair changing), about 3 mm wide.
-const FAR_LOCK_SHARE: f32 = 0.03;
-const FAR_LOCK_WIDEN: f32 = 40.0;
+/// How the two farther copies draw a hairstyle: a share of the strands as
+/// thin locks of hair, each `lock_widen` times as wide as the strand it
+/// follows (25 is about 2 mm at the root), tapering to a point, over the
+/// hairstyle's own mesh darkened by `under` (0 to 1) so the locks part
+/// with shadow between them. A head from about 145 to 370 pixels across
+/// draws the nearer copy, where a single hair is a few hundredths of a
+/// pixel and 22,000 of them only blended into the mesh (PC pictures,
+/// 2026-12-24); the farther copy, down to about 60 pixels, draws half as
+/// many of the same locks (so one hands over to the next without the
+/// hair changing), `far_widen` times as wide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LockStyle {
+    pub lock_share: f32,
+    pub lock_widen: f32,
+    pub far_widen: f32,
+    pub under: f32,
+}
+
+/// The lock styles to compare (`use_lock_style`, the character capture
+/// tool's `AXCENITY_CAPTURE_LOCKS`), each drawing about as much of the
+/// picture: wide locks over a lightly darkened mesh, middling ones, and
+/// many narrow ones over a darker mesh. The middle one is the default.
+pub const LOCK_STYLES: [LockStyle; 3] = [
+    LockStyle {
+        lock_share: 0.06,
+        lock_widen: 25.0,
+        far_widen: 40.0,
+        under: 0.25,
+    },
+    LockStyle {
+        lock_share: 0.08,
+        lock_widen: 18.0,
+        far_widen: 30.0,
+        under: 0.4,
+    },
+    LockStyle {
+        lock_share: 0.12,
+        lock_widen: 12.0,
+        far_widen: 20.0,
+        under: 0.55,
+    },
+];
+
+/// Which of [`LOCK_STYLES`] [`attach`] grows.
+static LOCK_STYLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+/// Has every groom attached from now on grow lock style `style` (an index
+/// into [`LOCK_STYLES`], clamped).
+pub fn use_lock_style(style: usize) {
+    LOCK_STYLE.store(
+        style.min(LOCK_STYLES.len() - 1),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+/// How much narrower a lock is at its tip than at its root, past the
+/// strand's own taper: a lock comes to a point, where one as wide at its
+/// tip drew short hair's locks as flat flakes.
+const LOCK_TAPER: f32 = 0.7;
 /// The share of the strands both copies also draw as stray hairs, each
 /// [`STRAY_WIDEN`] times as wide (about half a millimetre): fine lines that
 /// break the outline and lie across the locks, taken from the end of the
@@ -275,23 +320,30 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     // The middle of the roots (about the head's): which way is out.
     let roots = (0..groom.strand_count()).map(|strand| Vec3::from(groom.strand(strand).0[0]));
     let middle = to_fitted.transform_point3(roots.sum::<Vec3>() / groom.strand_count() as f32);
-    let grow = |picks: &[(std::ops::Range<usize>, f32)]| {
+    let grow = |picks: &[(std::ops::Range<usize>, f32)], under: f32| {
         strands_primitive(
             shell,
             groom,
-            picks,
+            (picks, under),
             (&nearest, middle),
             (to_fitted, stretch, height),
         )
     };
     let all = groom.strand_count();
     let share = |share: f32| ((all as f32 * share).round() as usize).clamp(1, all);
-    let (locks, far_locks) = (share(LOCK_SHARE), share(FAR_LOCK_SHARE));
+    let style = LOCK_STYLES[LOCK_STYLE.load(std::sync::atomic::Ordering::Relaxed)];
+    let (locks, far_locks) = (share(style.lock_share), share(style.lock_share / 2.0));
     let strays = (all - (all as f32 * STRAY_SHARE).round() as usize).max(locks)..all;
     let strands = vec![
-        grow(&[(0..all, 1.0)]),
-        grow(&[(0..locks, LOCK_WIDEN), (strays.clone(), STRAY_WIDEN)]),
-        grow(&[(0..far_locks, FAR_LOCK_WIDEN), (strays, STRAY_WIDEN)]),
+        grow(&[(0..all, 1.0)], 0.0),
+        grow(
+            &[(0..locks, style.lock_widen), (strays.clone(), STRAY_WIDEN)],
+            style.under,
+        ),
+        grow(
+            &[(0..far_locks, style.far_widen), (strays, STRAY_WIDEN)],
+            style.under,
+        ),
     ];
     model.primitives[index].strands = strands;
     true
@@ -299,10 +351,19 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
 
 /// The shell (its corners and triangles) and then the strands of `groom`
 /// that `picks` names, as ribbons of two corners a point: each range of
-/// strands with how many times as wide as the file says it's drawn. `near` finds the shell's corner nearest a place in the file's
+/// strands with how many times as wide as the file says it's drawn. The
+/// shell's corners are marked to be drawn `under` (0 to 1) darker
+/// ([`under_code`]). `near` finds the shell's corner nearest a place in the file's
 /// units, `middle` is the inside of the hair (fitted), and `fit` turns the
 /// file's units into the model's fitted space (with how much it stretches
 /// each axis and the model's height in the file's units).
+/// A shell corner's tangent `w` size under strands drawn `under` (0 to 1)
+/// darker: between 1.05 and 1.45, where other corners' is 1 and strands'
+/// 2 or more (`under_layer` in hair.wgsl reads it).
+pub fn under_code(under: f32) -> f32 {
+    1.05 + 0.4 * under.clamp(0.0, 1.0)
+}
+
 /// Whether [`attach`] leaves the hairstyle's own mesh out of the strand
 /// levels ([`draw_strands_alone`]).
 static STRANDS_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -318,7 +379,7 @@ pub fn draw_strands_alone(alone: bool) {
 fn strands_primitive(
     shell: &Primitive,
     groom: &Groom,
-    picks: &[(std::ops::Range<usize>, f32)],
+    (picks, under): (&[(std::ops::Range<usize>, f32)], f32),
     (near, middle): (&Nearest, Vec3),
     (to_fitted, stretch, height): (glam::Mat4, Vec3, f32),
 ) -> Primitive {
@@ -347,6 +408,11 @@ fn strands_primitive(
     }
     out.tangents.extend_from_slice(&shell.tangents);
     out.tangents.resize(shell_count, [1.0, 0.0, 0.0, 1.0]);
+    if under > 0.0 {
+        for tangent in &mut out.tangents {
+            tangent[3] = tangent[3].signum() * under_code(under);
+        }
+    }
     let jointed = shell.joints.len() == shell_count && shell.weights.len() == shell_count;
     if jointed {
         out.joints.extend_from_slice(&shell.joints);
@@ -407,7 +473,14 @@ fn strands_primitive(
             // root (`lifted_out`).
             fitted += normal * lifted_out(shell, anchor, fitted, normal, reach, metre);
             let share = k as f32 / (count - 1).max(1) as f32;
-            let width = width * widen / height;
+            // A lock or a stray narrows toward its tip as a lock of hair
+            // does; the strand itself is as the file says.
+            let taper = if widen > 1.0 {
+                1.0 - LOCK_TAPER * share
+            } else {
+                1.0
+            };
+            let width = width * widen * taper / height;
             for side in [-1.0, 1.0] {
                 out.positions.push(fitted.to_array());
                 out.normals.push(normal.to_array());
