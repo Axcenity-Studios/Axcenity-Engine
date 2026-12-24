@@ -71,7 +71,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_teeth"
-VERSION = 2
+VERSION = 3
 #: The upper front teeth's gum line above the base's feet (metres): where
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
@@ -110,7 +110,13 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.5, 0.012, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.35, 0.010, 0.016
+#: The lower teeth's share of light (in shadow under the upper ones).
+#: Paul (2026-12-24) beside his references: the back teeth were too even
+#: in brightness, with no darker corridor toward the corners (0.5 from
+#: 12 mm), and in an open grin both rows read equally bright where the
+#: lower ones sit back in shadow.
+LOWER_LIGHT = 0.7
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
@@ -345,7 +351,8 @@ def evened(rgb, enamel):
 
 def back_light(model, size=512):
     """The share of light each texel of the teeth keeps, by how far out
-    from the middle its point is (`BACK_FROM`, over `BACK_OVER`): by its
+    from the middle its point is (`BACK_FROM`, over `BACK_OVER`) and, on
+    the lower teeth, `LOWER_LIGHT` of that: by its
     depth behind the front, each tooth's outer face and its sides took
     different shares, and the back teeth showed hard-edged grey patches.
     Texels no triangle covers take their neighbours' (they bleed into
@@ -355,7 +362,10 @@ def back_light(model, size=512):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     uvs = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64) * size
     triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
-    out = np.full((size, size), -1.0)
+    # Each corner's distance out from the middle and its share carried by
+    # the jaw (the lower teeth).
+    values = np.stack([np.abs(points[:, 0]), jaw_share(model, "Teeth")], axis=1)
+    out = np.full((size, size, 2), -1.0)
     for a, b, c in triangles:
         ua, ub, uc = uvs[a], uvs[b], uvs[c]
         x0, y0 = np.floor(np.minimum(np.minimum(ua, ub), uc)).astype(int)
@@ -372,21 +382,22 @@ def back_light(model, size=512):
         w1 = ((uc[1] - ua[1]) * (p[:, 0] - uc[0]) + (ua[0] - uc[0]) * (p[:, 1] - uc[1])) / d
         w2 = 1 - w0 - w1
         inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
-        out_x = np.abs(w0 * points[a, 0] + w1 * points[b, 0] + w2 * points[c, 0])
-        out[ys.ravel()[inside], xs.ravel()[inside]] = out_x[inside]
-    have = out >= 0
+        at = w0[:, None] * values[a] + w1[:, None] * values[b] + w2[:, None] * values[c]
+        out[ys.ravel()[inside], xs.ravel()[inside]] = at[inside]
+    have = out[..., 0] >= 0
     for _ in range(8):
         total = np.zeros_like(out)
-        count = np.zeros_like(out)
+        count = np.zeros(out.shape[:2])
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                total += np.roll(np.roll(np.where(have, out, 0.0), dy, 0), dx, 1)
+                total += np.roll(np.roll(np.where(have[..., None], out, 0.0), dy, 0), dx, 1)
                 count += np.roll(np.roll(have, dy, 0), dx, 1)
         grow = ~have & (count > 0)
-        out[grow] = total[grow] / count[grow]
+        out[grow] = total[grow] / count[grow][:, None]
         have |= grow
     out[~have] = 0.0
-    return 1.0 - (1.0 - BACK_DARKEST) * smooth((out - BACK_FROM) / BACK_OVER)
+    back = 1.0 - (1.0 - BACK_DARKEST) * smooth((out[..., 0] - BACK_FROM) / BACK_OVER)
+    return back * (1.0 - (1.0 - LOWER_LIGHT) * np.clip(out[..., 1], 0.0, 1.0))
 
 
 def jaw_share(model, name):

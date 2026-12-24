@@ -132,6 +132,15 @@ UPPER_ONLY = ("Upper_Lip_Raise", "Upper_Lip_Raise_Left", "Upper_Lip_Raise_Right"
 #: sharp crease (the coordinator, 2026-12-24, laying our Happy over Paul's:
 #: his has a long, soft fold there and no crease).
 UPPER_RELAX = 12
+#: The share of MakeHuman's raise those controls keep (version 5): the
+#: rest of their move is the smile's own upper lip (`smile_lips`, which
+#: `Mouth_Smile_*` carried until version 4). In the smile it parted the
+#: lips as soon as the corners moved, so a weak smile read as a slack, open
+#: mouth (the coordinator beside Paul's references, 2026-12-24); in the
+#: upper lip's raise it follows the corners (`anim::face_play`'s
+#: `PARTING_LATER`), and a smile shows its teeth by how far the preset
+#: raises the upper lip.
+UPPER_UNIT = 0.5
 #: What the build made and this step keeps as it was.
 KEPT = [c for c in face.CONTROLS
         if c not in UPPER_ONLY
@@ -141,7 +150,7 @@ KEPT = [c for c in face.CONTROLS
 #: control -> [(move, amount)].
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
-    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.8)],
+    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 1.0)],
     "Brow_Lower_{Side}": [("brows_together", 1.0), ("brow_down", 1.0)],
     "Brow_Raise_{Side}": [("brow_up", 1.0)],
     "Brow_Inward_{Side}": [("brow_inner_up", 1.0)],
@@ -150,6 +159,8 @@ SCULPTED = {
     "Mouth_Right": [("mouth_side", -1.0)],
     "Jaw_Forward": [("jaw_forward", 1.0)],
     "Mouth_Smile_{Side}": [("smile", 1.0)],
+    "Upper_Lip_Raise_{Side}": [("smile_lips", 1.0)],
+    "Upper_Lip_Raise": [("smile_lips_both", 1.0)],
     "Lip_Roll_Lower": [("lip_roll_lower", 1.0)],
     "Lip_Roll_Upper": [("lip_roll_upper", 1.0)],
 }
@@ -192,8 +203,11 @@ CHEEK_AT = (0.004, -0.026)
 #: The cheek's apple (version 5): a round swell out of the skin (metres)
 #: on the cheekbone, where from the eye's joint (out, down) and how wide.
 #: The lift alone moved the cheek up as one sheet, so from the front it
-#: stayed flat, where Paul's cheeks lift into round apples.
-APPLE_OUT, APPLE_AT, APPLE_SPREAD = 0.0035, (0.002, -0.024), 0.011
+#: stayed flat, where Paul's cheeks lift into round apples. At 3.5 mm out
+#: and none up they still read flat at sheet size (the coordinator: push
+#: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
+#: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
+APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.006, 0.003, (0.002, -0.024), 0.012
 #: The puffed cheek's push out of the skin and its spread.
 PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 #: How far the mouth's middle goes sideways, and the spread of the turn
@@ -210,7 +224,10 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.007, 0.003, 0.008, 0.03
+#: Version 5: 4.5 mm out (7): with the cheek's apple above it the 7 mm
+#: bulge left a brown, stain-like band beside the corners of Excited and
+#: Laughing (the coordinator, 2026-12-24) instead of a soft crease.
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0045, 0.003, 0.008, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
@@ -228,7 +245,7 @@ FOLD_START = 0.15
 #: Rounds of averaging the fold's bulge gets with its neighbours: the
 #: face's corners there are 3 to 4 mm apart, and unaveraged its top ended
 #: in a hard-edged wedge.
-FOLD_RELAX = 10
+FOLD_RELAX = 16
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
@@ -266,7 +283,7 @@ ROLL_LOWER_UP, ROLL_UPPER_OFF = 0.0018, 0.0035
 #: difference, so it plays only where a smile drives it. Where the
 #: smoothing is whole (from the corner: out, up) and how far: all of it
 #: within the first reach, none past the second; rounds of smoothing.
-SMILE_MIX = {"Mouth_Smile_Left": 1.0, "Upper_Lip_Raise": 0.85, "Cheek_Raise_Left": 1.0, "Chin_Raise": 0.15}
+SMILE_MIX = {"Mouth_Smile_Left": 1.0, "Upper_Lip_Raise": 1.0, "Cheek_Raise_Left": 1.0, "Chin_Raise": 0.15}
 SMILE_FOLD_AT, SMILE_FOLD_NEAR, SMILE_FOLD_FAR = (0.006, 0.0), 0.008, 0.016
 SMILE_FOLD_ROUNDS = 18
 #: How far into the lips from their corner the smoothing reaches.
@@ -481,7 +498,8 @@ def sculpted(body, human, model):
     apple_at = np.array([eye[0] + APPLE_AT[0], eye[1] + APPLE_AT[1]])
     apple = np.exp(-(np.linalg.norm(rest[:, :2] - apple_at, axis=1) / APPLE_SPREAD) ** 2) * facing * left
     apple *= smooth((reach - radius) / CHEEK_FADE)
-    out["cheek"] = relaxed(body, lift[:, None] * CHEEK_MOVE + (APPLE_OUT * apple)[:, None] * body.normals, CHEEK_RELAX)
+    swell = (APPLE_OUT * apple)[:, None] * body.normals + (APPLE_UP * apple)[:, None] * np.array([0.0, 1.0, 0.0])
+    out["cheek"] = relaxed(body, lift[:, None] * CHEEK_MOVE + swell, CHEEK_RELAX)
     # The puffed cheek: out of the skin between the mouth's corner and the
     # jaw's corner, both sides at once.
     puff_at = np.array([abs(corner[0]) + 0.02, corner[1] + 0.003])
@@ -578,17 +596,21 @@ def sculpted(body, human, model):
     lower = smooth(drop / 0.1) * np.clip(1.0 - drop, 0.0, 1.0) * body.jaw ** 2
     lower *= smooth((abs(corner[0]) - 0.004 - rest[:, 0]) / 0.01) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
     lower *= smooth(0.5 + rest[:, 0] / 0.012)
-    smile += lip[:, None] * LIP_THIN
+    lips = lip[:, None] * LIP_THIN
     # The whole upper lip up, and the skin above it less toward the nose.
     above = (rest[:, 1] - (corner[1] + 0.004)) / (UPPER_FADE - 0.004)
     whole = smooth((rest[:, 1] - (corner[1] - 0.003)) / 0.002) * (1.0 - smooth(above))
     whole *= (1.0 - body.jaw) ** 2 * smooth((abs(corner[0]) - 0.003 - rest[:, 0]) / 0.014)
     whole *= smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004) * smooth(0.5 + rest[:, 0] / 0.012)
-    smile += whole[:, None] * UPPER_LIFT
+    lips += whole[:, None] * UPPER_LIFT
     # On the thinning's own corners (half from each side at the middle).
-    smile[:, 1] += MIDDLE_LIFT * lip * np.exp(-(rest[:, 0] / MIDDLE_WIDTH) ** 2)
+    lips[:, 1] += MIDDLE_LIFT * lip * np.exp(-(rest[:, 0] / MIDDLE_WIDTH) ** 2)
     smile += lower[:, None] * LOWER_LIFT
     out["smile"] = smile
+    # The upper lip's part of the smile, made for the left side (half of it
+    # at the middle) and for both (`UPPER_UNIT`).
+    out["smile_lips"] = lips
+    out["smile_lips_both"] = lips + body.mirror(lips)
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     out["lip_roll_lower"], out["lip_roll_upper"] = lip_rolls(body, model, corner)
@@ -726,7 +748,7 @@ def make(body, human, model):
     for control in UPPER_ONLY:
         # From MakeHuman's own unit, so that a second run gives the same.
         moves = relaxed(body, face_unit_control(human, control, body.rest), UPPER_RELAX)
-        shapes[control] = moves * upper[:, None]
+        shapes[control] = UPPER_UNIT * moves * upper[:, None]
     for control, share in REMADE.items():
         for side, cap, _ in SIDES:
             name = control.format(Side=cap)

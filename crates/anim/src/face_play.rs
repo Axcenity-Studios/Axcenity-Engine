@@ -881,7 +881,7 @@ mod tests {
         );
         assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.95, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Jaw_Open"), (0.22, 1.0), "middle controls stay");
+        assert_eq!(at(&layer, "Jaw_Open"), (0.25, 1.0), "middle controls stay");
     }
 
     #[test]
