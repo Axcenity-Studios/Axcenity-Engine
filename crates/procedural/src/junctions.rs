@@ -555,6 +555,10 @@ pub struct Meeting {
     pub mouth: Mouth,
     pub major: PathSettings,
     pub height: f32,
+    /// The sides of the mouth (as its corners') whose corner a
+    /// neighbouring smaller road coming out beside it lays: the corner
+    /// between the two is shared, and laid once.
+    pub shared: Vec<f64>,
 }
 
 /// Where `road` meets other paved roads: what it leaves out, and the
@@ -569,12 +573,25 @@ pub fn layout(
     let mut cuts = Cuts::default();
     let mut meetings = Vec::new();
     let paint_margin = |path: &PathSettings| stop_distance(path) + 0.6;
+    // Where smaller roads come out of it, for its crossings.
+    let mut spans = Vec::new();
     for other in others.iter().filter(|o| o.id != road.id) {
         if other.outranks(road) {
-            for mouth in mouths(road, other) {
-                if !same_level(road, other, &mouth, &mut heights) {
+            // The other smaller roads coming out of it, for corners shared
+            // with a neighbour.
+            let neighbours: Vec<(&Paved, Mouth)> = others
+                .iter()
+                .filter(|n| n.id != road.id && n.id != other.id && other.outranks(n))
+                .flat_map(|n| mouths(n, other).into_iter().map(move |m| (n, m)))
+                .filter(|(n, m)| !inside_another(m.point, n, other, others))
+                .collect();
+            for mut mouth in mouths(road, other) {
+                if !same_level(road, other, &mouth, &mut heights)
+                    || inside_another(mouth.point, road, other, others)
+                {
                     continue;
                 }
+                let shared = share_corners(road, other, &mut mouth, &neighbours);
                 let (start, end) = mouth.inside;
                 cuts.sink.push((start, end));
                 // Ending inside it: stop at its middle.
@@ -624,20 +641,17 @@ pub fn layout(
                     mouth,
                     major: other.settings.clone(),
                     height,
+                    shared,
                 });
             }
         } else if road.outranks(other) {
             let mut mouths = mouths(other, road);
-            mouths.retain(|mouth| same_level(other, road, mouth, &mut heights));
-            // With crossings, zebras and stop lines either side of where
-            // the smaller road comes out (both its mouths at one place,
-            // where it runs across), and no paint between them.
+            mouths.retain(|mouth| {
+                same_level(other, road, mouth, &mut heights)
+                    && !inside_another(mouth.point, other, road, others)
+            });
             if road.settings.crosswalks {
-                let margin = paint_margin(&road.settings);
-                for (from, to) in mouth_spans(&mouths, other.half()) {
-                    cuts.paint.push((from - margin, to + margin));
-                    cuts.crossings.push((from, to));
-                }
+                spans.extend(mouth_spans(&mouths, other.half()));
             }
             for mouth in mouths {
                 let side = if mouth.major_side > 0.0 { 0 } else { 1 };
@@ -653,7 +667,131 @@ pub fn layout(
             }
         }
     }
+    // With crossings, zebras and stop lines either side of where smaller
+    // roads come out (a road running across comes out at one place on
+    // both sides, and roads coming out side by side, as where many meet,
+    // share one), and no paint between them.
+    if road.settings.crosswalks {
+        let margin = paint_margin(&road.settings);
+        for (from, to) in merged(spans) {
+            cuts.paint.push((from - margin, to + margin));
+            cuts.crossings.push((from, to));
+        }
+    }
     (cuts, meetings)
+}
+
+/// Where `road` comes out of `major` at `mouth` beside a neighbouring
+/// smaller road coming out of it too (`neighbours`, each with its mouth),
+/// as where many roads meet: where a side's edge meets the neighbour's
+/// facing edge outside `major`, the corner there is rounded between the
+/// two roads instead of between it and `major` (whose curb is cut away
+/// between them), so their curbs and sidewalks don't cross. Returns the
+/// sides whose corner the neighbour lays (the bigger of the two lays
+/// none).
+fn share_corners(
+    road: &Paved,
+    major: &Paved,
+    mouth: &mut Mouth,
+    neighbours: &[(&Paved, Mouth)],
+) -> Vec<f64> {
+    let mut shared = Vec::new();
+    for (side, corner) in &mut mouth.corners {
+        let mut best: Option<(f64, Corner, bool)> = None;
+        for (neighbour, theirs) in neighbours {
+            let radius = corner_radius(&road.settings, &neighbour.settings);
+            let least = least_radius(&road.settings, &neighbour.settings);
+            let Some(between) = leg_corner(
+                (mouth.point, mouth.out, *side, road.half()),
+                (theirs.point, theirs.out, neighbour.half()),
+                (radius, least),
+            ) else {
+                continue;
+            };
+            // Only where the edges meet outside the bigger road.
+            let outside = nearest(&major.plan, &major.along, between.point)
+                .is_none_or(|near| !near.beside || near.offset.abs() > major.half());
+            let far = between.point.distance(mouth.point);
+            if outside && best.as_ref().is_none_or(|(d, _, _)| far < *d) {
+                best = Some((far, between, road.outranks(neighbour)));
+            }
+        }
+        if let Some((_, mut between, theirs_to_lay)) = best {
+            let reach = (between.minor_tangent - mouth.point).dot(mouth.out);
+            between.minor_along = mouth.minor_along + if mouth.forward { reach } else { -reach };
+            *corner = between;
+            if theirs_to_lay {
+                shared.push(*side);
+            }
+        }
+    }
+    shared
+}
+
+/// The corner between two roads coming out of a junction side by side:
+/// the first's edge on `side` of its way out (`point`, `out`, `side`,
+/// `half`), rounded with `radius` (`least` at the smallest) into the
+/// second's facing edge. None if the two edges don't face each other or
+/// don't meet near both mouths.
+fn leg_corner(
+    (a, a_out, side, a_half): (DVec2, DVec2, f64, f64),
+    (b, b_out, b_half): (DVec2, DVec2, f64),
+    (radius, least): (f64, f64),
+) -> Option<Corner> {
+    let a_across = right(a_out) * side;
+    if a_across.dot(b - a) <= 0.0 {
+        return None;
+    }
+    let b_side = if right(b_out).dot(a - b) > 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let (a_edge, b_edge) = (a + a_across * a_half, b + right(b_out) * b_side * b_half);
+    let at = meet(a_edge, a_out, b_edge, b_out)?;
+    // Near both mouths: ahead of them, or a little behind where the two
+    // come out so close together their edges cross at the bigger road's
+    // (the caller keeps only those outside it). Far off, they're two
+    // roads that happen to point at each other.
+    let near = 2.0 * (a_half + b_half);
+    if at.distance(a) > near || at.distance(b) > near {
+        return None;
+    }
+    let angle = a_out.dot(b_out).clamp(-1.0, 1.0).acos();
+    if angle < SHALLOWEST.to_radians() || angle > (180.0 - SHALLOWEST).to_radians() {
+        return None;
+    }
+    let half = angle / 2.0;
+    let mut radius = radius;
+    let mut tangent = radius / half.tan();
+    let longest = (LONGEST_TANGENT * radius).max(least / half.tan());
+    if tangent > longest {
+        tangent = longest;
+        radius = tangent * half.tan();
+    }
+    Some(Corner {
+        point: at,
+        minor_tangent: at + a_out * tangent,
+        minor_along: 0.0,
+        major_tangent: at + b_out * tangent,
+        major_along: 0.0,
+        center: at + (a_out + b_out).normalize() * (radius / half.sin()),
+        radius,
+    })
+}
+
+/// Whether `point`, where `a` comes out of `b`, lies inside a third paved
+/// road of `others`: where several roads meet in one place, two smaller
+/// ones cross inside the biggest, which lays that junction, so they lay
+/// no corners or crossings of their own there.
+fn inside_another(point: DVec2, a: &Paved, b: &Paved, others: &[Paved]) -> bool {
+    others
+        .iter()
+        .filter(|third| third.id != a.id && third.id != b.id)
+        .any(|third| {
+            nearest(&third.plan, &third.along, point)
+                .is_some_and(|near| near.beside && near.offset.abs() < third.half() - 1e-6)
+        })
 }
 
 /// Whether `minor` and `major` are at the same level at `mouth` (by their
@@ -680,7 +818,7 @@ fn same_level(
 /// corners: a crossing's two mouths, on either side, are one stretch;
 /// mouths at its two ends, far apart along the bigger road, are two.
 fn mouth_spans(mouths: &[Mouth], minor_half: f64) -> Vec<(f64, f64)> {
-    let mut spans: Vec<(f64, f64)> = mouths
+    let spans: Vec<(f64, f64)> = mouths
         .iter()
         .map(|mouth| {
             let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
@@ -694,6 +832,11 @@ fn mouth_spans(mouths: &[Mouth], minor_half: f64) -> Vec<(f64, f64)> {
             }
         })
         .collect();
+    merged(spans)
+}
+
+/// `spans` (from, to), overlapping ones made one, in order.
+fn merged(mut spans: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut merged: Vec<(f64, f64)> = Vec::new();
     for (from, to) in spans {

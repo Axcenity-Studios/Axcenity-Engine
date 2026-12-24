@@ -175,6 +175,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLights",
         items: &["None", "Arm", "Lantern"],
     },
+    // The posts marking a TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathDelineators",
+        items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",
@@ -498,6 +503,36 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "RoadSignPost",
         items: &["UChannel", "SquareTube", "RoundPipe", "Wood", "None"],
+    },
+    // What holds a TrafficSignal's heads up, its left turn head, what it
+    // does and what it shows (`procedural`'s `signals`).
+    PropertyEnum {
+        name: "TrafficSignalMount",
+        items: &["MastArm", "Pedestal", "SpanWire"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalTurnHead",
+        items: &["None", "Arrows", "FlashingYellowArrow"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalMode",
+        items: &["Cycle", "FlashingYellow", "FlashingRed", "Dark", "Manual"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalLight",
+        items: &["Green", "Yellow", "Red", "GreenArrow", "YellowArrow"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMount",
+        items: &["Post", "Pole"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMode",
+        items: &["Follow", "Manual", "Dark"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalLight",
+        items: &["Walk", "FlashingDontWalk", "DontWalk"],
     },
 ];
 

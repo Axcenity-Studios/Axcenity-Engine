@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "One switch for day and night, a live clock and date, and a clock block"
+details = "Lighting's Day and Night section has one switch that turns the day and night cycle on, a 24-hour dial with today's daylight (drag it to preview another time), the date, sunrise and sunset, and how long a day, its daylight and its night take in real time, live during Play too. Next to it: the day's length in minutes, the days in a year, whether the seasons bring weather, and the latitude, with how long the shortest and longest days are there. The new Events block \"when the clock reaches\" runs code at sunrise, sunset, a time of day, or a new day, season or year."
+features = ["editor.properties", "scripting.blocks"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
