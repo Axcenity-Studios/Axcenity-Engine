@@ -25,7 +25,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
-use crate::bikeways::{self, BikeLane};
+use crate::bikeways;
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
 use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, SURFACE_RISE, Surface, road_line,
@@ -233,29 +233,44 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     } else {
         usable
     };
-    // With bike lanes, the travel lanes share what's left inside them,
-    // and the bike lane's lines are cut at mouths as the edge line is.
+    // With bike lanes, the travel lanes share what's left inside them
+    // (`bikeways` paints the bike lanes' own lines).
     let travel = bike.map_or(edge, |b| b.travel);
     for k in 1..lanes {
         let at = inner + (travel - inner) * f64::from(k) / f64::from(lanes);
         lines.push((at, true, WHITE_PAINT, false));
         lines.push((-at, true, WHITE_PAINT, false));
     }
-    if let Some(b) = bike {
-        let mut at = vec![b.inner];
-        if path.bike_lanes == BikeLane::Buffered {
-            at.push(b.travel);
-        }
-        for at in at {
-            lines.push((at, false, WHITE_PAINT, true));
-            lines.push((-at, false, WHITE_PAINT, true));
-        }
-    }
+
     if path.edge_lines && edge > LINE_WIDTH {
         lines.push((edge, false, WHITE_PAINT, true));
         lines.push((-edge, false, WHITE_PAINT, true));
     }
     lines
+}
+
+/// Units from the line to the middle of each lane going one way, from
+/// the middle of the road out (the same both ways): the lanes between
+/// the centre line (or the median's lines) and the edge line (or a bike
+/// lane), as [`painted_lines`] divides them.
+pub(crate) fn lane_centres(path: &PathSettings) -> Vec<f64> {
+    let half = f64::from(path.width) / 2.0;
+    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let edge = if path.edge_lines {
+        usable - EDGE_LINE_IN
+    } else {
+        usable
+    };
+    // Inside any bike lane, as the lane lines are.
+    let edge = bike_layout(path).map_or(edge, |b| b.travel);
+    if edge <= inner {
+        return Vec::new();
+    }
+    let lanes = path.lanes_each_way.max(1);
+    (0..lanes)
+        .map(|k| inner + (edge - inner) * (f64::from(k) + 0.5) / f64::from(lanes))
+        .collect()
 }
 
 /// Where `path`'s bike lanes lie (alike each side), if it has them and
@@ -428,6 +443,31 @@ fn paint_piece(name: &'static str, color: Color3) -> Piece {
         collides: false,
         shadow: false,
         retroreflection: 0.0,
+    }
+}
+
+/// The worn road paint (`assets/roads/textures/road_paint.py`) road
+/// markings are drawn in: the asphalt's stones show through the film and
+/// wear its paint off their tops. The editor writes it into a project when
+/// a road uses it; without it, they're the built-in Plastic.
+pub const PAINT_MATERIAL: &str = "assets/materials/WornRoadPaint.material.json";
+/// Units a layer of paint stands over what it's painted on (about a
+/// millimetre): markings are flat, not raised.
+pub(crate) const PAINT_RISE: f64 = 0.003;
+
+/// Adds `part`, if it has any, to the worn paint piece `name` of `color`.
+fn put_paint(pieces: &mut Vec<Piece>, name: &'static str, part: Body, color: Color3) {
+    if !part.indices.is_empty() {
+        put(pieces, name, part, || worn_paint(name, color));
+    }
+}
+
+/// A bike lane's paint piece, drawn in worn road paint
+/// ([`PAINT_MATERIAL`]; the built-in Plastic without its file).
+fn worn_paint(name: &'static str, color: Color3) -> Piece {
+    Piece {
+        variant: PAINT_MATERIAL.to_owned(),
+        ..paint_piece(name, color)
     }
 }
 
@@ -722,36 +762,68 @@ fn pieces(
             put(&mut pieces, name, part, || paint_piece(name, color));
         }
     }
-    // Bike lanes: the green under their lines, and the buffer's hatching
-    // and the symbols over it, stopping where the edge line does.
+    // Bike lanes: the green, and over it their lines, the buffer's
+    // hatching and the symbols, all flat paint, stopping where the edge
+    // line does and carried on through junctions.
     if let Some(lay) = bike_layout(path) {
+        let green_top = top + PAINT_RISE;
+        let marks_top = green_top + PAINT_RISE;
         for side in 0..2 {
             let left = side == 1;
             let way = if left { -1.0 } else { 1.0 };
-            for run in runs(&[&cuts.paint, &cuts.edge[side]]) {
-                let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
-                if !closed && long < SHORTEST_LINE {
+            let stretches = if closed {
+                vec![(0.0, length)]
+            } else {
+                kept(length, &[&cuts.paint, &cuts.edge[side]])
+            };
+            for (a, b) in stretches {
+                let run = if closed {
+                    line.to_vec()
+                } else {
+                    cut(&open, a, b)
+                };
+                if run.len() < 2 || (!closed && b - a < SHORTEST_LINE) {
                     continue;
                 }
                 if let Some((from, to)) = bikeways::green(path, lay) {
-                    let (a, b) = (from * way, to * way);
-                    let outline = rectangle(a.min(b), a.max(b), top - 0.05, top + LINE_RISE * 0.5);
+                    let (x0, x1) = (from * way, to * way);
+                    let outline = rectangle(x0.min(x1), x0.max(x1), top - 0.05, green_top);
                     let how = Sweep {
                         closed,
                         ..how(false)
                     };
                     let part = profile::sweep(&outline, &run, &how)?;
                     put(&mut pieces, "BikeLanePaint", part, || {
-                        paint_piece("BikeLanePaint", bikeways::BIKE_GREEN)
+                        worn_paint("BikeLanePaint", bikeways::BIKE_GREEN)
                     });
                 }
-                let marks =
-                    bikeways::marks(path, lay, &run, left, top + LINE_RISE, LINE_RISE + 0.05);
-                if !marks.indices.is_empty() {
-                    put(&mut pieces, "WhiteLines", marks, || {
-                        paint_piece("WhiteLines", WHITE_PAINT)
-                    });
+                let meets = [!closed && a > 0.05, !closed && b < length - 0.05];
+                let marks = bikeways::marks(path, lay, &run, meets, left, marks_top);
+                put_paint(&mut pieces, "BikeLaneMarks", marks, WHITE_PAINT);
+            }
+            // Through each junction on this side.
+            let mut zones: Vec<(f64, f64)> = cuts.edge[side]
+                .iter()
+                .chain(&cuts.crossings)
+                .copied()
+                .collect();
+            zones.sort_by(|p, q| p.0.total_cmp(&q.0));
+            let mut merged: Vec<(f64, f64)> = Vec::new();
+            for (from, to) in zones {
+                let (from, to) = (from.min(to).max(0.0), from.max(to).min(length));
+                match merged.last_mut() {
+                    Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                    _ => merged.push((from, to)),
                 }
+            }
+            for (from, to) in merged {
+                if to - from < 1.0 {
+                    continue;
+                }
+                let run = cut(&open, from, to);
+                let (white, green) = bikeways::through(path, lay, &run, left, marks_top);
+                put_paint(&mut pieces, "BikeLaneMarks", white, WHITE_PAINT);
+                put_paint(&mut pieces, "BikeLanePaint", green, bikeways::BIKE_GREEN);
             }
         }
     }
@@ -1398,6 +1470,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         look.retroreflection = piece.retroreflection;
         // A street kit's wires stay smooth far away.
         look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
+        // A milepost's faces show their plates' picture.
+        road_props::dress(piece.name, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -1455,6 +1529,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, &structure, &line, &held, ground,
         ));
     }
+    results.extend(crate::junction_control::add(world, id, &path));
     results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
 }

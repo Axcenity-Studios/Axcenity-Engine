@@ -229,6 +229,56 @@ fn set_item(world: &mut World, id: InstanceId, name: &str, enum_name: &str, item
 }
 
 #[test]
+fn a_feature_turned_off_makes_and_cuts_nothing_until_it_is_turned_on() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(8.0, 6.0)))],
+    );
+    let e = extrude(&mut world, s, 2.0);
+    let top = sketch(&mut world);
+    world
+        .set_property(top, "Position", Value::Vector3(Vector3::new(1.0, 2.0, 0.0)))
+        .unwrap();
+    profile(
+        &mut world,
+        top,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(2.0, 2.0)))],
+    );
+    let cut = extrude(&mut world, top, -1.0);
+    set_item(&mut world, cut, "Operation", "ExtrudeOperation", "Cut");
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert!((volume(&world, &assets, body(&world, e)) - 92.0).abs() < 0.01);
+    assert!(
+        crate::sketch::is_on(world.get(cut).unwrap()),
+        "on by default"
+    );
+
+    // The cut off: the pocket fills in again.
+    let off = Value::Bool(false);
+    world.set_property(cut, "Enabled", off.clone()).unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!((volume(&world, &assets, body(&world, e)) - 96.0).abs() < 1e-3);
+    // The solid off: no Body, and no warning.
+    world.set_property(e, "Enabled", off).unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(world.get(e).unwrap().children().is_empty());
+    // Both on again, as they were.
+    for id in [e, cut] {
+        world
+            .set_property(id, "Enabled", Value::Bool(true))
+            .unwrap();
+    }
+    generators.update(&mut world, &assets);
+    assert!((volume(&world, &assets, body(&world, e)) - 92.0).abs() < 0.01);
+}
+
+#[test]
 fn a_cut_extrude_on_another_sketch_cuts_a_pocket_out_of_the_solid() {
     let (mut world, assets) = (World::new(), assets());
     let s = sketch(&mut world);

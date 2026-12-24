@@ -41,6 +41,7 @@ pub mod optics;
 pub mod photometry;
 pub mod prefab;
 pub mod renames;
+pub mod renovation;
 mod revisions;
 pub mod rope;
 pub mod schema;

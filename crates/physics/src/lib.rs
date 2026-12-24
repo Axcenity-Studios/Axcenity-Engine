@@ -75,6 +75,7 @@ mod mass;
 mod material;
 mod memory;
 mod movers;
+mod overlaps;
 mod owners;
 mod ploughs;
 mod progressive;
@@ -99,6 +100,7 @@ pub use fracture::{
 };
 pub use hulls::{ConvexMesh, MAX_PIECES, convex_hull_mesh, convex_pieces};
 pub use mass::Mass;
+pub use overlaps::{Overlap, overlaps};
 pub use query::{
     CastShape, ColliderOutline, Column, PastPose, QueryParams, RayHit, Solid, cast_ray,
     cast_ray_excluding, debug_colliders, inside_solids, part_solids, parts_in_box, parts_in_part,

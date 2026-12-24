@@ -102,7 +102,7 @@ impl EditorApp {
             } => {
                 if let Err(problem) = self.offset_face(
                     (surface.origin, surface.turn),
-                    surface.sketch,
+                    (surface.sketch, surface.host),
                     &outer,
                     distance,
                 ) {
@@ -127,11 +127,12 @@ impl EditorApp {
     /// `outer` (on the plane at `origin` turned by `turn`) moved `distance`
     /// out (in when less than 0), drawn as a flat shape on that plane: in
     /// the flat sketch `into` the face belongs to, if it does, and a new
-    /// flat sketch for the face between, as one step.
+    /// flat sketch for the face between, as one step. On a floor plan's
+    /// wall or floor (`host`) the new sketch goes in it, to follow it.
     pub(super) fn offset_face(
         &mut self,
         (origin, turn): (Vec3, Quat),
-        into: Option<InstanceId>,
+        (into, host): (Option<InstanceId>, Option<InstanceId>),
         outer: &[DVec2],
         distance: f64,
     ) -> Result<(), String> {
@@ -147,6 +148,11 @@ impl EditorApp {
         let before = self.world.clone();
         let into = into.filter(|&sketch| self.world.get(sketch).is_some());
         let made = self.flat_sketch(origin, turn);
+        if let Some(host) = host.filter(|&host| self.world.get(host).is_some()) {
+            let name = tree::unique_name(&self.world, host, "Sketch");
+            let _ = self.world.set_parent(made, Some(host));
+            let _ = self.world.set_name(made, &name);
+        }
         if distance < 0.0 {
             // In: the face inside is new, and a flat sketch's shape gets
             // it as its hole, so the two pull apart.
@@ -204,6 +210,14 @@ impl EditorApp {
         let corners = right_side_out(face)?;
         let before = self.world.clone();
         let workspace = self.world.workspace();
+        // Round a floor plan's wall or floor: the sketch and its path go in
+        // it, so the sweep follows it when the plan changes.
+        let host = crate::viewport::pull::plan_host(&self.world, face);
+        if let Some(host) = host
+            && axcenity_procedural::plan_sketches::host_of(&self.world, sketch) != Some(host)
+        {
+            let _ = self.world.set_parent(sketch, Some(host));
+        }
         let sketch_name = self.world.get(sketch).map_or("", |s| s.name()).to_owned();
         let spline = self
             .world
@@ -233,7 +247,10 @@ impl EditorApp {
             );
             let _ = self.world.set_parent(point, Some(spline));
         }
-        let _ = self.world.set_parent(spline, Some(workspace));
+        let _ = self.world.set_parent(
+            spline,
+            Some(if host.is_some() { sketch } else { workspace }),
+        );
         let sweep = self
             .world
             .get(sketch)
@@ -285,11 +302,19 @@ fn right_side_out(face: &Face) -> Result<Vec<Vec3>, String> {
         .ok_or("the face has no edge to sweep round.")?;
     let middle = outer.iter().copied().sum::<Vec3>() / outer.len() as f32;
     let n = outer.len();
+    // A face that stands up (a wall's side) is swept with its own normal
+    // as up (`procedural::sketch::path_up`), so its profile stands out of
+    // it as it does out of a top.
+    let up = if face.normal.y.abs() < 0.5 {
+        face.normal
+    } else {
+        Vec3::Y
+    };
     // Each stretch's say, by its length, on which way round is right.
     let out: f32 = (0..n)
         .map(|i| {
             let (a, b) = (outer[i], outer[(i + 1) % n]);
-            let right = (b - a).cross(Vec3::Y);
+            let right = (b - a).cross(up);
             right.dot((a + b) / 2.0 - middle)
         })
         .sum();

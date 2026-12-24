@@ -109,6 +109,10 @@ impl EditorApp {
         if let Some(preset) = clicks.road {
             self.toggle_road_tool(preset);
         }
+        if let Some(piece) = clicks.street_piece {
+            let near = self.selected;
+            self.insert_street_piece(piece, near);
+        }
         if clicks.delete_guides {
             self.delete_all_guides();
         }
@@ -118,8 +122,14 @@ impl EditorApp {
         if clicks.section {
             self.toggle_section();
         }
+        if clicks.check_overlaps {
+            self.check_overlaps(ui.ctx());
+        }
         if clicks.pin {
             self.add_pin();
+        }
+        if clicks.phases {
+            self.toggle_phases(ui.ctx());
         }
         if clicks.keep_dimensions {
             self.keep_dimensions();
@@ -1391,6 +1401,17 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    let shown = super::phases::is_open(ui.ctx())
+                        || self.viewport.phase_view != crate::phases::PhaseView::All;
+                    let button = RibbonButton::new(icons::BULLDOZER, tr("Phases")).selected(shown);
+                    clicks.phases = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Renovation phases: mark the selection Existing, Demolish or New, \
+                         and show the building as it is, what comes down, or as it will be.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
                     let measured = self
                         .measure_tool
                         .as_ref()
@@ -1434,6 +1455,15 @@ impl EditorApp {
                          through what's cut away.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::INTERSECT, tr("Overlaps"));
+                    clicks.check_overlaps = ui
+                        .add(button)
+                        .tip(tr(
+                            "List the parts that go into each other, in the selection or, with \
+                         nothing selected, the whole Workspace, deepest first. Click a pair to \
+                         pick and look at both.",
+                        ))
                         .clicked();
                 })
             }
@@ -1741,6 +1771,20 @@ impl EditorApp {
                                 clicks.road = Some(preset);
                             }
                         }
+                    });
+                    let kit = ui
+                        .add_enabled(
+                            !playing,
+                            RibbonButton::new(icons::LIGHTNING, tr("Street kit")).dropdown(),
+                        )
+                        .tip(tr(
+                            "Insert a utility pole at its real size. With a pole selected, the \
+                             new one stands a span along the line with its lines strung back, \
+                             and the lines follow either pole when you move it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    egui::Popup::menu(&kit).show(|ui| {
+                        clicks.street_piece = super::super::street_kit::street_kit_items(ui);
                     });
                 })
             }

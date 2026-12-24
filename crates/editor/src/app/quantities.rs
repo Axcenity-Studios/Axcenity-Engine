@@ -301,6 +301,9 @@ fn quantities_tab(ui: &mut egui::Ui, q: &Quantities, tab: QuantitiesTab) {
                 .into_iter()
                 .map(|(what, amount)| vec![what.to_owned(), amount]),
             );
+            if q.has_phases() {
+                phase_table(ui, q);
+            }
         }
         QuantitiesTab::Walls => table(
             ui,
@@ -437,30 +440,64 @@ fn quantities_tab(ui: &mut egui::Ui, q: &Quantities, tab: QuantitiesTab) {
                 }),
             );
         }
-        QuantitiesTab::Parts => table(
-            ui,
-            "parts",
-            &[
-                tr("Class"),
-                tr("Material"),
-                tr("Count"),
-                tr_ctx("takeoff", "Volume"),
-            ],
-            q.parts.iter().map(|p| {
-                let volume = if p.boxed_volume > 0.0 && p.volume == 0.0 {
-                    tr_args("about {volume} (box)", &[("volume", &vol(p.boxed_volume))])
-                } else {
-                    vol(p.volume)
-                };
-                vec![
-                    p.class.clone(),
-                    p.material.clone(),
-                    p.count.to_string(),
-                    volume,
-                ]
-            }),
-        ),
+        QuantitiesTab::Parts => {
+            // With phases marked, alike parts in two phases are two rows.
+            let phased = q.has_phases();
+            let mut header = vec![tr("Class"), tr("Material")];
+            if phased {
+                header.push(tr("Phase"));
+            }
+            header.extend([tr("Count"), tr_ctx("takeoff", "Volume")]);
+            table(
+                ui,
+                "parts",
+                &header,
+                q.parts.iter().map(|p| {
+                    let volume = if p.boxed_volume > 0.0 && p.volume == 0.0 {
+                        tr_args("about {volume} (box)", &[("volume", &vol(p.boxed_volume))])
+                    } else {
+                        vol(p.volume)
+                    };
+                    let mut row = vec![p.class.clone(), p.material.clone()];
+                    if phased {
+                        row.push(tr(crate::phases::label(p.phase)).to_owned());
+                    }
+                    row.extend([p.count.to_string(), volume]);
+                    row
+                }),
+            )
+        }
     }
+}
+
+/// The Summary's renovation phases (Model > Measure > Phases): what each
+/// phase adds up to, shown once anything is marked Demolish or New.
+fn phase_table(ui: &mut egui::Ui, q: &Quantities) {
+    crate::widgets::section_label(ui, tr("By renovation phase"));
+    table(
+        ui,
+        "by phase",
+        &[
+            tr("Phase"),
+            tr("Walls"),
+            tr("Net area"),
+            tr("Doors"),
+            tr_ctx("takeoff", "Windows"),
+            tr("Floor area"),
+            tr("Parts"),
+        ],
+        q.phase_totals().iter().map(|t| {
+            vec![
+                tr(crate::phases::label(t.phase)).to_owned(),
+                t.walls.to_string(),
+                lengths::area_text(t.wall_area),
+                t.doors.to_string(),
+                t.windows.to_string(),
+                lengths::area_text(t.floor_area),
+                t.parts.to_string(),
+            ]
+        }),
+    );
 }
 
 fn count_kind(q: &Quantities, kind: axcenity_procedural::floor_plan::OpeningKind) -> usize {

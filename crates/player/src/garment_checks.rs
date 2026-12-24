@@ -751,6 +751,23 @@ pub(super) fn check_motion(
 // 2026-12-23: the corrective shapes' normals were corrected to turn as
 // the shaped skin does. No corner moved, but holes are measured along
 // the normals, so the walk's rose 46.3 to 48.2 mm (the light elder man).
+//
+// 2026-12-24: the jog (the Walk state) and the sprint (Run) were
+// straightened (`posture.py`: the chest and upper chest keep at most
+// about 10 degrees of forward bend past rest, the neck and collarbones
+// their turn in the world). A record follows the motion (ADR-0049,
+// decision 5). The holes are one corner each of the elder men's hidden
+// skin under the left armpit, where the arm hangs over it: the light
+// elder man's walk 48.2 to 51.9 mm (frame 10), his run 46.1 to 47.5 mm
+// (frame 25); his idle already reaches 48.5 mm there. Seen from the
+// side and the front at those frames, with the hidden skin left out as
+// the game draws it, nothing shows (the before and after renders are
+// in the pull request). The ponytail's swing past the head in a stride
+// rose 20.9 to 21.8 mm in the walk and 16.3 to 16.4 mm in the run, with
+// no jump to see at its worst frame. Letting the collarbones follow the
+// chest instead put the run's holes back under the old record but
+// raised the fit gate's walk frame (hidden skin 29.4 to 47.9 mm on 27
+// bodies), so they keep their turn.
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
@@ -760,24 +777,24 @@ const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0482,
+        most: 0.0520,
     },
     Record {
         what: "HairPonytail01 pop",
         case: "Walk",
-        most: 0.0209,
+        most: 0.0218,
     },
 ];
 const HUMAN_RUN_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Run",
-        most: 0.0462,
+        most: 0.0475,
     },
     Record {
         what: "HairPonytail01 pop",
         case: "Run",
-        most: 0.0163,
+        most: 0.0165,
     },
 ];
 

@@ -257,6 +257,10 @@ impl EditorApp {
                     Some(WallFinish::Default) if matches!(target, Target::House { .. }) => {
                         WallFinish::Plain.label()
                     }
+                    // A wall's own Default takes its room's finish first.
+                    Some(WallFinish::Default) if matches!(target, Target::Walls { .. }) => {
+                        "Match room"
+                    }
                     Some(finish) => finish.label(),
                     None => "Mixed",
                 };
