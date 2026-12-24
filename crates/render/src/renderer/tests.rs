@@ -56,6 +56,7 @@ mod outlines;
 mod painted;
 mod parallax;
 mod point_and_contact_shadows;
+mod queue_lock;
 mod ray_reflections;
 mod ray_scene_bench;
 mod ray_still_cache;
