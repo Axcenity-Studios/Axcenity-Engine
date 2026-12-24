@@ -11,8 +11,9 @@
     "Cheek_Raise_Right": 0.2,
     "Eye_Wide_Left": 0.6,
     "Eye_Wide_Right": 0.6,
-    "Jaw_Open": 0.25,
-    "Mouth_Open": 0.45,
+    "Jaw_Open": 0.3,
+    "Mouth_Narrow": 0.1,
+    "Mouth_Open": 0.28,
     "Mouth_Smile_Left": 0.2,
     "Mouth_Smile_Right": 0.2
   }

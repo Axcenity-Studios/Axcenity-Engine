@@ -5,13 +5,14 @@
   "controls": {
     "Brow_Inward_Left": 0.2,
     "Brow_Inward_Right": 0.2,
-    "Brow_Raise_Left": 1.0,
-    "Brow_Raise_Right": 1.0,
-    "Eye_Wide_Left": 1.0,
-    "Eye_Wide_Right": 1.0,
-    "Jaw_Open": 0.4,
-    "Mouth_Narrow": 0.1,
-    "Mouth_Open": 0.5,
-    "Neck_Tense": 0.2
+    "Brow_Raise_Left": 1,
+    "Brow_Raise_Right": 1,
+    "Eye_Wide_Left": 1,
+    "Eye_Wide_Right": 1,
+    "Jaw_Open": 0.45,
+    "Mouth_Narrow": 0.25,
+    "Mouth_Open": 0.3,
+    "Neck_Tense": 0.2,
+    "Upper_Lip_Raise": 0.1
   }
 }
