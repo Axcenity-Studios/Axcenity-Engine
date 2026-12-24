@@ -2918,9 +2918,9 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
-        self.phases_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
+        self.phases_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
