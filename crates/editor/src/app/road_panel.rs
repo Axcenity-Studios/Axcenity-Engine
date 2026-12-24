@@ -63,6 +63,9 @@ pub(crate) struct RoadOptions {
     pub bike_lane_green: bool,
     pub bike_lane_junctions: bool,
     pub crosswalks: bool,
+    /// What it puts up where it meets a bigger road
+    /// (`procedural::junction_control`).
+    pub junctions: JunctionControl,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
     pub barrier: Barrier,
@@ -143,6 +146,7 @@ impl RoadOptions {
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
+            junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
                 .into_iter()
@@ -238,6 +242,10 @@ impl RoadOptions {
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
             ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
+            (
+                "JunctionControl",
+                enum_value("TerrainPathJunctionControl", self.junctions.name()),
+            ),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
                 "Barrier",
@@ -904,6 +912,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
+                junction_options(ui, options, row);
                 bike_options(ui, options, row);
             }
             row(
@@ -1031,6 +1040,93 @@ fn walk_options(
         crate::widgets::toggle(ui, &mut options.curb_ramps);
         ui.end_row();
     }
+}
+
+/// What a road puts up where it meets a bigger one
+/// (`Enum.TerrainPathJunctionControl`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum JunctionControl {
+    #[default]
+    None,
+    Yield,
+    Stop,
+    AllWayStop,
+    Signals,
+}
+
+impl JunctionControl {
+    const ALL: [JunctionControl; 5] = [
+        JunctionControl::None,
+        JunctionControl::Yield,
+        JunctionControl::Stop,
+        JunctionControl::AllWayStop,
+        JunctionControl::Signals,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            JunctionControl::None => "None",
+            JunctionControl::Yield => "Yield",
+            JunctionControl::Stop => "Stop",
+            JunctionControl::AllWayStop => "AllWayStop",
+            JunctionControl::Signals => "Signals",
+        }
+    }
+
+    fn from_name(name: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.name() == name)
+            .unwrap_or_default()
+    }
+}
+
+/// The row for what a road puts up at its junctions.
+fn junction_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("At junctions"),
+        "JunctionControl",
+        tr("What stands where this road meets a bigger one. \
+            A junction gets the more of what its two roads ask for."),
+    );
+    ui.horizontal_wrapped(|ui| {
+        for (kind, name, tip) in [
+            (
+                JunctionControl::None,
+                tr("Nothing"),
+                tr("No signs or signals."),
+            ),
+            (
+                JunctionControl::Yield,
+                tr("Yield"),
+                tr("A YIELD sign at each corner where this road gives way."),
+            ),
+            (
+                JunctionControl::Stop,
+                tr("Stop"),
+                tr("A STOP sign at each corner where this road gives way."),
+            ),
+            (
+                JunctionControl::AllWayStop,
+                tr("All-way stop"),
+                tr("STOP signs with ALL WAY plaques on every way in, the bigger road's too."),
+            ),
+            (
+                JunctionControl::Signals,
+                tr("Signals"),
+                tr("A mast arm traffic signal over every way in. The two roads take turns."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.junctions, kind, name)
+                .tip(scripted(tip, "JunctionControl"));
+        }
+    });
+    ui.end_row();
 }
 
 /// The rows for a road's bike lanes, widening the road to fit them.

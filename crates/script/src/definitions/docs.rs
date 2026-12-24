@@ -4520,6 +4520,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "JunctionControl",
+        "What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetName",
+        "Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).",
+    ),
+    (
+        ClassName::TerrainPath,
         "Wear",
         "How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.",
     ),
@@ -5067,6 +5077,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TrafficSignal,
         "PreemptionDetector",
         "If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "StreetName",
+        "On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.",
     ),
     (
         ClassName::TrafficSignal,

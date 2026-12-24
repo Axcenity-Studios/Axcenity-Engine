@@ -535,6 +535,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RoadSignDirection",
         items: &["Right", "Left"],
     },
+    // What a road puts up where it meets a bigger one (`procedural`'s
+    // `junction_control`).
+    PropertyEnum {
+        name: "TerrainPathJunctionControl",
+        items: &["None", "Yield", "Stop", "AllWayStop", "Signals"],
+    },
     PropertyEnum {
         name: "RoadSignPlaque",
         items: &["None", "AllWay", "Ahead", "Text"],
