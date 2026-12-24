@@ -87,6 +87,16 @@ Procedural worlds PW4 (plan: [../research/procedural-worlds.md](../research/proc
 - **Bake** keeps the pieces as ordinary MeshParts in a Model, their models saved as `<name>.road.glb` (like a SplineMesh's).
 - Tests (`procedural/src/roads_tests.rs`): `a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces`, `a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines`, `following_the_ground_reads_it_beside_the_road_so_apply_doesnt_move_the_line`, `a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further`, `every_preset_sets_real_properties_and_is_told_apart`.
 
+### Wear
+
+`roads.rs` `wear_decals` (laid with the pieces) on the decals' catalogue (`procedural/src/wear_decals.rs` `wear_along`, [../rendering/decals.md](../rendering/decals.md)). A TerrainPath's `Wear` (0 to 1, 0 by default, so roads saved before it are unchanged) is the share of places along it that get a wear decal, a ProjectedDecal child named Wear facing up off the line's slope:
+
+- **Asphalt**: cracks, sealed cracks, potholes and patches, skid marks down a lane and oil stains, kept inside its gutters. **Curbs**: gravel, leaves and litter against each curb. **An unpaved path** whose layer isn't Gravel: a worn dirt trail down its middle. Concrete gets none yet.
+- The seed is a hash of the line's first point and length (`terrain_scatter::fnv`), so every device lays the same decals. Each road uses at most `LOOKS_A_ROAD` (4) looks of each kind, so it writes a handful of pictures, not one a decal.
+- **The pictures**: the generators only name them (`assets/decals/<Kind>-<seed>_color.png` and its maps). The editor writes any a road's decals use that the project hasn't got yet, right after the generators run (`app/roads.rs` `install_used_road_wear`, `app::wear_decals::write_wear_decal_looks`, one thread a look), and keeps a project's own edits. A project that isn't saved yet has no folder to write them to.
+- The Roads panel's **Wear** slider (0% to 100%) sets it for the next road. Medium graphics draws only the nearest 128 decals within 150 units, so keep it about 30% to 50% on long roads.
+- Tests: `a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trail` (`procedural/src/roads_tests.rs`), `a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project` (`app/roads_tests.rs`).
+
 ### Where roads meet
 
 `procedural/src/junctions.rs` (`layout`, `meet_majors`; pieces in `roads.rs` `junction_pieces`). Only paved roads (a `Surface` and a width) take part; a trail or footpath crossing a road is left alone. Distances along a road are measured from above, so both roads agree where a cut falls.
@@ -143,4 +153,4 @@ Floor plans (FloorPlan, PlanWall, PlanOpening, PlanRoom; walls drawn from above,
 
 ## Not yet
 
-Handles of Free points aren't dragged in the viewport. A TerrainPath's strip isn't drawn in the viewport except while drawing one, a road has no banking or wear decals, its Layer and Shoulder Layer are typed as names in Properties rather than picked from the terrain's layers, Apply doesn't take away SplineScatter or hand-placed parts on the strip, and Route doesn't avoid water or parts. A BuildingGenerator has no interior walls, stairs or hip roofs, and its footprint doesn't follow terrain (use Blend into Terrain under it). A SplineMesh isn't banked or twisted, and parts moved under a SplineScatter don't move what it placed until its spline or settings change. A Spline doesn't move as a whole (its points do). Unanchored parts on a SplineFollower are moved without telling physics their speed, so loose crates on a moving platform aren't carried.
+Handles of Free points aren't dragged in the viewport. A TerrainPath's strip isn't drawn in the viewport except while drawing one, a road has no banking, its Layer and Shoulder Layer are typed as names in Properties rather than picked from the terrain's layers, Apply doesn't take away SplineScatter or hand-placed parts on the strip, and Route doesn't avoid water or parts. A BuildingGenerator has no interior walls, stairs or hip roofs, and its footprint doesn't follow terrain (use Blend into Terrain under it). A SplineMesh isn't banked or twisted, and parts moved under a SplineScatter don't move what it placed until its spline or settings change. A Spline doesn't move as a whole (its points do). Unanchored parts on a SplineFollower are moved without telling physics their speed, so loose crates on a moving platform aren't carried.

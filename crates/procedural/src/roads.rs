@@ -11,10 +11,17 @@
 //! lays the ground ([`PathSettings::ground_offset`]), and every piece
 //! reaches [`BURY`] below it, so a road over ground Apply hasn't shaped yet
 //! shows no gap under its edge. A path with no surface, curbs or sidewalk
-//! (a trail or a gravel path, painted on the ground) makes nothing here.
+//! (a trail or a gravel path, painted on the ground) makes nothing here
+//! but its wear.
+//!
+//! With `Wear` above 0 it also lays wear decals (ProjectedDecals named
+//! Wear, from `wear_decals::wear_along`): cracks, patches, tyre marks and
+//! stains on asphalt, gravel and leaves against its curbs, and a worn dirt
+//! trail down an unpaved path that isn't gravel. Their seed comes from the
+//! road's line, so every device lays the same ones.
 
 use axcenity_assets::{Assets, Model, Primitive};
-use axcenity_core::{Color3, InstanceId, Material, Value, World};
+use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
@@ -22,7 +29,8 @@ use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
 use crate::paths::{CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line};
 use crate::road_props;
 use crate::sketch::material_look;
-use crate::{NEXT_MODEL, Outcome, add_result, vector3};
+use crate::wear_decals::{PlacedWear, Wear, wear_along};
+use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
 const BURY: f64 = 0.8;
@@ -726,7 +734,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         return nothing;
     };
     let props = road_props::PropSettings::of(instance).filter(|props| props.any());
-    if !path.builds() && props.is_none() {
+    if !path.builds() && props.is_none() && path.wear <= 0.0 {
         return nothing;
     }
     let closed = crate::paths::spline_of(world, id)
@@ -735,10 +743,19 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let Some(line) = road_line(world, id, SPACING) else {
         return nothing;
     };
-    let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
     if line.len() < 2 {
         return nothing;
     }
+    let wear = wear_decals(&path, &line);
+    if !path.builds() && props.is_none() {
+        // Only its wear (a worn trail).
+        let results = wear
+            .iter()
+            .filter_map(|placed| add_wear(world, id, placed))
+            .collect();
+        return (results, Vec::new(), None);
+    }
+    let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
     let (cuts, meetings) = match Paved::of(world, id, SPACING) {
         Some(me) => {
             let all = Paved::all(world, SPACING);
@@ -818,5 +835,62 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, props, &line, closed, &cuts,
         ));
     }
+    results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
+}
+
+/// The wear decals along a road with `path`'s settings through `line`:
+/// none at `Wear` 0. Asphalt wears in its middle (clear of the gutters),
+/// curbs gather gravel and leaves, and an unpaved path that isn't gravel
+/// wears a dirt trail. The seed is the line's first point and length, so
+/// the same road always wears the same way.
+pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear> {
+    if path.wear <= 0.0 || line.len() < 2 {
+        return Vec::new();
+    }
+    let seed = {
+        let mut bytes = Vec::with_capacity(16);
+        for v in [line[0].x, line[0].z] {
+            bytes.extend(v.to_bits().to_le_bytes());
+        }
+        bytes.extend((line.len() as u64).to_le_bytes());
+        crate::terrain_scatter::fnv(&bytes)
+    };
+    let curbs = if path.curbs { GUTTER } else { 0.0 };
+    let mut placed = Vec::new();
+    match path.surface {
+        Surface::Asphalt => placed.extend(wear_along(
+            line,
+            path.width - 2.0 * curbs,
+            Wear::Asphalt,
+            path.wear,
+            seed,
+        )),
+        Surface::Concrete => {}
+        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+            placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
+        }
+        Surface::None => {}
+    }
+    if path.curbs {
+        placed.extend(wear_along(
+            line,
+            path.width,
+            Wear::Gutter,
+            path.wear,
+            seed.rotate_left(17),
+        ));
+    }
+    placed
+}
+
+/// A wear decal in the road `generator`.
+fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Option<InstanceId> {
+    add_instance(
+        world,
+        generator,
+        ClassName::ProjectedDecal,
+        "Wear",
+        placed.properties(),
+    )
 }
