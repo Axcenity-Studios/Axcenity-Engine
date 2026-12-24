@@ -75,13 +75,13 @@ const UV_UNITS: f64 = 8.0;
 /// The bedding under the stones, dark as the gaps between them are, the
 /// soil at its top, and the stones where the project has no photograph
 /// for them (the material file replaces the colour).
-const RIPRAP: Color3 = Color3::new(0.17, 0.16, 0.15);
+const RIPRAP: Color3 = Color3::new(0.27, 0.25, 0.22);
 const SOIL_COLOR: Color3 = Color3::new(0.29, 0.22, 0.15);
 const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 
 /// The material file the stones are drawn in: photographed granite,
 /// written into a project by the editor once a road lays riprap. Without
-/// it they're drawn in grey Slate.
+/// it they're drawn in grey Granite.
 pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.json";
 
 /// A stone at each of its levels of detail, fitted into a unit box round
@@ -326,7 +326,7 @@ pub(super) fn riprap(
                 let (name, material, color, rough) = if soil {
                     ("RiprapSoil", Material::Sand, SOIL_COLOR, ROUGH * 0.4)
                 } else {
-                    ("Riprap", Material::Slate, RIPRAP, ROUGH)
+                    ("Riprap", Material::Granite, RIPRAP, ROUGH)
                 };
                 put(
                     out,
@@ -352,7 +352,7 @@ pub(super) fn riprap(
             piece: Piece {
                 collides: false,
                 variant: RIPRAP_STONE_MATERIAL.to_owned(),
-                ..piece("RiprapStones", near, Material::Slate, STONES)
+                ..piece("RiprapStones", near, Material::Granite, STONES)
             },
             lods: vec![middle, far],
         });
