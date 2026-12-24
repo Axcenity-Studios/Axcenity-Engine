@@ -42,6 +42,55 @@ fn blob(canvas: &Canvas, rng: &mut Rng, centre: Vec2, radii: Vec2, rough: f32) -
         .collect()
 }
 
+/// A many-sided outline round `centre`, `radii` across: how far out each
+/// pixel is (below 1 inside), and its corners. Its sides are the asphalt's
+/// broken edge, straight-ish between the corners where it cracked away,
+/// with a little jag.
+fn broken_outline(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    centre: Vec2,
+    radii: Vec2,
+) -> (Vec<f32>, Vec<Vec2>) {
+    let sides = 7 + rng.below(5);
+    let start = rng.range(0.0, TAU);
+    let corners: Vec<Vec2> = (0..sides)
+        .map(|k| {
+            let a = start + (k as f32 + rng.range(-0.3, 0.3)) * TAU / sides as f32;
+            Vec2::from_angle(a) * rng.range(0.8, 1.1)
+        })
+        .collect();
+    let jag = canvas.noise(0.02, 3);
+    let field = (0..canvas.w * canvas.h)
+        .map(|i| {
+            let q = (canvas.at(i) - centre) / radii;
+            let length = q.length();
+            if length < 1e-5 {
+                return 0.0;
+            }
+            let ray = q / length;
+            // Where the ray out through this pixel crosses the side it's in.
+            let reach = (0..sides)
+                .filter_map(|k| {
+                    let a = corners[k];
+                    let edge = corners[(k + 1) % sides] - a;
+                    let across = ray.perp_dot(edge);
+                    if across.abs() < 1e-6 {
+                        return None;
+                    }
+                    let out = a.perp_dot(edge) / across;
+                    let along = a.perp_dot(ray) / across;
+                    (out > 0.0 && (-1e-4..=1.0001).contains(&along)).then_some(out)
+                })
+                .fold(f32::MAX, f32::min);
+            let reach = if reach == f32::MAX { 1.0 } else { reach };
+            length / reach + 0.04 * (jag[i] - 0.5)
+        })
+        .collect();
+    let corners = corners.into_iter().map(|c| centre + c * radii).collect();
+    (field, corners)
+}
+
 pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
     let mut rng = Rng::new(canvas.salt(), 10);
     let asphalt = grounds.get(GroundKind::Asphalt);
@@ -51,119 +100,146 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     let (w, h) = (canvas.width_m(), canvas.height_m());
     let centre = Vec2::new(w * rng.range(0.45, 0.55), h * rng.range(0.45, 0.55));
     let size = rng.range(0.75, 1.0);
-    let radii = Vec2::new(w * 0.33 * size, h * 0.32 * size);
-    let hole = blob(canvas, &mut rng, centre, radii, 0.3);
+    // Room left round it for the cracks running out of its corners.
+    let radii = Vec2::new(w * 0.27 * size, h * 0.27 * size);
+    let (hole, corners) = broken_outline(canvas, &mut rng, centre, radii);
     let (chunk_edge, chunk_id) = cells(canvas, 0.05, 0.02);
     let floor_noise = canvas.noise(0.12, 4);
-    let wet = rng.unit() < 0.65;
-    let level = rng.range(0.82, 0.9);
-    let ring_cells = cells(canvas, rng.range(0.08, 0.14), 0.03).0;
     for i in 0..canvas.w * canvas.h {
         let t = hole[i];
         let p = canvas.at(i);
         let ground = asphalt.read(p);
         let chunk_hash = (chunk_id[i] >> 8) as f32 / (1u32 << 24) as f32;
-        // Its edge breaks away in chunks, so the wall isn't a smooth line.
-        let wall_at = 1.0 - 0.1 * chunk_hash;
-        if t < wall_at {
-            // The wall slopes in over a fifth of the way, so it's broken
-            // rather than sheer (and parallax at a low angle doesn't
-            // smear it).
-            let depth_in = smooth(wall_at, wall_at - 0.22, t);
+        if t < 1.0 {
+            // A clear drop: the broken asphalt layer's wall falls most of
+            // the way within a tenth of the way in, then the base slopes
+            // down to the floor (a sheer wall would smear in parallax at a
+            // low angle).
             let base = gravel.read(p * 1.3);
-            let floor = 0.78 + 0.2 * floor_noise[i] + 0.06 * (base.height - 0.5);
-            let sunk = floor * depth_in;
+            // A fairly even floor: lumps on it smear into streaks in
+            // parallax at a low angle.
+            let floor = 0.82 + 0.1 * floor_noise[i] + 0.03 * (base.height - 0.5);
+            let drop = 0.65 * smooth(1.0, 0.9, t) + 0.35 * smooth(0.9, 0.55, t);
+            let sunk = floor * drop;
             // The asphalt's broken layer in the wall, then the base below.
-            let layer = smooth(0.4, 0.2, sunk);
-            let shade = 0.45 + 0.55 * smooth(wall_at - 0.05, wall_at - 0.35, t);
-            let dirt = base.color.lerp(mud.read(p).color, 0.5);
+            let layer = smooth(0.45, 0.25, sunk);
+            let shade = 0.55 + 0.45 * smooth(0.97, 0.7, t);
+            // Dry and gravelly: the road's base, dust and grit, lighter and
+            // browner than the asphalt round it. Rain wets it as it does
+            // the road.
+            let dirt = base.color.lerp(mud.read(p).color, 0.3);
             let grey = Vec3::splat(dirt.dot(Vec3::splat(1.0 / 3.0)));
-            let mut color = grey.lerp(dirt, 0.5) * 0.5 * shade;
-            color = color.lerp(ground.color * 0.55, layer);
-            canvas.paint(i, 1.0, color, 0.9);
+            let mut color = dirt.lerp(grey, 0.45) * 0.6 * shade;
+            color = color.lerp(ground.color * 0.5, layer);
+            canvas.paint(i, 1.0, color, 0.92);
             canvas.dig(i, sunk, depth_m);
             canvas.detail[i] = base.lean * (1.0 - layer);
-            if wet && sunk > level {
-                // A puddle: flat, dark and mirror-smooth, the floor faint
-                // under it.
-                let deep = smooth(level, level + 0.06, sunk);
-                let water = color * (1.0 - 0.7 * deep) * 0.6 + srgb(6, 7, 8) * deep;
-                canvas.color[i] = water;
-                canvas.rough[i] = 0.04;
-                canvas.sink[i] = level;
-                canvas.bump[i] = -level * depth_m;
-                canvas.detail[i] = Vec2::ZERO;
+        } else if t < 1.25 {
+            // Its rim: a few chunks part broken out, and dirt kicked out
+            // round it.
+            let rim = smooth(1.25, 1.0, t);
+            if t < 1.05 && chunk_hash < 0.35 && chunk_edge[i] > 0.002 {
+                canvas.paint(i, 1.0, ground.color * 0.75, ground.rough);
+                canvas.dig(i, 0.15 + 0.1 * chunk_hash, depth_m);
             }
-        } else if t < 1.0 + 0.5 {
-            // Round it, the asphalt crazed into small blocks, breaking up.
-            let ring = smooth(1.5, 1.05, t);
-            let crack = ring_cells[i] < 0.002 + 0.003 * ring;
-            let broken = t < 1.0 + 0.12 && chunk_hash < 0.5 && chunk_edge[i] > 0.002;
-            if broken {
-                canvas.paint(i, 1.0, ground.color * 0.8, ground.rough);
-                canvas.dig(i, 0.18 + 0.1 * chunk_hash, depth_m);
-            } else if crack {
-                canvas.paint(i, ring, srgb(12, 11, 10), 0.95);
-                canvas.dig(i, 0.2 * ring, depth_m);
-            }
-            canvas.stain(i, 0.35 * ring * ring, srgb(34, 30, 26));
+            canvas.stain(i, 0.3 * rim * rim, srgb(40, 35, 30));
         }
     }
-    // Broken chunks in it and kicked out round it, loose gravel spilled.
-    let chunks = 6 + rng.below(10);
+    // What lies on its floor stands only its own height off the floor, not
+    // up to the road's surface (as a whole stone it read as a pillar
+    // smeared into streaks in parallax): `settle` puts each pixel's sink
+    // back to its floor's, less `rise` of the hole's depth where something
+    // was drawn there.
+    let floor_sink = canvas.sink.clone();
+    let settle = |canvas: &mut Canvas, rise: f32| {
+        for (i, floor) in floor_sink.iter().enumerate() {
+            if *floor > 0.0 && canvas.sink[i] < *floor {
+                canvas.sink[i] = (*floor - rise).max(canvas.sink[i]);
+            }
+        }
+    };
+    // Broken chunks in it and a few kicked out round it.
+    let chunks = 5 + rng.below(8);
     for _ in 0..chunks {
         let a = rng.range(0.0, TAU);
-        let r = rng.range(0.0, 1.25);
+        let r = rng.range(0.0, 1.2);
         let at = centre + Vec2::new(a.cos() * radii.x, a.sin() * radii.y) * r;
-        let size = rng.range(0.04, 0.16) * if r > 1.0 { 0.5 } else { 1.0 };
+        let size = rng.range(0.04, 0.14) * if r > 1.0 { 0.5 } else { 1.0 };
         let color = asphalt.read(at).color * rng.range(0.45, 0.7);
         chunk(canvas, &mut rng, at, size, color);
     }
-    // Loose grit, as dark as the broken asphalt it came from (light
-    // pebbles read as bright specks round the rim).
-    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.5).collect();
+    settle(canvas, 0.35);
+    // Gravel on its floor, and a little grit spilled round it, darker.
     let grid = canvas.grid();
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.75).collect();
     scatter_stones(
         canvas,
         &mut rng,
-        150,
-        (0.004, 0.016),
+        260,
+        (0.004, 0.014),
         &palette,
         false,
-        |p| {
-            let t = grid.read(&hole, p, 9.0);
-            smooth(1.7, 1.0, t) * if t < 0.8 { 0.5 } else { 1.0 }
-        },
+        |p| smooth(0.95, 0.6, grid.read(&hole, p, 9.0)),
     );
-    // A few cracks running away from it.
+    settle(canvas, 0.12);
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.5).collect();
+    scatter_stones(canvas, &mut rng, 60, (0.003, 0.01), &palette, false, |p| {
+        let t = grid.read(&hole, p, 9.0);
+        if t < 1.0 { 0.0 } else { smooth(1.5, 1.0, t) }
+    });
+    // Cracks running out of its corners, branching as they go.
     let mut strokes = Strokes::new(canvas);
-    let starts: Vec<(Vec2, f32)> = (0..2 + rng.below(3))
-        .map(|_| {
-            let a = rng.range(0.0, TAU);
-            (centre + Vec2::new(a.cos() * radii.x, a.sin() * radii.y), a)
-        })
-        .collect();
+    let mut across = Vec::new();
+    let mut starts = Vec::new();
+    for corner in &corners {
+        if rng.unit() < 0.85 {
+            let heading = (*corner - centre).to_angle() + rng.range(-0.3, 0.3);
+            starts.push((*corner, heading));
+        }
+    }
+    // And now and then one across from one corner's crack to the next a
+    // little way out, so the road round it breaks into blocks.
+    for (k, corner) in corners.iter().enumerate() {
+        if rng.unit() < 0.5 {
+            let out = rng.range(1.2, 1.4);
+            let a = centre + (*corner - centre) * out;
+            let b = centre + (corners[(k + 1) % corners.len()] - centre) * out;
+            across.push(((a + b) / 2.0, (b - a).to_angle(), a.distance(b)));
+        }
+    }
     let spec = Network {
         mains: (starts.len(), starts.len()),
-        length: (0.4, 0.9),
-        wander: 0.5,
+        length: (0.3, 0.65),
+        wander: 0.9,
         jag: 0.0015,
-        half: (0.003, 0.007),
+        half: (0.003, 0.006),
         branching: 1.5,
-        branch: (0.1, 0.3),
+        branch: (0.06, 0.2),
     };
     network(canvas, &mut rng, &mut strokes, &spec, &starts);
+    for (middle, heading, length) in across {
+        let spec = Network {
+            mains: (1, 1),
+            length: (length * 1.05, length * 1.1),
+            wander: 0.4,
+            jag: 0.0015,
+            half: (0.002, 0.004),
+            branching: 0.0,
+            branch: (0.0, 0.0),
+        };
+        network(canvas, &mut rng, &mut strokes, &spec, &[(middle, heading)]);
+    }
     let look = CrackLook {
         ground: GroundKind::Asphalt,
-        spall: 0.03,
+        spall: 0.025,
         spall_depth: 0.25,
         chunk: 0.02,
         floor: srgb(14, 13, 12),
         grime: 0.02,
-        fresh: 0.2,
+        fresh: 0.15,
     };
     for i in 0..canvas.w * canvas.h {
-        if hole[i] < 1.0 {
+        if hole[i] < 1.02 {
             strokes.id[i] = 0;
         }
     }
