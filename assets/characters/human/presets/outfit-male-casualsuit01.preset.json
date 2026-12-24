@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Navy shirt and dark jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-casualsuit01-shirt"
+    },
+    {
+      "id": "makehuman/male-casualsuit01-jeans"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-casualsuit01",
+    "kind": "outfit",
+    "about": "MakeHuman's navy shirt and dark jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 10
+  }
+}

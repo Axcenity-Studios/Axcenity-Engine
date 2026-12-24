@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Suit and tie",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-elegantsuit01-jacket"
+    },
+    {
+      "id": "makehuman/male-elegantsuit01-trousers"
+    },
+    {
+      "id": "makehuman/shoes04"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-elegantsuit01",
+    "kind": "outfit",
+    "about": "MakeHuman's suit and tie, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 70
+  }
+}

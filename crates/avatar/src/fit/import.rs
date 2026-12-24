@@ -713,6 +713,7 @@ pub fn import_garment(request: &ImportRequest) -> Result<Imported, FitError> {
         also_fills,
         requires: Vec::new(),
         excludes: Vec::new(),
+        replaces: Vec::new(),
         limitations: request.limitations.clone(),
         adjust: None,
         quality: Some(Quality::Draft),

@@ -716,7 +716,7 @@ fn the_preview_draws_the_human_character() {
         (
             "human-dressed",
             Start::default(),
-            Some("makehuman/male-casualsuit01"),
+            Some("makehuman/male-casualsuit01-shirt"),
         ),
     ] {
         let mut workspace = CharacterWorkspace::open_new(&folder, &start).unwrap();
