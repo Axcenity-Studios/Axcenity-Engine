@@ -171,7 +171,8 @@ fn face_controls_move_the_face_over_the_expression_and_neutral_resets_them() {
         .controls["Mouth_Smile_Left"];
     assert!(smile > 0.5);
     assert!((workspace.face_value("Mouth_Smile_Left") - smile).abs() < 1e-6);
-    assert_eq!(workspace.face_value("Jaw_Open"), 0.0);
+    // A control the expression leaves alone shows the rest value.
+    assert_eq!(workspace.face_value("Mouth_Pucker"), 0.0);
     workspace.apply(Intent::PreviewFaceControl {
         name: "Mouth_Smile_Left".into(),
         value: Some(0.2),
