@@ -337,10 +337,16 @@ impl EditorApp {
         let palette = theme::palette(ui.ctx());
         // The presets and saved layouts of View › Layout (design system V17).
         section(ui, tr_key("Layouts"));
+        // The one in use is outlined in the accent, as View › Layout ticks it.
         ui.horizontal_wrapped(|ui| {
             for preset in crate::layout::Preset::ALL {
+                let in_use = self.layout.is_preset(preset);
                 if ui
-                    .button(theme::with_icon(preset.icon(), preset.label()))
+                    .add(layout_choice(
+                        in_use,
+                        theme::with_icon(preset.icon(), preset.label()),
+                        &palette,
+                    ))
                     .tip(preset.about())
                     .clicked()
                 {
@@ -350,10 +356,15 @@ impl EditorApp {
         });
         let mut delete = None;
         let mut switch = None;
-        for (name, _) in &self.saved_layouts.0 {
+        for (name, text) in &self.saved_layouts.0 {
             ui.horizontal(|ui| {
+                let in_use = self.layout.is_saved(text);
                 if ui
-                    .button(theme::with_icon(icons::BOOKMARK_SIMPLE, name))
+                    .add(layout_choice(
+                        in_use,
+                        theme::with_icon(icons::BOOKMARK_SIMPLE, name),
+                        &palette,
+                    ))
                     .tip(tr("Switch to this saved layout."))
                     .clicked()
                 {
@@ -1140,6 +1151,17 @@ pub(super) fn scrub_row(
         .inner
     })
     .inner
+}
+
+/// A layout's button in Layout & ribbon: outlined in the accent, with the
+/// accent's tint behind it, while it's the layout in use.
+fn layout_choice(in_use: bool, text: String, palette: &Palette) -> egui::Button<'static> {
+    let button = egui::Button::new(text).selected(in_use);
+    if in_use {
+        button.stroke(egui::Stroke::new(1.0, palette.accent))
+    } else {
+        button
+    }
 }
 
 /// A page's title and a line saying what's on it.

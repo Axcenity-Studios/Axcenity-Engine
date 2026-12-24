@@ -1846,7 +1846,7 @@ impl EditorApp {
                 );
                     egui::Popup::menu(&button)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .show(|ui| self.overlay_items(ui));
+                        .show(|ui| self.overlay_items(ui, true));
                     let mode = RibbonButton::new(icons::EYE, tr("View Mode"))
                         .selected(self.view_mode != ViewMode::Lit)
                         .dropdown();
@@ -1855,7 +1855,7 @@ impl EditorApp {
                     ));
                     egui::Popup::menu(&mode).show(|ui| {
                         for mode in ViewMode::all() {
-                            let item = egui::Button::selectable(
+                            let item = widgets::menu_choice(
                                 self.view_mode == mode,
                                 theme::menu_entry(ui.ctx(), None, mode.label()),
                             );
@@ -1872,8 +1872,9 @@ impl EditorApp {
 
 impl EditorApp {
     /// The overlay toggles, for the ribbon's Overlays menu and the menu
-    /// bar's Viewport menu.
-    pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui) {
+    /// bar's Viewport menu. With `guides`, Light Cones and Game UI too: the
+    /// Viewport menu has them under Guides already, so it leaves them out.
+    pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui, guides: bool) {
         let overlays = &mut self.overlays;
         let items: [(&mut bool, &'static str, &'static str, &'static str); 15] = [
             (
@@ -1971,24 +1972,26 @@ impl EditorApp {
             overlay_menu_item(ui, on, icon, label, hint);
         }
         ui.separator();
-        overlay_menu_item(
-            ui,
-            &mut self.light_cones,
-            icons::FLASHLIGHT,
-            tr("Light Cones"),
-            tr(
-                "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
-            ),
-        );
-        overlay_menu_item(
-            ui,
-            &mut self.game_ui,
-            icons::BROWSER,
-            tr("Game UI"),
-            tr(
-                "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
-            ),
-        );
+        if guides {
+            overlay_menu_item(
+                ui,
+                &mut self.light_cones,
+                icons::FLASHLIGHT,
+                tr("Light Cones"),
+                tr(
+                    "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+                ),
+            );
+            overlay_menu_item(
+                ui,
+                &mut self.game_ui,
+                icons::BROWSER,
+                tr("Game UI"),
+                tr(
+                    "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
+                ),
+            );
+        }
         overlay_menu_item(
             ui,
             &mut overlays.stream_editing,
