@@ -200,6 +200,18 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     set(&mut world, path, "EdgeLines", Value::Bool(true));
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let lines = crate::roads::painted_lines(&settings);
+    // Each lane's middle lies halfway between the lines either side of it.
+    let (middles, lane_width) = crate::roads::lane_middles(&settings);
+    assert_eq!(middles.len(), 4);
+    let mut offsets: Vec<f64> = lines.iter().map(|l| l.0).collect();
+    offsets.sort_by(f64::total_cmp);
+    let mut middles_sorted = middles.clone();
+    middles_sorted.sort_by(f32::total_cmp);
+    for (k, middle) in middles_sorted.iter().enumerate() {
+        let between = (offsets[k] + offsets[k + 1]) / 2.0;
+        assert!((f64::from(*middle) - between).abs() < 1e-3, "{middle} vs {between}");
+    }
+    assert!((f64::from(lane_width) - (offsets[1] - offsets[0])).abs() < 1e-3);
     // The middle, one between the two lanes each side, an edge each side.
     assert_eq!(lines.len(), 5);
     assert_eq!(
@@ -449,6 +461,26 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
         .count();
     let in_gutters = worn.len() - on_asphalt;
     assert!(on_asphalt >= 2 && in_gutters >= 10, "{worn:?}");
+    // Every lane's wheel paths worn down it, each at its lane's middle.
+    let settings = PathSettings::of(world.get(street_path).unwrap()).unwrap();
+    let (lanes, _) = crate::roads::lane_middles(&settings);
+    let ruts: Vec<&(WearDecal, Vec3)> = worn
+        .iter()
+        .filter(|(d, _)| *d == WearDecal::WheelRuts)
+        .collect();
+    assert!(ruts.len() >= 4, "{ruts:?}");
+    for (_, at) in &ruts {
+        assert!(
+            lanes.iter().any(|middle| (at.z - middle).abs() < 0.01),
+            "{at} off every lane's middle {lanes:?}"
+        );
+    }
+    for middle in &lanes {
+        assert!(
+            ruts.iter().any(|(_, at)| (at.z - middle).abs() < 0.01),
+            "lane at {middle} has no worn stretch"
+        );
+    }
     // All on the road, within its curbs.
     assert!(
         worn.iter()
@@ -874,4 +906,94 @@ fn a_curb_and_its_gutter_pan_are_street_sized_and_the_same_on_roads_and_corners(
     for (a, b) in edge.iter().zip(&moved) {
         assert!(a.distance(*b) < 1e-9, "{edge:?} {moved:?}");
     }
+}
+
+#[test]
+fn a_streets_surface_and_curbs_mark_where_water_gathers_lowest_at_the_curb() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)]);
+    street(&mut world, path);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // Every corner of the surface and curbs, in world units, with its marks.
+    let mut marked = Vec::new();
+    for (name, id) in made(&world, path) {
+        let mesh = world
+            .get(id)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+        for primitive in &model.primitives {
+            let marks = matches!(name.as_str(), "Surface" | "Curbs");
+            assert_eq!(primitive.material.lowness_data, marks, "{name}");
+            if !marks {
+                assert!(primitive.colors.is_empty(), "{name}");
+                continue;
+            }
+            assert_eq!(primitive.colors.len(), primitive.positions.len(), "{name}");
+            for (p, c) in primitive.positions.iter().zip(&primitive.colors) {
+                let at = center + Vec3::from(*p) * size;
+                marked.push((name.clone(), at, *c));
+            }
+        }
+    }
+    let rise = crate::paths::SURFACE_RISE;
+    let near = |name: &str, z: f32, top: bool| {
+        marked
+            .iter()
+            .filter(|(n, at, _)| {
+                n == name && (at.z.abs() - z).abs() < 0.2 && (at.y > rise - 0.15) == top
+            })
+            .map(|(_, _, c)| *c)
+            .collect::<Vec<_>>()
+    };
+    // Dry on the crown, a little low in the wheel paths (1.9 out: a 8.7
+    // lane's middle less 0.85 m), lowest at the curb's foot, and its top dry.
+    let crown = near("Surface", 0.0, true);
+    assert!(
+        !crown.is_empty() && crown.iter().all(|c| c[0] < 0.05),
+        "{crown:?}"
+    );
+    let wheels = near("Surface", 1.92, true);
+    assert!(
+        !wheels.is_empty()
+            && wheels
+                .iter()
+                .all(|c| c[1] > 0.8 && (c[0] - 0.3).abs() < 0.06),
+        "{wheels:?}"
+    );
+    let lip = near("Curbs", 8.7, true);
+    assert!(
+        !lip.is_empty() && lip.iter().all(|c| (c[0] - 0.15).abs() < 0.05),
+        "{lip:?}"
+    );
+    let foot: Vec<_> = marked
+        .iter()
+        .filter(|(n, at, _)| n == "Curbs" && (at.z.abs() - 10.0).abs() < 0.05 && at.y < rise)
+        .map(|(_, _, c)| *c)
+        .collect();
+    assert!(
+        !foot.is_empty() && foot.iter().all(|c| c[0] > 0.95),
+        "{foot:?}"
+    );
+    let curb_top: Vec<_> = marked
+        .iter()
+        .filter(|(n, at, _)| n == "Curbs" && at.y > rise + 0.2)
+        .map(|(_, _, c)| *c)
+        .collect();
+    assert!(
+        !curb_top.is_empty() && curb_top.iter().all(|c| c[0] == 0.0),
+        "{curb_top:?}"
+    );
+    // Without curbs, the edges are where it's lowest.
+    let mut plain = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    plain.curbs = false;
+    let (edge, _) = crate::roads::lowness(&plain, 10.0, 0.0);
+    assert!((edge - 0.5).abs() < 1e-6, "{edge}");
 }

@@ -13,7 +13,8 @@
 //!
 //! Textures are put inside a `.glb` (PNG and JPEG files as they are,
 //! anything else as PNG), so it's one file to send; an `.obj` gets them
-//! as files beside it ([`ObjFiles::textures`]).
+//! as files beside it ([`ObjFiles::textures`]). A `.usda` (and the `.usdz`
+//! the editor packs it into) keeps the tree as the `.glb` does (`usd.rs`).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -24,6 +25,9 @@ use serde_json::{Value, json};
 use crate::glb::{EmbeddedImage, EmbeddedMaps, File, MaterialMaps, surface_triangles};
 use crate::group::{GroupLook, GroupSource};
 use crate::{Mesh, Surface};
+
+mod usd;
+pub use usd::{UsdFiles, export_usda, prim_name};
 
 /// What one length of the engine is in the file.
 #[derive(Clone, Copy, Debug, PartialEq)]

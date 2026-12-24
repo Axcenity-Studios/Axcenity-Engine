@@ -91,6 +91,7 @@ pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
+pub mod underlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -1003,6 +1004,9 @@ pub struct Viewport {
     handle_drag: Option<plugin_handles::HandleDrag>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
+    /// Drawings laid under floor plans to trace over, as the app last
+    /// worked them out (`app/floor_plan_underlay.rs`).
+    pub underlays: underlay::Shown,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
     /// The Pull tool: the face under the mouse or being pulled, a typed
@@ -1168,6 +1172,7 @@ impl Viewport {
             spline_press: false,
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
+            underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
@@ -1874,8 +1879,12 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
-        // The Floor Plan tools take the left button while a plan is edited.
+        // The Floor Plan tools take the left button while a plan is edited,
+        // but for a Sketch drawing tool or New Sketch, which draw on its
+        // walls and floors.
+        let sketch_drawing = self.sketch.anywhere || self.sketch.placing;
         let (plan, plan_taken) = if editing
+            && !sketch_drawing
             && brush.is_none()
             && picking.is_none()
             && !plugin_button
@@ -2245,6 +2254,9 @@ impl Viewport {
             selection,
             overlays.constraints,
         );
+        if !game_playing {
+            underlay::paint(&ui.painter_at(rect), &screen, &self.underlays, floor_plan);
+        }
         if !game_playing {
             // Every Fracture in the selection, so a Model just made
             // breakable shows its pieces without picking a part.
