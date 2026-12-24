@@ -166,6 +166,11 @@ pub const MARSH_REEDS: GrassPreset = GrassPreset {
     colors: &[
         ("RootColor", [0.14, 0.18, 0.08]),
         ("TipColor", [0.36, 0.42, 0.18]),
+        // Dark, wet dead reed: the thatch at each tuft's foot is coloured
+        // from this, and the default's pale straw made it a cream mat on
+        // the dark mud, a metre across among the sparse beds (the engine
+        // shots of 2026-12-24).
+        ("DryColor", [0.3, 0.24, 0.15]),
     ],
 };
 
