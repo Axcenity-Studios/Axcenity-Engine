@@ -1964,8 +1964,8 @@ impl EditorApp {
             (
                 &mut overlays.clearances,
                 icons::RULER,
-                "Clearances",
-                "Check floor plans against common building limits: where each door swings and how wide its opening is (32 in), and each straight stair's risers (7¾ in at most), treads (10 in at least) and headroom (6 ft 8 in). Green meets the limit, amber doesn't.",
+                "Code Checks",
+                "Check floor plans against common building-code limits: where each door swings (not over stairs or another door) and how wide its opening is (32 in), each straight stair's risers (7¾ in at most, all within ⅜ in), treads (10 in at least) and headroom (6 ft 8 in), each room's ceiling (7 ft) and anything low overhead (80 in), and rooms with no way in or out. Green meets the limit, amber doesn't. Design hints, not a code review.",
             ),
         ];
         for (on, icon, label, hint) in items {

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Code Checks for floor plans: door swings, ceilings, even stairs and ways in and out"
+details = "The Clearances overlay is now Code Checks, with a switch in the Floor Plan panel's header that says how many notes to review. Besides door widths and stair limits it marks a door that swings over stairs or into another door's swing, a room whose ceiling is under 7 ft over most of its floor (6 ft 8 in in a bathroom or laundry) or with a beam lower than 80 in, stairs whose risers or treads differ by more than 3/8 in, a room with no door or opening, and a bedroom with no window or outside door. They're design hints from the US residential code and the ADA, not a code review."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
