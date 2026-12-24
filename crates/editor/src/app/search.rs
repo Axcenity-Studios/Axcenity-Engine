@@ -685,6 +685,9 @@ fn command_description(command: &Command) -> String {
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
         ),
+        Command::CheckOverlaps => tr_key(
+            "List the parts that go into each other, in the selection or, with nothing selected, the whole Workspace, deepest first. Click a pair to pick and look at both.",
+        ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
         ),

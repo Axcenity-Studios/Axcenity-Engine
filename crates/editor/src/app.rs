@@ -102,6 +102,7 @@ mod opening_tops;
 mod opening_tops_tests;
 mod option_pictures;
 mod organize;
+mod overlaps;
 mod people_history;
 mod plan_tool_icons;
 mod plugins;
@@ -912,6 +913,8 @@ struct RibbonClicks {
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Overlaps.
+    check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
@@ -2936,6 +2939,7 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
+        self.overlaps_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
