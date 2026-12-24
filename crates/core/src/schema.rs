@@ -204,6 +204,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // The shape of a PlanOpening's top (world building).
+    PropertyEnum {
+        name: "PlanOpeningTop",
+        items: &["Flat", "Segmental", "Round", "Pointed", "Circle"],
+    },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
     PropertyEnum {

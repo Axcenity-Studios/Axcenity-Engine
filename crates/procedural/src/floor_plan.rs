@@ -59,6 +59,9 @@ pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
+pub use openings::OpeningTop;
+#[cfg(test)]
+pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
@@ -376,6 +379,12 @@ pub struct Opening {
     /// Model pieces it wears: a window's shutters, a door's handles,
     /// deadbolt and kickplate.
     pub fittings: Fittings,
+    // Shaped tops:
+    /// The shape of its top (`Top`): flat, an arch, or a circle.
+    pub top: OpeningTop,
+    /// How far its arch rises over its straight sides (`TopRise`); 0 for
+    /// its shape's own.
+    pub top_rise: f32,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -389,6 +398,11 @@ pub struct Hole {
     /// How far its trim (a door's casing) reaches past each side of it
     /// on the walls' faces: where a baseboard stops.
     pub trim: f32,
+    // Shaped tops:
+    /// The shape cut in its box ([`Hole::outline`]), and how far an
+    /// arch rises from its spring line up to `top`.
+    pub shape: OpeningTop,
+    pub rise: f32,
 }
 
 /// One room, on the plan.
@@ -653,6 +667,9 @@ impl Plan {
                         }
                         _ => None,
                     },
+                    // Shaped tops:
+                    top: OpeningTop::of(item.property("Top")),
+                    top_rise: number(item, "TopRise", 0.0).clamp(0.0, 1000.0),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -908,12 +925,29 @@ impl Plan {
         } else {
             0.0
         };
+        // A model is stretched over the box. A door takes a circle as a
+        // half round: its leaves need a floor.
+        let shape = match opening.top {
+            _ if opening.model.is_some() => OpeningTop::Flat,
+            OpeningTop::Circle if opening.kind == OpeningKind::Door => OpeningTop::Round,
+            shape => shape,
+        };
+        // A door's arch leaves it at least half its height to hang its
+        // leaves in.
+        let room = if opening.kind == OpeningKind::Door {
+            (top - sill) / 2.0
+        } else {
+            top - sill
+        };
+        let rise = openings::shaped::rise_of(shape, opening.top_rise, to - from, room);
         (top - sill > 0.05).then_some(Hole {
             from,
             to,
             sill,
             top,
             trim,
+            shape,
+            rise,
         })
     }
 
@@ -1770,6 +1804,8 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             column(&mut out, (cursor, from), base);
             out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
             column(&mut out, (from, to), hole.top);
+            // Shaped tops: what the shape leaves of the hole's box.
+            out.extend(openings::shaped::wall_spandrel(plan, index, hole, &look));
             cursor = to;
         }
         column(&mut out, (cursor, core_to), base);

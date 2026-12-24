@@ -323,6 +323,20 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            // Shaped tops.
+            PlanAction::SetOpeningRise { opening, rise } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("TopRise"),
+                    format!("Set the arch rise of {name}"),
+                    vec![Edit::Property(
+                        "TopRise",
+                        Value::Number(f64::from(tidy(rise))),
+                    )],
+                );
+                self.generate_frame();
+            }
             PlanAction::ResizeOpening {
                 opening,
                 offset,
@@ -965,6 +979,7 @@ impl EditorApp {
         let mut roof_covering = None;
         let mut own_roof = false;
         let mut change = None;
+        let mut show_tops = false;
         let styles = self.style_menu_state(ui.ctx(), plan);
         let input = &mut self.viewport.plan;
         let mut top_view = false;
@@ -1165,12 +1180,17 @@ impl EditorApp {
                     change = Some(OpeningChange::SwapHinge);
                 }
             });
+            show_tops = true;
         }
         ui.label(
             egui::RichText::new(input.tool.hint())
                 .small()
                 .color(theme::palette(ui.ctx()).text_weak),
         );
+        // Shaped tops: arches and circles, for the selected openings.
+        if show_tops {
+            self.opening_top_row(ui, &chosen);
+        }
         self.plan_drawing(ui, plan, docked);
         if top_view {
             self.look_down_at_plan(plan);

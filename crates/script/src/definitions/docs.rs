@@ -5041,6 +5041,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.",
     ),
     (
+        ClassName::PlanOpening,
+        "Top",
+        "The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "TopRise",
+        "Units an arched Top rises over the opening's straight sides, up to its Height (a door's to half its Height, a Segmental arch's to half its Width). 0 (the default) is the shape's own: a sixth of the Width for Segmental, half for Round, three quarters for Pointed.",
+    ),
+    (
         ClassName::PlanStair,
         "Start",
         "The middle of its bottom step, on the plan (X across, Y deep, in units); for a spiral, the middle of its post.",

@@ -536,6 +536,7 @@ impl Pieces {
                 material: *material,
                 color: *color,
                 variant: variant.clone(),
+                transparency: 0.0,
             })),
         })
     }
