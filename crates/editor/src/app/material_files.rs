@@ -27,6 +27,7 @@ pub(super) fn take_material(world: &mut World, id: InstanceId, path: &str) -> bo
         return false;
     }
     let _ = world.set_property(id, "MaterialVariant", Value::String(path.to_owned()));
+    super::architectural_materials::turn_grain(world, id, path);
     if matches!(
         class,
         ClassName::Part

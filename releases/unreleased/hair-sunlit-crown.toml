@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Sunlit short hair no longer looks like a glossy cap"
+details = "In sunlight, the top of a short hairstyle is now lit lock by lock, with darker hair between the locks, instead of as one broad, bright patch with a hard edge. Locks at the outline no longer stick out past the head's shape."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
