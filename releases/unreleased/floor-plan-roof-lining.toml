@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "No shingles under floor plan roof overhangs"
+details = "The underside of a floor plan roof, under the rakes, the eaves and from inside, is now lined with painted boards in the trim colour instead of showing the roof's shingles or tiles. The soffit uses the same painted boards."
+features = ["editor.floor-plans"]
+prs = []

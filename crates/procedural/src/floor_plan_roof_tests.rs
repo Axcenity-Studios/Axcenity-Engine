@@ -867,3 +867,52 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
         assert_eq!(*material, finishes[under].1, "{block:?}");
     }
 }
+
+#[test]
+fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from_below() {
+    for shape in ["Gable", "Hip", "Flat", "Shed"] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        square(&mut world, plan);
+        let id = roof(&mut world, plan, shape);
+        let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == id).unwrap();
+        let blocks =
+            crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+        let slabs: Vec<_> = blocks.iter().filter(|b| b.name == "Roof").collect();
+        let linings: Vec<_> = blocks.iter().filter(|b| b.name == "RoofLining").collect();
+        assert!(!slabs.is_empty(), "{shape}");
+        // One under each slab, the same shape, a little below it and in
+        // painted boards.
+        assert_eq!(slabs.len(), linings.len(), "{shape}");
+        for (slab, lining) in slabs.iter().zip(&linings) {
+            assert!(
+                lining.center.y < slab.center.y,
+                "{shape}: {lining:?} under {slab:?}"
+            );
+            assert_eq!(lining.rotation, slab.rotation, "{shape}");
+            let crate::building::Look::Part {
+                material, wedge, ..
+            } = &lining.look
+            else {
+                panic!("a lining is a part");
+            };
+            assert_eq!(*material, axcenity_core::Material::WoodPlanks, "{shape}");
+            let crate::building::Look::Part {
+                wedge: slab_wedge, ..
+            } = &slab.look
+            else {
+                panic!("a slab is a part");
+            };
+            assert_eq!(wedge, slab_wedge, "{shape}");
+            // Just under the slab: not through it, not hanging far off.
+            let gap = (slab.center - lining.center).length();
+            let thick = if *wedge { slab.size.x } else { slab.size.y };
+            assert!(
+                gap > thick / 2.0 && gap < thick / 2.0 + 0.1,
+                "{shape}: {gap}"
+            );
+        }
+    }
+}
