@@ -197,6 +197,7 @@ pub(super) enum Command {
     NewStylesheet,
     CheckAssets,
     OrganizeTexturePacks,
+    PutBackTextureMaps,
     SetUpAutocomplete,
     Settings,
     Quit,
@@ -761,9 +762,24 @@ impl EditorApp {
         );
         add(
             Command::OrganizeTexturePacks,
-            tr_key("Organize Texture Packs"),
+            tr_key("Move Texture Maps into Folders…"),
             tr_key("Assets"),
-            &["Group texture maps into folders", "Tidy textures"],
+            &[
+                "Organize Texture Packs",
+                "Group texture maps into folders",
+                "Tidy textures",
+            ],
+            None,
+            when(editing, not_editing),
+        );
+        add(
+            Command::PutBackTextureMaps,
+            tr_key("Put Back Moved Texture Maps…"),
+            tr_key("Assets"),
+            &[
+                "Missing textures after Organize",
+                "Undo Organize Texture Packs",
+            ],
             None,
             when(editing, not_editing),
         );
@@ -2061,6 +2077,7 @@ impl EditorApp {
             Command::NewStylesheet => self.new_stylesheet(),
             Command::CheckAssets => self.run_asset_check(),
             Command::OrganizeTexturePacks => self.organize_texture_packs(),
+            Command::PutBackTextureMaps => self.put_back_texture_maps(),
             Command::SetUpAutocomplete => self.set_up_autocomplete(),
             Command::Settings => self.settings.open = true,
             Command::Quit => self.request_and_go_ahead(ctx, Discard::Quit),
