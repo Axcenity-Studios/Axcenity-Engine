@@ -201,9 +201,29 @@ fn band_outline(radius: f64, (from, to): (f64, f64)) -> Vec<(f64, f64)> {
 
 /// A shape turned round the upright through `foot` from `outline` (radius
 /// and height in millimetres, bottom to top), `sides` round: each step of
-/// the outline is a band shaded flat up it and smooth round it.
-fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
+/// the outline is a band shaded flat up it and smooth round it. An outline
+/// given top to bottom is turned round first, so it faces out either way.
+pub(super) fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
     let mut body = Body::default();
+    // Round the outline and back along the upright: anticlockwise (radius
+    // to the right, height up) is bottom to top.
+    let mut closed = outline.to_vec();
+    if let (Some(&(_, first)), Some(&(_, last))) = (outline.first(), outline.last()) {
+        closed.extend([(0.0, last), (0.0, first)]);
+    }
+    let turning: f64 = (0..closed.len())
+        .map(|k| {
+            let ((r0, y0), (r1, y1)) = (closed[k], closed[(k + 1) % closed.len()]);
+            r0 * y1 - r1 * y0
+        })
+        .sum();
+    let reversed: Vec<(f64, f64)>;
+    let outline = if turning < 0.0 {
+        reversed = outline.iter().rev().copied().collect();
+        &reversed[..]
+    } else {
+        outline
+    };
     for pair in outline.windows(2) {
         let ((r0, y0), (r1, y1)) = (pair[0], pair[1]);
         // Out and up across the step, square to it.
@@ -258,7 +278,19 @@ mod tests {
 
     #[test]
     fn a_turned_shape_faces_out() {
-        let body = lathe(DVec3::ZERO, POST, 12);
+        let reversed: Vec<(f64, f64)> = POST.iter().rev().copied().collect();
+        for outline in [
+            POST,
+            &reversed[..],
+            &[(70.0, -5.0), (70.0, 14.0), (62.0, 22.0), (0.0, 22.0)][..],
+        ] {
+            faces_out(&lathe(DVec3::ZERO, outline, 12));
+            let flipped: Vec<(f64, f64)> = outline.iter().rev().copied().collect();
+            faces_out(&lathe(DVec3::ZERO, &flipped, 12));
+        }
+    }
+
+    fn faces_out(body: &Body) {
         for tri in body.indices.chunks(3) {
             let p = |i: u32| DVec3::from(body.positions[i as usize].map(f64::from));
             let n = (p(tri[1]) - p(tri[0])).cross(p(tri[2]) - p(tri[0]));

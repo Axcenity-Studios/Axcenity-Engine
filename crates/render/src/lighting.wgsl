@@ -763,7 +763,9 @@ fn contact_visibility(
     // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
     // 2026-12-23). The steps there are kept close, where contact shadows
     // matter, and the shadow maps draw the rest.
-    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
+    let still = frame.noise.y < 0.5;
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), still);
+    var lit = 1.0;
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
@@ -779,6 +781,43 @@ fn contact_visibility(
             break;
         }
         let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        let thickness = frame.contact.z
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
+        // As dark as the whole search would have it at this distance;
+        // without TAA, fading out toward its nearer end, so that end
+        // doesn't draw an outline of its own.
+        let away = far * share / reach;
+        let dark = select(away, sqrt(away), packed);
+        if still {
+            // How much of the step is behind what's on screen, between the
+            // four texels round it: the prepass's depth has one sample a
+            // pixel, so a blocker's outline in it is a staircase, and with
+            // the steps standing still its contact shadow's edge copied
+            // each stair as a row of small teeth beside a leg. Weighed
+            // between them, the edge moves smoothly across the pixel.
+            let at = uv * vec2<f32>(size) - vec2<f32>(0.5);
+            let low = vec2<i32>(floor(at));
+            let f = at - floor(at);
+            let blocked = mix(
+                mix(
+                    contact_blocked(low, size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 0), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                mix(
+                    contact_blocked(low + vec2<i32>(0, 1), size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 1), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                f.y,
+            );
+            let faded = mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            lit = min(lit, mix(1.0, faded, blocked));
+            if blocked >= 1.0 {
+                return lit;
+            }
+            continue;
+        }
         let texel = min(vec2<i32>(uv * vec2<f32>(size)), size - vec2<i32>(1));
         let depth = textureLoad(prepass_depth, texel, 0);
         if depth >= 1.0 {
@@ -787,19 +826,54 @@ fn contact_visibility(
         // What's on screen there, back in world space.
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
-        let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            // As dark as the whole search would have it at this distance;
-            // without TAA, fading out toward its nearer end, so that end
-            // doesn't draw an outline of its own.
-            let away = far * share / reach;
-            let dark = select(away, sqrt(away), packed);
-            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            return dark;
         }
     }
-    return 1.0;
+    return lit;
 }
+
+// How much the contact shadow step at `p` is blocked by what the prepass
+// holds at `texel`, 0 to 1: 1 from `bias` and a ramp behind it to well
+// within `thickness`, fading to 0 at `thickness`; 0 off the screen or on
+// the sky. `ndc` is the step's place on the screen.
+fn contact_blocked(
+    texel: vec2<i32>,
+    size: vec2<i32>,
+    ndc: vec2<f32>,
+    p: vec3<f32>,
+    camera: vec3<f32>,
+    bias: f32,
+    thickness: f32,
+) -> f32 {
+    if any(texel < vec2<i32>(0)) || any(texel >= size) {
+        return 0.0;
+    }
+    let depth = textureLoad(prepass_depth, texel, 0);
+    if depth >= 1.0 {
+        return 0.0;
+    }
+    let seen = frame.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
+    let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
+    // Ramped in past the bias and out before the thickness rather than all
+    // at once: with the steps standing still, where a step passes from in
+    // front of the blocker to behind it, or from behind it to beyond its
+    // taken thickness, changes from pixel to pixel, and a hard cut there
+    // came out as dark specks along a leg's shadow (Paul's Character
+    // Studio, after PR 1358). A step only just past either counts little.
+    let ramp = max(bias, STILL_CONTACT_RAMP);
+    let into = smoothstep(bias, bias + ramp, behind);
+    let within = 1.0 - smoothstep(thickness * (1.0 - STILL_CONTACT_FADE), thickness, behind);
+    return into * within;
+}
+
+// The share of a still contact shadow step's thickness over which its
+// blocking fades out toward the far end.
+const STILL_CONTACT_FADE: f32 = 0.4;
+
+// Over how much depth past the bias a still contact shadow step's blocking
+// ramps in, in units.
+const STILL_CONTACT_RAMP: f32 = 0.05;
 
 // How much ambient and sky light reaches the solid surface drawn at
 // `pixel`, by screen-space ambient occlusion: 1 in the open, less in

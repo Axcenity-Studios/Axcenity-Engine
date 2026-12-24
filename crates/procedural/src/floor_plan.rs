@@ -60,12 +60,17 @@ pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
+pub use openings::OpeningTop;
+pub use openings::free_shape::{FreeShape, ShapePoint};
+#[cfg(test)]
+pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
+pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
 pub use roof_shapes::{Profile, is_upright};
 pub use roofing::Covering as RoofCovering;
@@ -377,6 +382,14 @@ pub struct Opening {
     /// Model pieces it wears: a window's shutters, a door's handles,
     /// deadbolt and kickplate.
     pub fittings: Fittings,
+    // Shaped tops:
+    /// The shape of its top (`Top`): flat, an arch, or a circle.
+    pub top: OpeningTop,
+    /// How far its arch rises over its straight sides (`TopRise`); 0 for
+    /// its shape's own.
+    pub top_rise: f32,
+    /// A free shape's points (`ShapePoints`), as written.
+    pub shape_points: String,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -390,6 +403,13 @@ pub struct Hole {
     /// How far its trim (a door's casing) reaches past each side of it
     /// on the walls' faces: where a baseboard stops.
     pub trim: f32,
+    // Shaped tops:
+    /// The shape cut in its box ([`Hole::outline`]), and how far an
+    /// arch rises from its spring line up to `top`.
+    pub shape: OpeningTop,
+    pub rise: f32,
+    /// A free shape's points (`shape` Free; a hole with none is a box).
+    pub free: Option<FreeShape>,
 }
 
 /// One room, on the plan.
@@ -446,6 +466,10 @@ pub struct Plan {
     /// The terrain under it, if any ([`Grade`]): `None` from
     /// [`Plan::of`], which `Generators::update` fills in.
     pub grade: Option<std::rc::Rc<Grade>>,
+    // Gutter layout:
+    /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
+    /// for roofs whose GutterLayout is ByHand.
+    pub by_hand: roof_edges::ByHand,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -576,6 +600,7 @@ impl Plan {
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
         let mut porches = Vec::new();
+        let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -653,6 +678,13 @@ impl Plan {
                             Some(model.trim().to_owned())
                         }
                         _ => None,
+                    },
+                    // Shaped tops:
+                    top: OpeningTop::of(item.property("Top")),
+                    top_rise: number(item, "TopRise", 0.0).clamp(0.0, 1000.0),
+                    shape_points: match item.property("ShapePoints") {
+                        Some(Value::String(text)) => text.clone(),
+                        _ => String::new(),
                     },
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
@@ -736,6 +768,12 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
+                ClassName::PlanGutter => by_hand
+                    .gutters
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
+                ClassName::PlanDownspout => by_hand
+                    .downspouts
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
                 ClassName::PlanSkylight => skylights.push(Skylight {
                     id: child,
                     at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
@@ -855,6 +893,7 @@ impl Plan {
             guards_below: Vec::new(),
             ground: 0.0,
             grade: None,
+            by_hand,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -911,12 +950,36 @@ impl Plan {
         } else {
             0.0
         };
+        // A model is stretched over the box. A door takes a circle as a
+        // half round: its leaves need a floor. A door keeps its box for a
+        // free shape (its leaves are square), and so does a free shape
+        // without points.
+        let door = opening.kind == OpeningKind::Door;
+        let free = FreeShape::of(&opening.shape_points);
+        let shape = match opening.top {
+            _ if opening.model.is_some() => OpeningTop::Flat,
+            OpeningTop::Circle if door => OpeningTop::Round,
+            OpeningTop::Free if door || free.is_none() => OpeningTop::Flat,
+            shape => shape,
+        };
+        let free = free.filter(|_| shape == OpeningTop::Free);
+        // A door's arch leaves it at least half its height to hang its
+        // leaves in.
+        let room = if opening.kind == OpeningKind::Door {
+            (top - sill) / 2.0
+        } else {
+            top - sill
+        };
+        let rise = openings::shaped::rise_of(shape, opening.top_rise, to - from, room);
         (top - sill > 0.05).then_some(Hole {
             from,
             to,
             sill,
             top,
             trim,
+            shape,
+            rise,
+            free,
         })
     }
 
@@ -1773,6 +1836,8 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             column(&mut out, (cursor, from), base);
             out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
             column(&mut out, (from, to), hole.top);
+            // Shaped tops: what the shape leaves of the hole's box.
+            out.extend(openings::shaped::wall_spandrel(plan, index, hole, &look));
             cursor = to;
         }
         column(&mut out, (cursor, core_to), base);
@@ -1885,4 +1950,18 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     }
     out.truncate(MAX_BLOCKS);
     out
+}
+
+/// Where `roof`'s eaves are on the plan, and the gutters and downspouts
+/// it lays along them as it is now (its porches' too, for the house's
+/// main roof, which theirs follow).
+pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
+    roof_edges::laid_out(|| {
+        roof_blocks(plan, &layout.roof_outlines(plan, roof), roof);
+        if porches::main_roof(plan).is_some_and(|main| main.id == roof.id) {
+            for porch in &plan.porches {
+                porch_blocks(plan, layout, porch);
+            }
+        }
+    })
 }

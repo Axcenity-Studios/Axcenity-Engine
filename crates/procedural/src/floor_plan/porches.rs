@@ -160,7 +160,7 @@ impl Placed {
 
 /// The roof whose eaves a porch's roof tucks under and copies: the plan's
 /// first.
-fn main_roof(plan: &Plan) -> Option<&Roof> {
+pub(super) fn main_roof(plan: &Plan) -> Option<&Roof> {
     plan.roofs.first()
 }
 

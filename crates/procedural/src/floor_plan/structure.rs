@@ -230,6 +230,7 @@ fn turned(name: &'static str, section: &[DVec2], foot: Vec3, look: &Look) -> Opt
             material: *material,
             color: *color,
             variant: variant.clone(),
+            transparency: 0.0,
         })),
     })
 }

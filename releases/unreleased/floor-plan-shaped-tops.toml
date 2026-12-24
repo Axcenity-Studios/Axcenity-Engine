@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Arched, pointed and round windows and doors on floor plans"
+details = "Doors, windows and openings in a floor plan can have a shallow arch, a half round or a pointed arch over their sides, or be a circle. Pick the top from pictures in the Floor Plan panel and set how far the arch rises there, or drag the handle on its spring line in the Scene view. The wall, its siding and its finishes follow the shape inside and out, the frame curves round the arch with fixed glass in it, a door's casing follows it, and the window under the arch still opens as its type says. A circle window is fixed glass."
+features = ["editor.floor-plans"]
+prs = []
