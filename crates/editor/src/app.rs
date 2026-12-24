@@ -94,6 +94,7 @@ mod open;
 mod openers;
 mod option_pictures;
 mod people_history;
+mod plan_tool_icons;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -103,6 +104,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roof_coverings;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -559,6 +561,10 @@ pub struct EditorApp {
     road_tool: Option<axcenity_procedural::PathPreset>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
+    road_draw: road_panel::RoadDrawSettings,
+    /// The roads in the edited world that the Draw Road tool snaps to.
+    road_lines: road_panel::RoadLines,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -1438,6 +1444,8 @@ impl EditorApp {
             guide_tool: None,
             road_tool: None,
             road_options: road_panel::RoadOptions::default(),
+            road_draw: road_panel::RoadDrawSettings::default(),
+            road_lines: road_panel::RoadLines::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -3031,6 +3039,8 @@ mod option_picture_tests;
 mod palette_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_tool_icon_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]

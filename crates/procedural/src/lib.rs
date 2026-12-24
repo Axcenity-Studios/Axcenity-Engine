@@ -49,6 +49,8 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_open_rooms_tests;
+#[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
@@ -56,6 +58,8 @@ mod floor_plan_porch_tests;
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
+#[cfg(test)]
+mod floor_plan_roofing_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -142,6 +146,8 @@ pub struct Generators {
     /// Sketch items' formulas, worked out before anything is made.
     formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
+    /// The parts laid as ground that floor plans stand on (`Grade`).
+    ground_parts: Option<obstacles::Obstacles>,
 }
 
 struct Made {
@@ -191,7 +197,12 @@ impl Generators {
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
         // The ground under the plans, read once.
-        let grounds = floor_plan::Grade::terrains(world);
+        let ground_parts = self
+            .ground_parts
+            .get_or_insert_with(obstacles::Obstacles::grounds)
+            .update(world)
+            .to_vec();
+        let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
@@ -433,7 +444,7 @@ type PlanEntry = (
 fn plan_entry(
     plans: &mut HashMap<InstanceId, PlanEntry>,
     world: &World,
-    grounds: &floor_plan::Terrains,
+    grounds: &(floor_plan::Terrains, Vec<obstacles::Obstacle>),
     plan: InstanceId,
 ) -> PlanEntry {
     plans
@@ -485,7 +496,7 @@ fn plan_entry(
             // The ground under it, which its foundation reaches down to.
             let grade = plan
                 .as_ref()
-                .and_then(|plan| floor_plan::Grade::sample(plan, grounds));
+                .and_then(|plan| floor_plan::Grade::sample_on(plan, &grounds.0, &grounds.1));
             grade.as_ref().map(floor_plan::Grade::key).hash(&mut hasher);
             let layout = plan
                 .map(|plan| floor_plan::Layout::of(&plan))
@@ -662,7 +673,7 @@ fn make_plan_item(
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
                 if let Some(variant) = &swept.variant {
-                    variants.push((id.clone(), variant.clone()));
+                    variants.push((id.clone(), variant.clone(), swept.clone()));
                 }
                 models.push(id);
             }
@@ -683,9 +694,15 @@ fn make_plan_item(
             .and_then(|part| part.property("MeshId"))
             .cloned();
         if let Some(Value::String(mesh)) = mesh
-            && let Some((_, variant)) = variants.iter().find(|(model, _)| *model == mesh)
+            && let Some((_, variant, swept)) = variants.iter().find(|(model, ..)| *model == mesh)
         {
             let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+            // Its colour tints the file's, as a Part's Color does.
+            let tint = axcenity_core::material_value_attribute(
+                &swept.material.model_material_name(),
+                "tint",
+            );
+            let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
         }
     }
     // Shutters are painted their opening's ShutterColor: it tints their

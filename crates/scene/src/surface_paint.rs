@@ -137,9 +137,9 @@ fn generator_wall(world: &World, id: InstanceId) -> Option<InstanceId> {
     .then_some(parent)
 }
 
-/// A room's wall paint as a layer: SmoothPlastic in its colour.
+/// A room's wall paint as a layer: Plastic in its colour, as a plain wall.
 fn color_layer(color: axcenity_core::Color3, index: usize) -> TerrainLayer {
-    let preset = axcenity_core::Material::SmoothPlastic.preset();
+    let preset = axcenity_core::Material::Plastic.preset();
     let mut out = own_layer(&Material {
         base_color: [color.r, color.g, color.b],
         metalness: preset.metalness as f32,
@@ -252,7 +252,7 @@ pub(crate) fn paint_part(
     kinds.extend(
         colors
             .iter()
-            .map(|_| Some(axcenity_core::Material::SmoothPlastic)),
+            .map(|_| Some(axcenity_core::Material::Plastic)),
     );
     kinds.extend(paint.layers.iter().map(|layer| {
         Some(

@@ -696,6 +696,10 @@ fn command_description(command: &Command) -> String {
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
         Command::InsertWearDecal(decal) => return tr(decal.description()).to_owned(),
+        Command::NewWearDecalLook => tr_key(
+            "Every wear decal is made at random: this makes the selected ones again with \
+             a different look, where they are. Undo brings the old look back.",
+        ),
         Command::RoadWearPalette => tr_key(
             "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
              the Scatter panel: paint them onto the terrain with Paint decals.",

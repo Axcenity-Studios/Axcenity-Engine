@@ -22,7 +22,7 @@
 mod relief;
 
 pub use relief::Relief;
-pub(in crate::floor_plan) use relief::relief_block;
+pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
 use super::cladding::{Layer, skin};
 use super::finish::faces;
@@ -216,7 +216,7 @@ impl Finish {
     /// drawn with until its file is in the project.
     pub fn material(self) -> Material {
         match self {
-            Finish::Default | Finish::Plain => Material::SmoothPlastic,
+            Finish::Default | Finish::Plain => Material::Plastic,
             Finish::Brick | Finish::OldBrick => Material::Brick,
             Finish::LapSiding | Finish::BoardAndBatten | Finish::WoodShingles => {
                 Material::WoodPlanks
@@ -406,6 +406,18 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     .and_then(|r| relief_block(r, &pieces, &look)),
             );
             out.extend(pieces);
+            // Up to a sloping top (a wall with a Rise) under no ceiling.
+            if !ceiling {
+                let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                out.extend(sloped_top(
+                    "Finish",
+                    face,
+                    top,
+                    tops,
+                    (-depth, PROUD),
+                    &look,
+                ));
+            }
         }
     }
     out

@@ -455,15 +455,28 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         // From the gutter's bottom down to the ground beside the wall.
         let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
         assert!(low < 0.5 && low > 0.0, "{low}");
-        // Down the wall 0.2 off its face to just over the ground, then a
-        // square elbow out 0.9 from it, level.
+        // Down the wall 0.14 off its face to just over the ground, then a
+        // square elbow out 0.9 from it, level, its mouth 0.2 over the
+        // splash block's top (0.05 over the ground).
         let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
-        assert!((past_faces(foot) - 0.7).abs() < 1e-3, "{foot}");
-        assert!((past_faces(outlet) - 1.6).abs() < 1e-3, "{outlet}");
-        assert!((foot.y - 0.25).abs() < 1e-3 && (outlet.y - foot.y).abs() < 1e-4);
+        assert!((past_faces(foot) - 0.64).abs() < 1e-3, "{foot}");
+        assert!((past_faces(outlet) - 1.54).abs() < 1e-3, "{outlet}");
+        assert!((foot.y - 0.36).abs() < 1e-3 && (outlet.y - foot.y).abs() < 1e-4);
         let above = path[path.len() - 3];
         assert!((above.x - foot.x).abs() < 1e-4 && (above.z - foot.z).abs() < 1e-4);
-        // The pipe is its full width (round, 0.3 across) where it bends
+        // Out of the gutter straight down past the fascia's foot (0.8 under
+        // the roof's top at the eaves), only then back to the wall at 45°,
+        // tucked under the eaves.
+        let (outlet_top, bend) = (path[0], path[1]);
+        assert!((outlet_top.x - bend.x).abs() < 1e-4 && (outlet_top.z - bend.z).abs() < 1e-4);
+        let fascia_top = fascia[0].1[0].y;
+        assert!(bend.y < fascia_top - 0.8 - 0.11, "{bend} {fascia_top}");
+        let back = glam::Vec2::new(bend.x - above.x, bend.z - above.z).length();
+        assert!(
+            (bend.y - above.y - back).abs() < 1e-3,
+            "45°: {bend} {above}"
+        );
+        // The pipe is its full width (round, 0.22 across) where it bends
         // out at its foot, never pinched to a point there.
         let out = (outlet - foot).normalize();
         let along_wall = glam::Vec3::Y.cross(out);
@@ -474,7 +487,7 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
             .collect();
         let across = elbow.iter().copied().fold(f32::MIN, f32::max)
             - elbow.iter().copied().fold(f32::MAX, f32::min);
-        assert!((across - 0.3).abs() < 0.02, "{across}");
+        assert!((across - 0.22).abs() < 0.02, "{across}");
     }
     // A splash block under each, on the ground out from the wall.
     let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
@@ -760,11 +773,11 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
         .collect();
     assert_eq!(spouts.len(), 4);
     for path in &spouts {
-        // Its level outlet 0.25 over the higher of the ground under the
+        // Its level outlet 0.36 over the higher of the ground under the
         // wall side and under the outlet.
         let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
         let ground = (-1.0 - 0.4 * foot.x).max(-1.0 - 0.4 * outlet.x);
-        assert!((foot.y - ground - 0.25).abs() < 0.02, "{foot} {ground}");
+        assert!((foot.y - ground - 0.36).abs() < 0.02, "{foot} {ground}");
     }
     // Splash blocks follow the slope: tilted, their middles just over it.
     let splashes: Vec<_> = blocks.iter().filter(|b| b.name == "SplashBlock").collect();
@@ -795,14 +808,11 @@ fn gables_take_the_outside_walls_cladding() {
             })
             .collect()
     };
-    // No cladding: the wall's own material.
+    // No cladding: the wall's own material (plain walls are matte
+    // Plastic).
     let plain = gable_looks(&world);
     assert!(!plain.is_empty());
-    assert!(
-        plain
-            .iter()
-            .all(|&m| m == axcenity_core::Material::SmoothPlastic)
-    );
+    assert!(plain.iter().all(|&m| m == axcenity_core::Material::Plastic));
     // Clad in wood siding: so is the gable, up to the rake.
     world
         .set_property(plan, "Cladding", Value::Bool(true))
@@ -958,4 +968,57 @@ fn gutters_are_k_style_hung_on_hangers_and_painted() {
         // Painted aluminium: satin paint, not shiny metal.
         assert_eq!(*material, axcenity_core::Material::Plastic);
     }
+}
+
+#[test]
+fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipes() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    // The editor sets a plan's floor a step (0.25) up off where it's put:
+    // here a baseplate whose top is at 0.
+    world
+        .set_property(
+            plan,
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(0.0, 0.25, 0.0)),
+        )
+        .unwrap();
+    let base = world.create(ClassName::Part).unwrap();
+    for (name, value) in [
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(10.0, -0.5, 10.0)),
+        ),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(80.0, 1.0, 80.0)),
+        ),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(true)),
+    ] {
+        world.set_property(base, name, value).unwrap();
+    }
+    world.set_parent(base, Some(world.workspace())).unwrap();
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    make(&mut world);
+    let made = parts(&world, &[hip]);
+    let named = |name: &str| -> Vec<_> { made.iter().filter(|m| m.0 == name).collect() };
+    let splashes = named("SplashBlock");
+    assert_eq!(splashes.len(), 4);
+    for (_, at, size, _) in &splashes {
+        // On the baseplate, not a step up over it.
+        let top = at.y + size.y / 2.0;
+        assert!((top - 0.05).abs() < 0.03, "{at} {size}");
+    }
+    let spouts = named("Downspout");
+    assert_eq!(spouts.len(), 4);
+    for (_, at, size, _) in &spouts {
+        // The outlet's mouth 0.2 over the splash block's top.
+        let bottom = at.y - size.y / 2.0;
+        assert!((bottom - 0.25).abs() < 0.03, "{at} {size}");
+    }
+    // Two or three straps up each downspout.
+    let straps = named("DownspoutStrap");
+    assert!(straps.len() >= 8 && straps.len() <= 12, "{}", straps.len());
 }

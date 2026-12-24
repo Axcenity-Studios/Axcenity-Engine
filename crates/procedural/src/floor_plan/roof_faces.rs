@@ -117,37 +117,62 @@ impl Worked {
             .perp()
     }
 
-    /// The band of edge `edge`'s slope that starts at `from` (in `t`):
-    /// its foot line on the roof's top, its direction up, and how far up
-    /// the surface its foot already is.
-    fn band(&self, edge: usize, from: f32) -> ([Vec3; 2], Vec3, f32) {
+    /// The plane of edge `edge`'s slope that the roof is on `at` (in `t`)
+    /// in: its foot line on the roof's top (where its height band, or the
+    /// stage its edge moves at, starts), its direction up, and how far up
+    /// the surface its foot already is (the edge's sloping stretches
+    /// below; a stretch where it stood still is a gable's, not the
+    /// slope's).
+    fn band(&self, edge: usize, at: f32) -> ([Vec3; 2], Vec3, f32) {
         let Pitched {
             outer,
-            speeds,
             profile,
+            stages,
             ..
         } = &self.pitch;
         let n = outer.len();
-        let speed = speeds[edge];
-        let inward = self.inward(edge);
-        let foot = |p: Vec2| self.on_top((p + inward * speed * from, from));
-        let eave = [foot(outer[edge]), foot(outer[(edge + 1) % n])];
-        let rise = profile.rise_at(from);
-        let up = Vec3::new(inward.x * speed, rise, inward.y * speed).normalize_or_zero();
-        // The slant length of the bands below.
-        let mut climbed = 0.0;
-        let starts: Vec<f32> = profile.bands.iter().map(|b| b.0).collect();
-        for (k, &(start, rise)) in profile.bands.iter().enumerate() {
-            let end = starts
-                .get(k + 1)
-                .copied()
-                .unwrap_or(f32::INFINITY)
-                .min(from);
-            if end <= start {
-                break;
+        let last_start = |starts: &mut dyn Iterator<Item = f32>| {
+            starts.filter(|&s| s <= at + 1e-4).fold(0.0, f32::max)
+        };
+        let band_from = last_start(&mut profile.bands.iter().map(|b| b.0));
+        let stage_from = last_start(&mut stages.iter().map(|s| s.0));
+        let from = band_from.max(stage_from);
+        // Every time the edge's speed or the rise changes, up to `from`.
+        let mut cuts: Vec<f32> = profile
+            .bands
+            .iter()
+            .map(|b| b.0)
+            .chain(stages.iter().map(|s| s.0))
+            .filter(|&c| c > 0.0 && c < from)
+            .collect();
+        cuts.push(0.0);
+        cuts.push(from);
+        cuts.sort_by(f32::total_cmp);
+        cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+        let speed_at = |t: f32| {
+            stages
+                .iter()
+                .rev()
+                .find(|s| s.0 <= t + 1e-4)
+                .map_or(stages[0].1[edge], |s| s.1[edge])
+        };
+        // How far the edge has moved in by `from`, and how far up its
+        // slope has climbed.
+        let (mut moved, mut climbed) = (0.0, 0.0);
+        for pair in cuts.windows(2) {
+            let (start, end) = (pair[0], pair[1]);
+            let (speed, rise) = (speed_at(start), profile.rise_at(start));
+            moved += speed * (end - start);
+            if speed > 1e-4 {
+                climbed += (end - start) * (speed * speed + rise * rise).sqrt();
             }
-            climbed += (end - start) * (speed * speed + rise * rise).sqrt();
         }
+        let speed = speed_at(at);
+        let inward = self.inward(edge);
+        let foot = |p: Vec2| self.on_top((p + inward * moved, from));
+        let eave = [foot(outer[edge]), foot(outer[(edge + 1) % n])];
+        let rise = profile.rise_at(at);
+        let up = Vec3::new(inward.x * speed, rise, inward.y * speed).normalize_or_zero();
         (eave, up, climbed)
     }
 
@@ -158,18 +183,9 @@ impl Worked {
             ends,
             faces,
             speeds,
-            profile,
+            ..
         } = &self.pitch;
         let n = outer.len();
-        let band_start = |t: f32| {
-            profile
-                .bands
-                .iter()
-                .rev()
-                .map(|b| b.0)
-                .find(|&from| from <= t + 1e-4)
-                .unwrap_or(0.0)
-        };
         for &(corners, edge) in faces {
             if is_upright(&corners) {
                 // Its foot is its lowest side.
@@ -191,7 +207,7 @@ impl Worked {
                 continue;
             }
             let middle = (corners[0].1 + corners[1].1 + corners[2].1) / 3.0;
-            let (eave, up_slope, climbed) = self.band(edge, band_start(middle));
+            let (eave, up_slope, climbed) = self.band(edge, middle);
             out.push(RoofFace {
                 corners: corners.map(|c| self.on_top(c)),
                 kind: FaceKind::Slope,
@@ -272,6 +288,7 @@ impl Worked {
             faces,
             speeds,
             profile,
+            ..
         } = &self.pitch;
         let n = outer.len();
         // Where the bands meet: the sides of a slope's triangles lying

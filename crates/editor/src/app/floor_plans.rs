@@ -16,6 +16,10 @@ use axcenity_procedural::floor_plan::{
 use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
 
+/// A roof's default Pitch and a mansard's (its top): the shape row swaps
+/// one for the other.
+const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -634,6 +638,7 @@ impl EditorApp {
         let what = match key {
             "PaintWalls" => "Wall Paint",
             "Baseboard" => "Baseboards",
+            "HasRoof" => "Roof",
             other => other,
         };
         let label = format!("{} {what} of {who}", if on { "Add" } else { "Remove" });
@@ -651,10 +656,30 @@ impl EditorApp {
             enum_name: "PlanRoofShape".to_owned(),
             item: shape.name().to_owned(),
         });
+        let mut edits = vec![Edit::Property("Shape", value)];
+        // A mansard's Pitch is its nearly flat top: going to or from one
+        // swaps the default 30° for 15° (a pitch set by hand stays).
+        let pitch = match self.world.get(roof).and_then(|i| i.property("Pitch")) {
+            Some(Value::Number(pitch)) => *pitch,
+            _ => 30.0,
+        };
+        let was_mansard = self
+            .world
+            .get(roof)
+            .and_then(|i| i.property("Shape"))
+            .is_some_and(
+                |v| matches!(v, Value::EnumItem(item) if item.item == RoofShape::Mansard.name()),
+            );
+        let to_mansard = shape == RoofShape::Mansard;
+        if to_mansard && !was_mansard && (pitch - MANSARD_SWAP.0).abs() < 1e-6 {
+            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.1)));
+        } else if was_mansard && !to_mansard && (pitch - MANSARD_SWAP.1).abs() < 1e-6 {
+            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.0)));
+        }
         self.change_many(
             Field::Property("Shape"),
             format!("Make {who} {}", shape.label()),
-            vec![(roof, vec![Edit::Property("Shape", value)])],
+            vec![(roof, edits)],
         );
         self.generate_frame();
     }
@@ -937,6 +962,7 @@ impl EditorApp {
         let mut finish = None;
         let mut roof_click = false;
         let mut roof_shape = None;
+        let mut roof_covering = None;
         let mut own_roof = false;
         let mut change = None;
         let styles = self.style_menu_state(ui.ctx(), plan);
@@ -959,12 +985,7 @@ impl EditorApp {
             }
             ui.separator();
             for tool in PlanTool::ALL {
-                let icon = tool.icon();
-                if ui
-                    .selectable_label(
-                        input.tool == tool,
-                        theme::with_icon(icon, tool.label()),
-                    )
+                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
                     .tip(tool.hint())
                     .clicked()
                 {
@@ -981,40 +1002,37 @@ impl EditorApp {
                     .max_decimals(2),
             )
             .tip("Units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
-            if ui
-                .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Top"))
+            if super::plan_tool_icons::top_button(ui)
                 .tip("Look straight down at the plan.")
                 .clicked()
             {
                 top_view = true;
             }
-            if ui
-                .button(theme::with_icon(icons::STACK, "Add Level Above"))
+            if super::plan_tool_icons::level_button(ui)
                 .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
                 .clicked()
             {
                 level_above = true;
             }
-            let (label, tip) = if roof.is_some() {
-                ("Roof", "Select this plan's roof, to change its shape.")
+            let tip = if roof.is_some() {
+                "Select this plan's roof, to change its shape."
             } else {
-                ("Add Roof", "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected.")
+                "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected."
             };
-            if ui
-                .button(theme::with_icon(icons::HOUSE_LINE, label))
+            if super::plan_tool_icons::roof_button(ui, roof.is_some())
                 .tip(tip)
                 .clicked()
             {
                 roof_click = true;
             }
-            ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
+            let style_card = super::plan_tool_icons::style_button(ui);
+            egui::Popup::menu(&style_card).show(|ui| {
                 if let Some(index) = super::style_pictures::style_menu(ui, &styles) {
                     style = Some(index);
                     ui.close();
                 }
-            })
-            .response
-            .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+            });
+            style_card.tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
             super::plan_drawing::drawing_button(ui);
         });
         if input.tool == PlanTool::Stairs {
@@ -1072,7 +1090,7 @@ impl EditorApp {
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
                         RoofShape::Gambrel => "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend.",
                         RoofShape::Mansard => "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend.",
-                        RoofShape::Saltbox => "A gable with its ridge a third of the way back: a short steep front and a long shallow back over the longest wall.",
+                        RoofShape::Saltbox => "A gable with its ridge two sevenths of the way back: a short steep front and a long shallow back over the longest wall.",
                         RoofShape::DutchGable => "A hip roof with a small gable on top at each short end. Break height sets where the gables start.",
                         RoofShape::ClippedGable => "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start.",
                         RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",
@@ -1084,6 +1102,8 @@ impl EditorApp {
                         roof_shape = Some(shape);
                     }
                 }
+                ui.separator();
+                roof_covering = super::roof_coverings::covering_menu(ui, roof.covering);
             });
         } else if input.tool == PlanTool::Select && !rooms.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -1096,6 +1116,7 @@ impl EditorApp {
                     ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
                     ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
                     ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
+                    ("HasRoof", "Roof", "A roof over the room. Off leaves it open to the sky: a courtyard, a walled yard or a garden.", all(|r| r.has_roof)),
                 ] {
                     if ui.selectable_label(on, label).tip(tip).clicked() {
                         finish = Some((key, !on));
@@ -1185,6 +1206,9 @@ impl EditorApp {
         }
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);
+        }
+        if let (Some(covering), Some(roof)) = (roof_covering, &roof) {
+            self.change_roof_covering(roof.id, covering);
         }
         self.wall_finish_row(ui, plan);
     }

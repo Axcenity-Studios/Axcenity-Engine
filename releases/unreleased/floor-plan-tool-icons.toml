@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan tools shown as pictures"
+details = "The Floor Plan panel's tools (Select, Wall, Room, Door, Window, Opening, Stairs, Ramp, Railing, Column, Beam, Porch, Skylight) are now picture cards showing what each one makes, in the same style as the option pictures."
+features = ["editor.floor-plans"]
+prs = []
