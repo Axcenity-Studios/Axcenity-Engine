@@ -176,6 +176,10 @@ pub struct Roof {
     // Roofing materials:
     /// What covers it: shingles, tiles, slate, metal... (`roofing.rs`).
     pub covering: super::roofing::Covering,
+    // Belly band:
+    /// A trim band across each gable's foot, over the joint between the
+    /// gable's finish and the wall's (`gables::belly_bands`).
+    pub belly_band: bool,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -925,6 +929,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             }
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
+        out.extend(super::gables::belly_bands(plan, &outline, roof, top));
     }
     // Roofing materials: the slabs' textures laid along their slopes (a
     // plain roof's too, so its pieces meet without seams), and a covering's

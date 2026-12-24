@@ -1386,15 +1386,12 @@ impl ScenePipeline {
         } else {
             self.screen_gi_previous = None;
         }
-        // The field goes up while there's weather to show, shelter from
-        // the wind for plants to sway by, or roofs to keep the sky's light
-        // off what's under them (`sky_open` in lighting.wgsl).
-        if let Some(field) = list.weather_field.as_ref().filter(|field| {
-            (!list.weather.is_clear()
-                || field.shelter.is_some()
-                || list.ambient.sky_occlusion > 0.0)
-                && field.is_valid()
-        }) {
+        // The field goes up whenever there is one: for weather to show,
+        // shelter from the wind for plants to sway by, and roofs to keep
+        // the sky's light off what's under them and to tell ray traced GI
+        // what's open (`sky_open` in lighting.wgsl), `SkyOcclusion` on or
+        // off.
+        if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry.
             let prints = field

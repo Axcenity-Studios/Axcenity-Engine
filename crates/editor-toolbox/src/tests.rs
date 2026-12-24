@@ -871,3 +871,52 @@ fn a_dropped_card_that_is_gone_or_waits_on_a_download_is_refused() {
     assert!(panel.error.as_deref().unwrap().starts_with("Wait"));
     assert_eq!(panel.target, None);
 }
+
+/// A model got with Look in 3D opens in Quick Look, not the Import dialog,
+/// and an ordinary Get of it afterwards imports it as before.
+#[test]
+fn a_model_got_to_look_at_opens_in_quick_look_not_the_import_dialog() {
+    let ctx = egui::Context::default();
+    let mut panel = ToolboxPanel::idle();
+    let saved = |key: &str| {
+        Ok(DownloadResult::Saved {
+            text: "Got it; choose how to import it.".into(),
+            installed: Installed::Model {
+                file: PathBuf::from("lib/models/polyhaven/chair/1k/chair.gltf"),
+                key: key.into(),
+                variant: "1k".into(),
+            },
+        })
+    };
+    panel.look_after = Some("polyhaven:chair".into());
+    let (tx, rx) = mpsc::channel();
+    panel.download = Some(Job { rx });
+    tx.send(saved("polyhaven:chair")).unwrap();
+    let mut actions = Vec::new();
+    panel.poll(&ctx, &mut actions);
+    assert!(
+        actions.iter().any(|action| matches!(
+            action,
+            ToolboxAction::LookAt { file, .. } if file.ends_with("chair.gltf")
+        )),
+        "Quick Look"
+    );
+    assert!(
+        !actions
+            .iter()
+            .any(|action| matches!(action, ToolboxAction::ImportModel { .. })),
+        "no Import dialog"
+    );
+    assert_eq!(panel.look_after, None);
+    let (tx, rx) = mpsc::channel();
+    panel.download = Some(Job { rx });
+    tx.send(saved("polyhaven:chair")).unwrap();
+    let mut actions = Vec::new();
+    panel.poll(&ctx, &mut actions);
+    assert!(
+        actions
+            .iter()
+            .any(|action| matches!(action, ToolboxAction::ImportModel { .. })),
+        "Get imports it"
+    );
+}

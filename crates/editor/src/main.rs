@@ -207,6 +207,7 @@ fn usage() -> String {
          \x20      axcenity-editor {build} <project folder> <output folder> [--target windows|macos|linux[,...]|all] [--profile <name>]\n\
          \x20      axcenity-editor {cook} <project folder>\n\
          \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..][,girth=..][,spread=..]...]\n\
+         \x20      axcenity-editor {put_back} <project folder> [--apply]   (texture maps an earlier Organize moved)\n\
          \x20      {movie}\n\
          \x20      {synthetic}\n\
          \x20      axcenity-editor {mcp} <project folder>   (an MCP server for AI clients)\n\
@@ -220,6 +221,7 @@ fn usage() -> String {
         new = new_project::FLAG,
         cook = cooking::COOK_FLAG,
         grow = app::GROW_TREES_FLAG,
+        put_back = app::PUT_BACK_FLAG,
         movie = movie::cli::USAGE.trim_start_matches("usage: "),
         synthetic = movie::synthetic::USAGE.trim_start_matches("usage: "),
         mcp = app::mcp::FLAG,
@@ -321,6 +323,12 @@ fn main() -> eframe::Result {
         // Trees grown from their recipes, without a window (`app/trees.rs`).
         let grown = app::grow_trees_from_command_line(args);
         std::process::exit(if grown { 0 } else { 1 });
+    }
+    if first.as_deref() == Some(app::PUT_BACK_FLAG.as_ref()) {
+        // Texture maps an earlier Organize moved, put back without a window
+        // (`app/organize.rs`).
+        let done = app::put_back_from_command_line(args);
+        std::process::exit(if done { 0 } else { 1 });
     }
     if first.as_deref() == Some(new_project::FLAG.as_ref()) {
         // A project made as New Project makes one, without a window.
