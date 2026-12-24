@@ -243,6 +243,7 @@ impl EditorApp {
                 | Insertable::TrafficSignal
                 | Insertable::PedestrianSignal
                 | Insertable::SignalCabinet
+                | Insertable::WorkZoneDevice
         ) {
             self.insert_road_sign(what);
             return;

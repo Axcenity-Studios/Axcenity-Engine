@@ -156,6 +156,7 @@ impl EditorApp {
                     | ClassName::TrafficSignal
                     | ClassName::PedestrianSignal
                     | ClassName::SignalCabinet
+                    | ClassName::WorkZoneDevice
             )
         {
             return;

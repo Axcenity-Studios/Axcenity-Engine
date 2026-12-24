@@ -3,7 +3,8 @@
 //! go dark or show what a script sets, without making it again, and every
 //! mount and turn head is made. PedestrianSignal: it walks, flashes and
 //! counts down with its signal. SignalCabinet: every kind stands where it
-//! should, its door in front.
+//! should, its door in front. WorkZoneDevice: every device at its real
+//! height with its lamps, which flash on the signals' clock.
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
@@ -477,4 +478,123 @@ fn a_signal_cabinet_is_one_part_made_again_when_it_changes() {
             .all(|p| p.material.name != "CabinetAluminium"),
         "painted, not bare"
     );
+}
+
+#[test]
+fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
+    use crate::signals::work_zone::{Device, DeviceSettings, WarningLight, device_model};
+    use crate::signs::INCH;
+    for device in Device::ALL {
+        for light in [WarningLight::None, WarningLight::Flashing] {
+            let settings = DeviceSettings {
+                device,
+                light,
+                pass_left: false,
+                road_closed: true,
+                reflectivity: 1.0,
+            };
+            let (model, lamps) = device_model(&settings).unwrap();
+            let (center, size) = (model.center, model.size);
+            let bottom = (center[1] - size[1] / 2.0) / INCH;
+            let top = (center[1] + size[1] / 2.0) / INCH;
+            assert!(bottom.abs() < 0.05, "{device:?} stands at {bottom} in");
+            // A handle or loop may stand a little over its height.
+            let tall = device.height();
+            // (A lamp's housing stands on top: measure without.)
+            assert!(
+                light != WarningLight::None || (top > tall - 0.5 && top < tall + 3.0),
+                "{device:?} is {top} in, not {tall}"
+            );
+            let expected = match (device, light) {
+                (Device::HazardBeacon, _) => 1,
+                (_, WarningLight::None) => 0,
+                (Device::Drum | Device::FoldingBarricade, _) => 1,
+                (Device::TypeIIBarricade | Device::TypeIIIBarricade, _) => 2,
+                _ => 0,
+            };
+            assert_eq!(lamps.len(), expected, "{device:?} {light:?}");
+            // The lamps sit on the device, facing its front.
+            for lamp in &lamps {
+                assert!(lamp.at.y / INCH > tall * 0.5, "{device:?} {:?}", lamp.at);
+            }
+        }
+    }
+    // The barricade's sign is there only when asked.
+    let sign = |road_closed: bool| {
+        let settings = DeviceSettings {
+            device: Device::TypeIIIBarricade,
+            light: WarningLight::None,
+            pass_left: false,
+            road_closed,
+            reflectivity: 1.0,
+        };
+        let (model, _) = device_model(&settings).unwrap();
+        model
+            .primitives
+            .iter()
+            .any(|p| p.material.name == "RoadSignSheeting")
+    };
+    assert!(sign(true));
+    assert!(!sign(false));
+}
+
+#[test]
+fn a_drums_warning_light_flashes_with_the_signals_clock() {
+    let mut world = World::new();
+    let id = world.create(ClassName::WorkZoneDevice).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    world
+        .set_property(id, "Device", enum_value("WorkZoneDeviceKind", "Drum"))
+        .unwrap();
+    world
+        .set_property(id, "WarningLight", enum_value("WorkZoneLight", "Flashing"))
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let children = world.get(id).unwrap().children().to_vec();
+    let names: Vec<&str> = children
+        .iter()
+        .map(|&c| world.get(c).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Device", "WarningLamp"]);
+    let lamp = children[1];
+    let mesh = |world: &World| {
+        world
+            .get(lamp)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    let start = 1_766_000_000.0;
+    generators.run_signals(&mut world, start + 0.2, false);
+    assert!(mesh(&world).ends_with("-lit.glb"), "{}", mesh(&world));
+    generators.run_signals(&mut world, start + 0.7, false);
+    assert!(mesh(&world).ends_with("-dark.glb"), "{}", mesh(&world));
+    assert!(generators.next_signal_change(&world, start + 0.7).unwrap() <= 0.5);
+    // Steady: lit all the time, and nothing to wait for.
+    world
+        .set_property(id, "WarningLight", enum_value("WorkZoneLight", "Steady"))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    let lamp = world.get(id).unwrap().children()[1];
+    generators.run_signals(&mut world, start + 0.7, false);
+    let shown = world
+        .get(lamp)
+        .unwrap()
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_owned();
+    assert!(shown.ends_with("-lit.glb"), "{shown}");
+    assert_eq!(generators.next_signal_change(&world, start + 0.7), None);
+    // No lights: only the drum.
+    world
+        .set_property(id, "WarningLight", enum_value("WorkZoneLight", "None"))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(id).unwrap().children().len(), 1);
 }

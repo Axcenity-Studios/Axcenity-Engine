@@ -509,6 +509,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SignalCabinetKind",
         items: &["BaseMounted", "Tall", "PoleMounted"],
     },
+    PropertyEnum {
+        name: "WorkZoneDeviceKind",
+        items: &[
+            "Cone",
+            "SmallCone",
+            "ChannelizerCone",
+            "TubularMarker",
+            "Drum",
+            "TypeIIBarricade",
+            "TypeIIIBarricade",
+            "FoldingBarricade",
+            "HazardBeacon",
+            "RumbleStrip",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneLight",
+        items: &["None", "Flashing", "Steady"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.

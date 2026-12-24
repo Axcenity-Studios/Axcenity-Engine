@@ -275,6 +275,7 @@
     * [TrafficSignal](api/classes/TrafficSignal.md)
     * [PedestrianSignal](api/classes/PedestrianSignal.md)
     * [SignalCabinet](api/classes/SignalCabinet.md)
+    * [WorkZoneDevice](api/classes/WorkZoneDevice.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)

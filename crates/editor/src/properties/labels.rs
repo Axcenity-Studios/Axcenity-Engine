@@ -812,6 +812,26 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // A work zone device: which one, its lights, its stripes.
+    Layout {
+        class: ClassName::WorkZoneDevice,
+        sections: &[
+            (
+                tr_key("Device"),
+                &[
+                    ("Device", tr_key("Device")),
+                    ("WarningLight", tr_key("Warning light")),
+                    ("PassSide", tr_key("Traffic passes on")),
+                    ("RoadClosed", tr_key("ROAD CLOSED sign")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Reflectivity", tr_key("Reflects headlights")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
     Layout {
         class: ClassName::Guide,
         sections: &[(

@@ -2,8 +2,9 @@
 
 Signs, signals and work zone devices for roads (Paul's sheet 3 of
 2026-12-24). This file covers what exists now: the **RoadSign** and the
-**TrafficSignal**, the **PedestrianSignal** and the **SignalCabinet**.
-Work zone devices come next.
+**TrafficSignal**, the **PedestrianSignal**, the **SignalCabinet** and the
+**WorkZoneDevice**. Arrow boards, message boards and speed trailers come
+next.
 
 ## RoadSign
 
@@ -194,3 +195,35 @@ signal keeps its own timing.
   disconnect handle) on its own pad 16 in to its right (-X).
 - **Painted** (default false) paints it `PaintColor` (dark green by
   default); otherwise it's mill-finish aluminium.
+
+## WorkZoneDevice
+
+Insert ▸ Gameplay ▸ Work Zone Device (beside Signal Cabinet) stands a
+traffic cone facing the camera. It's a generator
+(`procedural/src/signals/work_zone.rs`) making one MeshPart, `Device`
+(`:runtime/workzone<N>.glb`), and a `WarningLamp` part for each warning
+light. No Bake. MUTCD Part 6 sizes, inches:
+
+- **Device**: Cone (28, 14 square base; white bands 6 in at 3.5 from the
+  top and 4 in 2 below), SmallCone (18, plain), ChannelizerCone (42 on a
+  16 in base, white stripes 33–38 and 23–28 so the top stripe is orange,
+  a lifting loop), TubularMarker (3.2 in tube 42 tall on a 12 in rubber
+  base, 3 in white bands 2 in from the top and 6 in apart), Drum (36 × 18,
+  ribbed, white stripes 12–18 and 24–30, a handle, a tyre-rubber ring),
+  TypeIIBarricade (two 36 × 8 rails on a folding steel A-frame, 40 high),
+  TypeIIIBarricade (three 72 × 8 rails on posts with skids and braces, 62
+  high, the ROAD CLOSED sign R11-2 when **RoadClosed**), FoldingBarricade
+  (a plastic A-frame, a striped band each side), HazardBeacon (a 12 in
+  amber section with its visor on a post, a solar panel over it) and
+  RumbleStrip (132 × 13 × 0.75, three ridges, along X).
+- **Sheeting**: white bands and rails are retroreflective (`Reflectivity`);
+  rail stripes are 6 in at 45°, sloping down toward **PassSide** (the side
+  traffic passes, seen from the front).
+- **WarningLight** (drums and barricades; None by default): Flashing (Type
+  A) or Steady (Type C), a 7 in lens in a yellow housing on a bracket
+  (one on a drum or folding barricade, two on a Type II or III). A
+  HazardBeacon always has its lamp: it flashes unless Steady. The lamps
+  switch between the traffic signals' shared yellow lens models in
+  `run_signals`, lit for the first half of each second, so every
+  flashing light in the world flashes together, and the editor redraws
+  in time with them.
