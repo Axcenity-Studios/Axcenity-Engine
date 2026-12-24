@@ -23,7 +23,7 @@ use glam::{Vec2, Vec3};
 
 use super::cabinet::{block, rod};
 use super::{Head, HeadAt, Lamp, box_points, flash_on, item, number, quad, tube, visor};
-use crate::signs::canvas::{Canvas, Rgb, UvMap, rect};
+use crate::signs::canvas::{self, Canvas, Rgb, UvMap, rect};
 use crate::signs::faces::{self, Kind, Plaque, Spec};
 use crate::signs::finish::hash;
 use crate::signs::{INCH, Mesh, aluminium, galvanized};
@@ -125,8 +125,9 @@ impl Device {
             // A foot up, then a 48 inch diamond, its rounded corners 65.4
             // apart.
             Device::RollUpSign => 78.4,
-            Device::MessageBoard => MESSAGE_MIDDLE + MESSAGE_HALF.y,
-            Device::SpeedTrailer => SPEED_SIGN_MIDDLE + 15.0,
+            // The solar panel over it.
+            Device::MessageBoard => MESSAGE_MIDDLE + MESSAGE_HALF.y + SOLAR_RISE + 8.0,
+            Device::SpeedTrailer => SPEED_MIDDLE + SPEED_HALF.y,
         }
     }
 
@@ -213,6 +214,8 @@ pub struct DeviceSettings {
     /// (`ShownSpeed`; 0 shows nothing), miles an hour.
     pub speed_limit: u32,
     pub shown_speed: u32,
+    /// A SPEED LIMIT sign over a speed trailer's panel (`LimitSign`).
+    pub limit_sign: bool,
 }
 
 /// `name`'s text, or empty.
@@ -241,6 +244,7 @@ impl DeviceSettings {
             second_message: text(instance, "SecondMessage"),
             speed_limit: number(instance, "SpeedLimit", 25.0).clamp(5.0, 85.0) as u32,
             shown_speed: number(instance, "ShownSpeed", 0.0).clamp(0.0, 99.0) as u32,
+            limit_sign: instance.property("LimitSign") == Some(&Value::Bool(true)),
         }
     }
 
@@ -1133,7 +1137,7 @@ fn add_arrow_board(parts: &mut Parts) {
             );
         }
     }
-    add_trailer(parts);
+    add_trailer(parts, true);
 }
 
 /// A black panel `half` inches each way round `middle` up, its face at z
@@ -1233,10 +1237,42 @@ fn frame_rail(parts: &mut Parts, y: f32) {
     );
 }
 
+/// A solar panel `size` inches round `middle`, tilted `tilt` degrees up
+/// from facing +Z (away from traffic, toward the sun): its frame and its
+/// cells.
+fn solar_panel(parts: &mut Parts, middle: Vec3, size: Vec2, tilt: f32) {
+    let tilt = tilt.to_radians();
+    let up = Vec3::new(0.0, tilt.sin(), -tilt.cos());
+    let n = Vec3::X.cross(up);
+    parts.metal.cuboid(
+        middle * INCH,
+        [Vec3::X, up, n],
+        [size.x / 2.0 * INCH, size.y / 2.0 * INCH, 0.6 * INCH],
+    );
+    let size = size - Vec2::splat(1.0);
+    let (image, uv) = cells(size);
+    let mut mesh = Mesh::default();
+    let face = middle + n * 0.62;
+    let corners = [
+        (-size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, size.y / 2.0),
+        (-size.x / 2.0, size.y / 2.0),
+    ];
+    quad(
+        &mut mesh,
+        corners.map(|(x, y)| (face + Vec3::X * x + up * y) * INCH),
+        [n; 4],
+        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
+        n,
+    );
+    parts.cells = Some((mesh, image));
+}
+
 /// The two-wheel trailer the boards stand on: its rails, axle, wheels,
 /// fenders, levelling jacks, tongue and jack, and the battery box under a
 /// tilted solar panel.
-fn add_trailer(parts: &mut Parts) {
+fn add_trailer(parts: &mut Parts, solar: bool) {
     let (deck, mast_z) = (DECK, FRAME_Z);
     // The trailer: two rails and three cross members, 19 up.
     let (rail_x, back, front) = (22.0, -2.0, 66.0);
@@ -1355,41 +1391,23 @@ fn add_trailer(parts: &mut Parts) {
         Vec3::new(0.0, lid - 4.0, 63.2),
         Vec3::new(2.5, 1.5, 0.4),
     );
-    let tilt = 25.0_f32.to_radians();
-    let up = Vec3::new(0.0, tilt.sin(), -tilt.cos());
-    let n = Vec3::X.cross(up);
-    let panel = Vec3::new(0.0, lid + 7.0, 52.0);
-    for z in [44.0, 60.0] {
-        rod(
-            &mut parts.steel,
-            Vec3::new(0.0, lid + 0.8, z),
-            Vec3::new(0.0, lid + 7.0 - (z - 52.0) * tilt.tan(), z),
-            0.5,
+    if solar {
+        let tilt = 25.0_f32.to_radians();
+        for z in [44.0, 60.0] {
+            rod(
+                &mut parts.steel,
+                Vec3::new(0.0, lid + 0.8, z),
+                Vec3::new(0.0, lid + 7.0 - (z - 52.0) * tilt.tan(), z),
+                0.5,
+            );
+        }
+        solar_panel(
+            parts,
+            Vec3::new(0.0, lid + 7.0, 52.0),
+            Vec2::new(38.0, 24.0),
+            25.0,
         );
     }
-    parts.metal.cuboid(
-        panel * INCH,
-        [Vec3::X, up, n],
-        [19.0 * INCH, 12.0 * INCH, 0.6 * INCH],
-    );
-    let size = Vec2::new(37.0, 23.0);
-    let (image, uv) = cells(size);
-    let mut mesh = Mesh::default();
-    let face = panel + n * 0.62;
-    let corners = [
-        (-size.x / 2.0, -size.y / 2.0),
-        (size.x / 2.0, -size.y / 2.0),
-        (size.x / 2.0, size.y / 2.0),
-        (-size.x / 2.0, size.y / 2.0),
-    ];
-    quad(
-        &mut mesh,
-        corners.map(|(x, y)| (face + Vec3::X * x + up * y) * INCH),
-        [n; 4],
-        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
-        n,
-    );
-    parts.cells = Some((mesh, image));
     parts.pieces.push(box_points(
         Vec3::new(0.0, 22.0, 55.0) * INCH,
         Vec3::new(33.0, 22.0, 58.0) * INCH,
@@ -1399,10 +1417,11 @@ fn add_trailer(parts: &mut Parts) {
 /// A message board's panel: 130 by 76 inches, its bottom 7 feet up.
 const MESSAGE_HALF: Vec2 = Vec2::new(65.0, 38.0);
 const MESSAGE_MIDDLE: f32 = 84.0 + 38.0;
-/// A speed trailer's display box and the middle of its SPEED LIMIT sign.
-const SPEED_DISPLAY_MIDDLE: f32 = 80.0;
-const SPEED_DISPLAY_HALF: Vec2 = Vec2::new(18.0, 12.0);
-const SPEED_SIGN_MIDDLE: f32 = 143.0;
+/// A speed trailer's white panel, and its display box on it.
+const SPEED_MIDDLE: f32 = 72.0;
+const SPEED_HALF: Vec2 = Vec2::new(19.0, 24.0);
+const SPEED_DISPLAY_MIDDLE: f32 = 65.0;
+const SPEED_DISPLAY_HALF: Vec2 = Vec2::new(17.5, 12.5);
 /// LED pixels' spacing, inches: seven rows make an 18 inch character.
 const LED_PITCH: f32 = 18.0 / 7.0;
 
@@ -1500,8 +1519,11 @@ fn led_model(matrix: &[Vec<bool>], middle: Vec3) -> Option<Model> {
                 (x % per) as f32 + 0.5 - per as f32 / 2.0,
                 (y % per) as f32 + 0.5 - per as f32 / 2.0,
             );
-            let dot = fx * fx + fy * fy < 7.5;
-            let lit = dot
+            let r2 = fx * fx + fy * fy;
+            let dot = r2 < 7.5;
+            // A lit LED's glow fills most of its cell, so it reads from
+            // afar (and through the smaller pictures far off) as amber.
+            let lit = r2 < 13.0
                 && cx >= 1
                 && cy >= 1
                 && matrix
@@ -1510,7 +1532,7 @@ fn led_model(matrix: &[Vec<bool>], middle: Vec3) -> Option<Model> {
                     .copied()
                     .unwrap_or(false);
             let (b, g): ([u8; 3], [u8; 3]) = match (dot, lit) {
-                (_, true) => ([255, 150, 20], [255, 120, 8]),
+                (_, true) => ([255, 160, 30], [255, 130, 10]),
                 (true, false) => ([42, 36, 28], [0; 3]),
                 _ => ([10, 10, 10], [0; 3]),
             };
@@ -1562,7 +1584,7 @@ fn led_model(matrix: &[Vec<bool>], middle: Vec3) -> Option<Model> {
         roughness: 0.35,
         base_color_texture: Some(base),
         // Bright enough to read in daylight, as a real board's LEDs are.
-        emissive: [2.2; 3],
+        emissive: [4.0; 3],
         emissive_texture: Some(glow),
         ..ModelMaterial::default()
     }));
@@ -1623,36 +1645,123 @@ fn sign_face(kind: Kind, text: &str) -> Option<Arc<faces::Face>> {
 
 /// A message board on its trailer (the message is a part of its own).
 fn add_message_board(parts: &mut Parts) {
-    add_panel(
+    let top = MESSAGE_MIDDLE + MESSAGE_HALF.y;
+    add_panel(parts, MESSAGE_MIDDLE, MESSAGE_HALF, top + 6.0);
+    // The solar panel over the board, on the posts, tilted to the sky.
+    for x in [-POST_X, POST_X] {
+        rod(
+            &mut parts.steel,
+            Vec3::new(x, top + 5.0, FRAME_Z),
+            Vec3::new(x * 0.8, top + SOLAR_RISE - 4.0, FRAME_Z + 6.0),
+            0.6,
+        );
+    }
+    solar_panel(
         parts,
-        MESSAGE_MIDDLE,
-        MESSAGE_HALF,
-        MESSAGE_MIDDLE + MESSAGE_HALF.y - 6.0,
+        Vec3::new(0.0, top + SOLAR_RISE, FRAME_Z + 8.0),
+        Vec2::new(44.0, 28.0),
+        35.0,
     );
-    add_trailer(parts);
+    add_trailer(parts, false);
 }
 
-/// A speed trailer: its display box, YOUR SPEED over it and the SPEED
-/// LIMIT sign on top, on the frame over the trailer (the speed is a part
-/// of its own).
-fn add_speed_trailer(parts: &mut Parts, limit: u32) {
-    add_panel(
-        parts,
-        SPEED_DISPLAY_MIDDLE,
-        SPEED_DISPLAY_HALF,
-        SPEED_SIGN_MIDDLE + 10.0,
+/// How far over a message board's top its solar panel's middle is,
+/// inches.
+const SOLAR_RISE: f32 = 13.0;
+
+/// A radar speed trailer: a small white trailer and one white panel on
+/// a white mast, SPEED over the black display box (the speed is a part
+/// of its own), and the SPEED LIMIT sign over it with `limit_sign`.
+fn add_speed_trailer(parts: &mut Parts, limit: u32, limit_sign: bool) {
+    // The trailer: the boards' one, smaller, painted white.
+    let mut small = Parts::default();
+    add_trailer(&mut small, true);
+    let scale = SMALL_TRAILER;
+    parts.board.append_scaled(small.orange, scale);
+    parts.steel.append_scaled(small.steel, scale);
+    parts.rubber.append_scaled(small.rubber, scale);
+    parts.metal.append_scaled(small.metal, scale);
+    if let Some((mut mesh, image)) = small.cells {
+        let mut scaled = Mesh::default();
+        scaled.append_scaled(std::mem::take(&mut mesh), scale);
+        parts.cells = Some((scaled, image));
+    }
+    parts.pieces.extend(
+        small
+            .pieces
+            .into_iter()
+            .map(|piece| piece.into_iter().map(|p| p.map(|c| c * scale)).collect()),
     );
-    if let Some(face) = sign_face(Kind::Regulatory, "YOUR|SPEED") {
-        let y = SPEED_DISPLAY_MIDDLE + SPEED_DISPLAY_HALF.y + face.size.y / 2.0 + 2.0;
-        frame_rail(parts, y);
+    // The mast, behind the panel.
+    let deck = DECK * scale;
+    let mast_z = 3.0;
+    block(
+        &mut parts.board,
+        Vec3::new(0.0, (deck + SPEED_MIDDLE) / 2.0, mast_z),
+        Vec3::new(1.6, (SPEED_MIDDLE - deck) / 2.0, 1.6),
+    );
+    // The panel: a white board, SPEED across its top, the display's black
+    // box under it.
+    block(
+        &mut parts.board,
+        Vec3::new(0.0, SPEED_MIDDLE, 0.0),
+        Vec3::new(SPEED_HALF.x, SPEED_HALF.y, 1.0),
+    );
+    let mut canvas = Canvas::new(SPEED_HALF * 2.0, 512, WHITE);
+    let edge = canvas::rect(-SPEED_HALF, SPEED_HALF);
+    let inner = canvas::rect(
+        -SPEED_HALF + Vec2::splat(0.8),
+        SPEED_HALF - Vec2::splat(0.8),
+    );
+    canvas.fill(&[edge], &[inner], [0.05, 0.05, 0.05]);
+    let display = speed_at() - Vec3::new(0.0, SPEED_MIDDLE, 0.0);
+    let (box_min, box_max) = (
+        Vec2::new(-SPEED_DISPLAY_HALF.x, display.y - SPEED_DISPLAY_HALF.y),
+        Vec2::new(SPEED_DISPLAY_HALF.x, display.y + SPEED_DISPLAY_HALF.y),
+    );
+    canvas.fill(&[canvas::rect(box_min, box_max)], &[], [0.03, 0.03, 0.03]);
+    let words = (SPEED_HALF.y + box_max.y) / 2.0;
+    canvas.text(
+        "SPEED",
+        Vec2::new(0.0, words),
+        6.0,
+        SPEED_HALF.x * 1.6,
+        [0.02, 0.02, 0.02],
+    );
+    let uv = canvas.uv_map();
+    let mut mesh = Mesh::default();
+    let at = |x: f32, y: f32| (Vec3::new(-x, SPEED_MIDDLE + y, -1.03)) * INCH;
+    let corners = [
+        (-SPEED_HALF.x, -SPEED_HALF.y),
+        (SPEED_HALF.x, -SPEED_HALF.y),
+        (SPEED_HALF.x, SPEED_HALF.y),
+        (-SPEED_HALF.x, SPEED_HALF.y),
+    ];
+    quad(
+        &mut mesh,
+        corners.map(|(x, y)| at(x, y)),
+        [-Vec3::Z; 4],
+        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
+        -Vec3::Z,
+    );
+    parts.signs.push((mesh, Arc::new(canvas.image())));
+    parts.pieces.push(box_points(
+        Vec3::new(0.0, SPEED_MIDDLE, 0.0) * INCH,
+        Vec3::new(SPEED_HALF.x, SPEED_HALF.y, 1.1) * INCH,
+    ));
+    if limit_sign && let Some(face) = sign_face(Kind::SpeedLimit, &limit.to_string()) {
+        let y = SPEED_MIDDLE + SPEED_HALF.y + face.size.y / 2.0 + 2.0;
+        block(
+            &mut parts.board,
+            Vec3::new(0.0, y, mast_z),
+            Vec3::new(1.6, face.size.y / 2.0, 1.6),
+        );
         plate(parts, &face, Vec3::new(0.0, y, -0.3));
     }
-    if let Some(face) = sign_face(Kind::SpeedLimit, &limit.to_string()) {
-        frame_rail(parts, SPEED_SIGN_MIDDLE);
-        plate(parts, &face, Vec3::new(0.0, SPEED_SIGN_MIDDLE, -0.3));
-    }
-    add_trailer(parts);
 }
+
+/// How big the radar trailer is against the boards' trailer.
+const SMALL_TRAILER: f32 = 0.7;
 
 /// Where a message board's message goes and a speed trailer's speed.
 fn message_at() -> Vec3 {
@@ -1660,7 +1769,7 @@ fn message_at() -> Vec3 {
 }
 
 fn speed_at() -> Vec3 {
-    Vec3::new(0.0, SPEED_DISPLAY_MIDDLE, -1.05)
+    Vec3::new(0.0, SPEED_DISPLAY_MIDDLE, -1.1)
 }
 
 /// A roll-up sign: its fabric face (any sign, fluorescent orange for
@@ -1904,7 +2013,9 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         Device::ArrowBoard => add_arrow_board(&mut parts),
         Device::RollUpSign => add_roll_up(&mut parts, settings.sign, settings.pass_left),
         Device::MessageBoard => add_message_board(&mut parts),
-        Device::SpeedTrailer => add_speed_trailer(&mut parts, settings.speed_limit),
+        Device::SpeedTrailer => {
+            add_speed_trailer(&mut parts, settings.speed_limit, settings.limit_sign)
+        }
     }
     let look = |material: Material, [r, g, b]: [f32; 3]| {
         crate::sketch::material_look(material, Color3::new(r, g, b))

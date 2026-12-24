@@ -36,7 +36,7 @@ Its turn (degrees, as any part's): its front, the side traffic sees, looks along
 WorkZoneDevice.Device: any
 ```
 
-Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (SPEED LIMIT over YOUR SPEED over ShownSpeed in LED digits, on a trailer). Cone by default.
+Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (a small white trailer with a white panel, SPEED over ShownSpeed in LED digits). Cone by default.
 
 #### WarningLight
 
@@ -100,7 +100,7 @@ A second message a MessageBoard shows in turn with Message, each for 2.5 seconds
 WorkZoneDevice.SpeedLimit: number
 ```
 
-The limit on a SpeedTrailer's SPEED LIMIT sign, miles an hour (5 to 85). 25 by default.
+A SpeedTrailer's limit, miles an hour (5 to 85): over it the speed flashes, and its SPEED LIMIT sign (LimitSign) shows it. 25 by default.
 
 #### ShownSpeed
 
@@ -109,6 +109,14 @@ WorkZoneDevice.ShownSpeed: number
 ```
 
 The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.
+
+#### LimitSign
+
+```luau
+WorkZoneDevice.LimitSign: boolean
+```
+
+If true, a SpeedTrailer carries the SPEED LIMIT sign over its panel. False by default.
 
 #### Reflectivity
 

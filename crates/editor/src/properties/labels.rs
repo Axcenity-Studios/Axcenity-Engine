@@ -829,6 +829,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("SecondMessage", tr_key("Second message")),
                     ("SpeedLimit", tr_key("Speed limit")),
                     ("ShownSpeed", tr_key("Speed shown")),
+                    ("LimitSign", tr_key("SPEED LIMIT sign")),
                 ],
             ),
             (PLACEMENT, &[POSITION, ORIENTATION]),

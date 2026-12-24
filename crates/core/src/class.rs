@@ -4597,6 +4597,8 @@ impl ClassName {
                 // none), miles an hour.
                 ("SpeedLimit", Value::Number(25.0)),
                 ("ShownSpeed", Value::Number(0.0)),
+                // A SPEED LIMIT sign over a speed trailer's panel.
+                ("LimitSign", Value::Bool(false)),
                 // How brightly its bands and rails shine back at
                 // headlights.
                 ("Reflectivity", Value::Number(1.0)),

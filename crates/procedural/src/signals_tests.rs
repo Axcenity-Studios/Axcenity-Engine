@@ -501,6 +501,7 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
                 second_message: String::new(),
                 speed_limit: 25,
                 shown_speed: 0,
+                limit_sign: false,
             };
             let (model, lamps) = device_model(&settings).unwrap();
             let (center, size) = (model.center, model.size);
@@ -542,6 +543,7 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
             second_message: String::new(),
             speed_limit: 25,
             shown_speed: 0,
+            limit_sign: false,
         };
         let (model, _) = device_model(&settings).unwrap();
         model
@@ -738,15 +740,23 @@ fn a_message_board_shows_its_two_messages_in_turn_and_a_speed_trailer_flashes_ov
         .unwrap();
     generators.update(&mut world, &assets);
     assert!(generators.next_signal_change(&world, start + 0.2).unwrap() <= 0.5);
-    // Its SPEED LIMIT and YOUR SPEED signs are on it.
-    let device = world.get(id).unwrap().children()[0];
-    let model = assets.model_blocking(&mesh(&world, device)).unwrap();
-    let signs = model
-        .primitives
-        .iter()
-        .filter(|p| p.material.name == "RoadSignSheeting")
-        .count();
-    assert_eq!(signs, 2);
+    // Its white SPEED panel is on it, and the SPEED LIMIT sign over it
+    // only when asked.
+    let signs = |world: &World| {
+        let device = world.get(id).unwrap().children()[0];
+        let model = assets.model_blocking(&mesh(world, device)).unwrap();
+        model
+            .primitives
+            .iter()
+            .filter(|p| p.material.name == "RoadSignSheeting")
+            .count()
+    };
+    assert_eq!(signs(&world), 1);
+    world
+        .set_property(id, "LimitSign", Value::Bool(true))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(signs(&world), 2);
 }
 
 #[test]
