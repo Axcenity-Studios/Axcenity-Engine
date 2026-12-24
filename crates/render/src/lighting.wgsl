@@ -2946,9 +2946,9 @@ var<private> weather_crown: f32 = 0.0;
 var<private> weather_lows: vec2<f32> = vec2<f32>(-1.0);
 
 // How deep a hollow the lowest corner (`weather_lows.x` 1) counts as for
-// its puddles (`puddle_in`): deeper than `PUDDLE_HOLLOW.x`, so a gutter
-// holds the first water, and a wheel path's 0.3 holds some once the road is
-// soaked, the crown none but a few ragged spots.
+// its puddles (`water_on_lows`): deeper than `PUDDLE_HOLLOW.x`, so a gutter
+// holds the first water, and a wheel path's 0.3 holds some in its deepest
+// stretches once the road is soaked, the crown none.
 const LOWS_DEEPEST: f32 = 0.4;
 // From how much crown a partial share lies in patches, and from how much
 // wholly (`weather_crown`).
@@ -3564,11 +3564,19 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
 // (`LOWS_POOLED`: how many units a stretch runs, and the least share a
 // gap keeps), and at their edges by up to `LOWS_RAGGED` of the marks
 // either way. The film of gathered water thins gradually from a pool to
-// the crown (`LOWS_FILM`, the lowness it starts and is whole at), and a
-// pool's mirror edge is feathered over `LOWS_FEATHER` units of depth.
+// the crown (`LOWS_FILM`: the lowness it starts at and is thickest at, and
+// how thick it gets there, short of standing water), and a pool's mirror
+// edge is feathered over `LOWS_FEATHER` units of depth, inside a narrow band
+// of thicker film (`LOWS_SHORE`, units of depth) where it thins out, so no
+// pool ends at a crisp line. A pool needs a low spot `LOWS_STANDING` deep:
+// .x at the first puddles, .y when soaked through (deeper than a plain
+// hollow's `PUDDLE_HOLLOW.y`, so even then about a third of a lane is
+// under water, along the curbs and in the ruts, and the rest stays damp).
 const LOWS_POOLED: vec2<f32> = vec2<f32>(5.0, 0.2);
 const LOWS_RAGGED: f32 = 0.16;
-const LOWS_FILM: vec2<f32> = vec2<f32>(0.04, 0.4);
+const LOWS_FILM: vec3<f32> = vec3<f32>(0.04, 0.4, 0.45);
+const LOWS_SHORE: f32 = 0.05;
+const LOWS_STANDING: vec2<f32> = vec2<f32>(0.3, 0.1);
 const LOWS_FEATHER: f32 = 0.035;
 fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32> {
     let rising = smoothstep(WET_GATHER.x, WET_GATHER.y, wetness);
@@ -3582,12 +3590,16 @@ fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32
     let pooled = mix(LOWS_POOLED.y, 1.35, smoothstep(0.3, 0.7, stretch));
     let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0) + 0.4 * cloud_noise2(place * 2.6 + 71.0) - 0.5;
     let low = max(lows * pooled + 2.0 * LOWS_RAGGED * ragged * smoothstep(0.0, 0.15, lows), 0.0);
-    let film = level * rising * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
-    let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, smoothstep(PUDDLE_START, 1.0, wetness));
+    let film = level * rising * LOWS_FILM.z * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
+    let needed = mix(LOWS_STANDING.x, LOWS_STANDING.y, smoothstep(PUDDLE_START, 1.0, wetness));
     let depth = puddle_depth(place, LOWS_DEEPEST * low);
-    let standing = smoothstep(0.93, 0.995, up) * smoothstep(PUDDLE_START, 0.5, wetness)
+    let wet_enough = smoothstep(PUDDLE_START, 0.5, wetness);
+    let standing = smoothstep(0.93, 0.995, up) * wet_enough
         * smoothstep(needed - LOWS_FEATHER, needed + LOWS_FEATHER, depth);
-    return vec2<f32>(standing, max(film, standing));
+    // (Only round a low spot: never over the crown, whatever its noise.)
+    let shore = level * wet_enough * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low)
+        * smoothstep(needed - LOWS_FEATHER - LOWS_SHORE, needed - LOWS_FEATHER, depth);
+    return vec2<f32>(standing, max(max(film, mix(film, 1.0, 0.45 * shore)), standing));
 }
 
 // The water standing on a surface at `place` facing `up`, for the ground's
@@ -4054,6 +4066,14 @@ fn weathered_lying(
     var film = weather_film(place, up, roughness, away);
     if ground {
         film = ground_film(roughness, away);
+    }
+    // A road that marks its low spots is damp, not glossy, away from its
+    // water (`weather_lows`): darker, but as rough as it is dry. A film
+    // between the pools (even one as rough as `WET_DAMP_ROUGHNESS`) mirrored
+    // the bright sky low over the street, so the damp road looked lighter
+    // than the dry road, where wet asphalt is darker.
+    if !ground && weather_lows.x >= 0.0 {
+        film = mix(roughness, film, smoothstep(0.0, 0.3, water.z));
     }
     // Gathered water in the low spots, then puddles.
     film = gathered_roughness(roughness, film, water.z);
