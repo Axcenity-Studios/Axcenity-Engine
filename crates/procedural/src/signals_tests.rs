@@ -482,8 +482,11 @@ fn a_signal_cabinet_is_one_part_made_again_when_it_changes() {
 
 #[test]
 fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
-    use crate::signals::work_zone::{Device, DeviceSettings, WarningLight, device_model};
+    use crate::signals::work_zone::{
+        ArrowMode, Device, DeviceSettings, WarningLight, device_model,
+    };
     use crate::signs::INCH;
+    use crate::signs::faces::Kind;
     for device in Device::ALL {
         for light in [WarningLight::None, WarningLight::Flashing] {
             let settings = DeviceSettings {
@@ -492,6 +495,8 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
                 pass_left: false,
                 road_closed: true,
                 reflectivity: 1.0,
+                arrow: ArrowMode::FlashingArrow,
+                sign: Kind::RoadWorkAhead,
             };
             let (model, lamps) = device_model(&settings).unwrap();
             let (center, size) = (model.center, model.size);
@@ -527,6 +532,8 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
             pass_left: false,
             road_closed,
             reflectivity: 1.0,
+            arrow: ArrowMode::FlashingArrow,
+            sign: Kind::RoadWorkAhead,
         };
         let (model, _) = device_model(&settings).unwrap();
         model
@@ -536,6 +543,93 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
     };
     assert!(sign(true));
     assert!(!sign(false));
+}
+
+#[test]
+fn an_arrow_board_lights_its_chevrons_one_after_another() {
+    let mut world = World::new();
+    let id = world.create(ClassName::WorkZoneDevice).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    world
+        .set_property(id, "Device", enum_value("WorkZoneDeviceKind", "ArrowBoard"))
+        .unwrap();
+    world
+        .set_property(
+            id,
+            "ArrowMode",
+            enum_value("WorkZoneArrowMode", "SequentialChevron"),
+        )
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let children = world.get(id).unwrap().children().to_vec();
+    let names: Vec<&str> = children
+        .iter()
+        .map(|&c| world.get(c).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Device", "ArrowLamps", "ArrowLamps", "ArrowLamps"]);
+    // The panel's bottom is 7 feet up (MUTCD 6K.04): its lamps are above.
+    for &group in &children[1..] {
+        let at = world
+            .get(group)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        assert!(at.y * 0.35 > 2.13, "{at:?}");
+    }
+    let lit = |world: &World| -> Vec<bool> {
+        children[1..]
+            .iter()
+            .map(|&c| {
+                world
+                    .get(c)
+                    .unwrap()
+                    .property("MeshId")
+                    .and_then(Value::as_str)
+                    .unwrap()
+                    .ends_with("-lit.glb")
+            })
+            .collect()
+    };
+    // A 1.6 second cycle in four steps: one chevron, two, three, none.
+    let start = 1_766_000_000.0;
+    for (at, expected) in [
+        (0.1, [true, false, false]),
+        (0.5, [true, true, false]),
+        (0.9, [true, true, true]),
+        (1.3, [false, false, false]),
+        (1.7, [true, false, false]),
+    ] {
+        generators.run_signals(&mut world, start + at, false);
+        assert_eq!(lit(&world), expected, "at {at}");
+    }
+    assert!(generators.next_signal_change(&world, start + 0.5).unwrap() <= 0.4);
+    // Each lamp model was made, lit and dark, and the lit one glows.
+    let shown = world
+        .get(children[1])
+        .unwrap()
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_owned();
+    let model = assets.model_blocking(&shown).unwrap();
+    assert!(model.primitives[0].material.emissive[0] > 1.0);
+    // Caution: the four corners flash together, one group.
+    world
+        .set_property(id, "ArrowMode", enum_value("WorkZoneArrowMode", "Caution"))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(id).unwrap().children().len(), 2);
+    // Any other device: no arrow lamps left behind.
+    world
+        .set_property(id, "Device", enum_value("WorkZoneDeviceKind", "RollUpSign"))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(id).unwrap().children().len(), 1);
+    assert_eq!(generators.next_signal_change(&world, start), None);
 }
 
 #[test]

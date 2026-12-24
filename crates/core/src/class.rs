@@ -4585,6 +4585,10 @@ impl ClassName {
                 ("PassSide", enum_item("RoadSignDirection", "Right")),
                 // A Type III barricade's ROAD CLOSED sign.
                 ("RoadClosed", Value::Bool(true)),
+                // What an arrow board shows, toward PassSide.
+                ("ArrowMode", enum_item("WorkZoneArrowMode", "FlashingArrow")),
+                // A roll-up sign's face.
+                ("Sign", enum_item("RoadSignKind", "RoadWorkAhead")),
                 // How brightly its bands and rails shine back at
                 // headlights.
                 ("Reflectivity", Value::Number(1.0)),

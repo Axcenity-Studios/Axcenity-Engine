@@ -733,9 +733,11 @@ impl Signals {
             world
                 .get(id)
                 .is_some_and(|i| pedestrian::WalkTiming::of(i).mode == pedestrian::WalkMode::Follow)
-        }) || self.beacons_flash()
-        {
+        }) {
             soonest = Some(0.5 - now.rem_euclid(0.5));
+        }
+        if let Some(wait) = self.beacons_wait(now) {
+            soonest = Some(soonest.map_or(wait, |s| s.min(wait)));
         }
         for &id in self.rigs.keys() {
             let Some(instance) = world.get(id) else {

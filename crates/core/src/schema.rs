@@ -522,6 +522,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "FoldingBarricade",
             "HazardBeacon",
             "RumbleStrip",
+            "ArrowBoard",
+            "RollUpSign",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneArrowMode",
+        items: &[
+            "FlashingArrow",
+            "SequentialArrow",
+            "SequentialChevron",
+            "DoubleArrow",
+            "Caution",
         ],
     },
     PropertyEnum {

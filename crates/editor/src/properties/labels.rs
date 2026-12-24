@@ -823,6 +823,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WarningLight", tr_key("Warning light")),
                     ("PassSide", tr_key("Traffic passes on")),
                     ("RoadClosed", tr_key("ROAD CLOSED sign")),
+                    ("ArrowMode", tr_key("Arrow board shows")),
+                    ("Sign", tr_key("Sign")),
                 ],
             ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
