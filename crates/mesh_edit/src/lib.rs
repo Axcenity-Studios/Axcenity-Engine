@@ -104,6 +104,9 @@ mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
+pub mod scene_export;
+#[cfg(test)]
+mod scene_export_tests;
 pub mod sculpt;
 pub mod sculpt_layers;
 #[cfg(test)]

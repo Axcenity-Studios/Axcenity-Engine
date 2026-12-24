@@ -181,6 +181,9 @@ pub(super) enum Command {
     /// File > Export Quantities as CSV… / JSON…: the Quantities panel's
     /// takeoff written to a file.
     ExportQuantities(QuantitiesFormat),
+    /// File > Export as Model…: the selection (or the world) as a .glb or
+    /// .obj for other programs (`app/export_model.rs`).
+    ExportModel,
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -612,6 +615,21 @@ impl EditorApp {
             tr_key("Import…"),
             tr_key("File"),
             &[],
+            None,
+            when(editing, not_editing),
+        );
+        add(
+            Command::ExportModel,
+            tr_key("Export as Model…"),
+            tr_key("File"),
+            &[
+                "glb",
+                "gltf",
+                "obj",
+                "blender",
+                "sketchup",
+                "export building",
+            ],
             None,
             when(editing, not_editing),
         );
@@ -2053,6 +2071,7 @@ impl EditorApp {
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
             Command::ExportQuantities(format) => self.export_quantities(format),
+            Command::ExportModel => self.export_model_with_dialog(),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),

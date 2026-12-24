@@ -131,6 +131,9 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+mod export_model;
+#[cfg(test)]
+mod export_model_tests;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -543,6 +546,8 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// File ▸ Export as Model's window (`app/export_model.rs`).
+    export_model: export_model::ExportModelWindow,
     /// The Play menu's Play in Browser: its build, then the page it serves
     /// (`app/files/play_in_browser.rs`).
     browser_play: files::BrowserPlay,
@@ -1444,6 +1449,7 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            export_model: export_model::ExportModelWindow::default(),
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
@@ -2934,6 +2940,7 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
+        self.export_model_frame(ctx);
         let building = self.build_game_frame(ctx);
         let browser = self.browser_play_frame(ctx);
         let busy = building

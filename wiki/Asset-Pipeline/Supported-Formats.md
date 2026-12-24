@@ -2,9 +2,9 @@
 title: Supported formats
 type: reference
 status: current
-verified: 2026-11-14
-verified_commit: 19c7179d
-source: [Cargo.toml, crates/assets/src/lib.rs, crates/convert/src/lib.rs, crates/assets/src/sky_image.rs, crates/assets/src/fonts.rs]
+verified: 2026-12-24
+verified_commit: af35bfe
+source: [Cargo.toml, crates/assets/src/lib.rs, crates/convert/src/lib.rs, crates/mesh_edit/src/scene_export.rs, crates/assets/src/sky_image.rs, crates/assets/src/fonts.rs]
 docs: [docs/project/assets.md, docs/rendering/models.md, docs/rendering/sky.md, docs/editor/assets.md]
 tags: [asset-pipeline, reference]
 ---
@@ -27,6 +27,8 @@ Source asset formats the engine reads. Project data files (JSON) are in [File fo
 | Packages | `.axpkg` | `zip` 2 | Asset packages between projects |
 | Cooked (generated) | `.axtex`, `.axlod`, `.axmodel` | `assets` | [Cooking](Cooking.md) |
 | Built games | `.axgame` (v1, v2) | `project/src/packed.rs` | v2: zstd per entry, mtimes |
+
+**Written** (editor, File ▸ Export as Model; `mesh_edit` `scene_export.rs`): `.glb` (textures inside, the Explorer's tree as nodes) and `.obj` + `.mtl` (textures in a folder beside it), in metres or engine units, materials shared by look. USD export is not done.
 
 **Not supported**: `.psd`, `.dds`, KTX2 (a model naming one loads without that texture and says so), Alembic (deferred, see ADR-0027), STL, PLY, glTF morph-weight animation, audio formats kira can't decode.
 
