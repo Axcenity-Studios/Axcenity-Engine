@@ -3,7 +3,7 @@
 //! wall's own, the nearest winning; skins laid into the faces, drawn with
 //! the finish's material file and lined up across pieces.
 
-use axcenity_core::{EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 
 use crate::floor_plan_tests::{floor_plan, make, opening, room, square, wall};
 
@@ -225,4 +225,63 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
     make(&mut world);
     let rails = reliefs(&world);
     assert_eq!(rails.len(), 4, "{rails:?}");
+}
+
+#[test]
+fn a_finish_runs_up_to_a_sloping_wall_top_inside_and_out() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    // The front wall's top rises from 10 to 14 along it.
+    world
+        .set_property(walls[0], "Rise", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(plan, "OutsideFinish", finish("Stucco"))
+        .unwrap();
+    world
+        .set_property(plan, "InsideFinish", finish("Drywall"))
+        .unwrap();
+    make(&mut world);
+    let meshes = |name: &str| -> Vec<(glam::Vec3, glam::Vec3)> {
+        world
+            .get(walls[0])
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&id| {
+                let part = world.get(id).unwrap();
+                (part.name() == name && part.class() == ClassName::MeshPart).then(|| {
+                    let vector = |key| crate::v3(part.property(key).unwrap().as_vector3().unwrap());
+                    (vector("Position"), vector("Size"))
+                })
+            })
+            .collect()
+    };
+    // From the rectangle's top up to the slope at the face's high end:
+    // outside 10 to 14 (round the corners), inside 10.1 to 13.9 (the
+    // room's face is 0.5 in from each end of the wall's 20).
+    for (name, low, high) in [("Cladding", 10.0, 14.0), ("Finish", 10.1, 13.9)] {
+        let made = meshes(name);
+        assert_eq!(made.len(), 1, "{name}: {made:?}");
+        let (at, size) = made[0];
+        assert!(
+            (at.y - size.y / 2.0 - low).abs() < 0.01,
+            "{name}: {at} {size}"
+        );
+        assert!(
+            (at.y + size.y / 2.0 - high).abs() < 0.01,
+            "{name}: {at} {size}"
+        );
+    }
+    // A level wall gets none.
+    assert!(
+        world
+            .get(walls[1])
+            .unwrap()
+            .children()
+            .iter()
+            .all(|&id| world.get(id).unwrap().class() != ClassName::MeshPart)
+    );
 }

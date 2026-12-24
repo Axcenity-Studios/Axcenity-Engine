@@ -410,6 +410,8 @@ pub struct Room {
     // Wall sides:
     /// The finish on its side of the walls round it, over the plan's.
     pub wall_finish: wall_sides::Side,
+    /// Whether a roof covers it (false: open to the sky).
+    pub has_roof: bool,
 }
 
 /// A FloorPlan read from the world: its settings and what's in it, in
@@ -668,6 +670,7 @@ impl Plan {
                     },
                     // Wall sides:
                     wall_finish: wall_sides::Side::of(item, "WallFinish", "WallFinishColor"),
+                    has_roof: flag(item, "HasRoof", true),
                 }),
                 ClassName::PlanRoof => roofs.push(Roof {
                     id: child,
@@ -1326,14 +1329,15 @@ impl Layout {
     /// rooms whose `Roof` is it, joined into one outline where they meet.
     /// A roof no room names covers the rest: the plan's outlines when no
     /// room names any roof, else every space but those another roof
-    /// covers.
+    /// covers. A room with `has_roof` false is under none (a courtyard);
+    /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan
             .rooms
             .iter()
-            .filter(|room| room.roof == Some(roof.id))
+            .filter(|room| room.roof == Some(roof.id) && room.has_roof)
             .filter_map(|room| space_of(room.point))
             .collect();
         if !own.is_empty() {
@@ -1344,21 +1348,31 @@ impl Layout {
             .rooms
             .iter()
             .filter(|room| {
-                room.roof
-                    .is_some_and(|r| r != roof.id && roofs.contains(&r))
+                // Open to the sky, or under another roof.
+                !room.has_roof
+                    || room
+                        .roof
+                        .is_some_and(|r| r != roof.id && roofs.contains(&r))
             })
             .filter_map(|room| space_of(room.point))
             .collect();
         if taken.is_empty() {
             return self.outlines(plan);
         }
-        joined(
-            spaces
-                .iter()
-                .filter(|space| !taken.contains(space))
-                .cloned()
-                .collect(),
-        )
+        let left: Vec<Vec<Vec2>> = spaces
+            .iter()
+            .filter(|space| !taken.contains(space))
+            .cloned()
+            .collect();
+        let together = joined(left.clone());
+        // Joined round a courtyard open to the sky, the outline would roof
+        // it over too: then each space gets its own roof.
+        let covered: f32 = together.iter().map(|o| area(o)).sum();
+        let own: f32 = left.iter().map(|o| area(o)).sum();
+        if covered > own + 0.01 {
+            return left;
+        }
+        together
     }
 
     /// The outline of every space the walls close round (their middle
