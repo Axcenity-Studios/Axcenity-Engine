@@ -35,7 +35,7 @@ use crate::road_props;
 use crate::sketch::material_look;
 use crate::streetscape::{self, VergeSurface};
 use crate::structures::{self, StructureSettings};
-use crate::wear_decals::{PlacedWear, Wear, wear_along};
+use crate::wear_decals::{PlacedWear, Wear, wear_along, wheel_paths};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
@@ -263,6 +263,37 @@ fn verge_box(outline: &[DVec2]) -> (f64, f64, f64) {
         .fold((f64::MAX, f64::MIN, f64::MIN), |(inner, outer, top), p| {
             (inner.min(p.x), outer.max(p.x), top.max(p.y))
         })
+}
+
+/// The middle of each lane of a road with `path`'s settings, in units out
+/// from its centre (left below 0), split as [`painted_lines`] splits them:
+/// between the median line (or the centre) and the edge line (or the
+/// gutter), `lanes_each_way` a side; and how wide each lane is. None for a
+/// path with no surface.
+pub(crate) fn lane_middles(path: &PathSettings) -> (Vec<f32>, f32) {
+    if path.surface == Surface::None {
+        return (Vec::new(), 0.0);
+    }
+    let half = f64::from(path.width) / 2.0;
+    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let edge = if path.edge_lines {
+        usable - EDGE_LINE_IN
+    } else {
+        usable
+    };
+    if edge <= inner {
+        return (Vec::new(), 0.0);
+    }
+    let lanes = path.lanes_each_way.max(1);
+    let wide = (edge - inner) / f64::from(lanes);
+    let middles = (0..lanes)
+        .flat_map(|k| {
+            let at = inner + wide * (f64::from(k) + 0.5);
+            [-at as f32, at as f32]
+        })
+        .collect();
+    (middles, wide as f32)
 }
 
 fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
@@ -1762,13 +1793,24 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     let curbs = if path.curbs { GUTTER } else { 0.0 };
     let mut placed = Vec::new();
     match path.surface {
-        Surface::Asphalt => placed.extend(wear_along(
-            line,
-            path.width - 2.0 * curbs,
-            Wear::Asphalt,
-            path.wear,
-            seed,
-        )),
+        Surface::Asphalt => {
+            placed.extend(wear_along(
+                line,
+                path.width - 2.0 * curbs,
+                Wear::Asphalt,
+                path.wear,
+                seed,
+            ));
+            // Each lane's wheel paths, worn darker and into ruts.
+            let (lanes, lane_width) = lane_middles(path);
+            placed.extend(wheel_paths(
+                line,
+                &lanes,
+                lane_width,
+                path.wear,
+                seed.rotate_left(29),
+            ));
+        }
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
         Surface::Concrete | Surface::Cobblestone | Surface::Planks => {}
