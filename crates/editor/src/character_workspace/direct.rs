@@ -1560,9 +1560,14 @@ impl CharacterWorkspace {
 
     /// Whether `point` (in the world) can be seen from last frame's camera,
     /// found with exact rays against the posed body (not the overlay's own
-    /// test): a ray through it, or through a point `slack` points beside it
-    /// on the screen, meets nothing more than `depth` (in the file's metres)
-    /// nearer the camera, or misses the body (`point` is at its outline).
+    /// test): a ray through it, or through a point `slack` points beside,
+    /// above, below or diagonally off it on the screen, meets nothing more
+    /// than `depth` (in the file's metres) nearer the camera, or misses the
+    /// body (`point` is at its outline). The diagonals match the overlay's
+    /// own test, which looks over a square of texels round a handle
+    /// ([`HANDLE_SIGHT`]): without them a handle whose open side was off to
+    /// a corner, the far eye behind the nose's edge in some poses of the
+    /// idle sway, counted as drawn behind the skin.
     #[cfg(test)]
     pub fn in_sight(&mut self, point: Vec3, slack: f32, depth: f32) -> bool {
         let (Some(view), Some(rect)) = (self.direct.view, self.direct.view_rect) else {
@@ -1585,6 +1590,10 @@ impl CharacterWorkspace {
             egui::vec2(-slack, 0.0),
             egui::vec2(0.0, slack),
             egui::vec2(0.0, -slack),
+            egui::vec2(slack, slack),
+            egui::vec2(slack, -slack),
+            egui::vec2(-slack, slack),
+            egui::vec2(-slack, -slack),
         ]
         .into_iter()
         .any(|offset| {

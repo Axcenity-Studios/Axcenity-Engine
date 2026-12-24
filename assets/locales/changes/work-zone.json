@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Device": "Gerät",
+    "ROAD CLOSED sign": "Schild ROAD CLOSED",
+    "Traffic passes on": "Verkehr fährt vorbei auf",
+    "Warning light": "Warnleuchte"
+  },
+  "es": {
+    "Device": "Dispositivo",
+    "ROAD CLOSED sign": "Señal ROAD CLOSED",
+    "Traffic passes on": "El tráfico pasa por",
+    "Warning light": "Luz de advertencia"
+  },
+  "fr": {
+    "Device": "Dispositif",
+    "ROAD CLOSED sign": "Panneau ROAD CLOSED",
+    "Traffic passes on": "La circulation passe à",
+    "Warning light": "Feu d'avertissement"
+  },
+  "it": {
+    "Device": "Dispositivo",
+    "ROAD CLOSED sign": "Cartello ROAD CLOSED",
+    "Traffic passes on": "Il traffico passa a",
+    "Warning light": "Luce di avviso"
+  },
+  "ja": {
+    "Device": "機材",
+    "ROAD CLOSED sign": "ROAD CLOSED 標識",
+    "Traffic passes on": "車両の通過側",
+    "Warning light": "警告灯"
+  },
+  "ko": {
+    "Device": "장치",
+    "ROAD CLOSED sign": "ROAD CLOSED 표지",
+    "Traffic passes on": "차량 통과 쪽",
+    "Warning light": "경고등"
+  },
+  "pl": {
+    "Device": "Urządzenie",
+    "ROAD CLOSED sign": "Znak ROAD CLOSED",
+    "Traffic passes on": "Ruch omija z",
+    "Warning light": "Lampa ostrzegawcza"
+  },
+  "pt-BR": {
+    "Device": "Dispositivo",
+    "ROAD CLOSED sign": "Placa ROAD CLOSED",
+    "Traffic passes on": "O tráfego passa pela",
+    "Warning light": "Luz de advertência"
+  },
+  "ru": {
+    "Device": "Устройство",
+    "ROAD CLOSED sign": "Знак ROAD CLOSED",
+    "Traffic passes on": "Движение объезжает",
+    "Warning light": "Сигнальный фонарь"
+  },
+  "tr": {
+    "Device": "Cihaz",
+    "ROAD CLOSED sign": "ROAD CLOSED levhası",
+    "Traffic passes on": "Trafik geçiş yönü",
+    "Warning light": "Uyarı lambası"
+  },
+  "zh-Hans": {
+    "Device": "设施",
+    "ROAD CLOSED sign": "ROAD CLOSED 标志",
+    "Traffic passes on": "车辆通过侧",
+    "Warning light": "警示灯"
+  }
+}
