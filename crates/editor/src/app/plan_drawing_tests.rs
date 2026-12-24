@@ -24,7 +24,7 @@ fn children_of(app: &EditorApp, plan: InstanceId, class: ClassName) -> Vec<Insta
 
 /// A plan of two rooms side by side, 30 by 20 units, a door between them
 /// and a window and a front door in the outside walls.
-fn two_rooms(app: &mut EditorApp) -> InstanceId {
+pub(super) fn two_rooms(app: &mut EditorApp) -> InstanceId {
     let plan = inserted(app, Insertable::FloorPlan, None);
     app.plan_action(PlanAction::AddWalls {
         plan,
