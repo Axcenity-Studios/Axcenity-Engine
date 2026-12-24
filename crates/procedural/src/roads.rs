@@ -94,7 +94,7 @@ const SETTS: Color3 = Color3::new(0.45, 0.44, 0.42);
 const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
 const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
-const SIDEWALK: Color3 = Color3::new(0.7, 0.69, 0.66);
+const SIDEWALK: Color3 = Color3::new(0.68, 0.68, 0.67);
 const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
@@ -368,7 +368,12 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Verge", _) => {
             let (material, color) = streetscape::verge_look(path.verge_surface)
                 .unwrap_or((Material::Concrete, SIDEWALK));
-            (material, color, String::new())
+            let variant = if path.verge_surface == VergeSurface::Pavers {
+                streetscape::PAVER_MATERIAL.to_owned()
+            } else {
+                String::new()
+            };
+            (material, color, variant)
         }
         ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
         ("Sidewalks", _) => (

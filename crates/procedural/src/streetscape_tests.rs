@@ -351,11 +351,14 @@ fn a_grass_strip_has_soil_along_its_edges_and_mulch_stays_above_the_ground() {
     let inner = at.iter().map(|p| p.z.abs()).fold(f32::MAX, f32::min);
     let outer = at.iter().map(|p| p.z.abs()).fold(f32::MIN, f32::max);
     assert!((inner - curb_back).abs() < 0.01 && (outer - (curb_back + 4.0)).abs() < 0.01);
-    // Just above the ground Apply lays there.
+    // Above the ground Apply lays there, just under the concrete's top.
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let ground = settings.ground_offset(curb_back + 2.0);
     let top = at.iter().map(|p| p.y).fold(f32::MIN, f32::max);
-    assert!(top > ground && top < ground + 0.01, "{top} over {ground}");
+    assert!(
+        top > ground + 0.02 && top < ground + 0.04,
+        "{top} over {ground}"
+    );
     // Its edge on the grass's side wanders, and dips under the ground.
     let edges: Vec<f32> = at
         .iter()
