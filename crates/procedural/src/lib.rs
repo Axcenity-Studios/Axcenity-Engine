@@ -48,6 +48,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_material_file_tests;
+#[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
