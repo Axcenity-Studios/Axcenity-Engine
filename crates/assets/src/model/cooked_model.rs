@@ -329,6 +329,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data,
         evergreen,
         season_shift,
         draw_distance,
@@ -424,6 +425,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.text(surface);
     images.write_channel(out, height_texture.as_ref());
     out.floats(&[*parallax_depth, *draw_distance, *retroreflection]);
+    out.u8(u8::from(*lowness_data));
     Some(())
 }
 
@@ -968,6 +970,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let surface = input.text()?;
     let height_texture = channel(input)?;
     let [parallax_depth, draw_distance, retroreflection] = input.floats()?;
+    let lowness_data = input.bool()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -995,6 +998,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data,
         evergreen,
         season_shift,
         draw_distance,
@@ -1533,6 +1537,10 @@ mod tests {
                 "laurel",
                 r#"{"axcenity_flutter": 0.05, "axcenity_glossy_leaf": true, "axcenity_foliage": true, "axcenity_evergreen": true}"#,
             ),
+            (
+                "road",
+                r#"{"axcenity_hang": true, "axcenity_glossy_leaf": true, "axcenity_lowness": true}"#,
+            ),
         ] {
             let mut file: serde_json::Value =
                 serde_json::from_str(&crate::model::tests::pyramid_with(extras, "")).unwrap();
@@ -1570,6 +1578,8 @@ mod tests {
             // And how far it's drawn painted on a terrain.
             let reach = if name == "drape" { 400.0 } else { 0.0 };
             assert_eq!(material.draw_distance, reach, "{model}");
+            // And whether its colours mark where water gathers.
+            assert_eq!(material.lowness_data, name == "road", "{model}");
         }
         let _ = fs::remove_dir_all(project);
     }

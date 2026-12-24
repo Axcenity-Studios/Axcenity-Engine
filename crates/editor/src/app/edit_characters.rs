@@ -236,6 +236,15 @@ fn shown_source(source: &Arc<PrefabSource>, assets: &Assets) -> Option<Arc<Prefa
 /// Instances. Returns the poses, by `world`'s Instances, and whether every
 /// body was posed (or its model can't be read).
 fn pose_at_rest(world: &mut World, assets: &Assets, characters: &[InstanceId]) -> (Poses, bool) {
+    // Whether any part is still loading, taken before posing: a part whose
+    // model comes in while the others are posed (it loads on its own
+    // thread) isn't posed this time, so this pose isn't complete even
+    // though nothing is loading any more by the end of it. Taken after
+    // posing, a hairstyle that came in during it (reading its strands
+    // makes it one of the last) was left unposed for good.
+    let parts_in = characters.iter().all(|&character| {
+        applier::body_of(world, character).is_none_or(|body| none_loading(world, assets, body))
+    });
     let mut shadow = World::new();
     let shadow_workspace = shadow.workspace();
     // The shadow's Instance → the editor's.
@@ -302,34 +311,40 @@ fn pose_at_rest(world: &mut World, assets: &Assets, characters: &[InstanceId]) -
         }
     }
     // Done when every body is posed, or its model can't be read, and no
-    // part on it is still loading: a part (a garment, the hair) whose
-    // model comes in after the body's is placed and posed only by posing
-    // again, so until then it would stay where it was made, unposed.
-    let mesh_of = |id: InstanceId| {
-        world
-            .get(id)
-            .filter(|part| part.class() == ClassName::MeshPart)
-            .and_then(|part| part.property("MeshId"))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    let complete = characters.iter().all(|&character| {
-        let Some(body) = applier::body_of(world, character) else {
-            return true;
-        };
-        let body_done = poses.contains_key(&body)
-            || matches!(
-                assets.model_slot(&mesh_of(body).unwrap_or_default()),
-                Slot::Failed
-            );
-        body_done
-            && world.descendants_iter(body).all(|part| {
-                mesh_of(part).is_none_or(|mesh| {
-                    mesh.is_empty() || !matches!(assets.model_slot(&mesh), Slot::Loading)
-                })
+    // part on it was still loading when it was posed: a part (a garment,
+    // the hair) whose model comes in after the body's is placed and posed
+    // only by posing again, so until then it would stay where it was made,
+    // unposed.
+    let complete = parts_in
+        && characters.iter().all(|&character| {
+            applier::body_of(world, character).is_none_or(|body| {
+                poses.contains_key(&body)
+                    || matches!(
+                        assets.model_slot(&mesh_of(world, body).unwrap_or_default()),
+                        Slot::Failed
+                    )
             })
-    });
+        });
     (poses, complete)
+}
+
+/// A MeshPart's `MeshId`.
+fn mesh_of(world: &World, id: InstanceId) -> Option<String> {
+    world
+        .get(id)
+        .filter(|part| part.class() == ClassName::MeshPart)
+        .and_then(|part| part.property("MeshId"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// Whether no part below `body` has a model still loading.
+fn none_loading(world: &World, assets: &Assets, body: InstanceId) -> bool {
+    world.descendants_iter(body).all(|part| {
+        mesh_of(world, part).is_none_or(|mesh| {
+            mesh.is_empty() || !matches!(assets.model_slot(&mesh), Slot::Loading)
+        })
+    })
 }
 
 /// Every character in the Workspace that keeps a description (as

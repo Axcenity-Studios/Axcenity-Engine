@@ -4461,12 +4461,37 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "SidewalkWidth",
-        "Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.",
+        "Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Verge",
+        "Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "VergeSurface",
+        "What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TreeGrateSpacing",
+        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TreeGrateShape",
+        "The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "CurbRamps",
+        "Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.",
     ),
     (
         ClassName::TerrainPath,
         "Crosswalks",
-        "Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).",
+        "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
     ),
     (
         ClassName::TerrainPath,
@@ -9918,6 +9943,31 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::NavigationAgent,
         "DestinationReached",
         "Fires when the agent reaches its Destination. The handler gets no arguments.",
+    ),
+    (
+        ClassName::Climate,
+        "DayStarted",
+        "Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).",
+    ),
+    (
+        ClassName::Climate,
+        "Sunrise",
+        "Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.",
+    ),
+    (
+        ClassName::Climate,
+        "Sunset",
+        "Fires when the clock passes today's sunset (SunsetTime).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonChanged",
+        "Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).",
+    ),
+    (
+        ClassName::Climate,
+        "YearStarted",
+        "Fires when a new year starts (the first day of spring). The handler gets the new Year.",
     ),
     (
         ClassName::Sequence,

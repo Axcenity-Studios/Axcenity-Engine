@@ -145,6 +145,7 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_sheet;
+mod plan_print;
 mod road_panel;
 mod roads;
 mod sketches;
@@ -2884,6 +2885,7 @@ impl EditorApp {
         self.probe_bake_window(ctx);
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
+        self.print_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
@@ -3080,6 +3082,8 @@ mod palette_tests;
 mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_print_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]

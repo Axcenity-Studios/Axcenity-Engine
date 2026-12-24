@@ -430,6 +430,67 @@ Climate.LeafLitter: number
 
 Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
 
+### Events
+
+#### DayStarted
+
+```luau
+Climate.DayStarted: Signal
+```
+
+Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).
+
+#### Sunrise
+
+```luau
+Climate.Sunrise: Signal
+```
+
+Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.
+
+#### Sunset
+
+```luau
+Climate.Sunset: Signal
+```
+
+Fires when the clock passes today's sunset (SunsetTime).
+
+```lua
+local climate = game.Lighting.Climate
+climate.Sunset:Connect(function()
+	world.StreetLamp.PointLight.Enabled = true
+end)
+climate.Sunrise:Connect(function()
+	world.StreetLamp.PointLight.Enabled = false
+end)
+```
+
+#### SeasonChanged
+
+```luau
+Climate.SeasonChanged: Signal
+```
+
+Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).
+
+```lua
+local climate = game.Lighting.Climate
+climate.SeasonChanged:Connect(function(season)
+	if season == Enum.Season.Winter then
+		world.Pond.Material = Enum.Material.Ice
+	end
+end)
+```
+
+#### YearStarted
+
+```luau
+Climate.YearStarted: Signal
+```
+
+Fires when a new year starts (the first day of spring). The handler gets the new Year.
+
 ### Functions
 
 #### ApplyBiome
@@ -479,4 +540,61 @@ Climate:GetGroundAt(day: number?): { SnowDepth: number, CanopySnowDepth: number,
 ```
 
 What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
+
+#### GetDate
+
+```luau
+Climate:GetDate(day: number?): { Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }
+```
+
+The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as "Spring 3, Year 1, 06:30", ready to show players.
+
+```lua
+local climate = game.Lighting.Climate
+local date = climate:GetDate()
+print(date.Text) -- Summer 3, Year 1, 18:30
+if date.Season == Enum.Season.Summer and date.Hour >= 18 then
+	print("A long summer evening")
+end
+```
+
+#### GetSunTimes
+
+```luau
+Climate:GetSunTimes(day: number?): (number, number, number)
+```
+
+When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.
+
+#### SetTime
+
+```luau
+Climate:SetTime(hour: number): ()
+```
+
+Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.
+
+#### GetTimeSignal
+
+```luau
+Climate:GetTimeSignal(hour: number): Signal
+```
+
+A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.
+
+#### AtTime
+
+```luau
+Climate:AtTime(hour: number, handler: (hour: number) -> ()): Connection
+```
+
+Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).
+
+```lua
+local climate = game.Lighting.Climate
+climate:AtTime(18, function()
+	print("Six o'clock: the shop closes")
+	world.ShopDoor.Transparency = 0
+end)
+```
 

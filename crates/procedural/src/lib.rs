@@ -110,6 +110,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod streetscape;
+#[cfg(test)]
+mod streetscape_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;

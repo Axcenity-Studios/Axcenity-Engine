@@ -3810,6 +3810,18 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // A planting strip Verge units wide between the curb and
+                // the sidewalk (only with a sidewalk): Grass (the ground),
+                // Mulch or Pavers; cast iron tree grates every
+                // TreeGrateSpacing units in a paver strip (0 for none),
+                // Square or Round (TreeGrateShape);
+                // and, on, curb ramps with yellow tactile pads at its
+                // curbed corners.
+                ("Verge", Value::Number(0.0)),
+                ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
+                ("TreeGrateSpacing", Value::Number(0.0)),
+                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                ("CurbRamps", Value::Bool(true)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
@@ -5478,7 +5490,6 @@ impl ClassName {
             | ClassName::Clouds
             | ClassName::Weather
             | ClassName::Season
-            | ClassName::Climate
             | ClassName::ClimateSeason
             | ClassName::Weathering
             | ClassName::OutlineEffect
@@ -5615,6 +5626,16 @@ impl ClassName {
             // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
+            // The clock: `DayStarted` (year, day of the year) at midnight,
+            // `Sunrise` and `Sunset`, `SeasonChanged` (the new season) and
+            // `YearStarted` (the new year), as Day passes them.
+            ClassName::Climate => &[
+                "DayStarted",
+                "Sunrise",
+                "Sunset",
+                "SeasonChanged",
+                "YearStarted",
+            ],
             // Fires once when it breaks past its BreakForce or BreakTorque.
             ClassName::WeldConstraint
             | ClassName::HingeConstraint
