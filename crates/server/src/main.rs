@@ -678,6 +678,8 @@ fn set_network_options(
     // A secured server asks the router to forward its port (MP5b), unless
     // told not to or only measuring.
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
+    // Players in web pages join over WebSockets (browser plan W6).
+    network.set_websocket_port(arguments.websocket);
     // `ReplayService:StopRecording` saves beside the server's saves (Phase 81).
     network.set_replay_folder(save_folder.map(|data| data.join("replays")));
 }
