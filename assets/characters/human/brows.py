@@ -216,20 +216,18 @@ def thinner(alpha):
     return 255.0 * (np.clip(out, 0.0, 255.0) / 255.0) ** DENSER
 
 
-def painting_on_cards(assets, size):
-    """`PAINTING` drawn into `CARDS`' layout: each texel of a card's face
-    takes the colour at the same place in the painting's face (the two
-    share their faces, in order), alpha kept, colour `COLOUR`."""
-    folder = os.path.join(assets, "eyebrows")
-    cards_uv, cards = layout(os.path.join(folder, CARDS, CARDS + ".obj"))
-    paint_uv, painted = layout(os.path.join(folder, PAINTING, PAINTING + ".obj"))
+def redrawn(cards_obj, paint_obj, source, size):
+    """`source` (a painting's texels, height x width or height x width x
+    channels) drawn into the card layout of `cards_obj` at `size` texels
+    square: each texel of a card's face takes the painting's at the same
+    place in the face `paint_obj` gives the painting (the two OBJs share
+    their faces, in order)."""
+    cards_uv, cards = layout(cards_obj)
+    paint_uv, painted = layout(paint_obj)
     if [len(f) for f in cards] != [len(f) for f in painted]:
-        raise SystemExit(f"{PAINTING} and {CARDS} don't share their faces")
-    source = np.asarray(Image.open(os.path.join(folder, PAINTING, PAINTING + ".png")).convert("RGBA"),
-                        dtype=np.float32)[..., 3]
-    source = thinner(source)
-    height, width = source.shape
-    alpha = np.zeros((size, size), np.float32)
+        raise SystemExit(f"{paint_obj} and {cards_obj} don't share their faces")
+    height, width = source.shape[:2]
+    out = np.zeros((size, size) + source.shape[2:], np.float32)
     ys, xs = np.mgrid[0:size, 0:size]
     u, v = (xs + 0.5) / size, 1 - (ys + 0.5) / size
     for card, paint in zip(cards, painted):
@@ -247,9 +245,22 @@ def painting_on_cards(assets, size):
             x0, y0 = x.astype(int), y.astype(int)
             x1, y1 = np.minimum(x0 + 1, width - 1), np.minimum(y0 + 1, height - 1)
             fx, fy = x - x0, y - y0
+            if source.ndim == 3:
+                fx, fy = fx[..., None], fy[..., None]
             sample = (source[y0, x0] * (1 - fx) * (1 - fy) + source[y0, x1] * fx * (1 - fy)
                       + source[y1, x0] * (1 - fx) * fy + source[y1, x1] * fx * fy)
-            alpha[inside] = sample[inside]
+            out[inside] = sample[inside]
+    return out
+
+
+def painting_on_cards(assets, size):
+    """`PAINTING` drawn into `CARDS`' layout (`redrawn`), thinned, alpha
+    kept, colour `COLOUR`."""
+    folder = os.path.join(assets, "eyebrows")
+    source = np.asarray(Image.open(os.path.join(folder, PAINTING, PAINTING + ".png")).convert("RGBA"),
+                        dtype=np.float32)[..., 3]
+    alpha = redrawn(os.path.join(folder, CARDS, CARDS + ".obj"), os.path.join(folder, PAINTING, PAINTING + ".obj"),
+                    thinner(source), size)
     rgba = np.empty((size, size, 4), np.uint8)
     # Each hair darkest at its core and lighter toward its faint edges, so
     # the hairs show apart: in one flat colour, with alpha alone, the brows

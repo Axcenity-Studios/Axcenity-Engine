@@ -35,6 +35,11 @@ This step, in plain Python:
   paints them as a few thick, separate hairs, which read as spikes under
   the eye beside Paul's reference. The lashes' map keeps `LOWER_LASHES` of
   its opacity where only the lower lids' cards sample it.
+- **Lighter iris, fuller lashes** (version 5): the iris at `IRIS_LIGHT`
+  0.9 with its fibres and a darker pupil, for the engine's light (the iris
+  and pupil read as one grey-black disc there); whites at 0.5; the lashes'
+  painting MakeHuman's `eyelashes03` (`LASH_PAINTING`) drawn into the
+  base's `eyelashes01` cards (needs `--assets`).
 - **The iris keeps its depth.** MakeHuman's ball carries its iris as a
   disc set back about 1 mm from the front of the white, so it already
   shifts against the eye's reflections as the view turns.
@@ -44,7 +49,7 @@ on the armature), so a second run changes nothing (a file of version 1
 or 2 loses its cornea primitive), and takes `Cornea` out of the
 materials `Human.build.json` records (run `manifests.py` after it):
 
-    python eyes.py            (no Blender needed)
+    python eyes.py --assets <MakeHuman system assets>   (no Blender needed)
     python eyes.py --check    (fails while the base still has the old eyes)
 
 Run it after `skin_detail.py` and before `default_model.py`, which takes
@@ -65,15 +70,15 @@ sys.path.insert(0, HERE)
 
 from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
-from brows import write_positions  # noqa: E402
+from brows import redrawn, write_positions  # noqa: E402
 from correctives import smooth  # noqa: E402
 
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_eyes"
 #: 1 and 2 drew the shell as a clear cornea; 3 leaves it out; 4 makes the
-#: iris brown.
-VERSION = 4
+#: iris brown; 5 lighter, for the engine, with MakeHuman's fuller lashes.
+VERSION = 5
 #: The ball's material: opaque, and wet.
 BALL_ROUGHNESS = 0.08
 #: The material versions 1 and 2 gave the shell.
@@ -82,9 +87,13 @@ CORNEA = "Cornea"
 IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: The iris's new hue (linear-light shares that sum to one: the reference's
 #: average iris), how much lighter than the painting's lightness it is, and
-#: over what share of its radius past its edge it fades back.
+#: over what share of its radius past its edge it fades back. Version 5:
+#: 0.9 (0.4). In the engine's studio light (the sun from above, so the eye
+#: under the brow takes the ambient light alone) the 0.4 iris was darker
+#: than its reflection of the grey backdrop, and the iris and pupil read
+#: as one grey-black disc (Paul, 2026-12-24: "iris and pupil visibility").
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 0.4
+IRIS_LIGHT = 0.9
 IRIS_EDGE = (0.98, 1.3)
 #: The pupil drawn smaller: each iris texel at radius r takes the
 #: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
@@ -110,16 +119,18 @@ EDGE_BAND, EDGE_BLUR = (0.95, 1.2), 0.05
 #: from what share of its radius the rim goes to a dark neutral limbus in
 #: `LIMBUS_HUE`. Measured on Paul's Happy against the cheek's lightness:
 #: iris 0.27, pupil 0.15; ours were 0.33 and 0.11, with a tan ring where the
-#: brown blended into the white.
-IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.6, 0.18, 0.9
+#: brown blended into the white. Version 5: 0.8 and 0.1 (0.6 and 0.18), so
+#: the fibres show and the pupil stands apart from the lighter iris.
+IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.8, 0.1, 0.9
 LIMBUS_HUE = np.array([0.5, 0.3, 0.2])
 #: The white: its painting's lightness times `WHITE_LIGHT` (Paul's whites
 #: read 0.51 of the cheek, ours 0.72), its tint (linear) next to the iris
 #: and toward the corners (from `WHITE_FROM` to `WHITE_TO` iris radii
 #: out), and darker under the upper lid: by `LID_SHADE` at the ball's top,
 #: from `SHADE_FROM` of its radius above its middle (Paul's white above
-#: the iris is 0.59 as light as below it, ours was 0.72).
-WHITE_LIGHT = 0.42
+#: the iris is 0.59 as light as below it, ours was 0.72). Version 5: 0.5
+#: (0.42): under the engine's top light the whites read grey.
+WHITE_LIGHT = 0.5
 WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.78, 0.7]), np.array([0.95, 0.55, 0.48])
 WHITE_FROM, WHITE_TO = 1.1, 2.0
 LID_SHADE, SHADE_FROM = 0.4, 0.05
@@ -141,6 +152,16 @@ INNER_LASHES, INNER_LASHES_REACH = 0.4, 0.2
 #: are long separate spikes whose shadows mark the white; Paul's read as a
 #: dense dark line along the lid).
 LASH_LENGTH = 0.7
+#: The lower lashes drawn this share of their length (version 5: as long
+#: as the upper ones, they read as spider legs under the eye; real lower
+#: lashes are about half as long).
+LOWER_LENGTH = 0.7
+#: Version 5: the lashes' painting is MakeHuman's `eyelashes03` (CC0, the
+#: same cards as `eyelashes01`, the base's, laid out apart): many fine
+#: hairs where `eyelashes01` paints a few thick ones, which read as
+#: separate spikes in the previews and nearly vanished in the engine
+#: (whose hashed alpha thins sparse hairs).
+LASH_PAINTING, LASH_CARDS = "eyelashes03", "eyelashes01"
 
 
 def marked(model):
@@ -405,9 +426,11 @@ def triangle_mask(uv, triangles, size):
     return mask
 
 
-def softer_lower_lashes(model, report):
+def softer_lower_lashes(model, report, assets):
     """Version 4: the lashes' map faded where only the lower lids' cards
-    sample it (the cards below the eyes' middle)."""
+    sample it (the cards below the eyes' middle). Version 5: the map is
+    `LASH_PAINTING`'s, drawn into `LASH_CARDS`' layout, and the lower
+    lashes shorter (`LOWER_LENGTH`)."""
     mesh = next(m for m in model.json["meshes"] if m.get("name") == "Lashes")
     primitive = mesh["primitives"][0]
     position = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
@@ -417,6 +440,11 @@ def softer_lower_lashes(model, report):
     middle = float(read(model, eyes["primitives"][0]["attributes"]["POSITION"])[:, 1].mean())
     lower = (position[triangles][:, :, 1] < middle).all(axis=1)
     image = eye_texture(model, primitive["material"])
+    folder = os.path.join(assets, "eyelashes")
+    painting = np.asarray(Image.open(os.path.join(folder, LASH_PAINTING, LASH_PAINTING + ".png")).convert("RGBA"),
+                          dtype=np.float32) / 255.0
+    image = redrawn(os.path.join(folder, LASH_CARDS, LASH_CARDS + ".obj"),
+                    os.path.join(folder, LASH_PAINTING, LASH_PAINTING + ".obj"), painting, image.shape[0])
     size = image.shape[:2]
     only_lower = triangle_mask(uv, triangles[lower], size) & ~triangle_mask(uv, triangles[~lower], size)
     image[..., 3] = np.where(only_lower, image[..., 3] * LOWER_LASHES, image[..., 3])
@@ -442,7 +470,8 @@ def softer_lower_lashes(model, report):
     skin = read(model, body["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
     _, nearest = cKDTree(skin).query(position)
     root = skin[nearest]
-    write_positions(model, primitive["attributes"]["POSITION"], root + (position - root) * LASH_LENGTH)
+    length = np.where(position[:, 1] < middle, LOWER_LENGTH, LASH_LENGTH)[:, None]
+    write_positions(model, primitive["attributes"]["POSITION"], root + (position - root) * length)
     report["lower_lash_texels"] = int(only_lower.sum())
 
 
@@ -602,7 +631,7 @@ def drop_cornea(model, report):
     report["cornea"] = "left out"
 
 
-def change(path, check=False):
+def change(path, check=False, assets=None):
     model = Glb(path)
     done = marked(model)
     if done >= VERSION:
@@ -617,7 +646,7 @@ def change(path, check=False):
     elif not done:
         change_eyes(model, report)
     brown_iris(model, report)
-    softer_lower_lashes(model, report)
+    softer_lower_lashes(model, report, assets)
     lid_crease(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
@@ -628,9 +657,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", default=HERE)
     parser.add_argument("--check", action="store_true", help="say whether it is still to do and change nothing")
+    parser.add_argument("--assets", help="MakeHuman's system assets (the folder holding eyelashes/)")
     args = parser.parse_args()
     path = os.path.join(args.folder, PARTS)
-    report = change(path, check=args.check)
+    if not args.check and not args.assets:
+        parser.error("--assets is needed (the lashes' painting)")
+    report = change(path, check=args.check, assets=args.assets)
     if report is None:
         print(f"eyes: {PARTS} already has its wet eyes")
         return
