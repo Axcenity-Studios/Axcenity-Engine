@@ -776,6 +776,13 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
         .fold(0.0, f64::max);
     assert!(points(slab).all(|p| p.x.abs() > deck_ends - 0.01));
     assert!(points(slab).any(|p| p.x.abs() > deck_ends + 15.0));
+    // The deck's soffit sits below the road's buried underside, so the
+    // asphalt never shows through it.
+    let soffit = points(named(&pieces, "BridgeDeck"))
+        .filter(|p| p.x.abs() < 30.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(soffit < 30.0 - crate::roads::BURY - 0.03, "{soffit}");
     // Downspouts reach down under the deck.
     let lowest = points(named(&pieces, "DeckDrains"))
         .map(|p| p.y)
