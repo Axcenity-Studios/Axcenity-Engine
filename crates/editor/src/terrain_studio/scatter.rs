@@ -339,12 +339,26 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     sink: 0.0,
     ..LEAF_DRIFTS
 };
+/// A pine floor's fallen wood: twigs and sticks twice as thick on the
+/// ground as under broadleaves, in patches (Paul's target image,
+/// 2026-12-24), with fewer stones.
+pub const TAIGA_STICKS: RulePreset = RulePreset {
+    name: "Fallen Sticks",
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+             assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
+             assets/debris/ForestBranch.glb; assets/debris/ForestPebble.glb",
+    density: 7.0,
+    clumping: 0.5,
+    clump_size: 18.0,
+    seed: 173.0,
+    ..FOREST_DEBRIS
+};
 /// Flakes of pine bark under the conifers, the odd one face down.
 pub const BARK_CHIPS: RulePreset = RulePreset {
     name: "Bark Chips",
     models: "assets/plants/BarkChips.glb",
     spacing: 3.5,
-    density: 3.0,
+    density: 5.0,
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -503,7 +517,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 ];
 
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
-/// ferns, cones, bark chips, sticks and stones, and last the needle carpet
+/// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
 pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     CONIFERS,
@@ -513,7 +527,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     TAIGA_FERNS,
     PINE_CONES,
     BARK_CHIPS,
-    FOREST_DEBRIS,
+    TAIGA_STICKS,
     NEEDLE_CARPET,
 ];
 
