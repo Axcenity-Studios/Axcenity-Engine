@@ -175,7 +175,8 @@ fn drawn_on_top(slab: &crate::building::Block, world: glam::Vec3) -> glam::Vec2 
 #[test]
 fn courses_start_at_the_eave_and_the_picture_stands_up_the_slope_on_every_piece() {
     use crate::floor_plan::{Layout, Plan, RoofShape, roof_blocks};
-    for shape in [RoofShape::Gable, RoofShape::Hip] {
+    // Every pitched shape (a flat roof has no eave to start from).
+    for shape in RoofShape::ALL.into_iter().filter(|&s| s != RoofShape::Flat) {
         let mut world = World::new();
         let plan = floor_plan(&mut world);
         square(&mut world, plan);
@@ -214,7 +215,13 @@ fn courses_start_at_the_eave_and_the_picture_stands_up_the_slope_on_every_piece(
                 "{shape:?}: V must fall up the slope"
             );
             assert!((higher.x - here.x).abs() < 1e-3, "{shape:?}: courses level");
-            // The eave line sits on a copy's edge (whole courses from it).
+            // The eave line sits on a copy's edge (whole courses from it),
+            // on a slope rising from the eave (an upper band carries on
+            // from the band under it).
+            if face.climbed > 1e-3 {
+                checked += 1;
+                continue;
+            }
             let eave = face.eave[0];
             let along_eave = (face.eave[1] - face.eave[0]).normalize();
             let at_eave = drawn_on_top(slab, eave + along_eave * 0.37);
@@ -225,6 +232,61 @@ fn courses_start_at_the_eave_and_the_picture_stands_up_the_slope_on_every_piece(
             );
             checked += 1;
         }
-        assert!(checked >= 4, "{shape:?}: {checked} slopes checked");
+        let least = if shape == RoofShape::Shed { 1 } else { 4 };
+        assert!(checked >= least, "{shape:?}: {checked} slopes checked");
+    }
+}
+
+#[test]
+fn ridge_caps_face_up_enough_for_snow_and_tuck_into_both_slopes() {
+    use crate::building::Look;
+    use crate::floor_plan::{Layout, Plan, roof_blocks};
+    use glam::Vec3;
+    for covering in [Covering::ClayTiles, Covering::Corrugated, Covering::Slate] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        square(&mut world, plan);
+        let id = roof(&mut world, plan, "Gable", covering);
+        let read = Plan::of(&world, plan).unwrap();
+        let layout = Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == id).unwrap();
+        let outlines = layout.roof_outlines(&read, made);
+        let lines = crate::floor_plan::roof_lines(&read, &outlines, made);
+        let ridge = lines
+            .iter()
+            .find(|l| l.kind == crate::floor_plan::LineKind::Ridge)
+            .expect("a gable's ridge");
+        let blocks = roof_blocks(&read, &outlines, made);
+        let cap = blocks.iter().find(|b| b.name == "Covering").unwrap();
+        let Look::Swept(swept) = &cap.look else {
+            panic!("the covering is swept");
+        };
+        let along = (ridge.b - ridge.a).normalize();
+        let (mut above, mut tucked) = (0, false);
+        for (p, n) in swept.body.positions.iter().zip(&swept.body.normals) {
+            let p = cap.center + Vec3::from(*p);
+            let d = p - ridge.a;
+            let off = d - along * d.dot(along);
+            // Within a cap's width of the ridge, on its top: facing up
+            // past where snow starts to lie (shader.wgsl's `snow_cap`).
+            let across = Vec3::new(off.x, 0.0, off.z).length();
+            if across > 1.0 {
+                continue;
+            }
+            // How far over the slope under it (the slopes fall from the
+            // ridge at the roof's pitch).
+            let slope_y = ridge.a.y - across * made.pitch.to_radians().tan();
+            let height = p.y - slope_y;
+            if height > 0.05 && Vec3::from(*n).y > 0.1 {
+                above += 1;
+                assert!(
+                    Vec3::from(*n).y >= 0.64,
+                    "{covering:?}: a cap corner faces {n:?}, too steep for snow"
+                );
+            }
+            tucked |= height < -0.06;
+        }
+        assert!(above > 8, "{covering:?}: {above} corners on the cap");
+        assert!(tucked, "{covering:?}: its skirts reach into the slopes");
     }
 }
