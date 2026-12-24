@@ -22,18 +22,18 @@ use super::*;
 
 /// How much of a roof's height its parts take when their own height is
 /// left at 0, as a share of its peak's time in (`t`).
-const GAMBREL_BREAK: f32 = 0.45;
-const MANSARD_BREAK: f32 = 0.3;
-const DUTCH_BREAK: f32 = 0.45;
+const GAMBREL_BREAK: f32 = 0.4;
+const MANSARD_BREAK: f32 = 0.2;
+const DUTCH_BREAK: f32 = 0.3;
 const CLIPPED_BREAK: f32 = 0.65;
 /// Degrees a gambrel's and a mansard's lower slopes rise when their
 /// `LowerPitch` is left at 0.
-const GAMBREL_LOWER: f32 = 60.0;
-const MANSARD_LOWER: f32 = 72.0;
+const GAMBREL_LOWER: f32 = 58.0;
+const MANSARD_LOWER: f32 = 70.0;
 /// A saltbox's back slope moves in this much faster than its front, so
-/// its ridge sits a third of the way back and its back slope is longer
-/// and shallower.
-const SALTBOX_BACK: f32 = 2.0;
+/// its ridge sits two sevenths of the way back and its back slope is
+/// longer and shallower.
+const SALTBOX_BACK: f32 = 2.5;
 
 /// How high a roof's slopes are `t` in from their foot: bands, each its
 /// start (in `t`) and its rise per unit of `t`. The first starts at 0.
