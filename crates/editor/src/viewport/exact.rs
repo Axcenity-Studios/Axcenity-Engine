@@ -238,15 +238,15 @@ pub fn take_typing(ui: &egui::Ui, measure: Measure, typed: &mut String) {
     });
 }
 
-/// What shows by the cursor while a number is typed: "Distance 2.5m ⏎",
-/// dimmed while it isn't a number yet.
+/// What shows by the cursor while a number is typed: "Distance 2.5m",
+/// then a caret and ⏎, dimmed while it isn't a number yet.
 pub fn label(measure: Measure, typed: &str) -> (String, bool) {
     let ok = amount_of(measure, typed).is_some();
-    (format!("{} {typed}▏ ⏎", name(measure)), ok)
+    (format!("{} {typed}", name(measure)), ok)
 }
 
 /// Draws [`label`] just below and right of the cursor at `at`, kept inside
-/// `rect`.
+/// `rect`, with a drawn caret (the UI font has no caret glyph) and ⏎.
 pub fn paint_label(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -260,12 +260,16 @@ pub fn paint_label(
     } else {
         egui::Color32::from_gray(170)
     };
-    let galley = painter.layout_no_wrap(
-        text,
-        egui::FontId::proportional(crate::theme::type_scale::BODY),
-        color,
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let galley = painter.layout_no_wrap(text, font.clone(), color);
+    let enter = painter.layout_no_wrap("⏎".to_owned(), font, color);
+    const CARET: f32 = 3.0;
+    const GAP: f32 = 6.0;
+    let inner = egui::vec2(
+        galley.size().x + CARET + GAP + enter.size().x,
+        galley.size().y.max(enter.size().y),
     );
-    let size = galley.size() + egui::vec2(12.0, 8.0);
+    let size = inner + egui::vec2(12.0, 8.0);
     let wanted = egui::Rect::from_min_size(at + egui::vec2(18.0, 18.0), size);
     let shift = egui::vec2(
         (rect.right() - 6.0 - wanted.right()).min(0.0),
@@ -279,7 +283,18 @@ pub fn paint_label(
         egui::Stroke::new(1.0, crate::theme::overlay::MEASURE),
         egui::StrokeKind::Inside,
     );
-    painter.galley(back.min + egui::vec2(6.0, 4.0), galley, color);
+    let start = back.min + egui::vec2(6.0, 4.0);
+    let caret_x = start.x + galley.size().x + 1.5;
+    painter.line_segment(
+        [
+            egui::pos2(caret_x, start.y + 2.0),
+            egui::pos2(caret_x, start.y + galley.size().y - 2.0),
+        ],
+        egui::Stroke::new(1.0, color),
+    );
+    let enter_at = egui::pos2(caret_x + 1.5 + GAP, start.y);
+    painter.galley(start, galley, color);
+    painter.galley(enter_at, enter, color);
 }
 
 #[cfg(test)]

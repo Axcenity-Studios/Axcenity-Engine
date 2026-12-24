@@ -9,4 +9,4 @@ prs = []
 commits = []
 stability = "experimental"
 public = true
-evidence = "tested"
+evidence = "verified"

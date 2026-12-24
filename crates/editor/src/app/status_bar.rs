@@ -82,7 +82,8 @@ fn measurements(ui: &mut egui::Ui, font: &egui::FontId, measure: &Measurements) 
                 .id(edit_id)
                 .font(font.clone())
                 .desired_width(MEASURE_WIDTH)
-                .margin(egui::vec2(4.0, 1.0)),
+                .vertical_align(egui::Align::Center)
+                .margin(egui::vec2(4.0, 0.0)),
         )
         .on_hover_text(hint)
         .on_disabled_hover_text(hint);
@@ -112,6 +113,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
     let palette = theme::palette(ui.ctx());
     let font = egui::FontId::proportional(type_scale::CAPTION);
     ui.spacing_mut().item_spacing.x = theme::space::S;
+    // The row is the strip's height, so its text and the Measurements box
+    // centre in the strip rather than in a taller control row.
+    ui.spacing_mut().interact_size.y = ui.available_height();
     ui.horizontal_centered(|ui| {
         ui.add_space(theme::space::S);
         // Right to left: the counts, then work, then the selection; the
@@ -318,6 +322,9 @@ mod tests {
                         click.message |= drawn.message;
                         click.errors |= drawn.errors;
                         click.warnings |= drawn.warnings;
+                        if drawn.measured.is_some() {
+                            click.measured = drawn.measured;
+                        }
                     });
             }));
         }
@@ -396,5 +403,105 @@ mod tests {
         );
         assert!(click.message);
         assert!(!click.errors);
+    }
+
+    #[test]
+    fn the_measurements_box_shows_the_drag_then_takes_a_typed_amount() {
+        let mut measure = Measurements {
+            name: "Distance",
+            text: "2.5m".to_owned(),
+            live: true,
+        };
+        let live = Status {
+            selected: 1,
+            measure: Some(measure.clone()),
+            ..Default::default()
+        };
+        let (click, labels) = drawn(&live, Vec::new());
+        assert!(labels.iter().any(|l| l == "Distance"), "{labels:?}");
+        assert!(labels.iter().any(|l| l.contains("2.5m")), "{labels:?}");
+        assert_eq!(click.measured, None);
+
+        // Let go: click the box, type over it and press Enter.
+        measure.live = false;
+        let after = Status {
+            selected: 1,
+            measure: Some(measure),
+            ..Default::default()
+        };
+        let at = egui::pos2(
+            900.0 - theme::space::XS - MEASURE_WIDTH / 2.0,
+            200.0 - HEIGHT / 2.0,
+        );
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let (click, _) = drawn(
+            &after,
+            vec![
+                vec![egui::Event::PointerMoved(at)],
+                vec![press(true)],
+                vec![press(false)],
+                vec![key(egui::Key::A, egui::Modifiers::COMMAND)],
+                vec![egui::Event::Text("3ft".to_owned())],
+                vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+            ],
+        );
+        assert_eq!(click.measured.as_deref(), Some("3ft"));
+    }
+
+    /// With `AXCENITY_SNAPSHOTS`, saves `exact-numbers.png`: the number
+    /// typed by the cursor over a drag, and the status bar's Measurements
+    /// box at the bottom right.
+    #[test]
+    fn the_typed_number_shows_by_the_cursor_and_in_the_box() {
+        let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+            return;
+        };
+        let status = Status {
+            selected: 1,
+            measure: Some(Measurements {
+                name: "Distance",
+                text: "2.5m".to_owned(),
+                live: true,
+            }),
+            ..Default::default()
+        };
+        let path = std::path::PathBuf::from(folder).join("exact-numbers.png");
+        crate::snapshot::snapshot(&path, egui::vec2(900.0, 220.0), vec![Vec::new(); 3], |ui| {
+            egui::Panel::bottom("status")
+                .exact_size(HEIGHT)
+                .show(ui, |ui| {
+                    draw(ui, &status);
+                });
+            egui::CentralPanel::default().show(ui, |ui| {
+                let rect = ui.max_rect();
+                let painter = ui.painter();
+                painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(52, 58, 66));
+                let cursor = egui::pos2(560.0, 90.0);
+                painter.line_segment(
+                    [egui::pos2(380.0, 96.0), cursor],
+                    egui::Stroke::new(2.0, theme::overlay::MEASURE),
+                );
+                painter.circle_filled(cursor, 3.0, egui::Color32::WHITE);
+                crate::viewport::exact::paint_label(
+                    painter,
+                    rect,
+                    cursor,
+                    crate::gizmo::Measure::Distance,
+                    "2.5",
+                );
+            });
+        });
     }
 }
