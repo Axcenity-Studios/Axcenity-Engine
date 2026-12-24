@@ -48,6 +48,7 @@ axcenity-repo = { path = "crates/repo" }
 axcenity-cloud = { path = "crates/cloud" }
 axcenity-teamwork = { path = "crates/teamwork" }
 axcenity-updater = { path = "crates/updater", default-features = false }
+axcenity-voice = { path = "crates/voice" }
 axcenity-render = { path = "crates/render" }
 axcenity-render-types = { path = "crates/render-types" }
 axcenity-save = { path = "crates/save" }

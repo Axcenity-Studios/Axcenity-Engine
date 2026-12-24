@@ -145,12 +145,12 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
-mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
+mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -189,6 +189,7 @@ mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
+mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
@@ -819,6 +820,8 @@ pub struct EditorApp {
     assistant: assistant::AssistantUi,
     /// Settings > Asset libraries (`asset_libraries.rs`).
     libraries: asset_libraries::LibrariesUi,
+    /// Settings > Voices (`voice_settings.rs`).
+    voices: voice_settings::VoicesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -1581,6 +1584,7 @@ impl EditorApp {
             ai: Default::default(),
             assistant: Default::default(),
             libraries: Default::default(),
+            voices: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -2966,6 +2970,7 @@ impl EditorApp {
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
         self.asset_libraries_frame(ctx);
+        self.voices_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {

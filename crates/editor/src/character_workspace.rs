@@ -478,7 +478,7 @@ impl CharacterWorkspace {
             expression: None,
             face_controls: BTreeMap::new(),
             face_view: None,
-            speech: speech::Speech::default(),
+            speech: speech::Speech::with_voices(crate::voices::default_layout()),
             motion: Motion::default(),
             preview_written: false,
             follow: None,
@@ -1223,6 +1223,7 @@ impl CharacterWorkspace {
             .min(0.1);
         self.last_frame = Some(now);
         self.refresh();
+        self.follow_voice();
         self.advance(seconds);
         seconds
     }

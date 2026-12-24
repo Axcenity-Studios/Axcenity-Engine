@@ -115,6 +115,7 @@ mod tree_studio;
 mod ui_cost_tests;
 mod version_explorer;
 mod viewport;
+mod voices;
 mod watcher;
 mod watches;
 mod water_inspector;
@@ -430,6 +431,7 @@ fn main() -> eframe::Result {
             app.load_settings(ctx, creation_context.storage);
             app.set_global_assets(global_assets::default_folder());
             app.set_asset_libraries(asset_libraries::default_root());
+            app.set_voices(voices::default_layout());
             app.set_characters_folder(character_workspace::default_folder());
             app.set_templates_folder(EditorApp::default_templates_folder());
             app.set_plugin_data(plugins::default_folder());

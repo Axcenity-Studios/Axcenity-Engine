@@ -216,6 +216,14 @@ pub enum Intent {
     PickRecording,
     /// Times lines to this recording, or to none.
     SetRecording(Option<PathBuf>),
+    /// Gives the character this voice (the voice add-on's), or none: kept
+    /// in its file.
+    SetVoice(Option<axcenity_avatar::Voice>),
+    /// Says the line again in another take of the character's voice.
+    NewTake(String),
+    /// Saves the voice's last line as a sound and its lip sync (a file
+    /// dialog).
+    SaveVoiceLine,
     /// Mirrors a side onto the other, or resets a side, for a feature's
     /// left and right pairs or one pair (one undo step).
     Sides {
