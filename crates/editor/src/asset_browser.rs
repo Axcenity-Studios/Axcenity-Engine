@@ -41,9 +41,11 @@ use crate::widgets;
 pub use axcenity_editor_tools::asset_entry::{AssetEntry, AssetKind, AssetPayload, TexturePick};
 
 mod folder_view;
+pub mod look;
 pub mod origin;
 pub mod packages;
 mod panel;
+pub mod pictures;
 mod scan;
 pub mod thumbnails;
 
@@ -501,6 +503,14 @@ pub struct AssetBrowser {
     folder_view: folder_view::FolderView,
     /// Show hidden: the hidden folders show again, dimmed.
     show_hidden: bool,
+    /// Pictures of the 3D assets' tiles (`pictures.rs`).
+    pictures: pictures::Pictures,
+    /// The live view in a 3D tile's tooltip and the Quick Look window
+    /// (`look.rs`).
+    look: look::Look,
+    /// The editor's GPU, which the app sets each frame: `None` without
+    /// the wgpu renderer (tests), when tiles keep their icons.
+    pub render_state: Option<eframe::egui_wgpu::RenderState>,
 }
 
 impl AssetBrowser {
@@ -511,6 +521,7 @@ impl AssetBrowser {
         self.shared.clear();
         self.generation += 1;
         self.thumbnails.open(folder);
+        self.pictures.open(folder);
         self.scanned_at = None;
         self.dialog = None;
         self.open_package = None;
@@ -627,6 +638,7 @@ impl AssetBrowser {
     /// thumbnail.
     pub fn file_changed(&mut self, path: &str) {
         self.thumbnails.forget(path);
+        self.pictures.forget(path);
         self.origins_stale = true;
         self.refresh();
     }
@@ -773,6 +785,86 @@ impl AssetBrowser {
             library.thumbnails.get(ctx, &entry.path, kind)
         } else {
             self.global_thumbnails.get(ctx, &entry.path, kind)
+        }
+    }
+
+    /// The folder the asset `entry` is read from: the project's, an asset
+    /// library's or the global assets'. Empty for a built-in prop.
+    fn root_of(&self, entry: &AssetEntry) -> Option<PathBuf> {
+        if entry.kind == AssetKind::Prop {
+            return Some(PathBuf::new());
+        }
+        if self.is_local(&entry.path) {
+            self.folder.clone()
+        } else if let Some(&index) = self.shared_from.get(&entry.path.to_lowercase()) {
+            self.libraries
+                .get(index)
+                .map(|library| library.folder.clone())
+        } else {
+            self.library.clone()
+        }
+    }
+
+    /// The picture of a 3D asset's tile, drawn as it looks
+    /// (`pictures.rs`), asking for it the first time.
+    fn picture_of(
+        &mut self,
+        ctx: &egui::Context,
+        entry: &AssetEntry,
+    ) -> Option<egui::TextureHandle> {
+        let root = self.root_of(entry)?;
+        let gpu = self.render_state.as_ref().map(|state| pictures::Gpu {
+            device: state.device.clone(),
+            queue: state.queue.clone(),
+        });
+        self.pictures
+            .get(ctx, gpu.as_ref(), &root, &entry.path, entry.kind)
+    }
+
+    /// `entry` as the live view names it.
+    fn look_at(&self, entry: &AssetEntry) -> Option<look::Shown> {
+        Some(look::Shown {
+            root: self.root_of(entry)?,
+            path: entry.path.clone(),
+            kind: entry.kind,
+            name: entry.name.clone(),
+        })
+    }
+
+    /// Opens Quick Look on the model `file` from outside the project (a
+    /// Depot download in the asset library), read from its own folder.
+    pub fn quick_look_file(&mut self, file: &Path, name: &str) {
+        let (Some(root), Some(path)) = (file.parent(), file.file_name()) else {
+            return;
+        };
+        self.look.open_quick(look::Shown {
+            root: root.to_owned(),
+            path: path.to_string_lossy().into_owned(),
+            kind: AssetKind::Model,
+            name: name.to_owned(),
+        });
+    }
+
+    /// The Quick Look window, while it's open; the app draws it each frame
+    /// (it stays when the Assets tab is hidden). Space with nothing typed
+    /// closes it, unless the mouse is on a 3D tile, which took Space first.
+    pub fn quick_look_window(&mut self, ctx: &egui::Context) {
+        if !self.look.quick_open() {
+            return;
+        }
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+        {
+            self.look.close_quick();
+        }
+        let render_state = self.render_state.clone();
+        self.look.quick_window(ctx, render_state.as_ref());
+    }
+
+    /// Opens Quick Look on `entry` (or closes it if it shows `entry`).
+    pub fn quick_look(&mut self, entry: &AssetEntry) {
+        if let Some(shown) = self.look_at(entry) {
+            self.look.toggle_quick(shown);
         }
     }
 

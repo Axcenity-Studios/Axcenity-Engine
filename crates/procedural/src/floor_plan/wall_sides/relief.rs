@@ -60,6 +60,16 @@ impl Relief {
     pub fn wants_corner_boards(self) -> bool {
         matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
     }
+
+    /// How far its furthest point stands out of its skin's face.
+    pub fn out(self) -> f32 {
+        let furthest = |section: &[[f32; 2]]| section.iter().map(|p| p[1]).fold(0.0, f32::max);
+        match self {
+            Relief::Courses { butt, thin, .. } => butt.max(thin),
+            Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Units { out, .. } => out,
+        }
+    }
 }
 
 /// A batten 6 cm wide and 2.5 cm deep, slightly eased at its edges.
@@ -648,5 +658,16 @@ mod tests {
         // Finishes without depth have none.
         assert!(Finish::Stucco.relief().is_none());
         assert!(Finish::FloralWallpaper.relief().is_none());
+    }
+
+    #[test]
+    fn each_relief_says_how_far_it_stands_out_of_its_skin() {
+        let out = |finish: Finish| finish.relief().unwrap().out();
+        assert_eq!(out(Finish::LapSiding), 0.085);
+        assert_eq!(out(Finish::BoardAndBatten), 0.07);
+        assert_eq!(out(Finish::MetalCladding), 0.06);
+        assert_eq!(out(Finish::Brick), 0.03);
+        assert_eq!(out(Finish::Fieldstone), 0.07);
+        assert_eq!(out(Finish::Wainscoting), 0.085);
     }
 }

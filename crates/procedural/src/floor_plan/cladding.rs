@@ -192,6 +192,22 @@ pub(super) fn outside_layer(plan: &Plan, index: usize) -> Option<Layer> {
         .or_else(|| plan.settings.cladding.clone())
 }
 
+/// How far the outside of the wall at `index` stands out of the wall's
+/// own outer face: its skin's 0.01 plus its finish's relief (bricks,
+/// siding courses), or 0 with no outside layer. A trim laid over the
+/// wall (a belly band) stands off by this to sit on the relief's faces.
+/// Corner boards stand further out at the corners only
+/// (`corner_boards`).
+pub(super) fn outside_reach(plan: &Plan, index: usize) -> f32 {
+    if outside_layer(plan, index).is_none() {
+        return 0.0;
+    }
+    let relief = wall_sides::outside_finish(plan, index)
+        .and_then(|side| side.finish.relief())
+        .map_or(0.0, |relief| relief.out());
+    PROUD + relief
+}
+
 /// How `layer` is drawn.
 pub(super) fn outside_look(layer: &Layer) -> Look {
     part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref())

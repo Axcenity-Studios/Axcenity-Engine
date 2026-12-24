@@ -6,8 +6,8 @@
 
 use axcenity_assets::{Assets, Model};
 use axcenity_core::{ClassName, Color3, InstanceId, Value, Vector3, World};
-use axcenity_render::Camera;
 use axcenity_render::glam::Vec3;
+use axcenity_render::{Camera, DrawList, TextureRenderer};
 use axcenity_scene::part_box_edges;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -104,6 +104,9 @@ struct Drawn {
     view: View,
     size: (u32, u32),
     version: u64,
+    /// The assets' generation: a model or texture that finished loading
+    /// changes the picture.
+    generation: u64,
 }
 
 /// How much a model made again must change in size (as a share) before
@@ -309,11 +312,43 @@ impl ObjectViewer {
         self.view.zoom(scroll);
     }
 
+    /// What it shows as the game would draw it, from its camera: for a
+    /// picture drawn offscreen (the Assets panel's tiles).
+    pub fn draw_list(&self, assets: &Assets) -> DrawList {
+        axcenity_scene::build_draw_list(&self.shown, assets, self.camera())
+    }
+
+    /// Draws with `renderer` (made on another thread, so the first draw
+    /// doesn't wait for its pipelines) from now on.
+    pub fn adopt(&mut self, renderer: TextureRenderer, render_state: &RenderState) {
+        self.canvas.adopt(renderer, render_state);
+        self.drawn = None;
+    }
+
     /// Draws the toolbar and the view into `ui`, filling it.
     pub fn ui(&mut self, ui: &mut egui::Ui, render_state: Option<&RenderState>, assets: &Assets) {
         self.toolbar(ui);
         let size = ui.available_size().max(egui::vec2(1.0, 1.0));
-        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        self.view(ui, render_state, assets, size, true);
+    }
+
+    /// Draws the view alone into `ui`, `size` points: dragging turns and
+    /// pans it, the wheel zooms and a double-click frames when `interact`
+    /// (a tooltip's view only looks). Returns its response.
+    pub fn view(
+        &mut self,
+        ui: &mut egui::Ui,
+        render_state: Option<&RenderState>,
+        assets: &Assets,
+        size: egui::Vec2,
+        interact: bool,
+    ) -> egui::Response {
+        let sense = if interact {
+            egui::Sense::click_and_drag()
+        } else {
+            egui::Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(size, sense);
         if response.dragged_by(egui::PointerButton::Primary) {
             self.orbit(response.drag_delta());
         }
@@ -341,7 +376,7 @@ impl ObjectViewer {
                  and pick View to look at it here.",
                 ui.visuals().weak_text_color(),
             );
-            return;
+            return response;
         }
         let Some(render_state) = render_state else {
             paint_hint(
@@ -350,12 +385,13 @@ impl ObjectViewer {
                 "The Object Viewer needs the wgpu renderer.",
                 ui.visuals().weak_text_color(),
             );
-            return;
+            return response;
         };
         let drawn = Drawn {
             view: self.view,
             size: Canvas::pixels(ui, rect),
             version: self.version,
+            generation: assets.generation(),
         };
         // Textures still loading change the picture by themselves.
         let loading = assets.texture_progress().is_some();
@@ -368,7 +404,7 @@ impl ObjectViewer {
                 ui.ctx().request_repaint();
             }
         }
-        if response.hovered() {
+        if interact && response.hovered() {
             painter.text(
                 rect.left_bottom() + egui::vec2(8.0, -6.0),
                 egui::Align2::LEFT_BOTTOM,
@@ -377,6 +413,7 @@ impl ObjectViewer {
                 egui::Color32::from_white_alpha(170),
             );
         }
+        response
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {

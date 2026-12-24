@@ -40,6 +40,8 @@ mod elevation_tests;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_belly_band_tests;
+#[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
 mod floor_plan_cladding_tests;

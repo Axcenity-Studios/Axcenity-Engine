@@ -31,6 +31,7 @@ impl AssetBrowser {
         for library in &mut self.libraries {
             library.thumbnails.poll(ui.ctx());
         }
+        self.pictures.poll(ui.ctx());
         let width = ui.available_width();
         if width >= ONE_ROW_FROM {
             // Everything on one row: the chips, then the rest at the right.
@@ -1242,25 +1243,58 @@ impl AssetBrowser {
         }
         // Only tiles on screen ask for their thumbnail, so a long list
         // loads what's visible first.
-        let thumbnail = (ui.is_rect_visible(rect)
-            && matches!(
-                entry.kind,
-                AssetKind::Image
-                    | AssetKind::Texture
-                    | AssetKind::TextureSet
-                    | AssetKind::Material
-                    | AssetKind::Particle
-                    | AssetKind::Sky
-            ))
-        .then(|| self.thumbnail_of(ui.ctx(), entry))
-        .flatten();
-        // A picture's tooltip shows it larger, to see the whole texture.
-        let response = match &thumbnail {
-            Some(texture) => response.on_hover_ui(|ui| {
+        // A model, prefab or prop shows a picture drawn in 3D (`pictures.rs`).
+        let thumbnail = if !ui.is_rect_visible(rect) {
+            None
+        } else if matches!(
+            entry.kind,
+            AssetKind::Image
+                | AssetKind::Texture
+                | AssetKind::TextureSet
+                | AssetKind::Material
+                | AssetKind::Particle
+                | AssetKind::Sky
+        ) {
+            self.thumbnail_of(ui.ctx(), entry)
+        } else if look::in_3d(entry.kind) {
+            self.picture_of(ui.ctx(), entry)
+        } else {
+            None
+        };
+        let in_3d = look::in_3d(entry.kind);
+        // Space over a 3D tile opens it in Quick Look (and closes it again).
+        if in_3d
+            && response.hovered()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+        {
+            self.quick_look(entry);
+        }
+        // A 3D asset's tooltip shows it live, turning (`look.rs`), unless
+        // Quick Look is open; a picture's shows it larger, to see the whole
+        // texture.
+        let live = in_3d && !self.look.quick_open();
+        let response = match (&thumbnail, self.render_state.clone(), self.look_at(entry)) {
+            (_, Some(render_state), Some(shown)) if live => {
+                let look = &mut self.look;
+                response.on_hover_ui(|ui| {
+                    look.show(ui.ctx(), &render_state, &shown);
+                    if look.ready_to_draw() {
+                        look.hover_view(ui, &render_state);
+                    } else if let Some(texture) = &thumbnail {
+                        ui.add(
+                            egui::Image::new(texture).max_size(egui::Vec2::splat(look::HOVER_SIDE)),
+                        );
+                    }
+                    ui.label(hover);
+                    ui.weak(tr("Press Space for Quick Look, to turn it round yourself."));
+                })
+            }
+            (Some(texture), _, _) => response.on_hover_ui(|ui| {
                 ui.add(egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)));
                 ui.label(hover);
             }),
-            None => response.on_hover_text(hover),
+            (None, _, _) => response.on_hover_text(hover),
         };
         if can_edit && response.drag_started() {
             egui::DragAndDrop::set_payload(ui.ctx(), AssetPayload(entry.clone()));
@@ -1403,7 +1437,22 @@ impl AssetBrowser {
                 .filter(|path| self.is_local(path))
                 .cloned()
                 .collect();
+            let mut quick = false;
             response.context_menu(|ui| {
+                if (model || prefab || material)
+                    && ui
+                        .add(
+                            egui::Button::new(format!("{} {}", icons::EYE, tr("Quick Look")))
+                                .shortcut_text(tr("Space")),
+                        )
+                        .on_hover_text(tr(
+                            "A live 3D look at it, in a window you can turn it round in.",
+                        ))
+                        .clicked()
+                {
+                    quick = true;
+                    ui.close();
+                }
                 if (model || prefab || material)
                     && ui
                         .button(format!("{} {}", icons::CUBE, tr("View")))
@@ -1567,6 +1616,9 @@ impl AssetBrowser {
                     menu = Some(chosen);
                 }
             });
+            if quick {
+                self.quick_look(entry);
+            }
         }
         let pick = can_edit && takes.is_some() && response.clicked();
         let place = can_edit && !pick && response.double_clicked();
