@@ -38,10 +38,12 @@ has already changed:
 """
 
 import argparse
+import io
 import os
 import sys
 
 import numpy as np
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,7 +51,7 @@ sys.path.insert(0, HERE)
 from brows import part, write_positions  # noqa: E402
 from correctives import smooth  # noqa: E402
 from glb import Glb  # noqa: E402
-from refine import armature, read  # noqa: E402
+from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_teeth"
@@ -62,20 +64,26 @@ GUM = 1.5735
 #: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
 #: lengthened alike they hung 1.5 mm below them, larger than Paul's even
 #: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
-LONGER, MIDDLE_LONGER = 1.6, 1.41
+LONGER, MIDDLE_LONGER = 1.92, 1.67
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
 LOWER = 0.0016
 #: How far the whole upper set then goes down (metres).
-DOWN = -0.002
+DOWN = -0.0035
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
 WIDER, WIDER_FROM, WIDER_OVER = 0.0035, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
-FORWARD, FORWARD_SPREAD = 0.0025, 0.025
+FORWARD, FORWARD_SPREAD = 0.004, 0.025
+
+
+#: The teeth's map times this (sRGB): the enamel `mouth.py` paints read as a
+#: flat, bright white beside Paul's teeth, which are a warmer ivory a little
+#: darker than the lips' highlights.
+ENAMEL_TINT = np.array([0.92, 0.89, 0.84])
 
 
 def jaw_share(model, name):
@@ -122,6 +130,16 @@ def main():
     out = np.abs(teeth[:, 0])
     moved[:, 0] += np.sign(teeth[:, 0]) * WIDER * smooth((out - WIDER_FROM) / WIDER_OVER)
     write_positions(model, teeth_primitive["attributes"]["POSITION"], moved)
+    material = model.json["materials"][teeth_primitive["material"]]
+    texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    image = model.json["images"][model.json["textures"][texture]["source"]]
+    rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
+    out = io.BytesIO()
+    Image.fromarray(np.clip(rgb * ENAMEL_TINT + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
+    writer = Writer(model)
+    image["bufferView"] = writer._view(out.getvalue())
+    image["mimeType"] = "image/jpeg"
+    writer.done()
     tongue_primitive, tongue = part(model, "Tongue")
     tongue_moved = tongue - np.array([0.0, LOWER, 0.0])
     tongue_moved[:, 2] += FORWARD * np.exp(-(tongue[:, 0] / FORWARD_SPREAD) ** 2) * 0.5

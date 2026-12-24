@@ -27,8 +27,10 @@ This step, in plain Python:
   which read as red eyes in every picture beside Paul's reference sheet,
   whose irises average 49, 33, 28 and 59, 39, 30. Each iris texel keeps
   its lightness (so the fibres, the dark rim and the pupil stay) times
-  `IRIS_LIGHT`, in the reference's hue (`IRIS_HUE`), fading back to the
-  painting just past the iris's edge.
+  `IRIS_LIGHT`, in the reference's hue (`IRIS_HUE`), darker toward its rim
+  (`RIM_DARK`), fading back to the painting just past the iris's edge; the
+  pupil is drawn two thirds as wide (`PUPIL_SQUEEZE`; MakeHuman's read as
+  a large black disc against his dark iris).
 - **The lower lashes are softer** (version 4): MakeHuman's `eyelashes01`
   paints them as a few thick, separate hairs, which read as spikes under
   the eye beside Paul's reference. The lashes' map keeps `LOWER_LASHES` of
@@ -56,13 +58,14 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
+from brows import write_positions  # noqa: E402
 
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
@@ -80,8 +83,24 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: average iris), how much lighter than the painting's lightness it is, and
 #: over what share of its radius past its edge it fades back.
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 1.3
-IRIS_EDGE = (1.05, 1.25)
+IRIS_LIGHT = 0.75
+IRIS_EDGE = (1.0, 1.15)
+#: The pupil drawn smaller: each iris texel at radius r takes the
+#: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
+#: MakeHuman's wide pupil is two thirds as wide and the iris round it
+#: stays whole. And the iris's rim darker toward its edge (a limbal ring),
+#: from `RIM_FROM` of its radius, by `RIM_DARK` at the edge.
+PUPIL_SQUEEZE = 0.72
+#: How far behind the white's sphere the iris lies (metres). MakeHuman's
+#: iris is a bowl down to 3 mm deep at the pupil, made to sit behind a
+#: cornea; with none drawn, its rim showed as a hard-edged hole with a
+#: bright wall, and through a smile's narrowed lids the iris read as a box.
+IRIS_BACK = 0.0003
+RIM_FROM, RIM_DARK = 0.8, 0.45
+#: The iris's edge softened: over this band of its radius each texel is
+#: mixed with the map blurred by `EDGE_BLUR` of the radius (the painting's
+#: edge is a hard line where a real limbus fades into the white).
+EDGE_BAND, EDGE_BLUR = (0.9, 1.12), 0.05
 #: The share of their opacity the lower lashes keep.
 LOWER_LASHES = 0.55
 
@@ -206,9 +225,47 @@ def brown_iris(model, report):
         out = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
         edge = np.clip((out - IRIS_EDGE[0]) / (IRIS_EDGE[1] - IRIS_EDGE[0]), 0.0, 1.0)
         keep = np.minimum(keep, edge * edge * (3 - 2 * edge))
+    source = image.copy()
+    rim = np.ones((height, width), np.float32)
+    for side in (1.0, -1.0):
+        middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        dx, dy = (xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]
+        r = np.hypot(dx, dy) / radius
+        inside = r < 1.0
+        scale = np.where(inside, np.power(np.maximum(r, 1e-6), PUPIL_SQUEEZE) / np.maximum(r, 1e-6), 1.0)
+        sx = np.clip(((middle[0] + dx * scale) * width - 0.5).astype(int), 0, width - 1)
+        sy = np.clip(((middle[1] + dy * scale) * height - 0.5).astype(int), 0, height - 1)
+        image[inside] = source[sy[inside], sx[inside]]
+        t = np.clip((r - RIM_FROM) / (1.0 - RIM_FROM), 0.0, 1.0)
+        rim = np.where(r < IRIS_EDGE[1], np.minimum(rim, 1.0 - RIM_DARK * t * t), rim)
+    # The iris brought up to just behind the white, facing out of it.
+    normals = read(model, primitive["attributes"]["NORMAL"]).astype(np.float64)
+    for side in (1.0, -1.0):
+        ball = np.sign(position[:, 0]) == side
+        middle, radius = iris_of(source, uv[ball])
+        out = np.linalg.norm(uv - middle, axis=1) / radius
+        centre, size = sphere(position[ball & (out > 1.4)])
+        bowl = ball & (out < 1.4)
+        away = position[bowl] - centre
+        reach = np.linalg.norm(away, axis=1)
+        target = size - IRIS_BACK * np.clip((1.4 - out[bowl]) / 0.4, 0.0, 1.0)
+        position[bowl] = centre + away / reach[:, None] * np.maximum(reach, target)[:, None]
+        normals[bowl] = away / reach[:, None]
+    write_positions(model, primitive["attributes"]["POSITION"], position)
+    write_positions(model, primitive["attributes"]["NORMAL"], normals)
     linear = to_linear(image[..., :3])
+    blurred = linear.copy()
+    for side in (1.0, -1.0):
+        middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        sigma = EDGE_BLUR * radius * width
+        soft = np.asarray(Image.fromarray(np.clip(linear * 255, 0, 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(sigma)), dtype=np.float32) / 255.0
+        r = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
+        band = np.clip(1.0 - np.abs(r - (EDGE_BAND[0] + EDGE_BAND[1]) / 2) / ((EDGE_BAND[1] - EDGE_BAND[0]) / 2), 0, 1)
+        blurred = blurred * (1 - band[..., None]) + soft * band[..., None]
+    linear = blurred
     light = linear @ np.array([0.2126, 0.7152, 0.0722])
-    brown = light[..., None] * IRIS_LIGHT * IRIS_HUE / (IRIS_HUE @ np.array([0.2126, 0.7152, 0.0722]))
+    brown = (light * rim)[..., None] * IRIS_LIGHT * IRIS_HUE / (IRIS_HUE @ np.array([0.2126, 0.7152, 0.0722]))
     rgb = linear * keep[..., None] + np.clip(brown, 0, 1) * (1 - keep[..., None])
     out = np.clip(to_srgb(rgb) * 255 + 0.5, 0, 255).astype(np.uint8)
     texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]

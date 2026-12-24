@@ -131,7 +131,7 @@ KEPT = [c for c in face.CONTROLS
 #: control -> [(move, amount)].
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
-    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.75)],
+    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
     "Brow_Lower_{Side}": [("brows_together", 1.0)],
     "Cheek_Puff": [("puff", 1.0)],
     "Mouth_Left": [("mouth_side", 1.0)],
