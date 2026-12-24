@@ -17,11 +17,13 @@ use super::{Fixture, Part, m, put};
 /// Rail steel, its running face bright where wheels polish it.
 const RAIL: Color3 = Color3::new(0.36, 0.3, 0.26);
 const RAIL_HEAD: Color3 = Color3::new(0.62, 0.62, 0.6);
-/// Creosoted wood ties and the tie plates and spikes on them.
-const TIE: Color3 = Color3::new(0.25, 0.19, 0.14);
+/// Weathered timber ties, brown where the creosote has faded, and the
+/// tie plates and spikes on them.
+const TIE: Color3 = Color3::new(0.42, 0.3, 0.2);
 const PLATE: Color3 = Color3::new(0.3, 0.27, 0.24);
-/// Crushed granite ballast.
-const BALLAST: Color3 = Color3::new(0.5, 0.48, 0.45);
+/// Light crushed granite ballast, and the odd stone a shade darker.
+const BALLAST: Color3 = Color3::new(0.64, 0.62, 0.58);
+const STONES: Color3 = Color3::new(0.52, 0.5, 0.47);
 /// Precast crossing panels, dark with traffic, and their rubber.
 const PANEL: Color3 = Color3::new(0.38, 0.38, 0.37);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
@@ -107,7 +109,7 @@ fn rail(z: f64, length: f64, steel: &mut Body, heads: &mut Body) {
 }
 
 /// A grade crossing for a two-lane road: track 10.3 m along X on wood
-/// ties in ballast, three 2.44 m spans of concrete panels between and
+/// ties in loose ballast spreading past their ends, three 2.44 m spans of concrete panels between and
 /// beside the rails, level with their heads, with rubber flangeways, and
 /// asphalt ramps 1.8 m long up to it from each side of the road.
 pub fn rail_crossing() -> Fixture {
@@ -116,35 +118,66 @@ pub fn rail_crossing() -> Fixture {
     let road = span * panels as f64;
     let length = road + 3.0;
     let rails = GAUGE / 2.0 + HEAD / 2.0;
-    // Ballast: a low bed with its edges sloping into the ground.
-    let bed_half = 1.9;
-    let ballast = {
-        let mut bed = Body::default();
-        for (z0, z1) in [
-            (-bed_half - 0.3, -bed_half),
-            (-bed_half, bed_half),
-            (bed_half, bed_half + 0.3),
-        ] {
-            let y = |z: f64| {
-                if z.abs() > bed_half + 1e-6 {
-                    -0.01
-                } else {
-                    TIE_TOP - 0.004
-                }
-            };
-            shapes::add(
-                &mut bed,
-                surface(1, 1, |u, v| {
-                    let z = z0 + (z1 - z0) * u;
-                    at((v - 0.5) * length, y(z), z)
-                }),
-            );
-        }
-        bed
+    // Ballast: loose crushed stone filling between the ties to just under
+    // their tops, spreading past their ends in a shoulder that slopes
+    // into the ground with a soft, ragged edge, lumpy all over, and
+    // stones strewn along that edge.
+    let (crib, shoulder) = (1.35, 0.55);
+    let reach = |x: f64| {
+        crib + shoulder
+            + 0.16 * (1.7 * x + 0.4).sin()
+            + 0.09 * (4.3 * x + 1.0).sin()
+            + 0.05 * (9.1 * x + 2.0).sin()
     };
+    let lumps = |x: f64, z: f64| {
+        0.007 * (7.1 * x + 3.3 * z).sin()
+            + 0.005 * (13.7 * z - 5.9 * x).sin()
+            + 0.004 * (23.0 * x + 17.0 * z).sin()
+    };
+    let bed_top = TIE_TOP - 0.012;
+    let ballast = surface(18, 60, |u, v| {
+        let x = (v - 0.5) * length;
+        let edge = reach(x);
+        let z = (u - 0.5) * 2.0 * edge;
+        // Flat between the ties' ends, then easing down to the ground.
+        let out = ((z.abs() - crib) / (edge - crib)).clamp(0.0, 1.0);
+        let fall = 1.0 - out * out * (3.0 - 2.0 * out);
+        let y = -0.012 + (bed_top + 0.012) * fall + lumps(x, z) * (0.4 + 0.6 * fall);
+        at(x, y, z)
+    });
+    let mut stones = Body::default();
+    for k in 0..60 {
+        // Spots along both edges from a fixed sequence, so every bed is
+        // the same.
+        let t = (k as f64 * 0.618_034).fract();
+        let x = (t - 0.5) * (length - 0.4);
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let past = ((k as f64 * 0.414_214).fract() - 0.35) * 0.4;
+        let z = side * (reach(x) + past);
+        let size = 0.025 + 0.03 * (k as f64 * 0.302_776).fract();
+        let sides = 5 + k % 3;
+        shapes::add(
+            &mut stones,
+            lathe(
+                at(x, -0.01, z),
+                DVec3::Y,
+                &[
+                    (0.0, m(size)),
+                    (m(size * 0.6), m(size * 0.8)),
+                    (m(size), m(0.0)),
+                ],
+                sides,
+                false,
+            ),
+        );
+    }
     put(
         &mut parts,
         Part::new("CrossingBallast", ballast, Material::Granite, BALLAST),
+    );
+    put(
+        &mut parts,
+        Part::new("CrossingBallastStones", stones, Material::Granite, STONES),
     );
     // Ties every 0.495 m under the whole length.
     let mut ties = Body::default();
@@ -181,7 +214,7 @@ pub fn rail_crossing() -> Fixture {
                             TIE_TOP + PLATE_THICK + 0.012,
                             z + side * 0.1 + 0.008,
                         ],
-                        0.002,
+                        0.0,
                         false,
                     ),
                 );
