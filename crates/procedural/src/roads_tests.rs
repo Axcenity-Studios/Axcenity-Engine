@@ -365,6 +365,58 @@ fn on_hills_the_ground_apply_lays_stays_under_a_curving_roads_surface() {
 }
 
 #[test]
+fn applying_a_side_road_leaves_the_height_of_the_road_it_joins_alone() {
+    use crate::paths::PathPreset;
+    // The road check's curbed junction: the side road levelled its corridor
+    // where the through road reads the ground beside it, so the through
+    // road sank by up to a unit there, under the ground Apply had laid for
+    // it.
+    let mut world = World::new();
+    let land = terrain(&mut world, |x, z| {
+        20.0 + 3.0 * (x / 37.0).sin() * (z / 53.0).cos() + 1.5 * ((x + z) / 23.0).sin() + 0.06 * z
+    });
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let street = |world: &mut World, points: &[(f32, f32)]| {
+        let points: Vec<(f32, f32, f32)> = points.iter().map(|&(x, z)| (x, 20.0, z)).collect();
+        let path = road(world, &points);
+        for (name, value) in PathPreset::Street.properties() {
+            set(world, path, name, value);
+        }
+        set(world, path, "FollowGround", Value::Bool(true));
+        path
+    };
+    let apply = |world: &mut World, path: InstanceId| {
+        let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        // As the editor applies it.
+        settings.beside = crate::junctions::paved_beside(world, path);
+        let line = road_line(world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        world.set_terrain(land, Arc::new(data));
+    };
+    let through = street(&mut world, &[(-110.0, 0.0), (110.0, 0.0)]);
+    let was = road_line(&world, through, 1.0).unwrap();
+    apply(&mut world, through);
+    let side = street(
+        &mut world,
+        &[(-60.0, 90.0), (-34.0, 58.0), (-12.0, 26.0), (0.0, 0.0)],
+    );
+    apply(&mut world, side);
+    // Applying either again changes nothing more.
+    apply(&mut world, through);
+    apply(&mut world, side);
+    apply(&mut world, side);
+    let now = road_line(&world, through, 1.0).unwrap();
+    assert_eq!(was.len(), now.len());
+    let moved = was
+        .iter()
+        .zip(&now)
+        .map(|(a, b)| (b.y - a.y).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(moved < 0.1, "the through road moved {moved}");
+}
+
+#[test]
 fn a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further() {
     let mut world = World::new();
     let land = terrain(&mut world, |_, _| 10.0);
