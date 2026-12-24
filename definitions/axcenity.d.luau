@@ -8654,7 +8654,7 @@ declare extern type TerrainPath extends Instance with
 	StreetLightSides: any
 	--- Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
 	StreetLightSpacing: number
-	--- The colour of the streetlights' lamps and the light they shine. A warm white by default.
+	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean

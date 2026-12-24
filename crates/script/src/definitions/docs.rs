@@ -4436,7 +4436,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "StreetLightColor",
-        "The colour of the streetlights' lamps and the light they shine. A warm white by default.",
+        "The color of the streetlights' lamps and the light they shine. A warm white by default.",
     ),
     (
         ClassName::TerrainPath,

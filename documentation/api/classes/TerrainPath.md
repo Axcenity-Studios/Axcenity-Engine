@@ -260,7 +260,7 @@ Units between one streetlight and the next on the same side, 10 to 1000. 90 (abo
 TerrainPath.StreetLightColor: Color
 ```
 
-The colour of the streetlights' lamps and the light they shine. A warm white by default.
+The color of the streetlights' lamps and the light they shine. A warm white by default.
 
 #### RetainingWalls
 
