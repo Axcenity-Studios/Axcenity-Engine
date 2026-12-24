@@ -453,18 +453,18 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
     }
 }
 
-/// Moss is soft olive-brown: across many spots, red about as strong as
-/// green and not much brighter at its tips than in its gaps (a greener,
-/// dark-gapped moss read as neon and blotchy on a fallen log in Paul's
-/// taiga shots).
+/// Moss on wood is soft olive-brown: across many spots, red about as
+/// strong as green and not much brighter at its tips than in its gaps (the
+/// stone's greener, dark-gapped moss read as neon and blotchy on a fallen
+/// log in Paul's taiga shots).
 #[test]
-fn moss_is_soft_olive_brown() {
+fn wood_moss_is_soft_olive_brown() {
     let mut sum = Vec3::ZERO;
     let (mut darkest, mut brightest) = (f32::MAX, 0.0f32);
     for i in 0..4000 {
         let t = i as f32;
         let p = Vec3::new(t * 0.013, (t * 0.37).sin() * 2.0, t * 0.0071);
-        let c = bake::moss_at(p, 7).color;
+        let c = bake::wood_moss_at(p, 7).color;
         assert!(c.x >= c.y * 0.85, "too green at {p}: {c}");
         sum += c;
         let luma = c.dot(Vec3::new(0.2126, 0.7152, 0.0722));

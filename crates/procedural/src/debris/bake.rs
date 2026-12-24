@@ -527,7 +527,10 @@ impl Painter<'_> {
     fn cover_at(&self, spot: &Spot) -> (Vec3, Vec3, f32) {
         let tint = Vec3::from(self.look.cover.tint);
         if self.look.cover.maps == Some(MapSet::Moss) {
-            let moss = moss_at(spot.position, self.tone_seed);
+            let moss = match spot.what {
+                What::Stone { .. } => moss_at(spot.position, self.tone_seed),
+                _ => wood_moss_at(spot.position, self.tone_seed),
+            };
             return (moss.color * tint, moss.lean, moss.roughness);
         }
         match self.cover {
@@ -544,32 +547,86 @@ impl Painter<'_> {
     }
 }
 
-/// Moss grown on stone and wood, made here rather than read from a
-/// photograph (the scan is moss flattened on wood, streaked and smooth):
-/// small cushions a few centimetres across with shaded gaps between them,
-/// fuzz on each, lighter olive where they stand up and drier, browner
-/// patches.
+/// How a moss looks: its colours from the gaps between cushions to their
+/// tips, its dry patches, and how strongly its cushions shade.
+struct MossColors {
+    gap: Vec3,
+    deep: Vec3,
+    tip: Vec3,
+    dry: Vec3,
+    /// Heights over which the gaps turn deep green, and deep to tips.
+    deep_band: (f32, f32),
+    tip_band: (f32, f32),
+    /// How much the dry patches take over (0 to 1).
+    dry_share: f32,
+    /// How much the tone drifts along the piece (0 for none).
+    drift: f32,
+    /// How far the cushions' slopes lean the normal.
+    lean: f32,
+}
+
+/// Moss on stone (and on scans): olive to yellow-green, like the forest
+/// floor's moss patches (Paul approved the mossy rocks with it).
+const STONE_MOSS: MossColors = MossColors {
+    gap: Vec3::new(0.012, 0.018, 0.004),
+    deep: Vec3::new(0.038, 0.058, 0.006),
+    tip: Vec3::new(0.15, 0.175, 0.02),
+    dry: Vec3::new(0.15, 0.14, 0.035),
+    deep_band: (0.15, 0.45),
+    tip_band: (0.5, 0.85),
+    dry_share: 0.3,
+    drift: 0.0,
+    lean: 0.02,
+};
+
+/// Moss on wood: soft olive-brown, red about as strong as green, with
+/// shallow gaps and a slow drift of tone so the cushions don't read as one
+/// stamp repeated (the stone moss read neon green and blotchy over a whole
+/// fallen log in Paul's taiga shots).
+const WOOD_MOSS: MossColors = MossColors {
+    gap: Vec3::new(0.03, 0.028, 0.01),
+    deep: Vec3::new(0.068, 0.065, 0.017),
+    tip: Vec3::new(0.125, 0.12, 0.026),
+    dry: Vec3::new(0.13, 0.105, 0.04),
+    deep_band: (0.1, 0.4),
+    tip_band: (0.45, 0.9),
+    dry_share: 0.4,
+    drift: 0.1,
+    lean: 0.01,
+};
+
+/// Moss grown on stone, made here rather than read from a photograph (the
+/// scan is moss flattened on wood, streaked and smooth): small cushions
+/// a few centimetres across with dark gaps between them, fuzz on each,
+/// brighter yellow-green where they stand up and drier, browner patches.
 pub(super) fn moss_at(p: Vec3, seed: u64) -> Look1 {
+    moss_with(p, seed, &STONE_MOSS)
+}
+
+/// The same cushions grown on bark, in [`WOOD_MOSS`]'s softer colours.
+pub(super) fn wood_moss_at(p: Vec3, seed: u64) -> Look1 {
+    moss_with(p, seed, &WOOD_MOSS)
+}
+
+fn moss_with(p: Vec3, seed: u64, look: &MossColors) -> Look1 {
     // Cushions about 0.12 units (4 cm) across.
     let cushions = |p: Vec3| fbm(p * 8.0, seed ^ 0x3055, 3);
     let clump = cushions(p);
     let fuzz = noise(p * 60.0, seed ^ 0x3056);
     let height = (0.5 + 0.42 * clump + 0.08 * fuzz).clamp(0.0, 1.0);
-    // Soft olive-brown, red about as strong as green, like moss on the
-    // taiga floor (a greener, darker-gapped moss read as neon, blotchy
-    // carpet on fallen logs in Paul's taiga shots). The ground's moss
-    // plants are matched to this.
-    let gap = Vec3::new(0.03, 0.028, 0.01);
-    let deep = Vec3::new(0.068, 0.065, 0.017);
-    let tip = Vec3::new(0.125, 0.12, 0.026);
-    let dry = Vec3::new(0.13, 0.105, 0.04);
-    let mut color = gap.lerp(deep, smoothstep(0.1, 0.4, height));
-    color = color.lerp(tip, smoothstep(0.45, 0.9, height));
-    // Drier, browner patches a hand or two across, and a slow change of
-    // tone along the piece, so it doesn't read as one stamp repeated.
+    let mut color = look.gap.lerp(
+        look.deep,
+        smoothstep(look.deep_band.0, look.deep_band.1, height),
+    );
+    color = color.lerp(
+        look.tip,
+        smoothstep(look.tip_band.0, look.tip_band.1, height),
+    );
     let dryness = smoothstep(0.2, 0.8, noise(p * 1.8 + Vec3::splat(0.37), seed ^ 0x3057));
-    color = color.lerp(dry, dryness * 0.4);
-    color *= 0.9 + 0.2 * noise(p * 0.6 + Vec3::splat(0.71), seed ^ 0x3058);
+    color = color.lerp(look.dry, dryness * look.dry_share);
+    if look.drift > 0.0 {
+        color *= 1.0 + look.drift * noise(p * 0.6 + Vec3::splat(0.71), seed ^ 0x3058);
+    }
     // Velvety rather than speckled: the fuzz only stirs the colour.
     color *= 0.95 + 0.1 * fuzz;
     // The cushions' slopes, as a lean of the normal.
@@ -581,7 +638,7 @@ pub(super) fn moss_at(p: Vec3, seed: u64) -> Look1 {
     ) / (2.0 * h);
     Look1 {
         color,
-        lean: -slope * 0.01,
+        lean: -slope * look.lean,
         height,
         roughness: 0.95,
         occlusion: 0.75 + 0.25 * height,
