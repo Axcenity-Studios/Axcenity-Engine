@@ -2718,6 +2718,14 @@ pub trait MeshSource: Send + Sync {
     }
     /// Three per triangle, counter-clockwise seen from outside.
     fn indices(&self) -> &[u32];
+    /// How big the mesh was before its corners were fitted into the unit
+    /// box (a model's own size, `Model::size`), or 1 each way for a mesh
+    /// that wasn't (the default). Snow tells which of its faces look up by
+    /// it (`snow_caps::ledges`): fitted, a wide low model's gentle slopes
+    /// turn steep (a roof's ridge tiles stood bare in the snow).
+    fn native_size(&self) -> [f32; 3] {
+        [1.0; 3]
+    }
     /// A plant's packed data per corner (foliage W3, ADR-0053), one per
     /// position, or empty for none (the default): `[0]` how open it is to
     /// the sky (1 open, darker deep in a crown), `[1]` how much of the

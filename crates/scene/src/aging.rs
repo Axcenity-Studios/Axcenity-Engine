@@ -125,6 +125,7 @@ impl AgingScopes {
         world: &World,
         id: InstanceId,
         instance: &Instance,
+        made_of: Option<Material>,
         items: &mut [DrawItem],
         painted: Option<&[Option<Material>]>,
     ) {
@@ -135,7 +136,7 @@ impl AgingScopes {
             return;
         };
         let climate = self.climate.unwrap_or(ClimateGrowth::NONE);
-        let own = takes_of(instance);
+        let own = takes_of(instance, made_of);
         let aging_of = |takes: &Takes, ground: Option<f32>| {
             weathering::aging(&scope.weathering, takes, climate).map(|aging| Aging {
                 moss: aging.moss as f32,
@@ -184,16 +185,18 @@ impl AgingScopes {
     }
 }
 
-/// What a part takes of a Weathering: by its Material, or a little of
-/// everything for a MeshPart left at Plastic (its model's own materials
-/// could be anything).
-fn takes_of(instance: &Instance) -> Takes {
+/// What a part takes of a Weathering: by its Material; for a MeshPart left
+/// at Plastic, by the built-in Material its model's pieces all name
+/// (`made_of`: a roof covering's ridge tiles age as the tiles beside them),
+/// else a little of everything (its model's own materials could be
+/// anything).
+fn takes_of(instance: &Instance, made_of: Option<Material>) -> Takes {
     let material = instance
         .property("Material")
         .and_then(Value::as_material)
         .unwrap_or(Material::Plastic);
     if material == Material::Plastic && axcenity_core::csg::uses_model(instance) {
-        return MODEL_TAKES;
+        return made_of.map_or(MODEL_TAKES, weathering::takes);
     }
     weathering::takes(material)
 }

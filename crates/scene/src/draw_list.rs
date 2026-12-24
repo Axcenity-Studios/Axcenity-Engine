@@ -323,10 +323,12 @@ pub(crate) fn add_instance(
     };
     // What a Weathering ages gets its moss, rust and grime.
     if items.len() > first_item && aging.any() {
+        let made_of = model_made_of(instance, assets, meshes);
         aging.apply(
             world,
             id,
             instance,
+            made_of,
             &mut items[first_item..],
             painted.as_deref(),
         );
@@ -560,6 +562,29 @@ pub(crate) fn part_pieces(shape: PartType, transform: Mat4) -> Vec<(PartType, Ma
         ));
     }
     pieces
+}
+
+/// The built-in Material every piece of a MeshPart's model names, if they
+/// all name one (a floor plan's swept trim, a roof covering's caps, a
+/// Sketch's Extrude): what it's made of, for Weathering.
+fn model_made_of(
+    instance: &Instance,
+    assets: &Assets,
+    meshes: &mut MeshCache,
+) -> Option<axcenity_core::Material> {
+    if !instance.class().has_model() {
+        return None;
+    }
+    let mesh_id = instance.property("MeshId").and_then(Value::as_str)?;
+    let ModelLookup::Ready(model, _) = meshes.models.get(assets, mesh_id) else {
+        return None;
+    };
+    let mut names = model
+        .primitives
+        .iter()
+        .map(|primitive| axcenity_core::Material::of_model_material(&primitive.material.name));
+    let first = names.next()??;
+    names.all(|name| name == Some(first)).then_some(first)
 }
 
 /// Whether a Part or MeshPart casts a sun shadow: its `CastShadow`, on
@@ -1168,6 +1193,9 @@ impl MeshSource for ModelMesh {
     }
     fn indices(&self) -> &[u32] {
         &self.primitive().indices
+    }
+    fn native_size(&self) -> [f32; 3] {
+        self.model.size
     }
     fn foliage(&self) -> &[[f32; 4]] {
         // Only a material that says so packs a plant's data in its colours
