@@ -1,0 +1,20 @@
+Bricks059, WoodSiding009, WoodSiding005, Bricks102, Plaster003, Concrete017,
+CorrugatedSteel007A, PaintedPlaster017, Bricks090, WoodFloor040 and
+Plaster005
+
+Created by Lennart Demes
+Distributed by ambientCG (https://ambientcg.com)
+
+License: Creative Commons Zero, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The author has dedicated this work to the public domain by waiving all of
+their rights to it worldwide under copyright law, including all related and
+neighboring rights, to the extent allowed by law. You may copy, modify,
+distribute and use it, even for commercial purposes, without asking
+permission. ambientCG's license page: https://docs.ambientcg.com/license/
+
+The wood shingles, subway tile, floral and geometric wallpapers and the
+wainscoting, and the concrete's form joints and tie holes, are drawn by
+bake.py: Axcenity Engine's own work, dedicated to the public domain under
+the same CC0 1.0 Universal.

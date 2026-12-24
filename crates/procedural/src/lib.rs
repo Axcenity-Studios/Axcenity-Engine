@@ -68,6 +68,8 @@ mod floor_plan_tests;
 mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
+#[cfg(test)]
+mod floor_plan_wall_sides_tests;
 mod footprint;
 #[cfg(test)]
 mod objects_tests;

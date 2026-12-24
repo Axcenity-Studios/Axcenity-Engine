@@ -1180,6 +1180,7 @@ impl EditorApp {
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);
         }
+        self.wall_finish_row(ui, plan);
     }
 
     /// Builds `openings` as a preset, or flips them or swaps their hinge,
