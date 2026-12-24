@@ -21,19 +21,21 @@ use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3};
 
 use super::steel::{
-    GALVANIZED_MATERIAL, MM, WEATHERED_MATERIAL, bar, bolt_head, i_section, stripes,
+    self, GALVANIZED_MATERIAL, MM, WEATHERED_MATERIAL, bar, bolt_head, i_section, stripes,
 };
 use super::{BURY, add, piece, point_at, put, right_of};
 use crate::roads::{Piece, cut, flat};
 
 /// Tints over the galvanized maps: the rail's, the posts' (a little
 /// darker, as they weather), the terminals'; the soil a turned-down end
-/// is buried in; and a marker's chevrons (matte, as sheeting is: gloss
+/// is buried in (grey-brown earth) and the grass tufts at its edge; and a
+/// marker's chevrons (matte, as sheeting is: gloss
 /// would mirror the sky at a glance).
 const RAIL_TINT: Color3 = Color3::new(0.92, 0.93, 0.94);
 const POST_TINT: Color3 = Color3::new(0.84, 0.85, 0.86);
 const HEAD_TINT: Color3 = Color3::new(0.88, 0.89, 0.9);
-const SOIL: Color3 = Color3::new(0.4, 0.32, 0.23);
+const SOIL: Color3 = Color3::new(0.42, 0.39, 0.35);
+const GRASS: Color3 = Color3::new(0.38, 0.46, 0.21);
 const CHEVRON_YELLOW: Color3 = Color3::new(0.98, 0.8, 0.05);
 const CHEVRON_BLACK: Color3 = Color3::new(0.05, 0.05, 0.05);
 
@@ -81,7 +83,7 @@ const TIP_BURY: f64 = 0.6;
 /// rail and across it, and how high it heaps in the middle.
 const SOIL_ALONG: f64 = 1.6;
 const SOIL_ACROSS: f64 = 1.1;
-const SOIL_HEAP: f64 = 0.14;
+const SOIL_HEAP: f64 = 0.3;
 /// An extruder head: its whole length along the rail; its impact head's
 /// length, size across and up; the rim round the impact face (wide, and
 /// how far it stands out); the tapered housing's size where it leaves the
@@ -342,7 +344,7 @@ pub(crate) fn run(
         for (end, inward) in [(a, 1.0), (b, -1.0)] {
             add(
                 &mut rails,
-                end_shoe(rail, open, end, inward, face, rail_foot, sign, flip)?,
+                end_shoe(rail, open, end, inward, face, rail_foot, sign),
             );
         }
     }
@@ -448,6 +450,7 @@ pub(crate) fn run(
     }
     if turned {
         let mut soil = Body::default();
+        let mut grass = Body::default();
         for (end, inward) in [(a, 1.0), (b, -1.0)] {
             // Where the rail's middle meets the ground, walking in from
             // the end.
@@ -464,14 +467,17 @@ pub(crate) fn run(
             let right = right_of(way) * sign;
             let spot = p + right * (face + bend(at).1 + DEPTH / 2.0);
             let height = ground(DVec2::new(spot.x, spot.z)).unwrap_or(p.y + foot);
-            add(
-                &mut soil,
-                soil_patch(ground, DVec3::new(spot.x, height, spot.z), way, right),
-            );
+            let (earth, tufts) = soil_patch(ground, DVec3::new(spot.x, height, spot.z), way, right);
+            add(&mut soil, earth);
+            add(&mut grass, tufts);
         }
         put(
             out,
             piece("GuardrailSoil", soil, Material::Sand, SOIL, false),
+        );
+        put(
+            out,
+            piece("GuardrailGrass", grass, Material::Fabric, GRASS, false),
         );
     }
     put(
@@ -525,34 +531,47 @@ fn bolt(at: DVec3, out: DVec3) -> Body {
 
 /// A patch of bare soil round `centre` (on the ground), where a
 /// turned-down end goes into it, the line running `way` there and `right`
-/// away from the road: a low heap, ragged at its edge, lying on the ground
-/// as `ground` (world X, Z to its height) reads it.
+/// away from the road, lying on the ground as `ground` (world X, Z to its
+/// height) reads it: a lumpy heap, its ragged edge sinking into the
+/// ground, with crumbs of earth round it, and tufts of grass at its edge
+/// (given apart: they're drawn in grass green).
 fn soil_patch(
     ground: &dyn Fn(DVec2) -> Option<f64>,
     centre: DVec3,
     way: DVec3,
     right: DVec3,
-) -> Body {
-    const SIDES: usize = 16;
-    const RINGS: usize = 3;
-    let ragged = |k: usize| {
-        let seed = (centre.x * 3.1 + centre.z * 1.3 + k as f64 * 1.7).sin() * 43_758.545;
-        0.8 + 0.35 * seed.fract().abs()
+) -> (Body, Body) {
+    const SIDES: usize = 24;
+    const RINGS: usize = 5;
+    // A number from 0 to 1 for `k`, the same each time for this patch.
+    let hash = |k: f64| {
+        let seed = (centre.x * 12.9898 + centre.z * 78.233 + k * 37.719).sin() * 43_758.545;
+        seed.fract().abs()
     };
-    let mut positions = vec![centre + DVec3::Y * SOIL_HEAP];
+    let ground_y = |p: DVec3| ground(DVec2::new(p.x, p.z)).unwrap_or(centre.y);
+    let flat = |along: f64, out: f64| centre + way * along + right * out;
+    // How far the edge reaches round the patch: two waves and a jitter.
+    let phase = [hash(1.0), hash(2.0)].map(|h| h * std::f64::consts::TAU);
+    let reach = |angle: f64, k: usize| {
+        0.92 + 0.12 * (3.0 * angle + phase[0]).sin()
+            + 0.08 * (7.0 * angle + phase[1]).sin()
+            + 0.16 * (hash(10.0 + k as f64) - 0.5)
+    };
+    let mut positions = vec![{
+        let p = flat(0.0, 0.0);
+        DVec3::new(p.x, ground_y(p) + SOIL_HEAP, p.z)
+    }];
     for ring in 1..=RINGS {
         let t = ring as f64 / RINGS as f64;
         for k in 0..SIDES {
             let angle = std::f64::consts::TAU * k as f64 / SIDES as f64;
-            let r = t * if ring == RINGS { ragged(k) } else { 1.0 };
-            let flat = centre
-                + way * (angle.cos() * SOIL_ALONG * r)
-                + right * (angle.sin() * SOIL_ACROSS * r);
-            let g = ground(DVec2::new(flat.x, flat.z)).unwrap_or(centre.y);
-            // Heaped in the middle; its edge a little under the ground, so
-            // it shows no seam where the ground isn't level.
-            let heap = SOIL_HEAP * (1.0 - t * t) - 0.03 * t;
-            positions.push(DVec3::new(flat.x, g + heap, flat.z));
+            let r = t * reach(angle, k);
+            let p = flat(angle.cos() * SOIL_ALONG * r, angle.sin() * SOIL_ACROSS * r);
+            // A rounded heap with lumps in it; the edge a little under the
+            // ground, so it breaks up where the ground isn't level.
+            let lump = 0.05 * (hash(100.0 + (ring * SIDES + k) as f64) - 0.5) * (1.0 - t);
+            let heap = SOIL_HEAP * (1.0 - t * t).powf(1.3) + lump - 0.05 * t * t;
+            positions.push(DVec3::new(p.x, ground_y(p) + heap, p.z));
         }
     }
     let index = |ring: usize, k: usize| {
@@ -572,9 +591,50 @@ fn soil_patch(
             triangles.push([a, c, b]);
         }
     }
-    // Every triangle facing up, and smooth normals from them.
+    let mut soil = smooth_up(&positions, &mut triangles);
+    // Crumbs of earth: small lumps round the edge and on the heap.
+    for k in 0..12 {
+        let angle = hash(200.0 + k as f64) * std::f64::consts::TAU;
+        let r = 0.55 + 0.75 * hash(300.0 + k as f64);
+        let p = flat(angle.cos() * SOIL_ALONG * r, angle.sin() * SOIL_ACROSS * r);
+        let size = 0.04 + 0.07 * hash(400.0 + k as f64);
+        let heap = if r < 1.0 {
+            SOIL_HEAP * (1.0 - r * r)
+        } else {
+            0.0
+        };
+        add(
+            &mut soil,
+            clod(
+                DVec3::new(p.x, ground_y(p) + heap, p.z),
+                size,
+                hash(500.0 + k as f64),
+            ),
+        );
+    }
+    // Tufts of grass where the soil meets the ground.
+    let mut grass = Body::default();
+    for k in 0..6 {
+        let angle = (k as f64 + hash(600.0 + k as f64)) / 6.0 * std::f64::consts::TAU;
+        let r = 0.95 + 0.3 * hash(700.0 + k as f64);
+        let p = flat(angle.cos() * SOIL_ALONG * r, angle.sin() * SOIL_ACROSS * r);
+        let base = DVec3::new(p.x, ground_y(p) - 0.02, p.z);
+        for blade in 0..6 {
+            let turn =
+                (blade as f64 + hash(800.0 + (k * 6 + blade) as f64)) / 6.0 * std::f64::consts::TAU;
+            let lean = DVec3::new(turn.cos(), 0.0, turn.sin());
+            let tall = 0.3 + 0.35 * hash(900.0 + (k * 6 + blade) as f64);
+            add(&mut grass, grass_blade(base + lean * 0.04, lean, tall));
+        }
+    }
+    (soil, grass)
+}
+
+/// A Body of `positions` and `triangles`, every triangle turned to face
+/// up, with smooth normals from them.
+fn smooth_up(positions: &[DVec3], triangles: &mut [[usize; 3]]) -> Body {
     let mut normals = vec![DVec3::ZERO; positions.len()];
-    for t in &mut triangles {
+    for t in triangles.iter_mut() {
         let mut n = (positions[t[1]] - positions[t[0]]).cross(positions[t[2]] - positions[t[0]]);
         if n.y < 0.0 {
             t.swap(1, 2);
@@ -605,10 +665,54 @@ fn soil_patch(
     }
 }
 
+/// A crumb of earth `size` across sitting at `at`: a squashed, skewed
+/// octahedron, turned by `turn` (0 to 1).
+fn clod(at: DVec3, size: f64, turn: f64) -> Body {
+    let angle = turn * std::f64::consts::TAU;
+    let (u, v) = (
+        DVec3::new(angle.cos(), 0.0, angle.sin()),
+        DVec3::new(-angle.sin(), 0.0, angle.cos()),
+    );
+    let points = [
+        at + DVec3::Y * size * 0.7,
+        at + u * size,
+        at + v * size * 0.8,
+        at - u * size * 0.9,
+        at - v * size * 0.7,
+        at - DVec3::Y * size * 0.3,
+    ];
+    let mut body = Body::default();
+    for (a, b) in [(1, 2), (2, 3), (3, 4), (4, 1)] {
+        for apex in [0, 5] {
+            let tri = [points[apex], points[a], points[b]];
+            let middle = (tri[0] + tri[1] + tri[2]) / 3.0;
+            let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+            let n = if n.dot(middle - at) < 0.0 { -n } else { n }.normalize_or_zero();
+            steel::face(&mut body, &tri, n, &[[0.0, 0.0]; 3]);
+        }
+    }
+    body
+}
+
+/// A blade of grass rising `tall` from `base`, leaning `lean` (flat,
+/// unit length) as it goes: a thin triangle, seen from both sides.
+fn grass_blade(base: DVec3, lean: DVec3, tall: f64) -> Body {
+    let across = DVec3::new(-lean.z, 0.0, lean.x) * 0.025;
+    let tip = base + DVec3::Y * tall + lean * (tall * 0.45);
+    let tri = [base - across, base + across, tip];
+    let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalize_or_zero();
+    let mut body = Body::default();
+    steel::face(&mut body, &tri, n, &[[0.0, 0.0]; 3]);
+    steel::face(&mut body, &tri, -n, &[[0.0, 0.0]; 3]);
+    body
+}
+
 /// A rounded end shoe at the end of a run `end` along `open`, the rail
-/// running `inward` (+1 along the line, -1 back) from it: the rail's
-/// profile carried round a half turn away from the road, so its end
-/// curls back on itself.
+/// running `inward` (+1 along the line, -1 back) from it: a pressed steel
+/// sheet carried round a half turn away from the road, cupping the end.
+/// From the rail's own corrugated profile where it joins it, it flattens
+/// and flares a little taller over the first third of the turn, a sheet
+/// closed top to bottom whose edges curl back like a cupped hand's.
 #[allow(clippy::too_many_arguments)]
 fn end_shoe(
     rail: Rail,
@@ -618,28 +722,112 @@ fn end_shoe(
     face: f64,
     rail_foot: f64,
     sign: f64,
-    flip: bool,
-) -> Result<Body, String> {
-    const STEPS: usize = 12;
+) -> Body {
+    const STEPS: usize = 16;
+    const FLARE_UP: f64 = 0.16;
     let (p, way) = point_at(open, end);
     let right = right_of(way) * sign;
     let centre = p + right * (face + SHOE_RADIUS);
-    let mut path: Vec<DVec3> = (0..=STEPS)
-        .map(|k| {
-            let turn = std::f64::consts::PI * k as f64 / STEPS as f64;
-            centre - right * (SHOE_RADIUS * turn.cos()) - way * (inward * SHOE_RADIUS * turn.sin())
-        })
-        .collect();
-    // The path runs the way the rail does where it joins it.
-    if inward > 0.0 {
-        path.reverse();
+    let samples = 10 * rail.crests();
+    // Each ring round the turn, from where it joins the rail to its tip:
+    // the sheet's front and back across it, as points in the world.
+    let mut rings: Vec<(Vec<DVec3>, Vec<DVec3>)> = Vec::new();
+    for k in 0..=STEPS {
+        let turn = std::f64::consts::PI * k as f64 / STEPS as f64;
+        let at =
+            centre - right * (SHOE_RADIUS * turn.cos()) - way * (inward * SHOE_RADIUS * turn.sin());
+        let inside = DVec3::new(centre.x - at.x, 0.0, centre.z - at.z).normalize_or(right);
+        let s = (k as f64 / STEPS as f64 / 0.35).clamp(0.0, 1.0);
+        let flat = s * s * (3.0 - 2.0 * s);
+        let height = rail.height() * (1.0 + FLARE_UP * flat);
+        let foot = rail_foot - rail.height() * FLARE_UP * flat / 2.0;
+        let front: Vec<DVec2> = (0..=samples)
+            .map(|i| {
+                let t = i as f64 / samples as f64;
+                let w = rail.set_back(t * rail.height());
+                let cup = 0.6 * DEPTH * (2.0 * t - 1.0).powi(4);
+                DVec2::new(w * (1.0 - flat) + cup * flat, foot + height * t)
+            })
+            .collect();
+        let place = |q: DVec2| at + inside * q.x + DVec3::Y * q.y;
+        let back = front.iter().map(|q| place(*q + DVec2::X * STEEL)).collect();
+        rings.push((front.iter().map(|q| place(*q)).collect(), back));
     }
-    let how = Sweep {
-        flip,
-        tile: 8.0,
-        ..Sweep::default()
-    };
-    profile::sweep(&rail_profile(rail, 0.0, rail_foot), &path, &how)
+    let mut body = Body::default();
+    let middle = |r: &(Vec<DVec3>, Vec<DVec3>), i: usize| (r.0[i] + r.1[i]) / 2.0;
+    // The sheet's two sides, smooth: a grid of corners each side, its
+    // normal from its neighbours round the turn and across the sheet,
+    // facing out from the sheet's middle.
+    for front in [true, false] {
+        let side = |k: usize| if front { &rings[k].0 } else { &rings[k].1 };
+        let base = body.positions.len() as u32;
+        for (k, ring) in rings.iter().enumerate() {
+            for i in 0..=samples {
+                let along = side(k.min(STEPS - 1) + 1)[i] - side(k.saturating_sub(1))[i];
+                let across = side(k)[(i + 1).min(samples)] - side(k)[i.saturating_sub(1)];
+                let n = along.cross(across).normalize_or_zero();
+                let away = side(k)[i] - middle(ring, i);
+                let n = if n.dot(away) < 0.0 { -n } else { n };
+                let p = side(k)[i];
+                body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+                body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
+                body.uvs.push([
+                    (SHOE_RADIUS * std::f64::consts::PI * k as f64 / STEPS as f64 / 8.0) as f32,
+                    (-(p.y - rail_foot) / 8.0) as f32,
+                ]);
+            }
+        }
+        let at = |k: usize, i: usize| base + (k * (samples + 1) + i) as u32;
+        for k in 0..STEPS {
+            for i in 0..samples {
+                let quad = [at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i)];
+                let corner = |q: u32| {
+                    let p = body.positions[q as usize];
+                    DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                };
+                let turning =
+                    (corner(quad[1]) - corner(quad[0])).cross(corner(quad[3]) - corner(quad[0]));
+                let n = body.normals[quad[0] as usize];
+                let facing = turning.dot(DVec3::new(
+                    f64::from(n[0]),
+                    f64::from(n[1]),
+                    f64::from(n[2]),
+                ));
+                if facing >= 0.0 {
+                    body.indices
+                        .extend([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
+                } else {
+                    body.indices
+                        .extend([quad[0], quad[2], quad[1], quad[0], quad[3], quad[2]]);
+                }
+            }
+        }
+    }
+    // Its top and bottom edges, flat, and a convex piece to collide as
+    // each step round.
+    for k in 0..STEPS {
+        let (a, b) = (&rings[k], &rings[k + 1]);
+        for i in [0, samples] {
+            let quad = [a.0[i], a.1[i], b.1[i], b.0[i]];
+            let inner = if i == 0 { 1 } else { samples - 1 };
+            let away = (middle(a, inner) + middle(b, inner)) / 2.0;
+            let centre = (quad[0] + quad[1] + quad[2] + quad[3]) / 4.0;
+            let n = (quad[1] - quad[0]).cross(quad[3] - quad[0]);
+            let n = if n.dot(centre - away) < 0.0 { -n } else { n }.normalize_or_zero();
+            steel::face(&mut body, &quad, n, &[[0.0, 0.0]; 4]);
+        }
+        let hull = a.0.iter().chain(&a.1).chain(&b.0).chain(&b.1);
+        body.pieces
+            .push(hull.map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect());
+    }
+    // The tip's edge.
+    let (last, before) = (&rings[STEPS], &rings[STEPS - 1]);
+    let tip = (last.0[samples / 2] - before.0[samples / 2]).normalize_or_zero();
+    for i in 0..samples {
+        let quad = [last.0[i], last.0[i + 1], last.1[i + 1], last.1[i]];
+        steel::face(&mut body, &quad, tip, &[[0.0, 0.0]; 4]);
+    }
+    body
 }
 
 /// An extruder head at the end of a run `end` along a road's line, the

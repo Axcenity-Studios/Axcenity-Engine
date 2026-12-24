@@ -117,6 +117,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
         [
             "Guardrails",
             "GuardrailSoil",
+            "GuardrailGrass",
             "GuardrailPosts",
             "GuardrailBlockouts",
             "GuardrailBolts"
@@ -124,7 +125,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     );
     // Galvanized steel, the posts and bolts weathered.
     assert_eq!(pieces[0].variant, road_props::GALVANIZED_MATERIAL);
-    assert_eq!(pieces[2].variant, road_props::WEATHERED_MATERIAL);
+    assert_eq!(pieces[3].variant, road_props::WEATHERED_MATERIAL);
     let rails = points(&pieces[0]);
     // Both sides, 2 units past the asphalt's edge (10 out), the beam's
     // crests towards the road.
@@ -161,7 +162,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     // W6×9 posts 1.905 m apart each side, an I of three bars each, behind
     // their blockouts (an I as well); everything collides but the soil and
     // the bolts.
-    let posts = &pieces[2];
+    let posts = &pieces[3];
     let count = posts.body.pieces.len() / 3;
     assert!((64..=70).contains(&count), "{count} posts");
     let behind = points(posts)
@@ -173,7 +174,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     assert!((behind - (12.0 + blockout)).abs() < 1e-3, "{behind}");
     // A blockout on each, but for the short posts hidden behind the rail
     // where it bends down.
-    let blockouts = pieces[3].body.pieces.len() / 3;
+    let blockouts = pieces[4].body.pieces.len() / 3;
     assert!(
         blockouts < count && blockouts + 8 >= count,
         "{blockouts} of {count}"
@@ -181,7 +182,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     // Posts and blockouts stand over the rail's top, so their I shows.
     let rail_top = 5.0 + 787.0 * mm;
     let post_top = points(posts).iter().map(|p| p.y).fold(f64::MIN, f64::max);
-    let block_top = points(&pieces[3])
+    let block_top = points(&pieces[4])
         .iter()
         .map(|p| p.y)
         .fold(f64::MIN, f64::max);
@@ -190,11 +191,15 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
         "{post_top} {block_top}"
     );
     let colliding: Vec<bool> = pieces.iter().map(|p| p.collides).collect();
-    assert_eq!(colliding, [true, false, true, true, false]);
-    // Each end goes into a heap of soil on the ground.
+    assert_eq!(colliding, [true, false, false, true, true, false]);
+    // Each end goes into a heap of soil on the ground, a hand high, with
+    // tufts of grass round it.
     let soil = points(&pieces[1]);
     assert!(soil.iter().any(|p| p.x < -90.0) && soil.iter().any(|p| p.x > 90.0));
-    assert!(soil.iter().all(|p| p.y > 4.9 && p.y < 5.2), "on the ground");
+    assert!(soil.iter().all(|p| p.y > 4.9 && p.y < 5.45), "on the ground");
+    let heap = soil.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(heap > 5.25, "heaped up: {heap}");
+    assert!(!pieces[2].body.indices.is_empty());
     for piece in &pieces {
         eprintln!(
             "{}: {} triangles per 100 units of road (both sides)",
@@ -219,7 +224,7 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     assert!(deepest < 3.5 - 0.3, "the end is buried: {deepest}");
     let soil = points(&low[1]);
     assert!(
-        soil.iter().all(|p| p.y > 3.4 && p.y < 3.7),
+        soil.iter().all(|p| p.y > 3.4 && p.y < 3.95),
         "on the low ground"
     );
 }
@@ -271,8 +276,16 @@ fn a_rounded_end_curls_the_rail_back_away_from_the_road() {
     // the road: a 300 mm curl to the crests.
     let mm = 1.0 / 350.0;
     let rail = points(&pieces[0]);
-    let low = rail.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let level: Vec<&DVec3> = rail.iter().filter(|p| p.x.abs() < 99.9).collect();
+    let low = level.iter().map(|p| p.y).fold(f64::MAX, f64::min);
     assert!((low - (5.0 + 477.0 * mm)).abs() < 0.02, "{low}");
+    // The shoe flares a little taller than the rail.
+    let shoe_low = rail
+        .iter()
+        .filter(|p| p.x < -100.1)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(shoe_low < low - 15.0 * mm, "{shoe_low}");
     let past = rail.iter().map(|p| p.x).fold(f64::MAX, f64::min);
     assert!(past < -100.0 - 250.0 * mm, "{past}");
     let back = rail
