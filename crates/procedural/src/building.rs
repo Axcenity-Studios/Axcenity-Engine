@@ -253,6 +253,8 @@ pub struct Swept {
     pub material: Material,
     pub color: Color3,
     pub variant: Option<String>,
+    /// How see-through it is, as a part's `Transparency` (glass).
+    pub transparency: f32,
 }
 
 impl Look {
