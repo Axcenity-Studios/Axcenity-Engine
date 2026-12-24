@@ -33,7 +33,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
     use crate::theme::icons;
     match decal {
         WearDecal::AsphaltCracks => icons::LIGHTNING,
-        WearDecal::LengthwiseCracks => icons::LINE_SEGMENTS,
+        WearDecal::LengthwiseCracks => icons::WAVE_SAWTOOTH,
         WearDecal::AlligatorCracks => icons::GRID_FOUR,
         WearDecal::SealedCracks => icons::PAINT_BRUSH,
         WearDecal::ConcreteCracks => icons::SQUARES_FOUR,
@@ -41,10 +41,12 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::SealedPatch => icons::BANDAIDS,
         WearDecal::ColdPatch => icons::SHOVEL,
         WearDecal::TrenchPatch => icons::WRENCH,
+        WearDecal::CrumbledEdge => icons::BARRICADE,
         WearDecal::WhiteLine => icons::ROAD_HORIZON,
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
         WearDecal::GhostLine => icons::ERASER,
+        WearDecal::PaintWear => icons::PAINT_ROLLER,
         WearDecal::SkidMarks => icons::TIRE,
         WearDecal::WheelRuts => icons::STEERING_WHEEL,
         WearDecal::BendSkids => icons::ARROW_BEND_UP_RIGHT,

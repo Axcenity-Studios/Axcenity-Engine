@@ -323,22 +323,37 @@ pub(super) fn lengthwise_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m:
         length: (2.6, 3.8),
         wander: 0.07,
         jag: 0.002,
-        half: (0.005, 0.014),
+        half: (0.0025, 0.007),
         branching: 0.3,
         branch: (0.1, 0.3),
     };
     network(canvas, &mut rng, &mut strokes, &spec, &starts);
+    // Narrowing and widening along it, closed up here and there.
+    let gaps = rng.next();
+    for i in 0..canvas.w * canvas.h {
+        if strokes.id[i] == 0 {
+            continue;
+        }
+        let open = fbm(strokes.along[i] / 0.35, strokes.id[i] as f32 * 5.3, 2, gaps);
+        let width = smooth(0.3, 0.5, open);
+        if width <= 0.02 {
+            strokes.id[i] = 0;
+        } else {
+            strokes.half[i] *= 0.35 + 0.9 * width;
+        }
+    }
+    // Mostly the asphalt's own darker tone, not black.
     let look = CrackLook {
         ground: GroundKind::Asphalt,
-        spall: 0.04,
-        spall_depth: 0.35,
-        chunk: 0.02,
-        floor: srgb(14, 13, 12),
-        grime: 0.03,
-        fresh: 0.25,
+        spall: 0.015,
+        spall_depth: 0.2,
+        chunk: 0.012,
+        floor: srgb(42, 40, 37),
+        grime: 0.02,
+        fresh: 0.1,
     };
     draw_cracks(canvas, grounds, &strokes, &look, depth_m);
-    loose_aggregate(canvas, &mut rng, &strokes, 40.0, (0.003, 0.01));
+    loose_aggregate(canvas, &mut rng, &strokes, 15.0, (0.002, 0.006));
 }
 
 /// Marks pixel `i` as a hairline crack `half` wide where no crack is, so

@@ -631,3 +631,92 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     };
     draw_cracks(canvas, grounds, &corners, &look, depth_m);
 }
+
+/// A road's edge crumbling away (its top edge, y = 0, at the edge): where
+/// it has no support and the water gets in, the binder and fine stuff are
+/// gone so its stones stand out, pieces have broken off right at the edge,
+/// and a crack runs along behind it, the band ragged and wider here and
+/// there, tapering off at both ends so pieces overlap along a road.
+pub(super) fn crumbled_edge(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 36);
+    let asphalt = grounds.get(GroundKind::Asphalt);
+    let gravel = grounds.get(GroundKind::Gravel);
+    canvas.lay_grain(asphalt, 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let reach = canvas.noise_along(0.45, 3, 4.0, 0.0);
+    let fray = canvas.noise(0.03, 2);
+    let grit = canvas.noise(0.006, 2);
+    let (chunk_edge, chunk_id) = cells(canvas, 0.06, 0.025);
+    let mut band = vec![0.0f32; canvas.w * canvas.h];
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        let taper = smooth(0.0, 0.6, p.x.min(w - p.x));
+        // How far in it has crumbled here.
+        let into = (0.06 + 0.3 * reach[i] * reach[i]) * taper + 0.02 * (fray[i] - 0.5);
+        if into <= 0.0 {
+            continue;
+        }
+        let r = smooth(into, into - 0.025, p.y);
+        band[i] = r;
+        if r <= 0.0 {
+            continue;
+        }
+        // Its coarse stones standing out of what's left of the binder.
+        let coarse = asphalt.read(p * 0.55);
+        let stones = smooth(0.5, 0.75, grit[i]);
+        let color = coarse.color * (0.7 + 0.25 * stones) + Vec3::splat(0.05 * stones);
+        canvas.paint(i, 0.9 * r, color, 0.97);
+        canvas.dig(i, r * (0.2 + 0.15 * (1.0 - stones)), depth_m);
+        canvas.detail[i] = coarse.lean * 1.2;
+        // Right at the edge pieces have broken off to the base under it.
+        let chunk_hash = (chunk_id[i] >> 8) as f32 / (1u32 << 24) as f32;
+        if p.y < 0.45 * into && chunk_hash < 0.5 * taper {
+            let wall = smooth(0.0, 0.012, chunk_edge[i]);
+            let base = gravel.read(p * 1.4);
+            canvas.paint(i, 1.0, base.color * (0.35 + 0.2 * wall), 0.95);
+            canvas.dig(i, 0.55 + 0.35 * wall + 0.1 * base.height, depth_m);
+            canvas.detail[i] = base.lean;
+        }
+    }
+    // A crack along behind it, where the edge has started to go.
+    let mut strokes = Strokes::new(canvas);
+    let behind = 0.16 + rng.range(0.0, 0.12);
+    let spec = Network {
+        mains: (1, 1),
+        length: (2.0, 2.8),
+        wander: 0.12,
+        jag: 0.002,
+        half: (0.002, 0.006),
+        branching: 0.6,
+        branch: (0.05, 0.15),
+    };
+    let heading = if rng.unit() < 0.5 {
+        0.0
+    } else {
+        std::f32::consts::PI
+    };
+    let start = Vec2::new(w * rng.range(0.4, 0.6), behind.min(h * 0.6));
+    network(canvas, &mut rng, &mut strokes, &spec, &[(start, heading)]);
+    let look = CrackLook {
+        ground: GroundKind::Asphalt,
+        spall: 0.015,
+        spall_depth: 0.2,
+        chunk: 0.01,
+        floor: srgb(38, 36, 34),
+        grime: 0.03,
+        fresh: 0.1,
+    };
+    draw_cracks(canvas, grounds, &strokes, &look, depth_m);
+    // Loose stones and grit lying in it.
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.8).collect();
+    let grid = canvas.grid();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        260,
+        (0.004, 0.016),
+        &palette,
+        false,
+        |p| 0.8 * grid.read(&band, p, 0.0),
+    );
+}

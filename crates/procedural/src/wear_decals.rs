@@ -58,10 +58,12 @@ pub enum WearDecal {
     SealedPatch,
     ColdPatch,
     TrenchPatch,
+    CrumbledEdge,
     WhiteLine,
     YellowLine,
     Crosswalk,
     GhostLine,
+    PaintWear,
     SkidMarks,
     WheelRuts,
     BendSkids,
@@ -129,7 +131,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 26] = [
+    pub const ALL: [WearDecal; 28] = [
         WearDecal::AsphaltCracks,
         WearDecal::LengthwiseCracks,
         WearDecal::AlligatorCracks,
@@ -139,10 +141,12 @@ impl WearDecal {
         WearDecal::SealedPatch,
         WearDecal::ColdPatch,
         WearDecal::TrenchPatch,
+        WearDecal::CrumbledEdge,
         WearDecal::WhiteLine,
         WearDecal::YellowLine,
         WearDecal::Crosswalk,
         WearDecal::GhostLine,
+        WearDecal::PaintWear,
         WearDecal::SkidMarks,
         WearDecal::WheelRuts,
         WearDecal::BendSkids,
@@ -170,10 +174,12 @@ impl WearDecal {
             WearDecal::SealedPatch => "SealedPatch",
             WearDecal::ColdPatch => "ColdPatch",
             WearDecal::TrenchPatch => "TrenchPatch",
+            WearDecal::CrumbledEdge => "CrumbledEdge",
             WearDecal::WhiteLine => "WhiteLine",
             WearDecal::YellowLine => "YellowLine",
             WearDecal::Crosswalk => "Crosswalk",
             WearDecal::GhostLine => "GhostLine",
+            WearDecal::PaintWear => "PaintWear",
             WearDecal::SkidMarks => "SkidMarks",
             WearDecal::WheelRuts => "WheelRuts",
             WearDecal::BendSkids => "BendSkids",
@@ -201,11 +207,13 @@ impl WearDecal {
             WearDecal::OpenPothole
             | WearDecal::SealedPatch
             | WearDecal::ColdPatch
-            | WearDecal::TrenchPatch => WearGroup::HolesAndPatches,
+            | WearDecal::TrenchPatch
+            | WearDecal::CrumbledEdge => WearGroup::HolesAndPatches,
             WearDecal::WhiteLine
             | WearDecal::YellowLine
             | WearDecal::Crosswalk
             | WearDecal::GhostLine
+            | WearDecal::PaintWear
             | WearDecal::SkidMarks
             | WearDecal::WheelRuts
             | WearDecal::BendSkids
@@ -234,10 +242,12 @@ impl WearDecal {
             WearDecal::SealedPatch => "Sealed pothole patch",
             WearDecal::ColdPatch => "Cold patch",
             WearDecal::TrenchPatch => "Utility trench patch",
+            WearDecal::CrumbledEdge => "Crumbled road edge",
             WearDecal::WhiteLine => "Worn white line",
             WearDecal::YellowLine => "Peeling yellow line",
             WearDecal::Crosswalk => "Faded crosswalk",
             WearDecal::GhostLine => "Ghost of an old line",
+            WearDecal::PaintWear => "Worn paint",
             WearDecal::SkidMarks => "Skid marks",
             WearDecal::WheelRuts => "Worn wheel paths",
             WearDecal::BendSkids => "Skids round a bend",
@@ -305,6 +315,14 @@ impl WearDecal {
             WearDecal::SkidMarks => {
                 "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
+            }
+            WearDecal::CrumbledEdge => {
+                "A road's edge crumbling away, 3 m of it, its top edge at the edge: the fine \
+                 stuff gone so its stones stand out, pieces broken off and cracks along it."
+            }
+            WearDecal::PaintWear => {
+                "Wear over a painted line, 4 m of it: the paint faded and dirty, chipped \
+                 through to the asphalt where wheels cross it. Lay it over a road's line."
             }
             WearDecal::GhostLine => {
                 "An old lane line taken off when the road was re-striped, 4 m of it: \
@@ -415,11 +433,13 @@ impl WearDecal {
             WearDecal::SealedPatch => [1.8, 1.4],
             WearDecal::ColdPatch => [1.6, 1.3],
             WearDecal::TrenchPatch => [3.0, 1.4],
+            WearDecal::CrumbledEdge => [3.0, 0.6],
             WearDecal::WhiteLine => [4.0, 0.3],
             WearDecal::YellowLine => [4.0, 0.45],
             WearDecal::SkidMarks => [6.0, 2.4],
             WearDecal::WheelRuts => [6.0, 2.8],
             WearDecal::GhostLine => [4.0, 0.6],
+            WearDecal::PaintWear => [4.0, 0.5],
             WearDecal::BendSkids => [2.6, 2.6],
             WearDecal::Burnout => [4.0, 4.0],
             WearDecal::OilStain => [1.8, 1.8],
@@ -450,8 +470,10 @@ impl WearDecal {
             WearDecal::SealedPatch => 0.02,
             WearDecal::ColdPatch => 0.02,
             WearDecal::TrenchPatch => 0.03,
+            WearDecal::CrumbledEdge => 0.03,
             WearDecal::WhiteLine | WearDecal::YellowLine | WearDecal::Crosswalk => 0.006,
             WearDecal::GhostLine => 0.003,
+            WearDecal::PaintWear => 0.002,
             WearDecal::SkidMarks | WearDecal::BendSkids | WearDecal::Burnout => 0.0,
             WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
@@ -474,7 +496,10 @@ impl WearDecal {
     pub fn against_curb(self) -> bool {
         matches!(
             self,
-            WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter
+            WearDecal::CurbGravel
+                | WearDecal::CurbLeaves
+                | WearDecal::CurbLitter
+                | WearDecal::CrumbledEdge
         )
     }
 
@@ -521,6 +546,8 @@ impl WearDecal {
                 | WearDecal::YellowLine
                 | WearDecal::Crosswalk
                 | WearDecal::GhostLine
+                | WearDecal::PaintWear
+                | WearDecal::CrumbledEdge
                 | WearDecal::SkidMarks
                 | WearDecal::WheelRuts
                 | WearDecal::BendSkids
@@ -663,12 +690,14 @@ impl WearDecal {
             WearDecal::SealedPatch => repairs::sealed_patch(&mut canvas, grounds, depth),
             WearDecal::ColdPatch => repairs::cold_patch(&mut canvas, grounds, depth),
             WearDecal::TrenchPatch => repairs::trench_patch(&mut canvas, grounds, depth),
+            WearDecal::CrumbledEdge => repairs::crumbled_edge(&mut canvas, grounds, depth),
             WearDecal::WhiteLine => markings::lane_line(&mut canvas, grounds, depth, false),
             WearDecal::YellowLine => markings::lane_line(&mut canvas, grounds, depth, true),
             WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
             WearDecal::GhostLine => {
                 markings::ghost_line(&mut canvas, grounds, depth, ghost_dashed(seed))
             }
+            WearDecal::PaintWear => markings::paint_wear(&mut canvas, grounds, depth),
             WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
             WearDecal::WheelRuts => markings::wheel_ruts(&mut canvas, grounds, depth),
             WearDecal::BendSkids => markings::bend_skids(&mut canvas, grounds),
@@ -996,16 +1025,19 @@ impl PlacedWear {
 /// lightly used road has stains, the odd crack and its cracks sealed; an
 /// aged one cracks, is patched and starts to craze; a deteriorated one is
 /// left to crumble: crazed, potholed, cold-patched, its sealing given up.
-fn asphalt_mix(wear: f32) -> [(WearDecal, f32); 11] {
+fn asphalt_mix(wear: f32) -> [(WearDecal, f32); 12] {
     let ramp = |from: f32, to: f32| {
         let t = ((wear - from) / (to - from)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
     let neglect = ramp(0.75, 1.0);
     [
+        // Fine cracks along it; the strong, branching ones mostly once
+        // it's left to go.
+        (WearDecal::LengthwiseCracks, 1.4 * ramp(0.1, 0.4)),
         (
             WearDecal::AsphaltCracks,
-            2.2 * ramp(0.1, 0.5) + 0.8 * neglect,
+            0.6 * ramp(0.3, 0.6) + 1.6 * neglect,
         ),
         (WearDecal::AlligatorCracks, ramp(0.35, 0.7) + 1.5 * neglect),
         (
@@ -1476,9 +1508,12 @@ pub fn crack_lines(
         let alligator = WearDecal::AlligatorCracks;
         let [a_length, _] = alligator.size();
         let mut rng = Rng::new(seed, 0xfa71);
-        let slots = (total / (4.0 * a_length)).floor() as usize;
+        // A road left to crumble crazes in long patches down its wheel
+        // paths.
+        let neglect = smooth01((wear - 0.75) / 0.25);
+        let slots = (total / ((4.0 - 2.0 * neglect) * a_length)).floor() as usize;
         for _ in 0..slots {
-            if rng.unit() >= fatigue * 0.6 {
+            if rng.unit() >= fatigue * (0.6 + 0.3 * neglect) {
                 continue;
             }
             let middle = lanes[rng.below(lanes.len())];
@@ -1487,20 +1522,110 @@ pub fn crack_lines(
             } else {
                 -middle.signum()
             };
-            let distance = rng.range(a_length / 2.0, (total - a_length / 2.0).max(a_length / 2.0));
-            if turn_rate(line, &lengths, distance, span).abs() >= tight {
-                continue;
+            let mut distance =
+                rng.range(a_length / 2.0, (total - a_length / 2.0).max(a_length / 2.0));
+            let pieces = 1 + rng.below(1 + (2.0 * neglect).round() as usize);
+            for _ in 0..pieces {
+                if distance > total - a_length / 2.0
+                    || turn_rate(line, &lengths, distance, span).abs() >= tight
+                {
+                    break;
+                }
+                let (at, along) = point_along(line, &lengths, distance);
+                let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                let up = right.cross(along).normalize_or(Vec3::Y);
+                placed.push(PlacedWear {
+                    decal: alligator,
+                    seed: road_look(alligator, seed, rng.below(LOOKS_A_ROAD as usize) as u32),
+                    position: at + right * (middle + side * path),
+                    orientation: orientation_on(up, along),
+                    scale: rng.range(0.6, 0.85),
+                });
+                distance += a_length * rng.range(0.5, 0.75);
             }
-            let (at, along) = point_along(line, &lengths, distance);
-            let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
-            let up = right.cross(along).normalize_or(Vec3::Y);
-            placed.push(PlacedWear {
-                decal: alligator,
-                seed: road_look(alligator, seed, rng.below(LOOKS_A_ROAD as usize) as u32),
-                position: at + right * (middle + side * path),
-                orientation: orientation_on(up, along),
-                scale: rng.range(0.6, 0.85),
-            });
+        }
+    }
+    // Its edges crumble where a road is left to go.
+    let neglect = smooth01((wear - 0.7) / 0.3);
+    if edge > 0.0 && neglect > 0.0 {
+        let crumble = WearDecal::CrumbledEdge;
+        let [c_length, c_height] = crumble.size();
+        for (k, sign) in [(0u64, 1.0f32), (1, -1.0)] {
+            let mut rng = Rng::new(seed, 0xed6e + k);
+            let mut distance = c_length / 2.0 + rng.range(0.0, 2.0) * c_length;
+            while distance < total - c_length / 2.0 {
+                if rng.unit() < 0.75 * neglect
+                    && turn_rate(line, &lengths, distance, span).abs() < tight
+                {
+                    let (at, along) = point_along(line, &lengths, distance);
+                    let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                    let up = right.cross(along).normalize_or(Vec3::Y);
+                    let scale = rng.range(0.85, 1.15);
+                    // Its top edge at the asphalt's edge, as a curb's
+                    // gravel lies ([`Wear::Gutter`]).
+                    placed.push(PlacedWear {
+                        decal: crumble,
+                        seed: road_look(crumble, seed, rng.below(LOOKS_A_ROAD as usize) as u32),
+                        position: at + right * (sign * (edge - c_height * scale / 2.0)),
+                        orientation: orientation_on(up, along * sign),
+                        scale,
+                    });
+                }
+                distance += c_length * rng.range(0.7, 1.6);
+            }
+        }
+    }
+    placed
+}
+
+/// Wear over a road's painted lines `lines` (their middles, units out from
+/// `line`): once a road is past lightly used (`wear`, 0 to 1), stretches
+/// of [`WearDecal::PaintWear`] down them, faded and chipped, more the more
+/// worn, and on a road left to crumble overlapping, so its paint is partly
+/// gone. None round a corner too tight for a straight piece to follow.
+/// The same `seed` gives the same wear.
+pub fn paint_wear(line: &[Vec3], lines: &[f32], wear: f32, seed: u64) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let share = smooth01((wear - 0.35) / 0.4);
+    if line.len() < 2 || share <= 0.0 {
+        return placed;
+    }
+    let neglect = smooth01((wear - 0.75) / 0.25);
+    let mut lengths = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    lengths.push(0.0);
+    for pair in line.windows(2) {
+        total += pair[0].distance(pair[1]);
+        lengths.push(total);
+    }
+    let span = 3.0 * UNITS_A_METRE;
+    let tight = 1.0 / (TIGHT_TURN * UNITS_A_METRE);
+    let decal = WearDecal::PaintWear;
+    let [length, _] = decal.size();
+    for (k, &out) in lines.iter().enumerate() {
+        let mut rng = Rng::new(seed, k as u64);
+        let mut distance = length / 2.0;
+        while distance < total - length / 2.0 {
+            let here = distance;
+            distance += length * rng.range(0.85, 1.0);
+            let layers = usize::from(rng.unit() < share) + usize::from(rng.unit() < neglect);
+            for layer in 0..layers {
+                let at_distance = (here + layer as f32 * length * 0.45).min(total - length / 2.0);
+                if turn_rate(line, &lengths, at_distance, span).abs() >= tight {
+                    continue;
+                }
+                let (at, along) = point_along(line, &lengths, at_distance);
+                let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                let up = right.cross(along).normalize_or(Vec3::Y);
+                let flip = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+                placed.push(PlacedWear {
+                    decal,
+                    seed: road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32),
+                    position: at + right * out,
+                    orientation: orientation_on(up, along * flip),
+                    scale: 1.0,
+                });
+            }
         }
     }
     placed
@@ -1985,10 +2110,11 @@ mod tests {
                     assert_eq!(maps.height_map.len(), n);
                     // It shows (worn wheel paths only as a faint
                     // darkening), and fades out before its edges.
-                    let strong = if decal == WearDecal::WheelRuts {
-                        60
-                    } else {
-                        150
+                    let strong = match decal {
+                        WearDecal::WheelRuts => 60,
+                        // Faint: the rubber of an ordinary stop.
+                        WearDecal::SkidMarks => 90,
+                        _ => 150,
                     };
                     let shown = maps.color.iter().filter(|c| c[3] > strong).count();
                     assert!(shown > n / 500, "{decal:?}: {shown} of {n} shown");
@@ -2290,7 +2416,7 @@ mod tests {
         for pair in xs.windows(2) {
             let gap = pair[1] - pair[0];
             assert!(
-                gap < 1e-3 || gap > (DASH_PERIOD - 0.01) * UNITS_A_METRE,
+                !(1e-3..=(DASH_PERIOD - 0.01) * UNITS_A_METRE).contains(&gap),
                 "{xs:?}"
             );
         }
@@ -2358,6 +2484,69 @@ mod tests {
     }
 
     #[test]
+    fn a_roads_paint_wears_and_its_edges_crumble_as_it_ages() {
+        let line = [Vec3::new(-150.0, 0.0, 0.0), Vec3::new(150.0, 0.0, 0.0)];
+        let lines = [0.0, -9.0, 9.0];
+        let worn = |wear: f32| -> usize {
+            (0..10)
+                .map(|seed| paint_wear(&line, &lines, wear, seed).len())
+                .sum()
+        };
+        // Lightly used, the paint's still good; aged, worn in stretches;
+        // left to crumble, worn over and over.
+        assert_eq!(worn(Condition::LightlyUsed.wear() as f32), 0);
+        let (aged, worst) = (worn(0.6), worn(0.95));
+        assert!(
+            aged > 0 && worst as f32 > 1.5 * aged as f32,
+            "{aged} {worst}"
+        );
+        for wear in paint_wear(&line, &lines, 0.95, 3) {
+            assert_eq!(wear.decal, WearDecal::PaintWear);
+            assert!(lines.iter().any(|l| (wear.position.z - l).abs() < 1e-3));
+            let (width_along, _) = wear.axes();
+            assert!(width_along.x.abs() > 0.99);
+        }
+        assert_eq!(
+            paint_wear(&line, &lines, 0.95, 3),
+            paint_wear(&line, &lines, 0.95, 3)
+        );
+        // Crumbled edges only on a road left to go, their top edge at its
+        // edge.
+        let lanes = [-5.0, 5.0];
+        let crumbled = |wear: f32, seed: u64| -> Vec<PlacedWear> {
+            crack_lines(&line, (&lanes, 10.0), (10.0, true), (wear, 0.6), seed)
+                .into_iter()
+                .filter(|w| w.decal == WearDecal::CrumbledEdge)
+                .collect()
+        };
+        assert!((0..10).all(|seed| crumbled(0.6, seed).is_empty()));
+        let edges: Vec<PlacedWear> = (0..10).flat_map(|seed| crumbled(0.95, seed)).collect();
+        assert!(edges.len() > 20, "{}", edges.len());
+        let [_, height] = WearDecal::CrumbledEdge.size();
+        for wear in &edges {
+            let rotation = crate::rotation_from_orientation(Vec3::new(
+                wear.orientation.x,
+                wear.orientation.y,
+                wear.orientation.z,
+            ));
+            let top = wear.position + rotation * Vec3::Y * (height * wear.scale / 2.0);
+            assert!((top.z.abs() - 10.0).abs() < 0.05, "{}", top);
+        }
+        // More fatigue cracking, in longer patches, left to crumble.
+        let fatigue = |wear: f32| -> usize {
+            (0..10)
+                .map(|seed| {
+                    crack_lines(&line, (&lanes, 10.0), (10.0, true), (wear, 0.8), seed)
+                        .iter()
+                        .filter(|w| w.decal == WearDecal::AlligatorCracks)
+                        .count()
+                })
+                .sum()
+        };
+        assert!(fatigue(0.95) as f32 > 2.0 * fatigue(0.6) as f32);
+    }
+
+    #[test]
     fn a_roads_cracks_run_along_it_in_broken_overlapping_lines() {
         let line = [Vec3::new(-150.0, 0.0, 0.0), Vec3::new(150.0, 0.0, 0.0)];
         // Two 3.5 m lanes, one each way, 7 m of asphalt.
@@ -2413,7 +2602,10 @@ mod tests {
             // side of the last.
             let mut along: Vec<(f32, f32)> = placed
                 .iter()
-                .filter(|w| (w.position.z - inside).abs() <= 0.21 * UNITS_A_METRE)
+                .filter(|w| {
+                    w.decal == WearDecal::LengthwiseCracks
+                        && (w.position.z - inside).abs() <= 0.21 * UNITS_A_METRE
+                })
                 .map(|w| (w.position.x, w.position.z))
                 .collect();
             along.sort_by(|a, b| a.0.total_cmp(&b.0));
