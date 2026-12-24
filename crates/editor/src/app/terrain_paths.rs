@@ -214,10 +214,12 @@ impl EditorApp {
         name: &str,
     ) -> axcenity_procedural::Applied {
         let mut changed = axcenity_procedural::Applied::default();
-        // Ground behind its retaining walls is held up for them.
+        // Ground behind its retaining walls is held up for them,
         let mut settings = settings.clone();
         if let Some(instance) = self.world.get(id) {
             settings.walls = axcenity_procedural::road_props::wall_sides(instance);
+            // And kept level under what stands beside a raised road.
+            settings.shelf = axcenity_procedural::road_props::shelf_sides(instance);
         }
         let settings = &settings;
         // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.

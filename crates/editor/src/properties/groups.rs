@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 59] = [
+pub(super) const GROUPS: [(&str, &[&str]); 80] = [
     (
         tr_key("Appearance"),
         &[
@@ -104,7 +104,10 @@ pub(super) const GROUPS: [(&str, &[&str]); 59] = [
         &["Shape", "MeshId", "Position", "Orientation", "Size"],
     ),
     (tr_key("Pivot"), &["PivotOffset"]),
-    (tr_key("Terrain"), &["Position", "Size", "DataFolder"]),
+    (
+        tr_key("Terrain"),
+        &["Position", "Size", "DataFolder", "CastShadow", "CanCollide"],
+    ),
     (
         tr_key("Surface"),
         &[
@@ -487,6 +490,150 @@ pub(super) const GROUPS: [(&str, &[&str]); 59] = [
         tr_key("Gear"),
         &["Enabled", "Joint0", "Joint1", "Ratio", "Direction"],
     ),
+    // A joint's or weld's parts or attachments, then (hinges, sliders and
+    // ball sockets) how far it may go and what drives it, a spring's or
+    // rope's own settings, and how the game draws it.
+    (
+        tr_key("Joint"),
+        &[
+            "Enabled",
+            "Part0",
+            "Part1",
+            "Attachment0",
+            "Attachment1",
+            "Length",
+            "BreakForce",
+            "BreakTorque",
+        ],
+    ),
+    (
+        tr_key("Limits"),
+        &[
+            "LimitsEnabled",
+            "LowerLimit",
+            "UpperLimit",
+            "AngularLimitsEnabled",
+            "LowerAngle",
+            "UpperAngle",
+            "TwistLimitsEnabled",
+            "TwistLowerAngle",
+            "TwistUpperAngle",
+            "SwingLimitsEnabled",
+            "SwingUpAngle",
+            "SwingDownAngle",
+            "SwingLeftAngle",
+            "SwingRightAngle",
+        ],
+    ),
+    (
+        tr_key("Motor"),
+        &[
+            "ActuatorType",
+            "Velocity",
+            "MotorMaxForce",
+            "TargetPosition",
+            "Speed",
+            "ServoMaxForce",
+            "Stiffness",
+            "Damping",
+            "Friction",
+            "AngularVelocity",
+            "MotorMaxTorque",
+            "TargetAngle",
+            "AngularSpeed",
+            "ServoMaxTorque",
+            "AngularStiffness",
+            "AngularDamping",
+            "AngularFriction",
+        ],
+    ),
+    // A cylindrical joint slides and turns, each with a drive of its own.
+    (
+        tr_key("Slide Motor"),
+        &[
+            "ActuatorType",
+            "Velocity",
+            "MotorMaxForce",
+            "TargetPosition",
+            "Speed",
+            "ServoMaxForce",
+            "Stiffness",
+            "Damping",
+            "Friction",
+        ],
+    ),
+    (
+        tr_key("Turn Motor"),
+        &[
+            "AngularActuatorType",
+            "AngularVelocity",
+            "MotorMaxTorque",
+            "TargetAngle",
+            "AngularSpeed",
+            "ServoMaxTorque",
+            "AngularStiffness",
+            "AngularDamping",
+            "AngularFriction",
+        ],
+    ),
+    // A ball socket's pull toward a pose and its slowing.
+    (
+        tr_key("Muscle"),
+        &["AngularStiffness", "TargetOrientation", "AngularDamping"],
+    ),
+    (
+        tr_key("Spring"),
+        &[
+            "FreeLength",
+            "Stiffness",
+            "Damping",
+            "MinLength",
+            "MaxLength",
+        ],
+    ),
+    (
+        tr_key("Winch"),
+        &["WinchEnabled", "WinchTarget", "WinchSpeed", "WinchForce"],
+    ),
+    (
+        tr_key("Display"),
+        &["Visible", "Color", "Coils", "Radius", "Thickness"],
+    ),
+    // A spawn point's who and how long its shield lasts.
+    (
+        tr_key("Spawn"),
+        &["Enabled", "Neutral", "TeamColor", "Duration"],
+    ),
+    (
+        tr_key("Health"),
+        &[
+            "MaxHealth",
+            "Health",
+            "RegenRate",
+            "RegenDelay",
+            "Invulnerable",
+            "DisplayName",
+            "HealthDisplayDistance",
+        ],
+    ),
+    (
+        tr_key("Fall Damage"),
+        &["FallDamage", "FallDamageThreshold", "FallDamageScale"],
+    ),
+    (
+        tr_key("Prompt"),
+        &[
+            "Enabled",
+            "ActionText",
+            "ObjectText",
+            "HoldDuration",
+            "MaxActivationDistance",
+            "RequiresLineOfSight",
+            "Dialogue",
+            "Action",
+            "Exclusivity",
+        ],
+    ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
     (
         tr_key("Color Correction"),
@@ -531,24 +678,37 @@ pub(super) const GROUPS: [(&str, &[&str]); 59] = [
             "Enabled",
             "Water",
             "WaterLevel",
-            "FluidDensity",
-            "FluidDrag",
-            "FluidAngularDrag",
-            "WaterCurrent",
-            "Buoyancy",
-            "Swimmable",
-            "WavePhysics",
             "WaterColor",
             "WaterClarity",
+            "WaterCurrent",
+            "Swimmable",
+            "Priority",
+        ],
+    ),
+    // A Terrain's or WaterVolume's waves, the long swell under them, and
+    // what the water does to what floats in it.
+    (
+        tr_key("Waves"),
+        &[
             "WaveHeight",
             "WaveLength",
             "WaveSpeed",
             "WaveDirection",
             "WaveVariation",
-            "SwellHeight",
-            "SwellLength",
-            "SwellDirection",
-            "Priority",
+        ],
+    ),
+    (
+        tr_key("Swell"),
+        &["SwellHeight", "SwellLength", "SwellDirection"],
+    ),
+    (
+        tr_key("Floating"),
+        &[
+            "Buoyancy",
+            "WavePhysics",
+            "FluidDensity",
+            "FluidDrag",
+            "FluidAngularDrag",
         ],
     ),
     (
@@ -633,27 +793,20 @@ pub(super) const GROUPS: [(&str, &[&str]); 59] = [
             "ParticleType",
             "Texture",
             "Rate",
-            "Bursts",
-            "Duration",
-            "Lifetime",
-            "Speed",
-            "SpeedOverLife",
-            "VelocityInheritance",
-            "Direction",
-            "SpreadAngle",
-            "Shape",
-            "ShapeStyle",
-            "ShapeInOut",
-            "Acceleration",
-            "Drag",
-            "WindAffectsDrag",
-            "Collides",
-            "Bounce",
-            "LifetimeLoss",
             "EmitOn",
             "EmitCount",
+            "Lifetime",
+            "Speed",
+            "Direction",
+            "SpreadAngle",
+            "Bursts",
+            "Duration",
+            "SpeedOverLife",
+            "VelocityInheritance",
         ],
     ),
+    // Where an emitter's particles are born and which way they head.
+    (tr_key("Shape"), &["Shape", "ShapeStyle", "ShapeInOut"]),
     (
         tr_key("Particles"),
         &[
@@ -663,19 +816,33 @@ pub(super) const GROUPS: [(&str, &[&str]); 59] = [
             "ColorEnd",
             "Transparency",
             "TransparencyEnd",
+            "Rotation",
+            "RotSpeed",
             "SizeOverLife",
             "ColorOverLife",
             "TransparencyOverLife",
-            "Rotation",
-            "RotSpeed",
+        ],
+    ),
+    (
+        tr_key("Forces"),
+        &["Acceleration", "Drag", "WindAffectsDrag"],
+    ),
+    (
+        tr_key("Collisions"),
+        &["Collides", "Bounce", "LifetimeLoss"],
+    ),
+    (
+        tr_key("Flipbook"),
+        &[
             "FlipbookLayout",
             "FlipbookMode",
             "FlipbookFramerate",
             "FlipbookStartRandom",
-            "LightEmission",
-            "LightInfluence",
-            "Brightness",
         ],
+    ),
+    (
+        tr_key("Glow"),
+        &["LightEmission", "LightInfluence", "Brightness"],
     ),
     // A VehicleSeat's: how its car drives, then what it's told and shows.
     // Only a VehicleSeat's panel shows it: Torque and Speed are other
@@ -811,7 +978,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Lens" => instance.class().is_lens_effect(),
             "Graphics Volume" => instance.class() == ClassName::GraphicsVolume,
             "Weather Volume" => instance.class() == ClassName::WeatherVolume,
-            "Water" => matches!(
+            "Water" | "Waves" | "Swell" | "Floating" => matches!(
                 instance.class(),
                 ClassName::WaterVolume | ClassName::Terrain
             ),
@@ -820,19 +987,50 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 ClassName::ExposureEffect | ClassName::FogEffect | ClassName::BloomEffect
             ),
             "Light" => instance.class().is_light(),
-            "Placement" => instance.class().can_stand_free(),
-            "Emitter" | "Particles" => instance.class() == ClassName::ParticleEmitter,
+            "Placement" => {
+                instance.class().can_stand_free() || instance.class() == ClassName::Attachment
+            }
+            "Emitter" | "Shape" | "Particles" | "Forces" | "Collisions" | "Flipbook" | "Glow" => {
+                instance.class() == ClassName::ParticleEmitter
+            }
+            "Joint" => {
+                instance.class().is_joint()
+                    || instance.class().is_mover()
+                    || instance.class() == ClassName::WeldConstraint
+            }
+            "Display" => instance.class().is_joint(),
+            "Limits" => matches!(
+                instance.class(),
+                ClassName::HingeConstraint
+                    | ClassName::BallSocketConstraint
+                    | ClassName::PrismaticConstraint
+                    | ClassName::CylindricalConstraint
+            ),
+            "Motor" => matches!(
+                instance.class(),
+                ClassName::HingeConstraint | ClassName::PrismaticConstraint
+            ),
+            "Slide Motor" | "Turn Motor" => instance.class() == ClassName::CylindricalConstraint,
+            "Muscle" => instance.class() == ClassName::BallSocketConstraint,
+            "Spring" => instance.class() == ClassName::SpringConstraint,
+            "Winch" => instance.class() == ClassName::RopeConstraint,
+            "Spawn" => instance.class() == ClassName::SpawnLocation,
+            "Health" | "Fall Damage" => instance.class() == ClassName::Health,
+            "Prompt" => instance.class() == ClassName::ProximityPrompt,
             "Animation" => matches!(instance.class(), ClassName::Animator | ClassName::Animation),
             "Sequence" => instance.class() == ClassName::Sequence,
             "Movement" => instance.class().is_character_controller(),
             "Driving" => instance.class() == ClassName::VehicleSeat,
-            // A lens effect's Color is in its own section.
-            // An Atmosphere's Color is in its own section.
+            // A lens effect's, an Atmosphere's, a light's and a joint's
+            // Color are in their own sections, and a Terrain's two
+            // switches are in its Terrain section.
             "Appearance" | "Behavior" => {
                 instance.class() != ClassName::ParticleEmitter
                     && !instance.class().is_lens_effect()
                     && instance.class() != ClassName::Atmosphere
                     && !instance.class().is_light()
+                    && !instance.class().is_joint()
+                    && instance.class() != ClassName::Terrain
             }
             _ => true,
         })
@@ -844,6 +1042,12 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 .collect(),
         })
         .collect();
+    // Each property shows once, in the first section that lists it, even
+    // where two shown sections name it.
+    let mut taken = std::collections::HashSet::new();
+    for section in &mut sections {
+        section.properties.retain(|(name, _)| taken.insert(*name));
+    }
     // Everything no shown section holds: a property named only in other
     // classes' groups (a gear's Enabled, a probe's BlendDistance) used to
     // be hidden altogether.
@@ -932,6 +1136,8 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             "AssemblyLinearVelocity",
             "AssemblyAngularVelocity",
             "TileSize",
+            // A WaterVolume's.
+            "FluidAngularDrag",
         ]
     } else if crate::style_panel::is_styled(class) {
         &[
@@ -966,13 +1172,31 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
         ]
     } else {
         match class {
+            // An emitter's bursts and sub-emitting, what it takes from its
+            // part, the curves that replace a start and end pair, and how
+            // it glows.
             ClassName::ParticleEmitter => &[
-                "Drag",
-                "WindAffectsDrag",
+                "Locked",
+                "EmitOn",
+                "EmitCount",
+                "Bursts",
+                "Duration",
+                "SpeedOverLife",
+                "VelocityInheritance",
+                "SizeOverLife",
+                "ColorOverLife",
+                "TransparencyOverLife",
                 "LightEmission",
                 "LightInfluence",
                 "Brightness",
             ],
+            // What breaks a joint, how water slows a spin, and which input
+            // and how many prompts at once.
+            class if class.is_joint() || class == ClassName::WeldConstraint => {
+                &["BreakForce", "BreakTorque"]
+            }
+            ClassName::Terrain => &["FluidAngularDrag"],
+            ClassName::ProximityPrompt => &["Action", "Exclusivity"],
             // How it fades, where it's at and what it plays through.
             ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
             ClassName::Model => &[],
@@ -1066,6 +1290,11 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 /// MinExposure's row) is always left out.
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
+    let item = |choice: &str| match instance.property(choice) {
+        Some(Value::EnumItem(item)) => item.item.as_str(),
+        _ => "",
+    };
+    let zero = |number: &str| instance.property(number).and_then(Value::as_number) == Some(0.0);
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
         (class, name) if super::values::is_range_high(class, name) => true,
@@ -1121,6 +1350,77 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             "WeatherVolume" | "RainVolume" | "SnowVolume" | "ThunderVolume" | "WindVolume",
         ) => off("WeatherSounds"),
         (ClassName::Workspace, "StreamingMinRadius") => off("StreamingEnabled"),
+        // A Terrain's flood level while it floods, the swell's length and
+        // way while it has a height, and what floats while the water holds
+        // things up.
+        (ClassName::Terrain, "WaterLevel") => off("Water"),
+        (ClassName::Terrain | ClassName::WaterVolume, "SwellLength" | "SwellDirection") => {
+            zero("SwellHeight")
+        }
+        (
+            ClassName::Terrain | ClassName::WaterVolume,
+            "WavePhysics" | "FluidDensity" | "FluidDrag" | "FluidAngularDrag",
+        ) => off("Buoyancy"),
+        // An emitter gives off by its Rate only as an ordinary emitter, and
+        // EmitCount only as a sub-emitter; a burst cycle needs bursts, the
+        // wind needs drag, bouncing needs collisions, and a flipbook needs
+        // its grid.
+        (ClassName::ParticleEmitter, "Rate") => item("EmitOn") != "Always",
+        (ClassName::ParticleEmitter, "EmitCount") => item("EmitOn") == "Always",
+        (ClassName::ParticleEmitter, "Duration") => matches!(
+            instance.property("Bursts"),
+            Some(Value::NumberSequence(bursts)) if bursts.is_empty()
+        ),
+        (ClassName::ParticleEmitter, "WindAffectsDrag") => zero("Drag"),
+        (ClassName::ParticleEmitter, "Bounce" | "LifetimeLoss") => off("Collides"),
+        (
+            ClassName::ParticleEmitter,
+            "FlipbookMode" | "FlipbookFramerate" | "FlipbookStartRandom",
+        ) => item("FlipbookLayout") == "None",
+        // A joint's limits while they're on.
+        (
+            ClassName::HingeConstraint | ClassName::BallSocketConstraint,
+            "LowerAngle" | "UpperAngle",
+        )
+        | (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "LowerLimit") => {
+            off("LimitsEnabled")
+        }
+        (ClassName::CylindricalConstraint, "LowerAngle") => off("AngularLimitsEnabled"),
+        (ClassName::BallSocketConstraint, "TwistLowerAngle") => off("TwistLimitsEnabled"),
+        (
+            ClassName::BallSocketConstraint,
+            "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",
+        ) => off("SwingLimitsEnabled"),
+        // What drives a hinge's turn or a slider's slide: only the
+        // settings of the motor, servo or spring it is (friction with
+        // none).
+        (
+            ClassName::HingeConstraint | ClassName::CylindricalConstraint,
+            "AngularVelocity" | "MotorMaxTorque" | "TargetAngle" | "AngularSpeed"
+            | "ServoMaxTorque" | "AngularStiffness" | "AngularDamping" | "AngularFriction",
+        ) => {
+            let turn = if instance.class() == ClassName::HingeConstraint {
+                "ActuatorType"
+            } else {
+                "AngularActuatorType"
+            };
+            !drives(item(turn), name)
+        }
+        (
+            ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
+            "Velocity" | "MotorMaxForce" | "TargetPosition" | "Speed" | "ServoMaxForce"
+            | "Stiffness" | "Damping" | "Friction",
+        ) => !drives(item("ActuatorType"), name),
+        (ClassName::RopeConstraint, "WinchTarget" | "WinchSpeed" | "WinchForce") => {
+            off("WinchEnabled")
+        }
+        // How the game draws a joint, while it does.
+        (class, "Color" | "Coils" | "Radius" | "Thickness") if class.is_joint() => off("Visible"),
+        // A spawn point's team while it isn't for everyone; how soon health
+        // comes back while it does; how hard falls hurt while they do.
+        (ClassName::SpawnLocation, "TeamColor") => !off("Neutral"),
+        (ClassName::Health, "RegenDelay") => zero("RegenRate"),
+        (ClassName::Health, "FallDamageThreshold" | "FallDamageScale") => off("FallDamage"),
         // A lamp's strength is its Brightness in artistic light units and
         // its Lumens in physical ones (Lighting's Light Units).
         (class, "Brightness" | "Lumens") if class.is_light() => {
@@ -1140,6 +1440,22 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             off("PostProcessingEnabled") || off("BloomEnabled")
         }
         _ => false,
+    }
+}
+
+/// Whether an actuator of `kind` (None, Motor, Servo or Spring) uses its
+/// joint's `name`: a motor its velocity and most force, a servo its
+/// target, speed and most force, a spring its target, stiffness and
+/// damping, and none its friction.
+fn drives(kind: &str, name: &str) -> bool {
+    let name = name.strip_prefix("Angular").unwrap_or(name);
+    match name {
+        "Velocity" | "MotorMaxForce" | "MotorMaxTorque" => kind == "Motor",
+        "TargetPosition" | "TargetAngle" => matches!(kind, "Servo" | "Spring"),
+        "Speed" | "ServoMaxForce" | "ServoMaxTorque" => kind == "Servo",
+        "Stiffness" | "Damping" => kind == "Spring",
+        "Friction" => kind == "None",
+        _ => true,
     }
 }
 
@@ -1220,6 +1536,133 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Sound, "Outdoors") => tr_key("Outdoor Ambience"),
         (ClassName::DepthOfFieldEffect, "FarIntensity") => tr_key("Far Blur"),
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
+        // Water, under Water, Waves, Swell and Floating.
+        (ClassName::Terrain, "Water") => tr_key("Flood"),
+        (ClassName::Terrain, "WaterLevel") => tr_key("Flood Level"),
+        (ClassName::Terrain | ClassName::WaterVolume, name) if water_label(name).is_some() => {
+            water_label(name)?
+        }
+        // An emitter's rows by what they are in their sections.
+        (ClassName::ParticleEmitter, "SpreadAngle") => tr_key("Spread"),
+        (ClassName::ParticleEmitter, "EmitOn") => tr_key("Emit On"),
+        (ClassName::ParticleEmitter, "EmitCount") => tr_key("Count"),
+        (ClassName::ParticleEmitter, "Duration") => tr_key("Burst Cycle"),
+        (ClassName::ParticleEmitter, "VelocityInheritance") => tr_key("Inherit Speed"),
+        (ClassName::ParticleEmitter, "ShapeStyle") => tr_key("Fill"),
+        (ClassName::ParticleEmitter, "ShapeInOut") => tr_key("Heading"),
+        (ClassName::ParticleEmitter, "RotSpeed") => tr_key("Spin"),
+        (ClassName::ParticleEmitter, "SizeOverLife") => tr_key("Size Curve"),
+        (ClassName::ParticleEmitter, "ColorOverLife") => tr_key("Color Curve"),
+        (ClassName::ParticleEmitter, "TransparencyOverLife") => tr_key("Fade Curve"),
+        (ClassName::ParticleEmitter, "SpeedOverLife") => tr_key("Speed Curve"),
+        (ClassName::ParticleEmitter, "WindAffectsDrag") => tr_key("Wind Carries"),
+        (ClassName::ParticleEmitter, "Collides") => tr_key("Enabled"),
+        (ClassName::ParticleEmitter, "LifetimeLoss") => tr_key("Life Lost"),
+        (ClassName::ParticleEmitter, "FlipbookLayout") => tr_key("Layout"),
+        (ClassName::ParticleEmitter, "FlipbookMode") => tr_key("Mode"),
+        (ClassName::ParticleEmitter, "FlipbookFramerate") => tr_key("Frame Rate"),
+        (ClassName::ParticleEmitter, "FlipbookStartRandom") => tr_key("Random Start"),
+        (ClassName::ParticleEmitter, "LightEmission") => tr_key("Additive"),
+        (ClassName::ParticleEmitter, "LightInfluence") => tr_key("Lit by Scene"),
+        // A joint's ends, limits and drive.
+        (_, "Attachment0") => tr_key("Attachment A"),
+        (_, "Attachment1") => tr_key("Attachment B"),
+        (ClassName::WeldConstraint, "Part0") => tr_key("Part A"),
+        (ClassName::WeldConstraint, "Part1") => tr_key("Part B"),
+        (ClassName::HingeConstraint, "LimitsEnabled")
+        | (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "LimitsEnabled") => {
+            tr_key("Limited")
+        }
+        (ClassName::HingeConstraint | ClassName::CylindricalConstraint, "LowerAngle") => {
+            tr_key("Angle")
+        }
+        (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "LowerLimit") => {
+            tr_key("Travel")
+        }
+        (ClassName::CylindricalConstraint, "AngularLimitsEnabled") => tr_key("Turn Limited"),
+        (ClassName::BallSocketConstraint, "LimitsEnabled") => tr_key("Cone Limit"),
+        (ClassName::BallSocketConstraint, "UpperAngle") => tr_key("Cone Angle"),
+        (ClassName::BallSocketConstraint, "TwistLimitsEnabled") => tr_key("Twist Limit"),
+        (ClassName::BallSocketConstraint, "TwistLowerAngle") => tr_key("Twist"),
+        (ClassName::BallSocketConstraint, "SwingLimitsEnabled") => tr_key("Swing Limits"),
+        (ClassName::BallSocketConstraint, "SwingUpAngle") => tr_key("Swing Up"),
+        (ClassName::BallSocketConstraint, "SwingDownAngle") => tr_key("Swing Down"),
+        (ClassName::BallSocketConstraint, "SwingLeftAngle") => tr_key("Swing Left"),
+        (ClassName::BallSocketConstraint, "SwingRightAngle") => tr_key("Swing Right"),
+        (ClassName::BallSocketConstraint, "AngularStiffness") => tr_key("Stiffness"),
+        (ClassName::BallSocketConstraint, "AngularDamping") => tr_key("Damping"),
+        (ClassName::BallSocketConstraint, "TargetOrientation") => tr_key("Target Pose"),
+        (ClassName::HingeConstraint, "ActuatorType") => tr_key("Drive"),
+        (ClassName::PrismaticConstraint, "ActuatorType") => tr_key("Drive"),
+        (ClassName::CylindricalConstraint, "ActuatorType" | "AngularActuatorType") => {
+            tr_key("Drive")
+        }
+        (ClassName::HingeConstraint | ClassName::CylindricalConstraint, name)
+            if turn_label(name).is_some() =>
+        {
+            turn_label(name)?
+        }
+        (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "MotorMaxForce")
+        | (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "ServoMaxForce") => {
+            tr_key("Max Force")
+        }
+        (ClassName::SpringConstraint, "MinLength") => tr_key("Length Limits"),
+        (ClassName::RopeConstraint, "WinchEnabled") => tr_key("Enabled"),
+        (ClassName::RopeConstraint, "WinchTarget") => tr_key("Target Length"),
+        (ClassName::RopeConstraint, "WinchSpeed") => tr_key("Speed"),
+        (ClassName::RopeConstraint, "WinchForce") => tr_key("Max Force"),
+        (class, "Visible") if class.is_joint() => tr_key("Drawn in Game"),
+        // A spawn point's, a health's and a prompt's.
+        (ClassName::SpawnLocation, "Neutral") => tr_key("Any Team"),
+        (ClassName::SpawnLocation, "TeamColor") => tr_key("Team Color"),
+        (ClassName::SpawnLocation, "Duration") => tr_key("Spawn Shield"),
+        (ClassName::Health, "RegenRate") => tr_key("Regen Rate"),
+        (ClassName::Health, "RegenDelay") => tr_key("Regen Delay"),
+        (ClassName::Health, "FallDamage") => tr_key("Enabled"),
+        (ClassName::Health, "FallDamageThreshold") => tr_key("Safe Speed"),
+        (ClassName::Health, "FallDamageScale") => tr_key("Damage Scale"),
+        (ClassName::Health, "HealthDisplayDistance") => tr_key("Bar Distance"),
+        (ClassName::ProximityPrompt, "ActionText") => tr_key("Action Text"),
+        (ClassName::ProximityPrompt, "ObjectText") => tr_key("Object Text"),
+        (ClassName::ProximityPrompt, "HoldDuration") => tr_key("Hold Time"),
+        (ClassName::ProximityPrompt, "MaxActivationDistance") => tr_key("Reach"),
+        (ClassName::ProximityPrompt, "RequiresLineOfSight") => tr_key("Line of Sight"),
+        (ClassName::ProximityPrompt, "Action") => tr_key("Input Action"),
+        _ => return None,
+    })
+}
+
+/// A Terrain's or WaterVolume's water rows by what they are in their
+/// sections (Water, Waves, Swell, Floating).
+fn water_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "WaterColor" => tr_key("Color"),
+        "WaterClarity" => tr_key("Clarity"),
+        "WaterCurrent" => tr_key("Current"),
+        "WaveHeight" | "SwellHeight" => tr_key("Height"),
+        "WaveLength" | "SwellLength" => tr_key("Length"),
+        "WaveSpeed" => tr_key("Speed"),
+        "WaveDirection" | "SwellDirection" => tr_key("Direction"),
+        "WaveVariation" => tr_key("Variety"),
+        "WavePhysics" => tr_key("Ride Waves"),
+        "FluidDensity" => tr_key("Density"),
+        "FluidDrag" => tr_key("Drag"),
+        "FluidAngularDrag" => tr_key("Spin Drag"),
+        _ => return None,
+    })
+}
+
+/// A hinge's (or a cylindrical joint's turn's) drive rows, in the Motor
+/// section.
+fn turn_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "AngularVelocity" => tr_key("Spin Speed"),
+        "MotorMaxTorque" | "ServoMaxTorque" => tr_key("Max Torque"),
+        "TargetAngle" => tr_key("Target Angle"),
+        "AngularSpeed" => tr_key("Turn Speed"),
+        "AngularStiffness" => tr_key("Stiffness"),
+        "AngularDamping" => tr_key("Damping"),
+        "AngularFriction" => tr_key("Friction"),
         _ => return None,
     })
 }

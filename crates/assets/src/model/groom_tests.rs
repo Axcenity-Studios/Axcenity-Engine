@@ -188,3 +188,42 @@ fn strand_corners_move_with_their_anchors_blend_shapes() {
         .unwrap();
     assert_eq!(moved[elsewhere], strands.positions[elsewhere]);
 }
+
+#[test]
+fn strands_laid_under_the_shell_are_lifted_onto_it_past_their_roots() {
+    // A flat shell, and a strand laid 5 mm under it (as the grower lays
+    // them), rooted at its left.
+    let material = ModelMaterial {
+        shading: ModelShading::Hair,
+        ..ModelMaterial::default()
+    };
+    let shell = Primitive::new(
+        vec![
+            [-0.05, 1.0, -0.05],
+            [0.15, 1.0, -0.05],
+            [0.15, 1.0, 0.05],
+            [-0.05, 1.0, 0.05],
+        ],
+        vec![[0.0, 1.0, 0.0]; 4],
+        vec![[0.1, 0.1]; 4],
+        vec![0, 1, 2, 0, 2, 3],
+        material,
+    );
+    let mut model = Model::from_primitives(vec![shell]).unwrap();
+    let strand: Vec<[f32; 3]> = (0..11).map(|k| [0.01 * k as f32, 0.995, 0.0]).collect();
+    let groom = read(&groom_file(&[strand])).unwrap();
+    assert!(attach(&mut model, &groom));
+    let hair = &model.primitives[0];
+    let shell_height = hair.positions[0][1];
+    let strands = &hair.strands[0];
+    let height = |point: usize| strands.positions[4 + 2 * point][1];
+    // The root stays where it grew; past the rise (15 mm) every point lies
+    // just over the shell (0.5 mm), and the shell itself hasn't moved.
+    assert!(height(0) < shell_height);
+    for point in 2..11 {
+        let over = height(point) - shell_height;
+        assert!(over > 0.0, "point {point} is {over} over the shell");
+        assert!(over < (height(10) - height(0)).abs(), "and not far over");
+    }
+    assert_eq!(strands.positions[..4], hair.positions[..]);
+}

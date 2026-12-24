@@ -1535,6 +1535,16 @@ impl App {
         self.sim.characters.too_close_to_draw(&self.sim.world)
     }
 
+    /// The player's character while the camera drawn is its own, at its
+    /// eyes: its head is drawn only into shadows. Not when scripts hold
+    /// the camera or a headset is it (which leaves the whole body out).
+    fn headless_character(&self) -> Option<InstanceId> {
+        if self.game_camera.scripted.is_some() || self.vr_head().is_some() {
+            return None;
+        }
+        self.sim.characters.at_its_eyes(&self.sim.world)
+    }
+
     /// In a VR headset, in a game with a character: the wearer's head,
     /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {
