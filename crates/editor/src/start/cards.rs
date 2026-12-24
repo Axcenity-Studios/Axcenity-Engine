@@ -497,10 +497,20 @@ pub(super) fn project_row(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &link.name));
     let palette = theme::palette(ui.ctx());
     let hovered = ui.rect_contains_pointer(rect);
+    // Each row sits on its own soft panel, as the grid's cards do, so the
+    // rows read as separate items over the scene; hovering lights it.
+    ui.painter().rect(
+        rect,
+        theme::radius::CARD,
+        super::backdrop::soft_fill(&palette),
+        Stroke::new(1.0_f32, palette.border.gamma_multiply(0.7)),
+        egui::StrokeKind::Inside,
+    );
     widgets::paint_hover(ui, rect, &response, false, theme::radius::CARD);
     if hovered && !response.hovered() {
         // Over the ⋯ button: keep the row lit.
-        ui.painter().rect_filled(rect, 8, palette.control_hover);
+        ui.painter()
+            .rect_filled(rect, theme::radius::CARD, palette.control_hover);
     }
     let picture = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(36.0 * 16.0 / 9.0, 36.0));
     thumbnail_image(
