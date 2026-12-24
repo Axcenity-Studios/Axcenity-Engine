@@ -17,6 +17,10 @@ use crate::version::{Channel, Version};
 /// The folder of release files, at the repository root.
 pub const RELEASES_DIR: &str = "releases";
 
+/// The install table the release workflow puts under the notes
+/// (`axcenity-release notes --install`).
+pub const NOTES_INSTALL: &str = "packaging/release-notes.md.tpl";
+
 #[derive(Debug, Error)]
 pub enum PrepareError {
     #[error(transparent)]
@@ -184,6 +188,20 @@ pub fn check(repo: &Path, tag: Option<&str>) -> Result<Vec<Problem>, PrepareErro
                             file: file.clone(),
                             message: err.to_string(),
                         });
+                    } else {
+                        // The release workflow publishes these notes last;
+                        // a description GitHub refuses should fail here, in
+                        // Validate, not after an hour of builds.
+                        let install =
+                            std::fs::read_to_string(repo.join(NOTES_INSTALL)).unwrap_or_default();
+                        if let Err(err) =
+                            crate::publish::release_notes(&history, &version, &install)
+                        {
+                            problems.push(Problem {
+                                file: file.clone(),
+                                message: err.to_string(),
+                            });
+                        }
                     }
                     if history.release(&version).is_some_and(|r| !r.published) {
                         problems.push(Problem {

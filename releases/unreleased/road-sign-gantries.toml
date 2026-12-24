@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Sign gantries over roads"
+details = "A road can now carry overhead sign gantries every so far along it: a galvanized box truss 6.4 m over the road on braced two-column frames standing on concrete pedestals, either a sign bridge across the whole road or a cantilever reaching over the right-hand lanes, with an optional catwalk and rail along the front. Pick them in the Roads panel; scripts set TerrainPath.Gantries = SignBridge or Cantilever, GantrySpacing and GantryCatwalk."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -87,7 +87,10 @@ impl CaptureTargets {
                 view_formats: &[],
             })
         };
-        let read_usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        // Read back, and read by the Sketch view's ink (`sketch.rs`).
+        let read_usage = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::TEXTURE_BINDING;
         let depth_texture = texture("capture depth", DEPTH_TARGET, read_usage);
         let normal_texture = texture("capture normals", NORMAL_TARGET, read_usage);
         let label_texture = texture("capture labels", LABEL_TARGET, read_usage);

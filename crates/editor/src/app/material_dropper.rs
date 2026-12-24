@@ -440,8 +440,8 @@ impl EditorApp {
         }) else {
             return;
         };
-        let camera = self.viewport.render_camera();
-        let ray = axcenity_editor_kit::screen::Screen::new(camera, rect).ray(pointer);
+        let (camera, view) = self.viewport.editing_view(rect);
+        let ray = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect).ray(pointer);
         let hit = pick_surface(&self.world, &self.assets, ray, |_, instance| {
             instance.property("Material").is_some()
                 && instance
@@ -474,7 +474,7 @@ impl EditorApp {
             }
             _ => paint_frame::frame_of(&self.world, spot.part).map(|frame| (frame, None)),
         };
-        let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+        let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
         let painter = ctx
             .layer_painter(egui::LayerId::new(
                 egui::Order::Foreground,
