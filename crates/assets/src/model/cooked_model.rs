@@ -335,6 +335,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         clear_coat,
         hair_shell,
         surface,
+        height_texture,
+        parallax_depth,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -411,6 +413,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     }
     out.u8(u8::from(*hair_shell));
     out.text(surface);
+    images.write_channel(out, height_texture.as_ref());
+    out.floats(&[*parallax_depth]);
     Some(())
 }
 
@@ -950,6 +954,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     };
     let hair_shell = input.bool()?;
     let surface = input.text()?;
+    let height_texture = channel(input)?;
+    let parallax_depth = input.f32()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -990,6 +996,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         clear_coat,
         hair_shell,
         surface,
+        height_texture,
+        parallax_depth,
     })
 }
 

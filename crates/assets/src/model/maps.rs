@@ -26,7 +26,7 @@ pub(crate) enum Role {
     Emissive,
     Opacity,
     Occlusion,
-    /// A height (displacement or bump) map, which the engine can't use.
+    /// A height (displacement or bump) map, drawn as parallax depth.
     Height,
     /// A cavity map (dark in cracks), which the occlusion map stands in for.
     Cavity,
@@ -347,7 +347,7 @@ fn is_size(word: &str) -> bool {
 
 impl ModelMaterial {
     /// Uses `image` for `role`, replacing what that map had. Returns false
-    /// if the role is one the engine can't use (a height map).
+    /// if the role is one the engine doesn't use (a cavity map).
     pub(crate) fn set_map(&mut self, role: Role, image: Arc<Image>) -> bool {
         let channel = |channel| ChannelTexture::new(image.clone(), channel);
         let inverted = |channel| ChannelTexture {
@@ -389,7 +389,8 @@ impl ModelMaterial {
                 self.cut_out();
             }
             Role::Occlusion => self.occlusion_texture = Some(channel(Channel::Red)),
-            Role::Height | Role::Cavity => return false,
+            Role::Height => self.height_texture = Some(channel(Channel::Red)),
+            Role::Cavity => return false,
             Role::Packed(packing) => self.set_packed(packing, image),
         }
         true
@@ -480,6 +481,8 @@ impl ModelMaterial {
             Some(Role::Opacity)
         } else if is(&self.specular_texture) {
             Some(Role::Specular)
+        } else if map_is(&self.height_texture, image).is_some() {
+            Some(Role::Height)
         } else {
             None
         }
@@ -500,7 +503,8 @@ impl ModelMaterial {
             Role::Emissive => self.emissive_texture.is_some(),
             Role::Opacity => self.opacity_texture.is_some(),
             Role::Occlusion => self.occlusion_texture.is_some(),
-            Role::Height | Role::Cavity => false,
+            Role::Height => self.height_texture.is_some(),
+            Role::Cavity => false,
         }
     }
 
@@ -535,6 +539,7 @@ impl ModelMaterial {
             &mut self.roughness_texture,
             &mut self.occlusion_texture,
             &mut self.opacity_texture,
+            &mut self.height_texture,
         ] {
             if channel_is(map) {
                 *map = None;
@@ -738,7 +743,12 @@ mod tests {
             Channel::Alpha
         );
         assert_eq!(material.alpha_mode, AlphaMode::Mask { cutoff: 0.5 });
-        assert!(!material.set_map(Role::Height, image([0; 4])));
+        assert!(material.set_map(Role::Height, image([0; 4])));
+        assert_eq!(
+            material.role_of(&material.height_texture.clone().unwrap().image),
+            Some(Role::Height)
+        );
+        assert!(!material.set_map(Role::Cavity, image([0; 4])));
     }
 
     #[test]
