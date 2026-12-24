@@ -346,6 +346,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         surface,
         height_texture,
         parallax_depth,
+        retroreflection,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -423,7 +424,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.u8(u8::from(*hair_shell));
     out.text(surface);
     images.write_channel(out, height_texture.as_ref());
-    out.floats(&[*parallax_depth, *draw_distance]);
+    out.floats(&[*parallax_depth, *draw_distance, *retroreflection]);
     out.u8(u8::from(*lowness_data));
     Some(())
 }
@@ -968,7 +969,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let hair_shell = input.bool()?;
     let surface = input.text()?;
     let height_texture = channel(input)?;
-    let [parallax_depth, draw_distance] = input.floats()?;
+    let [parallax_depth, draw_distance, retroreflection] = input.floats()?;
     let lowness_data = input.bool()?;
     Some(ModelMaterial {
         name,
@@ -1014,6 +1015,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         surface,
         height_texture,
         parallax_depth,
+        retroreflection,
     })
 }
 
@@ -1476,6 +1478,39 @@ mod tests {
                 // The look's normal map needs tangents.
                 assert_eq!(primitive.tangents.len(), primitive.positions.len());
             }
+        }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_cooked_model_keeps_its_retroreflection() {
+        // Sign sheeting: read from the material's extras, and the same read
+        // back from the cache.
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-retro-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_retroreflection": 0.8}"#,
+            "",
+        ))
+        .unwrap();
+        // Without its texture: a model with embedded maps isn't kept until
+        // they're cooked.
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("sign.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/sign.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        for loaded in [&first, &again] {
+            assert_eq!(loaded.primitives[0].material.retroreflection, 0.8);
         }
         let _ = fs::remove_dir_all(project);
     }

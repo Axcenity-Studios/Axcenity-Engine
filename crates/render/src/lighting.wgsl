@@ -4826,6 +4826,57 @@ fn coated(color: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: 
     return color * coat.y + coat.x * radiance;
 }
 
+// How retroreflective the surface being lit is, 0 to 1: sign sheeting,
+// lane studs and reflectors, whose glass beads or prisms send light back
+// the way it came. The item shader sets it for a standard material that
+// is (`maps.levels.y`); 0 everywhere else.
+var<private> retroreflection: f32 = 0.0;
+
+// How many times brighter than a white matte surface a fully
+// retroreflective one looks from right beside the light (high-intensity
+// sheeting is hundreds of times at a fraction of a degree; this is the
+// game's view, a camera a little behind and above the headlights).
+const RETRO_GAIN: f32 = 120.0;
+// The angle between the light and the eye, seen from the surface, at
+// which it's dimmed to a third (exp(-1)): about 3 degrees, in radians.
+const RETRO_SPREAD: f32 = 0.052;
+// The sun's share of it. The sun is rarely right behind the eye, and a
+// sign blazing in daylight when it is looks wrong in a game, so by day
+// sheeting looks almost ordinary.
+const RETRO_SUN: f32 = 0.1;
+
+// How much of a light arriving from `l` a retroreflective surface facing
+// `n` sends back to the eye at `v`, as a factor of a white matte
+// surface's (times its colour, its radiance and n·l, as `shade` takes
+// them): a narrow lobe straight back along `l`, fading as the light
+// comes in more slanting (sheeting works to about 40-50 degrees).
+fn retro_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
+    if retroreflection <= 0.0 {
+        return 0.0;
+    }
+    let back = dot(v, l);
+    // Past four spreads it's nothing.
+    if back < 0.978 {
+        return 0.0;
+    }
+    // The angle between them, small: sqrt(2 (1 - cos)).
+    let apart = sqrt(max(2.0 * (1.0 - back), 0.0)) / RETRO_SPREAD;
+    let entrance = max(dot(n, l), 0.0);
+    return retroreflection * RETRO_GAIN * exp(-apart * apart) * sqrt(entrance) / PI;
+}
+
+// The light a retroreflective surface of `base_color` sends back to the
+// eye of one arriving from `l` with `radiance` (times how much of it is
+// `visible`): nothing on any other surface.
+fn retroreflected(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, base_color: vec3<f32>,
+    radiance: vec3<f32>) -> vec3<f32> {
+    let lobe = retro_lobe(n, v, l);
+    if lobe <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    return base_color * radiance * lobe;
+}
+
 fn shade_surface(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -4849,6 +4900,8 @@ fn shade_surface(
     let sun = coated(shade(n, v, sun_light.l, base_color, metalness, roughness, f0)
         * sun_light.radiance * sun_light.visible * bumps(bumped, geometric, n, sun_light.l)
         * micro_shadow(dot(n, sun_light.l)), geometric, v, sun_light.l,
+        sun_light.radiance * sun_light.visible)
+        + RETRO_SUN * retroreflected(geometric, v, sun_light.l, base_color,
         sun_light.radiance * sun_light.visible);
 
     // Point and spot lights: only the ones listed for this pixel's tile.
@@ -4876,6 +4929,8 @@ fn shade_surface(
                 * lamp.radiance * lamp.visible * bumps(bumped, geometric, n, lamp.l)
                 * micro_shadow(dot(n, lamp.l)), geometric, v, lamp.l, lamp.radiance * lamp.visible);
         }
+        // Sheeting sends a lamp by the eye (a car's headlights) back to it.
+        lit += retroreflected(geometric, v, lamp.l, base_color, lamp.radiance * lamp.visible);
     }
     let flash = lightning_arrival(world_position, sun_light.l, sun_parts.shadow);
     if flash.radiance.b > 0.0 {

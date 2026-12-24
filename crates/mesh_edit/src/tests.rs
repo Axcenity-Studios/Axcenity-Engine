@@ -410,6 +410,32 @@ fn written_pieces_load_back_where_they_were() {
 }
 
 #[test]
+fn a_written_retroreflective_material_loads_back_as_one() {
+    let sheeting = axcenity_assets::ModelMaterial {
+        name: "Sheeting".to_owned(),
+        retroreflection: 0.9,
+        ..Default::default()
+    };
+    let plate = axcenity_assets::Primitive::new(
+        vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        vec![[0.0, 0.0, 1.0]; 3],
+        Vec::new(),
+        vec![0, 1, 2],
+        sheeting,
+    );
+    let bytes = write_objects_glb(&[("Sign".to_owned(), vec![plate])], &[]);
+    let models = load_models(
+        &bytes,
+        &std::env::temp_dir(),
+        ModelFormat::Gltf,
+        &[Pick::Whole],
+    )
+    .expect("the sign loads");
+    let material = &models[0].primitives[0].material;
+    assert!((material.retroreflection - 0.9).abs() < 1e-6);
+}
+
+#[test]
 fn written_objects_load_back_with_their_copies_and_wind() {
     let leaf = axcenity_assets::ModelMaterial {
         name: "Leaves".to_owned(),

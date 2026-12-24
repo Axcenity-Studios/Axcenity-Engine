@@ -3052,6 +3052,12 @@ pub struct Material {
     pub clear_coat: f32,
     /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
     pub clear_coat_roughness: f32,
+    /// How brightly it shines straight back toward a light near the eye
+    /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
+    /// close to the camera, such as a car's headlights, light it up many
+    /// times over; the sun only a little. Standard shading only
+    /// (`docs/rendering/retroreflection.md`).
+    pub retroreflection: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -3461,6 +3467,7 @@ impl Default for Material {
             season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),
             aging: None,
@@ -3616,6 +3623,10 @@ pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
 pub struct GrassField {
     /// The same for the same layer from frame to frame.
     pub id: u64,
+    /// The [`TerrainLayers::id`] of the terrain it grows in, whose ground
+    /// takes on the grass's colour where the grass thins out with distance
+    /// (`under_grass` in terrain.wgsl). 0 for none.
+    pub terrain: u64,
     pub ground: Arc<GrassGround>,
     pub look: GrassLook,
 }

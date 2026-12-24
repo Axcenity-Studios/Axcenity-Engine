@@ -603,6 +603,14 @@ impl File {
             }
             json["extras"] = Value::Object(extras);
         }
+        // Sign sheeting, studs and reflectors shine back at headlights.
+        if material.retroreflection > 0.0 {
+            if !json["extras"].is_object() {
+                json["extras"] = json!({});
+            }
+            json["extras"]["axcenity_retroreflection"] =
+                json!(finite(material.retroreflection).clamp(0.0, 1.0));
+        }
         self.materials.push(json);
         self.materials.len() - 1
     }
