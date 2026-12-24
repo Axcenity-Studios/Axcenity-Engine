@@ -2642,6 +2642,7 @@ impl Reader<'_> {
             None => material,
         };
         let mut material = material;
+        material.names_win();
         self.beside_maps(index, &mut material);
         Ok((material, uv_set))
     }
