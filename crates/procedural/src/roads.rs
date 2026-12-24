@@ -721,7 +721,7 @@ fn junction_pieces(
                     &round,
                     stretch,
                     &curb,
-                    top - GUTTER_FALL,
+                    top - f64::from(GUTTER_FALL),
                     curb_top,
                     walk,
                     -BURY,
