@@ -2,6 +2,9 @@
 //! newest Console message (click opens the Console at it), the error and
 //! warning counts, background work (which moves here from the Busy toast)
 //! and how many Instances are selected. Settings › Layout & ribbon hides it.
+//! At its right end, while a part is dragged or straight after, the
+//! Measurements box shows how far it went and takes an exact number
+//! (`viewport/exact.rs`).
 
 use eframe::egui;
 
@@ -9,7 +12,9 @@ use super::EditorApp;
 use crate::output::{OutputKind, OutputLine};
 use crate::theme::{self, icons, type_scale};
 use crate::toast::Busy;
+use crate::viewport;
 use crate::widgets;
+use axcenity_locale::tr;
 
 /// The strip's height, in points.
 pub(crate) const HEIGHT: f32 = 22.0;
@@ -23,10 +28,23 @@ pub(crate) struct Status<'a> {
     pub warnings: usize,
     pub busy: Option<&'a Busy>,
     pub selected: usize,
+    /// The Measurements box, while there's a drag it can show or change.
+    pub measure: Option<Measurements>,
+}
+
+/// What the Measurements box shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Measurements {
+    /// Distance, Size, Scale or Angle.
+    pub name: &'static str,
+    /// The amount so far, as shown, or what's typed over the drag.
+    pub text: String,
+    /// A drag is under way: typing goes to the drag, so the box only shows.
+    pub live: bool,
 }
 
 /// What was clicked on the strip.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StatusClick {
     /// The message: open the Console at the newest line.
     pub message: bool,
@@ -34,6 +52,58 @@ pub(crate) struct StatusClick {
     pub errors: bool,
     /// The warning count: open the Console.
     pub warnings: bool,
+    /// A number typed into the Measurements box, with Enter.
+    pub measured: Option<String>,
+}
+
+/// How wide the Measurements box is, in points.
+const MEASURE_WIDTH: f32 = 96.0;
+
+/// The Measurements box: its name and the amount, which can be typed over
+/// with Enter once the drag is let go. Returns what was typed.
+fn measurements(ui: &mut egui::Ui, font: &egui::FontId, measure: &Measurements) -> Option<String> {
+    let palette = theme::palette(ui.ctx());
+    let edit_id = egui::Id::new("status measurements");
+    let focused = ui.memory(|memory| memory.has_focus(edit_id));
+    let mut text: String = if focused && !measure.live {
+        ui.data(|data| data.get_temp(edit_id)).unwrap_or_default()
+    } else {
+        measure.text.clone()
+    };
+    let hint = if measure.live {
+        tr("Type a number while dragging for an exact amount, then press Enter or let go.")
+    } else {
+        tr("Type an exact amount and press Enter to change the last drag.")
+    };
+    let response = ui
+        .add_enabled(
+            !measure.live,
+            egui::TextEdit::singleline(&mut text)
+                .id(edit_id)
+                .font(font.clone())
+                .desired_width(MEASURE_WIDTH)
+                .margin(egui::vec2(4.0, 1.0)),
+        )
+        .on_hover_text(hint)
+        .on_disabled_hover_text(hint);
+    widgets::describe(
+        &response,
+        egui::WidgetType::TextEdit,
+        None,
+        format!("{} {}", measure.name, measure.text),
+    );
+    ui.label(
+        egui::RichText::new(measure.name)
+            .font(font.clone())
+            .color(palette.text_secondary),
+    );
+    let entered = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(edit_id, text.clone()));
+    } else if response.gained_focus() || !focused {
+        ui.data_mut(|data| data.remove::<String>(edit_id));
+    }
+    entered.then_some(text)
 }
 
 /// Draws the strip into `ui`, which spans the window's width.
@@ -48,6 +118,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
         // message takes what's left, on the left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(theme::space::XS);
+            if let Some(measure) = &status.measure {
+                click.measured = measurements(ui, &font, measure);
+                ui.add_space(theme::space::S);
+            }
             let counts = [
                 (status.errors, icons::X_CIRCLE, palette.error, "errors", 0),
                 (
@@ -141,6 +215,7 @@ impl EditorApp {
 
     /// Draws the strip under the dock and acts on its clicks.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let measure = self.status_measurements();
         let last = self
             .output
             .lines()
@@ -153,14 +228,42 @@ impl EditorApp {
             warnings: self.output.count(OutputKind::Warning),
             busy: self.status_busy.as_ref(),
             selected: self.selection.len(),
+            measure,
         };
         let click = draw(ui, &status);
-        if click.errors || (click.message && last.is_some_and(|l| l.kind == OutputKind::Error)) {
+        let last_kind = last.map(|line| line.kind);
+        if let Some(text) = &click.measured {
+            self.exact_redo(text);
+        }
+        if click.errors || (click.message && last_kind == Some(OutputKind::Error)) {
             self.layout.open(crate::layout::Pane::Console);
             self.output.reveal_last_error();
         } else if click.message || click.warnings {
             self.layout.open(crate::layout::Pane::Console);
         }
+    }
+
+    /// The Measurements box's reading: the drag under way, or the one let
+    /// go last while it can still be changed.
+    fn status_measurements(&mut self) -> Option<Measurements> {
+        if self
+            .viewport
+            .measurements()
+            .is_some_and(|reading| !reading.live)
+            && !self.exact_redo_ready()
+        {
+            return None;
+        }
+        let reading = self.viewport.measurements()?;
+        let text = match reading.typed {
+            Some(typed) => typed.to_owned(),
+            None => viewport::exact::amount_text(reading.measure, reading.amount),
+        };
+        Some(Measurements {
+            name: viewport::exact::name(reading.measure),
+            text,
+            live: reading.live,
+        })
     }
 
     /// Hands this frame's background work to the strip, or to the Busy
@@ -248,6 +351,7 @@ mod tests {
             warnings: 1,
             busy: Some(&busy),
             selected: 3,
+            measure: None,
         };
         let (_, labels) = drawn(&status, Vec::new());
         for wanted in [

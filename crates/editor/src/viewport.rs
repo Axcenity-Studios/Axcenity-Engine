@@ -66,6 +66,7 @@ mod acoustics_view;
 pub mod annotations;
 mod box_select;
 pub mod clearance;
+pub mod exact;
 pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
@@ -901,6 +902,9 @@ pub struct Viewport {
     /// The left button went down over the view (a press egui reported) and
     /// nothing has ended it since: see [`Self::track_left_press`].
     left_press: bool,
+    /// A number typed over the drag under way, and the drag let go last,
+    /// for exact moves, sizes and turns (`exact.rs`).
+    pub exact: exact::ExactEntry,
     /// The ParticleEmitters' particles, shown while editing and during Play.
     particles: Particles,
     /// True from the left button going down with a terrain brush until
@@ -1146,6 +1150,7 @@ impl Viewport {
             speed_changed_at: None,
             drag: None,
             left_press: false,
+            exact: exact::ExactEntry::default(),
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
@@ -1451,6 +1456,35 @@ impl Viewport {
             Dragging::Body(place, _) => place.report.as_deref(),
             Dragging::Icon(drag, _) => drag.report.as_deref(),
             Dragging::Ui(_) => None,
+        }
+    }
+
+    /// The Measurements box's reading (`exact.rs`): what a typed number
+    /// means and the amount so far, and what's typed, while a move, a
+    /// resize or a turn is dragged (`live`), else for the drag let go last.
+    pub fn measurements(&self) -> Option<exact::Reading<'_>> {
+        let typed = Some(self.exact.typed.as_str()).filter(|typed| !typed.is_empty());
+        let live = |measure, amount| exact::Reading {
+            measure,
+            amount,
+            typed,
+            live: true,
+        };
+        match self.drag.as_ref() {
+            Some(Dragging::Handle(drag)) => Some(live(drag.handle.measure(), drag.amount())),
+            Some(Dragging::Body(..) | Dragging::Icon(..)) => {
+                let moved = self
+                    .drag_report()
+                    .map_or(0.0, |report| report.moved.length());
+                Some(live(gizmo::Measure::Distance, moved))
+            }
+            Some(_) => None,
+            None => self.exact.last.as_ref().map(|last| exact::Reading {
+                measure: last.redo.measure(),
+                amount: last.redo.amount(),
+                typed: None,
+                live: false,
+            }),
         }
     }
 
@@ -2367,6 +2401,13 @@ impl Viewport {
         }
         if move_guide && let Some(report) = self.drag_report() {
             move_overlay::paint(&ui.painter_at(rect), &screen, rect, report);
+        }
+        // A number typed over the drag, by the cursor (`exact.rs`).
+        if let Some(reading) = self.measurements().filter(|reading| reading.live)
+            && let Some(typed) = reading.typed
+            && let Some(at) = ui.input(|input| input.pointer.latest_pos())
+        {
+            exact::paint_label(&ui.painter_at(rect), rect, at, reading.measure, typed);
         }
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);

@@ -63,6 +63,7 @@ mod edits;
 mod effect_tab;
 mod engine;
 mod environment;
+mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
@@ -2844,6 +2845,7 @@ impl EditorApp {
         }
         // Join Surfaces welds what the drag left touching, once it's let go.
         if output.drag_released {
+            self.note_exact_step();
             let moved = std::mem::take(&mut self.dragged_parts);
             if self.snap.join {
                 self.join_surfaces(&moved);
@@ -2994,6 +2996,8 @@ mod dev_console_tests;
 mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
+#[cfg(test)]
+mod exact_tests;
 #[cfg(test)]
 mod explorer_keys_tests;
 #[cfg(test)]
