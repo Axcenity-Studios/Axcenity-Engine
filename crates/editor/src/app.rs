@@ -3079,6 +3079,8 @@ mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
 #[cfg(test)]
+mod road_structures_project_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
 mod round_trip_tests;
