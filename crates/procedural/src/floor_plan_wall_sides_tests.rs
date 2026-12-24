@@ -230,15 +230,33 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
     make(&mut world);
     assert_eq!(reliefs(&world).len(), 4);
     assert_eq!(boards(&world), 0);
-    // Drawn only: the wall under it collides.
+    // Drawn only, and only near: the wall under it collides, and far
+    // away its one simpler copy draws nothing, leaving the flat skin.
+    let assets = crate::floor_plan_tests::assets();
+    let mut generators = crate::Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let mut checked = 0;
     for &id in &walls {
         for &child in world.get(id).unwrap().children() {
             let part = world.get(child).unwrap();
             if part.name() == "Relief" {
                 assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+                let mesh = part.property("MeshId").unwrap().as_str().unwrap();
+                let model = assets.model_blocking(mesh).unwrap();
+                for primitive in &model.primitives {
+                    assert!(primitive.indices.len() > 300);
+                    let [far] = &primitive.lods[..] else {
+                        panic!("{} copies", primitive.lods.len());
+                    };
+                    let [a, b, c] = [0, 1, 2].map(|i| glam::Vec3::from(far.positions[i]));
+                    assert_eq!(far.indices.len(), 3);
+                    assert_eq!((b - a).cross(c - a).length(), 0.0);
+                }
+                checked += 1;
             }
         }
     }
+    assert_eq!(checked, 4);
     world
         .set_property(plan, "OutsideFinish", finish("Stucco"))
         .unwrap();
