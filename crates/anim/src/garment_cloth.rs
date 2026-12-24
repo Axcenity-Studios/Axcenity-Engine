@@ -43,16 +43,30 @@ use glam::{Mat4, Vec3};
 
 use crate::body_capsules::Capsule;
 
-/// Units a corner hanging this far or less off the body stays on it.
-const TIGHT: f32 = 0.05;
+/// The height of the body the lengths here are for: a body of another
+/// height (a character 5 units tall in a game) scales them, so cloth
+/// hangs and swings alike at any size.
+const BODY_HEIGHT: f32 = 1.75;
+/// A corner hanging this far or less off the body stays on it.
+const TIGHT: f32 = 0.03;
 /// How much swing each unit a corner hangs off the body gives it, at
 /// `Looseness` 1, and the most it can have.
 const SWING_PER_GAP: f32 = 4.0;
 const MOST_SWING: f32 = 1.5;
+/// How far round a garment corner its body's skin is looked for (and the
+/// size of the cells it's sorted into): past this, the capsules say how
+/// far it hangs off.
+const SKIN_SEARCH: f32 = 0.15;
 /// Rounds of constraints each update.
 const ROUNDS: usize = 4;
 /// How far off a capsule's skin a particle is kept.
 const MARGIN: f32 = 0.02;
+/// The Workspace's default `Gravity`, which cloth falls at one g under:
+/// the game's gravity is several times Earth's for jumps that feel right
+/// (196.2 units a second squared, a unit 0.35 m: 7 g), and cloth under it
+/// sagged off the body like wet cloth.
+const DEFAULT_GRAVITY: f32 = 196.2;
+const ONE_G: f32 = 9.81;
 /// Speed lost a second at `Damping` 1.
 const MOST_DAMPING: f32 = 6.0;
 /// How strongly the wind pulls a free particle toward its own speed, a
@@ -77,6 +91,13 @@ const WAVE_EDGES: f32 = 3.0;
 const WAVE_OF_HEIGHT: f32 = 0.02;
 /// The most an edge counts as squeezed (a share of its length).
 const MOST_SQUEEZE: f32 = 0.35;
+/// The deepest a fold goes (halfway up its ridge; the ridge stands twice
+/// this off the body), on a body [`BODY_HEIGHT`] tall. A garment's few
+/// thousand corners make a fold three of its sides long, and deeper than
+/// this its ridges read as lumps (Paul, 2026-12-24, on the shirt in a run).
+const MOST_FOLD: f32 = 0.005;
+/// How far from an open edge (a collar, a cuff, a hem) folds fade in.
+const FOLD_EDGE: f32 = 0.04;
 /// Seconds between remeasuring the rest shape while the garment's own
 /// shapes change.
 const REMEASURE: f32 = 0.5;
@@ -144,6 +165,59 @@ pub(crate) struct Worn {
     /// From the model's fitted space into the world.
     pub(crate) place: Mat4,
     pub(crate) body: Vec<Capsule>,
+    /// The body's own skin, posed: what the garment hangs off
+    /// ([`Skin::gaps`]). Without it, how far a corner hangs off the body is
+    /// measured from the capsules alone.
+    pub(crate) skin: Option<Skin>,
+}
+
+/// A posed body's corners, read once when a garment starts simulating.
+#[derive(Clone)]
+pub(crate) struct Skin {
+    pub(crate) model: Arc<Model>,
+    pub(crate) posed: Arc<Posed>,
+    /// From the body model's fitted space into the world.
+    pub(crate) place: Mat4,
+}
+
+impl Skin {
+    /// How far each of `points` is from the nearest of the body's corners
+    /// (inf where none is within [`SKIN_SEARCH`]). The capsules sit well
+    /// inside a body's back, belly and chest, so a shirt that fits looked
+    /// 5 to 10 cm off them and swung (sagging and ballooning in a run).
+    fn gaps(&self, points: &[Vec3], scale: f32) -> Vec<f32> {
+        let search = SKIN_SEARCH * scale;
+        let mut cells: HashMap<[i32; 3], Vec<Vec3>> = HashMap::new();
+        let cell = |p: Vec3| (p / search).floor().as_ivec3().to_array();
+        for index in 0..self.model.primitives.len() {
+            for at in &self.posed.primitive(&self.model, index, 0).positions {
+                let at = self.place.transform_point3(Vec3::from_array(*at));
+                cells.entry(cell(at)).or_default().push(at);
+            }
+        }
+        points
+            .iter()
+            .map(|&point| {
+                let [x, y, z] = cell(point);
+                let mut nearest = f32::INFINITY;
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        for dz in -1..=1 {
+                            for at in cells.get(&[x + dx, y + dy, z + dz]).into_iter().flatten() {
+                                nearest = nearest.min(at.distance_squared(point));
+                            }
+                        }
+                    }
+                }
+                let nearest = nearest.sqrt();
+                if nearest <= search {
+                    nearest
+                } else {
+                    f32::INFINITY
+                }
+            })
+            .collect()
+    }
 }
 
 impl Garments {
@@ -186,7 +260,7 @@ impl Garments {
         let property = |name| world.get(workspace).and_then(|w| w.property(name).cloned());
         let gravity = property("Gravity")
             .and_then(|v| v.as_number())
-            .unwrap_or(196.2) as f32;
+            .unwrap_or(f64::from(DEFAULT_GRAVITY)) as f32;
         let wind = property("GlobalWind")
             .and_then(|v| v.as_vector3())
             .map_or(Vec3::ZERO, |w| Vec3::new(w.x, w.y, w.z));
@@ -221,7 +295,9 @@ impl Garments {
             } else {
                 Vec3::ZERO
             };
-            sim.step(&targets, &worn, Vec3::new(0.0, -gravity, 0.0), wind, dt);
+            // One g at the default gravity, on a body of its height.
+            let falls = gravity / DEFAULT_GRAVITY * ONE_G * sim.scale;
+            sim.step(&targets, &worn, Vec3::new(0.0, -falls, 0.0), wind, dt);
             if !folding && !sim.radius.iter().any(|&r| r > 0.0) {
                 world.set_soft_shape(worn.garment, None);
                 continue;
@@ -273,6 +349,8 @@ pub(crate) struct Sim {
     previous: Vec<Vec3>,
     /// How far each particle may swing from its target.
     pub(crate) radius: Vec<f32>,
+    /// How many times [`BODY_HEIGHT`] tall its body is.
+    scale: f32,
 }
 
 impl Sim {
@@ -325,12 +403,23 @@ impl Sim {
             x: Vec::new(),
             previous: Vec::new(),
             radius: Vec::new(),
+            scale: 1.0,
         };
         let targets = sim.targets(worn);
+        // How far each corner hangs off the skin, where the skin is near;
+        // else off the capsules.
+        let scale = body_scale(&worn.body);
+        let skin = worn.skin.as_ref().map(|skin| skin.gaps(&targets, scale));
         sim.radius = targets
             .iter()
-            .map(|&at| swing(at, &worn.body, worn.settings.looseness))
+            .enumerate()
+            .map(|(i, &at)| {
+                let capsules = gap(at, &worn.body);
+                let gap = skin.as_ref().map_or(capsules, |skin| skin[i].min(capsules));
+                swing_for(gap / scale, worn.settings.looseness) * scale
+            })
             .collect();
+        sim.scale = scale;
         // Only edges with a free end move anything.
         sim.edges
             .retain(|&[a, b]| sim.radius[a as usize] > 0.0 || sim.radius[b as usize] > 0.0);
@@ -403,7 +492,14 @@ impl Sim {
     }
 
     /// One update `dt` long toward `targets`.
-    fn step(&mut self, targets: &[Vec3], worn: &Worn, gravity: Vec3, wind: Vec3, dt: f32) {
+    pub(crate) fn step(
+        &mut self,
+        targets: &[Vec3],
+        worn: &Worn,
+        gravity: Vec3,
+        wind: Vec3,
+        dt: f32,
+    ) {
         let jumped = self
             .x
             .iter()
@@ -477,7 +573,7 @@ impl Sim {
                     continue;
                 }
                 for capsule in &worn.body {
-                    let skin = capsule.radius + MARGIN;
+                    let skin = capsule.radius + MARGIN * self.scale;
                     let centre = closest(capsule, self.x[i]);
                     let out = self.x[i] - centre;
                     let gap = out.length();
@@ -517,6 +613,11 @@ pub(crate) struct Folds {
     sides: Vec<Side>,
     /// The wave's length.
     wave: f32,
+    /// The deepest a fold goes ([`MOST_FOLD`] for the body's height).
+    most: f32,
+    /// How much of its fold each particle takes: less near an open edge
+    /// ([`FOLD_EDGE`]).
+    reach: Vec<f32>,
     /// How far each particle was pushed out by the last update's folds,
     /// halfway up a ridge.
     pub(crate) depth: Vec<f32>,
@@ -616,6 +717,41 @@ impl Folds {
                 })
             })
             .collect();
+        // Folds fade out toward an open edge: a collar, a cuff or a
+        // waistband lies on the body, and a fold pushed it off (a collar
+        // stood off the neck with skin showing behind it).
+        let mut uses: HashMap<[u32; 2], u32> = HashMap::new();
+        let mut first = 0;
+        for primitive in &model.primitives {
+            for triangle in primitive.indices.chunks_exact(3) {
+                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    let pa = sim.particle_of[first + triangle[a] as usize];
+                    let pb = sim.particle_of[first + triangle[b] as usize];
+                    if pa != pb {
+                        *uses.entry([pa.min(pb), pa.max(pb)]).or_default() += 1;
+                    }
+                }
+            }
+            first += primitive.positions.len();
+        }
+        let edge: Vec<Vec3> = uses
+            .iter()
+            .filter(|(_, count)| **count == 1)
+            .flat_map(|(ends, _)| ends.map(|end| at[end as usize]))
+            .collect();
+        let fade = FOLD_EDGE * body_scale(&worn.body);
+        let reach = at
+            .iter()
+            .map(|point| {
+                let near = edge
+                    .iter()
+                    .map(|e| e.distance_squared(*point))
+                    .fold(f32::INFINITY, f32::min)
+                    .sqrt();
+                let t = (near / fade).clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            })
+            .collect();
         // The joints counted from 0, in the order they're met.
         let mut number: HashMap<u16, u16> = HashMap::new();
         for joint in &mut joint {
@@ -629,6 +765,8 @@ impl Folds {
             ratios: vec![Vec::new(); number.len()],
             sides,
             wave,
+            most: MOST_FOLD * body_scale(&worn.body),
+            reach,
             depth: vec![0.0; at.len()],
         })
     }
@@ -706,8 +844,8 @@ impl Folds {
         // A wave `wave` long and `depth` high is longer than flat cloth by
         // about (pi depth / wave)^2 of it: as deep as takes up the squeeze.
         let full = self.wave / std::f32::consts::PI;
-        for (depth, squeeze) in self.depth.iter_mut().zip(&squeeze) {
-            *depth = strength * full * squeeze.sqrt();
+        for ((depth, squeeze), reach) in self.depth.iter_mut().zip(&squeeze).zip(&self.reach) {
+            *depth = strength * (full * squeeze.sqrt()).min(self.most) * reach;
         }
     }
 }
@@ -798,6 +936,17 @@ impl Limbs {
 }
 
 /// How tall the body made of `capsules` is.
+/// How many times [`BODY_HEIGHT`] tall the body made of `capsules` is (1
+/// without capsules).
+fn body_scale(capsules: &[Capsule]) -> f32 {
+    let height = body_height(capsules);
+    if height > 1e-3 {
+        height / BODY_HEIGHT
+    } else {
+        1.0
+    }
+}
+
 fn body_height(capsules: &[Capsule]) -> f32 {
     let (low, high) = capsules
         .iter()
@@ -816,11 +965,21 @@ fn body_height(capsules: &[Capsule]) -> f32 {
 }
 
 /// How far a corner at `at` may swing: by how far it hangs off `body`.
+#[cfg(test)]
 pub(crate) fn swing(at: Vec3, body: &[Capsule], looseness: f32) -> f32 {
-    let gap = body
-        .iter()
+    swing_for(gap(at, body), looseness)
+}
+
+/// How far a corner at `at` is off the skin of the nearest of `body`'s
+/// capsules (inf for none).
+fn gap(at: Vec3, body: &[Capsule]) -> f32 {
+    body.iter()
         .map(|capsule| (at - closest(capsule, at)).length() - capsule.radius)
-        .fold(f32::INFINITY, f32::min);
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// How far a corner `gap` off the body may swing.
+fn swing_for(gap: f32, looseness: f32) -> f32 {
     if !gap.is_finite() {
         return 0.0;
     }
