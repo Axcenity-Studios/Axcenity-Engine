@@ -6,7 +6,7 @@
 
 use axcenity_release::{
     BuildInfo, Category, Evidence, Feature, FeatureStatus, History, IssueState, IssueStatus,
-    ReleaseRecord, Subsystem, Version, VersionRef,
+    LoadError, ReleaseRecord, Subsystem, Version, VersionRef,
 };
 use eframe::egui::{self, RichText};
 
@@ -17,9 +17,29 @@ include!(concat!(env!("OUT_DIR"), "/release_files.rs"));
 
 /// The public history built into this editor: no internal entries.
 pub fn built_in_history() -> History {
-    History::from_sources(RELEASE_FILES.iter().copied())
-        .expect("the release files were checked by `axcenity-release check`")
-        .public()
+    history_of(RELEASE_FILES).public()
+}
+
+/// The history in `files` (path relative to `releases/`, and text). A file
+/// that doesn't load, such as a release note naming a subsystem that isn't
+/// one, is left out and logged: `axcenity-release check` refuses it before
+/// a release, and the editor shouldn't stop over it in between.
+fn history_of(files: &[(&str, &str)]) -> History {
+    let mut files = files.to_vec();
+    loop {
+        let error = match History::from_sources(files.iter().copied()) {
+            Ok(history) => return history,
+            Err(error) => error,
+        };
+        log::warn!("left out of the Version Explorer: {error}");
+        let (LoadError::Parse { path, .. } | LoadError::Read { path, .. }) = &error;
+        let before = files.len();
+        files.retain(|(name, _)| std::path::Path::new(&name.replace('\\', "/")) != path);
+        if files.len() == before {
+            return History::from_sources(std::iter::empty::<(&str, &str)>())
+                .expect("no files load");
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -609,6 +629,27 @@ mod tests {
             history.formats().get("project"),
             Some(&axcenity_project::FORMAT_VERSION)
         );
+    }
+
+    #[test]
+    fn a_release_note_that_doesnt_load_is_left_out() {
+        let note = |subsystem: &str| {
+            format!(
+                "category = \"fix\"\nsubsystem = \"{subsystem}\"\ntitle = \"A fix\"\n\
+                 details = \"Fixed.\"\npublic = true\n"
+            )
+        };
+        let (good, bad) = (note("renderer"), note("rendering"));
+        let history = history_of(&[
+            ("unreleased/good.toml", good.as_str()),
+            ("unreleased/bad.toml", bad.as_str()),
+        ]);
+        let names: Vec<&str> = history
+            .unreleased()
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(names, ["good"]);
     }
 
     #[test]

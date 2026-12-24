@@ -1,5 +1,5 @@
 category = "feature"
-subsystem = "rendering"
+subsystem = "renderer"
 title = "Weathering ages painted surfaces, and painted models keep paint where it was put"
 details = "Parts painted with Paint Surfaces now take the Weathering they're in: moss and damp on painted brick or stone, rust on painted metal, grime on all of them, each layer by its own material. Before, painted parts stayed new. Painting a model (a MeshPart) no longer also paints the surfaces behind the one under the brush that face the same way."
 features = ["materials.surface-paint"]
