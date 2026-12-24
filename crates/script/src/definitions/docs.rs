@@ -4346,7 +4346,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Surface",
-        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.",
+        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.",
     ),
     (
         ClassName::TerrainPath,
@@ -4416,7 +4416,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "MedianBarrier",
-        "If true, a concrete barrier runs down the road's middle, stopping at junctions. False by default.",
+        "If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.",
     ),
     (
         ClassName::TerrainPath,

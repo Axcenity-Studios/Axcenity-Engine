@@ -330,3 +330,162 @@ fn every_preset_sets_real_properties_and_is_told_apart() {
         }
     }
 }
+
+/// A TerrainPath set up as `preset`.
+fn preset_road(world: &mut World, preset: crate::paths::PathPreset) -> InstanceId {
+    let path = road(world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)]);
+    for (name, value) in preset.properties() {
+        set(world, path, name, value);
+    }
+    path
+}
+
+#[test]
+fn a_highway_is_divided_by_a_median_barrier_with_its_lanes_each_side() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = preset_road(&mut world, PathPreset::Highway);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    assert!(settings.median);
+    let mut lines = crate::roads::painted_lines(&settings);
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let offsets: Vec<f64> = lines.iter().map(|l| l.0).collect();
+    // Edge, lane, yellow by the barrier, the same mirrored: nothing in the
+    // middle, where the barrier stands.
+    assert_eq!(lines.len(), 6, "{offsets:?}");
+    assert!(lines.iter().all(|l| l.0.abs() > 2.0), "{offsets:?}");
+    let yellow: Vec<f64> = lines.iter().filter(|l| !l.3 && !l.1).map(|l| l.0).collect();
+    assert_eq!(yellow.len(), 2, "{offsets:?}");
+    // Each lane about 3.8 m (11 units) wide.
+    let (inner, lane, edge) = (yellow[1], lines[4].0, lines[5].0);
+    assert!(((lane - inner) - (edge - lane)).abs() < 1e-6);
+    assert!((lane - inner - 11.0).abs() < 0.5, "{offsets:?}");
+
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    for piece in ["Surface", "CenterLine", "WhiteLines", "MedianBarrier"] {
+        assert!(names.iter().any(|n| n == piece), "{piece}: {names:?}");
+    }
+}
+
+#[test]
+fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
+    use crate::paths::PathPreset;
+    use axcenity_core::Material;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let cobbles = preset_road(&mut world, PathPreset::CobblestoneStreet);
+    let alley = preset_road(&mut world, PathPreset::Alley);
+    world
+        .set_parent(world.get(alley).unwrap().parent().unwrap(), None)
+        .unwrap();
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // A MeshPart's material is its model's (as footsteps read it).
+    let material = |world: &World, path: InstanceId, name: &str| {
+        let piece = made(world, path)
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap()
+            .1;
+        let mesh = world
+            .get(piece)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap();
+        let model = assets.model_blocking(mesh).unwrap();
+        model.primitives[0].material.name.clone()
+    };
+    let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
+    // Unpainted, with curbs and sidewalks.
+    assert_eq!(names, ["Surface", "Curbs", "Sidewalks"]);
+    assert_eq!(
+        material(&world, cobbles, "Surface"),
+        Material::Granite.model_material_name()
+    );
+
+    let workspace = world.workspace();
+    world
+        .set_parent(world.get(cobbles).unwrap().parent().unwrap(), None)
+        .unwrap();
+    world
+        .set_parent(world.get(alley).unwrap().parent().unwrap(), Some(workspace))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = made(&world, alley).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Surface"]);
+    assert_eq!(
+        material(&world, alley, "Surface"),
+        Material::Concrete.model_material_name()
+    );
+}
+
+#[test]
+fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = preset_road(&mut world, PathPreset::Boardwalk);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let names: Vec<&str> = pieces.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["Surface", "Boards"]);
+    let piece = |name: &str| pieces.iter().find(|(n, _)| n == name).unwrap().1;
+    let property =
+        |name: &str, property: &str| world.get(piece(name)).unwrap().property(property).cloned();
+    assert_eq!(property("Boards", "CanCollide"), Some(Value::Bool(false)));
+    assert_eq!(property("Surface", "CanCollide"), Some(Value::Bool(true)));
+    // The deck's top just under the boards' tops.
+    let top = |name: &str| {
+        let (center, size) = (
+            vector(&world, piece(name), "Position"),
+            vector(&world, piece(name), "Size"),
+        );
+        center.y + size.y / 2.0
+    };
+    let gap = top("Boards") - top("Surface");
+    assert!(gap > 0.0 && gap < 0.05, "{gap}");
+
+    // 120 units of boards 0.45 apart: about 266, told apart by the gaps
+    // along the road between their two faces, front and back (in the
+    // model's own frame).
+    let mesh = property("Boards", "MeshId")
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap();
+    let model = assets.model_blocking(&mesh).unwrap();
+    let mut xs: Vec<f32> = model
+        .primitives
+        .iter()
+        .flat_map(|p| p.positions.iter().map(|c| c[0]))
+        .collect();
+    xs.sort_by(f32::total_cmp);
+    let run = xs.last().unwrap() - xs[0];
+    let faces = 1 + xs
+        .windows(2)
+        .filter(|w| w[1] - w[0] > run / 120.0 * 0.03)
+        .count();
+    let boards = faces / 2;
+    assert!((260..=270).contains(&boards), "{boards}");
+    // Not all one length, so their ends don't line up.
+    let zs: Vec<f32> = model
+        .primitives
+        .iter()
+        .flat_map(|p| p.positions.iter().map(|c| c[2]))
+        .collect();
+    let mut ends: Vec<i64> = zs.iter().map(|z| (z * 1e4).round() as i64).collect();
+    ends.sort_unstable();
+    ends.dedup();
+    assert!(
+        ends.len() > boards,
+        "{} board ends for {boards} boards",
+        ends.len()
+    );
+}
