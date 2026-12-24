@@ -69,6 +69,9 @@ mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
 mod footprint;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -177,6 +180,9 @@ impl Generators {
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
         let terrains = terrain_signature(world);
+        // Every paved road's inputs (and whether one follows the ground),
+        // worked out the first time a road needs them.
+        let mut roads: Option<(u64, bool)> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -211,13 +217,20 @@ impl Generators {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
             }
-            // A road that follows the ground is made again when it changes.
-            if class == ClassName::TerrainPath
-                && world
-                    .get(id)
-                    .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
-            {
-                terrains.hash(&mut hasher);
+            // A road is made again when a paved road it may meet changes
+            // (junctions), and with one that follows the ground, when the
+            // ground does.
+            if class == ClassName::TerrainPath {
+                let (roads, roads_follow_ground) =
+                    *roads.get_or_insert_with(|| roads_signature(world, assets));
+                roads.hash(&mut hasher);
+                if roads_follow_ground
+                    || world
+                        .get(id)
+                        .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
+                {
+                    terrains.hash(&mut hasher);
+                }
             }
             let signature = hasher.finish();
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
@@ -307,6 +320,24 @@ fn forget(assets: &Assets, models: &[String]) {
 
 /// Feeds what `generator` makes its results from into `hasher`: its
 /// properties, its Spline's `Closed` and points, and its models' loads.
+/// A hash of every paved TerrainPath's settings and Spline (what a road's
+/// junctions are made from), and whether any of them follows the ground.
+fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
+    let mut hasher = DefaultHasher::new();
+    let mut follows = false;
+    for id in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(id).and_then(PathSettings::of) else {
+            continue;
+        };
+        if settings.surface == paths::Surface::None {
+            continue;
+        }
+        follows |= settings.follow_ground;
+        inputs(world, assets, id, &mut hasher);
+    }
+    (hasher.finish(), follows)
+}
+
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
     let Some(instance) = world.get(generator) else {
         return;
