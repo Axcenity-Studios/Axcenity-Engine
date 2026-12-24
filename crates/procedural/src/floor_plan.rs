@@ -42,6 +42,8 @@ mod railings;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
+mod roof_faces;
+mod roof_shapes;
 mod roofs;
 mod shutters;
 mod skylights;
@@ -61,7 +63,11 @@ pub use porches::{
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
-pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
+pub use roof_shapes::{Profile, is_upright};
+pub use roofs::{
+    Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
+};
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
@@ -70,7 +76,9 @@ pub use stairs::{
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
-pub use wall_sides::{Finish as WallFinish, Side as WallSide, inside_finish, outside_finish};
+pub use wall_sides::{
+    Finish as WallFinish, Relief as WallRelief, Side as WallSide, inside_finish, outside_finish,
+};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -664,6 +672,9 @@ impl Plan {
                     id: child,
                     shape: RoofShape::of(item.property("Shape")),
                     pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
+                    break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
                     overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
                     thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
                     material: material(item, "Material", Material::Slate),

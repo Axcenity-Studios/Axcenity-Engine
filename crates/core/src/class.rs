@@ -3740,6 +3740,9 @@ impl ClassName {
                 ("Curbs", Value::Bool(false)),
                 ("CurbHeight", Value::Number(0.45)),
                 ("SidewalkWidth", Value::Number(0.0)),
+                // On, zebra crossings are painted across it where it meets
+                // a bigger road.
+                ("Crosswalks", Value::Bool(false)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
@@ -4143,8 +4146,19 @@ impl ClassName {
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
+                // Degrees its slopes rise (a gambrel's or mansard's upper
+                // slopes).
                 ("Pitch", Value::Number(30.0)),
+                // How high its peak stands over the walls' tops, in units;
+                // 0 lets Pitch set it.
+                ("Height", Value::Number(0.0)),
+                // Degrees a gambrel's or mansard's lower slopes rise; 0 for
+                // the shape's own (60 and 72).
+                ("LowerPitch", Value::Number(0.0)),
+                // Units over the walls' tops where a gambrel's or mansard's
+                // slopes bend, a Dutch gable's small gables start or a
+                // clipped gable's hips start; 0 for the shape's own share.
+                ("BreakHeight", Value::Number(0.0)),
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),

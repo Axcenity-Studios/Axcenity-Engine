@@ -383,7 +383,14 @@ fn with_realtime_gi_off_a_moving_sun_leaves_the_baked_probes_and_the_frame_alone
     let before = bake(&device, &queue, &yard(SUN_ON_WALL));
     let world = with_volume(&yard(SUN_BEHIND_WALL), before.clone());
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
-    renderer.set_graphics(&settings(false));
+    renderer.set_graphics(&GraphicsSettings {
+        // It gathers from last frame's picture, so a first frame differs
+        // from the next (as screen-space reflections, off in `settings`):
+        // on at the default preset since #791 (screen-space GI), it kept
+        // the later frames from matching the first.
+        screen_space_gi: Some(false),
+        ..settings(false)
+    });
     renderer.render(&world).unwrap();
     let first = renderer.read_pixels();
     for _ in 0..PROBES {

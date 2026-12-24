@@ -28,6 +28,8 @@ pub(crate) enum Role {
     Occlusion,
     /// A height (displacement or bump) map, which the engine can't use.
     Height,
+    /// A cavity map (dark in cracks), which the occlusion map stands in for.
+    Cavity,
     Packed(Packing),
 }
 
@@ -143,6 +145,7 @@ const WORDS: &[(&str, Role)] = &[
     ("displacement", Role::Height),
     ("disp", Role::Height),
     ("bump", Role::Height),
+    ("cavity", Role::Cavity),
 ];
 
 /// Short suffixes (`T_Bench_N`), matched only as a file name's last word,
@@ -386,7 +389,7 @@ impl ModelMaterial {
                 self.cut_out();
             }
             Role::Occlusion => self.occlusion_texture = Some(channel(Channel::Red)),
-            Role::Height => return false,
+            Role::Height | Role::Cavity => return false,
             Role::Packed(packing) => self.set_packed(packing, image),
         }
         true
@@ -497,7 +500,7 @@ impl ModelMaterial {
             Role::Emissive => self.emissive_texture.is_some(),
             Role::Opacity => self.opacity_texture.is_some(),
             Role::Occlusion => self.occlusion_texture.is_some(),
-            Role::Height => false,
+            Role::Height | Role::Cavity => false,
         }
     }
 
@@ -577,7 +580,7 @@ pub fn texture_roles(file_name: &str) -> Vec<TextureRole> {
     };
     use Channel::{Alpha, Blue, Green, Red};
     match role_from_name(file_name) {
-        None => Vec::new(),
+        None | Some(Role::Cavity) => Vec::new(),
         Some(Role::BaseColor) | Some(Role::Packed(Packing::ColorAlpha)) => {
             vec![role(MapSlot::BaseColor, Red, false)]
         }

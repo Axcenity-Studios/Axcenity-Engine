@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Break height": "Knickhöhe",
+    "Lower pitch": "Untere Neigung",
+    "Peak height": "Firsthöhe"
+  },
+  "es": {
+    "Break height": "Altura del quiebre",
+    "Lower pitch": "Pendiente inferior",
+    "Peak height": "Altura de la cumbrera"
+  },
+  "fr": {
+    "Break height": "Hauteur de cassure",
+    "Lower pitch": "Pente inférieure",
+    "Peak height": "Hauteur du faîte"
+  },
+  "it": {
+    "Break height": "Altezza della piega",
+    "Lower pitch": "Pendenza inferiore",
+    "Peak height": "Altezza del colmo"
+  },
+  "ja": {
+    "Break height": "折れ点の高さ",
+    "Lower pitch": "下部の勾配",
+    "Peak height": "棟の高さ"
+  },
+  "ko": {
+    "Break height": "꺾임 높이",
+    "Lower pitch": "아래쪽 경사",
+    "Peak height": "용마루 높이"
+  },
+  "pl": {
+    "Break height": "Wysokość załamania",
+    "Lower pitch": "Dolne nachylenie",
+    "Peak height": "Wysokość kalenicy"
+  },
+  "pt-BR": {
+    "Break height": "Altura da quebra",
+    "Lower pitch": "Inclinação inferior",
+    "Peak height": "Altura da cumeeira"
+  },
+  "ru": {
+    "Break height": "Высота перелома",
+    "Lower pitch": "Нижний уклон",
+    "Peak height": "Высота конька"
+  },
+  "tr": {
+    "Break height": "Kırılma yüksekliği",
+    "Lower pitch": "Alt eğim",
+    "Peak height": "Mahya yüksekliği"
+  },
+  "zh-Hans": {
+    "Break height": "折点高度",
+    "Lower pitch": "下部坡度",
+    "Peak height": "屋脊高度"
+  }
+}
