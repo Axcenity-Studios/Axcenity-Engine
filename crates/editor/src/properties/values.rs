@@ -236,6 +236,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         // A Climate: days, degrees Celsius, snow in lengths and shares.
         (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
         (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        (ClassName::Climate, "DaysPerYear") => rule([1.0, 365.0], "days", Log),
+        (ClassName::Climate, "DaytimeScale" | "NightScale") => rule([0.1, 10.0], "×", Log),
+        (ClassName::Climate, "SunriseTime" | "SunsetTime" | "DaylightHours") => {
+            rule([0.0, 24.0], "h", Linear)
+        }
         (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
         (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
         (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
@@ -893,6 +898,12 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         // rounded to one decimal, so just showing it was an undo step.
         Value::Number(mut number) if name == "GeographicLatitude" => {
             numeric::slider(ui, name, &mut number, -90.0..=90.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        // The sun's declination: the solstices are about ±23.4°.
+        Value::Number(mut number) if name == "SunDeclination" => {
+            numeric::slider(ui, name, &mut number, -23.44..=23.44, "°")
                 .changed()
                 .then_some(Value::Number(number))
         }

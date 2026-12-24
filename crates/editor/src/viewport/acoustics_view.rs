@@ -188,7 +188,7 @@ impl AcousticsView {
                         at,
                         egui::Align2::CENTER_CENTER,
                         seconds(room.decay),
-                        egui::FontId::proportional(14.0),
+                        egui::FontId::proportional(crate::theme::type_scale::BODY),
                         Color32::WHITE,
                     );
                 }
