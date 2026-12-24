@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood: perched stump roots wind and dive, blunt stump tops, bigger shelf fungi"
+details = "A low stump perched on a rock now has roots that wind in an S as they arch over it, with tips that dive into the ground, and its trunk stands a little taller above them. A broken stump top is blunt and stepped instead of spiky. Bracket fungi on stumps are bigger and stack in columns on the bark, so they read from further away. Stumps made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
