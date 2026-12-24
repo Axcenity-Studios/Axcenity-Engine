@@ -9536,6 +9536,8 @@ declare extern type Extrude extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9569,6 +9571,8 @@ declare extern type SketchHole extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9608,6 +9612,8 @@ declare extern type Sweep extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9643,6 +9649,8 @@ declare extern type Revolve extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9676,6 +9684,8 @@ declare extern type Loft extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
