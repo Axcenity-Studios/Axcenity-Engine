@@ -8199,7 +8199,7 @@ declare extern type Cloth extends Instance with
 	[string]: any
 end
 
---- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+--- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body, and fold where the body bends it. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. A character's tops and bottoms get one when they're put on (untick Enabled to turn it off). Every device simulates its own, for the 8 garments nearest the camera within 40 units; the others only follow the body. It moves only while the game runs.
 declare extern type ClothSimulation extends Instance with
 	--- When false the garment is drawn moving with the body only, as it is without a ClothSimulation.
 	Enabled: boolean
@@ -8211,6 +8211,8 @@ declare extern type ClothSimulation extends Instance with
 	Damping: number
 	--- When true (the default) the Workspace's GlobalWind blows the loose cloth.
 	WindAffected: boolean
+	--- From 0 to 1: how deep the folds are that the cloth makes where the body squeezes it, such as inside a bent elbow or knee, or at the waist when the character bends. At 0 it makes none. The default is 1, as deep as real cloth folds to take up what's squeezed. Tight cloth folds too, though it doesn't swing.
+	Folds: number
 	[string]: any
 end
 
@@ -8528,10 +8530,14 @@ declare extern type ScatterRule extends Instance with
 	Randomness: number
 	--- Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 	AvoidRadius: number
+	--- Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
+	GatherRadius: number
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
 	--- If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
 	Floats: boolean
+	--- Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
+	ShoreWidth: number
 	--- Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each is its own size times a random number between X and Y. (0.85, 1.15) by default.
@@ -8632,6 +8638,8 @@ declare extern type TerrainPath extends Instance with
 	SidewalkWidth: number
 	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.

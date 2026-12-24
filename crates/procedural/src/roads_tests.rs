@@ -330,3 +330,77 @@ fn every_preset_sets_real_properties_and_is_told_apart() {
         }
     }
 }
+
+#[test]
+fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trail() {
+    use crate::wear_decals::WearDecal;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let decals = |world: &World, path: InstanceId| -> Vec<(WearDecal, Vec3)> {
+        made(world, path)
+            .into_iter()
+            .filter(|(name, _)| name == "Wear")
+            .map(|(_, id)| {
+                let instance = world.get(id).unwrap();
+                assert_eq!(instance.class(), ClassName::ProjectedDecal);
+                let texture = instance
+                    .property("Texture")
+                    .and_then(Value::as_str)
+                    .unwrap();
+                (
+                    WearDecal::from_picture(texture).unwrap().0,
+                    vector(world, id, "Position"),
+                )
+            })
+            .collect()
+    };
+    // A street 120 long: no wear until it's asked for.
+    let street_path = road(&mut world, &[(-60.0, 5.0, 0.0), (60.0, 5.0, 0.0)]);
+    street(&mut world, street_path);
+    generators.update(&mut world, &assets);
+    assert!(decals(&world, street_path).is_empty());
+    set(&mut world, street_path, "Wear", Value::Number(0.5));
+    generators.update(&mut world, &assets);
+    let worn = decals(&world, street_path);
+    let on_asphalt = worn
+        .iter()
+        .filter(|(d, _)| {
+            !matches!(
+                d,
+                WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter
+            )
+        })
+        .count();
+    let in_gutters = worn.len() - on_asphalt;
+    assert!(on_asphalt >= 2 && in_gutters >= 10, "{worn:?}");
+    // All on the road, within its curbs.
+    assert!(
+        worn.iter()
+            .all(|(_, at)| at.z.abs() <= 10.0 && at.x.abs() <= 61.0)
+    );
+    // The same road wears the same way again.
+    let again = {
+        let mut other = World::new();
+        let path = road(&mut other, &[(-60.0, 5.0, 0.0), (60.0, 5.0, 0.0)]);
+        street(&mut other, path);
+        set(&mut other, path, "Wear", Value::Number(0.5));
+        Generators::default().update(&mut other, &assets);
+        decals(&other, path)
+    };
+    assert_eq!(again, worn);
+    // A worn trail is a dirt trail down its middle; a gravel road has none.
+    let trail = road(&mut world, &[(-60.0, 5.0, 40.0), (60.0, 5.0, 40.0)]);
+    set(&mut world, trail, "Width", Value::Number(3.0));
+    set(&mut world, trail, "Layer", Value::String("Dirt".into()));
+    set(&mut world, trail, "Wear", Value::Number(0.5));
+    let gravel = road(&mut world, &[(-60.0, 5.0, 80.0), (60.0, 5.0, 80.0)]);
+    set(&mut world, gravel, "Width", Value::Number(16.0));
+    set(&mut world, gravel, "Layer", Value::String("Gravel".into()));
+    set(&mut world, gravel, "Wear", Value::Number(0.5));
+    generators.update(&mut world, &assets);
+    let trail_decals = decals(&world, trail);
+    assert!(!trail_decals.is_empty());
+    assert!(trail_decals.iter().all(|(d, _)| *d == WearDecal::DirtTrail));
+    assert!(made(&world, gravel).is_empty());
+}

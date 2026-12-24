@@ -49,12 +49,21 @@ pub fn form<R>(
         })
         .inner
     } else {
-        egui::Grid::new(id_salt)
-            .num_columns(2)
-            .min_col_width(name_width(width))
-            .spacing([10.0, 5.0])
-            .show(ui, rows)
-            .inner
+        // Seen only up to the form's own right edge: a grid's available
+        // width can run past the panel, and the boxes that fill the rest
+        // of a row (`numeric::row_room`) end where the clip does.
+        ui.scope(|ui| {
+            let mut clip = ui.clip_rect();
+            clip.max.x = clip.max.x.min(ui.max_rect().right());
+            ui.set_clip_rect(clip);
+            egui::Grid::new(id_salt)
+                .num_columns(2)
+                .min_col_width(name_width(width))
+                .spacing([10.0, 5.0])
+                .show(ui, rows)
+                .inner
+        })
+        .inner
     }
 }
 

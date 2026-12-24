@@ -79,6 +79,9 @@ pub struct PathSettings {
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
+    /// 0 to 1: the share of places along it that get a wear decal
+    /// ([`roads`](crate::roads), `wear_decals::wear_along`).
+    pub wear: f32,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
@@ -189,6 +192,7 @@ impl PathSettings {
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
             crosswalks: on("Crosswalks"),
+            wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
             walls: [None; 2],
