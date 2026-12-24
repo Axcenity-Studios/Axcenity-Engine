@@ -266,6 +266,11 @@ impl FaceFrame {
         pose: &mut axcenity_assets::Pose,
         shape: &[glam::Vec3],
     ) -> Option<Posed> {
+        // The face's life turns the body first (the breath, the head after
+        // the eyes), so the eyes are aimed from where the head ends up.
+        let procedural = &self.layers.procedural;
+        self.rig
+            .live(skeleton, pose, &procedural.life, &procedural.accent);
         let controls = self.layers.compose(&self.rig, Some(skeleton), Some(pose));
         self.rig.turn(pose, &controls);
         let mut posed = model.pose_shaped(pose, shape)?;
@@ -2029,7 +2034,9 @@ impl Animators {
             .and_then(|face| face.property("ProceduralEnabled"))
             .and_then(Value::as_bool)
             != Some(false);
-        let detail = FaceDetail::at(lod, procedural);
+        let mut detail = FaceDetail::at(lod, procedural);
+        // A ragdoll's body is physics': its life leaves it alone.
+        detail.body &= !running.ragdoll.on;
         let motion = running
             .face_motion
             .get_or_insert_with(|| FaceMotion::new(face.to_bits()));

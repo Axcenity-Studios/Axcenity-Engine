@@ -11,9 +11,10 @@ use axcenity_core::face::{FACE_CONTROLS, FaceLayer, FaceState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{Mat4, Vec3};
 
+use crate::face_life::{Accent, LifeSettings};
 use crate::face_play::{
     BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, Procedural,
-    advance_expressions, approach,
+    advance_expressions_staggered, approach,
 };
 use crate::lip_sync::{CompiledVisemes, LipTiming, find_viseme_map, viseme_weights};
 use crate::ragdoll::{placement_with, to_vec3};
@@ -87,12 +88,31 @@ pub(crate) fn face_layers(
         ),
         duration: number("BlinkDuration", 0.15),
         double_chance: number("DoubleBlinkChance", 0.15),
+        variety: 0.0,
     };
     let idle = if detail.idle {
         number("IdleMotion", 0.5) as f32
     } else {
         0.0
     };
+    // The face's life (`face_life.rs`): Liveliness, shared out by
+    // GlanceAway, HeadMotion and Breathing. The face's part only up close,
+    // like the idle motion.
+    let liveliness = number("Liveliness", 0.0).clamp(0.0, 1.0) as f32;
+    let share = |property: &str| liveliness * number(property, 1.0).clamp(0.0, 1.0) as f32;
+    let up_close = if detail.idle { 1.0 } else { 0.0 };
+    let life = LifeSettings {
+        idle: liveliness * up_close,
+        glance: share("GlanceAway") * up_close,
+        head: share("HeadMotion"),
+        breathing: share("Breathing"),
+        body: detail.body,
+    };
+    let blink = BlinkSettings {
+        variety: liveliness,
+        ..blink
+    };
+    let stagger = number("ExpressionStagger", 0.25);
     let timing = LipTiming {
         smoothing: number("LipSyncSmoothing", 0.06),
         anticipation: number("LipSyncAnticipation", 0.04),
@@ -168,7 +188,7 @@ pub(crate) fn face_layers(
         dialogue = LayerValues::empty();
     }
     let mut unknown = Vec::new();
-    let expression = advance_expressions(state, &expressions, dt, &mut unknown);
+    let expression = advance_expressions_staggered(state, &expressions, dt, stagger, &mut unknown);
     for missing in unknown {
         problems.push(format!(
             "The FaceControls `{name}` was given the expression `{missing}`, which isn't built in or a `*.expression.json` file in assets/faces/expressions, so it's skipped."
@@ -181,9 +201,11 @@ pub(crate) fn face_layers(
         .map(|(&control, &value)| (control, value as f32))
         .collect();
 
-    let blink = motion.blink(&blink, dt);
     let (saccade, brow) = motion.idle(idle, dt);
     let gaze = motion.gaze(gaze_at, weight, smoothing, dt);
+    let life = motion.life.step(&life, gaze, dt);
+    // (After the life's step: a big glance may ask for a blink now.)
+    let blink = motion.blink(&blink, dt);
     Some(FaceLayers {
         base,
         expression,
@@ -191,8 +213,10 @@ pub(crate) fn face_layers(
         procedural: Procedural {
             blink,
             gaze,
-            saccade,
+            saccade: saccade + life.away,
             brow,
+            life,
+            accent: Accent::default(),
         },
         overrides,
         order,

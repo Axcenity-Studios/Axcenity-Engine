@@ -39,7 +39,8 @@
 //! Randomize and its locks, `compare.rs` the held versions (before and
 //! after, side by side), `sides.rs` the asymmetry tools (mirror or reset a
 //! side), `motion.rs` the preview's pose and motion (Still, Idle, Walk,
-//! Run, gestures), `browser.rs` the Hair and Clothing browsers (search,
+//! Run, gestures), `life.rs` the preview's life (blinks, glances at the
+//! pointer, breathing, small reactions; Natural, Subtle, Hold still), `browser.rs` the Hair and Clothing browsers (search,
 //! filters, favourites, recently used, drafts, a tile previewed on the
 //! character while hovered and worn by a click), `expressions.rs` the
 //! Expressions page's expression, face controls and face preview (R9).
@@ -55,6 +56,7 @@ pub mod edit;
 pub mod expressions;
 pub mod game;
 pub mod intent;
+pub mod life;
 mod measures;
 pub mod motion;
 mod nav;
@@ -318,6 +320,10 @@ pub struct CharacterWorkspace {
     /// What the preview's body does (Still, Idle, Walk, Run, a gesture):
     /// preview only, never in the description (brief §10, R9).
     pub motion: Motion,
+    /// How alive the preview is (Natural, Subtle, Hold still) and its life
+    /// between frames (`life.rs`; editor state).
+    life: life::Life,
+    living: life::Living,
     /// The motion preview's state machine and clips are in the folder
     /// (`motion.rs` writes them the first time a motion is picked).
     preview_written: bool,
@@ -474,6 +480,8 @@ impl CharacterWorkspace {
             face_controls: BTreeMap::new(),
             face_view: None,
             motion: Motion::default(),
+            life: life::Life::default(),
+            living: life::Living::default(),
             preview_written: false,
             follow: None,
             reframe: false,
@@ -1224,6 +1232,7 @@ impl CharacterWorkspace {
     /// Moves the preview on by `seconds`, the camera following a moving
     /// character (`motion.rs`).
     pub(crate) fn advance(&mut self, seconds: f64) {
+        self.live(seconds);
         self.step_by(seconds);
         self.follow_motion(seconds);
         self.follow_face_preview();

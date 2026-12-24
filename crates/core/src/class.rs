@@ -3869,7 +3869,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -4955,6 +4958,20 @@ impl ClassName {
                     // Small idle movements (eye darts, brow drift), 0 (none)
                     // to 1.
                     ("IdleMotion", Value::Number(0.5)),
+                    // How alive the face and body look by themselves (0:
+                    // none, the default; 1: fully): varied blinks, the
+                    // mouth and lids never quite still, and its three
+                    // shares (0 to 1): glances away from what the eyes look
+                    // at, the head following the eyes and drifting, and
+                    // breathing with the upper body's sway.
+                    ("Liveliness", Value::Number(0.0)),
+                    ("GlanceAway", Value::Number(1.0)),
+                    ("HeadMotion", Value::Number(1.0)),
+                    ("Breathing", Value::Number(1.0)),
+                    // The share of an expression's transition the mouth
+                    // trails the brows and eyes by (0 to 0.5; 0: all
+                    // together).
+                    ("ExpressionStagger", Value::Number(0.25)),
                     // Lip sync (F5): the viseme map (a name or
                     // `*.visemes.json` path; empty: the built-in one), the
                     // seconds each viseme takes to blend in and out, and

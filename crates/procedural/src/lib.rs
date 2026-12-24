@@ -54,9 +54,9 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
-mod floor_plan_gutter_layout_tests;
-#[cfg(test)]
 mod floor_plan_free_shape_tests;
+#[cfg(test)]
+mod floor_plan_gutter_layout_tests;
 #[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
@@ -114,6 +114,9 @@ pub mod route;
 mod scatter;
 pub mod signals;
 pub use signals::clock as signal_clock;
+pub mod bikeways;
+#[cfg(test)]
+mod bikeways_tests;
 #[cfg(test)]
 mod signals_tests;
 pub mod signs;
@@ -122,12 +125,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
-pub mod bikeways;
 pub mod streetscape;
 #[cfg(test)]
 mod streetscape_tests;
-#[cfg(test)]
-mod bikeways_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;

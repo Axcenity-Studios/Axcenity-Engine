@@ -52,6 +52,7 @@ pub mod correctives;
 mod easing;
 pub mod environment;
 mod face;
+mod face_life;
 mod face_play;
 mod face_world;
 mod feet;

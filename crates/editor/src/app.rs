@@ -145,12 +145,12 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
-mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
+mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
