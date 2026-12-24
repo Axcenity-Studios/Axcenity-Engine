@@ -722,6 +722,14 @@ fn make_plan_item(
             }
         }
     }
+    // A finish's relief (siding courses, bricks, stones) is only drawn:
+    // the wall and skin under it collide, and its thousands of little
+    // pieces would weigh on physics for nothing.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "Relief") {
+            let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+        }
+    }
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }

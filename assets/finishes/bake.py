@@ -453,6 +453,157 @@ def wainscoting(out: Path) -> None:
     save(packed(0.6 + 0.02 * grain, 0.5, ao, 0.0), out / "wainscoting_rough_ao.jpg")
 
 
+# Finishes whose bricks or stones stand out of the wall as real shapes
+# (`floor_plan/wall_sides/relief.rs` `Relief::Units`): our name -> (how
+# far over the displacement map's local level a pixel must be to count as
+# brick or stone, the smallest one kept in m², whether each is kept as its
+# box (bricks) or its outline (stones)).
+UNITS = {
+    "brick": (0.0, 0.004, True),
+    "fieldstone": (0.02, 0.01, False),
+}
+
+
+def components(mask: np.ndarray) -> list[np.ndarray]:
+    """Each piece of `mask` (a map that repeats), as its pixels' (row,
+    column), a piece over an edge carried on past it: each once, the copy
+    whose middle is in the map."""
+    size = mask.shape[0]
+    big = np.tile(mask, (3, 3))
+    seen = np.zeros(big.shape, bool)
+    found = []
+    for y0, x0 in zip(*np.nonzero(mask)):
+        y0, x0 = y0 + size, x0 + size
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        todo, pixels = [(y0, x0)], []
+        while todo:
+            y, x = todo.pop()
+            pixels.append((y, x))
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < 3 * size and 0 <= xx < 3 * size and big[yy, xx] and not seen[yy, xx]:
+                    seen[yy, xx] = True
+                    todo.append((yy, xx))
+        pixels = np.array(pixels) - size
+        middle = pixels.mean(axis=0)
+        if 0 <= middle[0] < size and 0 <= middle[1] < size:
+            found.append(pixels)
+    return found
+
+
+def hull(points: np.ndarray) -> np.ndarray:
+    """The convex hull of `points` (x, y), anticlockwise (monotone chain)."""
+    pts = sorted(set(map(tuple, points.tolist())))
+    if len(pts) < 3:
+        return np.array(pts, np.float32)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return np.array(lower[:-1] + upper[:-1], np.float32)
+
+
+def fewer(polygon: np.ndarray, most: int) -> np.ndarray:
+    """`polygon` (convex) with its least telling corners dropped, one at a
+    time (the one cutting the least area off), down to `most`."""
+    poly = list(polygon)
+    while len(poly) > most:
+        def area(i):
+            a, b, c = poly[i - 1], poly[i], poly[(i + 1) % len(poly)]
+            return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        poly.pop(min(range(len(poly)), key=area))
+    return np.array(poly, np.float32)
+
+
+def overlap(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether the convex polygons `a` and `b` overlap (no line between
+    them along any of their sides' normals)."""
+    for poly in (a, b):
+        for i in range(len(poly)):
+            edge = poly[(i + 1) % len(poly)] - poly[i]
+            axis = np.array([-edge[1], edge[0]])
+            pa, pb = a @ axis, b @ axis
+            if pa.max() <= pb.min() + 1e-6 or pb.max() <= pa.min() + 1e-6:
+                return False
+    return True
+
+
+def merged(shapes: list[np.ndarray], boxes: bool) -> list[np.ndarray]:
+    """`shapes` with any that overlap joined into one (their box, or the
+    hull of both), until none do: two shapes in one place would stand
+    their faces in one plane."""
+    shapes = list(shapes)
+    joined = True
+    while joined:
+        joined = False
+        for i in range(len(shapes)):
+            for j in range(i + 1, len(shapes)):
+                if overlap(shapes[i], shapes[j]):
+                    both = np.concatenate([shapes[i], shapes[j]])
+                    if boxes:
+                        (x0, y0), (x1, y1) = both.min(axis=0), both.max(axis=0)
+                        shape = np.array([[x0, y1], [x1, y1], [x1, y0], [x0, y0]], np.float32)
+                    else:
+                        shape = fewer(hull(both), 10)
+                    shapes[i] = shape
+                    shapes.pop(j)
+                    joined = True
+                    break
+            if joined:
+                break
+    return shapes
+
+
+def units(folder: Path, out: Path) -> None:
+    """Writes `<name>_units.json` for each of UNITS: its bricks or stones
+    found in its set's displacement map (as the colour map lays it), each
+    a convex outline in units (8 to a copy of the map) across and up from
+    the map's bottom left, so the wall's shapes stand where the picture
+    draws them."""
+    import json
+
+    scale = 8.0 / SIZE
+    for name, (over, smallest, boxes) in UNITS.items():
+        set_id, copies, turn, *_ = PHOTOS[name]
+        height = tiled(find(folder, set_id, "Displacement"), copies, turn, "L")
+        level = broad(height, SIZE / copies / 6)
+        mask = height - level > over
+        least = smallest / (TILE_METRES / SIZE) ** 2
+        shapes = []
+        for pixels in components(mask):
+            if len(pixels) < least:
+                continue
+            rows, cols = pixels[:, 0], pixels[:, 1]
+            if boxes:
+                # Its box, a pixel in from each side, as the mortar's edge
+                # wanders.
+                x0, x1 = cols.min() + 1, cols.max()
+                y0, y1 = rows.min() + 1, rows.max()
+                corners = np.array([[x0, y1], [x1, y1], [x1, y0], [x0, y0]], np.float32)
+            else:
+                corners = fewer(hull(np.stack([cols, rows], axis=1)), 10)
+            shapes.append(corners)
+        found = []
+        for corners in merged(shapes, boxes):
+            # Picture (column, row) to (across, up): rows run down from the
+            # map's top, so up is 8 less the row, which turns the corners'
+            # order round: anticlockwise again, reversed.
+            if not boxes:
+                corners = corners[::-1]
+            found.append([[round(float(x) * scale, 3), round(8.0 - float(y) * scale, 3)] for x, y in corners])
+        (out / f"{name}_units.json").write_text(json.dumps({"tile": 8, "units": found}, separators=(",", ":")) + "\n")
+
+
 def concrete_marks(out: Path) -> None:
     """Board-formed concrete's form joints (panels 1.4 m square) and tie
     holes, pressed into the baked photo."""
@@ -497,6 +648,7 @@ def bake(folder: Path, out: Path) -> None:
         ao_path = find(folder, set_id, "AmbientOcclusion")
         ao = tiled(ao_path, copies, turn, "L") if ao_path else np.ones_like(rough)
         save(packed(rough, rough_mean, ao, METAL.get(name, 0.0)), out / f"{name}_rough_ao.jpg")
+    units(folder, out)
     concrete_marks(out)
     lap_lines(out)
     shingles(out)

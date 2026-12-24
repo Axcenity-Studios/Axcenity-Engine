@@ -24,7 +24,7 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
-use super::cladding::{Layer, skin};
+use super::cladding::{Layer, TOP_LIP, skin};
 use super::finish::faces;
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
@@ -395,6 +395,9 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             let mut top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
             if ceiling {
                 top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
+            } else {
+                // Just under the wall's own top (`cladding::TOP_LIP`).
+                top -= TOP_LIP;
             }
             let d = (face.b - face.a).normalize_or_zero();
             // Each band up the face: wainscoting stops at its chair rail,
@@ -433,7 +436,10 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 // Up to a sloping top (a wall with a Rise) under no ceiling,
                 // in the top band's look.
                 if !ceiling && i == last {
-                    let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                    let tops = (
+                        wall.top_at(along(face.a)) - TOP_LIP,
+                        wall.top_at(along(face.b)) - TOP_LIP,
+                    );
                     out.extend(sloped_top(
                         "Finish",
                         face,
