@@ -141,3 +141,81 @@ fn a_room_s_wall_paint_bakes_as_a_layer_under_the_wall_s_own() {
     }
     assert!(baked > 0);
 }
+
+/// An anchored part `size` big at `position`, turned `yaw` degrees.
+fn block(world: &mut World, class: ClassName, position: Vec3, size: Vec3, yaw: f32) -> InstanceId {
+    let part = world.create(class).unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    let v = |v: Vec3| Value::Vector3(axcenity_core::Vector3::new(v.x, v.y, v.z));
+    world.set_property(part, "Position", v(position)).unwrap();
+    world.set_property(part, "Size", v(size)).unwrap();
+    world
+        .set_property(part, "Orientation", v(Vec3::new(0.0, yaw, 0.0)))
+        .unwrap();
+    part
+}
+
+#[test]
+fn a_mesh_merged_from_painted_parts_keeps_each_ones_paint_where_it_was() {
+    let mut world = World::new();
+    // Two walls side by side, the second turned to face the other way,
+    // each with its front painted in its own colour.
+    let size = Vec3::new(4.0, 3.0, 0.5);
+    let a = block(
+        &mut world,
+        ClassName::Part,
+        Vec3::new(-2.0, 1.5, 0.0),
+        size,
+        0.0,
+    );
+    let b = block(
+        &mut world,
+        ClassName::Part,
+        Vec3::new(2.0, 1.5, 0.0),
+        size,
+        180.0,
+    );
+    let red = paint_front(&mut world, a);
+    let blue = paint_front(&mut world, b);
+    for (paint, color) in [
+        (red, Color3::new(1.0, 0.0, 0.0)),
+        (blue, Color3::new(0.0, 0.0, 1.0)),
+    ] {
+        let layer = world.get(paint).unwrap().children()[0];
+        world
+            .set_property(layer, "Color", Value::Color3(color))
+            .unwrap();
+    }
+    assert!(holds_only_paint(&world, a));
+    assert_eq!(paint_looks(&world, a).len(), 1);
+    assert_ne!(paint_looks(&world, a), paint_looks(&world, b));
+    // The mesh made of them covers both.
+    let merged = block(
+        &mut world,
+        ClassName::MeshPart,
+        Vec3::new(0.0, 1.5, 0.0),
+        Vec3::new(8.0, 3.0, 0.5),
+        0.0,
+    );
+    assert!(merge_paint(&mut world, &[a, b], merged));
+    let paint = surface_paint_in(&world, merged).unwrap();
+    let layers = world.get(paint).unwrap().children().to_vec();
+    assert_eq!(layers.len(), 2);
+    let mask = mask_of(&world, paint);
+    assert!(mask.is_sliced());
+    let frame = frame_of(&world, merged).unwrap();
+    let share = |point: Vec3, normal: Vec3| {
+        mask.shares_at(
+            frame.to_local(point).to_array(),
+            frame.direction_to_local(normal).to_array(),
+        )
+    };
+    // a's front is +Z, painted with the first layer; b's (turned) is -Z,
+    // with the second; their backs keep their own look.
+    let on_a = share(Vec3::new(-2.0, 1.5, 0.25), Vec3::Z);
+    assert!(on_a[1] > 0.9 && on_a[2] < 0.1, "{on_a:?}");
+    let on_b = share(Vec3::new(2.0, 1.5, -0.25), -Vec3::Z);
+    assert!(on_b[2] > 0.9 && on_b[1] < 0.1, "{on_b:?}");
+    assert!(share(Vec3::new(-2.0, 1.5, -0.25), -Vec3::Z)[0] > 0.99);
+    assert!(share(Vec3::new(2.0, 1.5, 0.25), Vec3::Z)[0] > 0.99);
+}

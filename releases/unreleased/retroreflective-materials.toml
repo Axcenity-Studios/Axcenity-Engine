@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Signs, studs and reflectors shine back at headlights"
+details = "A material can now be retroreflective, as road sign sheeting, lane studs and barrier reflectors are: at night a car's headlights light it up many times brighter than paint, seen from beside the lamps, and by day it looks ordinary. Set Reflects headlights (0 to 1) in the material editor, `retroreflection` in a material file, or `axcenity_retroreflection` in a model's glTF material extras. Pieces that roads lay can use it too."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = [1418]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -523,6 +523,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
+                    ("GutterLayout", tr_key("Gutter layout")),
                     ("SplashBlocks", tr_key("Splash blocks")),
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
@@ -699,6 +700,36 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
             ("CastShadow", tr_key("Casts a shadow")),
         ],
+    },
+    // A road sign (traffic control): what it shows, then what holds it.
+    Layout {
+        class: ClassName::RoadSign,
+        sections: &[
+            (
+                tr_key("Sign"),
+                &[
+                    ("Sign", tr_key("Sign")),
+                    ("Text", tr_key("Text")),
+                    ("CrossStreet", tr_key("Cross street")),
+                    ("Direction", tr_key("Points")),
+                    ("Plaque", tr_key("Plaque")),
+                    ("PlaqueText", tr_key("Plaque text")),
+                    ("Fluorescent", tr_key("Fluorescent yellow-green")),
+                ],
+            ),
+            (
+                tr_key("Post"),
+                &[
+                    ("Post", tr_key("Post")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Size", tr_key("Size"))],
+            ),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
     },
     Layout {
         class: ClassName::Guide,
