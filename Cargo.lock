@@ -1223,6 +1223,7 @@ dependencies = [
  "axcenity-perf-report",
  "axcenity-physics",
  "axcenity-platform",
+ "axcenity-procedural",
  "axcenity-project",
  "axcenity-release",
  "axcenity-render",
