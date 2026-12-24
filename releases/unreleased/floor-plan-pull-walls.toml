@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Pull a floor plan wall's faces before baking"
+details = "With the Pull tool, drag a floor plan wall's side to move the wall (the walls that meet it stretch, so the room grows or shrinks), its top to make it taller or lower, or a free end to make it longer. Each pull is one undo step and takes a typed distance, like any other face."
+features = ["editor.floor-plans", "editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

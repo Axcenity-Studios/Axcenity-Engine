@@ -10,12 +10,14 @@
 //! Faces it pulls: the flat faces of a Part (a block's six, a cylinder's
 //! two ends, a wedge's bottom, back and sides), a sketch solid's top and
 //! bottom and the sides of its rectangles, circles, polygons and straight
-//! path edges, and a sketch's flat shape that isn't a solid yet. Other
-//! made pieces (floor plan walls, sweeps) keep their own handles: they
-//! block the mouse but don't light up.
+//! path edges, a sketch's flat shape that isn't a solid yet, and a floor
+//! plan wall's long sides, top and free ends (`procedural::plan_faces`).
+//! Other made pieces (sweeps, roofs) keep their own handles: they block
+//! the mouse but don't light up.
 
 use axcenity_core::{ClassName, InstanceId, PartType, Value, World};
 use axcenity_editor_tools::pull::{self, PrismFace};
+use axcenity_procedural::plan_faces::{self, WallFace};
 use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Quat, Vec3};
@@ -63,6 +65,9 @@ pub enum Target {
         sketch: InstanceId,
         host: Option<InstanceId>,
     },
+    /// A floor plan wall's side, top or free end: pulling it changes the
+    /// wall's plan numbers.
+    PlanWall { wall: InstanceId, face: WallFace },
 }
 
 /// A face the Pull tool can take.
@@ -493,7 +498,9 @@ pub fn face_under(
     if let Some(hit) = part_hit
         && best.as_ref().is_none_or(|(near, _)| hit.distance < *near)
     {
-        return part_face(world, hit.part, ray.at(hit.distance), hit.normal);
+        let at = ray.at(hit.distance);
+        return part_face(world, hit.part, at, hit.normal)
+            .or_else(|| plan_wall_face(world, hit.part, at, hit.normal));
     }
     let (distance, face) = best?;
     // Nothing hidden by the section cut.
@@ -505,6 +512,26 @@ pub fn face_under(
         }
     }
     Some(face)
+}
+
+/// The face of the floor plan wall that made the piece `part`, hit at
+/// `at` facing `normal`, if the Pull tool takes it.
+fn plan_wall_face(world: &World, part: InstanceId, at: Vec3, normal: Vec3) -> Option<Face> {
+    let wall = plan_sketches::item_of(world, part)?;
+    // A solid pulled out of the wall is its sketch's, not the wall's.
+    if axcenity_core::spline::generator_of(world, part) != Some(wall) {
+        return None;
+    }
+    let found = plan_faces::wall_face(world, wall, at, normal)?;
+    Some(Face {
+        target: Target::PlanWall {
+            wall,
+            face: found.face,
+        },
+        anchor: at,
+        normal: found.normal,
+        loops: vec![found.outline],
+    })
 }
 
 /// Whether `id` is the solid an Extrude made.
