@@ -82,6 +82,61 @@ impl Library {
         self.presets.get(id)
     }
 
+    /// The items that stand in for `id`, an item the library doesn't have
+    /// (each item's `replaces`), in the library's order; none for an item
+    /// it has.
+    pub fn replacements(&self, id: &str) -> Vec<&ItemManifest> {
+        if self.items.contains_key(id) {
+            return Vec::new();
+        }
+        self.items
+            .values()
+            .filter(|item| item.replaces.iter().any(|old| old == id))
+            .collect()
+    }
+
+    /// Puts on `description`, in place of each worn item the library
+    /// doesn't have, the items that replace it (the human base's outfits
+    /// split into their pieces): each where the worn one was, none twice,
+    /// keeping the old one's material values for the materials it has of
+    /// the same name (a piece keeps its outfit's material), but no
+    /// variant or item values. Returns whether anything changed. An
+    /// unknown item nothing replaces stays as it is.
+    pub fn replace_items(&self, description: &mut Description) -> bool {
+        if !description
+            .items
+            .iter()
+            .any(|worn| !self.replacements(&worn.id).is_empty())
+        {
+            return false;
+        }
+        let mut items: Vec<crate::WornItem> = Vec::with_capacity(description.items.len());
+        for worn in description.items.drain(..) {
+            let replacements = self.replacements(&worn.id);
+            if replacements.is_empty() {
+                items.push(worn);
+                continue;
+            }
+            for item in replacements {
+                if !items.iter().any(|kept| kept.id == item.id) {
+                    let mut piece = crate::WornItem::new(item.id.clone());
+                    piece.materials = worn
+                        .materials
+                        .iter()
+                        .filter(|(slot, _)| item.material(slot).is_some())
+                        .map(|(slot, values)| (slot.clone(), values.clone()))
+                        .collect();
+                    items.push(piece);
+                }
+            }
+        }
+        // A piece worn already further on keeps its own place.
+        let mut seen = std::collections::BTreeSet::new();
+        items.retain(|worn| seen.insert(worn.id.clone()));
+        description.items = items;
+        true
+    }
+
     /// Where the manifest of the base model or item `id` is in the library.
     pub fn manifest_path(&self, id: &str) -> Option<&str> {
         self.manifest_paths.get(id).map(String::as_str)
@@ -208,6 +263,14 @@ impl Library {
                             format!("the library has no item `{other}`"),
                         ));
                     }
+                }
+            }
+            for old in &item.replaces {
+                if self.item(old).is_some() {
+                    problems.push(Problem::new(
+                        format!("{id}: replaces"),
+                        format!("the library still has `{old}`, which nothing would replace"),
+                    ));
                 }
             }
             for model in item.models() {

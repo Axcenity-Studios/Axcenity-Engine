@@ -299,9 +299,12 @@ mod tests {
             joints: Vec::new(),
             weights: Vec::new(),
             morphs: Vec::new(),
+            anchors: Vec::new(),
+            strands: Vec::new(),
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         };
         bush.material.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
         for card in 0..count {

@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "intensity": 1.0,
+  "transition": 0.6,
+  "controls": {
+    "Brow_Raise_Left": 0.3,
+    "Brow_Raise_Right": 0.3,
+    "Cheek_Raise_Left": 0.4,
+    "Cheek_Raise_Right": 0.4,
+    "Eye_Closed_Left": 0.5,
+    "Eye_Closed_Right": 0.5,
+    "Eye_Squint_Left": 0.7,
+    "Eye_Squint_Right": 0.7,
+    "Jaw_Open": 1.0,
+    "Mouth_Narrow": 0.2,
+    "Mouth_Open": 0.9,
+    "Nose_Sneer_Left": 0.3,
+    "Nose_Sneer_Right": 0.3
+  }
+}

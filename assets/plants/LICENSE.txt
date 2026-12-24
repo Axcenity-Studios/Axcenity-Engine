@@ -1,0 +1,20 @@
+The ground plants in this folder are built by bake.py from:
+
+- Poly Haven's Fern 02 (Rob Tuytel, Rico Cilliers), Shrub Sorrel 01 and
+  Grass Medium 02 (Rico Cilliers), distributed by Poly Haven
+  (https://polyhaven.com)
+- ambientCG's LeafSet012, LeafSet016, LeafSet024, Moss002, Bark014 and
+  Bark016 (the tree textures' leaves_small_sprays, bark_pine and
+  bark_mossy maps), by Lennart Demes (https://ambientcg.com)
+- The duckweed, the fallen pine needles, the cattails' seed heads and the
+  spruce's needle sprays are drawn by our own scripts.
+
+License: Creative Commons Zero, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The authors have dedicated these works to the public domain by waiving all
+of their rights to them worldwide under copyright law, including all related
+and neighboring rights, to the extent allowed by law. You may copy, modify,
+distribute and use them, even for commercial purposes, without asking
+permission. Poly Haven's license page: https://polyhaven.com/license
+ambientCG's license page: https://docs.ambientcg.com/license/

@@ -1,0 +1,793 @@
+//! Where paved roads meet (`docs/architecture/splines.md`, Junctions): a
+//! T-junction where one road ends on another, or a crossing where it runs
+//! over it. Of two paved TerrainPaths that meet, the bigger one
+//! ([`Paved::outranks`]: wider, then with curbs, then longer, then by its
+//! Spline's name) goes on as it is, and the other one gives way:
+//!
+//! - **Heights**: the smaller road's line comes to the bigger one's height
+//!   where it meets it, blending back to its own over its span and
+//!   [`BLEND`] units more ([`meet_majors`], run by `road_line`), so the two
+//!   surfaces meet without a step and Apply shapes the ground the same.
+//! - **What's cut**: inside the bigger road the smaller road's paint stops
+//!   (at a stop line, and a zebra crossing with `Crosswalks`), its surface
+//!   sinks under the bigger one's, and its curbs, sidewalks and edge lines
+//!   stop where its corners begin. The bigger road's curbs, sidewalks and
+//!   edge line are cut across the mouth on that side ([`Cuts`]).
+//! - **Corners** ([`Corner`]): each side of each mouth rounds off between
+//!   the two roads' edges with an arc ([`CURB_RETURN`] units with curbs on
+//!   both, [`ROAD_CORNER`] without), which the smaller road fills with
+//!   surface and, with curbs, a curb and sidewalk round the arc.
+//!
+//! Everything is worked out seen from above, along each road's line every
+//! unit (`roads::SPACING`), the same on every
+//! device. Only paved roads (a `Surface`) take part: a trail crossing a
+//! road is only paint.
+
+use axcenity_core::spline::{Elevation, SplineCurve};
+use axcenity_core::{ClassName, InstanceId, World};
+use glam::{DVec2, Vec3};
+
+use crate::paths::{GUTTER, PathSettings, Surface, curve_points, spline_of};
+
+/// Units of curb return round a corner where both roads have curbs (about
+/// 4 m), at least the curb and sidewalk behind it and a little more.
+pub const CURB_RETURN: f64 = 12.0;
+/// Units the edges round off over where a road without curbs meets another.
+pub const ROAD_CORNER: f64 = 6.0;
+/// Units past a bigger road's span over which a smaller road's height
+/// blends from the bigger one's back to its own.
+pub const BLEND: f32 = 12.0;
+/// Units a corner's straight edges may run before its arc, against its
+/// radius: a sharp corner gets a smaller arc rather than a long one, so
+/// its two sides round off over about the same length.
+const LONGEST_TANGENT: f64 = 1.25;
+/// Sharper than this (degrees between the two roads) and the corner isn't
+/// rounded: the roads run nearly side by side.
+const SHALLOWEST: f64 = 10.0;
+
+/// A paved road, seen from above.
+#[derive(Clone, Debug)]
+pub struct Paved {
+    pub id: InstanceId,
+    pub settings: PathSettings,
+    /// Its line every `spacing` units ([`curve_points`], as its road's
+    /// line), X and Z, and how far along it each point is.
+    pub plan: Vec<DVec2>,
+    pub along: Vec<f64>,
+    /// Whether any stretch of it is off the ground (a SplinePoint's
+    /// `Elevation`): then it only meets roads at about its height
+    /// ([`elevation::meeting`](crate::elevation::meeting)).
+    pub lifted: bool,
+    name: String,
+}
+
+impl Paved {
+    /// Every enabled paved TerrainPath in the Workspace with a curve, in
+    /// tree order.
+    pub fn all(world: &World, spacing: f32) -> Vec<Paved> {
+        world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter_map(|id| Paved::of(world, id, spacing))
+            .collect()
+    }
+
+    /// The paved TerrainPath `id`, if it's one.
+    pub fn of(world: &World, id: InstanceId, spacing: f32) -> Option<Paved> {
+        let settings = PathSettings::of(world.get(id)?)?;
+        if settings.surface == Surface::None || settings.width <= 0.0 {
+            return None;
+        }
+        let spline = spline_of(world, id)?;
+        let curve = SplineCurve::of(world, spline)?;
+        let plan: Vec<DVec2> = curve_points(&curve, spacing)
+            .into_iter()
+            .map(|p| DVec2::new(f64::from(p.x), f64::from(p.z)))
+            .collect();
+        if plan.len() < 2 {
+            return None;
+        }
+        let lifted = Elevation::of_points(world, spline)
+            .iter()
+            .any(|&e| e != Elevation::Ground);
+        Some(Paved {
+            id,
+            settings,
+            along: distances(&plan),
+            plan,
+            lifted,
+            name: world.get(spline)?.name().to_owned(),
+        })
+    }
+
+    pub fn length(&self) -> f64 {
+        self.along.last().copied().unwrap_or(0.0)
+    }
+
+    fn half(&self) -> f64 {
+        f64::from(self.settings.width) / 2.0
+    }
+
+    /// Whether it's the bigger of the two where it meets `other`: wider,
+    /// then with curbs, then longer, then by its Spline's name and its
+    /// first point, so two roads always agree which gives way.
+    pub fn outranks(&self, other: &Paved) -> bool {
+        let first = |p: &Paved| (p.plan[0].x, p.plan[0].y);
+        let order = self
+            .settings
+            .width
+            .total_cmp(&other.settings.width)
+            .then(self.settings.curbs.cmp(&other.settings.curbs))
+            .then(self.length().total_cmp(&other.length()))
+            .then_with(|| other.name.cmp(&self.name))
+            .then_with(|| {
+                let (a, b) = (first(self), first(other));
+                a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+            });
+        order == std::cmp::Ordering::Greater
+    }
+}
+
+/// How far along `plan` each of its points is.
+pub fn distances(plan: &[DVec2]) -> Vec<f64> {
+    let mut out = Vec::with_capacity(plan.len());
+    let mut total = 0.0;
+    for (i, p) in plan.iter().enumerate() {
+        if i > 0 {
+            total += plan[i - 1].distance(*p);
+        }
+        out.push(total);
+    }
+    out
+}
+
+/// The point of a line nearest somewhere.
+#[derive(Clone, Copy, Debug)]
+pub struct Near {
+    /// How far along the line it is.
+    pub along: f64,
+    pub point: DVec2,
+    /// The line's way there.
+    pub tangent: DVec2,
+    /// How far right of the line (looking along it) the place is; left is
+    /// below 0.
+    pub offset: f64,
+    /// The segment and how far along it.
+    pub segment: usize,
+    pub t: f64,
+    /// Whether the place is beside the line rather than past one of its
+    /// ends.
+    pub beside: bool,
+}
+
+/// The right of `way` seen from above (X and Z): the profile's X in a
+/// sweep, `way × up`.
+pub fn right(way: DVec2) -> DVec2 {
+    DVec2::new(-way.y, way.x)
+}
+
+/// The point of `plan` (with its `along`) nearest `at`.
+pub fn nearest(plan: &[DVec2], along: &[f64], at: DVec2) -> Option<Near> {
+    let mut best: Option<(f64, Near)> = None;
+    let last = plan.len().checked_sub(2)?;
+    for (i, pair) in plan.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let step = b - a;
+        let length = step.length();
+        if length < 1e-9 {
+            continue;
+        }
+        let tangent = step / length;
+        let raw = (at - a).dot(tangent) / length;
+        let t = raw.clamp(0.0, 1.0);
+        let point = a + step * t;
+        let distance = point.distance_squared(at);
+        if best.as_ref().is_some_and(|(d, _)| *d <= distance) {
+            continue;
+        }
+        let beside = !((i == 0 && raw < 0.0) || (i == last && raw > 1.0));
+        best = Some((
+            distance,
+            Near {
+                along: along[i] + length * t,
+                point,
+                tangent,
+                offset: (at - point).dot(right(tangent)),
+                segment: i,
+                t,
+                beside,
+            },
+        ));
+    }
+    best.map(|(_, near)| near)
+}
+
+/// One side of a junction's mouth, rounded off between the smaller road's
+/// edge and the bigger road's.
+#[derive(Clone, Copy, Debug)]
+pub struct Corner {
+    /// Where the two edges (each road's half width out) would meet.
+    pub point: DVec2,
+    /// Where the arc leaves the smaller road's edge, and how far along the
+    /// smaller road that is.
+    pub minor_tangent: DVec2,
+    pub minor_along: f64,
+    /// Where it meets the bigger road's edge, and how far along that.
+    pub major_tangent: DVec2,
+    pub major_along: f64,
+    pub center: DVec2,
+    pub radius: f64,
+}
+
+impl Corner {
+    /// The arc from the smaller road's edge round to the bigger one's,
+    /// `out` units further from its middle than its radius (in, below 0),
+    /// a point about every `step` units.
+    pub fn arc(&self, out: f64, step: f64) -> Vec<DVec2> {
+        let from = self.minor_tangent - self.center;
+        let to = self.major_tangent - self.center;
+        let start = from.y.atan2(from.x);
+        let mut turn = to.y.atan2(to.x) - start;
+        while turn > std::f64::consts::PI {
+            turn -= std::f64::consts::TAU;
+        }
+        while turn < -std::f64::consts::PI {
+            turn += std::f64::consts::TAU;
+        }
+        let radius = (self.radius + out).max(0.0);
+        let steps = ((turn.abs() * radius / step.max(0.05)).ceil() as usize).clamp(2, 96);
+        (0..=steps)
+            .map(|k| {
+                let angle = start + turn * k as f64 / steps as f64;
+                self.center + DVec2::new(angle.cos(), angle.sin()) * radius
+            })
+            .collect()
+    }
+}
+
+/// Where a smaller road comes out of a bigger one.
+#[derive(Clone, Debug)]
+pub struct Mouth {
+    /// Where the smaller road's line crosses the bigger road's edge, and
+    /// how far along the smaller road.
+    pub point: DVec2,
+    pub minor_along: f64,
+    /// The way out of the bigger road along the smaller one, and whether
+    /// that's the smaller road's own way (else it's back along it).
+    pub out: DVec2,
+    pub forward: bool,
+    /// Which side of the bigger road it's on (1 right, -1 left), and how
+    /// far along the bigger road.
+    pub major_side: f64,
+    pub major_along: f64,
+    /// The stretch of the smaller road inside the bigger one this mouth
+    /// opens out of (along the smaller road).
+    pub inside: (f64, f64),
+    /// Its corners: right of `out`, then left (a corner too sharp to
+    /// round is left out).
+    pub corners: Vec<(f64, Corner)>,
+}
+
+impl Mouth {
+    /// Units past [`point`](Self::point) along the way out where the
+    /// smaller road's edges have both left the bigger road: 0 where it
+    /// comes out square, more on its sharp side where it comes out at an
+    /// angle. Its stop line and crossing stand this much further out, so
+    /// neither reaches back into the bigger road.
+    pub fn clear(&self) -> f64 {
+        self.corners
+            .iter()
+            .map(|(_, corner)| (corner.point - self.point).dot(self.out))
+            .fold(0.0, f64::max)
+    }
+}
+
+/// The corners' arc radius for `minor` meeting `major`.
+fn corner_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
+    if minor.curbs && major.curbs {
+        CURB_RETURN.max(behind(minor, major) + 2.0)
+    } else {
+        ROAD_CORNER
+    }
+}
+
+/// The smallest a sharp corner's arc may get: room for its curb and
+/// sidewalk round it, with curbs on both roads.
+fn least_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
+    if minor.curbs && major.curbs {
+        behind(minor, major) + 1.0
+    } else {
+        0.0
+    }
+}
+
+/// Units of curb and sidewalk behind a corner's arc.
+fn behind(minor: &PathSettings, major: &PathSettings) -> f64 {
+    f64::from(crate::paths::CURB_WIDTH + minor.sidewalk.max(major.sidewalk))
+}
+
+/// Where lines `a + u·da` and `b + v·db` meet, if they aren't near
+/// parallel.
+fn meet(a: DVec2, da: DVec2, b: DVec2, db: DVec2) -> Option<DVec2> {
+    let denom = da.perp_dot(db);
+    if denom.abs() < (SHALLOWEST.to_radians()).sin() {
+        return None;
+    }
+    let u = (b - a).perp_dot(db) / denom;
+    Some(a + da * u)
+}
+
+/// The corner on side `side` of `out` (1 right, -1 left) of a mouth at
+/// `point`: where the edges `minor_half` and `major_half` out meet, rounded
+/// with `radius`.
+fn corner(
+    point: DVec2,
+    out: DVec2,
+    side: f64,
+    major: &Paved,
+    major_side: f64,
+    (minor_half, major_half, radius, least): (f64, f64, f64, f64),
+) -> Option<Corner> {
+    let near = nearest(&major.plan, &major.along, point)?;
+    let minor_edge = point + right(out) * side * minor_half;
+    let major_edge = near.point + right(near.tangent) * major_side * major_half;
+    let at = meet(minor_edge, out, major_edge, near.tangent)?;
+    let into_minor = out;
+    let away = (at - point).dot(near.tangent);
+    let into_major = near.tangent * if away < 0.0 { -1.0 } else { 1.0 };
+    let angle = into_minor.dot(into_major).clamp(-1.0, 1.0).acos();
+    if angle < SHALLOWEST.to_radians() || angle > (180.0 - SHALLOWEST).to_radians() {
+        return None;
+    }
+    let half = angle / 2.0;
+    // A sharp corner's arc is smaller (its tangents kept to about its
+    // radius), but never too small for its curb and sidewalk.
+    let mut radius = radius;
+    let mut tangent = radius / half.tan();
+    let longest = (LONGEST_TANGENT * radius).max(least / half.tan());
+    if tangent > longest {
+        tangent = longest;
+        radius = tangent * half.tan();
+    }
+    let minor_tangent = at + into_minor * tangent;
+    let major_tangent = at + into_major * tangent;
+    let center = at + (into_minor + into_major).normalize() * (radius / half.sin());
+    Some(Corner {
+        point: at,
+        minor_tangent,
+        minor_along: 0.0,
+        major_tangent,
+        major_along: nearest(&major.plan, &major.along, major_tangent)?.along,
+        center,
+        radius,
+    })
+}
+
+/// Where a line crosses an edge: after point `.0 - 1`, `.1` of the way to
+/// point `.0`.
+type Crossing = (usize, f64);
+
+/// Where `minor` comes out of `major` (both seen from above): one mouth
+/// where it ends inside it, two where it crosses it.
+pub fn mouths(minor: &Paved, major: &Paved) -> Vec<Mouth> {
+    let major_half = major.half();
+    let inside: Vec<Option<Near>> = minor
+        .plan
+        .iter()
+        .map(|&p| nearest(&major.plan, &major.along, p).filter(|n| n.beside))
+        .collect();
+    let is_in = |n: &Option<Near>| n.is_some_and(|n| n.offset.abs() <= major_half);
+    // The stretches inside, each with where it starts and ends.
+    // (from, to, where it came in, where it went out): each boundary a
+    // segment and how far along it.
+    let mut runs: Vec<(f64, f64, Option<Crossing>, Option<Crossing>)> = Vec::new();
+    let mut open: Option<(f64, Option<(usize, f64)>)> = None;
+    let boundary = |i: usize| -> Option<(f64, f64)> {
+        // Between points i - 1 and i, where the offset reaches the edge.
+        let (a, b) = (inside[i - 1]?, inside[i]?);
+        let outside = if is_in(&Some(a)) { b } else { a };
+        let edge = major_half * outside.offset.signum();
+        let span = b.offset - a.offset;
+        let t = if span.abs() < 1e-9 {
+            0.5
+        } else {
+            ((edge - a.offset) / span).clamp(0.0, 1.0)
+        };
+        Some((
+            minor.along[i - 1] + (minor.along[i] - minor.along[i - 1]) * t,
+            t,
+        ))
+    };
+    for i in 0..minor.plan.len() {
+        let here = is_in(&inside[i]);
+        let before = i > 0 && is_in(&inside[i - 1]);
+        if i == 0 {
+            if here {
+                open = Some((0.0, None));
+            }
+            continue;
+        }
+        if here && !before {
+            // Coming in from beside it (not round one of its ends).
+            let at = boundary(i).map(|(d, t)| (d, Some((i, t))));
+            open = Some(at.unwrap_or((minor.along[i - 1], None)));
+        } else if !here && before {
+            let (start, entry) = open.take().unwrap_or((0.0, None));
+            let exit = boundary(i);
+            let end = exit.map_or(minor.along[i], |(d, _)| d);
+            runs.push((start, end, entry, exit.map(|(_, t)| (i, t))));
+        }
+    }
+    if let Some((start, entry)) = open {
+        runs.push((start, minor.length(), entry, None));
+    }
+    let radius = corner_radius(&minor.settings, &major.settings);
+    let least = least_radius(&minor.settings, &major.settings);
+    let minor_half = minor.half();
+    let mut out = Vec::new();
+    for (start, end, entry, exit) in runs {
+        for (boundary, forward) in [(entry, false), (exit, true)] {
+            let Some((i, t)) = boundary else {
+                continue;
+            };
+            let (a, b) = (minor.plan[i - 1], minor.plan[i]);
+            let point = a.lerp(b, t);
+            let Some(way) = (b - a).try_normalize() else {
+                continue;
+            };
+            let out_way = if forward { way } else { -way };
+            let Some(near) = nearest(&major.plan, &major.along, point) else {
+                continue;
+            };
+            // The side the road comes out on: where it goes next.
+            let past = point + out_way * 0.5;
+            let major_side = nearest(&major.plan, &major.along, past)
+                .map_or(1.0, |n| if n.offset < 0.0 { -1.0 } else { 1.0 });
+            let minor_along = if forward { end } else { start };
+            let corners = [1.0, -1.0]
+                .into_iter()
+                .filter_map(|side| {
+                    let mut c = corner(
+                        point,
+                        out_way,
+                        side,
+                        major,
+                        major_side,
+                        (minor_half, major_half, radius, least),
+                    )?;
+                    let reach = (c.minor_tangent - point).dot(out_way);
+                    c.minor_along = minor_along + if forward { reach } else { -reach };
+                    Some((side, c))
+                })
+                .collect();
+            out.push(Mouth {
+                point,
+                minor_along,
+                out: out_way,
+                forward,
+                major_side,
+                major_along: near.along,
+                inside: (start, end),
+                corners,
+            });
+        }
+    }
+    out
+}
+
+/// What's left out of a road's pieces where it meets others, as
+/// stretches along it (from, to).
+#[derive(Clone, Debug, Default)]
+pub struct Cuts {
+    /// Its curbs and sidewalks, right of its line then left.
+    pub kerb: [Vec<(f64, f64)>; 2],
+    /// All its paint.
+    pub paint: Vec<(f64, f64)>,
+    /// Its edge lines, right then left.
+    pub edge: [Vec<(f64, f64)>; 2],
+    /// Where its surface sinks under a bigger road's.
+    pub sink: Vec<(f64, f64)>,
+    /// Where it has no surface at all: past the middle of a bigger road it
+    /// ends in, so its square end doesn't poke out of the far side.
+    pub surface: Vec<(f64, f64)>,
+    /// Where a smaller road comes out of it and it has `Crosswalks`: the
+    /// stretch (from, to) its corners take up, with a zebra crossing and
+    /// a stop line across it on each side, and no paint between.
+    pub crossings: Vec<(f64, f64)>,
+}
+
+impl Cuts {
+    pub fn is_empty(&self) -> bool {
+        self.kerb.iter().all(Vec::is_empty)
+            && self.paint.is_empty()
+            && self.edge.iter().all(Vec::is_empty)
+            && self.sink.is_empty()
+            && self.surface.is_empty()
+            && self.crossings.is_empty()
+    }
+}
+
+/// A smaller road's mouth, with the bigger road it comes out of and the
+/// bigger road's height there.
+#[derive(Clone, Debug)]
+pub struct Meeting {
+    pub mouth: Mouth,
+    pub major: PathSettings,
+    pub height: f32,
+}
+
+/// Where `road` meets other paved roads: what it leaves out, and the
+/// mouths it gives way at (which it lays the corners, stop lines and
+/// crossings of). `heights` is the bigger road's height at a point along
+/// it (its `road_line`).
+pub fn layout(
+    road: &Paved,
+    others: &[Paved],
+    mut heights: impl FnMut(&Paved, f64) -> f32,
+) -> (Cuts, Vec<Meeting>) {
+    let mut cuts = Cuts::default();
+    let mut meetings = Vec::new();
+    let paint_margin = |path: &PathSettings| stop_distance(path) + 0.6;
+    for other in others.iter().filter(|o| o.id != road.id) {
+        if other.outranks(road) {
+            for mouth in mouths(road, other) {
+                if !same_level(road, other, &mouth, &mut heights) {
+                    continue;
+                }
+                let (start, end) = mouth.inside;
+                cuts.sink.push((start, end));
+                // Ending inside it: stop at its middle.
+                let ends_inside = if mouth.forward {
+                    start <= 1e-6
+                } else {
+                    end >= road.length() - 1e-6
+                };
+                if ends_inside && let Some(middle) = crossing_middle(road, other, start, end) {
+                    cuts.surface.push(if mouth.forward {
+                        (0.0, middle)
+                    } else {
+                        (middle, road.length())
+                    });
+                }
+                let margin = paint_margin(&road.settings) + mouth.clear();
+                cuts.paint.push(if mouth.forward {
+                    (start, end + margin)
+                } else {
+                    (start - margin, end)
+                });
+                for &(side, corner) in &mouth.corners {
+                    // `side` is of the way out; the road's own right is
+                    // the other way when that's back along it.
+                    let own = if (side > 0.0) == mouth.forward { 0 } else { 1 };
+                    // To where its corner's arc begins: before the mouth
+                    // on a sharp corner, inside the bigger road on a wide
+                    // one (whose edge meets the bigger road's further in).
+                    let stretch = if mouth.forward {
+                        (start, corner.minor_along)
+                    } else {
+                        (corner.minor_along, end)
+                    };
+                    cuts.kerb[own].push(stretch);
+                    cuts.edge[own].push(stretch);
+                }
+                if mouth.corners.len() < 2 {
+                    // A corner too sharp to round: cut both sides to the
+                    // edge.
+                    for own in 0..2 {
+                        cuts.kerb[own].push((start, end));
+                        cuts.edge[own].push((start, end));
+                    }
+                }
+                let height = heights(other, mouth.major_along);
+                meetings.push(Meeting {
+                    mouth,
+                    major: other.settings.clone(),
+                    height,
+                });
+            }
+        } else if road.outranks(other) {
+            let mut mouths = mouths(other, road);
+            mouths.retain(|mouth| same_level(other, road, mouth, &mut heights));
+            // With crossings, zebras and stop lines either side of where
+            // the smaller road comes out (both its mouths at one place,
+            // where it runs across), and no paint between them.
+            if road.settings.crosswalks {
+                let margin = paint_margin(&road.settings);
+                for (from, to) in mouth_spans(&mouths, other.half()) {
+                    cuts.paint.push((from - margin, to + margin));
+                    cuts.crossings.push((from, to));
+                }
+            }
+            for mouth in mouths {
+                let side = if mouth.major_side > 0.0 { 0 } else { 1 };
+                let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
+                let reach = other.half();
+                let (from, to) = if alongs.len() == 2 {
+                    (alongs[0].min(alongs[1]), alongs[0].max(alongs[1]))
+                } else {
+                    (mouth.major_along - reach, mouth.major_along + reach)
+                };
+                cuts.kerb[side].push((from, to));
+                cuts.edge[side].push((from, to));
+            }
+        }
+    }
+    (cuts, meetings)
+}
+
+/// Whether `minor` and `major` are at the same level at `mouth` (by their
+/// heights, `heights` as [`layout`] has them): always when both are on
+/// the ground all along, as roads always met.
+fn same_level(
+    minor: &Paved,
+    major: &Paved,
+    mouth: &Mouth,
+    heights: &mut impl FnMut(&Paved, f64) -> f32,
+) -> bool {
+    if !minor.lifted && !major.lifted {
+        return true;
+    }
+    let (a, b) = (
+        heights(minor, mouth.minor_along),
+        heights(major, mouth.major_along),
+    );
+    crate::elevation::meeting(a, b) > 0.5
+}
+
+/// The stretches along a bigger road that `mouths` (of one smaller road,
+/// `minor_half` units from its middle to its edge) take up, between their
+/// corners: a crossing's two mouths, on either side, are one stretch;
+/// mouths at its two ends, far apart along the bigger road, are two.
+fn mouth_spans(mouths: &[Mouth], minor_half: f64) -> Vec<(f64, f64)> {
+    let mut spans: Vec<(f64, f64)> = mouths
+        .iter()
+        .map(|mouth| {
+            let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
+            if alongs.len() == 2 {
+                (alongs[0].min(alongs[1]), alongs[0].max(alongs[1]))
+            } else {
+                (
+                    mouth.major_along - minor_half,
+                    mouth.major_along + minor_half,
+                )
+            }
+        })
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in spans {
+        match merged.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => merged.push((from, to)),
+        }
+    }
+    merged
+}
+
+/// How far along `minor`, between `from` and `to`, it crosses the middle of
+/// `major`, if it does.
+fn crossing_middle(minor: &Paved, major: &Paved, from: f64, to: f64) -> Option<f64> {
+    let offset = |i: usize| nearest(&major.plan, &major.along, minor.plan[i]).map(|n| n.offset);
+    for i in 1..minor.plan.len() {
+        let (a, b) = (minor.along[i - 1], minor.along[i]);
+        if b < from || a > to {
+            continue;
+        }
+        let (Some(oa), Some(ob)) = (offset(i - 1), offset(i)) else {
+            continue;
+        };
+        if oa == 0.0 {
+            return Some(a);
+        }
+        if (oa < 0.0) != (ob < 0.0) {
+            return Some(a + (b - a) * oa / (oa - ob));
+        }
+    }
+    None
+}
+
+/// Units past the bigger road's edge a smaller road's stop line stands: in
+/// front of its zebra crossing, if it has one.
+pub fn stop_distance(path: &PathSettings) -> f64 {
+    if path.crosswalks {
+        CROSSWALK_GAP + CROSSWALK_LENGTH + 1.5
+    } else {
+        1.5
+    }
+}
+
+/// Units from the bigger road's edge to a zebra crossing, and how long its
+/// stripes are along the road (3 m).
+pub const CROSSWALK_GAP: f64 = 1.0;
+pub const CROSSWALK_LENGTH: f64 = 8.6;
+
+/// Brings `line` (the paved road `path`'s, every `spacing` units) to the
+/// height of each bigger road it meets: fully inside it, blending back to
+/// its own height over the bigger road's span and [`BLEND`] more. The
+/// bigger road's heights are `major_line(major)`.
+pub fn meet_majors(
+    world: &World,
+    path: InstanceId,
+    line: &mut [Vec3],
+    spacing: f32,
+    mut major_line: impl FnMut(InstanceId) -> Option<Vec<Vec3>>,
+) {
+    let Some(me) = Paved::of(world, path, spacing) else {
+        return;
+    };
+    for major in Paved::all(world, spacing) {
+        if major.id == path || !major.outranks(&me) {
+            continue;
+        }
+        let Some(heights) = major_line(major.id) else {
+            continue;
+        };
+        if heights.len() != major.plan.len() {
+            continue;
+        }
+        let half = major.half() as f32;
+        let reach = major.settings.span() + BLEND;
+        let levels = me.lifted || major.lifted;
+        for point in line.iter_mut() {
+            let at = DVec2::new(f64::from(point.x), f64::from(point.z));
+            let Some(near) = nearest(&major.plan, &major.along, at).filter(|n| n.beside) else {
+                continue;
+            };
+            let away = near.offset.abs() as f32;
+            if away >= reach {
+                continue;
+            }
+            let weight = if away <= half {
+                1.0
+            } else {
+                1.0 - smoothstep(half, reach, away)
+            };
+            let (a, b) = (heights[near.segment], heights[near.segment + 1]);
+            let there = a.y + (b.y - a.y) * near.t as f32;
+            // Off the ground, only where they're at about the same height:
+            // a bridge passes over.
+            let weight = if levels {
+                weight * crate::elevation::meeting(point.y, there)
+            } else {
+                weight
+            };
+            point.y += (there - point.y) * weight;
+        }
+    }
+}
+
+fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from).max(1e-6)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The gutter in front of a curb, for corners: none without curbs on both.
+pub fn corner_gutter(minor: &PathSettings, major: &PathSettings) -> f64 {
+    if minor.curbs && major.curbs {
+        f64::from(GUTTER)
+    } else {
+        0.0
+    }
+}
+
+/// The height of `major`'s line (its `road_line`, point for point with its
+/// plan) `along` units along it.
+pub fn height_at(major: &Paved, line: &[Vec3], along: f64) -> f32 {
+    if line.len() != major.plan.len() || line.is_empty() {
+        return line.first().map_or(0.0, |p| p.y);
+    }
+    let i = major.along.partition_point(|&a| a <= along);
+    if i == 0 {
+        return line[0].y;
+    }
+    if i >= line.len() {
+        return line[line.len() - 1].y;
+    }
+    let (a0, a1) = (major.along[i - 1], major.along[i]);
+    let t = if a1 > a0 {
+        ((along - a0) / (a1 - a0)) as f32
+    } else {
+        0.0
+    };
+    line[i - 1].y + (line[i].y - line[i - 1].y) * t
+}

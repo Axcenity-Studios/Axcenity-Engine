@@ -2762,6 +2762,16 @@ impl ClassName {
                 // From the point to its handles, in units (Free only).
                 ("InTangent", Value::Vector3(Vector3::new(-2.0, 0.0, 0.0))),
                 ("OutTangent", Value::Vector3(Vector3::new(2.0, 0.0, 0.0))),
+                // For a road on the Spline, what holds it up from here to
+                // the next point: the ground, raised earth, a bridge or a
+                // tunnel. Off the ground it's at the points' own heights.
+                (
+                    "Elevation",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "RoadElevation".to_owned(),
+                        item: "Ground".to_owned(),
+                    }),
+                ),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -2802,6 +2812,21 @@ impl ClassName {
                 // On, it shows only where snow lies, pressed into it as
                 // slush: tyre ruts, trodden paths, the wet band along a curb.
                 ("OnlyOnSnow", Value::Bool(false)),
+                // Its surface, from maps laid like the picture (files
+                // relative to the project, empty for none): an OpenGL
+                // normal map of its bumps and grooves, its roughness in red
+                // (in place of Roughness) and its height in red, light high.
+                ("NormalMap", Value::String(String::new())),
+                ("RoughnessMap", Value::String(String::new())),
+                ("HeightMap", Value::String(String::new())),
+                // 0 mirror-smooth to 1 matte, where there's no RoughnessMap.
+                ("Roughness", Value::Number(0.8)),
+                // How far the NormalMap tips the surface: 1 as made, 0 flat.
+                ("NormalStrength", Value::Number(1.0)),
+                // Units the HeightMap's darkest point lies below the surface
+                // (a crack's floor, a pothole), drawn by parallax up close.
+                // 0 lays it flat.
+                ("Depth", Value::Number(0.0)),
             ],
             ClassName::Ability => vec![
                 // Seconds after activating before it can activate again.
@@ -3568,8 +3593,17 @@ impl ClassName {
                 ("Randomness", Value::Number(0.8)),
                 // Units it keeps from what the rules before it placed.
                 ("AvoidRadius", Value::Number(0.0)),
+                // Units round what the rules before it placed that it
+                // keeps within (pebbles round a tuft); 0 for anywhere.
+                ("GatherRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
+                // Whether it floats: it places only on water (the
+                // terrain's or painted), on the surface, such as duckweed.
+                ("Floats", Value::Bool(false)),
+                // Units from a water's edge, either side, that it keeps
+                // within (reeds round a pond); 0 for anywhere.
+                ("ShoreWidth", Value::Number(0.0)),
                 // Each is turned round its up a random number of degrees
                 // between these and scaled between these.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),
@@ -3725,12 +3759,35 @@ impl ClassName {
                 ("Curbs", Value::Bool(false)),
                 ("CurbHeight", Value::Number(0.45)),
                 ("SidewalkWidth", Value::Number(0.0)),
+                // On, zebra crossings are painted across it where it meets
+                // a bigger road.
+                ("Crosswalks", Value::Bool(false)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
+                // What stands along its edges (road_props): a Barrier
+                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (Both, Right or Left, going from the Spline's first
+                // point), and a concrete barrier down the middle.
+                ("Barrier", enum_item("TerrainPathBarrier", "None")),
+                ("BarrierSides", enum_item("TerrainPathSides", "Both")),
+                ("MedianBarrier", Value::Bool(false)),
+                // StreetLights (None, Arm or Lantern) on StreetLightSides
+                // (Both, Right, Left or Staggered), StreetLightSpacing units
+                // apart, shining StreetLightColor.
+                ("StreetLights", enum_item("TerrainPathLights", "None")),
+                ("StreetLightSides", enum_item("TerrainPathSides", "Both")),
+                ("StreetLightSpacing", Value::Number(90.0)),
+                (
+                    "StreetLightColor",
+                    Value::Color3(Color3::new(1.0, 0.87, 0.7)),
+                ),
+                // On, a concrete wall holds the ground back wherever it
+                // stands higher than the road beside it.
+                ("RetainingWalls", Value::Bool(false)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -3777,7 +3834,7 @@ impl ClassName {
                 // Every wall's height and thickness, unless it sets its own.
                 ("WallHeight", Value::Number(10.0)),
                 ("WallThickness", Value::Number(1.0)),
-                ("WallMaterial", Value::Material(Material::SmoothPlastic)),
+                ("WallMaterial", Value::Material(Material::Plastic)),
                 // A material file (as a part's MaterialVariant) the walls
                 // are drawn with instead of WallMaterial. "" for none.
                 ("WallMaterialVariant", Value::String(String::new())),
@@ -3822,6 +3879,21 @@ impl ClassName {
                 // hinges and railings break when hit hard enough (its
                 // pieces get Fractures; an aged Weathering weakens wood).
                 ("Breakable", Value::Bool(false)),
+                // Wall sides: the finish on the outside of its outside
+                // walls (brick, siding, stone...) and on the inside of
+                // every wall (drywall, wallpaper, tile...), each tinted by
+                // its colour (white shows it as pictured). A room's
+                // WallFinish and a wall's own win over these.
+                ("OutsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "OutsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
+                ("InsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "InsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -3833,6 +3905,18 @@ impl ClassName {
                 // How much higher its top is at End than at Start: a
                 // sloping top (negative slopes down).
                 ("Rise", Value::Number(0.0)),
+                // Wall sides: its own finish outside and inside (Default
+                // takes its room's or plan's), each tinted by its colour.
+                ("OutsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "OutsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
+                ("InsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "InsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3924,6 +4008,14 @@ impl ClassName {
                 // the plan's main roof, which covers every room no other
                 // roof does.
                 ("Roof", Value::Instance(None)),
+                // Wall sides: the finish on its side of the walls round it
+                // (Default takes the plan's InsideFinish), tinted by
+                // WallFinishColor.
+                ("WallFinish", enum_item("PlanWallFinish", "Default")),
+                ("WallFinishColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                // False leaves it open to the sky: no roof covers it (a
+                // courtyard, a walled garden, a yard).
+                ("HasRoof", Value::Bool(true)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4027,7 +4119,7 @@ impl ClassName {
                 ("Shape", enum_item("PlanColumnShape", "Round")),
                 // A base at its foot and a cap at its top.
                 ("Trim", Value::Bool(true)),
-                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Material", Value::Material(Material::Plastic)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
@@ -4096,8 +4188,23 @@ impl ClassName {
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
+                // Degrees its slopes rise (a gambrel's or mansard's upper
+                // slopes).
                 ("Pitch", Value::Number(30.0)),
+                // How high its peak stands over the walls' tops, in units;
+                // 0 lets Pitch set it.
+                ("Height", Value::Number(0.0)),
+                // Degrees a gambrel's or mansard's lower slopes rise; 0 for
+                // the shape's own (58 and 70).
+                ("LowerPitch", Value::Number(0.0)),
+                // Units over the walls' tops where a gambrel's or mansard's
+                // slopes bend, a Dutch gable's small gables start or a
+                // clipped gable's hips start; 0 for the shape's own share.
+                ("BreakHeight", Value::Number(0.0)),
+                // Units a flat roof's parapet wall stands over its deck,
+                // round its edge; 0 for a slab out over the walls with a
+                // fascia instead.
+                ("Parapet", Value::Number(1.5)),
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
@@ -4137,6 +4244,10 @@ impl ClassName {
                 ("GableAccent", Value::String(String::new())),
                 // Its width in units; 0 is a share of the gable's width.
                 ("GableAccentWidth", Value::Number(0.0)),
+                // Roofing materials: what covers it. Plain is its Material
+                // and MaterialVariant; a covering stands in for both, tinted
+                // by Color, with its own ridge caps and eave pieces.
+                ("Covering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4900,6 +5011,9 @@ impl ClassName {
                 // From 0 to 1: how quickly its swinging dies down.
                 ("Damping", Value::Number(0.15)),
                 ("WindAffected", Value::Bool(true)),
+                // From 0 (none) to 1: how deep it folds where the body
+                // squeezes it.
+                ("Folds", Value::Number(1.0)),
             ],
             ClassName::Cloth => vec![
                 // Its top edge runs from one to the other.

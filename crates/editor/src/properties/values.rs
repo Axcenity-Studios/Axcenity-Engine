@@ -2,6 +2,7 @@
 //! CFrames, enums, physical properties and the rest.
 
 use super::*;
+use axcenity_editor_kit::numeric;
 use axcenity_locale::tr;
 
 /// Where [`math_box`] notes what was typed into each axis this frame, for
@@ -54,6 +55,54 @@ fn noted(ui: &egui::Ui, axis: usize, typed: Option<Change>) {
     }
 }
 
+/// A vector's `count` axis boxes in equal columns across the rest of the
+/// row, all on one line so they line up row after row and end where the
+/// other boxes end (inspector overhaul: a wrapped axis overlapped the row
+/// below); stacked one under another where the column is too narrow.
+/// `axis` draws the box for one axis.
+fn axis_columns(ui: &mut egui::Ui, count: usize, mut axis: impl FnMut(&mut egui::Ui, usize)) {
+    let room = numeric::row_room(ui);
+    let each = ((room - AXIS_GAP * (count as f32 - 1.0)) / count as f32).floor();
+    let height = ui.spacing().interact_size.y;
+    // A grid's first frame measures with no room at all: stacking then
+    // would leave the row that tall from then on.
+    if each >= MIN_AXIS_WIDTH || ui.is_sizing_pass() {
+        let each = each.max(MIN_AXIS_WIDTH);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = AXIS_GAP;
+            for index in 0..count {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(each, height),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        // A long number is cut at its column's edge.
+                        let mut clip = ui.clip_rect();
+                        clip.max.x = clip.max.x.min(ui.max_rect().right());
+                        ui.set_clip_rect(clip);
+                        ui.set_max_width(each);
+                        ui.spacing_mut().interact_size.x = each;
+                        ui.spacing_mut().button_padding.x = 3.0;
+                        axis(ui, index);
+                    },
+                );
+            }
+        });
+    } else {
+        ui.vertical(|ui| {
+            ui.spacing_mut().interact_size.x = room;
+            for index in 0..count {
+                axis(ui, index);
+            }
+        });
+    }
+}
+
+/// The space between two axis boxes.
+const AXIS_GAP: f32 = 4.0;
+
+/// The narrowest an axis box gets before the axes stack.
+const MIN_AXIS_WIDTH: f32 = 40.0;
+
 /// Whether `name` is one of a UI element's transparencies, each from 0
 /// (solid) to 1 (invisible).
 pub(super) fn is_ui_transparency(name: &str) -> bool {
@@ -87,6 +136,217 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
     })
 }
 
+/// How a number row with no limits of its own is drawn as a scrub box
+/// (inspector overhaul, Paul 2026-12-24: every number in a column looks
+/// alike, its unit inside the box).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ScrubRule {
+    /// What a drag covers, in what's stored (units, for a length).
+    pub range: [f64; 2],
+    /// Shown inside the box at its right; a length shows the unit chosen
+    /// for lengths instead.
+    pub unit: &'static str,
+    pub scale: numeric::Scale,
+    /// Stored in units, shown in the unit chosen for lengths.
+    pub length: bool,
+}
+
+const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> ScrubRule {
+    ScrubRule {
+        range,
+        unit,
+        scale,
+        length: false,
+    }
+}
+
+/// The scrub box for `class`'s `name`, where it has one.
+pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
+    use numeric::Scale::{Linear, Log};
+    Some(match (class, name) {
+        // The sun in lux, from a dim overcast to beyond full noon sun.
+        (ClassName::Lighting, "SunIlluminance") => rule([0.0, 150_000.0], "lux", Log),
+        (ClassName::Lighting, "ShadowDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 5_000.0], "", Log)
+        },
+        (ClassName::Lighting, "EnvironmentIntensity") => rule([0.0, 4.0], "", Linear),
+        (ClassName::Lighting, "BloomIntensity") => rule([0.0, 2.0], "", Linear),
+        (ClassName::Lighting, "BloomThreshold") => rule([0.0, 4.0], "", Linear),
+        // An Atmosphere's height fog.
+        (ClassName::Atmosphere, "FogDensity") => rule([0.0, 100.0], "", Log),
+        (ClassName::Atmosphere, "FogFalloff") => ScrubRule {
+            length: true,
+            ..rule([0.1, 10_000.0], "", Log)
+        },
+        // The height (world Y) it's thickest at and below.
+        (ClassName::Atmosphere, "FogHeight") => ScrubRule {
+            length: true,
+            ..rule([-1_000.0, 1_000.0], "", Linear)
+        },
+        (ClassName::Atmosphere, "FogStart") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100_000.0], "", Log)
+        },
+        // How long the weather takes to change, and how long a footprint
+        // stays, in seconds; shares from 0 to 1.
+        (ClassName::Weather, "TransitionTime") => rule([0.0, 120.0], "s", Log),
+        (ClassName::Weather, "FootprintFadeTime") => rule([0.0, 600.0], "s", Log),
+        (ClassName::Weather, "Lightning" | "OpenSnowShare" | "CanopySnowShare" | "Icicles") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        // A grade's shifts, about none.
+        (ClassName::ColorCorrectionEffect, "Brightness" | "Contrast" | "Saturation") => {
+            rule([-1.0, 1.0], "", Linear)
+        }
+        // Where and how much a lens blurs.
+        (ClassName::DepthOfFieldEffect, "FocusDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 10_000.0], "", Log)
+        },
+        (ClassName::DepthOfFieldEffect, "InFocusRadius") => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::DepthOfFieldEffect, "NearIntensity" | "FarIntensity") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::DepthOfFieldEffect, "BladeRotation") => rule([0.0, 360.0], "°", Linear),
+        (ClassName::Clouds, "Speed") => rule([0.0, 500.0], "units/s", Log),
+        _ => return None,
+    })
+}
+
+/// Two properties shown as one range row (inspector overhaul): the low
+/// end's row draws both, and the high end has none of its own.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RangePair {
+    pub high: &'static str,
+    /// The undo step's name.
+    pub label: &'static str,
+    pub rule: ScrubRule,
+}
+
+/// The range row `class`'s `low` starts, where it starts one.
+pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
+    use numeric::Scale::{Linear, Log};
+    Some(match (class, low) {
+        // Both ends of what automatic exposure may do, in stops.
+        (ClassName::Lighting, "MinExposure") => RangePair {
+            high: "MaxExposure",
+            label: "Change EV Range",
+            rule: rule([-8.0, 8.0], "EV", Linear),
+        },
+        // Where distance fog begins and where it hides everything.
+        (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
+            high: if class == ClassName::Lighting {
+                "FogEnd"
+            } else {
+                "End"
+            },
+            label: "Change Fog Distance",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 100_000.0], "", Log)
+            },
+        },
+        _ => return None,
+    })
+}
+
+/// Whether `class`'s `name` is the high end of a range row, so it has no
+/// row of its own.
+pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
+    matches!(
+        (class, name),
+        (ClassName::Lighting, "MaxExposure" | "FogEnd") | (ClassName::FogEffect, "End")
+    )
+}
+
+/// How many units one of the unit lengths are shown in is, and the word
+/// a box shows for it ("units", "m", "ft").
+fn length_unit() -> (f64, &'static str) {
+    use axcenity_core::units::LengthUnit;
+    let unit = axcenity_editor_kit::lengths::shown();
+    let word = match unit {
+        LengthUnit::Units => "units",
+        LengthUnit::FeetAndInches => "ft",
+        unit => unit.key(),
+    };
+    (unit.in_units(), word)
+}
+
+/// What's stored for `rule` as the box shows it: a length in the unit
+/// chosen for lengths, its range and unit with it.
+fn shown_as(rule: &ScrubRule) -> (f64, [f64; 2], &'static str) {
+    if rule.length {
+        let (per, word) = length_unit();
+        (per, rule.range.map(|end| end / per), word)
+    } else {
+        (1.0, rule.range, rule.unit)
+    }
+}
+
+/// A number drawn by its [`ScrubRule`]; its new value when changed.
+pub(super) fn scrub_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    number: f64,
+    rule: &ScrubRule,
+) -> Option<f64> {
+    let (per, [low, high], unit) = shown_as(rule);
+    let mut shown = number / per;
+    let spec = numeric::Scrub {
+        range: [low as f32, high as f32],
+        unit,
+        default: None,
+        scale: rule.scale,
+    };
+    numeric::scrub_with(ui, name, &mut shown, &spec)
+        .changed()
+        .then_some(shown * per)
+}
+
+/// A [`RangePair`]'s row, `low` and `high` as stored: the edit setting both
+/// when either end moved, as one undo step.
+pub(super) fn range_row(
+    ui: &mut egui::Ui,
+    low_name: &'static str,
+    pair: &RangePair,
+    low: f64,
+    high: f64,
+) -> Option<Edit> {
+    let (per, [lowest, highest], unit) = shown_as(&pair.rule);
+    let (mut low, mut high) = (low / per, high / per);
+    numeric::range_scaled(
+        ui,
+        low_name,
+        &mut low,
+        &mut high,
+        lowest..=highest,
+        unit,
+        pair.rule.scale,
+    )
+    .changed()
+    .then(|| Edit::Properties {
+        label: pair.label,
+        values: vec![
+            (low_name, Value::Number(low * per)),
+            (pair.high, Value::Number(high * per)),
+        ],
+        whole: false,
+    })
+}
+
+/// Lighting's fixed Exposure, a brightness multiplier, shown in stops as
+/// Compensation is (1 is 0 EV, 2 is +1 EV).
+pub(super) fn fixed_exposure(ui: &mut egui::Ui, multiplier: f64) -> Option<f64> {
+    let mut stops = multiplier.max(1.0e-6).log2();
+    numeric::slider(ui, "Exposure", &mut stops, -8.0..=8.0, "EV")
+        .changed()
+        .then(|| 2f64.powf(stops))
+}
+
 /// Draws the control for a property's value and returns its new value if
 /// the user changed it this frame.
 pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<Value> {
@@ -103,120 +363,94 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
     // The box a number or a vector's axis goes in.
     let number_box = if length { length_box } else { math_box };
     match value {
-        Value::Bool(mut on) => ui
-            .checkbox(&mut on, "")
+        // A switch, in the accent colour while on (inspector overhaul).
+        Value::Bool(mut on) => crate::widgets::toggle(ui, &mut on)
             .changed()
             .then_some(Value::Bool(on)),
         // A slider shows where between crisp and soft the shadows are.
-        Value::Number(mut number) if name == "ShadowSoftness" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ShadowSoftness" => {
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // Automatic exposure's controls, in stops of brightness.
-        Value::Number(mut number) if name == "ExposureCompensation" => ui
-            .add(
-                egui::Slider::new(&mut number, -4.0..=4.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "MinExposure" => ui
-            .add(
-                egui::Slider::new(&mut number, -8.0..=0.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "MaxExposure" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=8.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureAdaptationSpeed" => ui
-            .add(egui::Slider::new(&mut number, 0.1..=10.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureBrightenSpeed" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureDarkKeep" || name == "LocalExposure" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "AmbientOcclusionIntensity" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=2.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        // Lighting's time of day goes round the clock (the world wraps it).
-        Value::Number(mut number) if name == "ClockTime" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=24.0)
-                    .clamping(egui::SliderClamping::Never)
-                    .suffix(" h")
-                    .max_decimals(2),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ExposureCompensation" => {
+            numeric::slider(ui, name, &mut number, -4.0..=4.0, "EV")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "MinExposure" => {
+            numeric::slider(ui, name, &mut number, -8.0..=0.0, " stops")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "MaxExposure" => {
+            numeric::slider(ui, name, &mut number, 0.0..=8.0, " stops")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureAdaptationSpeed" => {
+            numeric::slider(ui, name, &mut number, 0.1..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureBrightenSpeed" => {
+            numeric::slider(ui, name, &mut number, 0.0..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureDarkKeep" || name == "LocalExposure" => {
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "AmbientOcclusionIntensity" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        // Lighting's time of day, through the day (the world wraps a
+        // value past 24 typed in a script).
+        Value::Number(mut number) if name == "ClockTime" => {
+            numeric::slider(ui, name, &mut number, 0.0..=24.0, "h")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // `Edits`, not `Always`: `Always` writes the value back every frame,
         // rounded to one decimal, so just showing it was an undo step.
-        Value::Number(mut number) if name == "GeographicLatitude" => ui
-            .add(
-                egui::Slider::new(&mut number, -90.0..=90.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "GeographicLongitude" => ui
-            .add(
-                egui::Slider::new(&mut number, -180.0..=180.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix("°")
-                    .max_decimals(2),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        // Hours ahead of UTC: whole, half and quarter hours are all in use.
-        Value::Number(mut number) if name == "TimeZone" => ui
-            .add(
-                egui::Slider::new(&mut number, -12.0..=14.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .step_by(0.25)
-                    .prefix("UTC ")
-                    .suffix(" h"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "NorthOffset" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=360.0)
-                    .clamping(egui::SliderClamping::Never)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "GeographicLatitude" => {
+            numeric::slider(ui, name, &mut number, -90.0..=90.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "GeographicLongitude" => {
+            numeric::slider(ui, name, &mut number, -180.0..=180.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        // Hours ahead of UTC: whole, half and quarter hours are all in use,
+        // so a drag goes by quarter hours.
+        Value::Number(mut number) if name == "TimeZone" => {
+            let was = number;
+            numeric::slider(ui, name, &mut number, -12.0..=14.0, "h UTC");
+            let number = (number * 4.0).round() / 4.0;
+            (number != was).then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "NorthOffset" => {
+            numeric::slider(ui, name, &mut number, 0.0..=360.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // Lighting's date, scrubbed through the year by its day (typed as
         // YYYY-MM-DD or a day number), keeping its year.
         Value::String(text) if name == "Date" => date_row(ui, &text).map(Value::String),
         // Which way Clouds drift (a SpotLight's or emitter's Direction is a
         // Vector3).
-        Value::Number(mut number) if name == "Direction" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=360.0)
-                    .clamping(egui::SliderClamping::Never)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "Direction" => {
+            numeric::slider(ui, name, &mut number, 0.0..=360.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // An Atmosphere's air, Clouds' cover and thickness, and the
         // Weather's shares.
         Value::Number(mut number)
@@ -232,22 +466,20 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                     | "SnowSpeedScale"
             ) =>
         {
-            ui.add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Always))
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
                 .changed()
                 .then_some(Value::Number(number))
         }
-        Value::Number(mut number) if name == "SnowThickness" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=2.0)
-                    .clamping(egui::SliderClamping::Always)
-                    .suffix(" units"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => ui
-            .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Always))
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "SnowThickness" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, " units")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => {
+            numeric::slider(ui, name, &mut number, 0.0..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // A UI element's three see-through parts, as percentages.
         Value::Number(number) if is_ui_transparency(name) => {
             transparency_slider(ui, number).map(Value::Number)
@@ -276,7 +508,13 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             // types or drags, never a value that was already there, so just
             // selecting a part can't change it.
             let drag = drag.clamp_existing_to_range(false);
-            number_box(ui, 0, drag, current).then_some(Value::Number(number))
+            // As wide as the column, so every box ends on one line.
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.x = numeric::row_room(ui);
+                number_box(ui, 0, drag, current)
+            })
+            .inner
+            .then_some(Value::Number(number))
         }
         // Shown but not typed into: each half-typed path would be loaded
         // (and fail). Importing a model sets it.
@@ -443,26 +681,21 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 _ => (0.1, f32::NEG_INFINITY),
             };
             let mut changed = false;
-            // Wraps when the value column is too narrow for all three.
-            ui.horizontal_wrapped(|ui| {
-                for (index, (axis, number)) in [
-                    ("X ", &mut vector.x),
-                    ("Y ", &mut vector.y),
-                    ("Z ", &mut vector.z),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let current = f64::from(*number);
-                    let drag = egui::DragValue::new(number)
-                        .prefix(axis)
-                        .speed(speed)
-                        .range(min..=f32::INFINITY)
-                        .clamp_existing_to_range(false)
-                        .max_decimals(MAX_DECIMALS);
-                    // `|=` keeps `changed` true once any axis changes.
-                    changed |= number_box(ui, index, drag, current);
-                }
+            axis_columns(ui, 3, |ui, index| {
+                let (axis, number) = match index {
+                    0 => ("X ", &mut vector.x),
+                    1 => ("Y ", &mut vector.y),
+                    _ => ("Z ", &mut vector.z),
+                };
+                let current = f64::from(*number);
+                let drag = egui::DragValue::new(number)
+                    .prefix(axis)
+                    .speed(speed)
+                    .range(min..=f32::INFINITY)
+                    .clamp_existing_to_range(false)
+                    .max_decimals(MAX_DECIMALS);
+                // `|=` keeps `changed` true once any axis changes.
+                changed |= number_box(ui, index, drag, current);
             });
             changed.then_some(Value::Vector3(vector))
         }
@@ -474,18 +707,18 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             } else {
                 1.0
             };
-            ui.horizontal_wrapped(|ui| {
-                for (index, (axis, number)) in [("X ", &mut vector.x), ("Y ", &mut vector.y)]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let current = f64::from(*number);
-                    let drag = egui::DragValue::new(number)
-                        .prefix(axis)
-                        .speed(speed)
-                        .max_decimals(MAX_DECIMALS);
-                    changed |= number_box(ui, index, drag, current);
-                }
+            axis_columns(ui, 2, |ui, index| {
+                let (axis, number) = if index == 0 {
+                    ("X ", &mut vector.x)
+                } else {
+                    ("Y ", &mut vector.y)
+                };
+                let current = f64::from(*number);
+                let drag = egui::DragValue::new(number)
+                    .prefix(axis)
+                    .speed(speed)
+                    .max_decimals(MAX_DECIMALS);
+                changed |= number_box(ui, index, drag, current);
             });
             changed.then_some(Value::Vector2(vector))
         }
@@ -735,6 +968,8 @@ fn date_row(ui: &mut egui::Ui, text: &str) -> Option<String> {
     let mut day = f64::from(date.day_of_year());
     // A whole date typed may be in another year, which the slider can't hold.
     let typed_date = std::cell::Cell::new(None);
+    // The slider and its date fit the column, as the scrub boxes do.
+    ui.spacing_mut().slider_width = (numeric::row_room(ui) - 96.0).max(40.0);
     let changed = ui
         .add(
             egui::Slider::new(&mut day, 1.0..=f64::from(last))
@@ -799,7 +1034,10 @@ pub(super) fn choice_control<T: Copy + PartialEq>(
     label: fn(T) -> &'static str,
 ) -> Option<T> {
     let mut chosen = current;
+    // As wide as the column, so every control ends on one line.
+    let width = numeric::row_room(ui) - ui.spacing().icon_width;
     egui::ComboBox::from_id_salt(name)
+        .width(width)
         .selected_text(label(current))
         .show_ui(ui, |ui| {
             for &item in items {

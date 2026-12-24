@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "K-style gutters with hangers on floor plan roofs"
+details = "Floor plan gutters now have a K-style profile with a flat back on the fascia and a rolled front lip, hangers every 30 inches or so, capped ends, and a satin painted finish instead of shiny metal."
+features = ["editor.floor-plans"]
+prs = [1306]

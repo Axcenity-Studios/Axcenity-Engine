@@ -1,0 +1,287 @@
+//! Roof coverings in the editor (Paul's roofing sheet): the Floor Plan
+//! panel's Covering menu on a roof, with a picture of each covering; and
+//! the coverings' maps, built in (`assets/roofing/`), written into the
+//! project with a material file the first time one is used
+//! (`built_in_materials.rs`). The coverings themselves are the procedural
+//! crate's `floor_plan::RoofCovering` (`roofing.rs`).
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use axcenity_core::{EnumItem, Value};
+use axcenity_procedural::floor_plan::RoofCovering;
+
+use super::built_in_materials::{self, BuiltInMaterial};
+use super::*;
+use crate::widgets::Tip;
+
+/// Each covering's three maps, by its stem.
+macro_rules! covering_maps {
+    ($($stem:literal),*) => {
+        [$(
+            ($stem, [
+                include_bytes!(concat!("../../../../assets/roofing/", $stem, "_color.jpg")).as_slice(),
+                include_bytes!(concat!("../../../../assets/roofing/", $stem, "_normal.jpg")).as_slice(),
+                include_bytes!(concat!("../../../../assets/roofing/", $stem, "_rough_ao.jpg")).as_slice(),
+            ]),
+        )*]
+    };
+}
+
+const COVERING_MAPS: [(&str, [&[u8]; 3]); 10] = covering_maps!(
+    "asphalt_shingles",
+    "clay_tiles",
+    "concrete_tiles",
+    "slate",
+    "synthetic_slate",
+    "standing_seam",
+    "corrugated",
+    "cedar_shakes",
+    "copper",
+    "gravel"
+);
+
+/// `covering` as a built-in material, or `None` for Plain.
+pub(crate) fn built_in(covering: RoofCovering) -> Option<BuiltInMaterial> {
+    let stem = covering.stem()?;
+    let (_, [color, normal, rough_ao]) = COVERING_MAPS.iter().find(|(s, _)| *s == stem)?;
+    let [color_file, normal_file, rough_ao_file] = covering.maps()?;
+    Some(BuiltInMaterial {
+        material_file: covering.material_file()?,
+        color: (color_file, color),
+        normal: (normal_file, normal),
+        rough_ao_metal: (rough_ao_file, rough_ao),
+        normal_strength: 1.0,
+    })
+}
+
+/// What the menu calls `covering`, and its hover.
+fn words(covering: RoofCovering) -> (&'static str, &'static str) {
+    match covering {
+        RoofCovering::Plain => (
+            "Plain",
+            "The roof's own Material and Material File, in its Color.",
+        ),
+        RoofCovering::AsphaltShingles => (
+            "Asphalt Shingles",
+            "Three-tab and laminated shingles with granules, capped with cut shingles.",
+        ),
+        RoofCovering::ClayTiles => (
+            "Clay Tiles",
+            "Spanish S barrel tiles, their curves showing at the eaves, with round ridge tiles.",
+        ),
+        RoofCovering::ConcreteTiles => (
+            "Concrete Tiles",
+            "Flat interlocking concrete tiles with round ridge tiles.",
+        ),
+        RoofCovering::Slate => (
+            "Natural Slate",
+            "Split slates in courses, each a little different, with slate ridges.",
+        ),
+        RoofCovering::SyntheticSlate => (
+            "Synthetic Slate",
+            "Moulded composite slates: even sizes and straight edges.",
+        ),
+        RoofCovering::StandingSeam => (
+            "Standing Seam",
+            "Metal panels with raised seams running down the slope, and a bent ridge cap.",
+        ),
+        RoofCovering::Corrugated => (
+            "Corrugated Metal",
+            "Galvanized wavy sheets, their waves showing at the eaves, with a rolled ridge.",
+        ),
+        RoofCovering::CedarShakes => (
+            "Cedar Shakes",
+            "Split cedar shakes with a rough grain, in uneven courses.",
+        ),
+        RoofCovering::Copper => (
+            "Aged Copper",
+            "Copper standing seam gone green, with brown where the patina is thin.",
+        ),
+        RoofCovering::Gravel => ("Gravel", "Loose gravel over a flat roof."),
+    }
+}
+
+/// A small picture of each covering, in its usual colour, made once.
+fn thumbnail(ctx: &egui::Context, covering: RoofCovering) -> Option<egui::TextureHandle> {
+    static THUMBS: OnceLock<Mutex<HashMap<RoofCovering, Option<egui::TextureHandle>>>> =
+        OnceLock::new();
+    let thumbs = THUMBS.get_or_init(Default::default);
+    let mut thumbs = thumbs.lock().unwrap_or_else(|p| p.into_inner());
+    thumbs
+        .entry(covering)
+        .or_insert_with(|| {
+            let material = built_in(covering)?;
+            let image = image::load_from_memory(material.color.1).ok()?;
+            // A third of a map: about a metre of the covering, a few
+            // courses.
+            let crop = image.crop_imm(0, 0, image.width() / 3, image.height() / 3);
+            let mut small = crop
+                .resize_exact(48, 48, image::imageops::FilterType::Triangle)
+                .to_rgba8();
+            // The maps are grey around 0.81 (sRGB): tinted as the roof is.
+            let tint = covering.color();
+            for pixel in small.pixels_mut() {
+                for (c, t) in pixel.0.iter_mut().zip([tint.r, tint.g, tint.b]) {
+                    *c = (f32::from(*c) * t / 0.81).clamp(0.0, 255.0) as u8;
+                }
+            }
+            let picture = egui::ColorImage::from_rgba_unmultiplied([48, 48], small.as_raw());
+            Some(ctx.load_texture(
+                format!("roof-covering-{}", covering.name()),
+                picture,
+                egui::TextureOptions::LINEAR,
+            ))
+        })
+        .clone()
+}
+
+/// The Covering menu for a roof covered with `current`: a button showing
+/// it, opening a list of every covering with its picture. Gives the one
+/// picked.
+pub(super) fn covering_menu(ui: &mut egui::Ui, current: RoofCovering) -> Option<RoofCovering> {
+    let mut picked = None;
+    let (label, _) = words(current);
+    ui.label("Covering");
+    let button = ui.menu_button(label, |ui| {
+        for covering in RoofCovering::ALL {
+            let (label, tip) = words(covering);
+            let clicked = ui
+                .horizontal(|ui| {
+                    match thumbnail(ui.ctx(), covering) {
+                        Some(picture) => {
+                            ui.image((picture.id(), egui::vec2(32.0, 32.0)));
+                        }
+                        None => {
+                            ui.add_space(32.0 + ui.spacing().item_spacing.x);
+                        }
+                    }
+                    ui.selectable_label(current == covering, label)
+                        .tip(tip)
+                        .clicked()
+                })
+                .inner;
+            if clicked {
+                picked = Some(covering);
+                ui.close();
+            }
+        }
+    });
+    button.response.tip("What covers the roof: shingles, tiles, slate, metal, shakes or gravel. Picking one sets the roof's Color to its usual colour; change Color afterwards to tint it.");
+    picked
+}
+
+impl EditorApp {
+    /// Covers `roof` with `covering` and gives it the covering's usual
+    /// colour, as one step, writing the covering's files into the project
+    /// first.
+    pub(super) fn change_roof_covering(&mut self, roof: InstanceId, covering: RoofCovering) {
+        self.install_roof_covering(covering);
+        let who = self
+            .world
+            .get(roof)
+            .map_or(String::new(), |i| i.name().to_owned());
+        let value = Value::EnumItem(EnumItem {
+            enum_name: "PlanRoofCovering".to_owned(),
+            item: covering.name().to_owned(),
+        });
+        let mut edits = vec![Edit::Property("Covering", value)];
+        if covering != RoofCovering::Plain {
+            edits.push(Edit::Property("Color", Value::Color3(covering.color())));
+        }
+        let (label, _) = words(covering);
+        self.change_many(
+            Field::Property("Covering"),
+            format!("Cover {who} in {label}"),
+            vec![(roof, edits)],
+        );
+        self.generate_frame();
+    }
+
+    /// Writes `covering`'s maps and material file into the open project if
+    /// they aren't there, and has them read afresh.
+    pub(super) fn install_roof_covering(&mut self, covering: RoofCovering) {
+        let (Some(folder), Some(material)) = (self.roof_project_folder(), built_in(covering))
+        else {
+            return;
+        };
+        match built_in_materials::install(&folder, &material) {
+            Ok(true) => {
+                for path in material.paths() {
+                    self.assets.forget(path);
+                }
+                self.asset_browser.refresh();
+            }
+            Ok(false) => {}
+            Err(err) => self.output.error(format!(
+                "Could not add the {} covering to the project: {err}",
+                words(covering).0
+            )),
+        }
+    }
+
+    /// Writes into the project the files of any covering a roof uses that
+    /// isn't there yet (set by a script or Properties, pasted, or from an
+    /// older copy of the project), at most once a second.
+    pub(super) fn install_used_roof_coverings(&mut self) {
+        static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+        {
+            let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+            if last.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+                return;
+            }
+            *last = Some(Instant::now());
+        }
+        let Some(folder) = self.roof_project_folder() else {
+            return;
+        };
+        let mut used = HashSet::new();
+        for id in self.world.descendants_iter(self.world.root()) {
+            let Some(instance) = self.world.get(id) else {
+                continue;
+            };
+            if instance.class() == ClassName::PlanRoof {
+                let covering = RoofCovering::of(instance.property("Covering"));
+                if covering.stem().is_some() {
+                    used.insert(covering);
+                }
+            }
+        }
+        for covering in used {
+            let missing = covering
+                .material_file()
+                .is_some_and(|file| !folder.join(file).exists());
+            if missing {
+                self.install_roof_covering(covering);
+            }
+        }
+    }
+
+    fn roof_project_folder(&self) -> Option<PathBuf> {
+        self.project.as_ref().map(|project| project.folder.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_covering_but_plain_has_its_maps_built_in() {
+        for covering in RoofCovering::ALL {
+            let material = built_in(covering);
+            assert_eq!(
+                material.is_some(),
+                covering != RoofCovering::Plain,
+                "{covering:?}"
+            );
+            if let Some(material) = material {
+                for (_, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
+                    assert!(image::load_from_memory(bytes).is_ok(), "{covering:?}");
+                }
+            }
+        }
+    }
+}

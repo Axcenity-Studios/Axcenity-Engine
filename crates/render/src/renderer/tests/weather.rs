@@ -2324,10 +2324,17 @@ fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather(
     let graphics = EffectiveGraphics::default();
     let clear = frame_uniform(&list, 1.0, &graphics);
     assert_eq!(clear.precipitation[2], 0.0, "no weather, no boxes");
-    assert_eq!(
-        clear.climate,
-        [1.0, 0.35, 0.0, 0.0],
-        "the snow's shares default to a whole share in the open, 0.35 under crowns"
+    // Within a rounding step: the crowns' share is worked out from the
+    // open's (`climate_uniform`), so it can land a hair off 0.35.
+    let expected = [1.0, 0.35, 0.0, 0.0];
+    assert!(
+        clear
+            .climate
+            .iter()
+            .zip(expected)
+            .all(|(got, want)| (got - want).abs() < 1e-6),
+        "the snow's shares default to a whole share in the open, 0.35 under crowns: {:?}",
+        clear.climate
     );
 
     list.weather.snow = 1.0;
@@ -4205,6 +4212,7 @@ fn leaf_decals_on_the_ground_are_buried_by_the_snow() {
         fade_angle: 90.0,
         ignore_characters: true,
         only_on_snow: false,
+        surface: Default::default(),
     };
     // Ground shaded by its own occlusion map, as a road's is.
     let mut ground = terrain_ground_with(|_x| [-1.0e9, 0.0, 0.0, 0.0]);

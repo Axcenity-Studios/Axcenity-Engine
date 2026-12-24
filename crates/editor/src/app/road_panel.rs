@@ -1,0 +1,685 @@
+//! The Roads panel (`docs/architecture/splines.md`, Drawing roads): a tab
+//! beside Properties that the Draw Road tool opens. It shows each kind of
+//! road as a picture of it seen from above with its name under it (a
+//! click draws that kind), and the options the next road is drawn with:
+//! its width, lanes, curbs, sidewalks, zebra crossings and whether it
+//! follows the ground. Every size is in the unit chosen in Settings.
+//!
+//! Above them it picks how the tool draws (a line of clicks, curves,
+//! freehand or a grid of streets) and what the next point snaps to
+//! (`viewport/road_draw.rs`); those stay as they are from one kind to the
+//! next.
+
+use axcenity_core::spline::Elevation;
+use axcenity_editor_kit::lengths;
+use axcenity_editor_kit::number_math;
+use axcenity_procedural::PathPreset;
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
+
+use axcenity_locale::{tr, tr_args};
+
+use super::*;
+use crate::viewport::road::{RoadDrawing, RoadLimits};
+use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
+use crate::widgets::Tip;
+
+/// How big a kind's tile is, in points.
+const TILE: egui::Vec2 = vec2(104.0, 86.0);
+/// The widest road the tiles show, in units: every picture is drawn to
+/// this scale, so they compare.
+const WIDEST: f32 = 36.0;
+
+/// The options the next road is drawn with: its kind's own, until they're
+/// changed in the panel.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RoadOptions {
+    /// The kind these are options of.
+    pub kind: PathPreset,
+    pub width: f64,
+    pub lanes: u32,
+    pub curbs: bool,
+    pub sidewalk: f64,
+    pub crosswalks: bool,
+    pub follow_ground: bool,
+}
+
+impl Default for RoadOptions {
+    fn default() -> Self {
+        Self::of(PathPreset::Road)
+    }
+}
+
+impl RoadOptions {
+    /// `kind`'s own options.
+    pub fn of(kind: PathPreset) -> Self {
+        let properties = kind.properties();
+        let get = |name: &str| {
+            properties
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.clone())
+        };
+        let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0);
+        let on = |name: &str| get(name) == Some(Value::Bool(true));
+        Self {
+            kind,
+            width: number("Width"),
+            lanes: number("LanesEachWay").max(1.0) as u32,
+            curbs: on("Curbs"),
+            sidewalk: number("SidewalkWidth"),
+            crosswalks: on("Crosswalks"),
+            follow_ground: on("FollowGround"),
+        }
+    }
+
+    /// The TerrainPath settings these set, over the kind's own.
+    pub fn properties(&self) -> Vec<(&'static str, Value)> {
+        vec![
+            ("Width", Value::Number(self.width)),
+            ("LanesEachWay", Value::Number(f64::from(self.lanes))),
+            ("Curbs", Value::Bool(self.curbs)),
+            ("SidewalkWidth", Value::Number(self.sidewalk)),
+            ("Crosswalks", Value::Bool(self.crosswalks)),
+            ("FollowGround", Value::Bool(self.follow_ground)),
+        ]
+    }
+
+    /// From one outer edge to the other (units): the road, its curbs and
+    /// its sidewalks.
+    pub fn overall_width(&self) -> f32 {
+        let curb = if self.curbs {
+            axcenity_procedural::paths::CURB_WIDTH
+        } else {
+            0.0
+        };
+        self.width as f32 + 2.0 * (self.sidewalk as f32 + curb)
+    }
+
+    /// Whether the road is paved (so it has lanes, curbs and crossings).
+    fn paved(&self) -> bool {
+        self.kind.paved()
+    }
+
+    /// What the Draw Road tool allows while drawing these.
+    pub fn limits(&self) -> RoadLimits {
+        RoadLimits {
+            width: self.overall_width(),
+            steepest: steepest(self.kind),
+        }
+    }
+}
+
+/// How the Draw Road tool draws, whatever the kind: its mode, its snaps,
+/// and how big a grid's blocks are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RoadDrawSettings {
+    pub mode: DrawMode,
+    pub snaps: RoadSnaps,
+    /// About how far apart a grid's streets are (units).
+    pub block: f64,
+    /// What holds the next road up, and how far above the ground it is
+    /// off it (below, for a tunnel).
+    pub elevation: Elevation,
+    pub height: f64,
+    /// Whether a road off the ground ramps down to it at its ends.
+    pub ramps: bool,
+}
+
+impl Default for RoadDrawSettings {
+    fn default() -> Self {
+        Self {
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 120.0,
+            elevation: Elevation::Ground,
+            height: 20.0,
+            ramps: true,
+        }
+    }
+}
+
+impl RoadDrawSettings {
+    /// Units the next road's points are raised (lowered, for a tunnel),
+    /// and over how far along it ramps from the ground at each end, for a
+    /// road of `kind`: as steep as that kind may climb. `None` on the
+    /// ground.
+    pub fn lift(&self, kind: PathPreset) -> Option<(f32, Option<f32>)> {
+        if self.elevation == Elevation::Ground || self.height <= 0.0 {
+            return None;
+        }
+        let height = self.height as f32;
+        let height = if self.elevation == Elevation::Tunnel {
+            -height
+        } else {
+            height
+        };
+        let ramp = self.ramps.then(|| height.abs() / steepest(kind));
+        Some((height, ramp))
+    }
+}
+
+/// The roads in the edited world, as the Draw Road tool snaps to them:
+/// made again only when the world changes.
+#[derive(Default)]
+pub(crate) struct RoadLines {
+    revision: Option<u64>,
+    pub roads: Vec<NearbyRoad>,
+}
+
+/// Units between the points of a road the tool snaps to.
+const SNAP_SPACING: f32 = 4.0;
+
+impl RoadLines {
+    /// Every TerrainPath's road in `world`, unless they're up to date.
+    pub fn refresh(&mut self, world: &axcenity_core::World) {
+        if self.revision == Some(world.revision_version()) {
+            return;
+        }
+        self.revision = Some(world.revision_version());
+        self.roads = world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter_map(|path| {
+                let settings = axcenity_procedural::PathSettings::of(world.get(path)?)?;
+                let line = axcenity_procedural::paths::road_line(world, path, SNAP_SPACING)?;
+                let spline = world.get(path)?.parent()?;
+                let closed = world.get(spline)?.property("Closed") == Some(&Value::Bool(true));
+                (line.len() >= 2).then_some(NearbyRoad {
+                    line,
+                    half: settings.span(),
+                    closed,
+                })
+            })
+            .collect();
+    }
+}
+
+impl RoadDrawSettings {
+    /// How the tool draws roads with `options`, snapping to `lines`.
+    pub fn drawing<'a>(&self, options: &RoadOptions, lines: &'a RoadLines) -> RoadDrawing<'a> {
+        RoadDrawing {
+            limits: options.limits(),
+            mode: self.mode,
+            snaps: self.snaps,
+            block: self.block as f32,
+            roads: &lines.roads,
+        }
+    }
+}
+
+/// The steepest a leg of `kind` may climb, rise over run: about what
+/// such a road is built to, steeper for paths people walk.
+pub(crate) fn steepest(kind: PathPreset) -> f32 {
+    match kind {
+        PathPreset::Road | PathPreset::Street => 0.12,
+        PathPreset::ConcretePath | PathPreset::GravelRoad => 0.15,
+        PathPreset::DirtRoad => 0.18,
+        PathPreset::Footpath => 0.3,
+        PathPreset::Trail => 0.5,
+    }
+}
+
+impl EditorApp {
+    /// The Roads tab: the kinds of road to draw and the next one's options.
+    pub(super) fn road_pane(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let playing = self.playing();
+            crate::widgets::section_label(ui, tr("Draw"));
+            match self.road_tool {
+                Some(kind) => {
+                    let label = super::road_preset_label(kind);
+                    let fill: [(&str, &dyn std::fmt::Display); 1] = [("kind", &label)];
+                    ui.label(match self.road_draw.mode {
+                        DrawMode::Line => tr_args(
+                            "Drawing a {kind}: click points on the ground, then press Enter or \
+                             double-click the last one.",
+                            &fill,
+                        ),
+                        DrawMode::Curve => tr_args(
+                            "Drawing a {kind} in curves: click where it starts, then for each \
+                             stretch where it bends towards and where it ends. Press Enter to \
+                             finish.",
+                            &fill,
+                        ),
+                        DrawMode::Free => tr_args(
+                            "Drawing a {kind} freehand: hold the button and drag along the \
+                             ground. Letting go finishes it.",
+                            &fill,
+                        ),
+                        DrawMode::Grid => tr_args(
+                            "Drawing a grid of {kind} roads: click one corner, then the \
+                             opposite one.",
+                            &fill,
+                        ),
+                    });
+                    if ui
+                        .button(tr("Stop drawing"))
+                        .tip(tr("Put the Draw Road tool away (Esc)."))
+                        .clicked()
+                    {
+                        self.toggle_road_tool(kind);
+                    }
+                }
+                None => {
+                    ui.label(tr("Pick a kind of road to start drawing it."));
+                }
+            }
+            ui.add_space(6.0);
+            let mut draw = self.road_draw;
+            draw_settings(ui, &mut draw);
+            if draw != self.road_draw {
+                if draw.mode != self.road_draw.mode {
+                    self.viewport.road_tool.stop();
+                }
+                self.road_draw = draw;
+            }
+            ui.add_space(6.0);
+            crate::widgets::section_label(ui, tr("Kind"));
+            let mut picked = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for kind in PathPreset::ALL {
+                    let on = self.road_tool == Some(kind);
+                    let response = kind_tile(ui, kind, on, !playing);
+                    if response.clicked() {
+                        picked = Some(kind);
+                    }
+                }
+            });
+            if let Some(kind) = picked
+                && self.road_tool != Some(kind)
+            {
+                self.toggle_road_tool(kind);
+            }
+            ui.add_space(6.0);
+            let kind = self.road_options.kind;
+            crate::widgets::section_label(
+                ui,
+                &tr_args(
+                    "Options for the next {kind}",
+                    &[("kind", &super::road_preset_label(kind))],
+                ),
+            );
+            let mut options = self.road_options.clone();
+            road_options(ui, &mut options);
+            if options != RoadOptions::of(kind)
+                && ui
+                    .button(tr("Back to its own options"))
+                    .tip(tr_args(
+                        "Set every option back to the {kind}'s own.",
+                        &[("kind", &super::road_preset_label(kind))],
+                    ))
+                    .clicked()
+            {
+                options = RoadOptions::of(kind);
+            }
+            self.road_options = options;
+        });
+    }
+}
+
+/// How the tool draws: its mode, a grid's block size and what it snaps
+/// to.
+fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    crate::widgets::section_label(ui, tr("How to draw"));
+    let modes = [
+        (DrawMode::Line, None, tr("Line")),
+        (DrawMode::Curve, None, tr("Curve")),
+        (DrawMode::Free, None, tr("Freehand")),
+        (DrawMode::Grid, None, tr("Grid")),
+    ];
+    let tips = [
+        tr("Click each point; the road runs straight between them."),
+        tr("Two clicks a stretch: where it bends towards, then where it ends."),
+        tr("Hold the button and drag; letting go finishes the road."),
+        tr("Click two corners for a grid of streets between them, each its own road."),
+    ];
+    crate::widgets::segmented_tips(ui, &mut draw.mode, &modes, &tips);
+    if draw.mode == DrawMode::Grid {
+        ui.horizontal(|ui| {
+            ui.label(tr("Block size")).on_hover_text(tr(
+                "About how far apart the grid's streets are. The grid fits whole blocks \
+                 between its corners.",
+            ));
+            length_box(ui, &mut draw.block, 20.0, 1000.0);
+        });
+    }
+    height_settings(ui, draw);
+    ui.add_space(4.0);
+    ui.label(tr("Snap to"));
+    let snaps = &mut draw.snaps;
+    let rows: [(&mut bool, &str, &str); 4] = [
+        (
+            &mut snaps.roads,
+            tr("Roads"),
+            tr("A point on a road joins it there, making a junction."),
+        ),
+        (
+            &mut snaps.ends,
+            tr("Road ends"),
+            tr("A point near a road's end carries on from it."),
+        ),
+        (
+            &mut snaps.angles,
+            tr("Angles"),
+            tr("Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely."),
+        ),
+        (
+            &mut snaps.parallel,
+            tr("Parallel"),
+            tr("A stretch nearly beside a road runs exactly beside it."),
+        ),
+    ];
+    egui::Grid::new("road snaps")
+        .num_columns(2)
+        .spacing(vec2(10.0, 4.0))
+        .show(ui, |ui| {
+            for (on, name, tip) in rows {
+                ui.label(name).on_hover_text(tip);
+                crate::widgets::toggle(ui, on).on_hover_text(tip);
+                ui.end_row();
+            }
+        });
+}
+
+/// What holds the next road up: the ground, raised earth, a bridge or a
+/// tunnel, how high (or deep) and whether it ramps down at its ends.
+fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    ui.add_space(4.0);
+    ui.label(tr("Height")).on_hover_text(scripted(
+        tr(
+            "What holds the next road up. Each point of a road has its own, for the stretch to \
+             the next point.",
+        ),
+        "SplinePoint.Elevation",
+    ));
+    let kinds = [
+        (Elevation::Ground, tr("Ground")),
+        (Elevation::Embankment, tr("Raised")),
+        (Elevation::Bridge, tr("Bridge")),
+        (Elevation::Tunnel, tr("Tunnel")),
+    ];
+    let tips = [
+        tr("On the ground, following it with Follow the ground."),
+        tr(
+            "On raised earth: Apply fills the ground up to it, with sloped sides (Embankment in \
+             scripts).",
+        ),
+        tr("Over the ground, which Apply leaves alone under it. Roads under it don't join it."),
+        tr("Under the ground, which Apply leaves alone over it. Roads over it don't join it."),
+    ];
+    // Wrapping, as the four don't fit across a narrow panel.
+    ui.horizontal_wrapped(|ui| {
+        for ((elevation, name), tip) in kinds.iter().zip(tips) {
+            ui.selectable_value(&mut draw.elevation, *elevation, *name)
+                .tip(tip);
+        }
+    });
+    if draw.elevation == Elevation::Ground {
+        return;
+    }
+    egui::Grid::new("road height")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            let (name, tip) = if draw.elevation == Elevation::Tunnel {
+                (
+                    tr("How deep"),
+                    tr("How far under the ground the road runs."),
+                )
+            } else {
+                (tr("How high"), tr("How far over the ground the road runs."))
+            };
+            ui.label(name).on_hover_text(tip);
+            length_box(ui, &mut draw.height, 1.0, 500.0);
+            ui.end_row();
+            ui.label(tr("Ramps at the ends")).on_hover_text(tr(
+                "Ease down to the ground at each end, as steep as this kind of road may climb, \
+                 so it joins the roads there. Off, it's at its height all along.",
+            ));
+            crate::widgets::toggle(ui, &mut draw.ramps);
+            ui.end_row();
+        });
+}
+
+/// The rows of the next road's options.
+fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
+        ui.label(name).on_hover_text(scripted(tip, script));
+    };
+    egui::Grid::new("road options")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            row(
+                ui,
+                tr("Width"),
+                "Width",
+                tr("How wide the road itself is, curb to curb."),
+            );
+            length_box(ui, &mut options.width, 1.0, 200.0);
+            ui.end_row();
+            if options.paved() {
+                row(
+                    ui,
+                    tr("Lanes each way"),
+                    "LanesEachWay",
+                    tr("How many lanes go each way, with lines between them."),
+                );
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(options.lanes > 1, egui::Button::new("−"))
+                        .on_hover_text(tr("One lane fewer each way."))
+                        .clicked()
+                    {
+                        options.lanes -= 1;
+                    }
+                    ui.label(options.lanes.to_string());
+                    if ui
+                        .add_enabled(options.lanes < 8, egui::Button::new("+"))
+                        .on_hover_text(tr("One lane more each way."))
+                        .clicked()
+                    {
+                        options.lanes += 1;
+                    }
+                });
+                ui.end_row();
+                row(
+                    ui,
+                    tr("Curbs"),
+                    "Curbs",
+                    tr("A concrete curb and gutter along each edge."),
+                );
+                crate::widgets::toggle(ui, &mut options.curbs);
+                ui.end_row();
+                row(
+                    ui,
+                    tr("Sidewalks"),
+                    "SidewalkWidth",
+                    tr("How wide the sidewalk beyond each curb is. 0 for none."),
+                );
+                length_box(ui, &mut options.sidewalk, 0.0, 40.0);
+                ui.end_row();
+                row(
+                    ui,
+                    tr("Zebra crossings"),
+                    "Crosswalks",
+                    tr("Paint a zebra crossing where this road meets a bigger one."),
+                );
+                crate::widgets::toggle(ui, &mut options.crosswalks);
+                ui.end_row();
+            }
+            row(
+                ui,
+                tr("Follow the ground"),
+                "FollowGround",
+                tr("Lie on the hills, rather than run straight between its points."),
+            );
+            crate::widgets::toggle(ui, &mut options.follow_ground);
+            ui.end_row();
+        });
+}
+
+/// `tip` with the setting's name in scripts under it.
+fn scripted(tip: &str, script: &str) -> String {
+    format!(
+        "{tip}\n{}",
+        tr_args("In scripts: {name}", &[("name", &script)])
+    )
+}
+
+/// A length box over `value` (units), in the unit chosen in Settings.
+fn length_box(ui: &mut egui::Ui, value: &mut f64, low: f64, high: f64) {
+    let current = *value;
+    let drag = egui::DragValue::new(value)
+        .range(low..=high)
+        .speed(0.1)
+        .suffix(lengths::box_suffix());
+    let (_, typed) = number_math::add_length(ui, drag, current);
+    if let Some(change) = typed {
+        *value = change.apply(*value).clamp(low, high);
+    }
+}
+
+/// A kind's tile: its picture from above, its name under it, lit while
+/// it's being drawn. The tip says what it is for and how wide it is.
+fn kind_tile(ui: &mut egui::Ui, kind: PathPreset, on: bool, enabled: bool) -> egui::Response {
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(TILE, sense);
+    let visuals = ui.visuals();
+    let accent = crate::theme::palette(ui.ctx()).accent;
+    let stroke = if on {
+        Stroke::new(2.0, accent)
+    } else if response.hovered() {
+        visuals.widgets.hovered.bg_stroke
+    } else {
+        visuals.widgets.inactive.bg_stroke
+    };
+    let painter = ui.painter_at(rect.expand(2.0));
+    let fill = if on {
+        accent.gamma_multiply(0.18)
+    } else {
+        visuals.extreme_bg_color
+    };
+    painter.rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
+    let picture = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(rect.width() - 16.0, 46.0));
+    paint_kind(&painter, picture, kind);
+    painter.text(
+        Pos2::new(rect.center().x, rect.max.y - 15.0),
+        egui::Align2::CENTER_CENTER,
+        super::road_preset_label(kind),
+        egui::FontId::proportional(crate::theme::type_scale::BODY),
+        visuals.text_color(),
+    );
+    let width = lengths::text(f64::from(RoadOptions::of(kind).overall_width()));
+    let tip = format!(
+        "{}\n{}",
+        tr(super::road_preset_hint(kind)),
+        tr_args("{width} wide, edge to edge.", &[("width", &width)])
+    );
+    response.on_hover_text(tip)
+}
+
+/// `kind` seen from above in `rect`, running up the picture: the ground,
+/// its surface, curbs, sidewalks and paint, all to one scale.
+pub(crate) fn paint_kind(painter: &egui::Painter, rect: Rect, kind: PathPreset) {
+    const GRASS: Color32 = Color32::from_rgb(90, 125, 58);
+    const ASPHALT: Color32 = Color32::from_rgb(74, 74, 76);
+    const CONCRETE: Color32 = Color32::from_rgb(184, 180, 172);
+    const CURB: Color32 = Color32::from_rgb(205, 205, 200);
+    const WALK: Color32 = Color32::from_rgb(216, 207, 184);
+    const DIRT: Color32 = Color32::from_rgb(138, 106, 70);
+    const GRAVEL: Color32 = Color32::from_rgb(154, 145, 131);
+    const YELLOW: Color32 = Color32::from_rgb(237, 189, 31);
+    painter.rect_filled(rect, 3.0, GRASS);
+    let properties = kind.properties();
+    let get = |name: &str| {
+        properties
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, value)| value.clone())
+    };
+    let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0) as f32;
+    let item = |name: &str| match get(name) {
+        Some(Value::EnumItem(item)) => item.item,
+        _ => String::new(),
+    };
+    let scale = rect.width() / WIDEST;
+    let x = rect.center().x;
+    let band = |half_from: f32, half_to: f32, color: Color32| {
+        for side in [-1.0, 1.0] {
+            let (a, b) = (x + side * half_from * scale, x + side * half_to * scale);
+            painter.rect_filled(
+                Rect::from_x_y_ranges(a.min(b)..=a.max(b), rect.y_range()),
+                0.0,
+                color,
+            );
+        }
+    };
+    let half = number("Width") / 2.0;
+    let surface = item("Surface");
+    if surface == "None" {
+        let color = if get("Layer") == Some(Value::String("Dirt".into())) {
+            DIRT
+        } else {
+            GRAVEL
+        };
+        band(0.0, half, color);
+        return;
+    }
+    let mut out = half;
+    if get("Curbs") == Some(Value::Bool(true)) {
+        let curb = axcenity_procedural::paths::CURB_WIDTH.max(0.6);
+        band(out, out + curb, CURB);
+        out += curb;
+    }
+    let walk = number("SidewalkWidth");
+    if walk > 0.0 {
+        band(out, out + walk, WALK);
+    }
+    band(
+        0.0,
+        half,
+        if surface == "Concrete" {
+            CONCRETE
+        } else {
+            ASPHALT
+        },
+    );
+    let line = |offset: f32, color: Color32, dashed: bool| {
+        let at = x + offset * scale;
+        if dashed {
+            let mut y = rect.min.y + 2.0;
+            while y < rect.max.y {
+                let end = (y + 7.0).min(rect.max.y);
+                painter.line_segment(
+                    [Pos2::new(at, y), Pos2::new(at, end)],
+                    Stroke::new(1.5, color),
+                );
+                y += 13.0;
+            }
+        } else {
+            painter.line_segment(
+                [Pos2::new(at, rect.min.y), Pos2::new(at, rect.max.y)],
+                Stroke::new(1.5, color),
+            );
+        }
+    };
+    match item("CenterLine").as_str() {
+        "Dashed" => line(0.0, YELLOW, true),
+        "Solid" => line(0.0, YELLOW, false),
+        "DoubleSolid" => {
+            line(-0.5, YELLOW, false);
+            line(0.5, YELLOW, false);
+        }
+        _ => {}
+    }
+    if get("EdgeLines") == Some(Value::Bool(true)) {
+        line(-(half - 0.8), Color32::WHITE, false);
+        line(half - 0.8, Color32::WHITE, false);
+    }
+}

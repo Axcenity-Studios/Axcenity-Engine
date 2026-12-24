@@ -46,6 +46,7 @@ mod bare;
 mod bare_moves;
 mod controllers;
 mod frame_times;
+mod guides;
 mod hands;
 mod moving;
 mod palm_menu;
@@ -195,7 +196,8 @@ mod headset {
     use super::bare_moves::{self, BareMoves, Gesturing};
     use super::controllers::{self, Held, Pad};
     use super::frame_times::FrameTimes;
-    use super::moving::{Hand, Kept, Mover, Settings, Tracked};
+    use super::guides::{self, Guide, Guides};
+    use super::moving::{self, Hand, Kept, Mover, Settings, Tracked};
     use super::palm_menu::{self, Palm, PalmMenu};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
@@ -240,6 +242,12 @@ mod headset {
         /// and snap turn gestures (`bare_moves.rs`).
         bare_flat: [bool; 2],
         bare_moves: BareMoves,
+        /// The hand guides beside bare hands (`guides.rs`), and whether the
+        /// bare hands walked and turned last frame (so each start counts
+        /// once).
+        guides: Guides,
+        bare_walked: bool,
+        bare_turned: bool,
         /// The game menu was open at the last `ui_input`: a bare hand's
         /// pinch then neither teleports nor turns.
         menu_open: bool,
@@ -380,6 +388,9 @@ mod headset {
                 bare_logged: false,
                 bare_flat: [false; 2],
                 bare_moves: BareMoves::default(),
+                guides: Guides::default(),
+                bare_walked: false,
+                bare_turned: false,
                 menu_open: false,
                 pinches: bare::Pinches::default(),
                 palm_menu: PalmMenu::default(),
@@ -546,6 +557,7 @@ mod headset {
             if pressed {
                 log::debug!("VR: the menu button on the palm was pressed");
                 self.palm_pressed = true;
+                self.guides.did(Guide::OpenMenu);
             }
             if !self.bare_logged
                 && let Some(hand) = self.bare.iter().flatten().next()
@@ -746,6 +758,9 @@ mod headset {
             {
                 clicks.push(true);
                 self.ui_press = Some(hand);
+                if menu_open && self.bare[hand].is_some() {
+                    self.guides.did(Guide::Click);
+                }
                 if let Some((_, pointing)) = &self.pointing {
                     log::debug!(
                         "VR pointer: a click at {:.0}, {:.0} of the screen UI",
@@ -815,6 +830,7 @@ mod headset {
                 self.head = Some(head);
             }
             let move_hand = self.mover.settings.move_hand.index();
+            let landed_before = self.mover.has_landed().then_some(());
             let sticks = self.bare_sticks(move_hand, seconds);
             if let Some(stick) = sticks.moving
                 && stick != [0.0, 0.0]
@@ -823,7 +839,9 @@ mod headset {
             }
             if sticks.cancel {
                 self.mover.drop_teleport();
+                self.guides.did(Guide::Cancel);
             }
+            self.count_bare_moves(&sticks);
             let turn = turn + sticks.turning.unwrap_or(0.0);
             // A bare move hand's arc leaves its ray (held still while a
             // teleport waits to see if the hand opens flat).
@@ -852,15 +870,67 @@ mod headset {
             if let Some((seconds, strength)) = self.mover.take_buzz() {
                 self.pulse(move_hand, seconds, strength);
             }
+            if landed_before.is_none() && self.mover.has_landed() && self.bare[move_hand].is_some()
+            {
+                self.guides.did(Guide::Teleport);
+            }
+            self.step_guides(move_hand, seconds);
+        }
+
+        /// Counts the bare hands' walking and turning as done, once each
+        /// time one starts (`guides.rs`).
+        fn count_bare_moves(&mut self, sticks: &bare_moves::Sticks) {
+            let settings = self.mover.settings;
+            let walked = sticks.moving.is_some_and(|stick| stick != [0.0, 0.0]);
+            if walked && !self.bare_walked {
+                self.guides.did(Guide::Walk);
+            }
+            self.bare_walked = walked;
+            let turned = sticks.turning.is_some_and(|turn| turn != 0.0);
+            if turned && !self.bare_turned {
+                self.guides.did(match settings.turn {
+                    moving::TurnMode::Snap => Guide::SnapTurn,
+                    moving::TurnMode::Smooth => Guide::SmoothTurn,
+                });
+            }
+            self.bare_turned = turned;
+        }
+
+        /// Picks the hand guides for this frame (`guides.rs`).
+        fn step_guides(&mut self, move_hand: usize, seconds: f32) {
+            let settings = self.mover.settings;
+            let seen = guides::Seen {
+                bare: self.bare.map(|hand| hand.is_some()),
+                pinched: self.bare.map(|hand| hand.is_some_and(|hand| hand.pinched)),
+                move_hand,
+                move_mode: settings.mode,
+                turn_mode: settings.turn,
+                menu_open: self.menu_open,
+                pointing: self
+                    .pointing
+                    .filter(|_| self.menu_open)
+                    .map(|(hand, _)| hand),
+                arc_out: self.mover.pointed().is_some(),
+                turned_off: !settings.hand_guides,
+            };
+            self.guides.step(seen, seconds);
         }
 
         /// What the bare hands' teleport and snap turn gestures give the
         /// sticks this frame (`bare_moves.rs`).
         fn bare_sticks(&mut self, move_hand: usize, seconds: f32) -> bare_moves::Sticks {
+            // A pinch is the panel's only where the panel takes it: the
+            // menu is open, or the ray is on one of the game's controls
+            // (`ui_input`). The panel stands in front of the wearer even
+            // with nothing on it to press, so a pinch pushed forward to
+            // walk hit it and was dropped (Paul, 2026-12-24: moving
+            // forward "works only part of the time").
+            let panel_takes =
+                |side: usize| self.ui_shown && self.pointing.is_some_and(|(hand, _)| hand == side);
             let gesturing = |side: usize| {
                 self.bare[side].map(|hand| Gesturing {
                     hand,
-                    on_panel: self.panel.pointed(hand.from, hand.turn).is_some(),
+                    on_panel: panel_takes(side),
                     flat: self.bare_flat[side],
                 })
             };
@@ -1097,6 +1167,21 @@ mod headset {
                     let joints = joints.map(|joint| room.place(joint));
                     list.items.extend(hands::hand_items(&joints, side));
                 }
+            }
+            // The hand guides beside the bare hands, out of the way
+            // behind a loading screen.
+            if let Some(head) = frame.head.or(self.head).filter(|_| !self.covered) {
+                let wrists = [0, 1].map(|side| {
+                    frame.hands[side]
+                        .filter(|_| self.bare[side].is_some())
+                        .map(|hand| hand.joints[1].position)
+                });
+                list.items.extend(guides::guide_items(
+                    self.guides.shown(),
+                    wrists,
+                    (head.position, head.orientation),
+                    &room,
+                ));
             }
             // The game menu's button over the turning hand's palm.
             if let Some(shown) = &self.palm_shown {

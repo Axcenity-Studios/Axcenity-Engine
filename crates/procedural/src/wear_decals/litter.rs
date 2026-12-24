@@ -1,0 +1,498 @@
+//! What gathers on a road and beside it: drifts of sand and gravel,
+//! debris from a crash, grit, leaves and litter against a curb, and a
+//! worn dirt trail.
+
+use std::f32::consts::TAU;
+
+use glam::Vec2;
+
+use super::canvas::{Canvas, GroundKind, Grounds, fbm, smooth, srgb};
+use super::shapes::{
+    Stone, can, leaf, leaf_palette, scatter_stones, scrap, shards, stone, stone_palette, twig,
+    tyre_shred, weathered,
+};
+use crate::rng::Rng;
+
+/// A field of soft blobs round `centre`, frayed by noise: how much of a
+/// drift lies at each pixel, 0 to 1.
+fn drift_field(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    centre: Vec2,
+    spread: Vec2,
+    blobs: usize,
+) -> Vec<f32> {
+    let angle = rng.range(0.0, TAU);
+    let (sin, cos) = angle.sin_cos();
+    let parts: Vec<(Vec2, Vec2)> = (0..blobs)
+        .map(|_| {
+            let offset = Vec2::new(
+                rng.range(-1.0, 1.0) * spread.x,
+                rng.range(-1.0, 1.0) * spread.y,
+            ) * 0.6;
+            let at = centre
+                + Vec2::new(
+                    offset.x * cos - offset.y * sin,
+                    offset.x * sin + offset.y * cos,
+                );
+            (
+                at,
+                spread * Vec2::new(rng.range(0.3, 0.6), rng.range(0.25, 0.5)),
+            )
+        })
+        .collect();
+    let fray = canvas.noise(0.12, 5);
+    (0..canvas.w * canvas.h)
+        .map(|i| {
+            let p = canvas.at(i);
+            let field: f32 = parts
+                .iter()
+                .map(|(c, r)| {
+                    let d = p - *c;
+                    let q = Vec2::new(d.x * cos + d.y * sin, -d.x * sin + d.y * cos) / *r;
+                    (-q.length_squared()).exp()
+                })
+                .sum();
+            smooth(0.15, 0.9, field + (fray[i] - 0.5) * 0.7)
+        })
+        .collect()
+}
+
+/// Sand (and grit) filling the ground's hollows first where `amount` (0
+/// to 1) of it lies, in wind ripples.
+fn sand(canvas: &mut Canvas, grounds: &Grounds, amount: &[f32], under: GroundKind) {
+    let sand = grounds.get(GroundKind::Sand);
+    let ground = grounds.get(under);
+    let ripple_angle = canvas.rng.range(0.0, TAU);
+    let (sin, cos) = ripple_angle.sin_cos();
+    let ripple_noise = canvas.noise(0.3, 2);
+    for i in 0..canvas.w * canvas.h {
+        let a = amount[i];
+        if a <= 0.01 {
+            continue;
+        }
+        let p = canvas.at(i);
+        let below = ground.read(p);
+        let grains = sand.read(p * 0.7);
+        // Fills the low parts first, then covers.
+        let fill = smooth(below.height - 0.15, below.height + 0.15, a * 1.3 - 0.1);
+        if fill <= 0.0 {
+            continue;
+        }
+        let ripples = ((p.x * cos + p.y * sin) / 0.035 + ripple_noise[i] * 6.0).sin();
+        canvas.paint(i, fill, grains.color * (0.8 + 0.05 * ripples), 0.92);
+        canvas.raise(i, 0.002 * a + 0.0007 * ripples * a);
+        canvas.sink[i] *= 1.0 - fill;
+        canvas.detail[i] = canvas.detail[i].lerp(grains.lean, fill);
+    }
+}
+
+pub(super) fn gravel_drift(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 30);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let centre =
+        Vec2::new(w / 2.0, h / 2.0) + Vec2::new(rng.range(-0.2, 0.2), rng.range(-0.2, 0.2));
+    let spread = Vec2::new(w * rng.range(0.35, 0.45), h * rng.range(0.2, 0.35));
+    let blobs = 3 + rng.below(5);
+    let amount = drift_field(canvas, &mut rng, centre, spread, blobs);
+    // Dust round it, then the sand, then the stones.
+    for (i, a) in amount.iter().enumerate() {
+        canvas.stain(i, 0.3 * smooth(0.0, 0.3, *a), srgb(120, 108, 90));
+    }
+    sand(canvas, grounds, &amount, GroundKind::Asphalt);
+    let palette = stone_palette();
+    let grid = canvas.grid();
+    let count = 900 + rng.below(900);
+    scatter_stones(
+        canvas,
+        &mut rng,
+        count,
+        (0.004, 0.03),
+        &palette,
+        false,
+        |p| grid.read(&amount, p, 0.0).powf(0.7),
+    );
+    // A few strays thrown wider.
+    scatter_stones(
+        canvas,
+        &mut rng,
+        120,
+        (0.004, 0.015),
+        &palette,
+        false,
+        |_| 0.4,
+    );
+}
+
+pub(super) fn vehicle_debris(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 31);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let centre = Vec2::new(w / 2.0, h / 2.0);
+    // Grit and dust shaken loose, thin and patchy.
+    let amount = drift_field(canvas, &mut rng, centre, Vec2::new(w * 0.4, h * 0.35), 4);
+    let thin: Vec<f32> = amount.iter().map(|a| a * 0.3).collect();
+    sand(canvas, grounds, &thin, GroundKind::Asphalt);
+    let inside = |rng: &mut Rng| Vec2::new(rng.range(0.12, 0.88) * w, rng.range(0.12, 0.88) * h);
+    // A coolant or oil splash, now and then.
+    if rng.unit() < 0.5 {
+        let at = inside(&mut rng);
+        let r = rng.range(0.15, 0.35);
+        let fray = canvas.noise(0.06, 3);
+        for i in 0..canvas.w * canvas.h {
+            let d = canvas.at(i).distance(at) / r + (fray[i] - 0.5) * 0.6;
+            canvas.paint(i, 0.7 * smooth(1.0, 0.6, d), srgb(18, 16, 14), 0.3);
+        }
+    }
+    for _ in 0..2 + rng.below(4) {
+        let at = inside(&mut rng);
+        let length = rng.range(0.2, 0.8);
+        tyre_shred(canvas, &mut rng, at, length);
+    }
+    for _ in 0..1 + rng.below(2) {
+        let at = inside(&mut rng);
+        let tint = if rng.unit() < 0.6 {
+            srgb(150, 170, 160)
+        } else {
+            srgb(180, 40, 30)
+        };
+        let spread = rng.range(0.2, 0.5);
+        shards(canvas, &mut rng, at, spread * 0.7, weathered(tint) * 0.7);
+    }
+    // Broken plastic: bits of trim, a lamp's lens.
+    let plastic = [
+        srgb(20, 20, 22),
+        srgb(30, 30, 34),
+        weathered(srgb(170, 30, 25)),
+        weathered(srgb(220, 120, 20)),
+        srgb(120, 120, 120),
+    ];
+    for _ in 0..6 + rng.below(10) {
+        let s = Stone {
+            centre: inside(&mut rng),
+            radius: rng.range(0.01, 0.05),
+            angle: rng.range(0.0, TAU),
+            stretch: rng.range(1.2, 3.0),
+            height: rng.range(0.002, 0.006),
+            color: plastic[rng.below(plastic.len())],
+            rough: 0.35,
+            flat: true,
+            shadow: 0.5,
+        };
+        stone(canvas, &mut rng, &s);
+    }
+    for _ in 0..rng.below(5) {
+        let at = inside(&mut rng);
+        let length = rng.range(0.08, 0.3);
+        let thickness = rng.range(0.002, 0.005);
+        twig(canvas, &mut rng, at, length, thickness);
+    }
+    let palette = stone_palette();
+    let grid = canvas.grid();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        250,
+        (0.003, 0.015),
+        &palette,
+        false,
+        |p| 0.2 + 0.8 * grid.read(&amount, p, 0.0),
+    );
+}
+
+/// How much gathers against the curb (the picture's top) at `p`: deepest
+/// at the curb, its far edge wandering along the way.
+fn against_curb(canvas: &mut Canvas, rng: &mut Rng, reach: (f32, f32)) -> Vec<f32> {
+    let seed = rng.next();
+    let fray = canvas.noise(0.08, 4);
+    let (lo, hi) = reach;
+    (0..canvas.w * canvas.h)
+        .map(|i| {
+            let p = canvas.at(i);
+            let far = lo + (hi - lo) * fbm(p.x / 0.6, 0.0, 3, seed);
+            let t = p.y / far.max(0.01) + (fray[i] - 0.5) * 0.5;
+            smooth(1.0, 0.0, t).powf(0.8)
+        })
+        .collect()
+}
+
+pub(super) fn curb_gravel(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 32);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let h = canvas.height_m();
+    let amount = against_curb(canvas, &mut rng, (h * 0.35, h * 0.95));
+    for (i, a) in amount.iter().enumerate() {
+        canvas.stain(i, 0.35 * smooth(0.0, 0.4, *a), srgb(70, 62, 52));
+    }
+    sand(canvas, grounds, &amount, GroundKind::Asphalt);
+    let palette = stone_palette();
+    let grid = canvas.grid();
+    let count = 700 + rng.below(700);
+    scatter_stones(
+        canvas,
+        &mut rng,
+        count,
+        (0.004, 0.03),
+        &palette,
+        false,
+        |p| 0.08 + grid.read(&amount, p, 0.0),
+    );
+    for _ in 0..rng.below(8) {
+        let at = Vec2::new(
+            rng.range(0.1, canvas.width_m() - 0.1),
+            rng.range(0.02, h * 0.4),
+        );
+        let color = leaf_palette()[rng.below(6)];
+        let length = rng.range(0.04, 0.09);
+        leaf(canvas, &mut rng, at, length, color);
+    }
+}
+
+pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 33);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let amount = against_curb(canvas, &mut rng, (h * 0.4, h * 0.95));
+    // Dirt washed in, dark and damp at the curb.
+    let dirt = grounds.get(GroundKind::Dirt);
+    let damp = canvas.noise(0.3, 3);
+    for i in 0..canvas.w * canvas.h {
+        let a = amount[i];
+        if a <= 0.01 {
+            continue;
+        }
+        let p = canvas.at(i);
+        let ground = dirt.read(p);
+        let wet = smooth(0.5, 1.0, a) * damp[i];
+        canvas.paint(
+            i,
+            smooth(0.0, 0.5, a),
+            ground.color * (1.0 - 0.4 * wet),
+            0.9 - 0.3 * wet,
+        );
+        canvas.raise(i, 0.003 * a);
+        canvas.detail[i] = canvas.detail[i].lerp(ground.lean, a);
+    }
+    let grid = canvas.grid();
+    let palette = stone_palette();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        250,
+        (0.003, 0.012),
+        &palette,
+        false,
+        |p| grid.read(&amount, p, 0.0),
+    );
+    // Twigs and stems caught in the pile, a few lying out on the road.
+    for _ in 0..14 + rng.below(14) {
+        let at = Vec2::new(rng.range(0.05, w - 0.05), rng.range(0.02, h * 0.7));
+        let length = rng.range(0.06, 0.35);
+        let thickness = rng.range(0.0015, 0.005);
+        twig(canvas, &mut rng, at, length, thickness);
+    }
+    // Leaves heaped against the curb, overlapping, the odd big one.
+    let leaves = 170 + rng.below(120);
+    let colors = leaf_palette();
+    let mut placed = 0;
+    let mut tries = 0;
+    while placed < leaves && tries < leaves * 10 {
+        tries += 1;
+        let at = Vec2::new(rng.range(0.03, w - 0.03), rng.range(0.02, h - 0.05));
+        if rng.unit() > grid.read(&amount, at, 0.0) * 1.3 + 0.03 {
+            continue;
+        }
+        placed += 1;
+        let color = colors[rng.below(colors.len())] * rng.range(0.75, 1.15);
+        let length = if rng.unit() < 0.15 {
+            rng.range(0.1, 0.16)
+        } else {
+            rng.range(0.04, 0.11)
+        };
+        leaf(canvas, &mut rng, at, length, color);
+    }
+    // Strays blown out of the pile, wherever the wind left them.
+    for _ in 0..8 + rng.below(12) {
+        let at = Vec2::new(rng.range(0.08, w - 0.08), rng.range(h * 0.3, h - 0.08));
+        let color = colors[rng.below(colors.len())] * rng.range(0.75, 1.15);
+        let length = rng.range(0.04, 0.11);
+        leaf(canvas, &mut rng, at, length, color);
+    }
+}
+
+pub(super) fn curb_litter(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 34);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let amount = against_curb(canvas, &mut rng, (h * 0.2, h * 0.55));
+    // Storm runoff: tide lines along the gutter where water stood and
+    // dried, silt in its lowest strip.
+    let seed = rng.next();
+    let tide = canvas.noise_along(0.5, 3, 5.0, 0.0);
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        let wave = fbm(p.x / 0.8, 0.0, 3, seed) * 0.12;
+        let line = ((p.y - wave) / 0.07).fract();
+        let edge = smooth(0.85, 0.95, line) * smooth(0.8, 0.2, p.y / h);
+        let silt = smooth(0.4, 0.0, p.y / h) * tide[i];
+        canvas.stain(i, 0.2 * edge + 0.35 * silt, srgb(62, 54, 44));
+    }
+    let thin: Vec<f32> = amount.iter().map(|a| a * 0.6).collect();
+    sand(canvas, grounds, &thin, GroundKind::Asphalt);
+    let grid = canvas.grid();
+    let palette = stone_palette();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        200,
+        (0.003, 0.012),
+        &palette,
+        false,
+        |p| grid.read(&amount, p, 0.0) + 0.05,
+    );
+    let near_curb = |rng: &mut Rng| {
+        Vec2::new(
+            rng.range(0.1, w - 0.1),
+            h * rng.unit().powf(1.6) * 0.75 + 0.04,
+        )
+    };
+    for _ in 0..20 + rng.below(30) {
+        let at = near_curb(&mut rng);
+        let color = leaf_palette()[rng.below(6)];
+        let length = rng.range(0.035, 0.08);
+        leaf(canvas, &mut rng, at, length, color);
+    }
+    for _ in 0..4 + rng.below(8) {
+        let at = near_curb(&mut rng);
+        let size = rng.range(0.05, 0.16);
+        scrap(canvas, &mut rng, at, size);
+    }
+    for _ in 0..1 + rng.below(4) {
+        let at = near_curb(&mut rng);
+        can(canvas, &mut rng, at);
+    }
+    // Bottle caps and cigarette ends.
+    for _ in 0..6 + rng.below(12) {
+        let at = near_curb(&mut rng);
+        let butt = rng.unit() < 0.6;
+        let s = Stone {
+            centre: at,
+            radius: if butt { 0.004 } else { 0.013 },
+            angle: rng.range(0.0, TAU),
+            stretch: if butt { 3.5 } else { 1.0 },
+            height: if butt { 0.004 } else { 0.003 },
+            color: if butt {
+                weathered(if rng.unit() < 0.5 {
+                    srgb(210, 200, 180)
+                } else {
+                    srgb(190, 120, 60)
+                })
+            } else {
+                srgb(170, 170, 175) * rng.range(0.5, 1.1)
+            },
+            rough: if butt { 0.9 } else { 0.3 },
+            flat: !butt,
+            shadow: 0.4,
+        };
+        stone(canvas, &mut rng, &s);
+    }
+    for _ in 0..3 + rng.below(6) {
+        let at = near_curb(&mut rng);
+        let length = rng.range(0.05, 0.2);
+        let thickness = rng.range(0.0015, 0.004);
+        twig(canvas, &mut rng, at, length, thickness);
+    }
+}
+
+pub(super) fn dirt_trail(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 35);
+    let dirt = grounds.get(GroundKind::Dirt);
+    let mud = grounds.get(GroundKind::Mud);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    canvas.lay_grain(dirt, 0.8);
+    // Its middle wanders across the picture; its width swells and narrows.
+    let seed = rng.next();
+    let width_seed = rng.next();
+    let base_half = h * rng.range(0.28, 0.36);
+    let fray = canvas.noise(0.06, 5);
+    let clumps = canvas.noise(0.15, 4);
+    let wet = canvas.noise(0.35, 3);
+    let muddy = rng.unit() < 0.5;
+    let ruts = rng.unit() < 0.4;
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        let middle = h / 2.0 + (fbm(p.x / 1.6, 0.0, 3, seed) - 0.5) * h * 0.35;
+        let half = base_half * (0.7 + 0.6 * fbm(p.x / 0.9, 3.0, 3, width_seed));
+        let across = (p.y - middle) / half;
+        let ragged = across.abs() + (fray[i] - 0.5) * 0.55 + (clumps[i] - 0.5) * 0.3;
+        if ragged >= 1.0 {
+            continue;
+        }
+        let ground = dirt.read(p);
+        let cover = smooth(1.0, 0.8, ragged);
+        // Trodden lower in the middle, two shallow ruts in it now and
+        // then, mud where it's lowest and wet.
+        let mut sunk = (1.0 - ragged * ragged).max(0.0) * 0.6 + 0.15 * (ground.height - 0.5);
+        if ruts {
+            sunk += 0.25 * (-((across.abs() - 0.45) / 0.15).powi(2)).exp();
+        }
+        let sunk = sunk.clamp(0.0, 1.0) * cover;
+        let mut color = ground.color * (0.9 - 0.25 * sunk);
+        let mut rough = ground.rough.max(0.75);
+        if muddy && wet[i] > 0.6 && sunk > 0.45 {
+            let m = smooth(0.6, 0.75, wet[i]);
+            let mud_here = mud.read(p);
+            color = color.lerp(mud_here.color * 0.6, m);
+            rough -= 0.5 * m;
+            canvas.detail[i] = canvas.detail[i].lerp(mud_here.lean * 0.4, m);
+        }
+        canvas.paint(i, cover, color, rough);
+        canvas.dig(i, sunk, depth_m);
+    }
+    let palette = stone_palette();
+    scatter_stones(canvas, &mut rng, 300, (0.004, 0.03), &palette, false, |p| {
+        let middle = h / 2.0 + (fbm(p.x / 1.6, 0.0, 3, seed) - 0.5) * h * 0.35;
+        smooth(base_half * 1.2, base_half * 0.5, (p.y - middle).abs())
+    });
+    // Boot prints pressed into it here and there.
+    let prints = rng.below(10);
+    for _ in 0..prints {
+        let x = rng.range(0.2, w - 0.2);
+        let middle = h / 2.0 + (fbm(x / 1.6, 0.0, 3, seed) - 0.5) * h * 0.35;
+        let at = Vec2::new(x, middle + rng.range(-0.2, 0.2));
+        let angle = rng.range(-0.3, 0.3)
+            + if rng.unit() < 0.5 {
+                0.0
+            } else {
+                std::f32::consts::PI
+            };
+        boot_print(canvas, at, angle, depth_m);
+    }
+}
+
+/// A boot's print pressed into soft ground, heel and sole, its tread.
+fn boot_print(canvas: &mut Canvas, at: Vec2, angle: f32, depth_m: f32) {
+    let (sin, cos) = angle.sin_cos();
+    let (x0, y0, x1, y1) = canvas.window(at, Vec2::splat(0.17));
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = y * canvas.w + x;
+            let p = canvas.at(i) - at;
+            let q = Vec2::new(p.x * cos + p.y * sin, -p.x * sin + p.y * cos);
+            // A sole 28 cm long: the ball wider than the heel.
+            let t = (q.x / 0.14).clamp(-1.0, 1.0);
+            let half = 0.04 + 0.012 * (t * 1.6).sin();
+            let heel_gap = (q.x + 0.045).abs() < 0.012;
+            let inside = q.x.abs() < 0.14 && q.y.abs() < half && !heel_gap;
+            if !inside {
+                continue;
+            }
+            let lug = ((q.x / 0.012).sin() * (q.y / 0.01).cos()).abs() > 0.5;
+            let press = if lug { 0.16 } else { 0.1 };
+            let current = canvas.sink[i];
+            canvas.dig(i, current + press, depth_m);
+            canvas.color[i] *= 0.85;
+        }
+    }
+}

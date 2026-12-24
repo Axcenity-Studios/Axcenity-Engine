@@ -32,13 +32,14 @@ pub struct Skylight {
 
 /// Where a skylight sits on a roof: the slope's edge, the hole it leaves
 /// (anticlockwise on the plan), the slope's eave line's start and its
-/// direction along and in.
+/// direction along and in, and how much it rises per unit in.
 pub(super) struct Placed {
     pub edge: usize,
     pub hole: [Vec2; 4],
     pub eave: Vec2,
     pub along: Vec2,
     pub inward: Vec2,
+    pub rise: f32,
 }
 
 /// Whether `p` is in the triangle `t` (either way round).
@@ -54,7 +55,14 @@ impl Skylight {
         if !matches!(roof.shape, RoofShape::Gable | RoofShape::Hip) {
             return None;
         }
-        let Pitched { outer, ends, faces } = pitched;
+        let Pitched {
+            outer,
+            ends,
+            faces,
+            profile,
+            ..
+        } = pitched;
+        let rise = profile.rise_at(0.0);
         let n = outer.len();
         let &(_, edge) = faces
             .iter()
@@ -64,7 +72,7 @@ impl Skylight {
         // Anticlockwise, in is each edge's left.
         let inward = along.perp();
         // Seen from above, its length up the slope is shorter.
-        let (w, l) = (self.width / 2.0, self.length * roof.pitch.cos() / 2.0);
+        let (w, l) = (self.width / 2.0, self.length * rise.atan().cos() / 2.0);
         let c = self.at;
         Some(Placed {
             edge,
@@ -77,6 +85,7 @@ impl Skylight {
             eave: a,
             along,
             inward,
+            rise,
         })
     }
 }
@@ -121,14 +130,14 @@ pub fn skylight_blocks(plan: &Plan, layout: &Layout, skylight: &Skylight) -> Vec
 /// The pieces of `skylight` sitting at `placed` on `roof`, whose slopes
 /// start at `top`.
 fn blocks(skylight: &Skylight, roof: &Roof, top: f32, placed: &Placed) -> Vec<Block> {
-    let rise = roof.pitch.tan();
+    let rise = placed.rise;
     let thickness = roof.thickness.max(0.05);
     // The slope's top surface `inwards` in from its eave line.
     let surface = |p: Vec2| {
         let inwards = (p - placed.eave).dot(placed.inward);
         Vec3::new(
             p.x,
-            top + inwards * rise + thickness / roof.pitch.cos(),
+            top + inwards * rise + thickness * (1.0 + rise * rise).sqrt(),
             p.y,
         )
     };
@@ -137,7 +146,7 @@ fn blocks(skylight: &Skylight, roof: &Roof, top: f32, placed: &Placed) -> Vec<Bl
     let up_slope = Vec3::new(placed.inward.x, rise, placed.inward.y).normalize();
     let normal = up_slope.cross(along).normalize();
     let normal = if normal.y < 0.0 { -normal } else { normal };
-    let curb = part(Material::SmoothPlastic, skylight.color, 0.0);
+    let curb = part(Material::Plastic, skylight.color, 0.0);
     let (curb_up, curb_width) = CURB;
     let off = |p: Vec2, by: f32| surface(p) + normal * by;
     let hole = placed.hole;

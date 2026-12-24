@@ -23,7 +23,7 @@ use axcenity_terrain::brush::{Operation, PaintMode, paint_sample};
 use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
-use crate::flatten::nearest;
+use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -76,11 +76,20 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// Zebra crossings across it where it meets a bigger road
+    /// ([`junctions`](crate::junctions)).
+    pub crosswalks: bool,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
     /// instead of its Spline's.
     pub follow_ground: bool,
+    /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
+    /// each side's (right, then left) wall's back, units from the line:
+    /// past it Apply holds the ground up where it's higher than the road,
+    /// for the wall to keep back. Not read from the path by
+    /// [`of`](Self::of): who applies the road sets it.
+    pub walls: [Option<f32>; 2],
 }
 
 /// What a TerrainPath lays on the ground.
@@ -179,8 +188,10 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            crosswalks: on("Crosswalks"),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
+            walls: [None; 2],
         })
     }
 }
@@ -397,18 +408,34 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 /// height is the ground's beside the road (on both sides, just past its
 /// span and falloff, where Apply doesn't change it), smoothed along the
 /// road over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
-/// it's the curve's. `None` without a curve or when it's off.
+/// it's the curve's. Stretches off the ground (each point's `Elevation`,
+/// [`elevation`](crate::elevation)) are at the curve's height, easing to
+/// it along a ramp from the ground. `None` without a curve or when it's
+/// off.
 pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Vec3>> {
+    road_line_held(world, path, spacing).map(|(line, _)| line)
+}
+
+/// [`road_line`], with what holds each point up.
+pub fn road_line_held(
+    world: &World,
+    path: InstanceId,
+    spacing: f32,
+) -> Option<(Vec<Vec3>, Vec<Held>)> {
     let settings = PathSettings::of(world.get(path)?)?;
-    let curve = SplineCurve::of(world, spline_of(world, path)?)?;
-    // At most 4000 points, however long the road.
-    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
-    let mut line: Vec<Vec3> = curve.polyline(spacing).into_iter().map(v3).collect();
+    let spline = spline_of(world, path)?;
+    let curve = SplineCurve::of(world, spline)?;
+    let mut line = curve_points(&curve, spacing);
+    let held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         let read = settings.span() + settings.falloff + GROUND_READ;
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
+                if held[i].lift >= 1.0 {
+                    // At the curve's own height: no need of the ground.
+                    return None;
+                }
                 let here = line[i];
                 let before = line[i.saturating_sub(1)];
                 let after = line[(i + 1).min(line.len() - 1)];
@@ -426,13 +453,28 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
                 }
             })
             .collect();
-        line = smoothed(&line, &heights);
+        let grounded = smoothed(&line, &heights);
+        for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
+            // Off the ground (or part way up a ramp), towards the curve's.
+            point.y = ground.y + (point.y - ground.y) * held.lift;
+        }
     }
-    Some(line)
+    // Where it meets a bigger paved road, it comes to that road's height.
+    crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
+        road_line(world, major, spacing)
+    });
+    Some((line, held))
+}
+
+/// `curve`'s points about `spacing` units apart, at most 4000 however long
+/// it is: a road's line, before its heights follow the ground.
+pub(crate) fn curve_points(curve: &SplineCurve, spacing: f32) -> Vec<Vec3> {
+    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
+    curve.polyline(spacing).into_iter().map(v3).collect()
 }
 
 /// The Workspace's terrains, with where they are.
-fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
+pub(crate) fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
     world
         .all_below(world.workspace(), |class| class == ClassName::Terrain)
         .into_iter()
@@ -441,7 +483,10 @@ fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
 }
 
 /// The highest ground of `terrains` at world `at` (X, Z), if any.
-fn ground_at(terrains: &[(Placement, std::sync::Arc<TerrainData>)], at: Vec2) -> Option<f32> {
+pub(crate) fn ground_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<f32> {
     terrains
         .iter()
         .filter_map(|(placement, data)| placement.ground_y(data, at.x, at.y))
@@ -581,6 +626,25 @@ pub fn apply_line(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
+    apply_line_held(data, placement, line, &[], path, layer, shoulder)
+}
+
+/// [`apply_line`] with what holds each point of `line` up (as
+/// [`road_line_held`] gives it; empty for all on the ground). On an
+/// embankment, and up the ramps to a bridge or down into a tunnel, the
+/// ground is filled and cut to the road out to its span, then slopes
+/// back to the ground ([`elevation::skirt`](crate::elevation)); under a
+/// bridge or over a tunnel it's left alone and isn't painted.
+pub fn apply_line_held(
+    data: &mut TerrainData,
+    placement: &Placement,
+    line: &[Vec3],
+    held: &[Held],
+    path: &PathSettings,
+    layer: Option<usize>,
+    shoulder: Option<usize>,
+) -> Applied {
+    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -595,11 +659,34 @@ pub fn apply_line(
         return applied;
     }
     let half = path.span();
+    // The ground under each point of the line, and how Apply shapes it
+    // there.
+    let shapes: Vec<Shape> = line
+        .iter()
+        .enumerate()
+        .map(|(i, p)| shape(held_at(i), p.y, placement.ground_y(data, p.x, p.z)))
+        .collect();
+    // Sloped sides reach as far out as the most the road stands off the
+    // ground.
+    let skirts = line
+        .iter()
+        .zip(&shapes)
+        .filter(|(_, shape)| **shape == Shape::Skirted)
+        .filter_map(|(p, _)| Some((p.y - placement.ground_y(data, p.x, p.z)?).abs()))
+        .fold(0.0_f32, f32::max);
+    let skirt_reach =
+        (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
     let level_reach = half + path.falloff;
     let reach = if paints {
         level_reach.max(path.paint_reach())
     } else {
         level_reach
+    };
+    let base_reach = reach;
+    let reach = if skirts > 0.0 {
+        reach.max(half + skirt_reach)
+    } else {
+        reach
     };
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
@@ -616,16 +703,37 @@ pub fn apply_line(
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
-            let Some((away, y)) = nearest(&line, at) else {
+            let Some((away, y, segment, t)) = nearest_on(&line, at) else {
                 continue;
             };
             if away > reach {
                 continue;
             }
+            let shape = shapes[if t < 0.5 {
+                segment
+            } else {
+                (segment + 1).min(line.len() - 1)
+            }];
+            if shape == Shape::Left {
+                continue;
+            }
             let index = z * size_x + x;
             let was = (data.heights()[index], data.paint()[index]);
             let mut height = was.0;
-            if path.flatten && away <= level_reach {
+            // Behind a retaining wall, ground higher than the road stays.
+            let walled = wall_behind(path, &line, segment, at, away)
+                .is_some_and(|_| placement.world_y(height) > y);
+            if walled {
+                // Left for the wall to hold back.
+            } else if shape == Shape::Skirted {
+                if path.flatten {
+                    let edge = y + path.ground_offset(away.min(half));
+                    let ground = placement.world_y(height);
+                    height = placement.height_of(skirt(edge, away - half, ground));
+                }
+            } else if away > level_reach {
+                // Only paint reaches out here.
+            } else if path.flatten {
                 let amount = if away <= half {
                     1.0
                 } else {
@@ -650,7 +758,8 @@ pub fn apply_line(
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
-            if path.edge_noise <= 0.0 || away <= level_reach || (height, weights) != was {
+            let counts = path.edge_noise <= 0.0 && away <= base_reach;
+            if counts || away <= level_reach || (height, weights) != was {
                 set.push((index, height, weights));
             }
         }
@@ -666,6 +775,32 @@ pub fn apply_line(
     data.clamp_heights_in(rect);
     applied.samples = set.len();
     applied
+}
+
+/// The back of the retaining wall on the side of `line` that world `at`
+/// is on (nearest its stretch from point `segment`), if `at` is `away`
+/// units out, behind it.
+fn wall_behind(
+    path: &PathSettings,
+    line: &[Vec3],
+    segment: usize,
+    at: Vec2,
+    away: f32,
+) -> Option<f32> {
+    if path.walls.iter().all(Option::is_none) || line.len() < 2 {
+        return None;
+    }
+    let a = line[segment.min(line.len() - 2)];
+    let b = line[segment.min(line.len() - 2) + 1];
+    let way = Vec2::new(b.x - a.x, b.z - a.z);
+    // The road's right is (-Z, X) of its way, as its pieces' profiles are.
+    let right = Vec2::new(-way.y, way.x);
+    let side = if (at - Vec2::new(a.x, a.z)).dot(right) >= 0.0 {
+        0
+    } else {
+        1
+    };
+    path.walls[side].filter(|&back| away >= back)
 }
 
 /// Takes `data`'s painted foliage off `path`'s strip along `line`, thinning
@@ -696,7 +831,7 @@ fn clear_foliage(
             if at.x < min.x || at.y < min.y || at.x > max.x || at.y > max.y {
                 return false;
             }
-            let Some((away, _)) = nearest(line, at) else {
+            let Some((away, ..)) = nearest_on(line, at) else {
                 return false;
             };
             // By its place in the terrain's samples, which a moved or
@@ -759,6 +894,12 @@ pub enum PathPreset {
     /// A town street: asphalt, a double centre line, curbs and gutters, and
     /// a sidewalk each side.
     Street,
+    /// An unpaved gravel road wide enough for a car, with no markings: a
+    /// back road, a drive or an alley, painted on the ground.
+    GravelRoad,
+    /// An unpaved dirt road wide enough for a car, with no markings, worn
+    /// a little lower in the middle: a farm track or a lane.
+    DirtRoad,
     /// A concrete path in a park or a yard.
     ConcretePath,
     /// A gravel footpath, painted on the ground.
@@ -769,9 +910,11 @@ pub enum PathPreset {
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 5] = [
+    pub const ALL: [PathPreset; 7] = [
         PathPreset::Road,
         PathPreset::Street,
+        PathPreset::GravelRoad,
+        PathPreset::DirtRoad,
         PathPreset::ConcretePath,
         PathPreset::Footpath,
         PathPreset::Trail,
@@ -782,6 +925,8 @@ impl PathPreset {
         match self {
             PathPreset::Road => "Road",
             PathPreset::Street => "Street",
+            PathPreset::GravelRoad => "Gravel Road",
+            PathPreset::DirtRoad => "Dirt Road",
             PathPreset::ConcretePath => "Concrete Path",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
@@ -792,9 +937,8 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road => &["Gravel"],
-            PathPreset::Footpath => &["Gravel"],
-            PathPreset::Trail => &["Dirt"],
+            PathPreset::Road | PathPreset::GravelRoad | PathPreset::Footpath => &["Gravel"],
+            PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
             PathPreset::Street | PathPreset::ConcretePath => &[],
         }
     }
@@ -803,6 +947,15 @@ impl PathPreset {
     /// into the project for it).
     pub fn asphalt(self) -> bool {
         matches!(self, PathPreset::Road | PathPreset::Street)
+    }
+
+    /// Whether it lays a surface (asphalt or concrete) rather than being
+    /// painted into the ground.
+    pub fn paved(self) -> bool {
+        matches!(
+            self,
+            PathPreset::Road | PathPreset::Street | PathPreset::ConcretePath
+        )
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -817,6 +970,8 @@ impl PathPreset {
         let (width, falloff, layer, shoulder, noise, scale) = match self {
             PathPreset::Road => (20.0, 6.0, "", "Gravel", 0.5, 10.0),
             PathPreset::Street => (22.0, 3.0, "", "", 0.0, 10.0),
+            PathPreset::GravelRoad => (16.0, 3.0, "Gravel", "", 0.4, 8.0),
+            PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
@@ -825,6 +980,8 @@ impl PathPreset {
         let (paved, center, edges, curbs, sidewalk, dip) = match self {
             PathPreset::Road => ("Asphalt", "Dashed", true, false, 0.0, 0.0),
             PathPreset::Street => ("Asphalt", "DoubleSolid", false, true, 5.0, 0.0),
+            PathPreset::GravelRoad => ("None", "None", false, false, 0.0, 0.04),
+            PathPreset::DirtRoad => ("None", "None", false, false, 0.0, 0.12),
             PathPreset::ConcretePath => ("Concrete", "None", false, false, 0.0, 0.0),
             PathPreset::Footpath => ("None", "None", false, false, 0.0, 0.05),
             PathPreset::Trail => ("None", "None", false, false, 0.0, 0.25),
@@ -833,6 +990,7 @@ impl PathPreset {
         let (margin, clear_falloff) = match self {
             PathPreset::Road => (1.0, 4.0),
             PathPreset::Street => (0.5, 2.0),
+            PathPreset::GravelRoad | PathPreset::DirtRoad => (0.5, 3.0),
             PathPreset::ConcretePath | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
         };
@@ -858,6 +1016,7 @@ impl PathPreset {
             ("Curbs", Value::Bool(curbs)),
             ("CurbHeight", Value::Number(0.45)),
             ("SidewalkWidth", Value::Number(sidewalk)),
+            ("Crosswalks", Value::Bool(self == PathPreset::Street)),
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
         ]

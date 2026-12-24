@@ -15,7 +15,7 @@ use axcenity_core::{
 use rapier3d::geometry::Array2;
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
-use rapier3d::parry::shape::{HeightField, HeightFieldCellStatus};
+use rapier3d::parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags};
 use rapier3d::parry::transformation::vhacd::VHACDParameters;
 use rapier3d::parry::transformation::voxelization::FillMode;
 use rapier3d::prelude::{Collider, ColliderBuilder, SharedShape};
@@ -780,12 +780,20 @@ fn heightfield(data: &TerrainData, size: Vec3) -> ColliderBuilder {
         }
     }
     let scale = size.abs().max(Vec3::splat(MIN_SIZE));
+    // Contacts against a triangle's inside edges take the triangle's own
+    // normal: without it, a thin part landing corner first could be pushed
+    // down along an edge and end up rested half inside the ground.
+    let flags = HeightFieldFlags::FIX_INTERNAL_EDGES;
     if !data.has_holes() {
-        return ColliderBuilder::heightfield(Array2::new(size_z, size_x, heights), scale);
+        return ColliderBuilder::heightfield_with_flags(
+            Array2::new(size_z, size_x, heights),
+            scale,
+            flags,
+        );
     }
     // Holes (procedural worlds PW7): their cells are taken out, so things
     // fall and walk through them.
-    let mut field = HeightField::new(Array2::new(size_z, size_x, heights), scale);
+    let mut field = HeightField::with_flags(Array2::new(size_z, size_x, heights), scale, flags);
     for z in 0..size_z.saturating_sub(1) {
         for x in 0..size_x.saturating_sub(1) {
             if data.is_hole(x, z) {

@@ -5,8 +5,9 @@ use glam::{Mat3, Quat, Vec3};
 
 use crate::hands::{blend, finger_joints, fingers};
 use crate::solve::rotation;
-use crate::tests::{busy_pose, solver};
+use crate::tests::{busy_pose, solver, turn};
 use crate::*;
+use axcenity_anim::{Digit, HumanBone, Segment, Side};
 
 fn moving_hands(count: usize) -> Vec<TrackedFrame> {
     let solver = solver();
@@ -518,8 +519,18 @@ fn hands_pushed_into_each_other_touch_instead_of_merging() {
     let mut pose = solver.rest_pose();
     solver.solve(&laced, &Calibration::IDENTITY, &mut pose);
     let (between, within) = sinking(&solver, &pose);
-    eprintln!("laced: between {between} within {within}");
+    let mut tracked = merging.rest_pose();
+    merging.solve(&laced, &Calibration::IDENTITY, &mut tracked);
+    let (opened, past) = opened_and_past(&solver, &tracked, &pose);
+    let bent = off_hinge(&solver, &pose);
+    eprintln!("laced: between {between} within {within}, opened {opened} past {past} bent {bent}");
     assert!(between < 0.15 && within < 0.15, "{between} {within}");
+    // Laced fingers close round the other hand: they don't arch back over
+    // it or fan out.
+    assert!(
+        opened < 3.0 && past < 1.0 && bent < 2.0,
+        "{opened} {past} {bent}"
+    );
 }
 
 #[test]
@@ -625,4 +636,143 @@ fn a_finger_bent_back_past_its_reach_stops_at_it() {
     let curl = Quat::from_axis_angle(hinge, 80f32.to_radians()) * dir;
     let turn = crate::solve::finger_turn(dir, hinge, curl, limits).unwrap();
     assert!((turn * dir).angle_between(curl) < 1e-3);
+}
+
+/// The rest pose with each finger but the thumb curled by `curls` (degrees,
+/// knuckle out).
+fn curled(solver: &Solver, curls: [f32; 3]) -> Vec<BoneTransform> {
+    let mut fist = solver.rest_pose();
+    for side in [Side::Left, Side::Right] {
+        for digit in [Digit::Index, Digit::Middle, Digit::Ring, Digit::Little] {
+            for (segment, curl) in Segment::ALL.into_iter().zip(curls) {
+                let role = HumanBone::Finger(side, digit, segment);
+                let Some(bone) = solver.bone(role) else {
+                    continue;
+                };
+                let world = solver.rig.world(&fist);
+                let hinge = -world[bone].x_axis.truncate().normalize();
+                turn(
+                    solver,
+                    &mut fist,
+                    role,
+                    Quat::from_axis_angle(hinge, curl.to_radians()),
+                );
+            }
+        }
+    }
+    fist
+}
+
+const FIST: [f32; 3] = [80.0, 95.0, 60.0];
+
+/// Two hands curled by `left` and `right` (degrees a joint) bumped front
+/// to front in front of the chest, pressed `into` metres further than the
+/// fingers' thickness lets them.
+fn fists_together(solver: &Solver, into: f32, left: [f32; 3], right: [f32; 3]) -> TrackedFrame {
+    let (curls, right_curls) = (left, right);
+    let mut frame = synth::frame(solver, &curled(solver, curls), 0.0);
+    let right_frame = synth::frame(solver, &curled(solver, right_curls), 0.0);
+    frame.hands[1] = right_frame.hands[0];
+    let hands = frame.hands.map(|hand| hand.unwrap());
+    let [mut left, mut right] = hands;
+    for (hand, sign) in [(&mut left, 1.0), (&mut right, -1.0)] {
+        let wrist = hand.position(HandJoint::Wrist);
+        let along = (hand.position(HandJoint::MiddleProximal) - wrist).normalize();
+        let across = (hand.position(HandJoint::IndexProximal)
+            - hand.position(HandJoint::LittleProximal))
+        .normalize();
+        // Knuckles toward the right hand (-X), index forward.
+        let from = Mat3::from_cols(along, across, along.cross(across)).transpose();
+        let to = Mat3::from_cols(Vec3::NEG_X, Vec3::Z, Vec3::NEG_X.cross(Vec3::Z));
+        let turn = Quat::from_mat3(&(to * from)).normalize();
+        let goal = Vec3::new(0.2, 1.25, 0.3);
+        for joint in &mut hand.joints {
+            joint.position = goal + turn * (joint.position - wrist);
+            joint.orientation = (turn * joint.orientation).normalize();
+        }
+        // The front of the hand (its nearest finger joint) `into` past
+        // the middle, less a finger's thickness.
+        let thumb = HandJoint::ThumbMetacarpal as usize..=HandJoint::ThumbTip as usize;
+        let front = (0..hand.joints.len())
+            .filter(|joint| !thumb.contains(joint))
+            .map(|joint| hand.joints[joint].position.x)
+            .fold(f32::INFINITY, f32::min);
+        let thickness = 0.009;
+        for joint in &mut hand.joints {
+            joint.position.x += thickness - into / 2.0 - front;
+        }
+        // The right hand is a left one mirrored.
+        if sign < 0.0 {
+            for joint in &mut hand.joints {
+                joint.position.x = -joint.position.x;
+                let q = joint.orientation;
+                joint.orientation = Quat::from_xyzw(q.x, -q.y, -q.z, q.w);
+            }
+        }
+    }
+    frame.hands = [Some(left), Some(right)];
+    frame
+}
+
+/// The most any finger (not the thumb) of `pose` opens from `tracked`
+/// and the most it ends up past its joint's reach either way (degrees).
+fn opened_and_past(
+    solver: &Solver,
+    tracked: &[BoneTransform],
+    pose: &[BoneTransform],
+) -> (f32, f32) {
+    let (tracked, now) = (solver.rig.world(tracked), solver.rig.world(pose));
+    let (mut opened, mut past) = (0.0_f32, 0.0_f32);
+    for side in HandSide::BOTH {
+        for (finger, digit) in Digit::ALL.into_iter().enumerate().skip(1) {
+            for segment in 0..3 {
+                let curl = |world: &[glam::Mat4]| {
+                    solver
+                        .finger_curl(world, side, finger, segment)
+                        .map(|(_, c)| c.to_degrees())
+                };
+                if let (Some(was), Some(is)) = (curl(&tracked), curl(&now)) {
+                    opened = opened.max(was - is);
+                    let (least, most) = crate::solve::limits(digit, segment).curl;
+                    past = past.max(least - is).max(is - most);
+                }
+            }
+        }
+    }
+    (opened, past)
+}
+
+#[test]
+fn two_fists_pressed_together_stay_fists_and_touch() {
+    let solver = solver();
+    let mut merging = solver.clone();
+    merging.set_keep_apart(false);
+    // Two fists, and a fist met by a loose half fist (the tracking's guess
+    // at a hand the other hides), its fingers pointing into the fist.
+    for (name, right, into) in [
+        ("fists", FIST, 0.015),
+        ("half fist", [20.0, 35.0, 15.0], 0.04),
+    ] {
+        let frame = fists_together(&solver, into, FIST, right);
+        let solved = |solver: &Solver| {
+            let mut pose = solver.rest_pose();
+            solver.solve(&frame, &Calibration::IDENTITY, &mut pose);
+            pose
+        };
+        let (tracked, kept) = (solved(&merging), solved(&solver));
+        let (before, _) = sinking(&solver, &tracked);
+        let (between, _) = sinking(&solver, &kept);
+        let (opened, past) = opened_and_past(&solver, &tracked, &kept);
+        let bent = off_hinge(&solver, &kept);
+        eprintln!(
+            "{name}: sinking {before} -> {between}, opened {opened}, past reach {past}, off hinge {bent}"
+        );
+        assert!(before > 0.3, "{name} should press in: {before}");
+        assert!(between < 0.15, "{name}: {before} -> {between}");
+        // Every finger stays curled as tracked or closes round the other
+        // hand: none opens, bends back or past its reach, or splays.
+        assert!(opened < 3.0, "{name}: {opened}");
+        assert!(past < 1.0, "{name}: {past}");
+        assert!(bent < 2.0, "{name}: {bent}");
+    }
 }

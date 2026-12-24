@@ -210,7 +210,8 @@ pub enum PartFit {
 /// such base model). Items that can't be worn are left out and listed in
 /// [`Resolved::problems`]; values outside their ranges are clamped. What a
 /// parameter's choices wear is always worn ([`crate::wear_choices`]: the
-/// human body's underwear), so the item indexes in problems are of the
+/// human body's underwear), and an item the library replaced is worn as
+/// what replaces it ([`Library::replace_items`]), so the item indexes in problems are of the
 /// description with it on.
 pub fn resolve(library: &Library, description: &Description) -> Result<Resolved, Problem> {
     let base = library.base(&description.base).ok_or_else(|| {
@@ -220,6 +221,7 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
         )
     })?;
     let mut dressed = description.clone();
+    library.replace_items(&mut dressed);
     crate::wear_choices(&mut dressed, library);
     let description = &dressed;
     let mesh_id = |owner: &str, model: &ModelRef| -> Option<String> {

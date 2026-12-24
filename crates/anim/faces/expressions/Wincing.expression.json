@@ -1,0 +1,22 @@
+{
+  "format_version": 1,
+  "intensity": 1.0,
+  "transition": 0.1,
+  "controls": {
+    "Brow_Lower_Left": 0.7,
+    "Brow_Lower_Right": 0.7,
+    "Cheek_Raise_Left": 0.9,
+    "Cheek_Raise_Right": 0.9,
+    "Eye_Closed_Left": 0.6,
+    "Eye_Closed_Right": 0.6,
+    "Eye_Squint_Left": 1.0,
+    "Eye_Squint_Right": 1.0,
+    "Lip_Corner_Pull_Left": 0.5,
+    "Lip_Corner_Pull_Right": 0.5,
+    "Mouth_Left": 0.2,
+    "Mouth_Press": 0.2,
+    "Nose_Sneer_Left": 0.8,
+    "Nose_Sneer_Right": 0.8,
+    "Upper_Lip_Raise": 0.5
+  }
+}

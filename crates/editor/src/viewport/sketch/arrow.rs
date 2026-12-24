@@ -21,6 +21,8 @@ use crate::screen::Screen;
 /// The arrow's colour, and while it's under the mouse or dragged.
 const ARROW_COLOR: Color32 = Color32::from_rgb(64, 156, 255);
 const HOT_COLOR: Color32 = Color32::from_rgb(255, 196, 64);
+/// A drag that turns the solid into a Cut.
+const CUT_COLOR: Color32 = Color32::from_rgb(235, 72, 64);
 const LABEL_COLOR: Color32 = crate::theme::overlay::MEASURE;
 const LABEL_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
 /// The arrow's length on the screen, seen side on, in points.
@@ -64,6 +66,28 @@ fn ends(screen: &Screen, face: &Face) -> Option<(egui::Pos2, egui::Pos2)> {
     Some((base, tip))
 }
 
+/// Whether `face` is a cap or side of Extrude `extrude`'s solid.
+fn owns(face: &Face, extrude: InstanceId) -> bool {
+    match face.target {
+        pull::Target::Cap { extrude: e, .. } | pull::Target::Side { extrude: e, .. } => {
+            e == extrude
+        }
+        _ => false,
+    }
+}
+
+/// `face` with its anchor in the middle of its outline, so the arrow
+/// stands still while the mouse moves over the face.
+fn centred(face: Face) -> Face {
+    let Some(outline) = face.loops.first().filter(|l| !l.is_empty()) else {
+        return face;
+    };
+    let middle = outline.iter().copied().sum::<Vec3>() / outline.len() as f32;
+    // On the face's plane through where the mouse met it.
+    let anchor = middle + face.normal * (face.anchor - middle).dot(face.normal);
+    Face { anchor, ..face }
+}
+
 /// How far `p` is from the segment `a`-`b`, in points.
 fn distance_to(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
     let ab = b - a;
@@ -87,10 +111,13 @@ impl ArrowInput {
         self.dragging.is_some()
     }
 
-    /// The mouse and keys on the arrow of `extrude`'s far cap this frame.
-    /// `None` when the arrow doesn't take them (the press goes on to the
-    /// sketch's other handles); else what happened, if anything: a pull of
-    /// the cap by a distance.
+    /// The mouse and keys on the arrow of `extrude`'s far cap this frame,
+    /// or (when `any_face`, with the Select tool) of whichever of its faces
+    /// the mouse is over: a side moves that edge of its shape. `None` when
+    /// the arrow doesn't take them (the press goes on to the sketch's other
+    /// handles); else what happened, if anything: a pull of the face by a
+    /// distance.
+    #[allow(clippy::too_many_arguments)]
     pub fn input(
         &mut self,
         ui: &egui::Ui,
@@ -99,16 +126,39 @@ impl ArrowInput {
         world: &World,
         extrude: Option<InstanceId>,
         step: f32,
+        any_face: bool,
     ) -> Option<Option<(Face, f32)>> {
-        self.face = extrude.and_then(|id| pull::far_cap(world, id));
+        let (pointer, modifiers) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers));
+        let pointer = pointer.filter(|_| response.contains_pointer());
+        if self.dragging.is_none() {
+            let before = self.face.take();
+            self.face = extrude.and_then(|id| {
+                let cap = pull::far_cap(world, id);
+                if !any_face {
+                    return cap;
+                }
+                let hovered = pointer
+                    .and_then(|p| pull::face_under(world, screen.ray(p), None))
+                    .filter(|face| owns(face, id))
+                    .map(centred);
+                // Still on the arrow of the face it was on, though off
+                // that face: keep it.
+                let kept = before.filter(|face| {
+                    owns(face, id)
+                        && pointer.is_some_and(|p| {
+                            ends(screen, face)
+                                .is_some_and(|(base, tip)| distance_to(p, base, tip) <= REACH * 1.5)
+                        })
+                });
+                hovered.or(kept).or(cap)
+            });
+        }
         self.hover = false;
         let Some(face) = self.face.clone() else {
             self.dragging = None;
             self.typed.clear();
             return None;
         };
-        let (pointer, modifiers) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers));
-        let pointer = pointer.filter(|_| response.contains_pointer());
         let step = if modifiers.shift { 0.0 } else { step };
         if self.dragging.is_some() {
             if let Some(done) = self.keys(ui) {
@@ -243,6 +293,19 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             None => return,
         },
     };
+    // Pushed through the sketch into a solid: it becomes a Cut, shown red.
+    let after = input
+        .dragging
+        .as_ref()
+        .and_then(|dragging| match dragging.face.target {
+            pull::Target::Cap { extrude, .. } => {
+                let length = distance_after(world, extrude, dragging.distance)?;
+                Some((length, pull::turns_into_cut(world, extrude, length)))
+            }
+            _ => None,
+        });
+    let cutting = after.is_some_and(|(_, cuts)| cuts);
+    let drag_color = if cutting { CUT_COLOR } else { HOT_COLOR };
     let shadow = Stroke::new(5.0_f32, Color32::from_black_alpha(140));
     if input.dragging.is_some() {
         for points in &face.loops {
@@ -250,7 +313,7 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             for i in 0..count {
                 let (a, b) = (points[i] + offset, points[(i + 1) % count] + offset);
                 if let Some(line) = screen.line(a, b) {
-                    painter.line_segment(line, Stroke::new(2.0_f32, HOT_COLOR));
+                    painter.line_segment(line, Stroke::new(2.0_f32, drag_color));
                 }
             }
         }
@@ -262,7 +325,11 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
     let Some((base, tip)) = ends(screen, &moved) else {
         return;
     };
-    let color = if hot { HOT_COLOR } else { ARROW_COLOR };
+    let color = match (hot, cutting) {
+        (_, true) => CUT_COLOR,
+        (true, false) => HOT_COLOR,
+        (false, false) => ARROW_COLOR,
+    };
     let way = (tip - base).normalized();
     // The head: a triangle at the tip, or a ring when the arrow points at
     // the eye.
@@ -282,13 +349,34 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
         painter.circle_stroke(tip, 9.0, Stroke::new(3.0_f32, color));
     }
     painter.circle_filled(base, 4.0, color);
+    // A side the arrow stands on, lit.
+    if input.dragging.is_none() && matches!(face.target, pull::Target::Side { .. }) {
+        for points in &face.loops {
+            let count = points.len();
+            for i in 0..count {
+                if let Some(line) = screen.line(points[i], points[(i + 1) % count]) {
+                    painter.line_segment(line, Stroke::new(2.0_f32, ARROW_COLOR));
+                }
+            }
+        }
+    }
+    let side_moved = input.dragging.as_ref().and_then(|dragging| {
+        matches!(dragging.face.target, pull::Target::Side { .. }).then(|| {
+            let text = axcenity_editor_kit::lengths::text(f64::from(dragging.distance.abs()));
+            if dragging.distance < 0.0 {
+                format!("−{text}")
+            } else {
+                format!("+{text}")
+            }
+        })
+    });
     let text = match &input.dragging {
         Some(_) if !input.typed.is_empty() => Some(format!("{} ⏎", input.typed)),
-        Some(dragging) => match dragging.face.target {
-            pull::Target::Cap { extrude, .. } => distance_after(world, extrude, dragging.distance)
-                .map(axcenity_editor_kit::lengths::text),
-            _ => None,
-        },
+        Some(_) if side_moved.is_some() => side_moved,
+        Some(_) => after.map(|(length, cuts)| {
+            let text = axcenity_editor_kit::lengths::text(length);
+            if cuts { format!("Cut {text}") } else { text }
+        }),
         None => None,
     };
     if let Some(text) = text {
@@ -493,5 +581,31 @@ mod tests {
             )
             .unwrap();
         assert!(pull::far_cap(&scene.world, scene.extrude).is_none());
+    }
+
+    #[test]
+    fn with_select_the_arrow_moves_to_the_side_under_the_mouse_and_back_to_the_top() {
+        let mut scene = Scene::new();
+        // Over the front of the solid (it faces the camera, -Z).
+        scene.moved(2.0);
+        scene.moved(2.0);
+        let face = scene.input.arrow.face.clone().expect("an arrow");
+        assert!(
+            matches!(face.target, pull::Target::Side { .. }),
+            "{:?}",
+            face.target
+        );
+        assert!(face.normal.dot(-Vec3::Z) > 0.99);
+        // Its arrow stands in the middle of that side.
+        assert!((face.anchor.y - 2.0).abs() < 1e-3 && face.anchor.x.abs() < 1e-3);
+        // Above the solid, off every face: back on the top.
+        scene.moved(9.0);
+        let face = scene.input.arrow.face.clone().expect("an arrow");
+        assert!(matches!(face.target, pull::Target::Cap { .. }));
+        // A drawing tool keeps it on the top.
+        scene.input.tool = crate::viewport::sketch::SketchTool::Rectangle;
+        scene.moved(2.0);
+        let face = scene.input.arrow.face.clone().expect("an arrow");
+        assert!(matches!(face.target, pull::Target::Cap { .. }));
     }
 }

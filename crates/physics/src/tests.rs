@@ -567,6 +567,60 @@ fn turning_wind_affected_off_stops_the_push() {
     assert!((late - early).abs() < 0.05, "{early} then {late}");
 }
 
+/// A thin plank that lands tumbling on Terrain rests on it, not partly in
+/// it. Without the heightfield's internal-edge fix, 5 of these 60 drops
+/// (Physics Drop's scatter, Paul 2026-12-23) left one end up to 1.7 units
+/// under the ground for good; a part floor never did.
+#[test]
+fn a_thin_plank_landing_tumbling_on_terrain_does_not_sink_into_it() {
+    let size = Vector3::new(8.0, 0.2, 0.6);
+    let mut sunk = Vec::new();
+    for throw in 0..60u32 {
+        let mut world = World::new();
+        let terrain = world.create(ClassName::Terrain).unwrap();
+        world.set_parent(terrain, Some(world.workspace())).unwrap();
+        let plank = part(&mut world, Vector3::new(9.0, 6.0, 2.0), false);
+        set(&mut world, plank, "Size", Value::Vector3(size));
+        set(&mut world, plank, "Orientation", vector(10.0, 30.0, 15.0));
+        // A spread of tumbles: up to 8 radians a second about each axis,
+        // and up to 40 units a second sideways.
+        let wave = |k: u32| (((throw * 7919 + k * 104_729) % 2001) as f32 / 1000.0) - 1.0;
+        set(
+            &mut world,
+            plank,
+            "AssemblyLinearVelocity",
+            vector(40.0 * wave(1), 0.0, 40.0 * wave(2)),
+        );
+        set(
+            &mut world,
+            plank,
+            "AssemblyAngularVelocity",
+            vector(8.0 * wave(3), 8.0 * wave(4), 8.0 * wave(5)),
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut world, 5.0, 60.0);
+        let at = position(&world, plank);
+        let turn = orientation_to_quat(
+            world
+                .get(plank)
+                .unwrap()
+                .property("Orientation")
+                .and_then(Value::as_vector3)
+                .unwrap(),
+        );
+        let lowest = [-0.5f32, 0.5]
+            .into_iter()
+            .flat_map(|x| [-0.5f32, 0.5].into_iter().map(move |y| (x, y)))
+            .flat_map(|(x, y)| [-0.5f32, 0.5].into_iter().map(move |z| (x, y, z)))
+            .map(|(x, y, z)| at.y + (turn * Vec3::new(x * size.x, y * size.y, z * size.z)).y)
+            .fold(f32::MAX, f32::min);
+        if lowest < -0.05 {
+            sunk.push((throw, lowest));
+        }
+    }
+    assert!(sunk.is_empty(), "throws that ended in the ground: {sunk:?}");
+}
+
 #[test]
 fn parts_land_on_terrain_and_edits_to_it_are_felt() {
     let mut world = World::new();

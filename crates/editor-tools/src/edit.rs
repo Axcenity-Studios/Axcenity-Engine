@@ -17,6 +17,19 @@ pub enum Field {
 pub enum Edit {
     Name(String),
     Property(&'static str, Value),
+    /// Sets several properties at once, as one undo step named `label`
+    /// (a preset, or both ends of a range row). A drag that sends it each
+    /// frame merges into one step, as a [`Edit::Property`] drag does;
+    /// `whole` (a preset picked) makes it a step of its own.
+    Properties {
+        label: &'static str,
+        values: Vec<(&'static str, Value)>,
+        whole: bool,
+    },
+    /// Sets a Weather to one of the built-in weather presets
+    /// (`core::weather::WEATHER_PRESETS`, by name) and the Workspace's wind
+    /// to the preset's, as one undo step.
+    WeatherPreset(&'static str),
     /// Changes a number, Vector2 or Vector3 property of each selected
     /// Instance from its own value, one axis at a time (X, Y, Z; a number
     /// uses X; `None` leaves that axis as each one has it), then keeps it

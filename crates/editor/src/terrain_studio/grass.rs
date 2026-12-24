@@ -139,6 +139,8 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
+/// Tall, dense reeds for the edges of water (the Swamp biome).
+pub const REEDS: GrassPreset = GRASS_PRESETS[6];
 
 /// The grass a forest's floor gets with its trees and bushes (the Forest
 /// rules and the Lowland Forest biome): thinner, patchier and drier than a
@@ -159,6 +161,27 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
         ("Flowers", 0.02),
         ("SeedHeads", 0.03),
         ("DeadBrush", 0.12),
+    ],
+    colors: &[],
+};
+
+/// A deciduous wood's floor (the Deciduous Forest biome): under a closed
+/// canopy little grass grows, so only scattered tufts and a few weeds
+/// stand out of the leaf litter.
+pub const WOODLAND_GRASS: GrassPreset = GrassPreset {
+    name: "Woodland Grass",
+    hint: tr_key("A few shaded tufts and weeds standing out of the leaf litter"),
+    numbers: &[
+        ("BladeHeight", 0.9),
+        ("Density", 2.5),
+        ("Clumping", 0.85),
+        ("ClumpSize", 4.0),
+        ("Dryness", 0.3),
+        ("ColorVariation", 0.6),
+        ("Weeds", 0.2),
+        ("Flowers", 0.0),
+        ("SeedHeads", 0.04),
+        ("DeadBrush", 0.1),
     ],
     colors: &[],
 };

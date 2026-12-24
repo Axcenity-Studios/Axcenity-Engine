@@ -149,6 +149,10 @@ pub struct XrSettings {
     /// The wearer plays sitting down: their eyes are lifted to where a
     /// standing character's are, and crouching for real does nothing.
     pub seated: bool,
+    /// A see-through hand beside each bare hand shows the gestures it can
+    /// make, until each has been done a few times. On for a new game;
+    /// someone who knows them turns it off.
+    pub hand_guides: bool,
 }
 
 impl Default for XrSettings {
@@ -164,6 +168,7 @@ impl Default for XrSettings {
             vignette: XrVignette::Light,
             move_hand: XrHand::Left,
             seated: false,
+            hand_guides: true,
         }
     }
 }
@@ -220,6 +225,18 @@ fn number(
         ref other => Err(mlua::Error::runtime(format!(
             "UserGameSettings.{property} must be a number from {least} to {most}, \
              or nil for {new}, not {}",
+            type_name(lua, other)
+        ))),
+    }
+}
+
+/// A true-or-false property set to `value`; nil is `new`.
+fn boolean(lua: &Lua, property: &str, new: bool, value: mlua::Value) -> mlua::Result<bool> {
+    match value {
+        mlua::Value::Nil => Ok(new),
+        mlua::Value::Boolean(on) => Ok(on),
+        ref other => Err(mlua::Error::runtime(format!(
+            "UserGameSettings.{property} must be true or false, not a {}",
             type_name(lua, other)
         ))),
     }
@@ -295,18 +312,15 @@ pub(crate) fn add_fields<F: UserDataFields<LuaUserGameSettings>>(fields: &mut F)
         Ok(())
     });
     fields.add_field_method_get("XRSeated", |lua, _| Ok(xr(lua).seated));
-    fields.add_field_method_set("XRSeated", |lua, _, value: mlua::Value| {
-        let chosen = match value {
-            mlua::Value::Nil => false,
-            mlua::Value::Boolean(on) => on,
-            ref other => {
-                return Err(mlua::Error::runtime(format!(
-                    "UserGameSettings.XRSeated must be true or false, not a {}",
-                    type_name(lua, other)
-                )));
-            }
-        };
+    fields.add_field_method_set("XRSeated", move |lua, _, value: mlua::Value| {
+        let chosen = boolean(lua, "XRSeated", new.seated, value)?;
         change(lua, |settings| settings.seated = chosen);
+        Ok(())
+    });
+    fields.add_field_method_get("XRHandGuides", |lua, _| Ok(xr(lua).hand_guides));
+    fields.add_field_method_set("XRHandGuides", move |lua, _, value: mlua::Value| {
+        let chosen = boolean(lua, "XRHandGuides", new.hand_guides, value)?;
+        change(lua, |settings| settings.hand_guides = chosen);
         Ok(())
     });
 }

@@ -141,7 +141,7 @@ fn more_detail_makes_more_triangles_and_a_finer_texture() {
 #[test]
 fn a_branch_has_side_limbs_and_a_log_shows_its_ends() {
     let branch = generate(&DebrisRecipe::new(Kind::Branch, Environment::Forest));
-    let Form::Wood { tubes, layout } = &branch.form else {
+    let Form::Wood { tubes, layout, .. } = &branch.form else {
         panic!("wood");
     };
     assert!(tubes.len() >= 4, "{} limbs", tubes.len());
@@ -218,7 +218,7 @@ fn wood_charts_dont_overlap_and_fit_the_texture() {
             let charts: Vec<_> = layout
                 .tubes
                 .iter()
-                .flat_map(|t| [Some(t.bark), t.start, t.end])
+                .flat_map(|t| t.bark.iter().map(|p| Some(p.chart)).chain([t.start, t.end]))
                 .flatten()
                 .collect();
             for (i, a) in charts.iter().enumerate() {
@@ -298,4 +298,154 @@ fn a_recipe_reads_back_as_written_and_out_of_range_settings_are_clamped() {
     // A recipe says which generator wrote it; one from before says nothing.
     assert_eq!(made_with(&recipe.to_json()), DEBRIS_GENERATOR_VERSION);
     assert_eq!(made_with(wild), 1);
+}
+
+/// A stump stands on the ground (y 0) with its roots half sunk in it:
+/// nothing of it reaches far under the ground (a flat first ring once
+/// spiked down a whole radius and lifted every stump off the ground), its
+/// roots arch up off the soil somewhere along them, and a broken top is a
+/// hollow: its middle lies below its rim.
+#[test]
+fn stumps_stand_on_the_ground_with_arching_roots_and_a_hollow_top() {
+    for seed in 0..6 {
+        let recipe = DebrisRecipe {
+            seed,
+            ..DebrisRecipe::new(Kind::Stump, Environment::Forest)
+        };
+        let tubes = super::wood::tubes(&recipe);
+        let trunk = &tubes[0];
+        let lowest = generate(&recipe).levels[0]
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MAX, f32::min);
+        assert!(
+            lowest > -trunk.radii[0] * 0.6,
+            "seed {seed}: reaches {lowest} under the ground (trunk radius {})",
+            trunk.radii[0]
+        );
+        // Some root's centre rises a radius over the ground somewhere.
+        let arches = tubes[1..].iter().any(|root| {
+            root.points
+                .iter()
+                .zip(&root.radii)
+                .skip(root.points.len() / 3)
+                .any(|(p, r)| p.y - r > 0.05 * r)
+        });
+        assert!(arches, "seed {seed}: no root arches off the ground");
+        if trunk.hollow > 0.0 {
+            let (rim_out, rim) = super::wood::face_shape(trunk, false, trunk.end, 0.95, 0.3);
+            let (middle_out, middle) = super::wood::face_shape(trunk, false, trunk.end, 0.05, 0.3);
+            assert!(middle_out < rim_out, "seed {seed}: the pit narrows inwards");
+            assert!(
+                middle < rim - trunk.radii[trunk.radii.len() - 1] * 0.4,
+                "seed {seed}: the pit's floor {middle} isn't well under its rim {rim}"
+            );
+        }
+    }
+}
+
+/// A low stump (Height near its bottom) perches on a mound: its trunk's
+/// foot is up off the ground, it's narrower than a standing stump, and its
+/// roots arch down over the mound to the ground, with thin tendrils off
+/// them. A broken top has slumped on one side: its rim is lower there.
+#[test]
+fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
+    use std::f32::consts::TAU;
+    for seed in 0..4 {
+        let standing = DebrisRecipe {
+            seed,
+            ..DebrisRecipe::new(Kind::Stump, Environment::Forest)
+        };
+        let mut low = standing.clone();
+        low.shape.height = 0.2;
+        let (tall, perched) = (super::wood::tubes(&standing), super::wood::tubes(&low));
+        let (foot, flat) = (perched[0].points[0].y, tall[0].points[0].y);
+        assert!(
+            foot > flat + 0.4,
+            "seed {seed}: the perched trunk's foot is at {foot}"
+        );
+        assert!(
+            perched[0].radii[40] < tall[0].radii[40] * 0.8,
+            "seed {seed}: no narrower"
+        );
+        assert!(
+            perched.len() > tall.len() + 8,
+            "seed {seed}: no tendrils ({} tubes)",
+            perched.len()
+        );
+        // Most roots come down to the ground somewhere.
+        let reach_down = perched[1..]
+            .iter()
+            .filter(|root| root.points.iter().any(|p| p.y < 0.3))
+            .count();
+        assert!(
+            reach_down * 2 > perched.len() - 1,
+            "seed {seed}: roots float over the ground"
+        );
+        let trunk = &tall[0];
+        if trunk.collapse.share > 0.0 {
+            let (p, (n, b), r, _) = trunk.at(1.0);
+            // Where round the trunk, and how high, the rim is there.
+            let rim = |k: usize| {
+                let angle = k as f32 / 32.0 * TAU;
+                let q = trunk.settle(p + (n * angle.cos() + b * angle.sin()) * r);
+                (q.z.atan2(q.x), q.y)
+            };
+            let fallen = (0..32).map(rim).fold(
+                (0.0, f32::MAX),
+                |m, (a, y)| if y < m.1 { (a, y) } else { m },
+            );
+            let standing = (0..32).map(|k| rim(k).1).fold(f32::MIN, f32::max);
+            assert!(
+                standing - fallen.1 > r * 0.3,
+                "seed {seed}: the rim hardly slumps"
+            );
+            let off = (fallen.0 - trunk.collapse.toward).rem_euclid(TAU);
+            assert!(
+                off.min(TAU - off) < 1.0,
+                "seed {seed}: slumps away from its side"
+            );
+        }
+    }
+}
+
+/// Every wood piece faces out: its triangles wind counter-clockwise seen
+/// from outside (a positive volume), and its triangles' corners' normals
+/// agree with them, so a renderer that culls back faces shows the bark.
+#[test]
+fn wood_faces_outward() {
+    for kind in [Kind::Stick, Kind::Branch, Kind::Log, Kind::Stump] {
+        for seed in 0..4 {
+            let recipe = DebrisRecipe {
+                seed,
+                ..DebrisRecipe::new(kind, Environment::Forest)
+            };
+            let debris = generate(&recipe);
+            let mesh = &debris.levels[0];
+            let p = |i: u32| Vec3::from(mesh.positions[i as usize]);
+            let mut volume = 0.0;
+            let mut agree = 0;
+            let triangles = mesh.indices.len() / 3;
+            for tri in mesh.indices.chunks_exact(3) {
+                let (a, b, c) = (p(tri[0]), p(tri[1]), p(tri[2]));
+                volume += a.dot(b.cross(c)) / 6.0;
+                let face = (b - a).cross(c - a);
+                let corners: Vec3 = tri
+                    .iter()
+                    .map(|&i| Vec3::from(mesh.normals[i as usize]))
+                    .sum();
+                if face.dot(corners) > 0.0 || face.length() < 1e-6 {
+                    agree += 1;
+                }
+            }
+            assert!(volume > 0.0, "{kind:?} {seed}: volume {volume}");
+            // A few tiny splinters at a broken end lean past their own
+            // face's normal.
+            assert!(
+                agree as f32 > triangles as f32 * 0.95,
+                "{kind:?} {seed}: {agree} of {triangles} triangles agree with their normals"
+            );
+        }
+    }
 }

@@ -566,6 +566,9 @@ impl Model {
                 .cloned()
                 .collect();
             morph::apply(&identity_morphs, &weights, &mut positions, &mut normals);
+            // A strand's corners move as their anchors did; they keep their
+            // anchors for the shapes left live.
+            super::groom::anchor_moves(primitive, &mut positions);
             let mut morphs: Vec<PrimitiveMorph> = primitive
                 .morphs
                 .iter()
@@ -644,9 +647,12 @@ impl Model {
                 joints: primitive.joints.clone(),
                 weights: primitive.weights.clone(),
                 morphs,
+                anchors: primitive.anchors.clone(),
+                strands: Vec::new(),
                 lods: Vec::new(),
                 clusters: None,
                 level: primitive.level,
+                object: primitive.object.clone(),
             }
         };
         let primitives = self
@@ -658,6 +664,13 @@ impl Model {
                     .lods
                     .iter()
                     .map(|lod| bake_primitive(lod, new_key()))
+                    .collect();
+                // A hairstyle's strands carry the shell's corners and shapes
+                // they move with, so they bake as it does.
+                made.strands = primitive
+                    .strands
+                    .iter()
+                    .map(|strand| bake_primitive(strand, new_key()))
                     .collect();
                 made
             })
@@ -673,6 +686,7 @@ impl Model {
             // A stand-in has no identity: it isn't drawn.
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig,
             morph_targets,
             identity_pose,
@@ -744,6 +758,7 @@ mod tests {
             collision: Vec::new(),
             proxy: Vec::new(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: Some(Arc::new(rig)),
             morph_targets: vec![
                 MorphTarget {

@@ -7,15 +7,40 @@
 // the prepass drew there, keeps it only if it's inside the box, and paints
 // the picture over it, lit like any surface. Since the surface's own depth
 // is used, the decal follows any shape with no gaps and never fights it.
+// Its maps (normal, roughness, height), laid like the picture, give it a
+// surface of its own: grooves, shine, hollows and depth.
 
 // The prepass's view-space normals; w is 1, or 0.5 for a character's pixel
 // (`fs_prepass` in shader.wgsl), and 0 where nothing solid was drawn.
 @group(1) @binding(0) var decal_normals: texture_2d<f32>;
 @group(2) @binding(0) var decal_texture: texture_2d<f32>;
 @group(2) @binding(1) var decal_sampler: sampler;
+// OpenGL normal map (green up the picture), roughness in red, height in red
+// (light high). White where a decal has none (`DecalIn::surface.w` says
+// which it has).
+@group(2) @binding(2) var decal_normal_map: texture_2d<f32>;
+@group(2) @binding(3) var decal_roughness_map: texture_2d<f32>;
+@group(2) @binding(4) var decal_height_map: texture_2d<f32>;
 
-// How rough a decal's surface is: paint and grime, matte.
-const DECAL_ROUGHNESS: f32 = 0.8;
+// `DecalIn::surface.w`'s bits.
+const MAP_NORMAL: u32 = 1u;
+const MAP_ROUGHNESS: u32 = 2u;
+const MAP_HEIGHT: u32 = 4u;
+// How much ambient light the height map's lowest point loses: a crack's
+// floor or the gaps between stones, shaded as hollows.
+const HOLLOW_OCCLUSION: f32 = 0.55;
+// Parallax steps through a sunk height map: few looking straight in, more
+// at a low angle (where the shift is long and few steps slice a hole's
+// wall into streaks). And from how far (units) it's drawn flat: depth
+// that small isn't seen farther off.
+const PARALLAX_STEPS: i32 = 12;
+const PARALLAX_STEPS_LOW: i32 = 32;
+const PARALLAX_DISTANCE: f32 = 40.0;
+// The steepest the view is followed in: lower than this (looking along
+// the surface) the shift stops growing, so a hole's far wall isn't
+// stretched into a smear.
+const PARALLAX_LOWEST: f32 = 0.2;
+
 // How rough slush is, where a decal shows only on snow: wet, so the lamps
 // shine in it softly.
 const SLUSH_ROUGHNESS: f32 = 0.35;
@@ -46,6 +71,10 @@ struct DecalIn {
     // it's gone and at which it starts fading; z: 1 to leave characters
     // bare; w: 1 to show only where snow lies.
     @location(9) params: vec4<f32>,
+    // x: roughness without a map; y: how far the normal map tips; z: how
+    // deep the height map sinks, in the box's depth; w: which maps it has
+    // (`MAP_*` bits).
+    @location(10) surface: vec4<f32>,
 }
 
 struct DecalOut {
@@ -58,6 +87,11 @@ struct DecalOut {
     @location(5) @interpolate(flat) params: vec4<f32>,
     // The way the picture faces (the box's -Z side), in world space.
     @location(6) @interpolate(flat) facing: vec3<f32>,
+    @location(7) @interpolate(flat) surface: vec4<f32>,
+    // The picture's right (+u) and up (-v) in world space: the box's -X
+    // and +Y.
+    @location(8) @interpolate(flat) right: vec3<f32>,
+    @location(9) @interpolate(flat) up: vec3<f32>,
 }
 
 // The unit box's corners (bit 0: x, bit 1: y, bit 2: z), and its faces as
@@ -89,7 +123,45 @@ fn vs_decal(@builtin(vertex_index) index: u32, decal: DecalIn) -> DecalOut {
     out.color = decal.color;
     out.params = decal.params;
     out.facing = -normalize(decal.model_2.xyz);
+    out.surface = decal.surface;
+    out.right = -normalize(decal.model_0.xyz);
+    out.up = normalize(decal.model_1.xyz);
     return out;
+}
+
+fn has_map(surface: vec4<f32>, bit: u32) -> bool {
+    return (u32(surface.w + 0.5) & bit) != 0u;
+}
+
+// Where in the picture the eye meets its sunk height map, marching from
+// `uv` along the view seen in the box (`ray`, toward the surface): the
+// height map's darkest point lies `depth` (in the box's depth) below it.
+fn parallax_uv(uv: vec2<f32>, ray: vec3<f32>, depth: f32, ddx: vec2<f32>,
+    ddy: vec2<f32>) -> vec2<f32> {
+    // The box's +Z goes into the surface; the picture's u runs along -X
+    // and v along -Y. Looking straight in, nothing shifts.
+    let into = max(ray.z, PARALLAX_LOWEST);
+    let shift = vec2<f32>(-ray.x, -ray.y) / into * depth;
+    let steps = i32(mix(f32(PARALLAX_STEPS_LOW), f32(PARALLAX_STEPS), saturate(ray.z)));
+    let step = 1.0 / f32(steps);
+    var at = uv;
+    var below = 0.0;
+    var last_at = uv;
+    var last_gap = 0.0;
+    for (var i = 0; i < steps; i = i + 1) {
+        let sunk = 1.0 - textureSampleGrad(decal_height_map, decal_sampler, at, ddx, ddy).r;
+        let gap = below - sunk;
+        if gap >= 0.0 {
+            // Between the last step and this one, where the ray crossed.
+            let t = last_gap / max(last_gap - gap, 1e-4);
+            return mix(last_at, at, saturate(t));
+        }
+        last_at = at;
+        last_gap = gap;
+        below = below + step;
+        at = at + shift * step;
+    }
+    return at;
 }
 
 fn limited(gradient: vec2<f32>) -> vec2<f32> {
@@ -130,12 +202,49 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
     let view = mat3x3<f32>(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
     let n = normalize(transpose(view) * stored.xyz);
     let fade = smoothstep(in.params.x, in.params.y, dot(n, in.facing));
-    let picture = textureSampleGrad(decal_texture, decal_sampler, uv, ddx, ddy);
+    let height_map = has_map(in.surface, MAP_HEIGHT);
+    var at = uv;
+    if height_map && in.surface.z > 0.0 && in.params.w < 0.5 {
+        let eye = distance(frame.camera_position.xyz, world);
+        if eye < PARALLAX_DISTANCE {
+            let ray = normalize((inverse * vec4<f32>(world - frame.camera_position.xyz, 0.0)).xyz);
+            let sunk = parallax_uv(uv, ray, in.surface.z, ddx, ddy);
+            // Fades in toward the camera, so there's no line where it starts.
+            at = mix(sunk, uv, smoothstep(PARALLAX_DISTANCE * 0.6, PARALLAX_DISTANCE, eye));
+        }
+    }
+    let picture = textureSampleGrad(decal_texture, decal_sampler, at, ddx, ddy);
     var alpha = picture.a * in.color.a * fade;
     if alpha <= 1.0 / 512.0 {
         discard;
     }
     let base_color = picture.rgb * in.color.rgb;
+    // Its own surface: the normal map tips the surface's normal (in the
+    // picture's frame, made square to the surface it's laid on), the
+    // roughness map sets its shine, and its height map shades its hollows.
+    var shading = n;
+    let bumped = has_map(in.surface, MAP_NORMAL);
+    if bumped {
+        let raw = textureSampleGrad(decal_normal_map, decal_sampler, at, ddx, ddy).rg * 2.0 - 1.0;
+        let tipped = raw * in.surface.y;
+        // Blue from red and green, so a two-channel (BC5) map works too.
+        let m = vec3<f32>(tipped, sqrt(saturate(1.0 - dot(raw, raw))));
+        let t = normalize(in.right - n * dot(n, in.right));
+        let b = normalize(in.up - n * dot(n, in.up) - t * dot(t, in.up));
+        shading = normalize(t * m.x + b * m.y + n * m.z);
+    }
+    var rough = in.surface.x;
+    if has_map(in.surface, MAP_ROUGHNESS) {
+        rough = clamp(textureSampleGrad(decal_roughness_map, decal_sampler, at, ddx, ddy).r,
+            0.02, 1.0);
+    }
+    var hollow = 1.0;
+    var cavity = -1.0;
+    if height_map {
+        let h = textureSampleGrad(decal_height_map, decal_sampler, at, ddx, ddy).r;
+        hollow = mix(1.0 - HOLLOW_OCCLUSION, 1.0, h);
+        cavity = 1.0 - h;
+    }
     var lit: vec3<f32>;
     if in.params.w > 0.5 {
         // Only on snow (`OnlyOnSnow`): as much of it as snow lies here, as
@@ -162,14 +271,14 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
         // lit without the ground's occlusion map, so under falling snow on
         // Paul's Overgrown Street its fallen-leaf decals showed as round,
         // pale blotches on the road's greyer, cracked snow.
-        let weather = weathered_lying(world, n, false, false, false, -1.0, n, base_color, 0.0,
-            DECAL_ROUGHNESS);
+        let weather = weathered_lying(world, n, false, false, false, cavity, shading, base_color,
+            0.0, rough);
         alpha *= 1.0 - weather.snow;
         if alpha <= 1.0 / 512.0 {
             discard;
         }
         lit = light_weathered(weather, world, n, in.clip_position.xy,
-            screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
+            screen_occlusion(in.clip_position.xy) * hollow, vec3<f32>(0.04), true, bumped);
     }
     let seen = fogged(frame.fog, frame.camera_position.xyz, world, lit);
     // Premultiplied, so the blend paints it over the surface by `alpha`.

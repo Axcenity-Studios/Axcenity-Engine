@@ -393,7 +393,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
-        && item_role(instance.sway.w) != ROLE_DECAL {
+        && item_role(instance.sway.w) != ROLE_DECAL && !is_strand_corner(vertex.tangent.w) {
         let facing = world_normal / max(length(world_normal), 1e-6);
         // No taller than the item is narrow: snow on a picket or a post top
         // stands about as high as the top is wide, not as deep as on a
@@ -499,6 +499,22 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // still tips the surface the way its picture shows.
     out.tangent = placed_tangent((model * vec4<f32>(posed.tangent, 0.0)).xyz,
         (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, vertex.tangent.w);
+    if is_strand_corner(vertex.tangent.w) {
+        // A hair strand's corner, spread across it (hair.wgsl's
+        // `strand_spread`): it carries the way the strand runs, and in
+        // `slab` (snow's, which strands never take) how far along the
+        // strand it is, how much of what's drawn it covers and the
+        // strand's own value.
+        let along = (model * vec4<f32>(posed.tangent, 0.0)).xyz;
+        let parts = strand_parts(vertex.tangent.w);
+        let spread = strand_spread(out.clip_position, along,
+            parts.x * length(instance.model_1.xyz), sign(vertex.tangent.w), frame.view_proj,
+            1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+        out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
+        out.tangent = vec4<f32>(along, STRAND_MARK);
+        out.slab = vec3<f32>(parts.y, spread.z, strand_value(vertex.uv));
+        out.rise = 0.0;
+    }
     return out;
 }
 
@@ -596,6 +612,9 @@ struct ShadowCutOut {
     // The item's own opacity, its cutoff, and how much of its shadow it
     // casts (1 all of it; less near the end of its shadow's reach).
     @location(1) @interpolate(flat) cut: vec3<f32>,
+    // A hair strand's coverage (`strand_spread`), or below 0 for any
+    // other caster.
+    @location(2) strand: f32,
 }
 
 // Draws a cut-out caster (a leaf card, a blade of grass, a hair card) into
@@ -607,6 +626,7 @@ fn vs_shadow_cut_out(
     @builtin(vertex_index) index: u32,
     @location(0) position: vec3<f32>,
     @location(12) uv: vec2<f32>,
+    @location(13) tangent: vec4<f32>,
     @location(2) model_0: vec4<f32>,
     @location(3) model_1: vec4<f32>,
     @location(4) model_2: vec4<f32>,
@@ -618,7 +638,7 @@ fn vs_shadow_cut_out(
     @location(15) sway: vec4<f32>,
 ) -> ShadowCutOut {
     let model = mat4x4<f32>(model_0, model_1, model_2, model_3);
-    let posed = pose_corner(index, skin, position, vec3<f32>(0.0), vec3<f32>(0.0));
+    let posed = pose_corner(index, skin, position, vec3<f32>(0.0), tangent.xyz);
     let foliage = corner_foliage(index, skin);
     let world = swayed((model * vec4<f32>(posed.position, 1.0)).xyz, sway, foliage);
     var out: ShadowCutOut;
@@ -627,6 +647,16 @@ fn vs_shadow_cut_out(
         fallen_leaf(foliage.w));
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
     out.cut = vec3<f32>(base_color.a, surface.z, emissive_fade.w);
+    out.strand = -1.0;
+    if is_strand_corner(tangent.w) {
+        // A hair strand, spread over the shadow map's texels as over the
+        // screen's pixels (hair.wgsl's `strand_spread`).
+        let spread = strand_spread(out.clip_position, (model * vec4<f32>(posed.tangent, 0.0)).xyz,
+            strand_parts(tangent.w).x * length(model_1.xyz), sign(tangent.w), shadow_cascade,
+            vec2<f32>(STRAND_SHADOW_TEXELS));
+        out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
+        out.strand = spread.z;
+    }
     return out;
 }
 
@@ -667,10 +697,15 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
     }
+    // A strand casts as much as it covers: its texels are kept by a share
+    // of the whole hash, whatever its texture says (its root's colour).
+    let strand = in.strand >= 0.0;
+    let casts = select(opacity, in.cut.x * in.strand, strand);
+    threshold = select(threshold, clamp(pixel_noise(in.clip_position.xy), 0.002, 0.998), strand);
     // A caster near the end of its shadow's reach (renderer/lod.rs) casts
     // a share of it: the rest of its texels are left out by the same fixed
     // pattern, and the shadow filter averages them into a lighter shadow.
-    if opacity < threshold || dithered_out(in.cut.z, in.clip_position.xy) {
+    if casts < threshold || dithered_out(in.cut.z, in.clip_position.xy) {
         discard;
     }
 }
@@ -1060,6 +1095,14 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
         shaded.emissive = shaded.emissive * (1.0 - snow);
         shaded.opacity = max(shaded.opacity, snow);
     }
+    // A hair strand's pixel is as opaque as the strand covers it, whatever
+    // its texture says there (its root's colour), a little darker or
+    // lighter than the next strand.
+    // Its normal map isn't read (what it holds at the root is a card's).
+    let strand = is_strand_pixel(in);
+    shaded.opacity = select(shaded.opacity, in.base_color.a * in.slab.y, strand);
+    shaded.normal = select(shaded.normal, normalize(in.normal) * facing, strand);
+    shaded.base_color *= select(1.0, 1.0 + STRAND_SHADE_SPREAD * (in.slab.z - 0.5), strand);
     return shaded;
 }
 
@@ -1157,7 +1200,7 @@ fn fs_see_through(in: VertexOut, @builtin(front_facing) front: bool) -> @locatio
 
 fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // Every texture is sampled before anything branches, as WGSL requires.
-    let facing = select(-1.0, 1.0, front);
+    let facing = pixel_facing(drawn, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
     let occlusion_texel = varied_sample(occlusion_texture, in.uv);
@@ -1240,7 +1283,7 @@ fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> CappedOut {
 // nothing `fs_main` would discard, so it's lit here with the plain test.
 @fragment
 fn fs_prefilled(drawn: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let facing = select(-1.0, 1.0, front);
+    let facing = pixel_facing(drawn, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
     let occlusion_texel = varied_sample(occlusion_texture, in.uv);
@@ -1348,7 +1391,8 @@ fn cut_out_opacity(in: VertexOut) -> f32 {
     let texel = isotropic_sample(base_color_texture, in.uv);
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
-    return in.base_color.a * mix(texel.a, opacity_map, maps.settings.w);
+    return select(in.base_color.a * mix(texel.a, opacity_map, maps.settings.w),
+        in.base_color.a * in.slab.y, is_strand_pixel(in));
 }
 
 // Draws a cut-out surface's depth before the scene is lit, with one sample
@@ -2031,7 +2075,7 @@ fn fs_prepass_standard(in: VertexOut, @builtin(front_facing) front: bool) -> @lo
 }
 
 fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
-    let facing = select(-1.0, 1.0, front);
+    let facing = pixel_facing(in, front);
     let shaded = pixel_surface_with(in, facing, false);
     let strand = textureSample(metalness_texture, material_sampler, in.uv).g;
     let blur = cut_out_blur(in.uv);
@@ -2125,12 +2169,12 @@ fn previous_corner(index: u32, skin: vec2<u32>, rest: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>,
-    instance: MotionIn) -> MotionOut {
+    @location(13) tangent: vec4<f32>, instance: MotionIn) -> MotionOut {
     let model = mat4x4<f32>(instance.model_0, instance.model_1, instance.model_2, instance.model_3);
     let previous = mat4x4<f32>(instance.previous_0, instance.previous_1, instance.previous_2,
         instance.previous_3);
     // Placed as `item_vertex` places it, so the depth matches the prepass's.
-    let posed = pose_corner(index, instance.skin, position, vec3<f32>(0.0), vec3<f32>(0.0));
+    let posed = pose_corner(index, instance.skin, position, vec3<f32>(0.0), tangent.xyz);
     let foliage = corner_foliage(index, instance.skin);
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
@@ -2147,6 +2191,14 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     let sheds = instance.fade >= MOTION_SHEDS;
     out.clip_position = select(frame.view_proj * world, FALLEN,
         sheds && fallen_cluster(foliage.w));
+    if is_strand_corner(tangent.w) {
+        // Spread as `item_vertex` spreads it (the motion itself is the
+        // strand's middle's).
+        let spread = strand_spread(out.clip_position, (model * vec4<f32>(posed.tangent, 0.0)).xyz,
+            strand_parts(tangent.w).x * length(instance.model_1.xyz), sign(tangent.w),
+            frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+        out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
+    }
     out.now = motion_view.view_proj * world;
     out.before = motion_view.previous_view_proj * world_before;
     out.fade = instance.fade - select(0.0, MOTION_SHEDS, sheds);

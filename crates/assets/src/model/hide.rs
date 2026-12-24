@@ -154,6 +154,7 @@ impl Model {
             collision: self.collision.clone(),
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),
@@ -283,6 +284,8 @@ fn without(primitive: &Primitive, kept: &dyn Fn(&Primitive) -> Kept) -> Primitiv
         joints: primitive.joints.clone(),
         weights: primitive.weights.clone(),
         morphs: primitive.morphs.clone(),
+        anchors: primitive.anchors.clone(),
+        strands: primitive.strands.iter().map(Primitive::shared).collect(),
         lods: primitive
             .lods
             .iter()
@@ -290,6 +293,7 @@ fn without(primitive: &Primitive, kept: &dyn Fn(&Primitive) -> Kept) -> Primitiv
             .collect(),
         clusters: None,
         level: primitive.level,
+        object: primitive.object.clone(),
     }
 }
 

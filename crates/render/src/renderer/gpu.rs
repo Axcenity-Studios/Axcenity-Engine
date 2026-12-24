@@ -321,14 +321,19 @@ fn phone_version(source: &str) -> String {
     out
 }
 
-/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
-/// The scene's pipelines are eight builds of one big shader (each took
+/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS,
+/// and in a web page, which has no threads to start (`std::thread::scope`
+/// panics there: a web game's start crashed when this was lost in a merge,
+/// 2026-12-23). The scene's pipelines are eight builds of one big shader (each took
 /// about 65 s on lavapipe), and a phone's driver building them all at once
 /// grew a Pixel 10 Pro XL's game by 2.3 GB in 3 s and then lost the device
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
+pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
+
+// A web build that would start threads doesn't compile.
+const _: () = assert!(!cfg!(target_arch = "wasm32") || ONE_AT_A_TIME);
 
 /// Picks how many of [`in_parallel`]'s jobs run at once instead of
 /// [`builds_at_once`]'s choice: a number, 1 or more.
@@ -821,7 +826,8 @@ pub(super) fn create_shadow_pipeline(
         immediate_size: 0,
     });
     // Only the position, the model matrix, the skin and the sway matter
-    // here; a cut-out's texture coordinates, opacity and cutoff too.
+    // here; a cut-out's texture coordinates, tangent (a hair strand's
+    // width), opacity and cutoff too.
     let vertex_attributes = [
         wgpu::VertexAttribute {
             format: wgpu::VertexFormat::Float32x3,
@@ -832,6 +838,12 @@ pub(super) fn create_shadow_pipeline(
             format: wgpu::VertexFormat::Float32x2,
             offset: std::mem::offset_of!(Vertex, uv) as u64,
             shader_location: 12,
+        },
+        // A hair strand's corner is spread across the strand (hair.wgsl).
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: std::mem::offset_of!(Vertex, tangent) as u64,
+            shader_location: 13,
         },
     ];
     let vertex_layout = wgpu::VertexBufferLayout {
@@ -1071,7 +1083,7 @@ pub(super) fn upload_mesh(
         device,
         bytes,
         &mut gpu,
-        &super::snow_caps::ledges(&mesh.vertices, &wide),
+        &super::snow_caps::ledges(&mesh.vertices, &wide, Vec3::ONE),
     );
     gpu
 }
@@ -1128,7 +1140,7 @@ pub(super) fn upload_custom_mesh_with(
             device,
             bytes,
             &mut mesh,
-            &super::snow_caps::ledges(&vertices, indices),
+            &super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size())),
         );
     }
     Some(mesh)

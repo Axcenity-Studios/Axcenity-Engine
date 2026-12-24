@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 40] = [
+pub(super) const GROUPS: [(&str, &[&str]); 44] = [
     (
         tr_key("Appearance"),
         &[
@@ -83,6 +83,19 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "FadeAngle",
             "IgnoreCharacters",
             "OnlyOnSnow",
+        ],
+    ),
+    // A ProjectedDecal's maps: grooves, shine and depth (cracks, oil,
+    // gravel).
+    (
+        tr_key("Decal Surface"),
+        &[
+            "NormalMap",
+            "RoughnessMap",
+            "HeightMap",
+            "Roughness",
+            "NormalStrength",
+            "Depth",
         ],
     ),
     (tr_key("Box"), &["Position", "Orientation", "Size"]),
@@ -273,26 +286,31 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (tr_key("Fog"), &["FogColor", "FogStart", "FogEnd"]),
+    // An Atmosphere's air (a preset in its header; the tints and the
+    // viewer's height under Advanced), then its height fog.
     (
         tr_key("Atmosphere"),
         &[
             "Density",
-            "Offset",
-            "Decay",
-            "Glare",
             "Haze",
+            "Glare",
             "AerialPerspective",
+            "Offset",
+            "Color",
+            "Decay",
             "NightGlow",
-            "FogDensity",
-            "FogHeight",
-            "FogFalloff",
-            "FogStart",
         ],
+    ),
+    (
+        tr_key("Height Fog"),
+        &["FogDensity", "FogHeight", "FogFalloff", "FogStart"],
     ),
     (
         tr_key("Clouds"),
         &["Cover", "Density", "Speed", "Direction"],
     ),
+    // A Weather: what falls and how wet it is, then the snow on the
+    // ground (the fine-tuning of each under Advanced).
     (
         tr_key("Weather"),
         &[
@@ -300,15 +318,23 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Precipitation",
             "Intensity",
             "Wetness",
-            "SnowCover",
-            "SnowThickness",
             "Lightning",
             "TransitionTime",
             "OcclusionEnabled",
+            "SurfaceMask",
+        ],
+    ),
+    (
+        tr_key("Snow"),
+        &[
+            "SnowCover",
+            "SnowThickness",
             "FootprintsEnabled",
             "FootprintFadeTime",
             "SnowSlowdown",
-            "SurfaceMask",
+            "OpenSnowShare",
+            "CanopySnowShare",
+            "Icicles",
         ],
     ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
@@ -399,11 +425,15 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Threshold",
         ],
     ),
+    // Lighting's exposure, the inspector overhaul's reference section
+    // (Paul 2026-12-24): a preset in its header, Auto Exposure, then what
+    // it changes (Compensation and the EV range, one row with MaxExposure),
+    // or the fixed Exposure while it's off; the fine-tuning under Advanced.
     (
-        tr_key("Post-processing"),
+        tr_key("Exposure"),
         &[
-            "PostProcessingEnabled",
             "AutoExposure",
+            "Exposure",
             "ExposureCompensation",
             "MinExposure",
             "MaxExposure",
@@ -411,7 +441,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "ExposureBrightenSpeed",
             "ExposureDarkKeep",
             "LocalExposure",
-            "Exposure",
+        ],
+    ),
+    (
+        tr_key("Tone & Bloom"),
+        &[
+            "PostProcessingEnabled",
             "ToneMapping",
             "BloomEnabled",
             "BloomIntensity",
@@ -586,7 +621,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 instance.class(),
                 ClassName::Decal | ClassName::ProjectedDecal
             ),
-            "Box" => instance.class() == ClassName::ProjectedDecal,
+            "Box" | "Decal Surface" => instance.class() == ClassName::ProjectedDecal,
             "Tiling" => {
                 instance.class().is_base_part()
                     || matches!(
@@ -597,12 +632,12 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Auto Material" => instance.class() == ClassName::TerrainLayer,
             "UI" => crate::style_panel::is_styled(instance.class()),
             "Audio" => instance.class() == ClassName::Sound,
-            "Time of Day" | "Shadows" | "Sky" | "Fog" | "Post-processing" => {
+            "Time of Day" | "Shadows" | "Sky" | "Fog" | "Exposure" | "Tone & Bloom" => {
                 instance.class() == ClassName::Lighting
             }
-            "Atmosphere" => instance.class() == ClassName::Atmosphere,
+            "Atmosphere" | "Height Fog" => instance.class() == ClassName::Atmosphere,
             "Clouds" => instance.class() == ClassName::Clouds,
-            "Weather" => instance.class() == ClassName::Weather,
+            "Weather" | "Snow" => instance.class() == ClassName::Weather,
             "Outlines" => instance.class() == ClassName::OutlineEffect,
             "Color Correction" => instance.class() == ClassName::ColorCorrectionEffect,
             "Lens" => instance.class().is_lens_effect(),
@@ -624,8 +659,11 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Movement" => instance.class().is_character_controller(),
             "Driving" => instance.class() == ClassName::VehicleSeat,
             // A lens effect's Color is in its own section.
+            // An Atmosphere's Color is in its own section.
             "Appearance" | "Behavior" => {
-                instance.class() != ClassName::ParticleEmitter && !instance.class().is_lens_effect()
+                instance.class() != ClassName::ParticleEmitter
+                    && !instance.class().is_lens_effect()
+                    && instance.class() != ClassName::Atmosphere
             }
             _ => true,
         })
@@ -773,6 +811,45 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             ],
             ClassName::Sound => &["RollOffMinDistance", "RollOffMaxDistance", "SoundGroup"],
             ClassName::Model => &["ModelStreamingMode"],
+            // The sky's tints and the viewer's height, and how the height
+            // fog thins and where it starts.
+            ClassName::Atmosphere => &[
+                "Offset",
+                "Color",
+                "Decay",
+                "NightGlow",
+                "FogFalloff",
+                "FogStart",
+            ],
+            ClassName::Weather => &[
+                "TransitionTime",
+                "OcclusionEnabled",
+                "SurfaceMask",
+                "FootprintFadeTime",
+                "SnowSlowdown",
+                "OpenSnowShare",
+                "CanopySnowShare",
+                "Icicles",
+            ],
+            // Split toning, the curve and the stylised looks.
+            ClassName::ColorCorrectionEffect => &[
+                "ShadowTint",
+                "HighlightTint",
+                "Balance",
+                "Curve",
+                "CurvePivot",
+                "Posterize",
+                "Palette",
+            ],
+            ClassName::DepthOfFieldEffect => &["ApertureBlades", "BladeRotation"],
+            // Automatic exposure's fine-tuning, under Exposure's own
+            // Advanced fold (the inspector overhaul's reference section).
+            ClassName::Lighting => &[
+                "ExposureAdaptationSpeed",
+                "ExposureBrightenSpeed",
+                "ExposureDarkKeep",
+                "LocalExposure",
+            ],
             _ => &[],
         }
     };
@@ -789,4 +866,89 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
         "Transparency" | "TransparencyEnd" => Some("TransparencyOverLife"),
         _ => None,
     }
+}
+
+/// Whether `name` is left out while another setting of `instance` is off,
+/// because it does nothing then (inspector overhaul): automatic exposure's
+/// settings while Auto Exposure is off, the fixed Exposure while it's on,
+/// bloom's while bloom is off, and tone mapping and bloom while
+/// post-processing is off. A range row's second end (MaxExposure, drawn on
+/// MinExposure's row) is always left out.
+pub fn hidden_by(instance: &Instance, name: &str) -> bool {
+    let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
+    match (instance.class(), name) {
+        // A range row's high end is drawn on its low end's row.
+        (class, name) if super::values::is_range_high(class, name) => true,
+        // Simple sun mode is an equinox day at the latitude: the date, the
+        // place's longitude, its time zone and north do nothing.
+        (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {
+            instance
+                .property("SunMode")
+                .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Simple"))
+        }
+        (
+            ClassName::Lighting,
+            "ExposureCompensation"
+            | "MinExposure"
+            | "ExposureAdaptationSpeed"
+            | "ExposureBrightenSpeed"
+            | "ExposureDarkKeep"
+            | "LocalExposure",
+        ) => off("AutoExposure"),
+        (ClassName::Lighting, "Exposure") => !off("AutoExposure"),
+        // The sun's lux only count in physical light units.
+        (ClassName::Lighting, "SunIlluminance") => instance
+            .property("LightUnits")
+            .is_some_and(|units| matches!(units, Value::EnumItem(item) if item.item == "Artistic")),
+        (ClassName::Lighting, "ShadowDistance" | "ShadowSoftness") => off("ShadowsEnabled"),
+        // Nothing falling: no how hard, no lightning.
+        (ClassName::Weather, "Intensity" | "Lightning") => instance
+            .property("Precipitation")
+            .is_some_and(|what| matches!(what, Value::EnumItem(item) if item.item == "None")),
+        (ClassName::Weather, "FootprintFadeTime") => off("FootprintsEnabled"),
+        // Focused by itself: its focus distance is found, not set.
+        (ClassName::DepthOfFieldEffect, "FocusDistance") => !off("AutoFocus"),
+        (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
+        (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
+            off("PostProcessingEnabled") || off("BloomEnabled")
+        }
+        _ => false,
+    }
+}
+
+/// A plain name for `class`'s `name` where its code name, spaced, wouldn't
+/// say what it is (untranslated: draw it with `tr`).
+pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
+    Some(match (class, name) {
+        // One row for both ends of what automatic exposure may do.
+        (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),
+        (ClassName::Lighting, "Exposure") => tr_key("Fixed Exposure"),
+        (ClassName::Lighting, "PostProcessingEnabled") => tr_key("Post-processing"),
+        (ClassName::Lighting, "GeographicLatitude") => tr_key("Latitude"),
+        (ClassName::Lighting, "GeographicLongitude") => tr_key("Longitude"),
+        (ClassName::Lighting, "AmbientOcclusionIntensity") => tr_key("Ambient Occlusion"),
+        (ClassName::Lighting, "EnvironmentIntensity") => tr_key("Environment"),
+        (ClassName::Lighting, "BloomEnabled") => tr_key("Bloom"),
+        (ClassName::Atmosphere, "FogDensity") => tr_key("Density"),
+        (ClassName::Atmosphere, "FogHeight") => tr_key("Height"),
+        (ClassName::Atmosphere, "FogFalloff") => tr_key("Falloff"),
+        (ClassName::Atmosphere, "FogStart") => tr_key("Start"),
+        (ClassName::Atmosphere, "Color") => tr_key("Sky Tint"),
+        (ClassName::Atmosphere, "Decay") => tr_key("Away From Sun Tint"),
+        (ClassName::Atmosphere, "Offset") => tr_key("Viewer Height"),
+        (ClassName::Weather, "OcclusionEnabled") => tr_key("Roof Occlusion"),
+        (ClassName::Weather, "SnowCover") => tr_key("Cover"),
+        (ClassName::Weather, "SnowThickness") => tr_key("Depth"),
+        (ClassName::Weather, "FootprintsEnabled") => tr_key("Footprints"),
+        (ClassName::Weather, "FootprintFadeTime") => tr_key("Footprint Fade"),
+        (ClassName::Weather, "SnowSlowdown") => tr_key("Slows Walkers"),
+        (ClassName::Weather, "OpenSnowShare") => tr_key("In the Open"),
+        (ClassName::Weather, "CanopySnowShare") => tr_key("Under Trees"),
+        (ClassName::ColorCorrectionEffect, "TintColor") => tr_key("Tint"),
+        (ClassName::ColorCorrectionEffect, "LookupTable") => tr_key("Look File"),
+        (ClassName::DepthOfFieldEffect, "NearIntensity") => tr_key("Near Blur"),
+        (ClassName::DepthOfFieldEffect, "FarIntensity") => tr_key("Far Blur"),
+        (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
+        _ => return None,
+    })
 }

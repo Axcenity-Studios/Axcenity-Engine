@@ -155,6 +155,8 @@ pub struct Look {
     /// How much of dead wood's bark has fallen away, 0 to 1 (driftwood is
     /// bare all over).
     pub peeled: f32,
+    /// How many fungi grow on its logs and stumps (0 none, 1 a damp forest's).
+    pub fungi: f32,
     /// The colour of wood left bare and weathered, linear.
     pub bare_wood: [f32; 3],
     pub cover: Cover,
@@ -185,11 +187,14 @@ impl Environment {
                 stone_tint: [1.0, 1.25, 1.6],
                 stone_roughness: 0.9,
                 bark: MapSet::BarkOak,
-                // Grey-brown dead wood; moss settles on it like on the rocks.
-                bark_tint: [0.8, 0.78, 0.74],
+                // Warm weathered brown dead wood (a cooler grey-brown read
+                // as charcoal on a dark forest floor, Paul's taiga review);
+                // moss settles on it like on the rocks.
+                bark_tint: [0.96, 0.8, 0.62],
                 heartwood: [0.32, 0.22, 0.13],
                 peeled: 0.45,
-                bare_wood: [0.26, 0.22, 0.17],
+                fungi: 1.0,
+                bare_wood: [0.3, 0.23, 0.15],
                 cover: moss,
                 worn: 0.1,
                 layered: 0.0,
@@ -204,6 +209,7 @@ impl Environment {
                 bark_tint: [1.05, 1.0, 0.95],
                 heartwood: [0.55, 0.47, 0.37],
                 peeled: 0.8,
+                fungi: 0.0,
                 bare_wood: [0.5, 0.45, 0.38],
                 cover: Cover {
                     maps: Some(MapSet::Sand),
@@ -226,6 +232,7 @@ impl Environment {
                 bark_tint: [0.7, 0.7, 0.72],
                 heartwood: [0.3, 0.22, 0.15],
                 peeled: 0.2,
+                fungi: 0.25,
                 bare_wood: [0.3, 0.28, 0.25],
                 cover: Cover {
                     maps: Some(MapSet::Snow),
@@ -249,6 +256,7 @@ impl Environment {
                 bark_tint: [1.15, 1.12, 1.1],
                 heartwood: [0.6, 0.57, 0.52],
                 peeled: 1.0,
+                fungi: 0.0,
                 bare_wood: [0.6, 0.58, 0.53],
                 cover: Cover {
                     maps: Some(MapSet::Moss),
@@ -270,6 +278,7 @@ impl Environment {
                 bark_tint: [0.9, 0.88, 0.86],
                 heartwood: [0.42, 0.34, 0.25],
                 peeled: 0.5,
+                fungi: 0.45,
                 bare_wood: [0.33, 0.3, 0.26],
                 cover: Cover {
                     maps: Some(MapSet::Snow),
@@ -293,6 +302,7 @@ impl Environment {
                 bark_tint: [0.3, 0.28, 0.27],
                 heartwood: [0.08, 0.07, 0.065],
                 peeled: 0.15,
+                fungi: 0.0,
                 bare_wood: [0.05, 0.045, 0.04],
                 cover: Cover {
                     maps: None,

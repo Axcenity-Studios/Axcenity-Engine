@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan cards line up"
+details = "Every picture card in the Floor Plan panel is now the same size, with long names on two lines, and the Top, Add Level, Roof, Style and Drawing buttons are picture cards too."
+features = ["editor.floor-plans"]
+prs = []

@@ -49,11 +49,17 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_open_rooms_tests;
+#[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_roof_shape_tests;
+#[cfg(test)]
 mod floor_plan_roof_tests;
+#[cfg(test)]
+mod floor_plan_roofing_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -68,7 +74,15 @@ mod floor_plan_tests;
 mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
+#[cfg(test)]
+mod floor_plan_wall_sides_tests;
 mod footprint;
+pub mod elevation;
+#[cfg(test)]
+mod elevation_tests;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -78,6 +92,9 @@ pub mod paths;
 mod paths_tests;
 pub mod quantities;
 mod rng;
+pub mod road_props;
+#[cfg(test)]
+mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
@@ -93,6 +110,7 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod wear_decals;
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -110,8 +128,8 @@ pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
 pub use paths::{
-    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_path, keep_offs,
-    road_line,
+    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_line_held,
+    apply_path, keep_offs, road_line, road_line_held,
 };
 pub use route::route;
 pub use scatter::{MAX_MODELS, Placed, Settings, layout};
@@ -134,6 +152,8 @@ pub struct Generators {
     /// Sketch items' formulas, worked out before anything is made.
     formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
+    /// The parts laid as ground that floor plans stand on (`Grade`).
+    ground_parts: Option<obstacles::Obstacles>,
 }
 
 struct Made {
@@ -176,11 +196,19 @@ impl Generators {
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
         let terrains = terrain_signature(world);
+        // Every paved road's inputs (and whether one follows the ground),
+        // worked out the first time a road needs them.
+        let mut roads: Option<(u64, bool)> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
         // The ground under the plans, read once.
-        let grounds = floor_plan::Grade::terrains(world);
+        let ground_parts = self
+            .ground_parts
+            .get_or_insert_with(obstacles::Obstacles::grounds)
+            .update(world)
+            .to_vec();
+        let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
@@ -210,13 +238,22 @@ impl Generators {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
             }
-            // A road that follows the ground is made again when it changes.
-            if class == ClassName::TerrainPath
-                && world
-                    .get(id)
-                    .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
-            {
-                terrains.hash(&mut hasher);
+            // A road is made again when a paved road it may meet changes
+            // (junctions), and with one that follows the ground, when the
+            // ground does.
+            if class == ClassName::TerrainPath {
+                let (roads, roads_follow_ground) =
+                    *roads.get_or_insert_with(|| roads_signature(world, assets));
+                roads.hash(&mut hasher);
+                // Retaining walls read the ground too (`road_props`).
+                if roads_follow_ground
+                    || world.get(id).is_some_and(|i| {
+                        i.property("FollowGround") == Some(&Value::Bool(true))
+                            || road_props::reads_ground(i)
+                    })
+                {
+                    terrains.hash(&mut hasher);
+                }
             }
             let signature = hasher.finish();
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
@@ -306,6 +343,24 @@ fn forget(assets: &Assets, models: &[String]) {
 
 /// Feeds what `generator` makes its results from into `hasher`: its
 /// properties, its Spline's `Closed` and points, and its models' loads.
+/// A hash of every paved TerrainPath's settings and Spline (what a road's
+/// junctions are made from), and whether any of them follows the ground.
+fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
+    let mut hasher = DefaultHasher::new();
+    let mut follows = false;
+    for id in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(id).and_then(PathSettings::of) else {
+            continue;
+        };
+        if settings.surface == paths::Surface::None {
+            continue;
+        }
+        follows |= settings.follow_ground;
+        inputs(world, assets, id, &mut hasher);
+    }
+    (hasher.finish(), follows)
+}
+
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
     let Some(instance) = world.get(generator) else {
         return;
@@ -329,7 +384,7 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         else {
             continue;
         };
-        for name in ["Position", "TangentMode", "InTangent", "OutTangent"] {
+        for name in ["Position", "TangentMode", "InTangent", "OutTangent", "Elevation"] {
             format!("{:?}", point.property(name)).hash(hasher);
         }
     }
@@ -397,7 +452,7 @@ type PlanEntry = (
 fn plan_entry(
     plans: &mut HashMap<InstanceId, PlanEntry>,
     world: &World,
-    grounds: &floor_plan::Terrains,
+    grounds: &(floor_plan::Terrains, Vec<obstacles::Obstacle>),
     plan: InstanceId,
 ) -> PlanEntry {
     plans
@@ -449,7 +504,7 @@ fn plan_entry(
             // The ground under it, which its foundation reaches down to.
             let grade = plan
                 .as_ref()
-                .and_then(|plan| floor_plan::Grade::sample(plan, grounds));
+                .and_then(|plan| floor_plan::Grade::sample_on(plan, &grounds.0, &grounds.1));
             grade.as_ref().map(floor_plan::Grade::key).hash(&mut hasher);
             let layout = plan
                 .map(|plan| floor_plan::Layout::of(&plan))
@@ -618,7 +673,10 @@ fn make_plan_item(
         };
         let swept = swept.clone();
         match swept_model(&swept) {
-            Ok(model) => {
+            Ok(mut model) => {
+                if block.name == "Relief" {
+                    drawn_near_only(&mut model);
+                }
                 let id = format!(
                     ":runtime/swept{}.glb",
                     NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
@@ -626,7 +684,7 @@ fn make_plan_item(
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
                 if let Some(variant) = &swept.variant {
-                    variants.push((id.clone(), variant.clone()));
+                    variants.push((id.clone(), variant.clone(), swept.clone()));
                 }
                 models.push(id);
             }
@@ -647,9 +705,15 @@ fn make_plan_item(
             .and_then(|part| part.property("MeshId"))
             .cloned();
         if let Some(Value::String(mesh)) = mesh
-            && let Some((_, variant)) = variants.iter().find(|(model, _)| *model == mesh)
+            && let Some((_, variant, swept)) = variants.iter().find(|(model, ..)| *model == mesh)
         {
             let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+            // Its colour tints the file's, as a Part's Color does.
+            let tint = axcenity_core::material_value_attribute(
+                &swept.material.model_material_name(),
+                "tint",
+            );
+            let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
         }
     }
     // Shutters are painted their opening's ShutterColor: it tints their
@@ -667,6 +731,14 @@ fn make_plan_item(
             if name.is_some_and(|name| floor_plan::under_ramp(&name)) {
                 let _ = world.set_property(id, "CanCollide", Value::Bool(false));
             }
+        }
+    }
+    // A finish's relief (siding courses, bricks, stones) is only drawn:
+    // the wall and skin under it collide, and its thousands of little
+    // pieces would weigh on physics for nothing.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "Relief") {
+            let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
     if let Some(plan) = floor_plan::plan_of(world, item) {
@@ -717,6 +789,33 @@ fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String
     );
     axcenity_assets::Model::from_primitives_with_collision(vec![primitive], body.pieces.clone())
         .map_err(|err| format!("can't be made: {err:?}"))
+}
+
+/// Gives `model` (a finish's relief: siding courses, bricks, stones) an
+/// empty simpler copy, so the renderer draws it only while it's big on
+/// screen (its ball over 0.3 of the screen's height, `render`'s first
+/// `LOD_SCREEN_SIZES`: out to about 19 m for a 7 by 3.5 m wall face,
+/// where a brick's 1 cm is about a pixel at 1080p) and the flat textured
+/// skin under it carries the look from there. A brick wall face is
+/// ~21,000 triangles; a street of brick houses would draw millions far
+/// away for nothing.
+fn drawn_near_only(model: &mut axcenity_assets::Model) {
+    for primitive in &mut model.primitives {
+        let Some(&corner) = primitive.positions.first() else {
+            continue;
+        };
+        // One triangle with no area: nothing drawn, and every mesh path
+        // still has a mesh to draw.
+        let mut nothing = axcenity_assets::Primitive::new(
+            vec![corner; 3],
+            vec![[0.0, 0.0, 1.0]; 3],
+            vec![[0.0, 0.0]; 3],
+            vec![0, 1, 2],
+            primitive.material.clone(),
+        );
+        nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; 3];
+        primitive.lods = vec![nothing];
+    }
 }
 
 /// Each terrain's identity and edit count, so scatters stand on the
@@ -973,7 +1072,7 @@ pub(crate) fn add_result(
 }
 
 /// A new `class` named `name` with `properties`, in `generator`.
-fn add_instance(
+pub(crate) fn add_instance(
     world: &mut World,
     generator: InstanceId,
     class: ClassName,

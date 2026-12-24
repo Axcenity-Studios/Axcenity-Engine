@@ -35,6 +35,7 @@ mod cladding;
 mod finish;
 mod foundation;
 mod gable_accents;
+mod gables;
 mod grade;
 mod openings;
 mod porches;
@@ -42,6 +43,9 @@ mod railings;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
+mod roof_faces;
+mod roof_shapes;
+mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
@@ -50,6 +54,7 @@ mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+mod wall_sides;
 pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -60,7 +65,12 @@ pub use porches::{
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
-pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
+pub use roof_shapes::{Profile, is_upright};
+pub use roofing::Covering as RoofCovering;
+pub use roofs::{
+    Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
+};
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
@@ -69,6 +79,10 @@ pub use stairs::{
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
+pub use wall_sides::{
+    Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
+    outside_finish,
+};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -279,6 +293,10 @@ pub struct PlanSettings {
     pub plinth: Option<(f32, cladding::Layer)>,
     /// The stem wall and footing under the outside walls, if any.
     pub foundation: Option<foundation::Foundation>,
+    // Wall sides:
+    /// The finish on its walls' outsides, and on their insides.
+    pub outside_finish: wall_sides::Side,
+    pub inside_finish: wall_sides::Side,
 }
 
 /// One wall, on the plan.
@@ -292,6 +310,10 @@ pub struct Wall {
     /// Units its top at `end` is above its top at `start` (`height`): a
     /// sloping top.
     pub rise: f32,
+    // Wall sides:
+    /// Its own finish outside and inside, over its room's and plan's.
+    pub outside_finish: wall_sides::Side,
+    pub inside_finish: wall_sides::Side,
 }
 
 impl Wall {
@@ -388,6 +410,11 @@ pub struct Room {
     /// The PlanRoof over it, if it has its own (a wing's); none is the
     /// plan's main roof.
     pub roof: Option<InstanceId>,
+    // Wall sides:
+    /// The finish on its side of the walls round it, over the plan's.
+    pub wall_finish: wall_sides::Side,
+    /// Whether a roof covers it (false: open to the sky).
+    pub has_roof: bool,
 }
 
 /// A FloorPlan read from the world: its settings and what's in it, in
@@ -495,7 +522,7 @@ impl Plan {
             turn: vector("Orientation").map_or(0.0, |o| o.y),
             wall_height,
             wall_thickness,
-            wall_material: material(instance, "WallMaterial", Material::SmoothPlastic),
+            wall_material: material(instance, "WallMaterial", Material::Plastic),
             wall_variant: path(instance, "WallMaterialVariant"),
             wall_color: color(instance, "WallColor", Color3::new(0.88, 0.86, 0.82)),
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
@@ -533,6 +560,9 @@ impl Plan {
                 }
                 _ => None,
             },
+            // Wall sides:
+            outside_finish: wall_sides::Side::of(instance, "OutsideFinish", "OutsideFinishColor"),
+            inside_finish: wall_sides::Side::of(instance, "InsideFinish", "InsideFinishColor"),
         };
         let mut walls = Vec::new();
         let mut openings = Vec::new();
@@ -566,6 +596,17 @@ impl Plan {
                         height: own("Height", wall_height, 1000.0),
                         thickness: own("Thickness", wall_thickness, 50.0),
                         rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
+                        // Wall sides:
+                        outside_finish: wall_sides::Side::of(
+                            item,
+                            "OutsideFinish",
+                            "OutsideFinishColor",
+                        ),
+                        inside_finish: wall_sides::Side::of(
+                            item,
+                            "InsideFinish",
+                            "InsideFinishColor",
+                        ),
                     });
                 }
                 ClassName::PlanOpening => openings.push(Opening {
@@ -630,11 +671,18 @@ impl Plan {
                         Some(Value::Instance(roof)) => *roof,
                         _ => None,
                     },
+                    // Wall sides:
+                    wall_finish: wall_sides::Side::of(item, "WallFinish", "WallFinishColor"),
+                    has_roof: flag(item, "HasRoof", true),
                 }),
                 ClassName::PlanRoof => roofs.push(Roof {
                     id: child,
                     shape: RoofShape::of(item.property("Shape")),
                     pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
+                    break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
+                    parapet: number(item, "Parapet", 1.5).clamp(0.0, 100.0),
                     overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
                     thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
                     material: material(item, "Material", Material::Slate),
@@ -652,6 +700,8 @@ impl Plan {
                     flashing: flag(item, "ValleyFlashing", true),
                     brackets: Brackets::of(item),
                     gable_accent: GableAccent::of(item),
+                    // Roofing materials:
+                    covering: roofing::Covering::of(item.property("Covering")),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -677,7 +727,7 @@ impl Plan {
                     width: number(item, "Width", 1.0).clamp(0.1, 50.0),
                     shape: ColumnShape::of(item.property("Shape")),
                     trim: flag(item, "Trim", true),
-                    material: material(item, "Material", Material::SmoothPlastic),
+                    material: material(item, "Material", Material::Plastic),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
@@ -1285,14 +1335,15 @@ impl Layout {
     /// rooms whose `Roof` is it, joined into one outline where they meet.
     /// A roof no room names covers the rest: the plan's outlines when no
     /// room names any roof, else every space but those another roof
-    /// covers.
+    /// covers. A room with `has_roof` false is under none (a courtyard);
+    /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan
             .rooms
             .iter()
-            .filter(|room| room.roof == Some(roof.id))
+            .filter(|room| room.roof == Some(roof.id) && room.has_roof)
             .filter_map(|room| space_of(room.point))
             .collect();
         if !own.is_empty() {
@@ -1303,21 +1354,31 @@ impl Layout {
             .rooms
             .iter()
             .filter(|room| {
-                room.roof
-                    .is_some_and(|r| r != roof.id && roofs.contains(&r))
+                // Open to the sky, or under another roof.
+                !room.has_roof
+                    || room
+                        .roof
+                        .is_some_and(|r| r != roof.id && roofs.contains(&r))
             })
             .filter_map(|room| space_of(room.point))
             .collect();
         if taken.is_empty() {
             return self.outlines(plan);
         }
-        joined(
-            spaces
-                .iter()
-                .filter(|space| !taken.contains(space))
-                .cloned()
-                .collect(),
-        )
+        let left: Vec<Vec<Vec2>> = spaces
+            .iter()
+            .filter(|space| !taken.contains(space))
+            .cloned()
+            .collect();
+        let together = joined(left.clone());
+        // Joined round a courtyard open to the sky, the outline would roof
+        // it over too: then each space gets its own roof.
+        let covered: f32 = together.iter().map(|o| area(o)).sum();
+        let own: f32 = left.iter().map(|o| area(o)).sum();
+        if covered > own + 0.01 {
+            return left;
+        }
+        together
     }
 
     /// The outline of every space the walls close round (their middle
@@ -1717,6 +1778,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         }
     }
     out.extend(cladding::cladding_blocks(plan, layout, index));
+    out.extend(wall_sides::blocks(plan, layout, index));
     out.extend(foundation::foundation_blocks(plan, layout, index));
     out.truncate(MAX_BLOCKS);
     out
@@ -1805,7 +1867,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
         );
     }
     if room.ceiling {
-        let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);
+        let look = part(Material::Plastic, room.ceiling_color, 0.0);
         let top = plan.settings.wall_height;
         let wells: Vec<Vec<Vec2>> = plan.stairs.iter().flat_map(Stair::wells).collect();
         out.extend(stairs::holed_slab(

@@ -1388,6 +1388,9 @@ impl EditorApp {
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
+        if self.road_tool.is_some() {
+            self.road_lines.refresh(&self.world);
+        }
         self.update_sequence_preview();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
@@ -1584,7 +1587,9 @@ impl EditorApp {
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
-                            road_tool: self.road_tool.map(|preset| preset.overall_width()),
+                            road_tool: self.road_tool.map(|_| {
+                                self.road_draw.drawing(&self.road_options, &self.road_lines)
+                            }),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,

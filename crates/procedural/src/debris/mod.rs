@@ -1,6 +1,7 @@
 //! Ground debris grown from a recipe, as trees are (`.axdebris` files,
 //! [`recipe`]): rocks (boulders, rocks, stones, pebbles, slabs and
-//! outcrops: [`rock`]) and wood (sticks, branches and logs: [`wood`]),
+//! outcrops: [`rock`]) and wood (sticks, branches, logs and stumps:
+//! [`wood`], with [`fungi`] on logs and stumps),
 //! each in one of six environments ([`looks`]) that pick its stone or
 //! bark and what settles on it.
 //!
@@ -14,6 +15,8 @@
 //! machine ([`DEBRIS_GENERATOR_VERSION`] changes when the output does).
 
 pub mod bake;
+mod dress;
+mod fungi;
 pub mod looks;
 mod noise;
 pub mod recipe;
@@ -26,12 +29,13 @@ use axcenity_assets::{Model, ModelError, ModelMaterial, Primitive};
 use glam::Vec3;
 
 pub use bake::{Baked, Photo, Picture, bake};
+pub use dress::{Dressing, ScanMaps, ScanSurface, dress, fungi_for_scan, mossed_scan};
 pub use looks::{Cover, Look, MapSet, Packing};
 pub use recipe::{DEBRIS_FORMAT, DebrisRecipe, Detail, Environment, Kind, Shape, made_with};
 
 /// Bump when the same recipe would give a different model or maps, so
 /// anything kept from an older one is made again.
-pub const DEBRIS_GENERATOR_VERSION: u32 = 2;
+pub const DEBRIS_GENERATOR_VERSION: u32 = 6;
 
 /// One copy's mesh, in units.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,11 +56,13 @@ impl DebrisMesh {
 #[derive(Clone, Debug)]
 enum Form {
     Rock {
+        shape: rock::RockShape,
         grid: rock::Grid,
         charts: rock::Charts,
     },
     Wood {
         tubes: Vec<wood::Tube>,
+        fungi: Vec<fungi::Fungus>,
         layout: wood::Layout,
     },
 }
@@ -74,15 +80,25 @@ pub fn generate(recipe: &DebrisRecipe) -> Debris {
     let recipe = recipe.clone().clamped();
     if recipe.kind.is_wood() {
         let tubes = wood::tubes(&recipe);
-        let layout = wood::layout(&recipe, &tubes);
+        let fungi = fungi::grow(&recipe, &tubes);
+        let layout = wood::layout(&recipe, &tubes, &fungi);
         let density = wood::density(&recipe);
         let levels = [1.0, 0.45, 0.2]
             .iter()
-            .map(|share| wood::mesh(&tubes, &layout, (density * share).max(0.35)))
+            .map(|share| {
+                let density = (density * share).max(0.35);
+                let mut mesh = wood::mesh(&tubes, &layout, density);
+                fungi::mesh_into(&fungi, &layout, density, &mut mesh);
+                mesh
+            })
             .collect();
         return Debris {
             levels,
-            form: Form::Wood { tubes, layout },
+            form: Form::Wood {
+                tubes,
+                fungi,
+                layout,
+            },
         };
     }
     let look = recipe.environment.look();
@@ -96,7 +112,11 @@ pub fn generate(recipe: &DebrisRecipe) -> Debris {
         .collect();
     Debris {
         levels,
-        form: Form::Rock { grid, charts },
+        form: Form::Rock {
+            shape,
+            grid,
+            charts,
+        },
     }
 }
 

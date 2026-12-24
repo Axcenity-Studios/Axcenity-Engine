@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan gables carry the wall's siding"
+details = "A floor plan's gable ends now use the outside finish of the wall under them (siding, brick, stone or any of the wall finishes) all the way up to the roof, instead of a plain triangle above the eaves."
+features = ["editor.floor-plans"]
+prs = [1284]

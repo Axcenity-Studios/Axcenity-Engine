@@ -210,13 +210,19 @@ pub fn show(
                         .size(theme::size::ICON_MEDIUM)
                         .color(theme::class_color(instance.class(), ui.visuals())),
                 );
-                // The class keeps its room; a long name ends in "…".
-                let class = ui.painter().layout_no_wrap(
-                    instance.class().as_str().to_owned(),
-                    egui::FontId::proportional(theme::type_scale::SMALL),
-                    palette.text_weak,
-                );
-                let name_room = ui.available_width() - class.size().x - ui.spacing().item_spacing.x;
+                // The class keeps its room; a long name ends in "…". A name
+                // that is its class (Lighting, Workspace) says it once.
+                let class = (instance.name() != instance.class().as_str()).then(|| {
+                    ui.painter().layout_no_wrap(
+                        instance.class().as_str().to_owned(),
+                        egui::FontId::proportional(theme::type_scale::SMALL),
+                        palette.text_weak,
+                    )
+                });
+                let class_width = class
+                    .as_ref()
+                    .map_or(0.0, |class| class.size().x + ui.spacing().item_spacing.x);
+                let name_room = ui.available_width() - class_width;
                 ui.scope(|ui| {
                     ui.set_max_width(name_room.max(24.0));
                     ui.add(
@@ -228,7 +234,9 @@ pub fn show(
                         .truncate(),
                     );
                 });
-                ui.label(class);
+                if let Some(class) = class {
+                    ui.label(class);
+                }
             });
             if !playing && crate::animation::can_animate(instance.class()) {
                 let icon = theme::AnimKind::Animator.rich_icon(ui.visuals());
@@ -438,7 +446,7 @@ pub fn show(
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let filter = filter.trim();
             let filtering = !filter.is_empty();
-            let open = filtering.then_some(true);
+            let open = (filtering || every_section_open(ui.ctx())).then_some(true);
             let shows = |title: &str, name: &str| {
                 !filtering
                     || name_matches(instance.class(), name, filter)
@@ -468,7 +476,9 @@ pub fn show(
                 shown_any |= data.contains(&true);
                 section(ui, tr_key("Data"), open, data.contains(&true), |ui| {
                   if data[0] {
-                    if let Some(keep) = field_name_with_pin(ui, class, "Name", pin(Field::Name)) {
+                    if let Some(keep) =
+                        field_name_with_pin(ui, class, "Data", "Name", pin(Field::Name))
+                    {
                         edit = Some(Edit::Keep(Field::Name, keep));
                     }
                     let mut name = instance.name().to_string();
@@ -490,7 +500,7 @@ pub fn show(
                     ui.end_row();
                   }
                   if data[1] {
-                    described_name(ui, class, "ClassName");
+                    described_name(ui, class, "Data", "ClassName");
                     ui.label(instance.class().as_str());
                     ui.end_row();
                   }
@@ -512,7 +522,7 @@ pub fn show(
                 };
                 // One property's row: its name (with ↺, the prefab's ↺ or
                 // Play's pin) and its control.
-                let mut row = |ui: &mut egui::Ui, name: &'static str, value: Value| {
+                let mut row = |ui: &mut egui::Ui, section: &str, name: &'static str, value: Value| {
                     let field = Field::Property(name);
                     let reset = defaults
                         .get(name)
@@ -523,11 +533,11 @@ pub fn show(
                             edit = Some(made);
                         }
                     } else if let Some(default) = reset {
-                        if field_name_with_reset(ui, class, name, default) {
+                        if field_name_with_reset(ui, class, section, name, default) {
                             edit = Some(Edit::Property(name, default.clone()));
                         }
                     } else if let Some(keep) =
-                        field_name_with_pin(ui, class, name, pin(field))
+                        field_name_with_pin(ui, class, section, name, pin(field))
                     {
                         edit = Some(Edit::Keep(field, keep));
                     }
@@ -558,13 +568,55 @@ pub fn show(
                             None
                         }
                         // An ObjectValue's Value picks from the world.
-                        Value::Instance(target) => object_control(ui, world, id, target)
+                        Value::Instance(target) => object_control(ui, world, id, name, target)
                             .map(|target| Edit::Property(name, Value::Instance(target))),
                         // Shows the material's values while it has none.
                         Value::PhysicalProperties(custom) => {
                             physical_control(ui, instance, custom).map(|custom| {
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
+                        }
+                        // Two ends as one range row (EV Range, a fog's
+                        // distance); the high end has no row of its own.
+                        Value::Number(low)
+                            if let Some(pair) = values::range_pair(instance.class(), name) =>
+                        {
+                            let high = instance
+                                .property(pair.high)
+                                .and_then(Value::as_number)
+                                .unwrap_or(low);
+                            values::range_row(ui, name, &pair, low, high)
+                        }
+                        // Lighting's fixed Exposure, in stops.
+                        Value::Number(multiplier)
+                            if instance.class() == ClassName::Lighting && name == "Exposure" =>
+                        {
+                            values::fixed_exposure(ui, multiplier)
+                                .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A number with no limits of its own, as a scrub box.
+                        Value::Number(number)
+                            if let Some(rule) = values::scrub_rule(instance.class(), name) =>
+                        {
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
+                        }
+                        // The weather's painted indoor and outdoor cells: made
+                        // with the paint tool (Weather tool panel), so only
+                        // counted here, never typed.
+                        Value::String(mask)
+                            if instance.class() == ClassName::Weather && name == "SurfaceMask" =>
+                        {
+                            let cells = axcenity_scene::parse_surface_mask(&mask).len();
+                            let text = match cells {
+                                0 => tr("None painted").to_owned(),
+                                count => tr_args("{count} cells painted", &[("count", &count)]),
+                            };
+                            ui.weak(text).tip(tr(
+                                "Where weather is kept out or let in by hand: paint it with \
+                                 the Surface Mask Paint Tool below the properties.",
+                            ));
+                            None
                         }
                         // A part's built-in material and its material file, in
                         // one list (its MaterialVariant row isn't shown).
@@ -585,8 +637,10 @@ pub fn show(
                     }
                     ui.end_row();
                 };
-                // Rare settings go in Advanced, at the end and closed until
-                // opened, so the common ones come first.
+                // Each section shows its main settings, then its rare ones
+                // folded under "Advanced (N)" at its end, closed until
+                // opened (inspector overhaul, Paul 2026-12-24). A class
+                // laid out in `labels.rs` keeps its own Advanced section.
                 let mut advanced = Vec::new();
                 for mut group in sections(instance) {
                     group.properties.retain(|(name, _)| shows(group.title, name));
@@ -594,18 +648,44 @@ pub fn show(
                     if class.is_base_part() {
                         group.properties.retain(|(name, _)| *name != "MaterialVariant");
                     }
+                    // Settings that do nothing while another is off wait
+                    // until it's on (filtering still finds them).
+                    if !filtering {
+                        group
+                            .properties
+                            .retain(|(name, _)| !groups::hidden_by(instance, name));
+                    }
+                    if group.title == ADVANCED {
+                        advanced.extend(group.properties);
+                        continue;
+                    }
                     let (rare, common): (Vec<_>, Vec<_>) = group
                         .properties
                         .into_iter()
                         .partition(|(name, _)| is_advanced(class, name));
-                    advanced.extend(rare);
-                    if common.is_empty() {
+                    if common.is_empty() && rare.is_empty() {
                         continue;
                     }
                     shown_any = true;
-                    section(ui, group.title, open, true, |ui| {
-                        for (name, value) in common {
-                            row(ui, name, value);
+                    let title = group.title;
+                    let changed = rare
+                        .iter()
+                        .filter(|(name, value)| {
+                            defaults.get(name).is_some_and(|default| default != value)
+                        })
+                        .count();
+                    section_with_header(ui, title, open, preset_header(instance), |ui| {
+                        crate::responsive::form(ui, title, |ui| {
+                            for (name, value) in common {
+                                row(ui, title, name, value);
+                            }
+                        });
+                        if !rare.is_empty() {
+                            advanced_fold(ui, title, rare.len(), changed, open, |ui| {
+                                for (name, value) in rare {
+                                    row(ui, title, name, value);
+                                }
+                            });
                         }
                     });
                 }
@@ -652,9 +732,17 @@ pub fn show(
                     };
                     section_titled(ui, ADVANCED, &title, false, open, |ui| {
                         for (name, value) in advanced {
-                            row(ui, name, value);
+                            row(ui, ADVANCED, name, value);
                         }
                     });
+                }
+                // A preset picked in a section's header.
+                if let Some(made) = ui
+                    .ctx()
+                    .data_mut(|data| data.remove_temp::<Option<Edit>>(preset_pick_id()))
+                    .flatten()
+                {
+                    edit = Some(made);
                 }
                 // Services keep neither in the world file.
                 // While filtering, they show if their title or one of their
@@ -707,6 +795,7 @@ mod lengths;
 mod many;
 mod mechanism;
 mod plugin_rows;
+mod presets;
 mod stairs;
 mod values;
 #[cfg(test)]
@@ -718,6 +807,7 @@ pub use files::offer_material_files;
 use files::*;
 use groups::*;
 pub use groups::{is_advanced, is_map, sections};
+pub use presets::weather_values as weather_preset_values;
 use values::*;
 pub(crate) use values::{color_control, enum_items};
 
@@ -768,37 +858,46 @@ fn attributes_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>
             ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
         field_name(ui, "Add");
         ui.vertical(|ui| {
-            ui.add(
+            let name_box = ui.add(
                 egui::TextEdit::singleline(&mut name)
                     .hint_text(tr("Name"))
                     .desired_width(f32::INFINITY),
             );
-            ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt(id.with("type"))
-                    .selected_text(ATTRIBUTE_TYPES[kind].0)
-                    .show_ui(ui, |ui| {
-                        for (index, (label, _)) in ATTRIBUTE_TYPES.iter().enumerate() {
-                            ui.selectable_value(&mut kind, index, *label);
-                        }
-                    });
-                let taken = instance.attribute(&name).is_some();
-                let valid = is_attribute_name(&name) && !taken;
-                let hint = if taken {
-                    "It already has an attribute with this name."
-                } else {
-                    "Names are 1 to 100 letters, digits and underscores."
-                };
-                let add = ui
-                    .add_enabled(valid, egui::Button::new(format!("{} Add", icons::PLUS)))
-                    .on_disabled_hover_text(hint);
-                if add.clicked() {
-                    edit = Some(Edit::Attribute(
-                        name.clone(),
-                        Some(ATTRIBUTE_TYPES[kind].1()),
-                    ));
-                    name.clear();
-                }
-            });
+            // Kept inside the column: the + button at the name box's right
+            // edge, the type list filling the rest.
+            let row = egui::vec2(name_box.rect.width(), ui.spacing().interact_size.y);
+            ui.allocate_ui_with_layout(
+                row,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let taken = instance.attribute(&name).is_some();
+                    let valid = is_attribute_name(&name) && !taken;
+                    let hint = if taken {
+                        "It already has an attribute with this name."
+                    } else {
+                        "Names are 1 to 100 letters, digits and underscores."
+                    };
+                    let add = ui
+                        .add_enabled(valid, egui::Button::new(icons::PLUS))
+                        .on_hover_text(tr("Add the attribute"))
+                        .on_disabled_hover_text(hint);
+                    if add.clicked() {
+                        edit = Some(Edit::Attribute(
+                            name.clone(),
+                            Some(ATTRIBUTE_TYPES[kind].1()),
+                        ));
+                        name.clear();
+                    }
+                    egui::ComboBox::from_id_salt(id.with("type"))
+                        .width(ui.available_width())
+                        .selected_text(ATTRIBUTE_TYPES[kind].0)
+                        .show_ui(ui, |ui| {
+                            for (index, (label, _)) in ATTRIBUTE_TYPES.iter().enumerate() {
+                                ui.selectable_value(&mut kind, index, *label);
+                            }
+                        });
+                },
+            );
         });
         ui.data_mut(|data| data.insert_temp(id, (name, kind)));
         ui.end_row();
@@ -813,16 +912,20 @@ fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> O
     section(ui, tr_key("Tags"), open, true, |ui| {
         field_name(ui, "Tags");
         ui.vertical(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                for tag in instance.tags() {
-                    let chip = egui::Button::new(format!("{} {tag}  {}", icons::TAG, icons::X))
-                        .corner_radius(10.0)
-                        .small();
-                    if ui.add(chip).tip(format!("Remove the tag {tag}")).clicked() {
-                        edit = Some(Edit::RemoveTag(tag.clone()));
+            // No row for chips until there's a tag (an empty row would
+            // push the box along).
+            if !instance.tags().is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for tag in instance.tags() {
+                        let chip = egui::Button::new(format!("{} {tag}  {}", icons::TAG, icons::X))
+                            .corner_radius(10.0)
+                            .small();
+                        if ui.add(chip).tip(format!("Remove the tag {tag}")).clicked() {
+                            edit = Some(Edit::RemoveTag(tag.clone()));
+                        }
                     }
-                }
-            });
+                });
+            }
             let id = ui.id().with("new tag");
             let mut text: String = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
             let response = ui.add(
@@ -855,6 +958,7 @@ fn object_control(
     ui: &mut egui::Ui,
     world: &World,
     owner: InstanceId,
+    name: &str,
     target: Option<InstanceId>,
 ) -> Option<Option<InstanceId>> {
     let target = target.filter(|&target| world.contains(target));
@@ -862,7 +966,9 @@ fn object_control(
         .and_then(|target| world.full_name(target))
         .unwrap_or_else(|| "None".to_owned());
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("object value", owner))
+    // Keyed by the property too: an object with two (a gear's Joint0 and
+    // Joint1) needs two lists.
+    egui::ComboBox::from_id_salt(("object value", owner, name))
         .selected_text(current)
         .truncate()
         .show_ui(ui, |ui| {
@@ -906,6 +1012,117 @@ fn section(
     section_titled(ui, title, tr(title), true, open, rows);
 }
 
+/// A section's preset dropdown in its header: what it's called now
+/// ("Custom" when its values match none) and the edit a pick makes.
+pub(crate) struct PresetHeader {
+    pub current: &'static str,
+    pub choices: Vec<(&'static str, &'static str)>,
+    pub pick: Box<dyn Fn(&'static str) -> Option<Edit>>,
+}
+
+/// The preset dropdown `instance`'s sections have in their headers.
+fn preset_header(instance: &Instance) -> impl Fn(&str) -> Option<PresetHeader> + '_ {
+    move |title| presets::header(instance, title)
+}
+
+/// [`section`] with an optional preset dropdown at its header's right
+/// (`header` gives it for `title`). The rows draw their own forms.
+fn section_with_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    open: Option<bool>,
+    header: impl Fn(&str) -> Option<PresetHeader>,
+    rows: impl FnOnce(&mut egui::Ui),
+) {
+    let picked = std::cell::RefCell::new(None);
+    let mut built = crate::widgets::section(section_icon(title), tr(title))
+        .id_salt(title)
+        .default_open(true)
+        .forced(open);
+    if let Some(preset) = header(title) {
+        let picked = &picked;
+        built = built.header_extra(120.0, move |ui| {
+            let id = ui.id().with(("preset", preset.current));
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(egui::RichText::new(tr(preset.current)).small())
+                .width(110.0)
+                .show_ui(ui, |ui| {
+                    for (choice, about) in &preset.choices {
+                        if ui
+                            .selectable_label(preset.current == *choice, tr(choice))
+                            .on_hover_text(tr(about))
+                            .clicked()
+                            && preset.current != *choice
+                        {
+                            *picked.borrow_mut() = (preset.pick)(choice);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr(
+                    "A preset sets this section's settings together. Change any of them and it says Custom.",
+                ));
+        });
+    }
+    built.show(ui, rows);
+    if let Some(made) = picked.into_inner() {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(preset_pick_id(), made));
+    }
+}
+
+/// Where a preset picked in a section's header waits for the panel to
+/// hand it on (the header is drawn inside the section's own closure).
+fn preset_pick_id() -> egui::Id {
+    egui::Id::new("properties preset picked")
+}
+
+/// Draws every section and Advanced fold open in `ctx` from now on, for
+/// the panel gallery's pictures (`scripts/panel-gallery/`).
+#[cfg(test)]
+pub(crate) fn open_every_section(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(every_section_open_id(), true));
+}
+
+/// Whether [`open_every_section`] was called for `ctx`.
+fn every_section_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(every_section_open_id()))
+        .unwrap_or(false)
+}
+
+fn every_section_open_id() -> egui::Id {
+    egui::Id::new("properties every section open")
+}
+
+/// The fold at the end of a section with its rare settings: "Advanced
+/// (N)", saying how many differ from their defaults, closed until opened
+/// (open while filtering).
+fn advanced_fold(
+    ui: &mut egui::Ui,
+    title: &str,
+    count: usize,
+    changed: usize,
+    open: Option<bool>,
+    rows: impl FnOnce(&mut egui::Ui),
+) {
+    let palette = theme::palette(ui.ctx());
+    let header = match changed {
+        0 => tr_args("Advanced ({count})", &[("count", &count)]),
+        changed => tr_args(
+            "Advanced ({count}) · {changed} changed",
+            &[("count", &count), ("changed", &changed)],
+        ),
+    };
+    ui.add_space(2.0);
+    egui::CollapsingHeader::new(egui::RichText::new(header).small().color(palette.text_weak))
+        .id_salt((title, "advanced"))
+        .default_open(false)
+        .open(open)
+        .show_unindented(ui, |ui| {
+            crate::responsive::form(ui, (title, "advanced"), rows);
+        });
+}
+
 /// [`section`] with a header that can say more than its `title` (which
 /// keeps its open state), and closed at first unless `default_open`.
 fn section_titled(
@@ -916,7 +1133,19 @@ fn section_titled(
     open: Option<bool>,
     rows: impl FnOnce(&mut egui::Ui),
 ) {
-    let icon = match title {
+    // Every section's names take the same width (from the panel's), so the
+    // fields line up from one section to the next. In a narrow panel the
+    // values go under their names instead.
+    crate::widgets::section(section_icon(title), header)
+        .id_salt(title)
+        .default_open(default_open)
+        .forced(open)
+        .show(ui, |ui| crate::responsive::form(ui, title, rows));
+}
+
+/// The icon a section titled `title` has in its header.
+fn section_icon(title: &str) -> &'static str {
+    match title {
         "Data" => icons::IDENTIFICATION_CARD,
         "Appearance" => icons::PALETTE,
         "Behavior" => icons::GEAR,
@@ -944,6 +1173,8 @@ fn section_titled(
         "Water" => icons::WAVES,
         "Effect" => icons::APERTURE,
         "Post-processing" => icons::SPARKLE,
+        "Exposure" => icons::APERTURE,
+        "Tone & Bloom" => icons::SPARKLE,
         "Light" => icons::LIGHTBULB,
         // The building tools' sections (`labels.rs`).
         "Walls" | "Wall" => icons::WALL,
@@ -972,15 +1203,7 @@ fn section_titled(
         // A plugin's rows (`plugin_rows.rs`).
         plugin if plugin.starts_with("plugin:") => icons::PUZZLE_PIECE,
         _ => icons::DOTS_THREE_OUTLINE,
-    };
-    // Every section's names take the same width (from the panel's), so the
-    // fields line up from one section to the next. In a narrow panel the
-    // values go under their names instead.
-    crate::widgets::section(icon, header)
-        .id_salt(title)
-        .default_open(default_open)
-        .forced(open)
-        .show(ui, |ui| crate::responsive::form(ui, title, rows));
+    }
 }
 
 /// A property's name in the left column, after its Keep pin when it was
@@ -989,11 +1212,12 @@ fn section_titled(
 fn field_name_with_pin(
     ui: &mut egui::Ui,
     class: ClassName,
+    section: &str,
     name: &str,
     pin: Option<bool>,
 ) -> Option<bool> {
     let Some(kept) = pin else {
-        described_name(ui, class, name);
+        described_name(ui, class, section, name);
         return None;
     };
     let mut clicked = None;
@@ -1006,7 +1230,7 @@ fn field_name_with_pin(
     crate::widgets::row_name(
         ui,
         false,
-        |ui| described_name(ui, class, name),
+        |ui| described_name(ui, class, section, name),
         |ui| {
             if crate::widgets::icon_button(ui, icons::PUSH_PIN, tooltip, kept).clicked() {
                 clicked = Some(!kept);
@@ -1025,7 +1249,13 @@ fn resettable(default: &Value) -> bool {
 /// A changed property's name, marked as changed, with a ↺ after it that
 /// sets it back to its class's default (one undo step, like any edit).
 /// Returns whether ↺ was clicked.
-fn field_name_with_reset(ui: &mut egui::Ui, class: ClassName, name: &str, default: &Value) -> bool {
+pub(crate) fn field_name_with_reset(
+    ui: &mut egui::Ui,
+    class: ClassName,
+    section: &str,
+    name: &str,
+    default: &Value,
+) -> bool {
     let mut clicked = false;
     let tooltip = match default_text(default) {
         Some(text) => format!("Changed. Click to reset it to the default, {text}."),
@@ -1034,7 +1264,7 @@ fn field_name_with_reset(ui: &mut egui::Ui, class: ClassName, name: &str, defaul
     crate::widgets::row_name(
         ui,
         true,
-        |ui| described_name(ui, class, name),
+        |ui| described_name(ui, class, section, name),
         |ui| clicked = crate::widgets::reset_button(ui, &tooltip),
     );
     clicked
@@ -1112,25 +1342,28 @@ fn field_name(ui: &mut egui::Ui, name: &str) {
 /// property does: the same description scripts' autocomplete and the API
 /// reference give it (`axcenity_script::property_description`), looked up
 /// only while hovered.
-fn described_name(ui: &mut egui::Ui, class: ClassName, name: &str) {
+pub(crate) fn described_name(ui: &mut egui::Ui, class: ClassName, section: &str, name: &str) {
     let palette = theme::palette(ui.ctx());
-    // The building tools' settings go by plain names (`labels.rs`); the
-    // code name scripts use is in the hover.
-    let plain = labels::label(class, name).map(tr);
+    // Every setting goes by a plain name: the building tools' own
+    // (`labels.rs`), or the code name in spaced Title Case without its
+    // section's word (inspector overhaul). The code name scripts use is in
+    // the hover.
+    let plain = shown_name(class, section, name);
     let label = ui.add(
-        egui::Label::new(egui::RichText::new(plain.unwrap_or(name)).color(palette.text_secondary))
+        egui::Label::new(egui::RichText::new(&plain).color(palette.text_secondary))
             .truncate()
             .show_tooltip_when_elided(false),
     );
     let about = description(class, name);
-    if label.hovered() && (about.is_some() || plain.is_some()) {
+    let renamed = plain != name;
+    if label.hovered() && (about.is_some() || renamed) {
         label.on_hover_ui(|ui| {
             ui.set_max_width(320.0);
-            ui.strong(plain.unwrap_or(name));
+            ui.strong(&plain);
             if let Some(about) = about {
                 ui.label(about);
             }
-            if plain.is_some() {
+            if renamed {
                 ui.label(
                     egui::RichText::new(tr_args("In scripts: {name}", &[("name", &name)]))
                         .small()
@@ -1141,11 +1374,22 @@ fn described_name(ui: &mut egui::Ui, class: ClassName, name: &str) {
     }
 }
 
+/// The name `class`'s `name` is shown by in `section`: its plain name from
+/// `labels.rs` (translated), one of [`groups::plain_label`]'s, or the code
+/// name as spaced Title Case without the section's word.
+pub fn shown_name(class: ClassName, section: &str, name: &str) -> String {
+    if let Some(plain) = labels::label(class, name).or_else(|| groups::plain_label(class, name)) {
+        return tr(plain).to_owned();
+    }
+    axcenity_editor_kit::label_text::humanize(name, section)
+}
+
 /// Whether the filter's text matches `class`'s `name`, by its code name or
 /// the plain name Properties shows it by.
 pub fn name_matches(class: ClassName, name: &str, filter: &str) -> bool {
     matches_filter(name, filter)
         || labels::label(class, name)
+            .or_else(|| groups::plain_label(class, name))
             .is_some_and(|plain| matches_filter(plain, filter) || matches_filter(tr(plain), filter))
 }
 
@@ -1233,11 +1477,11 @@ pub fn property_rows(
                 .filter(|default| resettable(default) && **default != value)
             {
                 Some(default) if !locked => {
-                    if field_name_with_reset(ui, class, name, default) {
+                    if field_name_with_reset(ui, class, "", name, default) {
                         edit = Some(Edit::Property(name, default.clone()));
                     }
                 }
-                _ => described_name(ui, class, name),
+                _ => described_name(ui, class, "", name),
             }
             let replaced = class == ClassName::ParticleEmitter
                 && groups::replacing_curve(name)

@@ -57,8 +57,15 @@ use crate::retarget::RetargetProfile;
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod files;
 mod held_ik;
 mod hold;
+mod matching;
+mod ragdoll_run;
+
+use files::*;
+use matching::*;
+use ragdoll_run::*;
 
 /// The bones a Tool's `HoldBones` names, for `hold_tests.rs`.
 #[cfg(test)]
@@ -66,6 +73,7 @@ pub(crate) fn hold_mask_for_test(rig: &axcenity_assets::Rig, bones: &str) -> Arc
     hold::mask(rig, bones)
 }
 mod inspect;
+pub use files::{LoadedClip, load_clip, read_retarget_profile, read_state_machine};
 pub use inspect::{
     AnimatorView, FadeView, FiredView, LayerView, MachineView, MatchView, PlayingView,
 };
@@ -787,8 +795,8 @@ impl Animators {
     /// Steps each posed garment with an enabled ClothSimulation inside
     /// ([`crate::garment_cloth`]), after everything is posed.
     fn simulate_garments(&mut self, world: &mut World, assets: &Assets, dt: f64) {
-        use crate::garment_cloth::{GarmentSettings, Garments, Worn};
-        let mut worn = Vec::new();
+        use crate::garment_cloth::{GarmentSettings, Garments, MOST_GARMENTS, Worn, near};
+        let mut wanted = Vec::new();
         for (simulation, garment, body) in Garments::wanted(world) {
             let Some(settings) = world.get(simulation).map(GarmentSettings::of) else {
                 continue;
@@ -808,6 +816,23 @@ impl Animators {
             let Some(place) = ragdoll::placement_with(world, garment, glam::Mat4::IDENTITY) else {
                 continue;
             };
+            // Far from the viewer it's drawn skinned; nearer ones first.
+            let simulated = self.garments.simulates(garment);
+            let distance = match self.viewer {
+                Some(viewer) => place.w_axis.truncate().distance(viewer),
+                None => 0.0,
+            };
+            if !near(distance, simulated) {
+                continue;
+            }
+            // One already simulated keeps its place a little longer.
+            let rank = if simulated { distance * 0.9 } else { distance };
+            wanted.push((rank, garment, body, settings, posed, model, place));
+        }
+        wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        wanted.truncate(MOST_GARMENTS);
+        let mut worn = Vec::with_capacity(wanted.len());
+        for (_, garment, body, settings, posed, model, place) in wanted {
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -2042,179 +2067,6 @@ impl Animators {
     }
 }
 
-/// Whether the Ragdoll `ragdoll` is on.
-fn is_on(world: &World, ragdoll: InstanceId) -> bool {
-    world
-        .get(ragdoll)
-        .and_then(|r| r.property("Enabled"))
-        .and_then(Value::as_bool)
-        == Some(true)
-}
-
-/// The pose of the MeshPart `owner` with its Ragdoll `ragdoll`, over the
-/// Animator's `base` pose. While it's on, physics moves the bodies and they
-/// pose their bones, and the MeshPart follows the first body (the hips)
-/// across the ground. Once it's off, the pose blends from the ragdoll's last
-/// back to `base` over `BlendTime` seconds, and the bodies follow the pose,
-/// so they're where the animation is when it's turned on again.
-fn run_ragdoll(
-    world: &mut World,
-    owner: InstanceId,
-    ragdoll: InstanceId,
-    rig: &Rig,
-    base: axcenity_assets::Pose,
-    run: &mut RagdollRun,
-    dt: f64,
-) -> axcenity_assets::Pose {
-    let bodies = ragdoll::bodies(world, ragdoll, rig);
-    if is_on(world, ragdoll) {
-        let root = bodies.first().and_then(|body| {
-            let at = world.get(body.part)?.property("Position")?.as_vector3()?;
-            Some(Vec3::new(at.x, at.y, at.z))
-        });
-        if let (Some(now), Some(before), true) = (root, run.root_at, run.on) {
-            let travel = now - before;
-            if let Some(at) = world
-                .get(owner)
-                .and_then(|p| p.property("Position"))
-                .and_then(Value::as_vector3)
-                && travel.is_finite()
-            {
-                let moved = Vector3::new(at.x + travel.x, at.y, at.z + travel.z);
-                let _ = world.set_property(owner, "Position", Value::Vector3(moved));
-            }
-        }
-        run.root_at = root;
-        run.on = true;
-        run.since = 0.0;
-        run.flinch = Default::default();
-        let Some(place) = ragdoll::placement(world, owner, rig) else {
-            return base;
-        };
-        // A powered ragdoll's joints pull toward the animation under it.
-        let strength = world
-            .get(ragdoll)
-            .and_then(|r| r.property("Strength"))
-            .and_then(Value::as_number)
-            .filter(|s| s.is_finite())
-            .unwrap_or(0.0)
-            .clamp(0.0, 1.0) as f32;
-        ragdoll::drive(
-            world,
-            ragdoll,
-            ragdoll::Animated {
-                rig,
-                place,
-                pose: &base,
-                bodies: &bodies,
-            },
-            strength,
-            &mut run.undriven,
-        );
-        let pose = ragdoll::pose_from_bodies(world, rig, place, &base, &bodies);
-        run.face_down = bodies
-            .first()
-            .is_some_and(|hips| ragdoll::faces_down(rig, place, &pose, hips.bone));
-        run.held = Some(pose.clone());
-        return pose;
-    }
-    if run.on {
-        // Physics takes the MeshPart back from rest.
-        run.on = false;
-        if let Some(place) = ragdoll::placement(world, owner, rig) {
-            ragdoll::drive(
-                world,
-                ragdoll,
-                ragdoll::Animated {
-                    rig,
-                    place,
-                    pose: &base,
-                    bodies: &bodies,
-                },
-                0.0,
-                &mut run.undriven,
-            );
-        }
-        run.root_at = None;
-        let still = Value::Vector3(Vector3::new(0.0, 0.0, 0.0));
-        let _ = world.set_property(owner, "AssemblyLinearVelocity", still.clone());
-        let _ = world.set_property(owner, "AssemblyAngularVelocity", still);
-    }
-    let blend_time = world
-        .get(ragdoll)
-        .and_then(|r| r.property("BlendTime"))
-        .and_then(Value::as_number)
-        .filter(|t| t.is_finite())
-        .unwrap_or(0.0)
-        .max(0.0);
-    let mut pose = base;
-    if let Some(held) = &run.held {
-        run.since += dt;
-        let weight = if blend_time > 0.0 {
-            1.0 - run.since / blend_time
-        } else {
-            0.0
-        };
-        if weight > 0.0 {
-            for (bone, from) in pose.iter_mut().zip(held) {
-                *bone = bone.lerp(from, weight as f32);
-            }
-        } else {
-            run.held = None;
-        }
-    }
-    let hits = world
-        .ragdoll_mut(ragdoll)
-        .map(|state| std::mem::take(&mut state.hits))
-        .unwrap_or_default();
-    if let Some(place) = ragdoll::placement(world, owner, rig) {
-        if !hits.is_empty() {
-            let strength = world
-                .get(ragdoll)
-                .and_then(|r| r.property("HitReaction"))
-                .and_then(Value::as_number)
-                .filter(|s| s.is_finite())
-                .unwrap_or(1.0)
-                .max(0.0) as f32;
-            let joints: Vec<glam::Mat4> = rig.world(&pose).into_iter().map(|m| place * m).collect();
-            let hit_bodies = ragdoll::hit_bodies(world, &bodies);
-            for hit in hits {
-                let bone = bodies.iter().find(|b| b.part == hit.body).map(|b| b.bone);
-                let Some(body) = hit_bodies.iter().find(|b| Some(b.bone) == bone) else {
-                    continue;
-                };
-                let point = hit.point.map_or(body.centre, ragdoll::to_vec3);
-                let blow = crate::hit_reaction::Blow {
-                    bone: body.bone,
-                    point,
-                    impulse: ragdoll::to_vec3(hit.impulse),
-                };
-                run.flinch.hit(rig, &joints, &hit_bodies, blow, strength);
-            }
-        }
-        run.flinch.step(dt as f32);
-        run.flinch.apply(rig, place, &mut pose);
-        for (part, position, rotation) in ragdoll::body_places(rig, place, &pose, &bodies) {
-            ragdoll::move_body(world, part, position, rotation, dt);
-        }
-    }
-    pose
-}
-
-/// `Enabled` and `Speed` of an Animator or Animation.
-fn settings(world: &World, id: InstanceId) -> (bool, f64) {
-    let Some(instance) = world.get(id) else {
-        return (true, 1.0);
-    };
-    let enabled = instance.property("Enabled").and_then(Value::as_bool) != Some(false);
-    let speed = instance
-        .property("Speed")
-        .and_then(Value::as_number)
-        .filter(|speed| speed.is_finite())
-        .unwrap_or(1.0);
-    (enabled, speed)
-}
-
 /// The pose the clips make: the state machine's (each of its layers over
 /// the ones under it, at `layer_weights`), or the rest pose without one,
 /// then each of `bone_layers` over that. Reads nothing but its arguments,
@@ -2432,274 +2284,4 @@ fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: R
     if motion.yaw != 0.0 {
         let _ = world.set_property(part, "Orientation", Value::Vector3(turned));
     }
-}
-
-impl RunningMachine {
-    /// Whether its file, or a clip one of its states plays, is one that
-    /// `is` picks.
-    fn uses(&self, is: impl Fn(&str) -> bool) -> bool {
-        let file = &self.compiled.file;
-        is(&self.path)
-            || file
-                .states
-                .iter()
-                .chain(file.layers.iter().flat_map(|layer| &layer.states))
-                .any(|state| {
-                    state.motion.clips().into_iter().any(|clip| is(clip))
-                        || state.motion.motion_set().is_some_and(|set| is(set))
-                })
-            || self
-                .compiled
-                .motion_databases()
-                .iter()
-                .any(|(_, db)| db.clips.iter().any(|clip| is(&clip.path)))
-    }
-
-    /// Its path, and the name of the state playing and the point in it.
-    fn where_it_is(self) -> (String, String, f64) {
-        let current = self.machine.current;
-        let name = self.compiled.state_name(current.state).to_owned();
-        (self.path, name, current.phase)
-    }
-}
-
-/// Moves `animator`'s simulated character on by `dt` toward its intent and
-/// writes the path it predicts from where `owner` stands (MM2). Without an
-/// intent there's no path.
-fn predict_path(
-    world: &mut World,
-    owner: InstanceId,
-    animator: InstanceId,
-    simulated: &mut Option<crate::trajectory::Simulated>,
-    dt: f64,
-) {
-    use crate::trajectory::Springs;
-    let intent = world.animator(animator).and_then(|live| live.intent);
-    let at = world.get(owner).and_then(|thing| {
-        let position = thing.property("Position").and_then(Value::as_vector3)?;
-        let facing = thing
-            .property("Orientation")
-            .and_then(Value::as_vector3)
-            .map_or(0.0, |o| o.y.to_radians());
-        Some((Vec3::new(position.x, position.y, position.z), facing))
-    });
-    let (Some(intent), Some((position, facing_now))) = (intent, at) else {
-        *simulated = None;
-        if let Some(live) = world.animator_mut(animator) {
-            live.trajectory = None;
-        }
-        return;
-    };
-    let velocity = Vec3::new(intent.velocity.x, 0.0, intent.velocity.z);
-    let velocity = if velocity.is_finite() {
-        velocity
-    } else {
-        Vec3::ZERO
-    };
-    let facing = intent
-        .facing
-        .filter(|facing| facing.is_finite())
-        .unwrap_or(facing_now);
-    let springs = Springs::default();
-    let sim = simulated.get_or_insert_with(Default::default);
-    sim.step(velocity, facing_now, facing, dt as f32, springs);
-    let points = sim.predict(position, facing_now, velocity, facing, springs);
-    if let Some(live) = world.animator_mut(animator) {
-        live.trajectory = Some(axcenity_core::Trajectory {
-            points: points
-                .into_iter()
-                .map(|point| axcenity_core::TrajectoryPoint {
-                    time: point.time,
-                    position: axcenity_core::Vector3::new(
-                        point.position.x,
-                        point.position.y,
-                        point.position.z,
-                    ),
-                    facing: point.facing,
-                })
-                .collect(),
-        });
-    }
-}
-
-/// Where the character means to go, for a Motion Matching search: its
-/// predicted path and speed turned into its model file's space (MM4).
-/// `None` without a path.
-fn desired(
-    world: &World,
-    owner: InstanceId,
-    animator: InstanceId,
-    rig: &Rig,
-) -> Option<crate::motion_match::Desired> {
-    let live = world.animator(animator)?;
-    let trajectory = live.trajectory.as_ref()?;
-    let part = world.get(owner)?;
-    let vector = |name| part.property(name).and_then(Value::as_vector3);
-    let (orientation, size) = (vector("Orientation")?, vector("Size")?);
-    let rotation = Quat::from_euler(
-        EulerRot::YXZ,
-        orientation.y.to_radians(),
-        orientation.x.to_radians(),
-        orientation.z.to_radians(),
-    );
-    let size = Vec3::new(size.x, size.y, size.z);
-    let points: Vec<(Vec3, f32)> = trajectory
-        .points
-        .iter()
-        .map(|point| {
-            (
-                Vec3::new(point.position.x, point.position.y, point.position.z),
-                point.facing,
-            )
-        })
-        .collect();
-    let path = crate::motion_db::trajectory_features(&points, rotation, size, rig.fit);
-    let velocity = live.intent.map_or(Vec3::ZERO, |intent| {
-        Vec3::new(intent.velocity.x, 0.0, intent.velocity.z)
-    });
-    let size = Vec3::select(size.abs().cmpgt(Vec3::splat(1e-6)), size, Vec3::ONE);
-    let local = rig
-        .fit
-        .inverse()
-        .transform_vector3(rotation.inverse() * velocity / size);
-    let speed = Vec3::new(local.x, 0.0, local.z).length();
-    Some(crate::motion_match::Desired {
-        path,
-        speed: if speed.is_finite() { speed } else { 0.0 },
-    })
-}
-
-/// Where the frame a Motion Matching state plays goes (MM5): its path
-/// features put back into the world from the character's place now, the
-/// way [`desired`] put the predicted path into the model file's space.
-fn matched_path(
-    world: &World,
-    owner: InstanceId,
-    animator: InstanceId,
-    machine: &RunningMachine,
-    rig: &Rig,
-) -> Option<axcenity_core::Trajectory> {
-    let state = machine.machine.current.state;
-    let (_, db) = machine.compiled.matching(state)?;
-    let matcher = machine.machine.matcher(state)?;
-    let now = world
-        .animator(animator)?
-        .trajectory
-        .as_ref()?
-        .points
-        .first()?;
-    let part = world.get(owner)?;
-    let vector = |name| part.property(name).and_then(Value::as_vector3);
-    let (orientation, size) = (vector("Orientation")?, vector("Size")?);
-    let rotation = Quat::from_euler(
-        EulerRot::YXZ,
-        orientation.y.to_radians(),
-        orientation.x.to_radians(),
-        orientation.z.to_radians(),
-    );
-    let size = Vec3::new(size.x, size.y, size.z);
-    let path = db.path_of(matcher.frame(db));
-    let start = Vec3::new(now.position.x, now.position.y, now.position.z);
-    let mut points = vec![*now];
-    for (k, &time) in crate::trajectory::TIMES.iter().enumerate() {
-        let offset = rig
-            .fit
-            .transform_vector3(Vec3::new(path[k * 2], 0.0, path[k * 2 + 1]));
-        let mut at = start + rotation * (offset * size);
-        at.y = start.y;
-        let (x, z) = (path[6 + k * 2], path[6 + k * 2 + 1]);
-        points.push(axcenity_core::TrajectoryPoint {
-            time,
-            position: Vector3::new(at.x, at.y, at.z),
-            facing: now.facing + (-x).atan2(-z),
-        });
-    }
-    Some(axcenity_core::Trajectory { points })
-}
-
-/// True for a `.gltf`, `.glb` or `.fbx` path.
-fn is_model_file(path: &str) -> bool {
-    ModelFormat::of(std::path::Path::new(path)).is_some()
-}
-
-/// Whether a change to the file at `path` can change how any clip binds:
-/// a model file (its takes and skeleton), a rig definition (its bone map,
-/// for retargeting) or a retarget profile.
-fn rebinds_everything(path: &str) -> bool {
-    is_model_file(path)
-        || axcenity_assets::is_rig_definition(path)
-        || crate::retarget::is_retarget_profile(path)
-}
-
-/// Reads the state machine file at `path`.
-pub fn read_state_machine(assets: &Assets, path: &str) -> Result<StateMachineFile, String> {
-    let bytes = assets.read_file(path)?;
-    let text = String::from_utf8(bytes).map_err(|_| "it isn't text".to_owned())?;
-    StateMachineFile::from_json(&text).map_err(|err| err.0)
-}
-
-/// A clip file read with what binding it needs: the takes of the model
-/// file it's linked to (`None` if it isn't linked, or that file can't be
-/// read), the project's rig definitions, and its link's retarget profile.
-#[derive(Clone, Debug)]
-pub struct LoadedClip {
-    pub file: ClipFile,
-    pub takes: Option<Arc<Vec<Take>>>,
-    pub rigs: Arc<RigDefinitions>,
-    pub profile: Option<Arc<RetargetProfile>>,
-}
-
-impl LoadedClip {
-    /// A clip read from somewhere else (a test, an editor's open document),
-    /// with no rig definitions or profile.
-    pub fn new(file: ClipFile, takes: Option<Arc<Vec<Take>>>) -> Self {
-        Self {
-            file,
-            takes,
-            rigs: Arc::default(),
-            profile: None,
-        }
-    }
-
-    /// Binds it to `rig` ([`Clip::bind_with`]).
-    pub fn bind(self, rig: Option<&Rig>) -> Result<Clip, String> {
-        Clip::bind_with(
-            self.file,
-            self.takes,
-            rig,
-            &self.rigs,
-            self.profile.as_deref(),
-        )
-    }
-}
-
-/// Reads the clip file at `path`, the takes of the model file it's
-/// linked to, the project's rig definitions, and its retarget profile.
-pub fn load_clip(assets: &Assets, path: &str) -> Result<LoadedClip, String> {
-    let bytes = assets.read_file(path)?;
-    let text = String::from_utf8(bytes).map_err(|_| "it isn't text".to_owned())?;
-    let file = ClipFile::from_json(&text).map_err(|err| err.0)?;
-    let takes = file
-        .link
-        .as_ref()
-        .and_then(|link| assets.takes(&link.source));
-    let profile = match file.link.as_ref().and_then(|link| link.retarget.as_deref()) {
-        Some(path) => Some(Arc::new(read_retarget_profile(assets, path).map_err(
-            |why| format!("its retarget profile `{path}` can't be read: {why}"),
-        )?)),
-        None => None,
-    };
-    Ok(LoadedClip {
-        file,
-        takes,
-        rigs: assets.rig_definitions(),
-        profile,
-    })
-}
-
-/// Reads the retarget profile file at `path`.
-pub fn read_retarget_profile(assets: &Assets, path: &str) -> Result<RetargetProfile, String> {
-    let bytes = assets.read_file(path)?;
-    let text = String::from_utf8(bytes).map_err(|_| "it isn't text".to_owned())?;
-    RetargetProfile::from_json(&text)
 }

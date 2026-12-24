@@ -1,0 +1,925 @@
+//! The built-in wear decals: twenty kinds of cracks, holes and patches,
+//! road paint, rubber and oil, and dirt and debris, each a projected decal
+//! with a colour picture, a normal map, a roughness map and a height map.
+//!
+//! Each is made at random from a seed (`WearDecal::generate`), painted onto
+//! the engine's own ground photos (`Grounds`, which the caller decodes), so
+//! every seed is a different look and the same seed always the same one.
+//! The rest is plain data about them (names, files, real sizes, how each
+//! lies), so the editor's Insert menu and Scatter palette and the road
+//! generator place them the same way. The editor writes their files into a
+//! project (`app/wear_decals.rs`). Behavior: `docs/rendering/decals.md`.
+
+// The drawing loops go pixel by pixel through several layers of the same
+// size at once (colour, depth, a noise field), so they index by pixel.
+#[allow(clippy::needless_range_loop)]
+mod canvas;
+#[allow(clippy::needless_range_loop)]
+mod cracks;
+#[allow(clippy::needless_range_loop)]
+mod litter;
+#[allow(clippy::needless_range_loop)]
+mod markings;
+#[allow(clippy::needless_range_loop)]
+mod repairs;
+mod shapes;
+
+use axcenity_core::{Color3, Value, Vector3};
+use glam::{Mat3, Quat, Vec3};
+
+use canvas::Canvas;
+pub use canvas::{GroundKind, GroundPacking, GroundPhoto, Grounds, WearMaps};
+
+use crate::orientation_from_rotation;
+use crate::rng::Rng;
+
+/// Where a project keeps the wear decals' maps.
+pub const WEAR_DECAL_FOLDER: &str = "assets/decals";
+
+/// Units in a metre (1 unit = 0.35 m).
+const UNITS_A_METRE: f32 = 1.0 / 0.35;
+
+/// One of the built-in wear decals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WearDecal {
+    AsphaltCracks,
+    AlligatorCracks,
+    SealedCracks,
+    ConcreteCracks,
+    OpenPothole,
+    SealedPatch,
+    ColdPatch,
+    TrenchPatch,
+    WhiteLine,
+    YellowLine,
+    Crosswalk,
+    SkidMarks,
+    Burnout,
+    OilStain,
+    GravelDrift,
+    VehicleDebris,
+    CurbGravel,
+    CurbLeaves,
+    CurbLitter,
+    DirtTrail,
+}
+
+/// The kinds of wear decal, as Insert ▸ Decals groups them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WearGroup {
+    Cracks,
+    HolesAndPatches,
+    PaintAndRubber,
+    DirtAndDebris,
+}
+
+impl WearGroup {
+    pub const ALL: [WearGroup; 4] = [
+        WearGroup::Cracks,
+        WearGroup::HolesAndPatches,
+        WearGroup::PaintAndRubber,
+        WearGroup::DirtAndDebris,
+    ];
+
+    /// Its heading in a menu.
+    pub fn label(self) -> &'static str {
+        match self {
+            WearGroup::Cracks => "Cracks",
+            WearGroup::HolesAndPatches => "Holes and patches",
+            WearGroup::PaintAndRubber => "Paint, rubber and oil",
+            WearGroup::DirtAndDebris => "Dirt and debris",
+        }
+    }
+}
+
+/// The four maps of a wear decal, as paths in the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WearDecalFiles {
+    /// sRGB colour, with where it shows in alpha (`Texture`).
+    pub color: String,
+    /// OpenGL normal map (`NormalMap`).
+    pub normal: String,
+    /// Roughness in red (`RoughnessMap`).
+    pub roughness: String,
+    /// Height in red, light at the surface (`HeightMap`).
+    pub height: String,
+}
+
+impl WearDecalFiles {
+    /// The paths, in the order color, normal, roughness, height.
+    pub fn all(&self) -> [&str; 4] {
+        [&self.color, &self.normal, &self.roughness, &self.height]
+    }
+}
+
+impl WearDecal {
+    pub const ALL: [WearDecal; 20] = [
+        WearDecal::AsphaltCracks,
+        WearDecal::AlligatorCracks,
+        WearDecal::SealedCracks,
+        WearDecal::ConcreteCracks,
+        WearDecal::OpenPothole,
+        WearDecal::SealedPatch,
+        WearDecal::ColdPatch,
+        WearDecal::TrenchPatch,
+        WearDecal::WhiteLine,
+        WearDecal::YellowLine,
+        WearDecal::Crosswalk,
+        WearDecal::SkidMarks,
+        WearDecal::Burnout,
+        WearDecal::OilStain,
+        WearDecal::GravelDrift,
+        WearDecal::VehicleDebris,
+        WearDecal::CurbGravel,
+        WearDecal::CurbLeaves,
+        WearDecal::CurbLitter,
+        WearDecal::DirtTrail,
+    ];
+
+    /// The name a placed decal gets, such as `AsphaltCracks`.
+    pub fn name(self) -> &'static str {
+        match self {
+            WearDecal::AsphaltCracks => "AsphaltCracks",
+            WearDecal::AlligatorCracks => "AlligatorCracks",
+            WearDecal::SealedCracks => "SealedCracks",
+            WearDecal::ConcreteCracks => "ConcreteCracks",
+            WearDecal::OpenPothole => "OpenPothole",
+            WearDecal::SealedPatch => "SealedPatch",
+            WearDecal::ColdPatch => "ColdPatch",
+            WearDecal::TrenchPatch => "TrenchPatch",
+            WearDecal::WhiteLine => "WhiteLine",
+            WearDecal::YellowLine => "YellowLine",
+            WearDecal::Crosswalk => "Crosswalk",
+            WearDecal::SkidMarks => "SkidMarks",
+            WearDecal::Burnout => "Burnout",
+            WearDecal::OilStain => "OilStain",
+            WearDecal::GravelDrift => "GravelDrift",
+            WearDecal::VehicleDebris => "VehicleDebris",
+            WearDecal::CurbGravel => "CurbGravel",
+            WearDecal::CurbLeaves => "CurbLeaves",
+            WearDecal::CurbLitter => "CurbLitter",
+            WearDecal::DirtTrail => "DirtTrail",
+        }
+    }
+
+    /// Its group in a menu.
+    pub fn group(self) -> WearGroup {
+        match self {
+            WearDecal::AsphaltCracks
+            | WearDecal::AlligatorCracks
+            | WearDecal::SealedCracks
+            | WearDecal::ConcreteCracks => WearGroup::Cracks,
+            WearDecal::OpenPothole
+            | WearDecal::SealedPatch
+            | WearDecal::ColdPatch
+            | WearDecal::TrenchPatch => WearGroup::HolesAndPatches,
+            WearDecal::WhiteLine
+            | WearDecal::YellowLine
+            | WearDecal::Crosswalk
+            | WearDecal::SkidMarks
+            | WearDecal::Burnout
+            | WearDecal::OilStain => WearGroup::PaintAndRubber,
+            WearDecal::GravelDrift
+            | WearDecal::VehicleDebris
+            | WearDecal::CurbGravel
+            | WearDecal::CurbLeaves
+            | WearDecal::CurbLitter
+            | WearDecal::DirtTrail => WearGroup::DirtAndDebris,
+        }
+    }
+
+    /// Its name in a menu.
+    pub fn label(self) -> &'static str {
+        match self {
+            WearDecal::AsphaltCracks => "Asphalt cracks",
+            WearDecal::AlligatorCracks => "Alligator cracking",
+            WearDecal::SealedCracks => "Tar-sealed cracks",
+            WearDecal::ConcreteCracks => "Concrete joints and cracks",
+            WearDecal::OpenPothole => "Open pothole",
+            WearDecal::SealedPatch => "Sealed pothole patch",
+            WearDecal::ColdPatch => "Cold patch",
+            WearDecal::TrenchPatch => "Utility trench patch",
+            WearDecal::WhiteLine => "Worn white line",
+            WearDecal::YellowLine => "Peeling yellow line",
+            WearDecal::Crosswalk => "Faded crosswalk",
+            WearDecal::SkidMarks => "Skid marks",
+            WearDecal::Burnout => "Burnout marks",
+            WearDecal::OilStain => "Oil stain",
+            WearDecal::GravelDrift => "Gravel and sand drift",
+            WearDecal::VehicleDebris => "Tire shreds and debris",
+            WearDecal::CurbGravel => "Gravel along a curb",
+            WearDecal::CurbLeaves => "Dirt and leaves along a curb",
+            WearDecal::CurbLitter => "Litter and runoff along a curb",
+            WearDecal::DirtTrail => "Worn dirt trail",
+        }
+    }
+
+    /// What it is and how it lies, for a menu item's tip.
+    pub fn description(self) -> &'static str {
+        match self {
+            WearDecal::AsphaltCracks => {
+                "Long, wandering cracks through asphalt with branches, 3 m across: deep, \
+                 with broken-out edges and loose grit in them."
+            }
+            WearDecal::AlligatorCracks => {
+                "A patch of alligator cracking 3 m across, broken into small blocks, some \
+                 gone down to the gravel; often worn into a wheel rut."
+            }
+            WearDecal::SealedCracks => {
+                "Cracks sealed over with glossy black tar bands, 3 m across, reopening here \
+                 and there."
+            }
+            WearDecal::ConcreteCracks => {
+                "A concrete slab 3 m across with its joints, chipped edges, cracks running \
+                 off the joints and, now and then, a broken corner."
+            }
+            WearDecal::OpenPothole => {
+                "An unpatched pothole about 1.5 m across and 11 cm deep, with broken chunks \
+                 in it, gravel under them and often a puddle."
+            }
+            WearDecal::SealedPatch => {
+                "A pothole filled with newer asphalt and sealed round its edge with tar, \
+                 about 1.8 m long."
+            }
+            WearDecal::ColdPatch => {
+                "A lumpy cold-patch repair about 1.6 m across, raised a little and crumbling \
+                 at its edges."
+            }
+            WearDecal::TrenchPatch => {
+                "A saw-cut utility trench filled with concrete, 3 m long, with saw overcuts \
+                 at its corners and its own cracks."
+            }
+            WearDecal::WhiteLine => {
+                "A 4 m white lane line worn off the asphalt's grains and chipped at its \
+                 edges. Set its Color to tint it."
+            }
+            WearDecal::YellowLine => {
+                "A 4 m yellow centre line, single or double, cracked and peeling off the \
+                 road."
+            }
+            WearDecal::Crosswalk => "Crosswalk bars over 3 m of road, faded where the wheels run.",
+            WearDecal::SkidMarks => {
+                "Heavy skid marks 6 m long along the decal's width, two tyres 1.55 m apart, \
+                 swerving, with their tread."
+            }
+            WearDecal::Burnout => "Overlapping burnout loops of tyre rubber, 4 m across.",
+            WearDecal::OilStain => {
+                "An oil leak about 1.8 m across, dark and soaked in, with a rainbow sheen \
+                 where it's fresh and drips round it."
+            }
+            WearDecal::GravelDrift => {
+                "Sand and gravel washed or blown onto the road in a drift 2.5 m across."
+            }
+            WearDecal::VehicleDebris => {
+                "Debris from a crash or a truck, 2.5 m across: shreds of tyre tread, \
+                 broken glass and plastic, grit."
+            }
+            WearDecal::CurbGravel => {
+                "Grit and gravel swept against a curb, 3 m long, thinning to single stones \
+                 away from it. Its top edge goes against the curb."
+            }
+            WearDecal::CurbLeaves => {
+                "Dirt washed against a curb with fallen leaves and twigs in it, 3 m long. \
+                 Its top edge goes against the curb."
+            }
+            WearDecal::CurbLitter => {
+                "Street litter against a curb, 3 m long: cans, paper, card, leaves, and the \
+                 stains of storm runoff. Its top edge goes against the curb."
+            }
+            WearDecal::DirtTrail => {
+                "A worn dirt trail 4 m long and about 1.5 m wide, trodden lower in the \
+                 middle, its edges breaking up into the ground."
+            }
+        }
+    }
+
+    /// Its maps' paths in the project for the look `seed`, such as
+    /// `assets/decals/AsphaltCracks-0000002a_color.png`.
+    pub fn files(self, seed: u32) -> WearDecalFiles {
+        let stem = format!("{}-{seed:08x}", self.name());
+        let path = |suffix: &str| format!("{WEAR_DECAL_FOLDER}/{stem}_{suffix}");
+        WearDecalFiles {
+            color: path("color.png"),
+            normal: path("normal.jpg"),
+            roughness: path("roughness.jpg"),
+            height: path("height.jpg"),
+        }
+    }
+
+    /// The decal and look whose colour picture is at `path` (as
+    /// [`files`](Self::files) names it), if any.
+    pub fn from_picture(path: &str) -> Option<(WearDecal, u32)> {
+        let stem = path
+            .strip_prefix(WEAR_DECAL_FOLDER)?
+            .strip_prefix('/')?
+            .strip_suffix("_color.png")?;
+        let (name, seed) = stem.rsplit_once('-')?;
+        let decal = WearDecal::ALL
+            .into_iter()
+            .find(|decal| decal.name() == name)?;
+        if seed.len() != 8 {
+            return None;
+        }
+        Some((decal, u32::from_str_radix(seed, 16).ok()?))
+    }
+
+    /// Its real width and height in metres.
+    fn metres(self) -> [f32; 2] {
+        match self {
+            WearDecal::AsphaltCracks
+            | WearDecal::AlligatorCracks
+            | WearDecal::SealedCracks
+            | WearDecal::ConcreteCracks
+            | WearDecal::Crosswalk => [3.0, 3.0],
+            WearDecal::OpenPothole => [1.5, 1.2],
+            WearDecal::SealedPatch => [1.8, 1.4],
+            WearDecal::ColdPatch => [1.6, 1.3],
+            WearDecal::TrenchPatch => [3.0, 1.4],
+            WearDecal::WhiteLine => [4.0, 0.3],
+            WearDecal::YellowLine => [4.0, 0.45],
+            WearDecal::SkidMarks => [6.0, 2.4],
+            WearDecal::Burnout => [4.0, 4.0],
+            WearDecal::OilStain => [1.8, 1.8],
+            WearDecal::GravelDrift | WearDecal::VehicleDebris => [2.5, 2.5],
+            WearDecal::CurbGravel | WearDecal::CurbLeaves => [3.0, 0.75],
+            WearDecal::CurbLitter => [3.0, 0.9],
+            WearDecal::DirtTrail => [4.0, 2.0],
+        }
+    }
+
+    /// Its real width and height in units: the picture's width runs along
+    /// a road, a track or a curb, for those that lie along one.
+    pub fn size(self) -> [f32; 2] {
+        self.metres().map(|m| m * UNITS_A_METRE)
+    }
+
+    /// Metres its height map's darkest point lies below the surface.
+    fn depth_metres(self) -> f32 {
+        match self {
+            WearDecal::AsphaltCracks => 0.045,
+            WearDecal::AlligatorCracks => 0.04,
+            WearDecal::SealedCracks => 0.02,
+            WearDecal::ConcreteCracks => 0.035,
+            WearDecal::OpenPothole => 0.08,
+            WearDecal::SealedPatch => 0.02,
+            WearDecal::ColdPatch => 0.02,
+            WearDecal::TrenchPatch => 0.03,
+            WearDecal::WhiteLine | WearDecal::YellowLine | WearDecal::Crosswalk => 0.006,
+            WearDecal::SkidMarks | WearDecal::Burnout => 0.0,
+            WearDecal::OilStain => 0.004,
+            WearDecal::GravelDrift => 0.01,
+            WearDecal::VehicleDebris => 0.008,
+            WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter => 0.012,
+            WearDecal::DirtTrail => 0.07,
+        }
+    }
+
+    /// Units its height map's darkest point lies below the surface (its
+    /// `Depth`): how deep a crack, a pothole or a trail's middle is.
+    pub fn depth(self) -> f32 {
+        self.depth_metres() * UNITS_A_METRE
+    }
+
+    /// Whether its picture's top edge goes against a curb (the box's +Y):
+    /// what gathers along one.
+    pub fn against_curb(self) -> bool {
+        matches!(
+            self,
+            WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter
+        )
+    }
+
+    /// Whether its width is meant to run along a road or a path (so it
+    /// shouldn't be turned at random): lines, crosswalks, tracks, curbs
+    /// and trails.
+    pub fn runs_along(self) -> bool {
+        matches!(
+            self,
+            WearDecal::WhiteLine
+                | WearDecal::YellowLine
+                | WearDecal::Crosswalk
+                | WearDecal::SkidMarks
+                | WearDecal::CurbGravel
+                | WearDecal::CurbLeaves
+                | WearDecal::CurbLitter
+                | WearDecal::DirtTrail
+        )
+    }
+
+    /// How deep its box is, in units: 35% of its longer side, from 1 to 4
+    /// (as the Scatter pane's decals), deep enough to follow a bumpy road
+    /// without reaching a curb's top.
+    pub fn box_depth(self) -> f32 {
+        let [width, height] = self.size();
+        (width.max(height) * 0.35).clamp(1.0, 4.0)
+    }
+
+    /// The ProjectedDecal properties that make its look `seed`, but for
+    /// where it is (`Position`, `Orientation`): its maps, size and depth.
+    /// `scale` multiplies its real size.
+    pub fn properties(self, seed: u32, scale: f32) -> Vec<(&'static str, Value)> {
+        let files = self.files(seed);
+        let [width, height] = self.size().map(|side| side * scale);
+        let string = |path: String| Value::String(path);
+        vec![
+            ("Texture", string(files.color)),
+            ("NormalMap", string(files.normal)),
+            ("RoughnessMap", string(files.roughness)),
+            ("HeightMap", string(files.height)),
+            ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            (
+                "Size",
+                Value::Vector3(Vector3::new(width, height, self.box_depth())),
+            ),
+            ("Depth", Value::Number(f64::from(self.depth() * scale))),
+        ]
+    }
+
+    /// Its look `seed`'s four maps, made from `grounds`' photos. The same
+    /// seed always gives the same maps.
+    pub fn generate(self, seed: u32, grounds: &Grounds) -> WearMaps {
+        let [w, h] = self.metres();
+        let index = WearDecal::ALL
+            .iter()
+            .position(|&decal| decal == self)
+            .unwrap_or(0);
+        let mut canvas = Canvas::new(
+            w,
+            h,
+            METRES_A_PIXEL,
+            u64::from(seed) ^ ((index as u64) << 40),
+        );
+        let depth = self.depth_metres().max(0.002);
+        match self {
+            WearDecal::AsphaltCracks => cracks::asphalt_cracks(&mut canvas, grounds, depth),
+            WearDecal::AlligatorCracks => cracks::alligator_cracks(&mut canvas, grounds, depth),
+            WearDecal::SealedCracks => cracks::sealed_cracks(&mut canvas, grounds, depth),
+            WearDecal::ConcreteCracks => cracks::concrete_cracks(&mut canvas, grounds, depth),
+            WearDecal::OpenPothole => repairs::open_pothole(&mut canvas, grounds, depth),
+            WearDecal::SealedPatch => repairs::sealed_patch(&mut canvas, grounds, depth),
+            WearDecal::ColdPatch => repairs::cold_patch(&mut canvas, grounds, depth),
+            WearDecal::TrenchPatch => repairs::trench_patch(&mut canvas, grounds, depth),
+            WearDecal::WhiteLine => markings::lane_line(&mut canvas, grounds, depth, false),
+            WearDecal::YellowLine => markings::lane_line(&mut canvas, grounds, depth, true),
+            WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
+            WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
+            WearDecal::Burnout => markings::burnout(&mut canvas, grounds),
+            WearDecal::OilStain => markings::oil_stain(&mut canvas, grounds),
+            WearDecal::GravelDrift => litter::gravel_drift(&mut canvas, grounds),
+            WearDecal::VehicleDebris => litter::vehicle_debris(&mut canvas, grounds),
+            WearDecal::CurbGravel => litter::curb_gravel(&mut canvas, grounds),
+            WearDecal::CurbLeaves => litter::curb_leaves(&mut canvas, grounds),
+            WearDecal::CurbLitter => litter::curb_litter(&mut canvas, grounds),
+            WearDecal::DirtTrail => litter::dirt_trail(&mut canvas, grounds, depth),
+        }
+        canvas.fade_border(0.04);
+        canvas.finish()
+    }
+}
+
+/// Metres a generated picture's pixel covers (2.5 mm): a 3 m decal is
+/// 1200 pixels across.
+const METRES_A_PIXEL: f32 = 0.0025;
+
+/// The `Orientation` (degrees) of a decal lying on a surface facing
+/// `normal`: its front (-Z, the way its picture faces) is `normal`, and
+/// its box's X runs along `width_along` (flattened onto the surface). Its
+/// top edge (+Y) is then `-normal × width_along`. Seen from the front the
+/// picture's right-hand side is its -X.
+pub fn orientation_on(normal: Vec3, width_along: Vec3) -> Vector3 {
+    let normal = normal.normalize_or(Vec3::Y);
+    let x = (width_along - normal * width_along.dot(normal))
+        .try_normalize()
+        .unwrap_or_else(|| normal.any_orthonormal_vector());
+    let z = -normal;
+    let y = z.cross(x);
+    orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+}
+
+/// What wears a stretch of road or path ([`wear_along`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Wear {
+    /// On the road's surface: mostly asphalt cracks, with pothole patches,
+    /// tyre marks along the way and oil stains.
+    Asphalt,
+    /// Along both edges, against the curbs: gravel and leaves, their top
+    /// edge to the curb.
+    Gutter,
+    /// A worn dirt trail down the middle, as wide as the path.
+    Trail,
+}
+
+/// One wear decal [`wear_along`] places.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedWear {
+    pub decal: WearDecal,
+    /// Which of its looks ([`WearDecal::generate`]).
+    pub seed: u32,
+    /// The middle of its box, on the line's surface.
+    pub position: Vec3,
+    /// Degrees, as the `Orientation` property.
+    pub orientation: Vector3,
+    /// Its size against its real size.
+    pub scale: f32,
+}
+
+impl PlacedWear {
+    /// Every ProjectedDecal property that makes it.
+    pub fn properties(&self) -> Vec<(&'static str, Value)> {
+        let mut properties = self.decal.properties(self.seed, self.scale);
+        let at = self.position;
+        properties.push(("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))));
+        properties.push(("Orientation", Value::Vector3(self.orientation)));
+        properties
+    }
+}
+
+/// The asphalt's mix: each decal and its weight.
+const ASPHALT_MIX: [(WearDecal, f32); 11] = [
+    (WearDecal::AsphaltCracks, 3.0),
+    (WearDecal::AlligatorCracks, 2.0),
+    (WearDecal::SealedCracks, 1.5),
+    (WearDecal::OpenPothole, 0.5),
+    (WearDecal::SealedPatch, 1.0),
+    (WearDecal::ColdPatch, 0.6),
+    (WearDecal::TrenchPatch, 0.4),
+    (WearDecal::SkidMarks, 0.8),
+    (WearDecal::OilStain, 1.2),
+    (WearDecal::GravelDrift, 0.4),
+    (WearDecal::VehicleDebris, 0.2),
+];
+
+/// What gathers against a curb, and its weight.
+const GUTTER_MIX: [(WearDecal, f32); 3] = [
+    (WearDecal::CurbGravel, 1.0),
+    (WearDecal::CurbLeaves, 1.0),
+    (WearDecal::CurbLitter, 0.6),
+];
+
+/// How many looks of each decal one road uses, so a long road writes a
+/// handful of files, not one for each decal.
+pub const LOOKS_A_ROAD: u32 = 4;
+
+/// Look `k` (below [`LOOKS_A_ROAD`]) of `decal` for the road seeded
+/// `seed`.
+pub fn road_look(decal: WearDecal, seed: u64, k: u32) -> u32 {
+    let index = WearDecal::ALL.iter().position(|&d| d == decal).unwrap_or(0) as u64;
+    let mut rng = Rng::new(seed ^ 0x5EED_DECA_1000, index * 16 + u64::from(k));
+    rng.next() as u32
+}
+
+/// One of `mix`'s decals, by weight.
+fn pick(rng: &mut Rng, mix: &[(WearDecal, f32)]) -> WearDecal {
+    let total: f32 = mix.iter().map(|(_, weight)| weight).sum();
+    let mut left = rng.range(0.0, total);
+    mix.iter()
+        .find(|(_, weight)| {
+            left -= weight;
+            left < 0.0
+        })
+        .map_or(mix[0].0, |(decal, _)| *decal)
+}
+
+/// Units between the places [`Wear::Asphalt`] may put a decal.
+const ASPHALT_STEP: f32 = 10.0;
+
+/// A line's point `distance` units along it, and its direction there.
+fn point_along(line: &[Vec3], lengths: &[f32], distance: f32) -> (Vec3, Vec3) {
+    let i = lengths
+        .partition_point(|&length| length <= distance)
+        .clamp(1, line.len() - 1);
+    let (a, b) = (line[i - 1], line[i]);
+    let span = (lengths[i] - lengths[i - 1]).max(1e-6);
+    let t = ((distance - lengths[i - 1]) / span).clamp(0.0, 1.0);
+    (a.lerp(b, t), (b - a).normalize_or(Vec3::X))
+}
+
+/// Wear decals along `line` (a road's or path's middle, on its surface,
+/// such as `paths::road_line`'s points), `width` units across. `amount`
+/// (0 to 1) is how worn it is: the share of places that get a decal. The
+/// same `seed` gives the same decals.
+///
+/// Each decal faces up off the line's slope. Mind the renderer's limits
+/// (`docs/rendering/decals.md`): Medium draws only the nearest 128 within
+/// 150 units, and a fully worn gutter puts about 35 decals on each 150
+/// units of road.
+pub fn wear_along(
+    line: &[Vec3],
+    width: f32,
+    wear: Wear,
+    amount: f32,
+    seed: u64,
+) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    if line.len() < 2 || amount <= 0.0 || width.is_nan() || width <= 0.0 {
+        return placed;
+    }
+    let mut lengths = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    lengths.push(0.0);
+    for pair in line.windows(2) {
+        total += pair[0].distance(pair[1]);
+        lengths.push(total);
+    }
+    // The surface's frame at a point: along the line, to its right and up
+    // off its slope.
+    let frame = |distance: f32| {
+        let (at, along) = point_along(line, &lengths, distance);
+        let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+        let up = right.cross(along).normalize_or(Vec3::Y);
+        (at, along, right, up)
+    };
+    match wear {
+        Wear::Asphalt => {
+            let slots = (total / ASPHALT_STEP).floor() as u64;
+            for index in 0..slots {
+                let mut rng = Rng::new(seed, index);
+                if rng.unit() >= amount {
+                    continue;
+                }
+                let decal = pick(&mut rng, &ASPHALT_MIX);
+                let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                let [w, h] = decal.size();
+                // No wider than the road leaves room for.
+                let scale = rng.range(0.8, 1.2).min(width * 0.9 / w.max(h)).max(0.1);
+                let reach = (width - w.max(h) * scale).max(0.0) / 2.0;
+                let distance = (index as f32 + rng.range(0.2, 0.8)) * ASPHALT_STEP;
+                let (at, along, right, up) = frame(distance);
+                let across = if decal == WearDecal::SkidMarks {
+                    // Down a lane, its tracks along the road.
+                    ((width - h * scale).max(0.0) / 2.0).min(width / 4.0)
+                        * if rng.unit() < 0.5 { -1.0 } else { 1.0 }
+                } else {
+                    rng.range(-reach, reach)
+                };
+                let width_along = if decal.runs_along() {
+                    let turn = rng.range(-0.08, 0.08);
+                    Quat::from_axis_angle(up, turn) * along
+                } else {
+                    Quat::from_axis_angle(up, rng.range(0.0, std::f32::consts::TAU)) * along
+                };
+                placed.push(PlacedWear {
+                    decal,
+                    seed: look,
+                    position: at + right * across,
+                    orientation: orientation_on(up, width_along),
+                    scale,
+                });
+            }
+        }
+        Wear::Gutter => {
+            for (side, sign) in [(0u64, 1.0f32), (1, -1.0)] {
+                let mut distance = 0.0;
+                let mut index = 0u64;
+                loop {
+                    let mut rng = Rng::new(seed ^ (side + 1).wrapping_mul(0x9E37_79B9), index);
+                    index += 1;
+                    let decal = pick(&mut rng, &GUTTER_MIX);
+                    let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                    let [w, h] = decal.size();
+                    let scale = rng.range(0.85, 1.15);
+                    let length = w * scale;
+                    if distance + length > total {
+                        break;
+                    }
+                    let start = distance;
+                    distance += length * rng.range(0.9, 1.3);
+                    if rng.unit() >= amount {
+                        continue;
+                    }
+                    let (at, along, right, up) = frame(start + length / 2.0);
+                    // Its top edge against this side's curb: +Y is
+                    // `-up × X`, so X runs along the road on the right and
+                    // back along it on the left.
+                    let inside = (width / 2.0 - h * scale / 2.0).max(0.0);
+                    placed.push(PlacedWear {
+                        decal,
+                        seed: look,
+                        position: at + right * (sign * inside),
+                        orientation: orientation_on(up, along * sign),
+                        scale,
+                    });
+                }
+            }
+        }
+        Wear::Trail => {
+            let decal = WearDecal::DirtTrail;
+            let [w, h] = decal.size();
+            let scale = (width / h).clamp(0.25, 4.0);
+            let length = w * scale;
+            // Overlapping a little, so the trail has no gaps.
+            let step = length * 0.8;
+            let slots = ((total - length).max(0.0) / step).floor() as u64 + 1;
+            for index in 0..slots {
+                let mut rng = Rng::new(seed, index);
+                if rng.unit() >= amount {
+                    continue;
+                }
+                let (at, along, _, up) = frame((index as f32 * step + length / 2.0).min(total));
+                let flip = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+                let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                placed.push(PlacedWear {
+                    decal,
+                    seed: look,
+                    position: at,
+                    orientation: orientation_on(up, along * flip),
+                    scale,
+                });
+            }
+        }
+    }
+    placed
+}
+
+#[cfg(test)]
+mod tests {
+    use axcenity_core::{ClassName, World};
+
+    use super::*;
+
+    #[test]
+    fn every_wear_decal_has_its_own_name_files_and_a_real_size() {
+        let mut names = std::collections::HashSet::new();
+        for decal in WearDecal::ALL {
+            assert!(names.insert(decal.name()), "{decal:?}");
+            assert!(
+                WearDecal::ALL
+                    .iter()
+                    .filter(|d| d.group() == decal.group())
+                    .count()
+                    >= 4
+            );
+            assert!(decal.description().len() > 40, "{decal:?}");
+            let files = decal.files(0x2a);
+            for path in files.all() {
+                assert!(path.starts_with("assets/decals/"), "{path}");
+                assert!(path.contains("-0000002a_"), "{path}");
+            }
+            assert_eq!(WearDecal::from_picture(&files.color), Some((decal, 0x2a)));
+            assert_ne!(decal.files(1), decal.files(2));
+            let [width, height] = decal.size();
+            assert!(
+                width >= height && height > 0.5,
+                "{decal:?}: {width} x {height}"
+            );
+            assert!(decal.box_depth() >= 1.0 && decal.box_depth() <= 4.0);
+            // The renderer sinks a decal at most half its box.
+            assert!(decal.depth() <= decal.box_depth() * 0.5, "{decal:?}");
+        }
+        // Lines, tracks, curbs and trails run along their width.
+        assert!(WearDecal::CurbLitter.runs_along() && WearDecal::CurbLitter.against_curb());
+        assert!(!WearDecal::OilStain.runs_along());
+        assert_eq!(WearDecal::from_picture("assets/decals/Other.png"), None);
+        assert_eq!(
+            WearDecal::from_picture("assets/decals/OilStain-xyz_color.png"),
+            None
+        );
+        assert_eq!(
+            WearDecal::from_picture("assets/decals/OilStain_color.png"),
+            None
+        );
+    }
+
+    #[test]
+    fn every_wear_decal_is_made_at_its_real_size_the_same_for_a_seed() {
+        // Plain grey ground: the shapes don't need the photos.
+        let grounds = Grounds::new(|_| None);
+        std::thread::scope(|scope| {
+            for decal in WearDecal::ALL {
+                let grounds = &grounds;
+                scope.spawn(move || {
+                    let maps = decal.generate(7, grounds);
+                    // 2.5 mm a pixel, but no more than 2048 pixels long.
+                    let [w, h] = decal.metres();
+                    let mpp = METRES_A_PIXEL.max(w.max(h) / 2048.0);
+                    assert_eq!(maps.width, (w / mpp).round() as u32, "{decal:?}");
+                    assert_eq!(maps.height, (h / mpp).round() as u32, "{decal:?}");
+                    let n = (maps.width * maps.height) as usize;
+                    assert_eq!(maps.color.len(), n);
+                    assert_eq!(maps.normal.len(), n);
+                    assert_eq!(maps.roughness.len(), n);
+                    assert_eq!(maps.height_map.len(), n);
+                    // It shows, and fades out before its edges.
+                    let shown = maps.color.iter().filter(|c| c[3] > 150).count();
+                    assert!(shown > n / 500, "{decal:?}: {shown} of {n} shown");
+                    let w = maps.width as usize;
+                    for x in 0..w {
+                        assert_eq!(maps.color[x][3], 0, "{decal:?}: its top edge at {x}");
+                        assert_eq!(maps.color[n - w + x][3], 0, "{decal:?}: its bottom edge");
+                    }
+                    // What's sunk goes deep: cracks, holes and the trail
+                    // reach most of their depth.
+                    if decal.depth() >= 0.07 {
+                        let deepest = maps.height_map.iter().min().copied().unwrap_or(255);
+                        assert!(deepest < 90, "{decal:?}: deepest {deepest}");
+                    }
+                    if matches!(decal, WearDecal::AsphaltCracks | WearDecal::Burnout) {
+                        assert_eq!(maps, decal.generate(7, grounds), "{decal:?}");
+                        assert_ne!(maps, decal.generate(8, grounds), "{decal:?}");
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn the_asphalt_wear_lies_on_the_road_and_the_same_seed_gives_the_same_decals() {
+        let line: Vec<Vec3> = (0..=20)
+            .map(|i| Vec3::new(i as f32 * 10.0, 2.0, 0.0))
+            .collect();
+        let width = 20.0;
+        let wear = wear_along(&line, width, Wear::Asphalt, 1.0, 7);
+        // One a 10 units of a 200-unit road, every place taken.
+        assert_eq!(wear.len(), 20);
+        assert_eq!(wear, wear_along(&line, width, Wear::Asphalt, 1.0, 7));
+        assert_ne!(wear, wear_along(&line, width, Wear::Asphalt, 1.0, 8));
+        for placed in &wear {
+            // Within the road: a track's height across it, anything
+            // else turned any way, its longer side.
+            let [w, h] = placed.decal.size();
+            let across = if placed.decal.runs_along() {
+                h
+            } else {
+                w.max(h)
+            };
+            let half = across * placed.scale / 2.0;
+            assert!(
+                placed.position.z.abs() + half <= width / 2.0 + 1e-3,
+                "{placed:?}"
+            );
+            assert!((placed.position.y - 2.0).abs() < 1e-4);
+            let rotation = crate::rotation_from_orientation(Vec3::new(
+                placed.orientation.x,
+                placed.orientation.y,
+                placed.orientation.z,
+            ));
+            // Facing up off the road.
+            assert!(
+                (rotation * Vec3::NEG_Z).distance(Vec3::Y) < 1e-3,
+                "{placed:?}"
+            );
+        }
+        let half_worn = wear_along(&line, width, Wear::Asphalt, 0.5, 7).len();
+        assert!((4..=16).contains(&half_worn), "{half_worn}");
+        assert!(wear_along(&line, width, Wear::Asphalt, 0.0, 7).is_empty());
+    }
+
+    #[test]
+    fn gutter_wear_lies_along_both_curbs_with_its_top_edge_against_them() {
+        let line: Vec<Vec3> = (0..=10)
+            .map(|i| Vec3::new(0.0, 0.0, i as f32 * -10.0))
+            .collect();
+        let width = 20.0;
+        let wear = wear_along(&line, width, Wear::Gutter, 1.0, 3);
+        let right = wear.iter().filter(|placed| placed.position.x > 0.0).count();
+        let left = wear.iter().filter(|placed| placed.position.x < 0.0).count();
+        assert!(right >= 8 && left >= 8, "{right} right, {left} left");
+        for placed in &wear {
+            assert!(placed.decal.against_curb());
+            let rotation = crate::rotation_from_orientation(Vec3::new(
+                placed.orientation.x,
+                placed.orientation.y,
+                placed.orientation.z,
+            ));
+            let top = rotation * Vec3::Y;
+            let side = placed.position.x.signum();
+            assert!((top - Vec3::X * side).length() < 1e-3, "{placed:?}");
+            let [_, h] = placed.decal.size();
+            assert!((placed.position.x.abs() + h * placed.scale / 2.0 - width / 2.0).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_trail_runs_down_the_middle_as_wide_as_the_path() {
+        let line = [Vec3::ZERO, Vec3::new(60.0, 6.0, 0.0)];
+        let wear = wear_along(&line, 6.0, Wear::Trail, 1.0, 1);
+        assert!(wear.len() >= 3);
+        for placed in &wear {
+            assert_eq!(placed.decal, WearDecal::DirtTrail);
+            assert!((placed.decal.size()[1] * placed.scale - 6.0).abs() < 1e-3);
+            assert!(placed.position.z.abs() < 1e-4);
+            let properties = placed.properties();
+            assert!(properties.iter().any(|(name, _)| *name == "Position"));
+        }
+    }
+
+    #[test]
+    fn a_wear_decals_properties_make_a_projected_decal_of_it() {
+        let mut world = World::new();
+        let id = world.create(ClassName::ProjectedDecal).unwrap();
+        for (name, value) in WearDecal::SealedPatch.properties(7, 2.0) {
+            world.set_property(id, name, value).unwrap();
+        }
+        let decal = world.get(id).unwrap();
+        assert_eq!(
+            decal.property("HeightMap").and_then(Value::as_str),
+            Some("assets/decals/SealedPatch-00000007_height.jpg")
+        );
+        let size = decal.property("Size").and_then(Value::as_vector3).unwrap();
+        // 1.8 m, twice over.
+        assert!((size.x - 3.6 / 0.35).abs() < 1e-3, "{size:?}");
+        let depth = decal.property("Depth").and_then(Value::as_number).unwrap();
+        assert!((depth - 0.04 / 0.35).abs() < 1e-4, "{depth}");
+    }
+}

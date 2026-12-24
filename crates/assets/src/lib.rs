@@ -134,16 +134,17 @@ pub use material::{
     read_resolved_material, write_material_file,
 };
 pub use memory::{AssetMemory, CacheUse, model_bytes};
+pub use model::groom;
 pub use model::{
     AlphaMode, Anisotropy, Blend, Bone, BoneChange, BoneDelta, BoneTransform, COOKED_IMAGE_SCHEME,
     Channel, ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
     LiveIdentity, LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER,
-    MODEL_EXTENSIONS, MapSlot, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial,
-    ModelObject, ModelShading, MorphTarget, Pick, Pose, Posed, PosedBone, PosedPrimitive,
-    Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen, Take, TakeClip,
-    TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models, derived_mesh_id,
-    embedded_files, is_collision_piece, list_objects, load_model, load_models, load_takes,
-    lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
+    MODEL_EXTENSIONS, MapLeftOut, MapSlot, MapsFound, MaterialLook, Model, ModelError, ModelFormat,
+    ModelMaterial, ModelObject, ModelShading, MorphTarget, NO_ANCHOR, Pick, Pose, Posed, PosedBone,
+    PosedPrimitive, Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen,
+    Take, TakeClip, TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models,
+    derived_mesh_id, embedded_files, is_collision_piece, list_objects, load_model, load_models,
+    load_takes, lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
     texture_pack_name, texture_roles, without_cooked_images,
 };
 pub use model_presets::{
@@ -1211,7 +1212,7 @@ fn read_model(folder: &Path, mesh_id: &str) -> Result<Model, String> {
     let relative_text = relative.to_string_lossy().replace('\\', "/");
     let objects = mesh_id.split_once('#').map_or("", |(_, objects)| objects);
     if let Some(model) = model::cooked_model::read(folder, &relative_text, objects) {
-        return Ok(model);
+        return Ok(with_strands(folder, &relative, model));
     }
     let path = folder.join(&relative);
     let bytes = axcenity_platform::fs::read(&path).map_err(|err| match err.kind() {
@@ -1233,7 +1234,24 @@ fn read_model(folder: &Path, mesh_id: &str) -> Result<Model, String> {
     if format != ModelFormat::Obj || model::obj_library_name(&bytes).is_none() {
         model::cooked_model::write(folder, &relative_text, objects, &bytes, &model);
     }
-    Ok(model)
+    Ok(with_strands(folder, &relative, model))
+}
+
+/// `model` (the file `relative` inside `folder`) with the strands of the
+/// groom file beside it grown on, when it's a hairstyle that has one
+/// (`chair.glb` and `chair.groom`, [`model::groom`]). Strands are never in
+/// a model's cooked copy: they're grown from their own file each time. A
+/// groom file that can't be read is left out: the hairstyle is drawn as
+/// its mesh alone, as it would be without one.
+fn with_strands(folder: &Path, relative: &Path, mut model: Model) -> Model {
+    let path = folder.join(relative).with_extension("groom");
+    let Ok(bytes) = axcenity_platform::fs::read(&path) else {
+        return model;
+    };
+    if let Ok(groom) = model::groom::read(&bytes) {
+        model::groom::attach(&mut model, &groom);
+    }
+    model
 }
 
 /// The models `picks` of the project model `file` inside `folder`, read

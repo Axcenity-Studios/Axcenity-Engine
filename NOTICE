@@ -192,6 +192,16 @@ every set: CC0 1.0 Universal
   mud_color.jpg, mud_height_rough_ao.jpg, mud_normal.jpg.
 - Gravel Ground 01 by Rob Tuytel (https://polyhaven.com/a/gravel_ground_01):
   gravel_color.jpg, gravel_height_rough_ao.jpg, gravel_normal.jpg.
+- Dry Decay Leaves by Amal Kumar (https://polyhaven.com/a/dry_decay_leaves):
+  leaf_litter_color.jpg, leaf_litter_height_rough_ao.jpg,
+  leaf_litter_normal.jpg.
+- Forest Ground 03 by Rob Tuytel
+  (https://polyhaven.com/a/forrest_ground_03): needle_litter_color.jpg,
+  needle_litter_height_rough_ao.jpg, needle_litter_normal.jpg.
+- Mud Forest by eye-candy.xyz (https://polyhaven.com/a/mud_forest):
+  swamp_mud_color.jpg, swamp_mud_height_rough_ao.jpg, swamp_mud_normal.jpg.
+- Aerial Beach 01 by Rob Tuytel (https://polyhaven.com/a/aerial_beach_01):
+  dune_sand_color.jpg, dune_sand_height_rough_ao.jpg, dune_sand_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -240,6 +250,101 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   riverstone_normal.jpg.
 - Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
   moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
+
+Ground plants
+-------------
+assets/plants/ (built into the editor's Terrain Studio and written into
+projects with the biomes' scatter rules that place them) are built by
+bake.py from Poly Haven's 1K models and maps (https://polyhaven.com) and
+ambientCG's 1K scans by Lennart Demes (https://ambientcg.com): fronds,
+leaves and moss laid out into new plants, recoloured to measured albedo.
+Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- BarkChips.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Bilberry.glb: from LeafSet024 (https://ambientcg.com/a/LeafSet024).
+- Cattails.glb: from Grass Medium 02 by Rico Cilliers
+  (https://polyhaven.com/a/grass_medium_02).
+- Duckweed.glb: drawn by bake.py, no third-party source.
+- DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
+  (https://polyhaven.com/a/grass_medium_02).
+- Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- FernSmall.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- NeedleCarpet.glb: drawn by bake.py, no third-party source.
+- OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
+- PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
+  (https://polyhaven.com/a/grass_medium_02).
+- SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
+- Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
+- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
+  (https://polyhaven.com/a/shrub_sorrel_01).
+
+Wall finishes
+-------------
+assets/finishes/ (built into the editor and written into a project when a
+floor plan uses one) are baked by bake.py: eleven from ambientCG's 1K and 2K
+JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour, OpenGL
+normal, roughness and ambient occlusion maps; the wood shingles, subway
+tile, both wallpapers and the wainscoting drawn by the script itself, and
+the concrete's form joints and tie holes drawn over its photo. Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
+  brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
+- WoodSiding009 by Lennart Demes (https://ambientcg.com/a/WoodSiding009):
+  lap_siding_color.jpg, lap_siding_normal.jpg, lap_siding_rough_ao.jpg.
+- WoodSiding005 by Lennart Demes (https://ambientcg.com/a/WoodSiding005):
+  board_and_batten_color.jpg, board_and_batten_normal.jpg,
+  board_and_batten_rough_ao.jpg.
+- Bricks102 by Lennart Demes (https://ambientcg.com/a/Bricks102):
+  fieldstone_color.jpg, fieldstone_normal.jpg, fieldstone_rough_ao.jpg.
+- Plaster003 by Lennart Demes (https://ambientcg.com/a/Plaster003):
+  stucco_color.jpg, stucco_normal.jpg, stucco_rough_ao.jpg.
+- Concrete017 by Lennart Demes (https://ambientcg.com/a/Concrete017):
+  concrete_color.jpg, concrete_normal.jpg, concrete_rough_ao.jpg.
+- CorrugatedSteel007A by Lennart Demes
+  (https://ambientcg.com/a/CorrugatedSteel007A): metal_cladding_color.jpg,
+  metal_cladding_normal.jpg, metal_cladding_rough_ao.jpg.
+- PaintedPlaster017 by Lennart Demes
+  (https://ambientcg.com/a/PaintedPlaster017): drywall_color.jpg,
+  drywall_normal.jpg, drywall_rough_ao.jpg.
+- Bricks090 by Lennart Demes (https://ambientcg.com/a/Bricks090):
+  old_brick_color.jpg, old_brick_normal.jpg, old_brick_rough_ao.jpg.
+- WoodFloor040 by Lennart Demes (https://ambientcg.com/a/WoodFloor040):
+  wood_paneling_color.jpg, wood_paneling_normal.jpg,
+  wood_paneling_rough_ao.jpg.
+- Plaster005 by Lennart Demes (https://ambientcg.com/a/Plaster005):
+  venetian_plaster_color.jpg, venetian_plaster_normal.jpg,
+  venetian_plaster_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wood_shingles_color.jpg, wood_shingles_normal.jpg,
+  wood_shingles_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
+  floral_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  geometric_wallpaper_color.jpg, geometric_wallpaper_normal.jpg,
+  geometric_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wainscoting_color.jpg, wainscoting_normal.jpg, wainscoting_rough_ao.jpg.
+
+Wear decals
+-----------
+The built-in wear decals (cracks, potholes and patches, worn paint, rubber,
+oil, drifts, debris and litter, a dirt trail) are made by the editor's
+seeded generator (crates/procedural/src/wear_decals/) when one is inserted,
+from photographs credited above: the road's asphalt, the built-in Concrete
+and the terrain's gravel, dirt, mud and sand. No picture of their own is
+stored in the repository.
 
 Road surface photographs
 ------------------------
@@ -448,24 +553,36 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Fedora, tilted (makehuman/fedora-cocked, wardrobe/fedora_cocked/): by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
-- T-shirt and jeans (makehuman/female-casualsuit01,
-  wardrobe/female_casualsuit01/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
-  http://www.makehumancommunity.org.
-- T-shirt and jean shorts (makehuman/female-casualsuit02,
-  wardrobe/female_casualsuit02/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
-  http://www.makehumancommunity.org.
-- Blouse and skirt (makehuman/female-elegantsuit01,
-  wardrobe/female_elegantsuit01/): by The MakeHuman team (Data Collection
-  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
-  http://www.makehumancommunity.org.
+- Blue jeans (makehuman/female-casualsuit01-jeans,
+  wardrobe/female-casualsuit01-jeans/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Blue T-shirt (makehuman/female-casualsuit01-tshirt,
+  wardrobe/female-casualsuit01-tshirt/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Faded jean shorts (makehuman/female-casualsuit02-shorts,
+  wardrobe/female-casualsuit02-shorts/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Striped blouse (makehuman/female-elegantsuit01-blouse,
+  wardrobe/female-elegantsuit01-blouse/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Grey pencil skirt (makehuman/female-elegantsuit01-skirt,
+  wardrobe/female-elegantsuit01-skirt/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
 - Panties (makehuman/female-panties-01, wardrobe/female_panties_01/): by
   wolgade. CC0 1.0. Pack underwear01.
   http://www.makehumancommunity.org/node/338.
-- Crop top and leggings (makehuman/female-sportsuit01,
-  wardrobe/female_sportsuit01/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Black leggings (makehuman/female-sportsuit01-leggings,
+  wardrobe/female-sportsuit01-leggings/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Blue crop top (makehuman/female-sportsuit01-top,
+  wardrobe/female-sportsuit01-top/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
 - Bra top (makehuman/female-top-01, wardrobe/female_top_01/): by wolgade.
   CC0 1.0. Pack underwear01. http://www.makehumancommunity.org/node/339.
@@ -504,36 +621,50 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Leg warmers (makehuman/leg-warmer-socks, wardrobe/leg_warmer_socks/): by
   MargaretToigo. CC0 1.0. Pack underwear04.
   http://www.makehumancommunity.org/node/1092.
-- Shirt and jeans (makehuman/male-casualsuit01,
-  wardrobe/male_casualsuit01/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Dark jeans and belt (makehuman/male-casualsuit01-jeans,
+  wardrobe/male-casualsuit01-jeans/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
-- Long-sleeved top and jeans (makehuman/male-casualsuit02,
-  wardrobe/male_casualsuit02/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Navy shirt, tucked in (makehuman/male-casualsuit01-shirt,
+  wardrobe/male-casualsuit01-shirt/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
-- Striped shirt and jeans (makehuman/male-casualsuit03,
-  wardrobe/male_casualsuit03/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Blue long-sleeved top (makehuman/male-casualsuit02-top,
+  wardrobe/male-casualsuit02-top/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
-- Layered T-shirt and jeans (makehuman/male-casualsuit04,
-  wardrobe/male_casualsuit04/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Blue jeans (makehuman/male-casualsuit03-jeans,
+  wardrobe/male-casualsuit03-jeans/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
-- Jacket and jeans (makehuman/male-casualsuit05,
-  wardrobe/male_casualsuit05/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+- Striped shirt (makehuman/male-casualsuit03-shirt,
+  wardrobe/male-casualsuit03-shirt/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
   http://www.makehumancommunity.org.
-- Grey T-shirt and jeans (makehuman/male-casualsuit06,
-  wardrobe/male_casualsuit06/): by The MakeHuman team (Data Collection AB,
-  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
-  http://www.makehumancommunity.org.
-- Suit and tie (makehuman/male-elegantsuit01, wardrobe/male_elegantsuit01/):
-  by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
-  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
-- Overalls (makehuman/male-worksuit01, wardrobe/male_worksuit01/): by The
-  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
-  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Layered T-shirt (makehuman/male-casualsuit04-tshirt,
+  wardrobe/male-casualsuit04-tshirt/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Jacket over a striped shirt (makehuman/male-casualsuit05-jacket,
+  wardrobe/male-casualsuit05-jacket/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Grey T-shirt (makehuman/male-casualsuit06-tshirt,
+  wardrobe/male-casualsuit06-tshirt/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Suit jacket and tie (makehuman/male-elegantsuit01-jacket,
+  wardrobe/male-elegantsuit01-jacket/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Suit trousers (makehuman/male-elegantsuit01-trousers,
+  wardrobe/male-elegantsuit01-trousers/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Bib overalls (makehuman/male-worksuit01-overalls,
+  wardrobe/male-worksuit01-overalls/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
 - Harem pants (makehuman/pants-harem, wardrobe/pants_harem/): by
   MargaretToigo. CC0 1.0. Pack pants01.
   http://www.makehumancommunity.org/node/1728.
@@ -604,7 +735,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 65 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 71 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

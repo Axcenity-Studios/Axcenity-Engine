@@ -56,7 +56,7 @@ CUT = {
     "pants-harem": "feminine",
     # Cut for the male chest: the female one comes through the sweater.
     "crude-male-shirt": "masculine",
-    "male-worksuit01": "masculine",
+    "male-worksuit01-overalls": "masculine",
     "sweater-fisherman": "masculine",
     # Either body.
     "cargo-pants": "unisex",

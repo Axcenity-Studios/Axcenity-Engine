@@ -36,6 +36,12 @@ const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
+/// The asphalt's colour, normal and roughness-occlusion files, for the
+/// wear decals made from it (`app/wear_decals.rs`).
+pub(in crate::app) fn asphalt_map_bytes() -> [&'static [u8]; 3] {
+    ASPHALT_MAPS.map(|(_, bytes)| bytes)
+}
+
 /// The asphalt's material file in a project.
 pub(crate) const ASPHALT_MATERIAL: &str = "assets/materials/Asphalt.material.json";
 
@@ -93,6 +99,8 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
     match preset {
         PathPreset::Road => tr("Road"),
         PathPreset::Street => tr("Street"),
+        PathPreset::GravelRoad => tr("Gravel Road"),
+        PathPreset::DirtRoad => tr("Dirt Road"),
         PathPreset::ConcretePath => tr("Concrete Path"),
         PathPreset::Footpath => tr("Footpath"),
         PathPreset::Trail => tr("Trail"),
@@ -110,6 +118,14 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
         PathPreset::Street => tr_key(
             "A town street: asphalt with a double centre line, curbs with gutters and a \
              sidewalk on each side.",
+        ),
+        PathPreset::GravelRoad => tr_key(
+            "An unpaved gravel road wide enough for a car, with no markings: a back road, a \
+             drive or an alley.",
+        ),
+        PathPreset::DirtRoad => tr_key(
+            "An unpaved dirt road wide enough for a car, with no markings and worn a little in \
+             the middle: a farm track or a lane.",
         ),
         PathPreset::ConcretePath => tr_key("A concrete path, for parks and yards."),
         PathPreset::Footpath => tr_key("A gravel footpath painted into the ground."),
@@ -224,6 +240,12 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
+        if self.road_options.kind != preset {
+            self.road_options = super::road_panel::RoadOptions::of(preset);
+        }
+        if !self.layout.is_open(Pane::Roads) {
+            self.layout.open(Pane::Roads);
+        }
         self.output.info(tr_args(
             "Draw {kind}: click points on the ground, then press Enter or double-click the last \
              one. Turns snap to whole angles (Shift draws freely); type a length for an exact \
@@ -244,6 +266,11 @@ impl EditorApp {
                     self.draw_road(preset, &points);
                 }
             }
+            RoadAction::Grid(lines) => {
+                if let Some(preset) = self.road_tool {
+                    self.draw_road_grid(preset, &lines);
+                }
+            }
         }
     }
 
@@ -255,14 +282,113 @@ impl EditorApp {
             return None;
         }
         let before = self.world.clone();
+        let (path, spline_name, shaped) = self.lay_road(preset, points, false, true)?;
+        self.history
+            .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
+        self.generate_frame();
+        self.select_from_viewport(Some(path));
+        let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
+        let length = axcenity_editor_kit::lengths::text(f64::from(length));
+        let template = if shaped {
+            tr(
+                "Drew {name}, {length}, and shaped the ground under it. Drag its points to \
+                 change it, or pick another kind in its Properties.",
+            )
+        } else {
+            tr(
+                "Drew {name}, {length}. Drag its points to change it, or pick another kind in \
+                 its Properties.",
+            )
+        };
+        self.output.info(axcenity_locale::fill(
+            template,
+            &[("name", &spline_name), ("length", &length)],
+        ));
+        Some(path)
+    }
+
+    /// A grid of `preset` roads, one through each of `streets` (its ring
+    /// closed), as one undo step. Selects the first.
+    pub(super) fn draw_road_grid(
+        &mut self,
+        preset: PathPreset,
+        streets: &[crate::viewport::road_draw::Street],
+    ) -> Vec<InstanceId> {
+        if self.playing() {
+            return Vec::new();
+        }
+        let before = self.world.clone();
+        let paths: Vec<InstanceId> = streets
+            .iter()
+            .filter(|street| street.points.len() >= 2)
+            .filter_map(|street| {
+                // A grid is raised all over, its streets meeting its ring up there.
+                self.lay_road(preset, &street.points, street.closed, false)
+                    .map(|(path, ..)| path)
+            })
+            .collect();
+        if paths.is_empty() {
+            return paths;
+        }
+        self.history.record_world(
+            &mut self.world,
+            format!("Draw {} Grid", preset.name()),
+            before,
+        );
+        self.generate_frame();
+        self.select_from_viewport(paths.first().copied());
+        self.output.info(tr_args(
+            "Drew a grid of {count} roads ({kind}). Each is its own road: drag its points, or pick \
+             another kind in its Properties.",
+            &[
+                ("count", &paths.len().to_string()),
+                ("kind", &preset_label(preset)),
+            ],
+        ));
+        paths
+    }
+
+    /// Lays a road set up as `preset` through `points` (round to the first
+    /// again when `closed`), outside the history: its TerrainPath, its
+    /// Spline's name and whether the ground under it was shaped.
+    fn lay_road(
+        &mut self,
+        preset: PathPreset,
+        points: &[Vec3],
+        closed: bool,
+        ramps: bool,
+    ) -> Option<(InstanceId, String, bool)> {
         let workspace = self.world.workspace();
         let spline = self.world.create(ClassName::Spline).ok()?;
         let spline_name = tree::unique_name(&self.world, workspace, preset.name());
         let _ = self.world.set_name(spline, spline_name.clone());
-        for &point in points {
+        if closed {
+            let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
+        }
+        // Off the ground, raised (or lowered) as the Roads panel says,
+        // ramping at its ends; each point off the ground is held up so.
+        let lift = self.road_draw.lift(preset);
+        let points = match lift {
+            Some((height, ramp)) => {
+                crate::viewport::road_draw::lifted(points, height, ramp.filter(|_| ramps), closed)
+            }
+            None => points.iter().map(|&p| (p, 0.0)).collect(),
+        };
+        for (point, share) in points {
             let tidy = |v: f32| (v * 1000.0).round() / 1000.0 + 0.0;
             let at = Vector3::new(tidy(point.x), tidy(point.y), tidy(point.z));
             let id = super::splines::new_point(&mut self.world, spline, at);
+            if share > 0.0 {
+                let elevation = self.road_draw.elevation;
+                let _ = self.world.set_property(
+                    id,
+                    "Elevation",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "RoadElevation".to_owned(),
+                        item: elevation.name().to_owned(),
+                    }),
+                );
+            }
             let _ = self.world.set_parent(id, Some(spline));
         }
         let path = self.world.create(ClassName::TerrainPath).ok()?;
@@ -270,28 +396,15 @@ impl EditorApp {
         let _ = self.world.set_parent(path, Some(spline));
         let _ = self.world.set_parent(spline, Some(workspace));
         self.set_up_path(path, preset);
+        // The Roads panel's options, where they're this kind's.
+        if self.road_options.kind == preset {
+            for (name, value) in self.road_options.properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
         let shaped = PathSettings::of(self.world.get(path)?)
-            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name));
-        self.history
-            .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
-        self.generate_frame();
-        self.select_from_viewport(Some(path));
-        let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
-        let length = axcenity_editor_kit::lengths::text(f64::from(length));
-        let template = match shaped {
-            Some(applied) if applied.samples > 0 => tr(
-                "Drew {name}, {length}, and shaped the ground under it. Drag its points to \
-                 change it, or pick another kind in its Properties.",
-            ),
-            _ => tr(
-                "Drew {name}, {length}. Drag its points to change it, or pick another kind in \
-                 its Properties.",
-            ),
-        };
-        self.output.info(axcenity_locale::fill(
-            template,
-            &[("name", &spline_name), ("length", &length)],
-        ));
-        Some(path)
+            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
+            .is_some_and(|applied| applied.samples > 0);
+        Some((path, spline_name, shaped))
     }
 }

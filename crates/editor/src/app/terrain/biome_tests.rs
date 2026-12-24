@@ -32,6 +32,14 @@ fn layer_names(app: &EditorApp, terrain: InstanceId) -> Vec<String> {
 
 #[test]
 fn a_biome_preset_brings_its_ground_layer_and_rules_as_one_step() {
+    // An EditorApp is over half a megabyte, too big for a 2 MiB test thread
+    // in a debug build once a few frames hold one.
+    crate::app::tests::with_big_stack(
+        a_biome_preset_brings_its_ground_layer_and_rules_as_one_step_test,
+    );
+}
+
+fn a_biome_preset_brings_its_ground_layer_and_rules_as_one_step_test() {
     let (mut app, folder, terrain) = app_with_terrain("preset");
     let layers_before = layer_names(&app, terrain);
     app.terrain_action(TerrainAction::AddBiome(LOWLAND_FOREST));
@@ -91,6 +99,12 @@ fn a_biome_preset_brings_its_ground_layer_and_rules_as_one_step() {
 
 #[test]
 fn a_rule_added_with_a_biome_selected_goes_inside_it() {
+    // An EditorApp is over half a megabyte, too big for a 2 MiB test thread
+    // in a debug build once a few frames hold one.
+    crate::app::tests::with_big_stack(a_rule_added_with_a_biome_selected_goes_inside_it_test);
+}
+
+fn a_rule_added_with_a_biome_selected_goes_inside_it_test() {
     let (mut app, folder, terrain) = app_with_terrain("rules");
     app.terrain_action(TerrainAction::AddBiome(
         crate::terrain_studio::biomes::EMPTY_BIOME,
@@ -125,4 +139,234 @@ fn a_rule_added_with_a_biome_selected_goes_inside_it() {
     assert_eq!(outside.parent(), Some(terrain));
     assert_eq!(scatter_rules(&app.world, terrain).len(), 3);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_deciduous_forest_writes_its_ground_plants_and_forest_pieces() {
+    // Making the Rocks and wood pieces under an unoptimized editor needs
+    // more than a test thread's 2 MiB of stack.
+    crate::app::tests::with_big_stack(deciduous_forest_files);
+}
+
+fn deciduous_forest_files() {
+    use crate::terrain_studio::biomes::DECIDUOUS_FOREST;
+    let (mut app, parent, terrain) = app_with_terrain("deciduous");
+    app.terrain_action(TerrainAction::AddBiome(DECIDUOUS_FOREST));
+    let biome = biomes(&app.world, terrain)[0];
+    assert_eq!(
+        app.world.get(biome).unwrap().property("GroundLayer"),
+        Some(&Value::String("Leaf Litter".into()))
+    );
+    let rules = scatter_rules(&app.world, terrain);
+    assert_eq!(rules.len(), 7);
+    let grass = crate::terrain_studio::grass::grass_layers(&app.world, terrain);
+    assert_eq!(app.world.get(grass[0]).unwrap().name(), "Woodland Grass");
+    // Every model a rule names is in the project: Tree Studio's trees, the
+    // built-in plants and the Rocks and wood generator's pieces, and the
+    // ground's textures.
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    for &rule in &rules {
+        let models = app.world.get(rule).unwrap().property("Models").cloned();
+        let Some(Value::String(models)) = models else {
+            panic!("a rule without models");
+        };
+        for entry in models.split(';') {
+            let path = folder.join(entry.trim());
+            assert!(path.is_file(), "{} is missing", path.display());
+        }
+    }
+    for file in crate::terrain_studio::ground_texture_files("leaf_litter") {
+        assert!(folder.join(&file).is_file(), "{file}");
+    }
+    app.generate_frame();
+    assert!(app.world.terrain(terrain).unwrap().generated_count() > 10);
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn only_built_in_entries_name_plants_and_forest_pieces() {
+    use crate::app::debris::built_in_debris;
+    use axcenity_procedural::debris::{Environment, Kind};
+    assert!(super::plants::built_in_plant("assets/plants/Fern.glb").is_some());
+    assert!(super::plants::built_in_plant(" assets/plants/MossPatch.glb ").is_some());
+    assert!(super::plants::built_in_plant("assets/plants/Cactus.glb").is_none());
+    assert_eq!(
+        built_in_debris("assets/debris/ForestStick2.glb"),
+        Some((Kind::Stick, Environment::Forest, 1))
+    );
+    assert_eq!(
+        built_in_debris("assets/debris/DesertPebble.glb"),
+        Some((Kind::Pebble, Environment::Desert, 0))
+    );
+    // A user's own piece, and variants the palettes never make.
+    assert_eq!(built_in_debris("assets/debris/MyRock.glb"), None);
+    assert_eq!(built_in_debris("assets/debris/ForestStick1.glb"), None);
+    assert_eq!(built_in_debris("assets/debris/ForestStick9.glb"), None);
+    assert_eq!(built_in_debris("assets/models/ForestStick.glb"), None);
+}
+
+#[test]
+fn the_taiga_swamp_and_dunes_write_their_ground_and_plants() {
+    crate::app::tests::with_big_stack(taiga_swamp_and_dunes_files);
+}
+
+fn taiga_swamp_and_dunes_files() {
+    use crate::terrain_studio::biomes::{DESERT_DUNES, SWAMP, TAIGA_FOREST};
+    for (preset, ground, textures) in [
+        (TAIGA_FOREST, "Needle Litter", "needle_litter"),
+        (SWAMP, "Swamp Mud", "swamp_mud"),
+        (DESERT_DUNES, "Dune Sand", "dune_sand"),
+    ] {
+        let (mut app, parent, terrain) = app_with_terrain(textures);
+        app.terrain_action(TerrainAction::AddBiome(preset));
+        let biome = biomes(&app.world, terrain)[0];
+        assert_eq!(
+            app.world.get(biome).unwrap().property("GroundLayer"),
+            Some(&Value::String(ground.into())),
+            "{}",
+            preset.name
+        );
+        let rules = scatter_rules(&app.world, terrain);
+        assert_eq!(rules.len(), preset.rules.len(), "{}", preset.name);
+        let folder = app.project.as_ref().unwrap().folder.clone();
+        for &rule in &rules {
+            let Some(Value::String(models)) =
+                app.world.get(rule).unwrap().property("Models").cloned()
+            else {
+                panic!("a rule without models");
+            };
+            for entry in models.split(';') {
+                let path = folder.join(entry.trim());
+                assert!(
+                    path.is_file(),
+                    "{}: {} is missing",
+                    preset.name,
+                    path.display()
+                );
+            }
+        }
+        for file in crate::terrain_studio::ground_texture_files(textures) {
+            assert!(folder.join(&file).is_file(), "{file}");
+        }
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+}
+
+/// Writes a project with one biome over its whole terrain (the Deciduous
+/// Forest, or the one `AXCENITY_BIOME` names), its rules baked into
+/// painted foliage so the player's `shoot_project` draws them, for looking
+/// at by eye. `AXCENITY_BIOME_PROJECT` is the folder it goes in (`cargo
+/// test -p axcenity-editor --bin axcenity-editor deciduous_forest_project
+/// -- --ignored`).
+#[test]
+#[ignore = "writes a project to look at"]
+fn deciduous_forest_project() {
+    crate::app::tests::with_big_stack(write_biome_project);
+}
+
+fn write_biome_project() {
+    use crate::terrain_studio::biomes::{BIOME_PRESETS, BiomePreset};
+    let Some(parent) = std::env::var_os("AXCENITY_BIOME_PROJECT").map(PathBuf::from) else {
+        eprintln!("skipped: set AXCENITY_BIOME_PROJECT");
+        return;
+    };
+    let name = std::env::var("AXCENITY_BIOME").unwrap_or_else(|_| "Deciduous Forest".into());
+    let preset = BIOME_PRESETS
+        .into_iter()
+        .find(|preset| preset.name == name)
+        .unwrap_or_else(|| panic!("no biome preset {name}"));
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, &name).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    // Dunes are a landscape's shape, not the biome's: their project is
+    // generated dunes (the Desert world preset's), 120 units tall, so
+    // they rise some 5 m.
+    let dunes = name == "Desert Dunes";
+    app.terrain_action(TerrainAction::Create {
+        width: 160.0,
+        length: 160.0,
+        height: if dunes { 120.0 } else { 16.0 },
+        samples: 81,
+    });
+    let terrain = app.terrain.target.unwrap();
+    if dunes {
+        use axcenity_terrain::generate::{Preset, Target, generate};
+        let target = Target {
+            size_x: 81,
+            size_z: 81,
+            world_size: Vec2::splat(160.0),
+        };
+        let control = axcenity_terrain::job::JobControl::new();
+        let heights = generate(&Preset::DesertDunes.settings(), target, &control)
+            .unwrap()
+            .unwrap();
+        let data = app.world.terrain_mut(terrain).unwrap();
+        let all = data.bounds();
+        data.heights_mut_in(all).copy_from_slice(&heights);
+    }
+    // Over the whole terrain from the start, so a swamp digs its pools
+    // everywhere it covers.
+    app.terrain_action(TerrainAction::AddBiome(BiomePreset {
+        low: 0.0,
+        high: 1.0,
+        moisture: (0.0, 1.0),
+        ..preset
+    }));
+    let biome = biomes(&app.world, terrain)[0];
+    for (name, value) in [
+        ("MinHeight", 0.0),
+        ("MaxHeight", 10000.0),
+        ("MinMoisture", 0.0),
+        ("MaxMoisture", 1.0),
+    ] {
+        app.world
+            .set_property(biome, name, Value::Number(value))
+            .unwrap();
+    }
+    app.generate_frame();
+    app.terrain_action(TerrainAction::BakeScatter);
+    assert!(app.save());
+    eprintln!("wrote {}", folder.display());
+}
+
+#[test]
+fn a_swamp_digs_pools_with_duckweed_on_them_in_its_one_undo_step() {
+    crate::app::tests::with_big_stack(swamp_pools);
+}
+
+fn swamp_pools() {
+    use crate::terrain_studio::biomes::SWAMP;
+    let (mut app, parent, terrain) = app_with_terrain("pools");
+    let flat = app.world.terrain(terrain).unwrap().heights().to_vec();
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    let data = app.world.terrain(terrain).unwrap();
+    assert!(data.has_water(), "the swamp's pools are painted water");
+    assert_ne!(data.heights(), flat.as_slice(), "and dug into the ground");
+    let clarity = app.world.get(terrain).unwrap().property("WaterClarity");
+    assert_eq!(
+        clarity,
+        Some(&Value::Number(1.5)),
+        "dark, still swamp water"
+    );
+    app.generate_frame();
+    let data = app.world.terrain(terrain).unwrap();
+    let duckweed: Vec<_> = data
+        .generated_chunks()
+        .flat_map(|chunk| chunk.iter())
+        .filter(|i| matches!(&i.source, axcenity_core::FoliageSource::Model(path) if path.ends_with("Duckweed.glb")))
+        .collect();
+    assert!(!duckweed.is_empty(), "duckweed floats on the pools");
+    assert!(
+        duckweed.iter().all(|i| i.sink < 0.0),
+        "lifted to the water's surface"
+    );
+    assert_eq!(app.history.undo_label(), Some("Add Swamp Biome"));
+    app.undo();
+    let data = app.world.terrain(terrain).unwrap();
+    assert!(!data.has_water(), "undo takes the pools away");
+    let clarity = app.world.get(terrain).unwrap().property("WaterClarity");
+    assert_ne!(clarity, Some(&Value::Number(1.5)), "and the water's look");
+    assert_eq!(data.heights(), flat.as_slice());
+    assert!(biomes(&app.world, terrain).is_empty());
+    std::fs::remove_dir_all(parent).unwrap();
 }

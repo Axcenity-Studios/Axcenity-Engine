@@ -7,6 +7,7 @@
 //! file (1 glTF unit, or 1 meter in an FBX file, is 1 unit), which is the
 //! `Size` an imported MeshPart starts with.
 
+pub(crate) mod beside;
 mod cards;
 mod cluster_cache;
 pub mod clusters;
@@ -15,6 +16,7 @@ pub(crate) mod cooked_images;
 pub(crate) mod cooked_model;
 mod fbx;
 mod gltf_takes;
+pub mod groom;
 mod hide;
 mod identity;
 mod lod;
@@ -30,8 +32,10 @@ mod stamped;
 mod test_rig;
 mod vertex_order;
 
+pub use beside::{MapLeftOut, MapsFound};
 pub use collision::is_piece as is_collision_piece;
 pub use cooked_images::{COOKED_IMAGE_SCHEME, without_cooked_images};
+pub use groom::NO_ANCHOR;
 pub(crate) use identity::last_tag;
 pub use identity::{
     BoneChange, BoneDelta, Identity, IdentityLayer, LiveIdentity, derived_mesh_id, split_derived,
@@ -144,6 +148,10 @@ pub struct Model {
     /// isn't there (the model is drawn without it). They finish the sentence
     /// "The model `…` ".
     pub warnings: Vec<String>,
+    /// What its materials were given from the texture maps beside its
+    /// file, which the file doesn't name ([`MapsFound`]), for the Import
+    /// dialog to say.
+    pub maps_found: Vec<MapsFound>,
     /// The skeleton its triangles are weighted to, if it's animated (an
     /// FBX file with a skin or animation, or a glTF file with a skin). See
     /// [`Model::pose`].
@@ -196,6 +204,15 @@ impl Model {
             .enumerate()
             .map(|(index, primitive)| {
                 let material = material(index).unwrap_or_else(|| primitive.material.clone());
+                let strands = primitive
+                    .strands
+                    .iter()
+                    .map(|strand| {
+                        let mut strand = strand.shared();
+                        strand.material = material.clone();
+                        strand
+                    })
+                    .collect();
                 let tangents = if primitive.tangents.is_empty()
                     && material.has_normal_map()
                     && !primitive.uvs.is_empty()
@@ -223,10 +240,13 @@ impl Model {
                     joints: primitive.joints.clone(),
                     weights: primitive.weights.clone(),
                     morphs: primitive.morphs.clone(),
+                    anchors: primitive.anchors.clone(),
+                    strands,
                     lods: Vec::new(),
                     // The same triangles, so the same clusters.
                     clusters: primitive.clusters.clone(),
                     level: primitive.level,
+                    object: primitive.object.clone(),
                 }
             })
             .collect();
@@ -239,6 +259,7 @@ impl Model {
             collision: self.collision.clone(),
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),
@@ -319,6 +340,21 @@ pub struct Primitive {
     /// ([`Model::morph_targets`]) moves here, one entry per shape that moves
     /// any. Empty when none does.
     pub morphs: Vec<PrimitiveMorph>,
+    /// One per position, or empty: for a hairstyle's strands
+    /// ([`groom`]), the corner of the same primitive whose blend shapes
+    /// each corner moves with ([`NO_ANCHOR`] for one that moves with its
+    /// own). A strand's corners have no shapes of their own (a hairstyle's
+    /// face and body shapes, carried by every corner, would be hundreds of
+    /// megabytes): each takes its anchor's move, a corner of the shell it
+    /// grew over, which is in the primitive too but drawn by no triangle.
+    pub anchors: Vec<u32>,
+    /// A hairstyle's strands ([`groom`]), drawn in its place up close: the
+    /// whole groom, then a share of it. Each is a primitive with
+    /// [`anchors`](Self::anchors) and no simpler copies; empty for any
+    /// other primitive. Only drawing uses them: picking, posing on the CPU
+    /// and everything else that reads a model's corners reads the
+    /// primitive itself.
+    pub strands: Vec<Primitive>,
     /// Simpler copies with the same material, each with fewer triangles
     /// than the one before, to draw far away: the file's own `_LOD1` and
     /// `_LOD2` objects, or simplified when the model was loaded (see
@@ -330,6 +366,9 @@ pub struct Primitive {
     pub clusters: Option<Arc<ClusterMesh>>,
     /// While reading: 0 for the full model, or which simpler copy this is.
     level: u8,
+    /// While reading: the object it was read from, for finding a copy's
+    /// full primitive ([`lod::object_path`]); empty when unknown.
+    object: String,
 }
 
 impl Primitive {
@@ -351,7 +390,13 @@ impl Primitive {
                 .iter()
                 .map(PrimitiveMorph::heap_bytes)
                 .sum::<usize>()
+            + std::mem::size_of_val(self.anchors.as_slice())
             + self.lods.iter().map(Primitive::heap_bytes).sum::<usize>()
+            + self
+                .strands
+                .iter()
+                .map(Primitive::heap_bytes)
+                .sum::<usize>()
     }
 
     /// The images its material draws with, its channel textures' too
@@ -410,9 +455,12 @@ impl Primitive {
             joints: Vec::new(),
             weights: Vec::new(),
             morphs: Vec::new(),
+            anchors: Vec::new(),
+            strands: Vec::new(),
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         }
     }
 
@@ -438,9 +486,12 @@ impl Primitive {
             joints: self.joints.clone(),
             weights: self.weights.clone(),
             morphs: self.morphs.clone(),
+            anchors: self.anchors.clone(),
+            strands: self.strands.iter().map(Primitive::shared).collect(),
             lods: self.lods.iter().map(Primitive::shared).collect(),
             clusters: self.clusters.clone(),
             level: self.level,
+            object: self.object.clone(),
         }
     }
 }
@@ -764,6 +815,10 @@ fn skin_masks_of(extras: &gltf::json::Extras) -> Vec<usize> {
 /// channels are listed in `docs/rendering/skin.md`).
 pub const SKIN_MASKS: usize = 3;
 
+/// How deep a model's height map is drawn, in units, unless it says: as
+/// a SurfaceAppearance's `ParallaxDepth` default.
+pub const PARALLAX_DEPTH: f32 = 0.05;
+
 /// A glTF metallic-roughness material. Colors are linear, as in the file.
 /// The textures all use the primitive's one set of texture coordinates.
 #[derive(Clone, Debug)]
@@ -801,6 +856,15 @@ pub struct ModelMaterial {
     /// How strongly the non-metal parts reflect, for older (Phong)
     /// materials: 0.5 is the usual amount, 0 none, 1 twice that.
     pub specular_texture: Option<Arc<Image>>,
+    /// Light is high: drawn as depth by parallax occlusion mapping near the
+    /// camera, [`parallax_depth`](Self::parallax_depth) units deep (a
+    /// scanned asset's displacement map beside it, `model/beside.rs`; an
+    /// FBX's linked height map). Not drawn with an opacity map, whose place
+    /// it takes in the shader.
+    pub height_texture: Option<ChannelTexture>,
+    /// How deep [`height_texture`](Self::height_texture)'s darkest is below
+    /// its lightest, in units, as a SurfaceAppearance's `ParallaxDepth`.
+    pub parallax_depth: f32,
     /// Multiplies the texture coordinates: 2 repeats the textures twice
     /// as often.
     pub uv_scale: [f32; 2],
@@ -954,6 +1018,8 @@ impl Default for ModelMaterial {
             emissive_texture: None,
             opacity_texture: None,
             specular_texture: None,
+            height_texture: None,
+            parallax_depth: PARALLAX_DEPTH,
             uv_scale: [1.0, 1.0],
             uv_rotation: 0.0,
             uv_offset: [0.0, 0.0],
@@ -1455,6 +1521,35 @@ fn file_origin(project: Option<&Path>, folder: &Path, file: Option<&str>) -> Ima
         .map_or(ImageOrigin::Unknown, ImageOrigin::File)
 }
 
+/// A texture file beside a model (`file`, a path inside `folder`, the
+/// model's folder), decoded: from its cooked copy when it has a current
+/// one, and shared by every model that uses the same file.
+fn file_image(
+    in_project: Option<InProject<'_>>,
+    folder: &Path,
+    file: &str,
+) -> Result<Arc<Image>, String> {
+    if crate::headless::model_images_left_out() {
+        return Ok(crate::headless::shared_stand_in(Some(file.to_owned())));
+    }
+    let project = in_project.map(|in_project| in_project.project);
+    let key = referenced_key(project, folder, file);
+    if let Some(shared) = shared_embedded(key) {
+        return Ok(shared);
+    }
+    if let Some(cooked) = cooked_texture(in_project, folder, file, None) {
+        return Ok(share_embedded(key, cooked));
+    }
+    let bytes = axcenity_platform::fs::read(folder.join(file)).map_err(|err| err.to_string())?;
+    let image = decode_image(&bytes, file)?;
+    let image = Image {
+        file: Some(file.to_owned()),
+        origin: file_origin(project, folder, Some(file)),
+        ..image
+    };
+    Ok(share_embedded(key, Arc::new(image)))
+}
+
 /// Every take (animation timeline) in a model file's `bytes`, baked into
 /// keys per bone: an FBX file's animation stacks, or a glTF file's
 /// animations (their node channels; see `model/gltf_takes.rs`).
@@ -1519,10 +1614,19 @@ pub(crate) fn files_used(
     panic::catch_unwind(AssertUnwindSafe(|| match format {
         ModelFormat::Gltf => {
             let document = read_gltf(bytes)?;
-            external_files(&document)
+            let mut files = external_files(&document)
                 .into_iter()
                 .map(|uri| uri_path(&uri))
-                .collect()
+                .collect::<Result<Vec<_>, _>>()?;
+            let (packs, chosen) = gltf_maps_beside(&document, folder);
+            files.extend(
+                beside::files_used(&packs, &chosen)
+                    .into_iter()
+                    .filter_map(|file| crate::safe_path(&file)),
+            );
+            files.sort();
+            files.dedup();
+            Ok(files)
         }
         ModelFormat::Fbx => fbx::files_used(bytes, fbx::Source::Fbx, folder),
         ModelFormat::Obj => {
@@ -1718,6 +1822,7 @@ fn read(
         wanted: None,
         found: HashSet::new(),
         level: 0,
+        object: String::new(),
         pieces: collision::Pieces::default(),
         joints: Vec::new(),
         skins: HashMap::new(),
@@ -1727,7 +1832,12 @@ fn read(
             .map(|texture| texture.source())
             .collect(),
         extensions: material_extensions(bytes),
+        beside: Vec::new(),
+        chosen: Vec::new(),
+        maps_found: Vec::new(),
+        warnings: Vec::new(),
     };
+    (reader.beside, reader.chosen) = gltf_maps_beside(&document, folder);
     let mut models = Vec::new();
     for pick in picks {
         reader.visits = 0;
@@ -1754,9 +1864,44 @@ fn read(
         }
         model.morph_targets = std::mem::take(&mut reader.morph_names.targets);
         reader.morph_names.clear();
+        model.maps_found = std::mem::take(&mut reader.maps_found);
+        model.warnings = std::mem::take(&mut reader.warnings);
         models.push(model);
     }
     Ok(models)
+}
+
+/// The packs of maps beside a glTF model in `folder` ([`beside`]), and the
+/// one each of its materials takes, by material index.
+fn gltf_maps_beside(
+    document: &gltf::Document,
+    folder: &Path,
+) -> (Vec<beside::Pack>, Vec<Option<usize>>) {
+    let packs = beside::packs_in(folder);
+    if packs.is_empty() {
+        return (packs, Vec::new());
+    }
+    let names: Vec<String> = document
+        .materials()
+        .map(|material| material.name().unwrap_or_default().to_owned())
+        .collect();
+    let wanting: Vec<beside::Wanting<'_>> = document
+        .materials()
+        .zip(&names)
+        .map(|(material, name)| {
+            let pbr = material.pbr_metallic_roughness();
+            beside::Wanting {
+                name,
+                has_maps: pbr.base_color_texture().is_some()
+                    || pbr.metallic_roughness_texture().is_some()
+                    || material.normal_texture().is_some()
+                    || material.occlusion_texture().is_some()
+                    || material.emissive_texture().is_some(),
+            }
+        })
+        .collect();
+    let chosen = beside::choose(&packs, &wanting);
+    (packs, chosen)
 }
 
 /// The skeleton for `joints` (each a node's index and its inverse bind
@@ -2040,6 +2185,8 @@ struct Reader<'a> {
     found: HashSet<String>,
     /// The level of detail of the objects being read (see [`lod::level_of`]).
     level: u8,
+    /// The object being read, its copies' too ([`lod::object_path`]).
+    object: String,
     /// The collision pieces read (see [`collision`]).
     pieces: collision::Pieces,
     /// The skins' joints so far, each a node and its inverse bind matrix,
@@ -2053,6 +2200,14 @@ struct Reader<'a> {
     texture_images: Vec<gltf::Image<'a>>,
     /// Each material's sheen and anisotropy, by material index.
     extensions: Vec<MaterialExtensions>,
+    /// The packs of maps beside the model ([`beside`]).
+    beside: Vec<beside::Pack>,
+    /// The pack each material takes, by material index.
+    chosen: Vec<Option<usize>>,
+    /// What this model's materials were given from them, once each.
+    maps_found: Vec<MapsFound>,
+    /// Problems that didn't stop it loading ([`Model::warnings`]).
+    warnings: Vec<String>,
 }
 
 impl Reader<'_> {
@@ -2102,6 +2257,10 @@ impl Reader<'_> {
         // Everything inside a `_LOD1` node is part of that copy.
         let outer = self.level;
         self.level = self.level.max(lod::level_of(&node_name(node)));
+        // Outside a copy, each object is its own; inside one, the object
+        // the copy is of.
+        let outer_object =
+            (outer == 0).then(|| std::mem::replace(&mut self.object, lod::object_path(path)));
         // And everything inside a `_COL` node is part of that piece.
         let outer_piece = self.pieces.enter(&node_name(node));
         if let Some(mesh) = node.mesh()
@@ -2121,6 +2280,9 @@ impl Reader<'_> {
             self.node(&child, transform, depth + 1, &child_path)?;
         }
         self.level = outer;
+        if let Some(object) = outer_object {
+            self.object = object;
+        }
         self.pieces.leave(outer_piece);
         Ok(())
     }
@@ -2312,9 +2474,12 @@ impl Reader<'_> {
                 joints,
                 weights,
                 morphs,
+                anchors: Vec::new(),
+                strands: Vec::new(),
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,
+                object: self.object.clone(),
             });
         }
         Ok(())
@@ -2387,6 +2552,7 @@ impl Reader<'_> {
         &mut self,
         material: &gltf::Material,
     ) -> Result<(ModelMaterial, Option<u32>), ModelError> {
+        let index = material.index();
         let pbr = material.pbr_metallic_roughness();
         let base_color = pbr.base_color_texture();
         let metallic_roughness = pbr.metallic_roughness_texture();
@@ -2532,7 +2698,46 @@ impl Reader<'_> {
             },
             None => material,
         };
+        let mut material = material;
+        material.names_win();
+        self.beside_maps(index, &mut material);
         Ok((material, uv_set))
+    }
+
+    /// Gives material `index` the maps beside the model that are for it
+    /// ([`beside`]), where it has none from the file.
+    fn beside_maps(&mut self, index: Option<usize>, material: &mut ModelMaterial) {
+        let Some(pack) = index
+            .and_then(|index| self.chosen.get(index).copied().flatten())
+            .map(|pack| self.beside[pack].clone())
+        else {
+            return;
+        };
+        let (folder, in_project) = (self.folder, self.in_project);
+        let mut unreadable = Vec::new();
+        let found = pack.fill(material, |file| {
+            match file_image(in_project, folder, file) {
+                Ok(image) => Some(image),
+                Err(reason) => {
+                    unreadable.push(format!(
+                        "is drawn without the map `{file}` beside it: {reason}"
+                    ));
+                    None
+                }
+            }
+        });
+        for warning in unreadable {
+            if !self.warnings.contains(&warning) {
+                self.warnings.push(warning);
+            }
+        }
+        if !self
+            .maps_found
+            .iter()
+            .any(|seen| seen.material == found.material)
+        {
+            self.maps_found.push(found);
+        }
     }
 
     /// `image` from its cooked copy, if it has a current one: a file it
@@ -3025,6 +3230,7 @@ fn fit_with(
         collision,
         proxy,
         warnings: Vec::new(),
+        maps_found: Vec::new(),
         rig: None,
         morph_targets: Vec::new(),
         identity_pose: Vec::new(),

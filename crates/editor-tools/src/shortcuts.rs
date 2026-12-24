@@ -842,9 +842,9 @@ impl Action {
         let label = match self {
             Save => "Save",
             Settings => "Settings",
-            Search => "Search everything",
-            Palette => "Command palette",
-            QuickOpen => "Quick Open",
+            Search => "Search",
+            Palette => "Search commands only",
+            QuickOpen => "Search (second key)",
             FindInScripts => "Find in Scripts",
             Play => "Play, or Continue",
             Run => "Run without a player",
