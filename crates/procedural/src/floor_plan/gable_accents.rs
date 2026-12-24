@@ -32,6 +32,10 @@ const RAKE_FACE: f32 = 0.15;
 /// boards, in the overhang: with its back on the gable's edge instead, a
 /// deep one hung out in front of the boards, plain to see from the side.
 const SET_BACK: f32 = 0.02;
+/// Units an accent keeps clear of the gable's wall behind it: one deeper
+/// than the overhang leaves room for is made thinner, so its back doesn't
+/// sink into the wall (a deep model's middle went missing in the brick).
+const WALL_GAP: f32 = 0.05;
 
 /// One of a model's two objects: its size and the middle of its box in
 /// the file, in units.
@@ -116,6 +120,8 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
     // The peak in the file: the top of the accent's box, at its front.
     let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, -own.size.z / 2.0);
     let face = if roof.fascia { RAKE_FACE } else { 0.0 };
+    // The gable's wall is the overhang back from its edge.
+    let room = (roof.overhang + face - SET_BACK - WALL_GAP).max(0.02);
     for peak in peaks {
         let width = if accent.width > 0.0 {
             accent.width
@@ -125,8 +131,10 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         .min(peak.width)
         .max(SMALLEST);
         let scale = width / own.size.x;
+        // No deeper than the room between the boards' face and the wall.
+        let deep = scale.min(room / own.size.z.max(1e-4));
         // 45° arms in the file to the roof's pitch.
-        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), scale);
+        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), deep);
         let rotation = turn(peak.along);
         // The file's front (-Z) faces out from the gable.
         let front = peak.apex + rotation * Vec3::new(0.0, 0.0, -(face - SET_BACK));

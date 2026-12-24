@@ -274,3 +274,45 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             .all(|(n, ..)| n != "GableAccent" && n != "Finial")
     );
 }
+
+#[test]
+fn a_gable_accent_deeper_than_the_overhang_is_made_thinner_to_clear_the_wall() {
+    let assets = assets();
+    peak_models(&assets);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Boxed");
+    for (name, value) in [
+        ("GableAccent", Value::String(ORNAMENT.into())),
+        ("GableAccentWidth", Value::Number(6.0)),
+        ("Overhang", Value::Number(0.2)),
+    ] {
+        world.set_property(roof, name, value).unwrap();
+    }
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    let accents: Vec<_> = made.iter().filter(|(n, ..)| n == "GableAccent").collect();
+    assert_eq!(accents.len(), 2);
+    for (_, center, size, _) in accents {
+        // 0.45 deep at this width, but the gable walls' outer faces (at
+        // -0.5 and 20.5) are only 0.2 in from the edge: the room from the
+        // boards' face, 0.15 out, less the accent's 0.02 back from it and
+        // 0.05 clear of the wall.
+        assert!((size.z - (0.2 + 0.15 - 0.02 - 0.05)).abs() < 1e-3, "{size}");
+        let out = if (center.x - 10.0).abs() < 1e-3 {
+            center.z
+        } else {
+            center.x
+        };
+        let back = if out < 10.0 {
+            out + size.z / 2.0
+        } else {
+            out - size.z / 2.0
+        };
+        assert!(
+            (back - (-0.55)).abs() < 1e-3 || (back - 20.55).abs() < 1e-3,
+            "{back}"
+        );
+    }
+}
