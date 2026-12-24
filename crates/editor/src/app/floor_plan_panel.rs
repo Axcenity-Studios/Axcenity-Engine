@@ -233,6 +233,8 @@ struct Asks {
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
     center_labels: bool,
+    // Gutter layout:
+    fewer_gutters: bool,
 }
 
 impl EditorApp {
@@ -327,6 +329,7 @@ impl EditorApp {
         asks: &mut Asks,
     ) {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
+        let older_gutters = step == Step::Roof && !self.roofs_with_every_gutter(plan).is_empty();
         ui.label(
             egui::RichText::new(format!("{}. {}", step.number(), step.label()))
                 .strong()
@@ -573,6 +576,9 @@ impl EditorApp {
                             asks.roof_covering =
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
+                        if older_gutters {
+                            asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
+                        }
                     });
                 }
                 if input.tool == PlanTool::Select && !rooms.is_empty() {
@@ -758,6 +764,9 @@ impl EditorApp {
         }
         if let (Some(covering), Some(roof)) = (asks.roof_covering, roof) {
             self.change_roof_covering(roof.id, covering);
+        }
+        if asks.fewer_gutters {
+            self.use_fewer_gutters(plan);
         }
     }
 }

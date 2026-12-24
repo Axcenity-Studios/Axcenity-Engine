@@ -141,3 +141,78 @@ fn an_inserted_traffic_signal_stands_on_the_ground_its_lamps_lit() {
     app.apply(signal, Edit::BakeSpline);
     assert!(app.world.get(signal).is_some());
 }
+
+#[test]
+fn a_pedestrian_signal_inserted_with_a_traffic_signal_selected_follows_it() {
+    let mut app = EditorApp::new(None);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    app.selected = Some(signal);
+    let walk = inserted(&mut app, Insertable::PedestrianSignal, None);
+    let instance = app.world.get(walk).unwrap();
+    assert_eq!(instance.class(), ClassName::PedestrianSignal);
+    assert_eq!(
+        instance.property("Signal"),
+        Some(&Value::Instance(Some(signal)))
+    );
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(
+        names,
+        ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]
+    );
+}
+
+#[test]
+fn an_inserted_signal_cabinet_faces_the_camera_and_cant_be_baked() {
+    let mut app = EditorApp::new(None);
+    let cabinet = inserted(&mut app, Insertable::SignalCabinet, None);
+    let instance = app.world.get(cabinet).unwrap();
+    assert_eq!(instance.class(), ClassName::SignalCabinet);
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Cabinet"]);
+    // Its door (-Z) toward the camera.
+    let v = |name: &str| {
+        let v = instance.property(name).and_then(Value::as_vector3).unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(cabinet, Edit::BakeSpline);
+    assert_eq!(app.world.get(cabinet).unwrap().children().len(), 1);
+}
+
+#[test]
+fn an_inserted_work_zone_device_is_a_cone_facing_the_camera() {
+    let mut app = EditorApp::new(None);
+    let cone = inserted(&mut app, Insertable::WorkZoneDevice, None);
+    let instance = app.world.get(cone).unwrap();
+    assert_eq!(instance.class(), ClassName::WorkZoneDevice);
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Device"]);
+    let v = |name: &str| {
+        let v = instance.property(name).and_then(Value::as_vector3).unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    app.apply(cone, Edit::BakeSpline);
+    assert_eq!(app.world.get(cone).unwrap().children().len(), 1);
+}

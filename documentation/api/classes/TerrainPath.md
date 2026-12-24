@@ -230,6 +230,22 @@ TerrainPath.CurbRamps: boolean
 
 Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 
+#### BikeLanes
+
+```luau
+TerrainPath.BikeLanes: any
+```
+
+Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+
+#### BikeLaneGreen
+
+```luau
+TerrainPath.BikeLaneGreen: boolean
+```
+
+Whether the bike lanes are painted green. Off by default.
+
 #### Wear
 
 ```luau
@@ -260,7 +276,7 @@ If true, the road follows the ground beside it (smoothed) instead of its Spline'
 TerrainPath.Barrier: any
 ```
 
-What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
+What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 
 #### BarrierSides
 
@@ -276,7 +292,7 @@ Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right
 TerrainPath.MedianBarrier: boolean
 ```
 
-If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
+If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 
 #### StreetLights
 
@@ -309,6 +325,30 @@ TerrainPath.StreetLightColor: Color
 ```
 
 The color of the streetlights' lamps and the light they shine. A warm white by default.
+
+#### Delineators
+
+```luau
+TerrainPath.Delineators: any
+```
+
+The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
+
+#### DelineatorSides
+
+```luau
+TerrainPath.DelineatorSides: any
+```
+
+Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
+
+#### DelineatorSpacing
+
+```luau
+TerrainPath.DelineatorSpacing: number
+```
+
+Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
 
 #### RetainingWalls
 

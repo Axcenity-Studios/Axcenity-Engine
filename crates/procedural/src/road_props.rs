@@ -1,6 +1,6 @@
 //! What a TerrainPath stands along its edges: guardrails or concrete
 //! barriers, a barrier down its middle, streetlights (with the lights
-//! they shine), and retaining walls where the ground beside it stands
+//! they shine), delineator posts or snow poles, and retaining walls where the ground beside it stands
 //! higher than the road.
 //!
 //! Everything rides on the road's own line ([`road_line`](crate::paths::road_line))
@@ -21,9 +21,11 @@ use glam::{DVec2, DVec3, Vec2};
 
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
-use crate::roads::{Piece, cut, flat, kept};
+use crate::roads::{Piece, flat, kept};
 
 mod guardrails;
+mod jersey;
+pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
@@ -39,12 +41,6 @@ const JUNCTION_MARGIN: f64 = 3.0;
 /// curbs (about 70 cm), and from a curb's or sidewalk's back with them.
 const SHOULDER: f64 = 2.0;
 const BEHIND_CURB: f64 = 0.3;
-
-/// A concrete barrier's segments (3.8 m) and the gap between them.
-const BARRIER_SEGMENT: f64 = 11.0;
-const BARRIER_GAP: f64 = 0.08;
-/// A concrete barrier's width at its foot.
-const BARRIER_BASE: f64 = 1.75;
 
 /// An arm streetlight's pole (9 m) and arm (2 m), and a lantern's post (4 m).
 const ARM_POLE: f64 = 26.0;
@@ -79,6 +75,9 @@ const POLE_GREY: Color3 = Color3::new(0.55, 0.57, 0.58);
 const LANTERN_BLACK: Color3 = Color3::new(0.07, 0.08, 0.08);
 /// A warm white, like an LED streetlight's.
 pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
+
+mod delineators;
+pub use delineators::Delineators;
 
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -134,6 +133,11 @@ pub struct PropSettings {
     pub light_spacing: f64,
     pub light_color: Color3,
     pub walls: bool,
+    /// The posts marking its edges where no barrier stands, on which
+    /// sides, and units apart on the straight (closer on curves).
+    pub delineators: Delineators,
+    pub delineator_sides: Sides,
+    pub delineator_spacing: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -194,6 +198,19 @@ impl PropSettings {
                 .and_then(Value::as_color3)
                 .unwrap_or(DEFAULT_LIGHT_COLOR),
             walls: on("RetainingWalls"),
+            delineators: match item("Delineators") {
+                "WhitePosts" => Delineators::WhitePosts,
+                "YellowPosts" => Delineators::YellowPosts,
+                "SnowPoles" => Delineators::SnowPoles,
+                _ => Delineators::None,
+            },
+            delineator_sides: sides("DelineatorSides"),
+            delineator_spacing: instance
+                .property("DelineatorSpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(140.0)
+                .clamp(10.0, 1000.0),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -201,7 +218,11 @@ impl PropSettings {
 
     /// Whether it stands anything beside the road.
     pub fn any(&self) -> bool {
-        self.barrier != Barrier::None || self.median || self.lights != Lights::None || self.walls
+        self.barrier != Barrier::None
+            || self.median
+            || self.lights != Lights::None
+            || self.walls
+            || self.delineators != Delineators::None
     }
 
     /// The edges (0 right, 1 left) its barriers stand on.
@@ -317,7 +338,7 @@ fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
         Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
-        Barrier::ConcreteBarrier => BARRIER_BASE,
+        Barrier::ConcreteBarrier => jersey::depth(),
     }
 }
 
@@ -495,22 +516,6 @@ fn piece(
     }
 }
 
-/// A concrete barrier across, its road-facing foot at X `face`, standing
-/// on Y `foot`: a short upright toe, a slope, then a steep face to a
-/// narrow top, the same both sides.
-fn barrier_outline(face: f64, foot: f64) -> Vec<DVec2> {
-    let side = [(0.0, 0.22), (0.55, 0.95), (0.66, 2.3)];
-    let mut outline = vec![DVec2::new(face, foot - BURY)];
-    outline.extend(side.iter().map(|&(x, y)| DVec2::new(face + x, foot + y)));
-    outline.extend(
-        side.iter()
-            .rev()
-            .map(|&(x, y)| DVec2::new(face + BARRIER_BASE - x, foot + y)),
-    );
-    outline.push(DVec2::new(face + BARRIER_BASE, foot - BURY));
-    outline
-}
-
 /// A circle of `sides` corners `radius` across, round (0, 0).
 fn round(radius: f64, sides: usize) -> Vec<DVec2> {
     (0..sides)
@@ -535,7 +540,8 @@ fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
 /// The pieces that stand along `path`'s road, laid along `line` (world
 /// points, as the road's own pieces are) less what `cuts` leaves out:
 /// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
-/// StreetLightPoles, StreetLightHeads and StreetLightLamps; and
+/// StreetLightPoles, StreetLightHeads and StreetLightLamps;
+/// DelineatorPosts, DelineatorBands and DelineatorBases; and
 /// RetainingWalls, reading the ground through `ground` (world X, Z to its
 /// height, or `None` off the terrain). An error says why one can't be made.
 pub(crate) fn pieces(
@@ -572,11 +578,25 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, &mut out)?;
+        median(&open, length, cuts, &mut out);
     }
-    for light in streetlights(path, props, line, ring, cuts) {
-        light_pieces(props.lights, &light, props.light_color, &mut out)?;
+    let lights = streetlights(path, props, line, ring, cuts);
+    for light in &lights {
+        light_pieces(props.lights, light, props.light_color, &mut out)?;
     }
+    delineators::delineators(
+        path,
+        props.delineators,
+        props.delineator_sides,
+        props.delineator_spacing,
+        |side| props.barrier_on(side),
+        &open,
+        length,
+        cuts,
+        &props.light_gaps,
+        &lights,
+        &mut out,
+    );
     Ok(out)
 }
 
@@ -602,12 +622,6 @@ fn barriers(
     let face = barrier_anchor(path);
     let foot = base(path, face);
     let flip = side == 1;
-    let how = |closed| Sweep {
-        closed,
-        flip,
-        tile: 8.0,
-        ..Sweep::default()
-    };
     let runs: Vec<(f64, f64)> = if closed {
         vec![(0.0, length)]
     } else {
@@ -629,27 +643,24 @@ fn barriers(
             }
         }
         Barrier::ConcreteBarrier => {
-            let outline = barrier_outline(face, foot);
-            for &(a, b) in &runs {
-                let mut at = a;
-                while b - at > 1.0 {
-                    let to = (at + BARRIER_SEGMENT).min(b);
-                    let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
-                    if run.len() >= 2 {
-                        let body = profile::sweep(&outline, &run, &how(false))?;
-                        put(
-                            out,
-                            piece(
-                                "ConcreteBarriers",
-                                body,
-                                Material::Concrete,
-                                BARRIER_CONCRETE,
-                                true,
-                            ),
-                        );
-                    }
-                    at = to;
-                }
+            let foot = |x: f64| base(path, x);
+            for &(from, to) in &runs {
+                jersey::lay(
+                    &jersey::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign: if flip { -1.0 } else { 1.0 },
+                        flared: true,
+                        lens: jersey::LENS_WHITE,
+                        both_ways: false,
+                        name: "ConcreteBarriers",
+                    },
+                    out,
+                );
             }
         }
     }
@@ -658,35 +669,31 @@ fn barriers(
 
 /// A concrete barrier down the road's middle, in segments, stopping where
 /// its paint does at a junction.
-fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) -> Result<(), String> {
-    let outline = barrier_outline(-BARRIER_BASE / 2.0, f64::from(SURFACE_RISE));
+fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) {
     let gone: Vec<(f64, f64)> = cuts
         .paint
         .iter()
         .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
         .collect();
-    for (a, b) in kept(length, &[&gone]) {
-        let mut at = a;
-        while b - at > 1.0 {
-            let to = (at + BARRIER_SEGMENT).min(b);
-            let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
-            if run.len() >= 2 {
-                let body = profile::sweep(&outline, &run, &Sweep::default())?;
-                put(
-                    out,
-                    piece(
-                        "MedianBarrier",
-                        body,
-                        Material::Concrete,
-                        BARRIER_CONCRETE,
-                        true,
-                    ),
-                );
-            }
-            at = to;
-        }
+    let foot = |_: f64| f64::from(SURFACE_RISE);
+    for (from, to) in kept(length, &[&gone]) {
+        jersey::lay(
+            &jersey::Run {
+                open,
+                from,
+                to,
+                closed: false,
+                face: -jersey::depth() / 2.0,
+                foot: &foot,
+                sign: 1.0,
+                flared: false,
+                lens: jersey::LENS_YELLOW,
+                both_ways: true,
+                name: "MedianBarrier",
+            },
+            out,
+        );
     }
-    Ok(())
 }
 
 /// Retaining walls on `side`: where the ground just past what Apply

@@ -4490,6 +4490,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "BikeLanes",
+        "Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BikeLaneGreen",
+        "Whether the bike lanes are painted green. Off by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Crosswalks",
         "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
     ),
@@ -4511,7 +4521,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Barrier",
-        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
+        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
     ),
     (
         ClassName::TerrainPath,
@@ -4521,7 +4531,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "MedianBarrier",
-        "If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.",
+        "If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4542,6 +4552,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "StreetLightColor",
         "The color of the streetlights' lamps and the light they shine. A warm white by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Delineators",
+        "The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "DelineatorSides",
+        "Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "DelineatorSpacing",
+        "Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.",
     ),
     (
         ClassName::TerrainPath,
@@ -4987,6 +5012,181 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TrafficSignal,
         "CanCollide",
         "If true (the default), its pole, arm and heads are solid; its lamps never are.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Position",
+        "Its post's foot on the ground, in units, or the middle of the pole it's clamped to (Mount Pole) on the ground.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Orientation",
+        "Its turn (degrees, as any part's): its head looks along its front (-Z turned by it), across the street to whoever waits on the far side; its push button faces its +X, the arrow along the crosswalk. Keep it upright.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Mount",
+        "What holds it (Enum.PedestrianSignalMount): Post (its own 4.5 inch aluminium post, the head on top, its bottom 8 feet up) or Pole (clamped to a pole standing at its Position, such as a TrafficSignal's). Post by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Signal",
+        "The TrafficSignal for traffic going the same way: it shows WALK when that one turns green. With none it shows the raised hand.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Countdown",
+        "If true (the default), the head counts down the seconds left while the hand flashes, beside the symbols; false puts the hand and the person side by side.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Button",
+        "If true (the default), a push button with its sign 42 inches up, with a ProximityPrompt named Prompt in its part (PushButton) for players: listen to its Triggered.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "ButtonArrow",
+        "The way the push button sign's arrow points along the crosswalk (Enum.RoadSignDirection Right or Left). Right by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "WalkTime",
+        "Seconds of WALK at the start of the green; then the hand flashes, counting down, until the yellow. 7 by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Mode",
+        "What it does (Enum.PedestrianSignalMode): Follow (as its Signal), Manual (it shows Light, for a script to change) or Dark. Follow by default; it's dark too while its Signal flashes or is dark.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Light",
+        "What it shows (Enum.PedestrianSignalLight): Walk, FlashingDontWalk or DontWalk. In Manual, set it to change what it shows; in Follow, the game keeps it saying what it shows (in the editor it's left as you set it).",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "HousingColor",
+        "The colour of its head's housing and hood: black by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "CanCollide",
+        "If true (the default), its post and head are solid; its lamps and push button never are.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Position",
+        "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Orientation",
+        "Its turn (degrees, as any part's): its door looks along its front (-Z turned by it). Keep it upright.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Kind",
+        "Which cabinet (Enum.SignalCabinetKind): BaseMounted (44 by 56 by 26 inches on a concrete pad), Tall (24 by 66 by 30, on a pad) or PoleMounted (24 by 40 by 16, 30 inches up on two band clamps round a 12 inch pole behind it). BaseMounted by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "BatteryBackup",
+        "If true, the battery backup cabinet that keeps the signals running in a power cut stands on its left (its +X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "ServiceMeter",
+        "If true, the power company's meter pedestal stands on its own pad on its right (its -X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Painted",
+        "If true, it's painted in PaintColor; false (the default) leaves it bare aluminium.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "PaintColor",
+        "Its paint when Painted: a dark green by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "CanCollide",
+        "If true (the default), it and its pad are solid.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Position",
+        "The ground under its middle, in units.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Orientation",
+        "Its turn (degrees, as any part's): its front, the side traffic sees, looks along its -Z. Keep it upright. A rumble strip runs along its X, across the lane.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Device",
+        "Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (a small white trailer with a white panel, SPEED over ShownSpeed in LED digits). Cone by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "WarningLight",
+        "Warning lights on a drum or barricade (Enum.WorkZoneLight): None, Flashing (about once a second, every one together) or Steady. A HazardBeacon always has its lamp: it flashes unless this is Steady. None by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "PassSide",
+        "The side traffic passes it on, seen from its front (Enum.RoadSignDirection Right or Left): a barricade's orange stripes slope down toward it. Right by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "RoadClosed",
+        "If true (the default), a TypeIIIBarricade carries the ROAD CLOSED sign (R11-2) on its rails.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "ArrowMode",
+        "What an ArrowBoard shows, its arrows pointing toward PassSide (Enum.WorkZoneArrowMode): FlashingArrow, SequentialArrow (its shaft lit a third at a time, then its head), SequentialChevron (three chevrons one after another), DoubleArrow (traffic passes either side) or Caution (the four corner lamps). Each shows 37.5 times a minute, every board together. FlashingArrow by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Sign",
+        "A RollUpSign's face (Enum.RoadSignKind), in its usual words, its arrow or figure toward PassSide. RoadWorkAhead by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Message",
+        "What a MessageBoard says: up to three lines of up to eight characters (letters, digits and - . , / ! ? : < > & '), split at |, each centred. ROAD|WORK|AHEAD by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SecondMessage",
+        "A second message a MessageBoard shows in turn with Message, each for 2.5 seconds, every board together. Empty (the default): Message stays.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SpeedLimit",
+        "A SpeedTrailer's limit, miles an hour (5 to 85): over it the speed flashes, and its SPEED LIMIT sign (LimitSign) shows it. 25 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "LimitSign",
+        "If true, a SpeedTrailer carries the SPEED LIMIT sign over its panel. False by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "ShownSpeed",
+        "The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Reflectivity",
+        "How brightly its white bands, rails and sign shine back at headlights, 0 to 1. 1 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "CanCollide",
+        "If true (the default), it's solid; its lamps never are.",
     ),
     (
         ClassName::FloorPlan,
@@ -10195,6 +10395,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::TrafficSignal => {
             "A traffic signal standing where it is (traffic control): heads of 12 inch LED lamps in sections with tunnel visors and backplates, on a tapered galvanized mast arm over the road, on an aluminium pedestal, or hung from a span wire between two wooden poles, with a head on the pole too. Its lamps light by themselves: green, yellow and red in turn (Mode Cycle, GreenTime, YellowTime and RedTime seconds, its green Offset seconds into a clock every device shares), flashing yellow or red, or dark; in Manual a script sets Light, and in Cycle Light says what it shows. A left turn head shows arrows, or a flashing yellow arrow while the others are green. Position is its pole's foot; its heads face its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
+        }
+        ClassName::PedestrianSignal => {
+            "A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
+        }
+        ClassName::SignalCabinet => {
+            "A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::WorkZoneDevice => {
+            "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."
