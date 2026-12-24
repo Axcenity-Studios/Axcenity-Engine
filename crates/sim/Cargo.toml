@@ -24,3 +24,6 @@ axcenity-workspace-hack.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+axcenity-project.workspace = true
