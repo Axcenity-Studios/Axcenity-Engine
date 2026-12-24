@@ -4411,7 +4411,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Barrier",
-        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel beam on posts, its ends bent down into the ground) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins.",
+        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
     ),
     (
         ClassName::TerrainPath,
@@ -4467,6 +4467,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "EmbankmentSides",
         "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BarrierEnds",
+        "How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into a heap of earth on the ground and flares away from the road), `ExtruderHead` (an energy-absorbing crash terminal: a tapered steel housing on the rail's end with a rimmed yellow and black striped impact face, a striped marker on the rail behind it, and a post with a ground strut and anchor cable under it) or `Rounded` (a rounded end shoe: a flat steel sheet as tall as the rail, bolted over its end and bent round in a half turn away from the road).",
     ),
     (
         ClassName::GrassLayer,
@@ -4717,6 +4722,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::BuildingGenerator,
         "CanCollide",
         "If true (the default), its parts are solid.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Position",
+        "The middle of its box, in units: the sign stands on the box's bottom (its foot), so with Size.Y 8.3 it's 4.15 above the ground.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Orientation",
+        "Its turn (degrees, as any part's); its face looks along its front (-Z turned by it). Keep it upright to stand it on a post.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Size",
+        "X: how big its plates are, 2.18 (the default) being each sign's conventional road size from the sign book (3.27 is half again as big, for an expressway). Y: how high its top stands above its foot, 8.3 by default (7 feet to the bottom of a 30 inch sign). Z isn't used.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Sign",
+        "Which sign it is (Enum.RoadSignKind): regulatory (Stop, Yield, SpeedLimit, DoNotEnter, OneWay, turn bans, NoParking, RoadClosed, or Regulatory with your own words), warning (Turn, Curve, Chevron, StopAhead, SignalAhead, PedestrianCrossing, SchoolCrossing, RailroadAhead, or Warning), work zone in orange (RoadWorkAhead, Workers, RoadClosedAhead, OneLaneRoadAhead, BePreparedToStop, Detour, or WorkZone), guide (StreetName, Interstate, USRoute, StateRoute, or Guide) and the railroad Crossbuck. Stop by default.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Text",
+        "What a sign that shows something of yours says: the speed (SpeedLimit), the street (StreetName), the route number (Interstate, USRoute, StateRoute) or the lines of a Regulatory, Warning, WorkZone or Guide sign, split with | or a new line. Empty: the sign's usual wording (25 for a speed limit, Main St for a street).",
+    ),
+    (
+        ClassName::RoadSign,
+        "CrossStreet",
+        "On a StreetName sign: the street on the upper blade, turned a quarter round. Empty: one blade only.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Direction",
+        "Which way its arrow, curve, chevron or walking figure points (Enum.RoadSignDirection Right or Left). Right by default.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Plaque",
+        "A small plate under the sign (Enum.RoadSignPlaque): AllWay (red, under a stop sign), Ahead, or Text (PlaqueText in the sign's own colours). None by default.",
+    ),
+    (
+        ClassName::RoadSign,
+        "PlaqueText",
+        "What a Text plaque says, split into lines with | or a new line. Empty: 500 FT.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Post",
+        "What holds it up (Enum.RoadSignPost): UChannel (a punched galvanized channel), SquareTube (a perforated tube in a breakaway sleeve), RoundPipe (the plates in band clamps), Wood (a 4x4) or None (just the plates, to hang on something else). UChannel by default.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Fluorescent",
+        "Pedestrian and school signs in fluorescent yellow-green, as signs are made today (true, the default), or in yellow, the older pedestrian sign with its walker on a crosswalk's lines.",
+    ),
+    (
+        ClassName::RoadSign,
+        "Reflectivity",
+        "How brightly its sheeting shines back at headlights, from 0 (painted) to 1 (the default, sheeting as on real signs); daylight looks the same either way.",
+    ),
+    (
+        ClassName::RoadSign,
+        "CanCollide",
+        "Whether bodies bump into its post and plates. True by default.",
     ),
     (
         ClassName::FloorPlan,
@@ -9899,6 +9969,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::BuildingGenerator => {
             "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
+        }
+        ClassName::RoadSign => {
+            "A road sign standing where it is (traffic control): plates of thin aluminium with rounded corners and faces of retroreflective sheeting, drawn as the MUTCD's sign book draws each sign in its colours and real wording (a speed, a street or a route number is what you type in Text), bolted to a punched U-channel, a perforated square tube, a round pipe in band clamps or a wooden post, or street name blades in brackets on the post's top. Its box is Position, Orientation and Size: it stands on the box's bottom, its top Size.Y above, its face looking along its front (-Z). Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a model."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

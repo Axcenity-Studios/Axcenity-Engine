@@ -131,6 +131,9 @@ pub enum Insertable {
     /// A BuildingGenerator in front of the camera, or in the selected
     /// Spline, its points the corners (procedural worlds PW6).
     BuildingGenerator,
+    /// A RoadSign in front of the camera, standing on what the view looks
+    /// at and facing the camera: a stop sign on its post to begin with.
+    RoadSign,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -381,13 +384,14 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 8] = [
+    pub const SPLINES: [Insertable; 9] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
         Insertable::SplineScatter,
         Insertable::TerrainPath,
         Insertable::BuildingGenerator,
+        Insertable::RoadSign,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -508,6 +512,7 @@ impl Insertable {
             Insertable::SplineScatter => "Spline Scatter",
             Insertable::TerrainPath => "Terrain Path",
             Insertable::BuildingGenerator => "Building",
+            Insertable::RoadSign => "Road Sign",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -616,6 +621,7 @@ impl Insertable {
             Insertable::SplineScatter => ClassName::SplineScatter,
             Insertable::TerrainPath => ClassName::TerrainPath,
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
+            Insertable::RoadSign => ClassName::RoadSign,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
