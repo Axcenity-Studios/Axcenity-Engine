@@ -663,3 +663,51 @@ fn a_deck_makes_room_for_a_barrier_and_lowers_its_edge_for_it() {
     let children = made(&world, path);
     assert!(children.iter().any(|n| n == "Guardrails"), "{children:?}");
 }
+
+#[test]
+fn girder_bridges_end_on_panel_walls_under_their_bearings() {
+    // A gorge: steep sides from 30 high down to its floor.
+    let gorge = |x: f32| 30.0 * ((x.abs() - 30.0) / 10.0).clamp(0.0, 1.0);
+    for kind in ["Girder", "SteelGirder"] {
+        let mut world = World::new();
+        terrain(&mut world, gorge);
+        let path = bridge(&mut world);
+        set(&mut world, path, "Bridge", item("TerrainPathBridge", kind));
+        let pieces = structure(&world, path);
+        let panels = named(&pieces, "AbutmentPanels");
+        assert!(panels.body.volume() > 0.0, "{kind}");
+        // Under the coping, which is under the bearings' seats.
+        let highest = points(panels).map(|p| p.y).fold(f64::MIN, f64::max);
+        let pads = points(named(&pieces, "BridgeBearings"))
+            .map(|p| p.y)
+            .fold(f64::MAX, f64::min);
+        assert!(highest < pads - 1.0, "{kind}: {highest} {pads}");
+        // Some of them stand over the ground at both ends.
+        for end in [-1.0, 1.0] {
+            let shows = points(panels)
+                .filter(|p| p.x * end > 0.0)
+                .any(|p| p.y > f64::from(gorge(p.x as f32)) + 0.5);
+            assert!(shows, "{kind} {end}");
+        }
+        // The abutment still reaches the deck behind the girders' ends.
+        let abutment_top = points(named(&pieces, "BridgeAbutments"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        let deck_top = points(named(&pieces, "BridgeDeck"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        assert!((abutment_top - deck_top).abs() < 0.5, "{kind}");
+    }
+    // Other bridges keep their plain walls.
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Viaduct"),
+    );
+    let pieces = structure(&world, path);
+    assert!(pieces.iter().all(|p| p.name != "AbutmentPanels"));
+}
