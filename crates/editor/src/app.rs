@@ -39,6 +39,7 @@ mod behavior_trees;
 mod block_undo;
 mod bookmarks;
 mod branding;
+mod built_in_materials;
 mod cameras;
 mod character_round_trip;
 mod character_studio;
@@ -156,6 +157,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod vehicles;
+mod wall_finishes;
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -531,6 +533,9 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// The Play menu's Play in Browser: its build, then the page it serves
+    /// (`app/files/play_in_browser.rs`).
+    browser_play: files::BrowserPlay,
     /// The baked LightProbeVolumes out of date, as of a history revision
     /// (`app/probes.rs`).
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
@@ -1418,6 +1423,7 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
@@ -2896,7 +2902,11 @@ impl EditorApp {
             }
         });
         let building = self.build_game_frame(ctx);
-        let busy = building.or_else(|| self.engine_busy()).or(textures);
+        let browser = self.browser_play_frame(ctx);
+        let busy = building
+            .or(browser)
+            .or_else(|| self.engine_busy())
+            .or(textures);
         self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);
