@@ -66,6 +66,11 @@ const SINK: f64 = 0.03;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
+/// Units at most between the corners across a road's surface, for its
+/// marks of where water gathers ([`lowness`]).
+const MARK_STEP: f64 = 0.8;
+/// Units from a lane's middle to each of its wheel paths (0.85 m).
+const WHEEL_PATH: f64 = 0.85 / 0.35;
 /// Units a solid line must run to be painted: shorter, it's a stub left
 /// between two junctions.
 const SHORTEST_LINE: f64 = 8.0;
@@ -133,7 +138,16 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
         } else {
             top
         };
-        out.push(("Surface", rectangle(-edge, edge, -BURY, under), false));
+        let mut surface = rectangle(-edge, edge, -BURY, under);
+        if path.surface != Surface::Planks {
+            // Corners across its top, so where water gathers can be
+            // marked between the crown and the gutters ([`lowness`]).
+            let steps = (2.0 * edge / MARK_STEP).ceil().max(1.0) as usize;
+            let across =
+                (1..steps).map(|k| DVec2::new(edge - 2.0 * edge * k as f64 / steps as f64, under));
+            surface.splice(3..3, across);
+        }
+        out.push(("Surface", surface, false));
     }
     let curb_top = top + f64::from(path.curb_height);
     if path.curbs {
@@ -753,7 +767,7 @@ fn pieces(
 }
 
 /// The height of `line` (open) `along` units along it, seen from above.
-fn height_along(line: &[DVec3], along: f64) -> f64 {
+pub(crate) fn height_along(line: &[DVec3], along: f64) -> f64 {
     let mut walked = 0.0;
     for pair in line.windows(2) {
         let length = flat(pair[0], pair[1]);
@@ -894,45 +908,78 @@ fn junction_pieces(
         let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
         height_along(line, along)
     };
-    give_way(path, mouth.point, mouth.out, mouth.clear(), own, pieces)
+    let line = if major.roundabout {
+        StopPaint::GiveWay
+    } else {
+        StopPaint::Stop
+    };
+    give_way(
+        path,
+        mouth.point,
+        mouth.out,
+        mouth.clear(),
+        own,
+        line,
+        pieces,
+    )
+}
+
+/// The line a road has where it comes up to a junction.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StopPaint {
+    /// A solid stop line, painted where the road has a centre line.
+    Stop,
+    /// Coming into a roundabout: two rows of dashes, painted on any road
+    /// wide enough.
+    GiveWay,
 }
 
 /// Where `path` comes up to a junction at `point`, leaving it the way
-/// `out`: a stop line across the lanes coming in (on the left of the way
-/// out, right-hand traffic) and, with `Crosswalks`, a zebra crossing
-/// between it and the junction, both `clear` units further out than
-/// usual. `height(reach)` is the road's height `reach` units out.
+/// `out`: a stop line (or a roundabout's give-way line, as `line` says)
+/// across the lanes coming in (on the left of the way out, right-hand
+/// traffic) and, with `Crosswalks`, a zebra crossing between it and the
+/// junction, both `clear` units further out than usual. `height(reach)`
+/// is the road's height `reach` units out.
 fn give_way(
     path: &PathSettings,
     point: DVec2,
     out: DVec2,
     clear: f64,
     height: impl Fn(f64) -> f64,
+    line: StopPaint,
     pieces: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let top = f64::from(SURFACE_RISE);
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let across = right(out);
-    if path.center_line != Line::None
-        && let Some((reach, ends)) = stop_ends(path, point, out, clear)
-    {
-        let part = profile::sweep(
-            &paint(-STOP_WIDTH / 2.0, STOP_WIDTH / 2.0),
-            &level(&ends, height(reach)),
-            &Sweep::default(),
-        )?;
-        put(pieces, "WhiteLines", part, || {
-            paint_piece("WhiteLines", WHITE_PAINT)
-        });
+    let painted = match line {
+        StopPaint::Stop => path.center_line != Line::None,
+        StopPaint::GiveWay => true,
+    };
+    let roundabout = line == StopPaint::GiveWay;
+    if painted && let Some((reach, ends)) = stop_ends(path, point, out, clear, roundabout) {
+        let strokes = match line {
+            StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
+            StopPaint::GiveWay => give_way_dashes(ends, out, reach),
+        };
+        for (reach, ends, depth) in strokes {
+            let part = profile::sweep(
+                &paint(-depth / 2.0, depth / 2.0),
+                &level(&ends, height(reach)),
+                &Sweep::default(),
+            )?;
+            put(pieces, "WhiteLines", part, || {
+                paint_piece("WhiteLines", WHITE_PAINT)
+            });
+        }
     }
-    if path.crosswalks && usable > STRIPE {
+    if let Some((near, far)) = junctions::crosswalk_reach(path, roundabout)
+        && usable > STRIPE
+    {
         let count = ((2.0 * usable + STRIPE) / (2.0 * STRIPE)).floor().max(1.0) as usize;
         let total = (2 * count - 1) as f64 * STRIPE;
-        let (near, far) = (
-            clear + junctions::CROSSWALK_GAP,
-            clear + junctions::CROSSWALK_GAP + junctions::CROSSWALK_LENGTH,
-        );
+        let (near, far) = (clear + near, clear + far);
         for k in 0..count {
             let middle = -total / 2.0 + STRIPE / 2.0 + 2.0 * STRIPE * k as f64;
             let ends = [
@@ -952,6 +999,35 @@ fn give_way(
     Ok(())
 }
 
+/// A give-way line where a road comes into a roundabout: two rows of
+/// dashes, each dash about 60 cm across the lanes and 20 cm deep, 30 cm
+/// apart (`GIVE_WAY_GAP`, both between dashes and between rows).
+const GIVE_WAY_DASH: f64 = 1.7;
+const GIVE_WAY_DEPTH: f64 = 0.57;
+const GIVE_WAY_GAP: f64 = 0.85;
+
+/// A roundabout's give-way line across the lanes from `ends[0]` to
+/// `ends[1]`, `reach` units out of the junction the way `out`: each dash's
+/// reach, ends and depth, in two rows, the second further out. The dashes
+/// are spread so the first and last sit at the line's ends.
+fn give_way_dashes(ends: [DVec2; 2], out: DVec2, reach: f64) -> Vec<(f64, [DVec2; 2], f64)> {
+    let length = ends[0].distance(ends[1]);
+    let way = (ends[1] - ends[0]).normalize_or_zero();
+    let pitch = GIVE_WAY_DASH + GIVE_WAY_GAP;
+    let count = (((length + GIVE_WAY_GAP) / pitch).round() as usize).max(1);
+    // The dash stretched or shrunk a little so whole dashes fill the line.
+    let dash = ((length + GIVE_WAY_GAP) / count as f64 - GIVE_WAY_GAP).max(0.1);
+    let mut strokes = Vec::with_capacity(2 * count);
+    for row in 0..2 {
+        let back = row as f64 * (GIVE_WAY_DEPTH + GIVE_WAY_GAP);
+        for k in 0..count {
+            let from = ends[0] + way * (k as f64 * (dash + GIVE_WAY_GAP)) + out * back;
+            strokes.push((reach + back, [from, from + way * dash], GIVE_WAY_DEPTH));
+        }
+    }
+    strokes
+}
+
 /// Where a smaller road comes out of `line` (open, `length` long)
 /// between `from` and `to` along it: a stop line and zebra crossing on
 /// each side, facing away from the junction.
@@ -968,6 +1044,7 @@ fn crossing_pieces(
             out,
             0.0,
             |reach| height_along(line, along + sign * reach),
+            StopPaint::Stop,
             pieces,
         )?;
     }
@@ -1007,7 +1084,7 @@ fn crossing_ends(
 
 /// Where `line` (open) is `along` units along it seen from above, and its
 /// way there.
-fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
+pub(crate) fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
     let mut walked = 0.0;
     for pair in line.windows(2) {
         let length = flat(pair[0], pair[1]);
@@ -1169,19 +1246,24 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
             let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
             height_along(&open, along)
         };
+        let line = if meeting.major.roundabout {
+            StopPaint::GiveWay
+        } else {
+            StopPaint::Stop
+        };
         stops.extend(stop_line(
             &path,
             mouth.point,
             mouth.out,
             mouth.clear(),
             own,
-            true,
+            Some(line),
         ));
     }
     for &crossing in &cuts.crossings {
         for (point, out, along, sign) in crossing_ends(&path, &open, crossing) {
             let height = |reach| height_along(&open, along + sign * reach);
-            stops.extend(stop_line(&path, point, out, 0.0, height, false));
+            stops.extend(stop_line(&path, point, out, 0.0, height, None));
         }
     }
     stops
@@ -1189,42 +1271,47 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
 
 /// The stop line `path` has where it comes up to a junction at `point`,
 /// leaving it the way `out` ([`give_way`]), if its lanes are wide enough
-/// for one.
+/// for one: where it gives way, painted as `gives_way` says, or None
+/// where it only stops for a crossing.
 fn stop_line(
     path: &PathSettings,
     point: DVec2,
     out: DVec2,
     clear: f64,
     height: impl Fn(f64) -> f64,
-    gives_way: bool,
+    gives_way: Option<StopPaint>,
 ) -> Option<StopLine> {
-    let (reach, [a, b]) = stop_ends(path, point, out, clear)?;
+    let roundabout = gives_way == Some(StopPaint::GiveWay);
+    let (reach, [a, b]) = stop_ends(path, point, out, clear, roundabout)?;
     let middle = (a + b) / 2.0;
     let y = height(reach) + f64::from(SURFACE_RISE) + LINE_RISE;
     Some(StopLine {
         middle: DVec3::new(middle.x, y, middle.y).as_vec3(),
         arriving: (-out).normalize_or_zero().as_vec2(),
         half_width: (a.distance(b) / 2.0) as f32,
-        gives_way,
+        gives_way: gives_way.is_some(),
+        roundabout,
     })
 }
 
-/// How far out from `point` the stop line of `path` stands coming up to
-/// a junction the way `-out`, and its two ends: across the lanes coming
-/// in (on the left of the way out, right-hand traffic). None where the
-/// lanes are too narrow for one.
+/// How far out from `point` the stop line of `path` (or its give-way
+/// line, coming into a `roundabout`) stands coming up to a junction the
+/// way `-out`, and its two ends: across the lanes coming in (on the left
+/// of the way out, right-hand traffic). None where the lanes are too
+/// narrow for one.
 fn stop_ends(
     path: &PathSettings,
     point: DVec2,
     out: DVec2,
     clear: f64,
+    roundabout: bool,
 ) -> Option<(f64, [DVec2; 2])> {
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     if usable <= 1.0 {
         return None;
     }
     let across = right(out);
-    let reach = junctions::stop_distance(path) + clear;
+    let reach = junctions::stop_reach(path, roundabout) + clear;
     let at = point + out * reach;
     Some((reach, [at - across * 0.2, at - across * (usable - 0.2)]))
 }
@@ -1276,6 +1363,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 &path, props, &line, closed, &cuts, ground,
             )?);
         }
+        // As laid: a ring as a line from its first point round to it again.
+        let mut round = line.clone();
+        if closed && let Some(&first) = round.first() {
+            round.push(first);
+        }
+        pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
         if let Some(ground) = &under {
             pieces.extend(structures::pieces(
                 &path,
@@ -1300,17 +1393,25 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
+    let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
     for piece in pieces.into_iter().flat_map(|piece| chunks(piece, &line)) {
-        let primitive = Primitive::new(
+        let mut look = material_look(piece.material, piece.color);
+        look.retroreflection = piece.retroreflection;
+        let colors = match &marks {
+            Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
+                look.lowness_data = true;
+                lowness_marks(&path, index, &piece.body.positions)
+            }
+            _ => Vec::new(),
+        };
+        let mut primitive = Primitive::new(
             piece.body.positions,
             piece.body.normals,
             piece.body.uvs,
             piece.body.indices,
-            ModelMaterial {
-                retroreflection: piece.retroreflection,
-                ..material_look(piece.material, piece.color)
-            },
+            look,
         );
+        primitive.colors = colors;
         let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
             Ok(model) => model,
             Err(err) => {
@@ -1365,6 +1466,63 @@ pub(crate) const CHUNK: f64 = 64.0;
 
 fn seen_from_above(p: DVec3) -> DVec2 {
     DVec2::new(p.x, p.z)
+}
+
+/// Where water gathers on the road `path` at each of `positions` (world
+/// units), for rain's puddles: red how low it lies ([`lowness`]), green how
+/// worn it is by wheels, blue and alpha 0.
+fn lowness_marks(path: &PathSettings, index: &LineIndex, positions: &[[f32; 3]]) -> Vec<[f32; 4]> {
+    positions
+        .iter()
+        .map(|&[x, y, z]| {
+            let at = DVec2::new(f64::from(x), f64::from(z));
+            let along = index.along(at);
+            let (point, way) = index.point(along);
+            let away = (at - point).dot(right(way)).abs();
+            let above = f64::from(y) - index.height(along) - f64::from(SURFACE_RISE);
+            let (low, worn) = lowness(path, away, above);
+            [low as f32, worn as f32, 0.0, 0.0]
+        })
+        .collect()
+}
+
+/// How low a corner of `path`'s surface or curbs lies, `away` units from
+/// its line and `above` over its surface's top there, and how worn by
+/// wheels: 0 on the crown, rising gently out to the lanes' edges (0.15)
+/// and on down the gutter pan to 1 at a curb's foot, about 0.3 in the
+/// wheel paths; 0 on a curb's top. Without curbs the edges are 0.5.
+pub(crate) fn lowness(path: &PathSettings, away: f64, above: f64) -> (f64, f64) {
+    if above > 0.02 {
+        return (0.0, 0.0);
+    }
+    let half = f64::from(path.width) / 2.0;
+    let gutter = if path.curbs {
+        f64::from(GUTTER).min(half)
+    } else {
+        0.0
+    };
+    let edge = half - gutter;
+    let rise = if path.curbs { 0.15 } else { 0.5 };
+    if path.curbs && away >= edge {
+        // Down the gutter pan, from the lanes' edge to the curb's foot.
+        let t = ((away - edge) / gutter.max(1e-6)).clamp(0.0, 1.0);
+        return (rise + (1.0 - rise) * t, 0.0);
+    }
+    let base = rise * (away / edge.max(1e-6)).clamp(0.0, 1.0).powi(2);
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let lanes = f64::from(path.lanes_each_way.max(1));
+    let lane = (edge - inner) / lanes;
+    let mut worn: f64 = 0.0;
+    if lane > 0.0 {
+        let reach = WHEEL_PATH.min(lane * 0.3);
+        for k in 0..path.lanes_each_way.max(1) {
+            let middle = inner + lane * (f64::from(k) + 0.5);
+            for wheel in [middle - reach, middle + reach] {
+                worn = worn.max((-((away - wheel) / 0.7).powi(2)).exp());
+            }
+        }
+    }
+    (base.max(0.3 * worn), worn)
 }
 
 /// A road's line seen from above, with how far along it each point is,
@@ -1452,6 +1610,17 @@ impl<'a> LineIndex<'a> {
             }
         }
         best.1
+    }
+
+    /// The line's height `along` it.
+    fn height(&self, along: f64) -> f64 {
+        let lengths = &self.lengths;
+        let i = lengths
+            .partition_point(|&l| l < along)
+            .clamp(1, lengths.len() - 1);
+        let span = (lengths[i] - lengths[i - 1]).max(1e-12);
+        let t = ((along - lengths[i - 1]) / span).clamp(0.0, 1.0);
+        self.line[i - 1].y + (self.line[i].y - self.line[i - 1].y) * t
     }
 
     /// Where along the line `along` is, and which way it runs there, seen

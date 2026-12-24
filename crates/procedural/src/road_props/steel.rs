@@ -208,7 +208,7 @@ pub(crate) fn stripes(
 
 /// `polygon` (convex) with what has `sign × (x + y)` under `limit` cut
 /// away.
-fn clip(polygon: &[DVec2], sign: f64, limit: f64) -> Vec<DVec2> {
+pub(super) fn clip(polygon: &[DVec2], sign: f64, limit: f64) -> Vec<DVec2> {
     let inside = |p: DVec2| sign * (p.x + p.y) >= limit;
     let mut out = Vec::new();
     for k in 0..polygon.len() {
