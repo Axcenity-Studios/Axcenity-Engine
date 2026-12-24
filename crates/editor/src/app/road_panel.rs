@@ -348,21 +348,37 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     ui.add_space(4.0);
     ui.label(tr("Snap to"));
     let snaps = &mut draw.snaps;
+    let rows: [(&mut bool, &str, &str); 4] = [
+        (
+            &mut snaps.roads,
+            tr("Roads"),
+            tr("A point on a road joins it there, making a junction."),
+        ),
+        (
+            &mut snaps.ends,
+            tr("Road ends"),
+            tr("A point near a road's end carries on from it."),
+        ),
+        (
+            &mut snaps.angles,
+            tr("Angles"),
+            tr("Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely."),
+        ),
+        (
+            &mut snaps.parallel,
+            tr("Parallel"),
+            tr("A stretch nearly beside a road runs exactly beside it."),
+        ),
+    ];
     egui::Grid::new("road snaps")
         .num_columns(2)
         .spacing(vec2(10.0, 4.0))
         .show(ui, |ui| {
-            ui.checkbox(&mut snaps.roads, tr("Roads"))
-                .tip(tr("A point on a road joins it there, making a junction."));
-            ui.checkbox(&mut snaps.ends, tr("Road ends"))
-                .tip(tr("A point near a road's end carries on from it."));
-            ui.end_row();
-            ui.checkbox(&mut snaps.angles, tr("Angles")).tip(tr(
-                "Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely.",
-            ));
-            ui.checkbox(&mut snaps.parallel, tr("Parallel"))
-                .tip(tr("A stretch nearly beside a road runs exactly beside it."));
-            ui.end_row();
+            for (on, name, tip) in rows {
+                ui.label(name).on_hover_text(tip);
+                crate::widgets::toggle(ui, on).on_hover_text(tip);
+                ui.end_row();
+            }
         });
 }
 
@@ -474,7 +490,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     "Curbs",
                     tr("A concrete curb and gutter along each edge."),
                 );
-                ui.checkbox(&mut options.curbs, "");
+                crate::widgets::toggle(ui, &mut options.curbs);
                 ui.end_row();
                 row(
                     ui,
@@ -490,7 +506,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     "Crosswalks",
                     tr("Paint a zebra crossing where this road meets a bigger one."),
                 );
-                ui.checkbox(&mut options.crosswalks, "");
+                crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
             }
             row(
@@ -499,7 +515,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 "FollowGround",
                 tr("Lie on the hills, rather than run straight between its points."),
             );
-            ui.checkbox(&mut options.follow_ground, "");
+            crate::widgets::toggle(ui, &mut options.follow_ground);
             ui.end_row();
         });
 }
