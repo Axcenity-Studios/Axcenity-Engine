@@ -441,15 +441,13 @@ impl EyeCopy {
             },
             self.texture.size(),
         );
-        queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(queue, [encoder.finish()]);
         let state = Arc::new(AtomicU8::new(WAITING));
         let mapped = state.clone();
-        self.buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let now = if result.is_ok() { READY } else { FAILED };
-                mapped.store(now, Ordering::Release);
-            });
+        crate::gpu_lock::map_async(self.buffer.slice(..), wgpu::MapMode::Read, move |result| {
+            let now = if result.is_ok() { READY } else { FAILED };
+            mapped.store(now, Ordering::Release);
+        });
         self.reading = Some(state);
     }
 
