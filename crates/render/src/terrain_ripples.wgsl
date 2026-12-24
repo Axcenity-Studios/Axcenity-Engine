@@ -7,7 +7,8 @@
 // profile gentle on the side the wind came from and steeper on the side it
 // went to (as real ripples and the landscape generator's dunes are). To
 // keep them from reading as ruled stripes they are:
-// - bent: a slow noise moves their phase, so crests wander;
+// - bent: a slow noise and a quicker, smaller one move their phase, so
+//   crests wander and wave;
 // - forked: in patches a copy half a crest along takes over, so crests
 //   end, split and join where the two meet (the "defects" of real ripple
 //   fields);
@@ -29,7 +30,7 @@ const RIPPLE_STOSS: f32 = 0.68;
 // How sharp a ripple's crest is, 0 (rounded) to 1 (an edge).
 const RIPPLE_SHARP: f32 = 0.6;
 // A crest's height above its trough at strength 1, in its own widths.
-const RIPPLE_HEIGHT: f32 = 0.2;
+const RIPPLE_HEIGHT: f32 = 0.17;
 // How much lighter a crest is than its trough at strength 1, either way
 // of the ground's own colour: wind sorts the grains, the coarser and
 // paler ones left on the crests and the finer, darker ones in the
@@ -37,8 +38,9 @@ const RIPPLE_HEIGHT: f32 = 0.2;
 // barely shade (the round 10 shots at noon read as flat sand).
 const RIPPLE_TINT: f32 = 0.24;
 // How many crest widths the phase climbs per crest width of the ground's
-// rise: how far crests swing round a slope.
-const RIPPLE_FOLLOW: f32 = 1.0;
+// rise: how far crests swing round a slope. At 1 the round 10 low-sun
+// shots showed the crests tracing a dune's height lines like a contour map.
+const RIPPLE_FOLLOW: f32 = 0.3;
 // Pixels-per-crest: fully drawn while a crest is wider than x of a pixel's
 // footprint across the ground, gone once it's narrower than y.
 const RIPPLE_FADE: vec2<f32> = vec2<f32>(0.1, 0.3);
@@ -123,8 +125,14 @@ fn ripple_field(
     // Bent: the phase wanders by up to about a crest over seven crests.
     let bend = ripple_noise(q / 7.0, seed);
     let bend_amount = 1.4 * breakup;
-    let phase = dot(q, wind) + RIPPLE_FOLLOW * y / scale + (bend.x - 0.5) * bend_amount;
-    let phase_rise = wind + RIPPLE_FOLLOW * rise + bend.yz * (bend_amount / 7.0);
+    // And wave: a quicker, smaller wander, so no crest runs straight for
+    // long (even rows read as corduroy in a low sun).
+    let wave = ripple_noise(q / 2.3 + 31.1, seed + 3u);
+    let wave_amount = 0.5 * breakup;
+    let phase = dot(q, wind) + RIPPLE_FOLLOW * y / scale + (bend.x - 0.5) * bend_amount
+        + (wave.x - 0.5) * wave_amount;
+    let phase_rise = wind + RIPPLE_FOLLOW * rise + bend.yz * (bend_amount / 7.0)
+        + wave.yz * (wave_amount / 2.3);
     // Forked: in patches about five crests across, the copy half a crest
     // along takes over.
     let fork = ripple_noise(q / 4.6 + 13.7, seed + 1u);
