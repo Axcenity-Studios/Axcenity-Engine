@@ -304,7 +304,7 @@ fn selected_text_in_the_typing_box_is_wrapped_in_rich_text_tags() {
     let output = designer_frame(&mut app, &ctx, &mut clock, size, Vec::new());
     let red = widget_named(
         &output,
-        "Colour: <font color=\"#ef476f\">",
+        "Color: <font color=\"#ef476f\">",
         ctx.pixels_per_point(),
     )
     .expect("the bar is over the box");
