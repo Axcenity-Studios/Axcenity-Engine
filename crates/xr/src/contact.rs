@@ -11,7 +11,7 @@
 use glam::{Mat4, Quat, Vec3};
 
 use crate::frame::HandSide;
-use crate::solve::{Solver, position, rotation, segment_direction, set_world_rotation};
+use crate::solve::{Solver, limits, position, rotation, segment_direction, set_world_rotation};
 use axcenity_anim::{Digit, HumanBone};
 use axcenity_assets::BoneTransform;
 
@@ -139,11 +139,23 @@ impl Solver {
     /// How deep `pose`'s palms overlap and which way the left one should
     /// move to clear the right (file space), if they do.
     pub(crate) fn palms_overlap(&self, pose: &[BoneTransform]) -> Option<Vec3> {
+        self.overlap(pose, |capsule| capsule.part == Part::Palm)
+    }
+
+    /// As [`Self::palms_overlap`], for every part of the hands: what is
+    /// left after the fingers have closed round the other hand (two fists
+    /// knuckle to knuckle, fingers pressed straight into the other palm)
+    /// is cleared by moving the wrists apart, so the hands touch.
+    pub(crate) fn hands_overlap(&self, pose: &[BoneTransform]) -> Option<Vec3> {
+        self.overlap(pose, |_| true)
+    }
+
+    fn overlap(&self, pose: &[BoneTransform], counts: impl Fn(&Capsule) -> bool) -> Option<Vec3> {
         let world = self.rig.world(pose);
         let palms = |side| {
             self.hand_capsules(&world, side)
                 .into_iter()
-                .filter(|capsule| capsule.part == Part::Palm)
+                .filter(|capsule| counts(capsule))
                 .collect::<Vec<_>>()
         };
         let (left, right) = (palms(HandSide::Left), palms(HandSide::Right));
@@ -192,7 +204,7 @@ impl Solver {
                 _ => None,
             };
             // Each bone's wanted push: summed, then applied once a pass.
-            let mut pushes: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
+            let mut pushes: Vec<(HandSide, usize, usize, usize, Vec3, Vec3)> = Vec::new();
             for (i, a) in capsules.iter().enumerate() {
                 for b in &capsules[i + 1..] {
                     // Fingers of one hand lie side by side as tracked
@@ -238,11 +250,23 @@ impl Solver {
                         (Part::Palm, Part::Finger { .. }) => (0.0, 1.0),
                         (Part::Palm, Part::Palm) => (0.0, 0.0),
                     };
-                    if let Part::Finger { bone, segment, .. } = a.part {
-                        pushes.push((bone, segment, lever(a, pa), away * depth * share_a));
+                    if let Part::Finger {
+                        finger,
+                        bone,
+                        segment,
+                    } = a.part
+                    {
+                        let push = away * depth * share_a;
+                        pushes.push((a.side, finger, bone, segment, lever(a, pa), push));
                     }
-                    if let Part::Finger { bone, segment, .. } = b.part {
-                        pushes.push((bone, segment, lever(b, pb), -away * depth * share_b));
+                    if let Part::Finger {
+                        finger,
+                        bone,
+                        segment,
+                    } = b.part
+                    {
+                        let push = -away * depth * share_b;
+                        pushes.push((b.side, finger, bone, segment, lever(b, pb), push));
                     }
                 }
             }
@@ -252,20 +276,38 @@ impl Solver {
             // Parents first, so a child's turn is worked out from where
             // its parent left it... applied in one go from this pass's
             // world, then the next pass checks again.
-            pushes.sort_by_key(|(bone, _, _, _)| *bone);
+            pushes.sort_by_key(|&(_, _, bone, _, _, _)| bone);
             let mut turned: Vec<(usize, Quat)> = Vec::new();
-            for (bone, segment, at, push) in pushes {
+            for (side, finger, bone, segment, at, push) in pushes {
                 let joint = position(&world, bone);
                 let arm = at - joint;
                 let Some(turn) = swing(arm, arm + push) else {
                     continue;
                 };
-                // A joint past the knuckle is a hinge: it gives way only
-                // by curling or straightening, never sideways.
-                let turn = if segment > 0 {
-                    about(turn, world[bone].x_axis.truncate())
+                let turn = if Digit::ALL[finger] == Digit::Thumb {
+                    // A thumb joint past the first gives way only about
+                    // its hinge, never sideways.
+                    if segment > 0 {
+                        about(turn, world[bone].x_axis.truncate())
+                    } else {
+                        turn
+                    }
                 } else {
-                    turn
+                    // A finger that meets the other hand closes around it,
+                    // as a hand does: it curls further, never opens,
+                    // bends backward or splays, and no further than its
+                    // joint reaches. What a curl can't clear the wrists
+                    // take ([`Solver::hands_overlap`]).
+                    let Some((hinge, curl)) = self.finger_curl(&world, side, finger, segment)
+                    else {
+                        continue;
+                    };
+                    let reach = limits(Digit::ALL[finger], segment).curl.1.to_radians() - curl;
+                    let closing = signed_angle(turn, hinge).min(reach);
+                    if closing <= 0.0 {
+                        continue;
+                    }
+                    Quat::from_axis_angle(hinge, closing)
                 };
                 match turned.iter_mut().find(|(b, _)| *b == bone) {
                     Some((_, sum)) => *sum = (turn * *sum).normalize(),
@@ -288,6 +330,30 @@ impl Solver {
     }
 }
 
+impl Solver {
+    /// A finger's curl hinge in `world` and how far it is curled there
+    /// (radians, toward the palm, from where its parent carries it).
+    pub(crate) fn finger_curl(
+        &self,
+        world: &[Mat4],
+        side: HandSide,
+        finger: usize,
+        segment: usize,
+    ) -> Option<(Vec3, f32)> {
+        let chain = &self.fingers[side.index()][finger];
+        let bone = chain.bones[segment]?;
+        let rest = segment_direction(&self.rest_world, chain, segment)?;
+        let turned =
+            |bone: usize| rotation(&world[bone]) * rotation(&self.rest_world[bone]).inverse();
+        let follow = self.rig.bones[bone].parent.map_or(Quat::IDENTITY, turned);
+        let following = (follow * rest).try_normalize()?;
+        let now = (turned(bone) * rest).try_normalize()?;
+        let hinge = (follow * -self.rest_world[bone].x_axis.truncate()).try_normalize()?;
+        let palm = hinge.cross(following);
+        Some((hinge, now.dot(palm).atan2(now.dot(following))))
+    }
+}
+
 /// Where on `capsule` to push it from: the closest point, but at least
 /// half way along, so a push at the joint still turns the bone.
 fn lever(capsule: &Capsule, at: Vec3) -> Vec3 {
@@ -307,6 +373,21 @@ fn swing(from: Vec3, to: Vec3) -> Option<Quat> {
 }
 
 /// The part of `turn` about `axis` (its twist about it).
+/// How far `turn` turns about `axis` (radians, by the right hand: its
+/// twist about the axis, from -π to π).
+fn signed_angle(turn: Quat, axis: Vec3) -> f32 {
+    let twist = about(turn, axis);
+    let along = twist.xyz().dot(axis.normalize_or_zero());
+    let angle = 2.0 * along.atan2(twist.w);
+    if angle > std::f32::consts::PI {
+        angle - std::f32::consts::TAU
+    } else if angle < -std::f32::consts::PI {
+        angle + std::f32::consts::TAU
+    } else {
+        angle
+    }
+}
+
 fn about(turn: Quat, axis: Vec3) -> Quat {
     let Some(axis) = axis.try_normalize() else {
         return Quat::IDENTITY;

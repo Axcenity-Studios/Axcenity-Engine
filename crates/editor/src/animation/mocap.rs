@@ -404,7 +404,13 @@ impl Mocap {
             && let Some((calibration, _)) = &mut self.calibration
             && let Some(scale) = axcenity_xr::hand_scale(solver, std::slice::from_ref(frame))
         {
-            calibration.hand_scale = scale;
+            // Sized by eye height from the first frame, the wearer may have
+            // been seated or the floor off: the hands say how big they are.
+            if self.eye_height.is_none() {
+                calibration.size_by_hands(solver, scale);
+            } else {
+                calibration.hand_scale = scale;
+            }
             self.hands_sized = true;
         }
         let Some((calibration, mirror)) = &self.calibration else {
