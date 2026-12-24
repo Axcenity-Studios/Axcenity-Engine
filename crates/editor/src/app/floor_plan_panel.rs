@@ -228,14 +228,14 @@ struct Asks {
     level_above: bool,
     roof_click: bool,
     style: Option<usize>,
+    /// Your own presets' rows (`plan_presets.rs`).
+    saved: Option<SavedAsk>,
     finish: Option<(&'static str, bool)>,
     own_roof: bool,
     roof_shape: Option<RoofShape>,
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
     center_labels: bool,
-    /// Your own presets' rows (`plan_presets.rs`).
-    saved: Option<SavedAsk>,
 }
 
 impl EditorApp {
@@ -330,8 +330,6 @@ impl EditorApp {
         asks: &mut Asks,
     ) {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
-        self.refresh_plan_presets();
-        let has_project = self.project.is_some();
         ui.label(
             egui::RichText::new(format!("{}. {}", step.number(), step.label()))
                 .strong()
@@ -412,6 +410,9 @@ impl EditorApp {
             tool.hint()
         };
         hint_line(ui, hint);
+        // Your own presets, read again if their folder changed.
+        self.refresh_plan_presets();
+        let has_project = self.project.is_some();
 
         // The options for the tool picked or for what's selected.
         let input = &mut self.viewport.plan;
@@ -481,6 +482,19 @@ impl EditorApp {
                                     }
                                 }
                             });
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::of_opening(first.kind),
+                                &ids,
+                                Some(first.id),
+                                &mut asks.saved,
+                            );
                             ui.horizontal_wrapped(|ui| {
                             if ui
                                 .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
@@ -498,19 +512,6 @@ impl EditorApp {
                                 asks.change = Some(OpeningChange::SwapHinge);
                             }
                         });
-                            let row = Row {
-                                presets: &self.plan_presets,
-                                world: &self.world,
-                                has_project,
-                            };
-                            saved_presets_row(
-                                ui,
-                                row,
-                                SavedKind::of_opening(first.kind),
-                                &ids,
-                                Some(first.id),
-                                &mut asks.saved,
-                            );
                         },
                     );
                 } else if let Some(kind) = input.tool.opening() {
@@ -820,6 +821,9 @@ impl EditorApp {
         if let Some(change) = asks.change {
             self.change_openings(chosen, change);
         }
+        if let Some(ask) = asks.saved {
+            self.do_saved_ask(ask);
+        }
         if asks.level_above {
             self.add_level_above(plan);
         }
@@ -849,9 +853,6 @@ impl EditorApp {
         }
         if let (Some(covering), Some(roof)) = (asks.roof_covering, roof) {
             self.change_roof_covering(roof.id, covering);
-        }
-        if let Some(ask) = asks.saved {
-            self.do_saved_ask(ask);
         }
     }
 }
