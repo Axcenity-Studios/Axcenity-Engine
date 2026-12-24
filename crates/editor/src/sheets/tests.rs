@@ -178,3 +178,43 @@ fn extent_covers_lines_and_text() {
     assert_eq!(low, Vec2::splat(10.0));
     assert_eq!(high, Vec2::new(410.0, 287.0));
 }
+
+#[test]
+fn lines_break_behind_text_and_outlines_stay_whole() {
+    let mut page = Page::new(100.0, 100.0);
+    // A level line under nothing, a dimension line through a label, and
+    // a tag's outline round its mark.
+    page.line(Vec2::new(10.0, 80.0), Vec2::new(90.0, 80.0), 0.15, 0.0);
+    page.line(Vec2::new(10.0, 50.0), Vec2::new(90.0, 50.0), 0.15, 0.0);
+    page.polyline(
+        rectangle(Vec2::new(45.0, 20.0), Vec2::new(55.0, 30.0)),
+        true,
+        0.25,
+        0.0,
+        None,
+    );
+    page.text(Vec2::new(50.0, 51.0), "10.85 m", 2.5, Align::Centre);
+    page.text(Vec2::new(50.0, 26.0), "D1", 2.5, Align::Centre);
+    page.break_lines_behind_text();
+    let strokes: Vec<(&Vec<Vec2>, bool)> = page
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Stroke { points, closed, .. } => Some((points, *closed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(strokes.len(), 4, "{strokes:?}");
+    let through: Vec<&Vec<Vec2>> = strokes
+        .iter()
+        .filter(|(p, _)| p[0].y == 50.0)
+        .map(|(p, _)| *p)
+        .collect();
+    assert_eq!(through.len(), 2, "broken in two");
+    let width = font::width("10.85 m", 2.5, false);
+    assert!(through[0][1].x < 50.0 - width / 2.0);
+    assert!(through[1][0].x > 50.0 + width / 2.0);
+    assert!(strokes.iter().any(|(p, _)| p[0].y == 80.0 && p.len() == 2));
+    assert!(strokes.iter().any(|(_, closed)| *closed), "outline whole");
+    assert_eq!(page.items.len(), 6);
+}

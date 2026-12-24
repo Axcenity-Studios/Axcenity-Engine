@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Printed floor plans read like an architect's drawing set"
+details = "Print Floor Plan's sheets now use line weights by role (heavy for what's cut and the frame, medium for what's seen beyond, fine for dimensions and leaders), no text under 2.5 mm, extension lines with a gap at both ends, and lines broken where they pass behind text, so a section line no longer runs through a dimension. Cut walls are grey with a heavy outline, and sections fill what they cut through. Elevations lose the stray seam lines beside windows and the patches and diagonals on roofs, and every elevation and section marks the ridge's height. A Sheets list shows the whole set, every sheet ticked: save it all as one PDF in one click, or untick the sheets you don't need."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

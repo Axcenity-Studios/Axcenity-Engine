@@ -236,7 +236,8 @@
               "Sill": 0,
               "Glazed": true,
               "PanesUp": 3,
-              "Open": 30
+              "Open": 30,
+              "Flip": true
             }
           },
           {
@@ -253,7 +254,8 @@
               "Width": 3.5,
               "Height": 7.5,
               "Sill": 0,
-              "Open": 90
+              "Open": 90,
+              "Flip": true
             }
           },
           {

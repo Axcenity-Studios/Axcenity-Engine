@@ -43,6 +43,12 @@ pub(crate) struct View {
     pub ground: f32,
     /// Each level's floor: its name and height on the view.
     pub levels: Vec<(String, f32)>,
+    /// The top of the building, "Ridge" when a sloped roof meets there,
+    /// and its height on the view.
+    pub top: Option<(String, f32)>,
+    /// A section's cut through solid things (walls, floors), as closed
+    /// outlines to fill grey under the heavy [`View::cuts`].
+    pub cut_areas: Vec<Vec<Vec2>>,
     /// Left and right of what's drawn.
     pub low: Vec2,
     pub high: Vec2,
@@ -347,13 +353,14 @@ fn project(
     // Only faces that show somewhere are drawn: the rest are wholly
     // behind others (inside walls, a roof's deck under its covering).
     let (shows, buffer) = visible(&faces, look, &on_view);
-    let shown: Vec<([Vec3; 3], f32)> = faces
+    let shown: Vec<(u32, [Vec3; 3], f32)> = faces
         .iter()
         .zip(&shows)
-        .filter(|(_, shows)| **shows)
-        .map(|(face, _)| *face)
+        .enumerate()
+        .filter(|(_, (_, shows))| **shows)
+        .map(|(index, ((corners, grey), _))| (index as u32, *corners, *grey))
         .collect();
-    let planes = Planes::of(&shown);
+    let planes = Planes::of(shown.iter().map(|(_, corners, grey)| (*corners, *grey)));
     // Each edge: its ends, the first face's normal, how many faces (two
     // for a fold) and whether a face it's on shows.
     let mut seen: std::collections::HashMap<Key, (Vec3, Vec3, Vec3, u32, bool)> =
@@ -372,13 +379,17 @@ fn project(
                 .or_insert((a, b, normal, 1, shows));
         }
     }
-    let faces = shown;
     // Far to near, in pieces small enough that layers lying close
     // together (a roof's covering over its deck) sort the right way
-    // round; an edge a hair nearer than the face it's on.
+    // round; a piece the depth buffer says is wholly under another face
+    // is left out, so a deck can't show through its covering in
+    // patches where the sort gets two close layers the wrong way round.
     let mut items: Vec<(f32, Draw)> = Vec::new();
-    for (corners, grey) in &faces {
+    for (index, corners, grey) in &shown {
         for piece in split(*corners, look) {
+            if !buffer.owns(piece.map(on_view), *index) {
+                continue;
+            }
             let depth = piece.iter().map(|p| p.dot(look)).sum::<f32>() / 3.0;
             items.push((
                 depth,
@@ -396,6 +407,11 @@ fn project(
         if !*shows || *count == 2 || hidden_seam(&planes, *a, *b) {
             continue;
         }
+        // Each stretch is tested on its own: an edge can run beside a
+        // window's frame (a line) and on past it as a seam (none).
+        let across = (on_view(*b) - on_view(*a))
+            .try_normalize()
+            .map_or(Vec2::ZERO, |d| d.perp() * buffer.cell * 2.5);
         let steps = ((on_view(*a).distance(on_view(*b)) / (buffer.cell * 3.0)).ceil() as usize)
             .clamp(1, 400);
         let mut run: Option<Vec3> = None;
@@ -403,7 +419,9 @@ fn project(
             let t = step as f32 / steps as f32;
             let here = a.lerp(*b, t);
             let middle = a.lerp(*b, (step as f32 + 0.5) / steps as f32);
-            let open = step < steps && buffer.shows(on_view(middle), middle.dot(look));
+            let open = step < steps
+                && buffer.shows(on_view(middle), middle.dot(look))
+                && !shallow_step(&buffer, &faces, on_view(middle), across);
             match (open, run) {
                 (true, None) => run = Some(here),
                 (false, Some(start)) => {
@@ -417,6 +435,25 @@ fn project(
             }
         }
     }
+    // The highest point of what shows: a ridge when a sloped face
+    // reaches it, otherwise the top of a flat roof (or of the walls).
+    let top = shown
+        .iter()
+        .flat_map(|(_, corners, _)| corners.iter().map(move |p| (p.y, corners)))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(height, _)| {
+            let sloped = shown.iter().any(|(_, corners, _)| {
+                let normal = (corners[1] - corners[0])
+                    .cross(corners[2] - corners[0])
+                    .normalize_or_zero();
+                corners.iter().any(|p| (p.y - height).abs() < 0.05)
+                    && normal.y.abs() > 0.1
+                    && normal.y.abs() < 0.98
+            });
+            let name = if sloped { "Ridge" } else { "Top of Roof" };
+            (name.to_owned(), -height)
+        })
+        .filter(|(_, height)| floors.iter().all(|(_, y)| (-y - height).abs() > 0.5));
     let (mut low, mut high) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
     for draw in &draws {
         if let Draw::Face { points, .. } = draw {
@@ -430,6 +467,7 @@ fn project(
         low = Vec2::ZERO;
         high = Vec2::ONE;
     }
+    let cut_areas = outlines(&cuts);
     View {
         kind,
         title,
@@ -438,9 +476,75 @@ fn project(
         cuts,
         ground: -ground,
         levels: floors.iter().map(|(name, y)| (name.clone(), -*y)).collect(),
+        top,
+        cut_areas,
         low,
         high: high.max(Vec2::new(high.x, -ground)),
     }
+}
+
+/// The cut's segments joined end to end into closed outlines; pieces
+/// that don't close (a single sheet cut through, like a roof's
+/// covering) are left out.
+fn outlines(segments: &[[Vec2; 2]]) -> Vec<Vec<Vec2>> {
+    const NEAR: f32 = 1e-3;
+    let cell = |p: Vec2| ((p.x / NEAR).floor() as i64, (p.y / NEAR).floor() as i64);
+    // Each end, by the grid cell it's in, to find the segments meeting it.
+    let mut ends: std::collections::HashMap<(i64, i64), Vec<(usize, usize)>> =
+        std::collections::HashMap::new();
+    for (index, segment) in segments.iter().enumerate() {
+        for (end, p) in segment.iter().enumerate() {
+            ends.entry(cell(*p)).or_default().push((index, end));
+        }
+    }
+    let meeting = |p: Vec2, used: &[bool]| -> Option<(usize, usize)> {
+        let (cx, cy) = cell(p);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                for &(index, end) in ends.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                    if !used[index] && segments[index][end].distance(p) <= NEAR * 1.5 {
+                        return Some((index, end));
+                    }
+                }
+            }
+        }
+        None
+    };
+    let mut used = vec![false; segments.len()];
+    let mut out = Vec::new();
+    for start in 0..segments.len() {
+        if used[start] {
+            continue;
+        }
+        used[start] = true;
+        let first = segments[start][0];
+        let mut points = vec![first, segments[start][1]];
+        let mut closed = false;
+        while let Some((index, end)) = meeting(*points.last().unwrap_or(&first), &used) {
+            used[index] = true;
+            let next = segments[index][1 - end];
+            if next.distance(first) <= NEAR * 1.5 {
+                closed = true;
+                break;
+            }
+            points.push(next);
+            if points.len() > segments.len() + 1 {
+                break;
+            }
+        }
+        if !closed
+            && points
+                .last()
+                .is_some_and(|p| p.distance(first) <= NEAR * 1.5)
+        {
+            points.pop();
+            closed = true;
+        }
+        if closed && points.len() >= 3 {
+            out.push(points);
+        }
+    }
+    out
 }
 
 /// Plan units: no piece of a face or edge runs deeper into the view
@@ -538,6 +642,7 @@ fn visible(
             width,
             height,
             depth,
+            owner,
         },
     )
 }
@@ -550,9 +655,59 @@ struct Buffer {
     width: usize,
     height: usize,
     depth: Vec<f32>,
+    /// Which face is nearest at each point (`u32::MAX`: none).
+    owner: Vec<u32>,
 }
 
 impl Buffer {
+    /// The face nearest at `at` on the view and its depth, if any.
+    fn nearest(&self, at: Vec2) -> Option<(u32, f32)> {
+        let x = ((at.x - self.low.x) / self.cell).round() as i64;
+        let y = ((at.y - self.low.y) / self.cell).round() as i64;
+        if x < 0 || y < 0 || x >= self.width as i64 || y >= self.height as i64 {
+            return None;
+        }
+        let at = y as usize * self.width + x as usize;
+        (self.owner[at] != u32::MAX).then(|| (self.owner[at], self.depth[at]))
+    }
+
+    /// Whether face `index` is the nearest at one or more grid points
+    /// inside the triangle `points` (on the view). A piece too small to
+    /// hold a grid point counts as shown, so no gap opens.
+    fn owns(&self, [a, b, c]: [Vec2; 3], index: u32) -> bool {
+        if self.width == 0 {
+            return true;
+        }
+        let area = (b - a).perp_dot(c - a);
+        if area.abs() < 1e-12 {
+            return true;
+        }
+        let lo = a.min(b).min(c);
+        let hi = a.max(b).max(c);
+        let x0 = ((lo.x - self.low.x) / self.cell).ceil().max(0.0) as usize;
+        let y0 = ((lo.y - self.low.y) / self.cell).ceil().max(0.0) as usize;
+        let x1 =
+            (((hi.x - self.low.x) / self.cell).floor().max(-1.0) as i64).min(self.width as i64 - 1);
+        let y1 = (((hi.y - self.low.y) / self.cell).floor().max(-1.0) as i64)
+            .min(self.height as i64 - 1);
+        let mut any = false;
+        for y in y0 as i64..=y1 {
+            for x in x0 as i64..=x1 {
+                let p = self.low + Vec2::new(x as f32, y as f32) * self.cell;
+                let wa = (b - p).perp_dot(c - p) / area;
+                let wb = (c - p).perp_dot(a - p) / area;
+                if wa < -1e-4 || wb < -1e-4 || 1.0 - wa - wb < -1e-4 {
+                    continue;
+                }
+                any = true;
+                if self.owner[y as usize * self.width + x as usize] == index {
+                    return true;
+                }
+            }
+        }
+        !any
+    }
+
     /// Whether something `depth` deep at `at` on the view shows: nothing
     /// nearer at one or more grid points round it.
     fn shows(&self, at: Vec2, depth: f32) -> bool {
@@ -576,9 +731,13 @@ impl Buffer {
     }
 }
 
+/// A face's corners and grey.
+type Face = ([Vec3; 3], f32);
+
 /// The faces seen, grouped by the plane they lie in.
 struct Planes {
-    groups: std::collections::HashMap<(i32, i32, i32, i32), Vec<[Vec3; 3]>>,
+    /// Each face's corners and grey.
+    groups: std::collections::HashMap<(i32, i32, i32, i32), Vec<Face>>,
 }
 
 impl Planes {
@@ -592,21 +751,27 @@ impl Planes {
         )
     }
 
-    fn of(faces: &[([Vec3; 3], f32)]) -> Planes {
-        let mut groups: std::collections::HashMap<_, Vec<[Vec3; 3]>> =
+    fn of(faces: impl IntoIterator<Item = ([Vec3; 3], f32)>) -> Planes {
+        let mut groups: std::collections::HashMap<_, Vec<([Vec3; 3], f32)>> =
             std::collections::HashMap::new();
-        for (corners, _) in faces {
+        for (corners, grey) in faces {
             let normal = (corners[1] - corners[0])
                 .cross(corners[2] - corners[0])
                 .normalize_or_zero();
             groups
                 .entry(Planes::key(normal, normal.dot(corners[0])))
                 .or_default()
-                .push(*corners);
+                .push((corners, grey));
         }
         Planes { groups }
     }
 }
+
+/// Plan units (8 cm): a step between two faces facing the same way, in
+/// the same grey, shallower than this draws no line ([`shallow_step`]):
+/// a wall's pieces a hair proud of each other, a roof's layers seen
+/// from under it in a section.
+const SEAM_STEP: f32 = 0.08 / axcenity_core::units::METRES_PER_UNIT as f32;
 
 /// True when the edge `a`-`b` runs across a flat surface: faces in its
 /// plane lie on both sides of it, as where two pieces of one wall or a
@@ -618,7 +783,7 @@ fn hidden_seam(planes: &Planes, a: Vec3, b: Vec3) -> bool {
     // (any group of planes near enough: rounding can split one).
     let (mut left, mut right) = (false, false);
     for faces in planes.groups.values() {
-        let Some(first) = faces.first() else {
+        let Some((first, _)) = faces.first() else {
             continue;
         };
         let normal = (first[1] - first[0])
@@ -630,7 +795,7 @@ fn hidden_seam(planes: &Planes, a: Vec3, b: Vec3) -> bool {
             continue;
         }
         let across = normal.cross(along) * 0.02;
-        let covered = |p: Vec3| faces.iter().any(|f| in_triangle(f, normal, p));
+        let covered = |p: Vec3| faces.iter().any(|(f, _)| in_triangle(f, normal, p));
         left = left || covered(middle + across);
         right = right || covered(middle - across);
         if left && right {
@@ -638,6 +803,27 @@ fn hidden_seam(planes: &Planes, a: Vec3, b: Vec3) -> bool {
         }
     }
     false
+}
+
+/// True when what shows either side of `at` (on the view, by the depth
+/// buffer, `across` each way) is one surface: faces turned the same way
+/// in the same grey, less than [`SEAM_STEP`] apart in depth, as where a
+/// wall's piece beside a window stands a hair proud of the piece over
+/// it. A window's frame (another grey) or a pipe's side (turned another
+/// way) keeps its line.
+fn shallow_step(buffer: &Buffer, faces: &[([Vec3; 3], f32)], at: Vec2, across: Vec2) -> bool {
+    let (Some((one, near)), Some((two, far))) =
+        (buffer.nearest(at + across), buffer.nearest(at - across))
+    else {
+        return false;
+    };
+    let (Some(one), Some(two)) = (faces.get(one as usize), faces.get(two as usize)) else {
+        return false;
+    };
+    let normal = |c: &[Vec3; 3]| (c[1] - c[0]).cross(c[2] - c[0]).normalize_or_zero();
+    (near - far).abs() < SEAM_STEP
+        && (one.1 - two.1).abs() < 0.02
+        && normal(&one.0).dot(normal(&two.0)) > 0.999
 }
 
 /// Whether `p`, on the triangle's plane, is inside it.
@@ -746,7 +932,7 @@ mod tests {
         // Two pieces of one wall side by side: the line between is a seam.
         let mut wall = quad(0.0, 0.0, 1.0).to_vec();
         wall.extend(quad(0.0, 1.0, 2.0));
-        let planes = Planes::of(&wall);
+        let planes = Planes::of(wall.iter().copied());
         assert!(hidden_seam(
             &planes,
             Vec3::new(1.0, 0.0, 0.0),
