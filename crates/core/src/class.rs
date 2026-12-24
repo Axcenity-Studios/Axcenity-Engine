@@ -4972,6 +4972,9 @@ impl ClassName {
                 // From 0 to 1: how quickly its swinging dies down.
                 ("Damping", Value::Number(0.15)),
                 ("WindAffected", Value::Bool(true)),
+                // From 0 (none) to 1: how deep it folds where the body
+                // squeezes it.
+                ("Folds", Value::Number(1.0)),
             ],
             ClassName::Cloth => vec![
                 // Its top edge runs from one to the other.

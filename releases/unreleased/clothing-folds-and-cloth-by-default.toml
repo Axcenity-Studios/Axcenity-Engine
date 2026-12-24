@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Clothes fold and swing as the character moves"
+details = "A character's tops and bottoms now move as cloth on their own: loose parts swing and settle, and the cloth folds where the body bends it, behind a bent knee, inside an elbow or at the waist. Each garment gets a ClothSimulation called Cloth when it's put on; untick its Enabled to turn it off, or turn its new Fold depth down. Characters far from the camera are drawn as before, so crowds cost no more."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -967,3 +967,65 @@ fn the_human_bases_skin_is_a_colour_map_on_the_body_that_follows_its_sliders() {
     // Back to the first: the same file, read once.
     assert_eq!(skin(&mut game, &[]).1, young_male);
 }
+
+/// Paul, 2026-12-23: "the ripples and clothing need to act reactively to
+/// the characters movements", on all clothing. A worn top or bottom gets
+/// a ClothSimulation (`Cloth`), so it folds and swings; shoes, hats and
+/// hair don't. One the game has turned off stays off when the character
+/// is dressed again.
+#[test]
+fn a_characters_tops_and_bottoms_move_as_cloth() {
+    let mut game = game("description-cloth");
+    let character = game.character();
+    apply_description(
+        &mut game.world,
+        &game.assets,
+        character,
+        &described(&[], &OUTFIT),
+    )
+    .unwrap();
+    game.frames(3, MoveInput::default());
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let cloth_in = |game: &Game, name: &str| {
+        let part = game.world.find_first_child(body, name).unwrap();
+        game.world
+            .get(part)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|&child| {
+                game.world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::ClothSimulation)
+            })
+            .collect::<Vec<_>>()
+    };
+    for garment in ["CrudeMaleShirt", "CargoPants"] {
+        let cloth = cloth_in(&game, garment);
+        assert_eq!(cloth.len(), 1, "{garment}");
+        assert_eq!(game.world.get(cloth[0]).unwrap().name(), "Cloth");
+    }
+    for other in ["Shoes01", "Fedora"] {
+        assert!(cloth_in(&game, other).is_empty(), "{other}");
+    }
+    let shirt = cloth_in(&game, "CrudeMaleShirt")[0];
+    game.world
+        .set_property(shirt, "Enabled", Value::Bool(false))
+        .unwrap();
+    apply_description(
+        &mut game.world,
+        &game.assets,
+        character,
+        &described(&[], &OUTFIT),
+    )
+    .unwrap();
+    let again = cloth_in(&game, "CrudeMaleShirt");
+    assert_eq!(again, [shirt], "the same one, still off");
+    assert_eq!(
+        game.world.get(shirt).unwrap().property("Enabled"),
+        Some(&Value::Bool(false))
+    );
+    game.frames(3, MoveInput::default());
+    game.no_errors();
+}
