@@ -3942,6 +3942,10 @@ impl ClassName {
                 ("Gantries", enum_item("TerrainPathGantries", "None")),
                 ("GantrySpacing", Value::Number(400.0)),
                 ("GantryCatwalk", Value::Bool(false)),
+                // Mileposts (None, Miles or Tenths) along its right edge,
+                // counting from MilepostStart miles at its line's start.
+                ("Mileposts", enum_item("TerrainPathMileposts", "None")),
+                ("MilepostStart", Value::Number(0.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),

@@ -30,10 +30,13 @@ mod gantries;
 mod guardrails;
 mod jersey;
 mod lights;
+mod mileposts;
 mod water;
 pub use cushions::Cushions;
 pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use mileposts::Mileposts;
+pub(crate) use mileposts::dress;
 pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
@@ -219,6 +222,10 @@ pub struct PropSettings {
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
+    /// The mileposts along its right edge, and the mile its line starts
+    /// at.
+    pub mileposts: Mileposts,
+    pub milepost_start: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -334,6 +341,17 @@ impl PropSettings {
                 .filter(|n| n.is_finite())
                 .unwrap_or(140.0)
                 .clamp(10.0, 1000.0),
+            mileposts: match item("Mileposts") {
+                "Miles" => Mileposts::Miles,
+                "Tenths" => Mileposts::Tenths,
+                _ => Mileposts::None,
+            },
+            milepost_start: instance
+                .property("MilepostStart")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(0.0)
+                .clamp(0.0, mileposts::LAST_MILE),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -348,6 +366,7 @@ impl PropSettings {
             || self.delineators != Delineators::None
             || self.gantries != Gantries::None
             || self.poles != Poles::None
+            || self.mileposts != Mileposts::None
     }
 
     /// Whether utility poles stand on `side` (0 right, 1 left).
@@ -399,7 +418,9 @@ fn on_side(sides: Sides, side: usize) -> bool {
 pub(crate) fn reads_ground(instance: &Instance) -> bool {
     PropSettings::of(instance).is_some_and(|props| {
         let guardrail = matches!(props.barrier, Barrier::Guardrail | Barrier::ThrieBeam);
-        props.walls || (guardrail && props.barrier_ends == Ends::TurnedDown)
+        props.walls
+            || (guardrail && props.barrier_ends == Ends::TurnedDown)
+            || props.mileposts != Mileposts::None
     })
 }
 
@@ -825,6 +846,9 @@ pub(crate) fn pieces(
         &gaps,
         &lights,
         &mut out,
+    );
+    mileposts::mileposts(
+        path, props, &open, length, cuts, &gaps, &lights, &ground, &mut out,
     );
     let kind = match props.poles {
         Poles::Concrete => street_kit::poles::PoleKind::Concrete,
