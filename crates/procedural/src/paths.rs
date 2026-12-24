@@ -104,6 +104,53 @@ pub struct PathSettings {
     /// span where less. Not read from the path by [`of`](Self::of): who
     /// applies the road sets it.
     pub shelf: [f32; 2],
+    /// What other roads pave beside it where they meet it, which Apply
+    /// keeps at road level rather than raising to its curbs' top
+    /// ([`junctions::paved_beside`](crate::junctions::paved_beside)). Not
+    /// read from the path by [`of`](Self::of): who applies the road sets
+    /// it.
+    pub beside: PavedBeside,
+}
+
+/// What other roads pave beside a road where they meet it, seen from
+/// above (X, Z): their paved widths, and the corners rounded between it
+/// and them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PavedBeside {
+    /// Each road's line and half its width.
+    pub roads: Vec<(Vec<Vec2>, f32)>,
+    /// Each corner: the middle of its arc, its radius, where the arc
+    /// starts and ends, and how far from the middle the two roads' edges
+    /// meet. Its surface is beyond the arc from the middle, between its
+    /// ends, out to where the edges meet.
+    pub corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
+}
+
+impl PavedBeside {
+    /// Whether world `at` (X, Z) is on another road's surface (or gutter)
+    /// or a corner's.
+    pub fn covers(&self, at: Vec2) -> bool {
+        let on_road = self.roads.iter().any(|(line, half)| {
+            line.windows(2).any(|pair| {
+                let (a, b) = (pair[0], pair[1]);
+                let ab = b - a;
+                let t = ((at - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                (a + ab * t).distance(at) <= *half
+            })
+        });
+        on_road
+            || self
+                .corners
+                .iter()
+                .any(|&(middle, radius, from, to, reach)| {
+                    let (from, to, v) = (from - middle, to - middle, at - middle);
+                    let turn = from.perp_dot(to);
+                    // Between the arc's ends as seen from its middle, and
+                    // beyond the arc.
+                    let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
+                    between && v.length() > radius && v.length() <= reach + 0.5
+                })
+    }
 }
 
 /// What a TerrainPath lays on the ground.
@@ -224,6 +271,7 @@ impl PathSettings {
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
+            beside: PavedBeside::default(),
         })
     }
 }
@@ -852,7 +900,15 @@ pub fn apply_line_held(
                 } else {
                     1.0 - smoothstep(half, level_reach, away)
                 };
-                let target = y + path.ground_offset(away.min(half));
+                // Where another road or a junction's corner is paved, at
+                // road level (under its gutter pan too) rather than this
+                // road's curbs' top or verge.
+                let offset = if away > path.width / 2.0 && path.beside.covers(at) {
+                    SURFACE_RISE - GUTTER_FALL - 0.02
+                } else {
+                    path.ground_offset(away.min(half))
+                };
+                let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;
             }
             let mut weights = was.1;
