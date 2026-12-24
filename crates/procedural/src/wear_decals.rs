@@ -254,15 +254,15 @@ impl WearDecal {
                  edges. Set its Color to tint it."
             }
             WearDecal::YellowLine => {
-                "A 4 m yellow centre line, single or double, cracked and peeling off the \
+                "A 4 m yellow center line, single or double, cracked and peeling off the \
                  road."
             }
             WearDecal::Crosswalk => "Crosswalk bars over 3 m of road, faded where the wheels run.",
             WearDecal::SkidMarks => {
-                "Heavy skid marks 6 m long along the decal's width, two tyres 1.55 m apart, \
+                "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
             }
-            WearDecal::Burnout => "Overlapping burnout loops of tyre rubber, 4 m across.",
+            WearDecal::Burnout => "Overlapping burnout loops of tire rubber, 4 m across.",
             WearDecal::OilStain => {
                 "An oil leak about 1.8 m across, dark and soaked in, with a rainbow sheen \
                  where it's fresh and drips round it."
@@ -271,7 +271,7 @@ impl WearDecal {
                 "Sand and gravel washed or blown onto the road in a drift 2.5 m across."
             }
             WearDecal::VehicleDebris => {
-                "Debris from a crash or a truck, 2.5 m across: shreds of tyre tread, \
+                "Debris from a crash or a truck, 2.5 m across: shreds of tire tread, \
                  broken glass and plastic, grit."
             }
             WearDecal::CurbGravel => {

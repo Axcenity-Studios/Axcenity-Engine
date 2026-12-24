@@ -420,7 +420,7 @@ How hard each axle's anti-roll bar (two wheels side by side) keeps the car level
 VehicleSeat.BodyRoll: number
 ```
 
-0 to 1: how much the tyres' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.
+0 to 1: how much the tires' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.
 
 #### BrakeStrength
 
@@ -576,7 +576,7 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 VehicleSeat:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 #### PivotTo
 

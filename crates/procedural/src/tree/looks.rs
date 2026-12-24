@@ -74,7 +74,7 @@ pub const BARK_LOOKS: [BarkLook; 6] = [
         roughness: 1.0,
     },
     BarkLook {
-        name: "Plain colour",
+        name: "Plain color",
         texture: "",
         normal_map: "",
         orm_map: "",
@@ -175,7 +175,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         season_shift: 0.0,
     },
     LeafLook {
-        name: "Broad (any colour)",
+        name: "Broad (any color)",
         texture: textures::BROAD_SPRAYS_PAINT,
         normal_map: textures::BROAD_SPRAYS_NORMAL,
         orm_map: textures::BROAD_SPRAYS_ORM,
@@ -205,7 +205,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         season_shift: 0.4,
     },
     LeafLook {
-        name: "Small (any colour)",
+        name: "Small (any color)",
         texture: textures::SMALL_SPRAYS_PAINT,
         normal_map: textures::SMALL_SPRAYS_NORMAL,
         orm_map: textures::SMALL_SPRAYS_ORM,
@@ -280,7 +280,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         season_shift: 0.0,
     },
     LeafLook {
-        name: "Needles (any colour)",
+        name: "Needles (any color)",
         texture: textures::SPRUCE_NEEDLES_PAINT,
         normal_map: textures::SPRUCE_NEEDLES_NORMAL,
         orm_map: textures::SPRUCE_NEEDLES_ORM,

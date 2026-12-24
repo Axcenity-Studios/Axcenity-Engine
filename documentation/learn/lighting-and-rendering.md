@@ -13,8 +13,8 @@ How a world looks is set by the **Lighting** service and the objects in it, plus
 Select **Lighting** in the Explorer:
 
 - **ClockTime** (0 to 24 hours) and **GeographicLatitude** place the sun and moon. Set **SunMode** to Geographic for the real sun of a place and day: add **GeographicLongitude**, **Date** (such as `2026-06-21`), **TimeZone** (hours ahead of UTC) and **NorthOffset** (which way north is). Select Lighting to see the day's sun path drawn over the scene.
-- Shadows have a softness setting, and the sky can be a colour gradient or an image (an HDR `.exr` or `.hdr` panorama looks best). A sky image keeps its own colours as ClockTime changes (it only darkens toward night); **Follow time of day** under the SkyImage row switches to a sky that changes with the sun.
-- **Atmosphere** (World tab, Lights & Sky) replaces the gradient with a physically based sky that changes colour with the sun, with Density, Offset, Glare and Haze.
+- Shadows have a softness setting, and the sky can be a color gradient or an image (an HDR `.exr` or `.hdr` panorama looks best). A sky image keeps its own colors as ClockTime changes (it only darkens toward night); **Follow time of day** under the SkyImage row switches to a sky that changes with the sun.
+- **Atmosphere** (World tab, Lights & Sky) replaces the gradient with a physically based sky that changes color with the sun, with Density, Offset, Glare and Haze.
 - **Clouds**, **Weather** (rain or snow, with wetness and snow cover) and **Fog** add to it. Lighting's Fog section sets a simple distance fog; volumetric fog with sun shafts is a graphics setting.
 - A **Weather Volume** (World tab, Effects, Post FX) is an invisible box that says where the weather goes. Fit one to a room, a porch or the space under an overhang: no rain or snow falls inside it, and what's in it stays dry and bare. Turn on **Precipitation** to let rain and snow in under a roof (an open-sided shed), and set **Snow** and **Wetness** from 0 (none) to 1 (as outside), or up to 2 for a deeper drift or wetter ground. Where volumes overlap, the higher **Priority** wins.
 
@@ -48,7 +48,7 @@ The second number is how many seconds it takes. Calling it again part way takes 
 
 ## Post-processing and effects
 
-**Bloom**, **Exposure**, **Color Correction** (brightness, contrast, saturation, tint, colour lookup tables), **Outlines**, and lens effects (**Depth of Field**, **Vignette**, **Film Grain**, **Aberration**, **Sharpen**, **Motion Blur**, **Sun Rays**) go in Lighting. **Sun Rays** streams beams of sunlight through gaps in leaves or a window frame while the sun is in or near the view; its **Intensity** sets how bright they are and **Spread** how far they reach. A **Graphics Volume** is an invisible box that blends its own effects, fog and atmosphere in as the camera enters it, for a dark cave or an underwater look.
+**Bloom**, **Exposure**, **Color Correction** (brightness, contrast, saturation, tint, color lookup tables), **Outlines**, and lens effects (**Depth of Field**, **Vignette**, **Film Grain**, **Aberration**, **Sharpen**, **Motion Blur**, **Sun Rays**) go in Lighting. **Sun Rays** streams beams of sunlight through gaps in leaves or a window frame while the sun is in or near the view; its **Intensity** sets how bright they are and **Spread** how far they reach. A **Graphics Volume** is an invisible box that blends its own effects, fog and atmosphere in as the camera enters it, for a dark cave or an underwater look.
 
 ## Particles
 

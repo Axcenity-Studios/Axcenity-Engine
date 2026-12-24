@@ -1026,7 +1026,7 @@ impl BaseManifest {
                     ));
                 }
                 if !(travel.is_finite() && travel > 0.0) {
-                    p.push(Problem::new(&at, "the travel must be above 0 metres"));
+                    p.push(Problem::new(&at, "the travel must be above 0 meters"));
                 }
             }
             if drive.frames.iter().any(|f| !f.frame.is_finite()) {
@@ -1229,7 +1229,7 @@ pub(crate) fn check_material_driver(
         Some(crate::ValueKind::Number { .. }) => {}
         Some(crate::ValueKind::Colour { .. }) => p.push(Problem::new(
             at,
-            format!("`{}` is a colour; parameters drive numbers", driver.value),
+            format!("`{}` is a color; parameters drive numbers", driver.value),
         )),
         None => p.push(Problem::new(
             at,

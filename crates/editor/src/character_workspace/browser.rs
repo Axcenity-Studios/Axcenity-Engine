@@ -669,13 +669,13 @@ pub const COLOUR_VALUE: &str = "tint";
 /// secondary is its highlights, its accent its roots.
 pub fn role_label(role: MaterialRole, groom: bool) -> &'static str {
     match (role, groom) {
-        (MaterialRole::Primary, true) => "Hair colour",
+        (MaterialRole::Primary, true) => "Hair color",
         (MaterialRole::Secondary, true) => "Highlights",
         (MaterialRole::Accent, true) => "Roots",
-        (MaterialRole::Primary, false) => "Primary colour",
-        (MaterialRole::Secondary, false) => "Secondary colour",
-        (MaterialRole::Accent, false) => "Accent colour",
-        (MaterialRole::Other, _) => "Colour",
+        (MaterialRole::Primary, false) => "Primary color",
+        (MaterialRole::Secondary, false) => "Secondary color",
+        (MaterialRole::Accent, false) => "Accent color",
+        (MaterialRole::Other, _) => "Color",
     }
 }
 

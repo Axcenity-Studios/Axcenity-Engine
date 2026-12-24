@@ -193,7 +193,7 @@ pub(super) fn layer_editor(
         ui.end_row();
         slider(ui, "AntiTiling", "Anti-tiling", 0.0..=1.0, "");
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
-            "Lets its colour and roughness drift in large patches, so a field isn't one flat tone.",
+            "Lets its color and roughness drift in large patches, so a field isn't one flat tone.",
         ));
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
         slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(tr(
@@ -483,7 +483,7 @@ impl TerrainStudio {
             if layers.is_empty() {
                 ui.label(
                     egui::RichText::new(tr(
-                        "No layers: the ground is plain grey. Add one to give it a material.",
+                        "No layers: the ground is plain gray. Add one to give it a material.",
                     ))
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak),
@@ -698,14 +698,14 @@ impl TerrainStudio {
                 responsive::toolbar(ui, |ui| {
                     if ui
                         .button(theme::with_icon(icons::DOWNLOAD, tr("Import heightmap…")))
-                        .on_hover_text(tr("A greyscale PNG (8 or 16-bit): black is the bottom of the height range, white the top."))
+                        .on_hover_text(tr("A grayscale PNG (8 or 16-bit): black is the bottom of the height range, white the top."))
                         .clicked()
                     {
                         actions.push(TerrainAction::ImportHeightmap);
                     }
                     if ui
                         .button(theme::with_icon(icons::UPLOAD, tr("Export…")))
-                        .on_hover_text(tr("Save the heights as a 16-bit greyscale PNG."))
+                        .on_hover_text(tr("Save the heights as a 16-bit grayscale PNG."))
                         .clicked()
                     {
                         actions.push(TerrainAction::ExportHeightmap);

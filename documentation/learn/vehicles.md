@@ -17,7 +17,7 @@ There are three ways to add a vehicle to your game:
 
 ## 1. Fastest start: insert a ready-to-drive Car
 
-1. On the **World** ribbon tab, click **Vehicle** ▸ **Car**.
+1. On the **World** ribbon tab, click **Vehicle** › **Car**.
 2. Press **Play**.
 3. Walk up to the car and press **E** (Interact) to climb into the driver's seat.
 4. Drive with **W / S** (throttle and brake), **A / D** (steer), **Space** (handbrake), and **E** or **Jump** to step out.
@@ -45,7 +45,7 @@ How Make Drivable reads the wheels:
 
 Use any of these three shortcuts (while stopped, not during Play):
 
-- **Ribbon:** select the car `Model` and click **World** ▸ **Vehicle** ▸ **Make Selected Model Drivable**.
+- **Ribbon:** select the car `Model` and click **World** › **Vehicle** › **Make Selected Model Drivable**.
 - **Explorer:** right-click the car `Model` and choose **Make Drivable**.
 - **Command Palette (`Ctrl+K`):** search **`Make Selected Model Drivable`**.
 
@@ -86,7 +86,7 @@ Select the vehicle's `VehicleSeat` and choose a **`VehiclePreset`** in Propertie
 To assemble a bespoke vehicle (such as a 6-wheel rover, forklift, or kart):
 
 1. Create a **`Model`** and add your chassis `Part` or `MeshPart` (`Anchored = false`, `CanCollide = true`).
-2. Insert a **`VehicleSeat`** (`World` ▸ `Vehicle` ▸ `VehicleSeat`), position it upright facing **-Z** (vehicle forward), set `Anchored = false`, and weld it to the chassis with a **`WeldConstraint`**.
+2. Insert a **`VehicleSeat`** (`World` › `Vehicle` › `VehicleSeat`), position it upright facing **-Z** (vehicle forward), set `Anchored = false`, and weld it to the chassis with a **`WeldConstraint`**.
 3. Insert **`VehicleWheel`** instances as children of the chassis (one per wheel), set up as below.
 4. Optional: add an **`InteractPrompt`** inside the seat (or chassis) and an **`Exit`** `Attachment` outside the door so players dismount cleanly.
 
