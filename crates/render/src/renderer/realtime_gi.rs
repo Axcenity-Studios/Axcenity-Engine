@@ -276,7 +276,7 @@ impl RealtimeGi {
                 depth_or_array_layers: 1,
             },
         );
-        queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(&queue, [encoder.finish()]);
         Ok(())
     }
 
@@ -321,7 +321,7 @@ impl RealtimeGi {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.dispatch_workgroups(count, 1, 1);
         }
-        queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(&queue, [encoder.finish()]);
         self.traced += count;
         self.settled += count;
     }
