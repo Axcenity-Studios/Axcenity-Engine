@@ -387,8 +387,13 @@ pub(crate) fn culverts_of(
 
 /// The height Apply lowers the ground at world (`x`, `z`) to, on one of
 /// `culverts`' aprons: just under it.
-pub(crate) fn lower_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Option<f32> {
-    culverts::lowered_at(culverts, x, z)
+pub(crate) fn lower_culverts(
+    culverts: &[culverts::Culvert],
+    x: f32,
+    z: f32,
+    step: f64,
+) -> Option<f32> {
+    culverts::lowered_at(culverts, x, z, step)
 }
 
 /// Holes `data`'s cells across `culverts`' mouths, as Apply does, so the

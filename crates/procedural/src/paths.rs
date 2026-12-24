@@ -805,6 +805,7 @@ pub fn apply_line_held(
         return applied;
     };
     let (size_x, _) = data.size();
+    let step = f64::from(placement.cell_size(data).max_element());
     let paint = |layer| Operation::Paint {
         layer,
         mode: PaintMode::Blend,
@@ -836,7 +837,7 @@ pub fn apply_line_held(
             // Behind a retaining wall, ground higher than the road stays.
             let walled = wall_behind(path, &line, segment, at, away)
                 .is_some_and(|_| placement.world_y(height) > y);
-            if let Some(low) = crate::structures::lower_culverts(&culverts, at.x, at.y) {
+            if let Some(low) = crate::structures::lower_culverts(&culverts, at.x, at.y, step) {
                 if path.flatten {
                     height = height.min(placement.height_of(low));
                 }

@@ -472,8 +472,11 @@ fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
         .map(|(x, z)| (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0))
         .collect();
     assert!(!holed.is_empty());
+    // (the mouths, and along the wing walls flaring out to 20 across).
     assert!(
-        holed.iter().all(|&(x, z)| x.abs() < 8.0 && z.abs() > 8.0),
+        holed
+            .iter()
+            .all(|&(x, z)| x.abs() < 20.0 && z.abs() > 8.0 && z.abs() < 50.0),
         "{holed:?}"
     );
     aprons_are_clear(&world, land, &after);
@@ -524,6 +527,88 @@ fn culverts_turned_on_after_a_first_apply_still_clear_their_aprons() {
     assert!(apply(&mut world, path) > 0);
     aprons_are_clear(&world, land, &structure(&world, path));
     assert_eq!(apply(&mut world, path), 0);
+}
+
+/// The highest of `pieces`' triangles straight over or under world
+/// (`x`, `z`), if any.
+fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
+    let p = glam::DVec2::new(x, z);
+    let mut best: Option<f64> = None;
+    for piece in pieces {
+        let at = |i: u32| {
+            let v = piece.body.positions[i as usize];
+            DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+        };
+        for t in piece.body.indices.chunks(3) {
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            let flat = |v: DVec3| glam::DVec2::new(v.x, v.z);
+            let (fa, fb, fc) = (flat(a), flat(b), flat(c));
+            let area = (fb - fa).perp_dot(fc - fa);
+            if area.abs() < 1e-9 {
+                continue;
+            }
+            let u = (fc - fb).perp_dot(p - fb) / area;
+            let v = (fa - fc).perp_dot(p - fc) / area;
+            let w = 1.0 - u - v;
+            if u < -1e-6 || v < -1e-6 || w < -1e-6 {
+                continue;
+            }
+            let y = a.y * u + b.y * v + c.y * w;
+            best = Some(best.map_or(y, |b: f64| b.max(y)));
+        }
+    }
+    best
+}
+
+#[test]
+fn a_culverts_concrete_hides_the_ground_round_it() {
+    let mut world = World::new();
+    let land = terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    assert!(apply(&mut world, path) > 0);
+    let pieces = structure(&world, path);
+    let culvert: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| p.name.starts_with("Culvert"))
+        .collect();
+    let aprons = [named(&pieces, "CulvertAprons")];
+    let data = world.terrain(land).unwrap();
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    // Cells 2 units, from -128; every holed one has concrete (or the
+    // backfill behind it) over all of it, so no sky shows through.
+    let mut gaps = Vec::new();
+    let mut teeth = Vec::new();
+    for cz in 0..127 {
+        for cx in 0..127 {
+            let (x0, z0) = (f64::from(cx) * 2.0 - 128.0, f64::from(cz) * 2.0 - 128.0);
+            for (i, j) in [(0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9), (0.5, 0.5)] {
+                let (x, z) = (x0 + 2.0 * i, z0 + 2.0 * j);
+                if data.is_hole(cx as usize, cz as usize) {
+                    if cover_at(&culvert, x, z).is_none() {
+                        gaps.push((x, z));
+                    }
+                } else if let Some(top) = cover_at(&aprons, x, z) {
+                    // No ground pokes up through an apron.
+                    let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
+                    let ground = f64::from(ground.unwrap());
+                    if ground > top + 0.05 {
+                        teeth.push((x, z, ground - top));
+                    }
+                }
+            }
+        }
+    }
+    assert!(gaps.is_empty(), "uncovered holes {gaps:?}");
+    let worst: Vec<_> = teeth
+        .iter()
+        .filter(|t| t.2 > 0.3)
+        .map(|t| (t.0.round(), t.1.round(), (t.2 * 10.0).round() / 10.0))
+        .collect();
+    assert!(
+        teeth.is_empty(),
+        "ground over the apron {} {worst:?}",
+        teeth.len()
+    );
 }
 
 #[test]
