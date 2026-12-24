@@ -132,6 +132,7 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+mod floor_plan_panel;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -3003,6 +3004,8 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]

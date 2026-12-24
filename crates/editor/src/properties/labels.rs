@@ -326,6 +326,7 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorMaterialVariant", tr_key("Floor material file")),
             ("Roof", tr_key("Own roof")),
             ("Point", tr_key("Point inside")),
+            ("LabelOffset", tr_key("Label offset")),
         ],
     },
     Layout {

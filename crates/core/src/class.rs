@@ -4039,6 +4039,9 @@ impl ClassName {
                 // False leaves it open to the sky: no roof covers it (a
                 // courtyard, a walled garden, a yard).
                 ("HasRoof", Value::Bool(true)),
+                // Room labels: where its name and area sit in the plan
+                // drawing, from the room's middle (0, 0 is the middle).
+                ("LabelOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
