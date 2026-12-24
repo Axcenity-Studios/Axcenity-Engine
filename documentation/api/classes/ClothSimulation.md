@@ -1,5 +1,5 @@
 ---
-description: "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body."
+description: "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body, and fold where the body bends it."
 ---
 
 # ClothSimulation
@@ -8,7 +8,7 @@ description: "Put it inside a garment (a skinned MeshPart worn on a character, s
 Instance.new("ClothSimulation")
 ```
 
-Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body, and fold where the body bends it. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. A character's tops and bottoms get one when they're put on (untick Enabled to turn it off). Every device simulates its own, for the 8 garments nearest the camera within 40 units; the others only follow the body. It moves only while the game runs.
 
 It also has every member of [Instance](Instance.md).
 
@@ -53,4 +53,12 @@ ClothSimulation.WindAffected: boolean
 ```
 
 When true (the default) the Workspace's GlobalWind blows the loose cloth.
+
+#### Folds
+
+```luau
+ClothSimulation.Folds: number
+```
+
+From 0 to 1: how deep the folds are that the cloth makes where the body squeezes it, such as inside a bent elbow or knee, or at the waist when the character bends. At 0 it makes none. The default is 1, as deep as real cloth folds to take up what's squeezed. Tight cloth folds too, though it doesn't swing.
 
