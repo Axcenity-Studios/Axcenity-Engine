@@ -342,6 +342,20 @@ pub fn bevel_box(
     body
 }
 
+/// A box between the corners `a` and `b` (any two opposite ones), square
+/// to the kit's axes, its edges bevelled by `bevel`.
+pub fn block(a: DVec3, b: DVec3, bevel: f64, collides: bool) -> Body {
+    let (min, max) = (a.min(b), a.max(b));
+    let half = (max - min) / 2.0;
+    bevel_box(
+        (min + max) / 2.0,
+        [DVec3::X, DVec3::Y, DVec3::Z],
+        [half.x, half.y, half.z],
+        bevel,
+        collides,
+    )
+}
+
 /// A box from `a` to `b` (its length), `width` across and `depth` deep,
 /// its width turned square to `up` as near as the line lets it.
 pub fn bar(a: DVec3, b: DVec3, width: f64, depth: f64, up: DVec3, bevel: f64) -> Body {

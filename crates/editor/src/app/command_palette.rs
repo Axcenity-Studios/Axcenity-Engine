@@ -75,7 +75,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
-            Overlay::Clearances => "Clearances",
+            Overlay::Clearances => "Code Checks",
         }
     }
 

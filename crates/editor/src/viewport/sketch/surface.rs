@@ -101,6 +101,8 @@ pub fn surface_under(
                     host,
                 });
             }
+            // A floor plan wall: drawn on as the piece hit, below.
+            Target::PlanWall { .. } => {}
         }
     }
     if let Some(hit) = section::pick_kept(world, ray, cut, |_| false) {

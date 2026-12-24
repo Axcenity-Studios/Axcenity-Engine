@@ -99,6 +99,9 @@ pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod plan_faces;
+#[cfg(test)]
+mod plan_faces_tests;
 pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
