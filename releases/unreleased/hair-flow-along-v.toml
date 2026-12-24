@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Hair highlights sit on the right side of the strands"
+details = "Hair cards and hair caps lit their strands as if they grew from the tips toward the roots, so the white highlight lay toward the tips and the coloured one toward the roots, and a hairstyle's drawn flow was mirrored up and down. Strands now run from root to tip as the hairstyle's textures say."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
