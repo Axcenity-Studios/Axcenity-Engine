@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "intensity": 1.0,
+  "transition": 0.5,
+  "controls": {
+    "Eye_Closed_Left": 0.4,
+    "Eye_Closed_Right": 0.4,
+    "Eye_Look_Left": 0.15,
+    "Mouth_Frown_Left": 0.15,
+    "Mouth_Frown_Right": 0.15,
+    "Mouth_Press": 0.15
+  }
+}

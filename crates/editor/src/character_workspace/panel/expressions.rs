@@ -1,5 +1,5 @@
 //! The Expressions page (refinement R9, brief §10): the body's pose and
-//! motion, the face preview, the 15 built-in expressions as tiles (Neutral
+//! motion, the face preview, the 49 built-in expressions as tiles (Neutral
 //! first: it puts the face back) and the face controls grouped by feature.
 //! Everything here is a preview: no intent it returns changes the
 //! description or undo.
@@ -18,15 +18,29 @@ use crate::widgets;
 /// A tile's icon for each built-in expression.
 fn icon(name: &str) -> &'static str {
     match name {
-        "Neutral" => icons::SMILEY_BLANK,
-        "Happy" | "Excited" | "Laughing" => icons::SMILEY,
-        "Sad" | "Crying" => icons::SMILEY_SAD,
-        "Angry" | "Frustrated" | "Determined" => icons::SMILEY_ANGRY,
-        "Surprised" | "Fearful" => icons::SMILEY_NERVOUS,
-        "Confused" | "Worried" => icons::SMILEY_MEH,
-        "Disgusted" => icons::SMILEY_X_EYES,
-        "Sleepy" => icons::SMILEY_MELTING,
+        "Neutral" | "Bored" | "Dazed" | "Exhausted" => icons::SMILEY_BLANK,
+        "Happy" | "Excited" | "Laughing" | "Proud" | "Relieved" => icons::SMILEY,
+        "Sad" | "Crying" | "Grief" | "Disappointed" | "Guilty" | "Pleading" | "Pouting" => {
+            icons::SMILEY_SAD
+        }
+        "Angry" | "Frustrated" | "Determined" | "Menacing" | "Resolute" | "Straining"
+        | "Screaming" => icons::SMILEY_ANGRY,
+        "Surprised" | "Fearful" | "Terrified" | "Paranoid" | "Shocked" | "Awestruck"
+        | "Embarrassed" | "Shivering" => icons::SMILEY_NERVOUS,
+        "Confused" | "Worried" | "Thoughtful" | "Skeptical" | "Suspicious" | "Concentrating"
+        | "Disbelief" | "Contempt" | "EyeRoll" => icons::SMILEY_MEH,
+        "Disgusted" | "Pain" | "Wincing" | "Panting" => icons::SMILEY_X_EYES,
+        "Sleepy" | "Yawning" => icons::SMILEY_MELTING,
         _ => icons::SMILEY_WINK,
+    }
+}
+
+/// An expression's name as its tile says it: the sheet's words where the
+/// name is one word for two.
+fn label(name: &str) -> &str {
+    match name {
+        "EyeRoll" => "Rolling Eyes",
+        _ => name,
     }
 }
 
@@ -154,7 +168,7 @@ fn tiles(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
                     &response,
                     egui::WidgetType::SelectableLabel,
                     Some(shown),
-                    *name,
+                    label(name),
                 );
                 let painter = ui.painter_at(rect);
                 painter.rect_filled(
@@ -196,14 +210,14 @@ fn tiles(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
                 painter.text(
                     rect.left_center() + vec2(27.0, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    *name,
+                    label(name),
                     egui::FontId::proportional(theme::type_scale::BODY),
                     color,
                 );
                 let tip = if *name == "Neutral" {
                     "The face at rest: no expression, every control back".to_owned()
                 } else {
-                    format!("Show {name} on the face (a preview only)")
+                    format!("Show {} on the face (a preview only)", label(name))
                 };
                 if response.on_hover_text(tip).clicked() {
                     intents.push(Intent::PreviewExpression(Some((*name).to_owned())));

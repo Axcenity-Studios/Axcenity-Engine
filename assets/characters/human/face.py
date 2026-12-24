@@ -14,7 +14,11 @@ puller takes the mouth's corners out and up 6.5 mm, a smile; the
 depression takes them down, a frown; pursing draws the lips in and
 9 mm forward). The jaw opens by its bone, so `Jaw_Open` has no shape, and
 `Mouth_Open` is the lips parting. Controls with no unit behind them are
-in `UNMAPPED`.
+in `UNMAPPED`. This is the first pass: `face_shapes.py`, run after the
+build, remakes the brows' and the squint's shapes from more of
+MakeHuman's units, sculpts the cheeks, puff, sideways mouth and forward
+jaw, adds the pressed lips, raised chin and tense neck, and leaves only
+the tongue unmapped.
 
 **Identity.** MakeHuman's own list of sliders (`target.json`: a pair of
 opposite targets each, one for each side where the feature is paired) for
@@ -66,7 +70,8 @@ CONTROLS.update({
     "Upper_Lip_Raise": [("mouth-upward-retraction", 1.0, "")],
     "Lower_Lip_Lower": [("mouth-depression-retraction", 1.0, "")],
 })
-#: Standard controls MakeHuman has no unit for (the eyes look by their bones).
+#: Standard controls the build gives no shape (the eyes look by their bones;
+#: `face_shapes.py` gives all but the tongue's a shape afterwards).
 UNMAPPED = ("Brow_Inward_Left", "Brow_Inward_Right", "Mouth_Left", "Mouth_Right", "Cheek_Raise_Left",
             "Cheek_Raise_Right", "Cheek_Puff", "Jaw_Forward", "Jaw_Left", "Jaw_Right", "Tongue_Out",
             "Tongue_Up", "Tongue_Down")

@@ -16,12 +16,13 @@ use crate::theme::{self, icons};
 use crate::widgets;
 
 /// The face's groups of controls, in the editor's order.
-const GROUPS: [FaceGroup; 5] = [
+const GROUPS: [FaceGroup; 6] = [
     FaceGroup::Eyes,
     FaceGroup::Eyebrows,
     FaceGroup::Mouth,
     FaceGroup::CheeksAndNose,
     FaceGroup::JawAndTongue,
+    FaceGroup::Neck,
 ];
 
 /// A profile being edited, from the one the face was matched to.
