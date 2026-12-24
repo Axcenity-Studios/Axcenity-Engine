@@ -97,6 +97,12 @@ fn an_older_copy_of_a_shipped_package_is_brought_up_to_date() {
     assert!(same_contents(&engine.join(GROOM), &root.join(GROOM)));
     assert_eq!(fs::read_to_string(root.join(MANIFEST)).unwrap(), current);
     assert!(root.join(HAIR_FOLDER).join("Mine.txt").is_file());
+    // What it replaced is kept, to be put back.
+    let backup = refresh.backup.clone().expect("it replaced files");
+    assert!(backup.starts_with(project.join(CHARACTER_UPDATES_FOLDER)));
+    assert_eq!(fs::read_to_string(backup.join(MANIFEST)).unwrap(), older);
+    assert!(backup.join("catalogue.json").is_file());
+    assert!(!backup.join(GROOM).exists(), "nothing was there to keep");
     let (after, _, _) = Library::read(&root);
     assert_eq!(after.items.len(), before.items.len(), "nothing added");
     assert_eq!(after.bases.len(), before.bases.len());

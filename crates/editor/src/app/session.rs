@@ -301,6 +301,13 @@ impl EditorApp {
                 refresh.updated.join(", ")
             ));
         }
+        if let Some(backup) = &refresh.backup {
+            self.output.info(format!(
+                "The character files it replaced are kept in `{}`: copy one back into \
+                 assets/characters/ to undo it.",
+                backup.display()
+            ));
+        }
         if !refresh.kept.is_empty() {
             self.output.info(format!(
                 "Kept {} character files changed in this project, without this engine's \

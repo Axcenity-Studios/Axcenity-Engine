@@ -87,7 +87,7 @@ pub use character_library::{
     add_character_packages_for, remove_retired_packages,
 };
 pub use character_refresh::{
-    CharacterRefresh, SHIPPED_VERSIONS_FILE, refresh_character_packages,
+    CHARACTER_UPDATES_FOLDER, CharacterRefresh, SHIPPED_VERSIONS_FILE, refresh_character_packages,
     refresh_character_packages_from,
 };
 pub use collision_groups::{

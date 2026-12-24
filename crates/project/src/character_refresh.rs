@@ -20,7 +20,9 @@
 //!   back as a second copy; it's named instead.
 //! - Each file is written beside its place first and then renamed over it,
 //!   the manifest last, so a stop halfway leaves every file whole, and the
-//!   next open finishes the package.
+//!   next open finishes the package. Every file it replaces is copied first
+//!   to `.axcenity/character-updates/<time>/` ([`CharacterRefresh::backup`]),
+//!   at its path in the library, so it can be put back.
 //! - Only packages the project holds are renewed, and the items that
 //!   replace one the engine no longer ships (an outfit split into pieces:
 //!   the items' `replaces`, `Library::replace_items`) are brought in.
@@ -51,7 +53,15 @@ pub struct CharacterRefresh {
     /// Library paths of shipped files that are missing at their place while
     /// a file of that name is elsewhere in the project: not copied again.
     pub moved: Vec<String>,
+    /// The folder holding a copy of every file it replaced, at its path in
+    /// the library (inside the project's `.axcenity/character-updates/`);
+    /// `None` when it replaced none.
+    pub backup: Option<PathBuf>,
 }
+
+/// Where [`refresh_character_packages`] keeps the files it replaced, one
+/// folder per refresh named by its UTC time.
+pub const CHARACTER_UPDATES_FOLDER: &str = ".axcenity/character-updates";
 
 impl CharacterRefresh {
     /// Whether it changed or found nothing worth saying.
@@ -102,6 +112,8 @@ pub fn refresh_character_packages_from(
     let versions = shipped_versions(from);
     let mut names: Option<HashSet<OsString>> = None;
     let mut done = CharacterRefresh::default();
+    let stamp = crate::build_profiles::utc_now().replace(':', "-");
+    let backup = project.join(CHARACTER_UPDATES_FOLDER).join(stamp);
 
     // What the project holds, and what replaces what the engine dropped.
     let gone: Vec<&str> = library
@@ -204,7 +216,9 @@ pub fn refresh_character_packages_from(
         if writes.is_empty() && !entry_differs {
             continue;
         }
-        write_all(from, &root, &writes)?;
+        if write_all(from, &root, &writes, &backup)? {
+            done.backup = Some(backup.clone());
+        }
         match (shipped.base(&id), shipped.item(&id)) {
             (Some(base), _) => library.add_base(&manifest, base.clone()),
             (None, Some(item)) => library.add_item(&manifest, item.clone()),
@@ -214,15 +228,23 @@ pub fn refresh_character_packages_from(
     }
     if !done.updated.is_empty() {
         let catalogue = root.join("catalogue.json");
+        if catalogue.fs_is_file() {
+            fs::create_dir_all(&backup).map_err(SaveError::new(&backup))?;
+            let kept = backup.join("catalogue.json");
+            fs::copy(&catalogue, &kept).map_err(SaveError::new(&kept))?;
+            done.backup = Some(backup.clone());
+        }
         write_whole(&catalogue, Catalogue::of(&library).to_json().as_bytes())?;
     }
     Ok(done)
 }
 
 /// Copies each of `paths` from the library `from` into `root`: all of them
-/// beside their places first, then each renamed over its place in order
-/// (the manifest is last), so no file is ever left half written.
-fn write_all(from: &Path, root: &Path, paths: &[String]) -> Result<(), SaveError> {
+/// beside their places first, then the files they replace copied into
+/// `backup`, then each renamed over its place in order (the manifest is
+/// last), so no file is ever left half written. Says whether it replaced
+/// any (and so wrote `backup`).
+fn write_all(from: &Path, root: &Path, paths: &[String], backup: &Path) -> Result<bool, SaveError> {
     let mut staged = Vec::new();
     for path in paths {
         let target = root.join(path);
@@ -233,10 +255,21 @@ fn write_all(from: &Path, root: &Path, paths: &[String]) -> Result<(), SaveError
         fs::copy(from.join(path), &part).map_err(SaveError::new(&part))?;
         staged.push((part, target));
     }
+    let mut replaced = false;
+    for (path, (_, target)) in paths.iter().zip(&staged) {
+        if target.fs_is_file() {
+            let kept = backup.join(path);
+            if let Some(folder) = kept.parent() {
+                fs::create_dir_all(folder).map_err(SaveError::new(folder))?;
+            }
+            fs::copy(target, &kept).map_err(SaveError::new(&kept))?;
+            replaced = true;
+        }
+    }
     for (part, target) in staged {
         fs::rename(&part, &target).map_err(SaveError::new(&target))?;
     }
-    Ok(())
+    Ok(replaced)
 }
 
 /// Writes `bytes` to `file` beside it first, then renames it into place.

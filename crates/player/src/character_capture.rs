@@ -270,7 +270,7 @@ pub(crate) const MORE_VIEWS: [View; 11] = [
         fov: 70.0,
     },
     // As close as a game's camera comes over the shoulder: the head about
-    // 200 pixels across in a picture 1080 high, from behind and aside, as
+    // 170 pixels across in a picture 1080 high, from behind and aside, as
     // in Paul's picture of 2026-12-24.
     View {
         name: "play-close",
