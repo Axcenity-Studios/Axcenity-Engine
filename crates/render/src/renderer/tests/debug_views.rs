@@ -403,3 +403,62 @@ fn the_sketch_inks_outlines_on_white_clay_and_runs_them_past_corners() {
     let far = brightness(at(left.saturating_sub(16), top));
     assert!(far > 235, "the top edge runs on too far ({far})");
 }
+
+/// Cut-out surfaces (leaves) draw no lines where they lie in front of
+/// one another, or a tree would be nothing but ink, but keep their
+/// outline against the paper.
+#[test]
+fn the_sketch_draws_no_lines_among_leaves_but_their_outline() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    // A block, and another in front of it to its lower right: the front
+    // one's top and left edges cross the back one.
+    let mut ink = |cut_out: bool| {
+        let mut blocks = vec![
+            big_block_at(Vec3::new(-1.0, 1.0, -14.0)),
+            big_block_at(Vec3::new(0.8, -0.8, -10.0)),
+        ];
+        for block in &mut blocks {
+            block.material.alpha_cutoff = if cut_out { 0.5 } else { 0.0 };
+        }
+        let mut list = list_of(blocks);
+        list.ambient.intensity = 0.5;
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let name = if cut_out {
+                "sketch-leaves.rgba"
+            } else {
+                "sketch-solid.rgba"
+            };
+            std::fs::write(std::path::Path::new(&folder).join(name), &pixels).unwrap();
+        }
+        let dark = |x: u32, y: u32| {
+            let p = &pixels[((y * size + x) * 4) as usize..][..3];
+            (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3 < 150
+        };
+        let all = (0..size)
+            .flat_map(|y| (0..size).map(move |x| (x, y)))
+            .filter(|&(x, y)| dark(x, y))
+            .count();
+        // The top edge of the back block, against the paper, along the
+        // column through its middle.
+        let outline = (0..64).any(|y| dark(52, y));
+        (all, outline)
+    };
+    let (solid, solid_outline) = ink(false);
+    let (leaves, leaves_outline) = ink(true);
+    assert!(
+        solid_outline && leaves_outline,
+        "outlines against the paper"
+    );
+    assert!(
+        leaves * 10 < solid * 9,
+        "the leaves' lines over each other are still drawn ({leaves} dark pixels, {solid} solid)"
+    );
+}

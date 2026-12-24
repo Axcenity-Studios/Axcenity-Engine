@@ -42,6 +42,10 @@ const CREASE_INK: f32 = 0.6;
 // A mask sample at or above this is on a line.
 const ON_LINE: f32 = 0.25;
 const DIRECTIONS: i32 = 32;
+// The capture's normal w: 1 on a solid surface, LEAF on a cut-out one
+// (leaves, grass cards), 0 where nothing was drawn.
+const DRAWN: f32 = 0.25;
+const LEAF: f32 = 0.5;
 const TAU: f32 = 6.2831853;
 
 // One triangle that covers the whole target.
@@ -57,15 +61,31 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 fn nearness(pixel: vec2<i32>) -> f32 {
     let last = vec2<i32>(textureDimensions(capture_depth)) - 1;
     let at = clamp(pixel, vec2<i32>(0), last);
-    if textureLoad(capture_normal, at, 0).w < 0.5 {
+    if textureLoad(capture_normal, at, 0).w < DRAWN {
         return 0.0;
     }
     return 1.0 / max(textureLoad(capture_depth, at, 0).r, 1e-4);
 }
 
+// Whether a capture normal is on a cut-out surface: a leaf.
+fn leafy(facing: vec4<f32>) -> bool {
+    return facing.w > DRAWN && facing.w < (LEAF + 1.0) * 0.5;
+}
+
 fn facing(pixel: vec2<i32>) -> vec4<f32> {
     let last = vec2<i32>(textureDimensions(capture_normal)) - 1;
     return textureLoad(capture_normal, clamp(pixel, vec2<i32>(0), last), 0);
+}
+
+// Whether the face at `next` turns away from `normal` and is still that
+// face at `beyond`, a few pixels on: a second face, not a sliver.
+fn crease_to(normal: vec4<f32>, next: vec4<f32>, beyond: vec4<f32>) -> bool {
+    if next.w < DRAWN || beyond.w < DRAWN || leafy(next) {
+        return false;
+    }
+    let turn = 1.0 - dot(normal.xyz, next.xyz);
+    let same_face = dot(next.xyz, beyond.xyz) > 1.0 - CREASE * 0.5;
+    return turn > CREASE && same_face;
 }
 
 @fragment
@@ -88,20 +108,32 @@ fn fs_lines(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         // however steeply it slopes away. Far short of that, one of them
         // is far behind: this is the nearer side of an outline.
         let bend = ahead + behind - 2.0 * center;
-        if bend < -DEPTH_EDGE * center {
+        // Leaves in front of leaves draw no line, or a tree would be
+        // nothing but ink: a tree's outline is against the sky or a
+        // solid surface behind it.
+        let far = select(pixel - axes[i], pixel + axes[i], ahead < behind);
+        let among_leaves = leafy(normal) && leafy(facing(far));
+        if bend < -DEPTH_EDGE * center && !among_leaves {
             line = OUTLINE_INK;
         }
     }
-    if line < OUTLINE_INK {
+    if line < OUTLINE_INK && !leafy(normal) {
         // Creases against the four neighbors, marked on both sides: a
         // line's two pixels, so it never breaks up where the two faces
-        // turn to the camera about evenly.
+        // turn to the camera about evenly. Only between two real faces:
+        // a sliver a pixel or so across (the side of road paint, a joint
+        // in a sidewalk, far away) has the same face on both sides of it,
+        // and drawing it would leave a dotted line.
         for (var i = 0; i < 4; i++) {
             let next = facing(pixel + axes[i]);
             let before = facing(pixel - axes[i]);
-            let turn_ahead = select(0.0, 1.0 - dot(normal.xyz, next.xyz), next.w > 0.5);
-            let turn_behind = select(0.0, 1.0 - dot(normal.xyz, before.xyz), before.w > 0.5);
-            if max(turn_ahead, turn_behind) > CREASE {
+            let beyond = facing(pixel + axes[i] * 3);
+            let behind = facing(pixel - axes[i] * 3);
+            // On the sliver itself, both sides are the one face it's cut in.
+            let sliver = next.w > DRAWN && before.w > DRAWN
+                && dot(next.xyz, before.xyz) > 1.0 - CREASE * 0.5
+                && 1.0 - dot(normal.xyz, next.xyz) > CREASE;
+            if !sliver && (crease_to(normal, next, beyond) || crease_to(normal, before, behind)) {
                 line = max(line, CREASE_INK);
             }
         }
