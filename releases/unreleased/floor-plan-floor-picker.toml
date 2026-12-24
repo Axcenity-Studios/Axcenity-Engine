@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Pick room floors in the Floor Plan panel"
+details = "Select rooms and open Finishes: the Floor row names their floor's material, and Change… opens the material picker (built-ins, the project's materials, or one made from your own pictures) to give every selected room that floor in one undo step."
+features = ["editor.floor-plans"]
+prs = []
