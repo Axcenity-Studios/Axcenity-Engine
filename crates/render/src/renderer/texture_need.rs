@@ -614,7 +614,7 @@ impl super::ScenePipeline {
             let distance = shadows
                 .distance
                 .clamp(super::NEAR_PLANE * 4.0, super::FAR_PLANE);
-            let first = cascade_ends(distance, map.cascades as usize)[0];
+            let first = cascade_ends(distance, map.cascades as usize, self.graphics.headset)[0];
             2.0 * slice_sphere(super::NEAR_PLANE, first, k2).1 / map.size as f32
         });
         let quality = self.graphics.shadow_quality;
