@@ -590,12 +590,30 @@ fn backfill(c: &Culvert, side: usize, ground: &impl Fn(DVec2) -> Option<f64>) ->
         if !wanted(i, j) {
             return None;
         }
-        Some([
+        let corners = [
             grid[i][j]?,
             grid[i + 1][j]?,
             grid[i + 1][j + 1]?,
             grid[i][j + 1]?,
-        ])
+        ];
+        // A square behind the face over the box stays over it, though its
+        // front corners are past the face: else it slopes down to the
+        // ground there, through the headwall's opening.
+        let (out_by, aside) = place(i as f64 + 0.5, j as f64 + 0.5);
+        let over_box = out_by < 0.0 && aside.abs() < beside;
+        // And a corner over the apron is pulled back to its edge (a wing
+        // wall's or the headwall's face), so no corner of the soil pokes
+        // out of a wall's inner face.
+        Some(corners.map(|p| {
+            let y = if over_box { p.y.max(box_top) } else { p.y };
+            let flat = DVec2::new(p.x, p.z);
+            let flat = if inside(&outline, flat) {
+                nearest_on_outline(&outline, flat)
+            } else {
+                flat
+            };
+            DVec3::new(flat.x, y, flat.y)
+        }))
     };
     for bi in (0..rows).step_by(BACKFILL_PIECE) {
         for bj in (0..cols).step_by(BACKFILL_PIECE) {
@@ -603,8 +621,14 @@ fn backfill(c: &Culvert, side: usize, ground: &impl Fn(DVec2) -> Option<f64>) ->
             for i in bi..(bi + BACKFILL_PIECE).min(rows) {
                 for j in bj..(bj + BACKFILL_PIECE).min(cols) {
                     let Some(q) = square(i, j) else { continue };
-                    shapes::upward(&mut body, &[q[0], q[1], q[2]]);
-                    shapes::upward(&mut body, &[q[0], q[2], q[3]]);
+                    // (but a triangle pulled back over the apron's
+                    // corner, between its two edges)
+                    for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                        let middle = (tri[0] + tri[1] + tri[2]) / 3.0;
+                        if !inside(&outline, DVec2::new(middle.x, middle.z)) {
+                            shapes::upward(&mut body, &tri);
+                        }
+                    }
                     corners.extend(q);
                 }
             }
@@ -797,6 +821,19 @@ pub(crate) fn hole_mouths(
 }
 
 /// How far `p` is from the convex `outline`'s nearest edge.
+/// The point on `outline`'s edges nearest `p`.
+fn nearest_on_outline(outline: &[DVec2], p: DVec2) -> DVec2 {
+    let n = outline.len();
+    (0..n)
+        .map(|j| {
+            let (a, b) = (outline[j], outline[(j + 1) % n]);
+            let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            a + (b - a) * t
+        })
+        .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)))
+        .unwrap_or(p)
+}
+
 fn outline_distance(outline: &[DVec2], p: DVec2) -> f64 {
     let n = outline.len();
     (0..n)

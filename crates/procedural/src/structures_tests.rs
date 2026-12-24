@@ -689,6 +689,59 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
             }
         }
     }
+    // Nothing stands in a barrel, so it's open from end to end: no ground
+    // (unholed) and no backfill between its floor and its ceiling.
+    let barrels = named(&pieces, "CulvertBarrels");
+    let (low, high) = points(barrels).fold(
+        (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)),
+        |(l, h), p| (l.min(p), h.max(p)),
+    );
+    let mut blocked = Vec::new();
+    for k in 0..=80 {
+        let z = low.z - 2.0 + (high.z - low.z + 4.0) * f64::from(k) / 80.0;
+        for x in [-0.6, -0.3, 0.0, 0.3, 0.6] {
+            let x = (low.x + high.x) / 2.0 + x * (high.x - low.x) / 2.0;
+            let (floor, ceiling) = (low.y + 1.0, high.y - 1.5);
+            let g = placement.to_grid(data, x as f32, z as f32);
+            let holed = data.is_hole(g.x as usize, g.y as usize);
+            let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32)
+                .map(f64::from)
+                .unwrap();
+            if !holed && ground > floor && ground < ceiling {
+                blocked.push(("ground", x.round(), z.round(), ground.round()));
+            }
+            if let Some(y) = cover_at(&soil, x, z).filter(|&y| y > floor && y < ceiling) {
+                blocked.push(("backfill", x.round(), z.round(), y.round()));
+            }
+        }
+    }
+    assert!(blocked.is_empty(), "in the barrel: {blocked:?}");
+    // No soil pokes out of a wall's inner face over an apron.
+    let soil_piece = soil[0];
+    let at = |i: u32| {
+        let v = soil_piece.body.positions[i as usize];
+        DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+    };
+    let apron_top = points(aprons[0]).map(|p| p.y).fold(f64::MIN, f64::max);
+    let mut out_of_walls = Vec::new();
+    for t in soil_piece.body.indices.chunks(3) {
+        let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+        let middle = (a + b + c) / 3.0;
+        let seen = (b - a).cross(c - a).y.abs() / 2.0;
+        // (over the apron's top, not its cutoff wall buried past its
+        // corners)
+        if let Some(top) = cover_at(&aprons, middle.x, middle.z)
+            && top > apron_top - 0.3
+            && middle.y > top + 0.05
+            && seen > 1e-4
+        {
+            out_of_walls.push((middle.x.round(), middle.z.round()));
+        }
+    }
+    assert!(
+        out_of_walls.is_empty(),
+        "soil out of the walls at {out_of_walls:?}"
+    );
     assert!(poking.is_empty(), "backfill over the ground {poking:?}");
     assert!(gaps.is_empty(), "uncovered holes {gaps:?}");
     let worst: Vec<_> = teeth
