@@ -25,6 +25,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
+use crate::bikeways::{self, BikeLane};
 use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
 use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, SURFACE_RISE, Surface, road_line,
@@ -43,19 +44,19 @@ const BURY: f64 = 0.8;
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
 /// above the surface.
-const LINE_WIDTH: f64 = 0.35;
-const LINE_RISE: f64 = 0.02;
+pub(crate) const LINE_WIDTH: f64 = 0.35;
+pub(crate) const LINE_RISE: f64 = 0.02;
 /// Units between the middles of a double line's two lines.
 const DOUBLE_GAP: f64 = 0.7;
 /// A dashed line's dash and the gap after it (3 m and 9 m).
 const DASH: f64 = 8.6;
 const DASH_GAP: f64 = 25.7;
 /// Units in from the edge of the surface (or the gutter) an edge line runs.
-const EDGE_LINE_IN: f64 = 0.5;
+pub(crate) const EDGE_LINE_IN: f64 = 0.5;
 /// Units out from the middle a road with a median barrier paints its
 /// centre line, each side: clear of the barrier's foot (60 cm across) by
 /// about 50 cm.
-const MEDIAN_LINE: f64 = 2.4;
+pub(crate) const MEDIAN_LINE: f64 = 2.4;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
@@ -183,6 +184,7 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     if usable <= LINE_WIDTH {
         return Vec::new();
     }
+    let bike = bike_layout(path);
     let mut lines = Vec::new();
     let center = path.center_color;
     // With a median barrier the centre line is painted each side of it,
@@ -213,16 +215,40 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     } else {
         usable
     };
+    // With bike lanes, the travel lanes share what's left inside them,
+    // and the bike lane's lines are cut at mouths as the edge line is.
+    let travel = bike.map_or(edge, |b| b.travel);
     for k in 1..lanes {
-        let at = inner + (edge - inner) * f64::from(k) / f64::from(lanes);
+        let at = inner + (travel - inner) * f64::from(k) / f64::from(lanes);
         lines.push((at, true, WHITE_PAINT, false));
         lines.push((-at, true, WHITE_PAINT, false));
+    }
+    if let Some(b) = bike {
+        let mut at = vec![b.inner];
+        if path.bike_lanes == BikeLane::Buffered {
+            at.push(b.travel);
+        }
+        for at in at {
+            lines.push((at, false, WHITE_PAINT, true));
+            lines.push((-at, false, WHITE_PAINT, true));
+        }
     }
     if path.edge_lines && edge > LINE_WIDTH {
         lines.push((edge, false, WHITE_PAINT, true));
         lines.push((-edge, false, WHITE_PAINT, true));
     }
     lines
+}
+
+/// Where `path`'s bike lanes lie (alike each side), if it has them and
+/// room for them ([`bikeways::layout`]).
+pub(crate) fn bike_layout(path: &PathSettings) -> Option<bikeways::Layout> {
+    let half = f64::from(path.width) / 2.0;
+    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let edge =
+        (path.edge_lines && usable - EDGE_LINE_IN > LINE_WIDTH).then_some(usable - EDGE_LINE_IN);
+    bikeways::layout(path, usable, inner, edge)
 }
 
 /// An outline's inside and outside edge (units out from the line) and its
@@ -642,6 +668,39 @@ fn pieces(
             };
             let part = profile::sweep(&outline, &run, &how)?;
             put(&mut pieces, name, part, || paint_piece(name, color));
+        }
+    }
+    // Bike lanes: the green under their lines, and the buffer's hatching
+    // and the symbols over it, stopping where the edge line does.
+    if let Some(lay) = bike_layout(path) {
+        for side in 0..2 {
+            let left = side == 1;
+            let way = if left { -1.0 } else { 1.0 };
+            for run in runs(&[&cuts.paint, &cuts.edge[side]]) {
+                let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
+                if !closed && long < SHORTEST_LINE {
+                    continue;
+                }
+                if let Some((from, to)) = bikeways::green(path, lay) {
+                    let (a, b) = (from * way, to * way);
+                    let outline = rectangle(a.min(b), a.max(b), top - 0.05, top + LINE_RISE * 0.5);
+                    let how = Sweep {
+                        closed,
+                        ..how(false)
+                    };
+                    let part = profile::sweep(&outline, &run, &how)?;
+                    put(&mut pieces, "BikeLanePaint", part, || {
+                        paint_piece("BikeLanePaint", bikeways::BIKE_GREEN)
+                    });
+                }
+                let marks =
+                    bikeways::marks(path, lay, &run, left, top + LINE_RISE, LINE_RISE + 0.05);
+                if !marks.indices.is_empty() {
+                    put(&mut pieces, "WhiteLines", marks, || {
+                        paint_piece("WhiteLines", WHITE_PAINT)
+                    });
+                }
+            }
         }
     }
     for meeting in meetings {

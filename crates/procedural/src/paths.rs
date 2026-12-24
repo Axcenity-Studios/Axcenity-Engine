@@ -23,6 +23,7 @@ use axcenity_terrain::brush::{Operation, PaintMode, paint_sample};
 use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
+use crate::bikeways::BikeLane;
 use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
 use crate::terrain_scatter::fnv;
@@ -88,6 +89,10 @@ pub struct PathSettings {
     pub grate_shape: GrateShape,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
+    /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
+    /// whether they're painted green.
+    pub bike_lanes: BikeLane,
+    pub bike_lane_green: bool,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -237,6 +242,8 @@ impl PathSettings {
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
             grate_shape: GrateShape::from_name(item("TreeGrateShape")),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
+            bike_lanes: BikeLane::from_name(item("BikeLanes")),
+            bike_lane_green: on("BikeLaneGreen"),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
