@@ -23,8 +23,15 @@ use crate::asset_browser::{AssetPayload, display_name};
 use crate::prototype;
 use crate::theme::{self, icons};
 
-/// A tile's side, in points.
-pub(crate) const TILE: f32 = 44.0;
+/// A tile's narrowest width, in points: as many tiles as fit side by side
+/// share a row's width evenly.
+pub(crate) const TILE: f32 = 52.0;
+/// The space between tiles, in points. A long name may reach a quarter of
+/// it on each side, so two names still keep half of it between them.
+const GAP: f32 = 8.0;
+/// The height kept under every picture for its name: two lines, so every
+/// row lines up whether a name takes one line or two.
+const LABEL_HEIGHT: f32 = 28.0;
 /// How many picks Recent keeps.
 const RECENT: usize = 10;
 /// Picture files a material can be made from (Add your own).
@@ -43,22 +50,40 @@ impl PickedMaterial {
     pub(crate) fn name(&self) -> String {
         match self {
             PickedMaterial::BuiltIn(material) => spaced(material.as_str()),
-            PickedMaterial::File(path) => display_name(path),
+            PickedMaterial::File(path) => RoofCovering::ALL
+                .into_iter()
+                .find(|covering| covering.material_file().as_ref() == Some(path))
+                .map(|covering| sentence_case(super::roof_coverings::words(covering).0))
+                .unwrap_or_else(|| display_name(path)),
         }
     }
 }
 
-/// `Name` with a space before each capital after the first
-/// (`SmoothPlastic` → `Smooth Plastic`).
+/// `Name` in sentence case, a space before each capital after the first
+/// (`SmoothPlastic` → `Smooth plastic`), as the wall finishes are named.
 fn spaced(name: &str) -> String {
     let mut label = String::new();
     for (i, letter) in name.char_indices() {
         if i > 0 && letter.is_uppercase() {
             label.push(' ');
+            label.extend(letter.to_lowercase());
+        } else {
+            label.push(letter);
         }
-        label.push(letter);
     }
     label
+}
+
+/// A roof covering's name in sentence case (`Asphalt Shingles` →
+/// `Asphalt shingles`), as the wall finishes are named.
+fn sentence_case(name: &str) -> String {
+    let mut words = name.split(' ');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |mut label, word| {
+        label.push(' ');
+        label.push_str(&word.to_lowercase());
+        label
+    })
 }
 
 /// What the picker keeps while the editor runs: each picker's search,
@@ -228,13 +253,33 @@ fn matches(tile: &Tile, search: &str) -> bool {
     search.is_empty() || tile.name.to_lowercase().contains(&search)
 }
 
-/// Draws one tile, `chosen` outlined; returns its response.
-fn tile_button(ui: &mut egui::Ui, tile: &Tile, chosen: bool, favorite: bool) -> egui::Response {
-    let size = egui::vec2(TILE, TILE + 28.0);
+/// How wide each tile is in a row `width` points wide: as many as fit at
+/// [`TILE`] or wider, sharing the row evenly.
+pub(crate) fn tile_width(width: f32) -> f32 {
+    let columns = ((width + GAP) / (TILE + GAP)).floor().max(1.0);
+    ((width - GAP * (columns - 1.0)) / columns)
+        .floor()
+        .max(TILE)
+}
+
+/// Draws one tile `width` points wide (its picture square, a little
+/// narrower), `chosen` outlined; returns its response.
+fn tile_button(
+    ui: &mut egui::Ui,
+    tile: &Tile,
+    width: f32,
+    chosen: bool,
+    favorite: bool,
+) -> egui::Response {
+    let side = width - 6.0;
+    let size = egui::vec2(width, side + LABEL_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let palette = theme::palette(ui.ctx());
-    let picture = egui::Rect::from_min_size(rect.min, egui::vec2(TILE, TILE));
-    let painter = ui.painter_at(rect.expand2(egui::vec2(4.0, 0.0)));
+    let picture = egui::Rect::from_min_size(
+        egui::pos2(rect.center().x - side / 2.0, rect.min.y),
+        egui::vec2(side, side),
+    );
+    let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 4.0, 0.0)));
     match tile.picture {
         Some(id) => {
             painter.image(
@@ -265,29 +310,79 @@ fn tile_button(ui: &mut egui::Ui, tile: &Tile, chosen: bool, favorite: bool) -> 
             palette.accent,
         );
     }
-    // The name under the picture, on two lines at most; the hover has it
-    // whole.
-    let mut job = egui::text::LayoutJob::simple(
-        tile.name.clone(),
-        egui::FontId::proportional(theme::type_scale::SMALL),
-        ui.visuals().text_color(),
-        TILE + 8.0,
-    );
-    job.wrap = egui::text::TextWrapping {
-        max_width: TILE + 8.0,
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
-    job.halign = egui::Align::Center;
-    let galley = ui.painter().layout_job(job);
+    // The name under the picture, on two lines at most (the hover has it
+    // whole), a little smaller where one word wouldn't fit the width, so
+    // no word is broken in two.
+    let galley = name_galley(ui, &tile.name, width + GAP / 2.0, ui.visuals().text_color());
     painter.galley(
-        egui::pos2(picture.center().x, picture.bottom() + 1.0),
+        egui::pos2(rect.center().x, picture.bottom() + 1.0),
         galley,
         ui.visuals().text_color(),
     );
     response
 }
+
+/// `name` laid out centered in two lines `width` points wide, in the small
+/// type size, or smaller (down to [`SMALLEST_NAME`]) until it fits in two
+/// lines with no word broken.
+fn name_galley(
+    ui: &egui::Ui,
+    name: &str,
+    width: f32,
+    color: egui::Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let layout = |size: f32, max_rows: usize| {
+        let font = egui::FontId::proportional(size);
+        let mut job = egui::text::LayoutJob::simple(name.to_owned(), font, color, width);
+        job.wrap = egui::text::TextWrapping {
+            max_width: width,
+            max_rows,
+            break_anywhere: false,
+            overflow_character: Some('…'),
+        };
+        job.halign = egui::Align::Center;
+        ui.painter().layout_job(job)
+    };
+    let fits = |size: f32| {
+        let widest = name
+            .split_whitespace()
+            .map(|word| {
+                let font = egui::FontId::proportional(size);
+                ui.painter()
+                    .layout_no_wrap(word.to_owned(), font, color)
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max);
+        widest <= width && layout(size, usize::MAX).rows.len() <= 2
+    };
+    let mut size = theme::type_scale::SMALL;
+    while size > SMALLEST_NAME && !fits(size) {
+        size -= 0.5;
+    }
+    layout(size, 2)
+}
+
+/// Fades the bottom of `view` into `color`, to show it scrolls on.
+fn fade_bottom(ui: &egui::Ui, view: egui::Rect, color: egui::Color32) {
+    let fade = egui::Rect::from_min_max(egui::pos2(view.left(), view.bottom() - 18.0), view.max);
+    let mut mesh = egui::Mesh::default();
+    let clear = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0);
+    for (corner, tint) in [
+        (fade.left_top(), clear),
+        (fade.right_top(), clear),
+        (fade.right_bottom(), color),
+        (fade.left_bottom(), color),
+    ] {
+        mesh.colored_vertex(corner, tint);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+/// The smallest type a tile's name shrinks to, in points.
+const SMALLEST_NAME: f32 = 9.0;
 
 /// Reads the pictures of `files` (the project's material files) from the
 /// Assets panel, keyed by path.
@@ -346,7 +441,7 @@ fn tiles(app: &mut EditorApp, ctx: &egui::Context, group: Group, budget: &mut u3
                 let (name, hover) = super::roof_coverings::words(covering);
                 Tile {
                     kind: TileKind::Covering(covering),
-                    name: name.to_owned(),
+                    name: sentence_case(name),
                     hover: hover.to_owned(),
                     picture: super::roof_coverings::thumbnail(ctx, covering).map(|t| t.id()),
                     entry: None,
@@ -477,7 +572,8 @@ impl EditorApp {
         let current_kind = current.cloned().map(TileKind::Ready);
         let row = |ui: &mut egui::Ui, tiles: &[Tile], clicked: &mut Option<Clicked>| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
+                let width = tile_width(ui.available_width());
                 for tile in tiles.iter().filter(|tile| matches(tile, &search)) {
                     let ready = match &tile.kind {
                         TileKind::Ready(pick) => Some(pick.clone()),
@@ -492,7 +588,7 @@ impl EditorApp {
                         .as_ref()
                         .or(current.filter(|_| chosen))
                         .is_some_and(|pick| favorite_picks.contains(pick));
-                    let mut response = tile_button(ui, tile, chosen, favorite);
+                    let mut response = tile_button(ui, tile, width, chosen, favorite);
                     if let Some(entry) = &tile.entry {
                         // Dragged onto a part, the Scene view draws it in it.
                         response.dnd_set_drag_payload(AssetPayload(entry.clone()));
@@ -524,10 +620,20 @@ impl EditorApp {
                 }
             });
         };
-        egui::ScrollArea::vertical()
+        // A box of its own with a solid scroll bar, so a row cut off at its
+        // bottom reads as more to scroll to, not as clipped.
+        let well = ui.visuals().extreme_bg_color;
+        let frame = egui::Frame::new()
+            .fill(well)
+            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+            .inner_margin(egui::Margin::same(4));
+        frame.show(ui, |ui| {
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        let scrolled = egui::ScrollArea::vertical()
             .id_salt(("material picker", id_salt))
-            .max_height(max_height)
+            .max_height(max_height - 8.0)
             .auto_shrink([false, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
             .show(ui, |ui| {
                 let searching = !search.trim().is_empty();
                 for (title, tiles) in [(tr("Favorites"), &favorites), (tr("Recent"), &recent)] {
@@ -560,14 +666,21 @@ impl EditorApp {
                         }
                         if *group == Group::Project && tiles.is_empty() {
                             ui.weak(tr(
-                                "No materials of the project's own yet. Add your own makes one from a picture.",
+                                "No custom project materials yet. Click Add your own to import an image.",
                             ));
                         }
                         row(ui, tiles, &mut clicked);
                     });
                 }
             });
+            // More below: the bottom fades out, over the tiles still to come.
+            let view = scrolled.inner_rect;
+            if scrolled.state.offset.y + view.height() < scrolled.content_size.y - 1.0 {
+                fade_bottom(ui, view, well);
+            }
+        });
         self.material_shelf.prototype_palette = palette;
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui
                 .button(theme::with_icon(icons::PLUS, tr("Add your own…")))

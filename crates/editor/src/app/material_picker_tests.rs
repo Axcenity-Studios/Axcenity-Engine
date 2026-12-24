@@ -61,7 +61,7 @@ fn recent_puts_the_newest_first_once_and_favorites_toggle() {
     assert_eq!(brick.name(), "Brick");
     assert_eq!(
         PickedMaterial::BuiltIn(Material::SmoothPlastic).name(),
-        "Smooth Plastic"
+        "Smooth plastic"
     );
     assert_eq!(oak.name(), "Oak");
 }
@@ -115,6 +115,25 @@ fn a_wall_finish_tile_is_written_into_the_project_when_picked() {
 }
 
 #[test]
+fn names_read_in_sentence_case_like_the_wall_finishes() {
+    assert_eq!(
+        PickedMaterial::BuiltIn(Material::WoodPlanks).name(),
+        "Wood planks"
+    );
+    assert_eq!(sentence_case("Asphalt Shingles"), "Asphalt shingles");
+    assert_eq!(sentence_case("Gravel"), "Gravel");
+}
+
+#[test]
+fn tiles_share_a_row_evenly_and_never_get_narrower_than_a_tile() {
+    // Four fit in 236 points, with three 8-point gaps between them.
+    assert_eq!(tile_width(236.0), 53.0);
+    assert!(tile_width(TILE * 2.0 + 8.0) == TILE);
+    // Too narrow for even one: one tile anyway.
+    assert_eq!(tile_width(30.0), TILE);
+}
+
+#[test]
 fn the_picker_fits_a_260_point_column_and_shows_every_group() {
     let folder = copy_of_example("touched", "picker-draws");
     let mut app = EditorApp::new(Some(&folder));
@@ -122,10 +141,10 @@ fn the_picker_fits_a_260_point_column_and_shows_every_group() {
         .used(&PickedMaterial::BuiltIn(Material::Brick));
     // First, so the pictures are made for its context.
     if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
-        let path = PathBuf::from(snapshots).join("material-picker.png");
+        let path = PathBuf::from(&snapshots).join("material-picker.png");
         crate::snapshot::snapshot(
             &path,
-            egui::vec2(290.0, 1150.0),
+            egui::vec2(290.0, 1340.0),
             vec![Vec::new(); 20],
             |ui| {
                 ui.set_max_width(260.0);
@@ -133,7 +152,22 @@ fn the_picker_fits_a_260_point_column_and_shows_every_group() {
                     ui,
                     "test",
                     Some(&PickedMaterial::BuiltIn(Material::Brick)),
-                    1100.0,
+                    1290.0,
+                );
+            },
+        );
+        // As the floor plan panel shows it: a box that scrolls.
+        crate::snapshot::snapshot(
+            &PathBuf::from(snapshots).join("material-picker-short.png"),
+            egui::vec2(290.0, 300.0),
+            vec![Vec::new(); 20],
+            |ui| {
+                ui.set_max_width(260.0);
+                app.material_picker(
+                    ui,
+                    "test short",
+                    Some(&PickedMaterial::BuiltIn(Material::Brick)),
+                    220.0,
                 );
             },
         );

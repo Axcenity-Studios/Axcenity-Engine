@@ -255,7 +255,7 @@ fn the_dropper_panel_fits_a_260_point_column() {
         let path = std::path::PathBuf::from(snapshots).join("material-dropper-panel.png");
         crate::snapshot::snapshot(
             &path,
-            egui::vec2(290.0, 640.0),
+            egui::vec2(290.0, 760.0),
             vec![Vec::new(); 20],
             |ui| {
                 egui::Frame::popup(ui.style())
