@@ -1,0 +1,57 @@
+{
+  "de": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Ein 30 m hoher Mast mit einem Kranz von Flutlichtern, in großen Abständen aufgestellt, um eine breite Autobahn oder ein Autobahnkreuz zu beleuchten (HighMast in Skripten).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Eine Straßenleuchte mit Kobrakopf: ein 9 m hoher verzinkter Mast mit einem Ausleger über die Fahrbahn, wie an Autobahnen und Hauptstraßen (Arm in Skripten).",
+    "High mast": "Hochmast"
+  },
+  "es": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Un mástil de 30 m con una corona de proyectores, muy separados entre sí, para iluminar una autopista ancha o un enlace (HighMast en los scripts).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Una farola de cabeza de cobra: un poste galvanizado de 9 m con un brazo sobre la calzada, como en autopistas y avenidas (Arm en los scripts).",
+    "High mast": "Torre de iluminación"
+  },
+  "fr": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Un mât de 30 m couronné de projecteurs, espacé largement pour éclairer une autoroute large ou un échangeur (HighMast dans les scripts).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Un lampadaire à tête de cobra : un mât galvanisé de 9 m avec une crosse au-dessus de la chaussée, comme le long des autoroutes et des grands axes (Arm dans les scripts).",
+    "High mast": "Mât haut"
+  },
+  "it": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Un palo di 30 m con una corona di proiettori, molto distanziati, per illuminare un'autostrada larga o uno svincolo (HighMast negli script).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Un lampione a testa di cobra: un palo zincato di 9 m con uno sbraccio sopra la carreggiata, come lungo autostrade e strade principali (Arm negli script).",
+    "High mast": "Torre faro"
+  },
+  "ja": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "投光器を輪に並べた高さ30 mのマスト。間隔を大きく空けて立て、広い高速道路やインターチェンジを照らします（スクリプトでは HighMast）。",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "コブラヘッド型の街路灯。高さ9 mの亜鉛めっき柱から道路の上へアームが伸びます。高速道路や幹線道路で見られるものです（スクリプトでは Arm）。",
+    "High mast": "ハイマスト"
+  },
+  "ko": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "투광등을 고리 모양으로 단 높이 30 m의 마스트로, 넓은 간격으로 세워 넓은 고속도로나 인터체인지를 비춥니다(스크립트에서는 HighMast).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "코브라 헤드 가로등: 높이 9 m의 아연 도금 기둥에서 도로 위로 팔이 뻗어 있으며, 고속도로와 간선도로에서 볼 수 있습니다(스크립트에서는 Arm).",
+    "High mast": "하이마스트"
+  },
+  "pl": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Maszt 30 m z wieńcem naświetlaczy, stawiany w dużych odstępach, by oświetlić szeroką autostradę lub węzeł (HighMast w skryptach).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Latarnia z oprawą typu „głowa kobry”: ocynkowany słup 9 m z wysięgnikiem nad jezdnią, jak przy autostradach i głównych drogach (Arm w skryptach).",
+    "High mast": "Wysoki maszt"
+  },
+  "pt-BR": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Um mastro de 30 m com um anel de refletores, bem espaçados, para iluminar uma rodovia larga ou um trevo (HighMast nos scripts).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Um poste de luminária tipo cabeça de cobra: um poste galvanizado de 9 m com um braço sobre a pista, como em rodovias e avenidas (Arm nos scripts).",
+    "High mast": "Torre de iluminação"
+  },
+  "ru": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Мачта высотой 30 м с кольцом прожекторов, которые ставят далеко друг от друга, чтобы осветить широкое шоссе или развязку (HighMast в скриптах).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Уличный фонарь с консольным светильником: оцинкованная опора высотой 9 м с кронштейном над дорогой, как вдоль шоссе и главных улиц (Arm в скриптах).",
+    "High mast": "Высокая мачта"
+  },
+  "tr": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "Projektör halkalı 30 m'lik direk; geniş bir otoyolu veya kavşağı aydınlatmak için aralıklı dikilir (betiklerde HighMast).",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "Kobra başlı sokak lambası: yolun üzerine uzanan kollu, 9 m'lik galvanizli direk; otoyollarda ve ana yollarda görülür (betiklerde Arm).",
+    "High mast": "Yüksek direk"
+  },
+  "zh-Hans": {
+    "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).": "30 米高的灯杆，顶部一圈投光灯，相隔很远布置，用来照亮宽阔的高速公路或立交（脚本中为 HighMast）。",
+    "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).": "眼镜蛇头路灯：9 米高的镀锌灯杆，灯臂伸向路面上方，常见于高速公路和主干道（脚本中为 Arm）。",
+    "High mast": "高杆灯"
+  }
+}

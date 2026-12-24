@@ -782,7 +782,7 @@ const BARRIERS: [Barrier; 8] = [
     Barrier::Cable,
     Barrier::WaterFilled,
 ];
-const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+const LIGHTS: [Lights; 4] = [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast];
 const DELINEATORS: [Delineators; 4] = [
     Delineators::None,
     Delineators::WhitePosts,
@@ -826,6 +826,7 @@ fn lights_name(lights: Lights) -> &'static str {
         Lights::None => "None",
         Lights::Arm => "Arm",
         Lights::Lantern => "Lantern",
+        Lights::HighMast => "HighMast",
     }
 }
 
@@ -972,13 +973,20 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             Lights::Arm,
             tr("Tall pole"),
             tr(
-                "A tall pole with an arm reaching over the road, as on a main road (Arm in scripts).",
+                "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).",
             ),
         ),
         (
             Lights::Lantern,
             tr("Lantern"),
             tr("A short post with a lantern on top, as on a town street or in a park."),
+        ),
+        (
+            Lights::HighMast,
+            tr("High mast"),
+            tr(
+                "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
@@ -991,6 +999,11 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             .clicked()
             {
                 options.lights = light;
+                // High masts light far more road each: stand them further
+                // apart than streetlights.
+                if light == Lights::HighMast {
+                    options.light_spacing = options.light_spacing.max(HIGH_MAST_SPACING);
+                }
             }
         }
     });
@@ -1327,8 +1340,12 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
     }
 }
 
+/// The least spacing the panel gives high masts, units (150 m).
+const HIGH_MAST_SPACING: f64 = 430.0;
+
 /// `lights` from the road: a tall pole with its arm reaching left over
-/// the road, or a short post with a lantern.
+/// the road, a short post with a lantern, or a high mast crowned with
+/// floodlights.
 fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
     let ground = paint_roadside(painter, rect);
     let x = rect.min.x + rect.width() * 0.68;
@@ -1353,6 +1370,30 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
                 STEEL,
             );
             painter.circle_filled(Pos2::new(reach - 1.0, top + 4.0), 2.5, LAMP);
+        }
+        Lights::HighMast => {
+            let top = rect.min.y + 6.0;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 2.5, ground),
+                    Pos2::new(x + 2.5, ground),
+                    Pos2::new(x + 1.0, top),
+                    Pos2::new(x - 1.0, top),
+                ],
+                STEEL,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(x - 7.0, top + 1.0), Pos2::new(x + 7.0, top + 1.0)],
+                Stroke::new(1.5, STEEL),
+            );
+            for dx in [-7.0, -3.5, 3.5, 7.0] {
+                painter.rect_filled(
+                    Rect::from_center_size(Pos2::new(x + dx, top + 3.0), vec2(3.0, 2.5)),
+                    0.5,
+                    LAMP,
+                );
+            }
         }
         Lights::Lantern => {
             let black = Color32::from_rgb(34, 34, 36);
