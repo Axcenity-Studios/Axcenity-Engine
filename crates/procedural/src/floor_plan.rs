@@ -257,10 +257,11 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units.
+    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
+    /// first preset ([`PRESETS`]).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
-            OpeningKind::Door => (4.0, 7.5, 0.0),
+            OpeningKind::Door => (2.95, 6.0, 0.0),
             OpeningKind::Window => (4.0, 4.0, 3.0),
             OpeningKind::Opening => (5.0, 7.5, 0.0),
         }

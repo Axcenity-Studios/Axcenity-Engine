@@ -3685,12 +3685,12 @@ mod tests {
         // into the house (+y on the plan): the leaf as made, inside its
         // jambs.
         assert!(
-            (swing.hinge - Vec2::new(11.85, 0.5)).length() < 1e-3,
+            (swing.hinge - Vec2::new(11.325, 0.5)).length() < 1e-3,
             "{swing:?}"
         );
         assert!((swing.shut - Vec2::NEG_X).length() < 1e-3, "{swing:?}");
         assert!((swing.n - Vec2::Y).length() < 1e-3, "{swing:?}");
-        assert!((swing.width - 3.7).abs() < 1e-3, "{swing:?}");
+        assert!((swing.width - 2.65).abs() < 1e-3, "{swing:?}");
     }
 
     /// Two walls meeting at (10, 0): along X from (0, 0), then up to (10, 8).

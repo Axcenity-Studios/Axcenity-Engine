@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "New floor plan doors and stairs come out at real-world sizes"
+details = "The Door tool's presets now make doors with a 36 by 80 in leaf (pairs of two, an 8 ft patio slider and a 9 by 7 ft garage door) instead of 1.4 by 2.6 m ones, and the Stairs tool's new stairs climb in steps no taller than 7¾ in, with a 36 in handrail. Doors and stairs you've already placed keep their sizes."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -199,7 +199,7 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     let door = app.selected.unwrap();
     let instance = app.world.get(door).unwrap();
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
-    assert_eq!(instance.property("Width"), Some(&Value::Number(6.0)));
+    assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
     assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Single");
 }
