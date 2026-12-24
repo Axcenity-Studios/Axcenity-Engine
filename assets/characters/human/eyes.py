@@ -83,8 +83,8 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: average iris), how much lighter than the painting's lightness it is, and
 #: over what share of its radius past its edge it fades back.
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 0.75
-IRIS_EDGE = (1.0, 1.15)
+IRIS_LIGHT = 0.55
+IRIS_EDGE = (1.05, 1.3)
 #: The pupil drawn smaller: each iris texel at radius r takes the
 #: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
 #: MakeHuman's wide pupil is two thirds as wide and the iris round it
@@ -100,9 +100,18 @@ RIM_FROM, RIM_DARK = 0.8, 0.45
 #: The iris's edge softened: over this band of its radius each texel is
 #: mixed with the map blurred by `EDGE_BLUR` of the radius (the painting's
 #: edge is a hard line where a real limbus fades into the white).
-EDGE_BAND, EDGE_BLUR = (0.9, 1.12), 0.05
+EDGE_BAND, EDGE_BLUR = (0.95, 1.2), 0.05
+#: The white's tint (linear) next to the iris and toward the eye's corners
+#: (from `WHITE_FROM` to `WHITE_TO` iris radii out): MakeHuman's white is a
+#: cool grey with a painted orange ring round the iris; Paul's reference is
+#: warmer, pinker toward the corners.
+WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.9, 0.86]), np.array([0.92, 0.76, 0.72])
+WHITE_FROM, WHITE_TO = 1.3, 3.0
 #: The share of their opacity the lower lashes keep.
 LOWER_LASHES = 0.55
+#: The lashes' alpha cut-off (glTF's 0.5 by default): lower, the upper
+#: lashes read as one soft dark line instead of separate spikes.
+LASH_CUTOFF = 0.35
 
 
 def marked(model):
@@ -266,7 +275,17 @@ def brown_iris(model, report):
     linear = blurred
     light = linear @ np.array([0.2126, 0.7152, 0.0722])
     brown = (light * rim)[..., None] * IRIS_LIGHT * IRIS_HUE / (IRIS_HUE @ np.array([0.2126, 0.7152, 0.0722]))
-    rgb = linear * keep[..., None] + np.clip(brown, 0, 1) * (1 - keep[..., None])
+    # The white: its grey (the painting's lightness, no hue) in the warm tint.
+    out_r = np.full((height, width), 9.0, np.float32)
+    for side in (1.0, -1.0):
+        middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        out_r = np.minimum(out_r, np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius)
+    toward = np.clip((out_r - WHITE_FROM) / (WHITE_TO - WHITE_FROM), 0.0, 1.0)[..., None]
+    white = light[..., None] / (WHITE_NEAR @ np.array([0.2126, 0.7152, 0.0722])) * (WHITE_NEAR * (1 - toward) + WHITE_FAR * toward)
+    white = white * (WHITE_NEAR @ np.array([0.2126, 0.7152, 0.0722]))
+    sclera = (out_r < 9.0)[..., None]
+    base = np.where(sclera, np.clip(white, 0, 1), linear)
+    rgb = base * keep[..., None] + np.clip(brown, 0, 1) * (1 - keep[..., None])
     out = np.clip(to_srgb(rgb) * 255 + 0.5, 0, 255).astype(np.uint8)
     texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     record = model.json["images"][model.json["textures"][texture]["source"]]
@@ -326,6 +345,7 @@ def softer_lower_lashes(model, report):
     record["bufferView"] = writer._view(data.getvalue())
     record["mimeType"] = "image/png"
     writer.done()
+    model.json["materials"][primitive["material"]]["alphaCutoff"] = LASH_CUTOFF
     report["lower_lash_texels"] = int(only_lower.sum())
 
 

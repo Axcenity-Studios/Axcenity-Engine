@@ -50,6 +50,7 @@ sys.path.insert(0, HERE)
 
 from brows import part, write_positions  # noqa: E402
 from correctives import smooth  # noqa: E402
+from mouth import depth_map  # noqa: E402
 from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
 
@@ -84,6 +85,100 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: flat, bright white beside Paul's teeth, which are a warmer ivory a little
 #: darker than the lips' highlights.
 ENAMEL_TINT = np.array([0.92, 0.89, 0.84])
+#: The teeth further back darker (their share of light kept at
+#: `BACK_DEPTH` behind the front teeth, on top of `mouth.py`'s): Paul's
+#: smile darkens toward the corners, ours stayed bright to the last tooth.
+BACK_DARKEST, BACK_DEPTH = 0.62, 0.03
+#: How far the corners of each upper front tooth's edge are rounded up
+#: (metres, at its sides, none at its middle), over its lowest
+#: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
+#: they read as flat blocks with a straight lower edge.
+ROUND, ROUND_HEIGHT = 0.0004, 0.35
+#: Each tooth's share of its width kept, and of its place along the arch
+#: from the middle: MakeHuman's teeth are wide for the mouth, so a smile
+#: as wide as Paul's showed eight big teeth where his shows ten to twelve,
+#: smaller toward the corners. Each set is drawn along its own arch at
+#: `NARROWER` of the size, so the teeth stay touching and the arch's shape
+#: is kept.
+NARROWER = 0.86
+
+
+def teeth_of(model, positions):
+    """Each corner's tooth: the connected pieces of the teeth's mesh
+    (welded across the map's seams), one per tooth and one for the gums."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    for index in model.mesh_nodes():
+        node = model.json["nodes"][index]
+        if node["name"] == "Teeth":
+            primitive = model.json["meshes"][node["mesh"]]["primitives"][0]
+    triangles = read(model, primitive["indices"]).reshape(-1, 3)
+    _, welded = np.unique(np.round(positions / 1e-6).astype(np.int64), axis=0, return_inverse=True)
+    welded = welded.ravel()
+    edges = np.concatenate([welded[triangles[:, [0, 1]]], welded[triangles[:, [1, 2]]]])
+    count = welded.max() + 1
+    graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(count, count))
+    _, piece = connected_components(graph, directed=False)
+    return piece[welded]
+
+
+def narrower(model, teeth, moved, lower):
+    """Each tooth `NARROWER` as wide, moved along its set's arch to
+    `NARROWER` of its place from the middle (in place on `moved`)."""
+    piece = teeth_of(model, teeth)
+    gums = np.bincount(piece).argmax()
+    for in_set in (lower, ~lower):
+        for side in (1.0, -1.0):
+            ids = [p for p in np.unique(piece[in_set]) if p != gums
+                   and np.sign(teeth[(piece == p), 0].mean()) == side]
+            centres = np.array([moved[piece == p][:, [0, 2]].mean(axis=0) for p in ids])
+            order = np.argsort(-centres[:, 1])
+            ids, centres = [ids[k] for k in order], centres[order]
+            # The arch: from the middle line through the teeth's middles.
+            path = np.vstack([[0.0, centres[0, 1] + 0.0005], centres])
+            along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+            for k, p in enumerate(ids):
+                s = along[k + 1] * NARROWER
+                j = np.clip(np.searchsorted(along, s) - 1, 0, len(along) - 2)
+                f = (s - along[j]) / max(along[j + 1] - along[j], 1e-9)
+                target = path[j] + f * (path[j + 1] - path[j])
+                tangent = path[j + 1] - path[j]
+                old_tangent = path[k + 1] - path[k]
+                turn = np.arctan2(tangent[1], tangent[0]) - np.arctan2(old_tangent[1], old_tangent[0])
+                at = piece == p
+                xz = moved[at][:, [0, 2]] - centres[k]
+                c, s_ = np.cos(turn), np.sin(turn)
+                direction = old_tangent / max(np.linalg.norm(old_tangent), 1e-9)
+                across = xz @ direction
+                xz = xz - (1.0 - NARROWER) * across[:, None] * direction
+                xz = xz @ np.array([[c, s_], [-s_, c]])
+                moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0]
+                moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
+
+
+def round_edges(model, teeth, moved, lower):
+    """Rounds the edge corners of the upper teeth in front (`ROUND`), in
+    place on `moved`; returns how many teeth."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    front = teeth[:, 2].max()
+    done = 0
+    for tooth in np.unique(piece):
+        at = (piece == tooth) & ~lower
+        if tooth == gums or at.sum() != sizes[tooth] or teeth[at, 2].max() < front - 0.012:
+            continue
+        xz = moved[at][:, [0, 2]]
+        middle = xz.mean(axis=0)
+        across = np.linalg.svd(xz - middle, full_matrices=False)[2][0]
+        side = (xz - middle) @ across
+        half = np.abs(side).max()
+        y = moved[at, 1]
+        low = (y - y.min()) / max(y.max() - y.min(), 1e-6)
+        lift = ROUND * (side / half) ** 2 * (1.0 - smooth(low / ROUND_HEIGHT))
+        moved[np.nonzero(at)[0], 1] += lift
+        done += 1
+    return done
 
 
 def jaw_share(model, name):
@@ -122,6 +217,8 @@ def main():
     longer = LONGER + (MIDDLE_LONGER - LONGER) * middle
     moved[crown, 1] = GUM - (GUM - teeth[crown, 1]) * longer[crown]
     moved[~lower, 1] -= DOWN
+    narrower(model, teeth, moved, lower)
+    rounded = round_edges(model, teeth, moved, lower)
     moved[lower, 1] -= LOWER
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)
     # Not into the skin over the upper gum.
@@ -134,6 +231,12 @@ def main():
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     image = model.json["images"][model.json["textures"][texture]["source"]]
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
+    depth = depth_map(model, "Teeth", float(moved[:, 2].max()))
+    covered = depth >= 0
+    kept = np.where(covered, 1.0 - (1.0 - BACK_DARKEST) * smooth(np.maximum(depth, 0) / BACK_DEPTH), 1.0)
+    kept = np.asarray(Image.fromarray(np.clip(kept * 255, 0, 255).astype(np.uint8)).resize(
+        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0
+    rgb = rgb * kept
     out = io.BytesIO()
     Image.fromarray(np.clip(rgb * ENAMEL_TINT + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
     writer = Writer(model)
@@ -147,7 +250,7 @@ def main():
     edge = moved[~lower, 1].min()
     print(f"Teeth: upper edge {(teeth[~lower, 1].min() - edge) * 1000:.1f} mm lower, "
           f"{crown.sum()} crown corners {LONGER}x longer, {lower.sum()} lower corners and the tongue "
-          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward")
+          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded")
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(path)
 
