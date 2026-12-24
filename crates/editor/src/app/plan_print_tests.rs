@@ -8,6 +8,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_render::glam::Vec2;
 
 use super::plan_drawing_tests::two_rooms;
+use super::plan_elevations::Kind;
 use super::plan_print::{
     IMPERIAL_SCALES, Job, METRIC_SCALES, PrintSettings, Scale, first_building, marks, scale_label,
 };
@@ -247,6 +248,31 @@ fn the_sample_house_prints_a_page_a_level_as_pdf_and_svg() {
         assert!(texts.iter().any(|t| t.starts_with('W')), "window tags");
     }
 
+    // The drafting rules: no text under the smallest size.
+    for (page, name) in printed.pages.iter().zip(&printed.names) {
+        for item in &page.items {
+            if let Item::Text(text) = item {
+                assert!(
+                    text.size >= crate::sheets::MIN_TEXT,
+                    "{name}: {:?} at {}",
+                    text.text,
+                    text.size
+                );
+            }
+        }
+    }
+    for view in job.views.iter().filter(|v| v.kind == Kind::Section) {
+        assert!(!view.cut_areas.is_empty(), "{}: cut filled", view.title);
+    }
+    for view in &job.views {
+        let top = view.top.as_ref().map(|(name, _)| name.as_str());
+        assert_eq!(top, Some("Ridge"), "{}", view.title);
+    }
+    // Leaving a sheet out keeps the rest, numbered as in the set.
+    let some = printed.without(&["Level 2".to_owned()]);
+    assert_eq!(some.names.len(), 4);
+    assert!(texts(&some.pages[1]).iter().any(|t| t == "A-103"));
+
     let out = std::env::var_os("AXCENITY_SNAPSHOTS")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| folder.join("printed"));
@@ -355,4 +381,34 @@ fn elevations_are_named_by_the_compass_and_turn_with_north() {
         .unwrap();
     let turned = views(&app);
     assert!(width(&turned[0]) < 22.0, "north is now the short +x face");
+}
+
+#[test]
+fn datum_heights_read_the_same_on_every_sheet() {
+    let metre = LengthUnit::Metres.in_units();
+    // Two sections measure the ridge 2 mm apart: both say +9.70 m.
+    assert_eq!(
+        super::plan_print::datum_text(9.698 * metre, LengthUnit::Metres),
+        "+9.70 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(9.696 * metre, LengthUnit::Metres),
+        "+9.70 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(3.85 * metre, LengthUnit::Metres),
+        "+3.85 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(0.001 * metre, LengthUnit::Metres),
+        "±0"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(-2.4 * metre, LengthUnit::Metres),
+        "-2.40 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(9.698 * metre, LengthUnit::Millimetres),
+        super::plan_print::datum_text(9.696 * metre, LengthUnit::Millimetres)
+    );
 }

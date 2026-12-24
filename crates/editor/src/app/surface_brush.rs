@@ -110,7 +110,7 @@ impl EditorApp {
                 surface_brush::overlay(
                     ctx,
                     rect,
-                    self.viewport.render_camera(),
+                    self.viewport.editing_view(rect),
                     &self.world,
                     &self.assets,
                     &parts,
@@ -148,8 +148,8 @@ impl EditorApp {
         }
         // Dabs are laid in points on the view: the brush's size there,
         // where it's over a part (else as it last was).
-        let camera = self.viewport.render_camera();
-        let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+        let camera = self.viewport.editing_view(rect);
+        let screen = axcenity_editor_kit::screen::Screen::with_view(camera.0, camera.1, rect);
         let at = stroke.path.as_ref().map_or(mouse, |path| path.brush());
         if let Some(near) =
             surface_brush::spot_at(&self.world, &self.assets, camera, rect, at, &parts).or(spot)

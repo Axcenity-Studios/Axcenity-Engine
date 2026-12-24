@@ -258,6 +258,12 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
             tr("Drag along the outside of a wall, from one end of the porch to the other.")
         }
         PlanTool::Skylight => tr("Click under a sloping roof to put a skylight in it."),
+        PlanTool::Gutter => {
+            tr("Click a roof's lower edge to hang a gutter there, or a gutter to take it off.")
+        }
+        PlanTool::Downspout => tr(
+            "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.",
+        ),
     }
 }
 
@@ -295,8 +301,9 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
             "Drag an arrow to move, a ball to resize or a ring to turn. Type a number while dragging for an exact one.",
         ),
         Tool::Paint => tr("Pick a color in the panel, then click a part to paint it."),
-        Tool::Material if none => tr("Click a part, then pick a material in the panel."),
-        Tool::Material => tr("Pick a material in the panel for the selected parts."),
+        Tool::Material => {
+            tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
+        }
         Tool::Anchor if none => tr("Click a part to anchor it or let it fall."),
         Tool::Anchor => {
             tr("Click Anchor or Unanchor in the panel, or press Enter to switch them all.")

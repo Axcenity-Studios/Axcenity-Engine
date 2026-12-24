@@ -751,6 +751,9 @@ enum Kind {
         points: Vec<Vec3>,
         normal: Vec3,
         color: Color32,
+        /// Whether it's outlined, as a solid's face is (paint on a road
+        /// isn't).
+        outline: bool,
     },
     Line {
         points: Vec<Vec3>,
@@ -780,6 +783,16 @@ impl Scene {
     /// A flat face; `inside` is any point inside the solid it bounds, so
     /// it knows which way it faces.
     pub(super) fn face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
+        self.add_face(points, inside, color, true);
+    }
+
+    /// A flat face drawn without an outline: a mark on another face, such
+    /// as paint on a road.
+    pub(super) fn mark(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
+        self.add_face(points, inside, color, false);
+    }
+
+    fn add_face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32, outline: bool) {
         // Newell's normal, then turned to face away from `inside`.
         let mut normal = Vec3::ZERO;
         for (i, a) in points.iter().enumerate() {
@@ -802,6 +815,7 @@ impl Scene {
                 points,
                 normal,
                 color,
+                outline,
             },
         });
     }
@@ -915,6 +929,7 @@ impl Scene {
                     points,
                     normal,
                     color,
+                    outline,
                 } => {
                     if normal.dot(eye) <= 0.01 {
                         continue;
@@ -926,11 +941,12 @@ impl Scene {
                         (color.b() as f32 * lit).min(255.0) as u8,
                     );
                     let points: Vec<Pos2> = points.iter().map(|&p| screen(p)).collect();
-                    painter.add(Shape::convex_polygon(
-                        points,
-                        fill,
-                        Stroke::new(0.6, INK.gamma_multiply(0.75)),
-                    ));
+                    let edge = if *outline {
+                        Stroke::new(0.6, INK.gamma_multiply(0.75))
+                    } else {
+                        Stroke::NONE
+                    };
+                    painter.add(Shape::convex_polygon(points, fill, edge));
                 }
                 Kind::Line {
                     points,
