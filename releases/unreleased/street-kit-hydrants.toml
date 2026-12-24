@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Fire hydrants, blue hydrant markers, valve lids and painted curbs"
+details = "Terrain ▸ Street kit has a new Hydrants and lids group, each at its real size: a red dry-barrel fire hydrant with its bolted breakaway flange, two hose nozzles, a pumper nozzle toward the street, chained caps and a pentagon operating nut; the blue raised marker set in the road across from a hydrant; a round cast-iron valve lid flush with the ground; and stretches of curb face painted red with FIRE LANE or NO PARKING stencilled in white."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
