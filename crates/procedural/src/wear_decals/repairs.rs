@@ -5,10 +5,24 @@ use std::f32::consts::TAU;
 
 use glam::{Vec2, Vec3};
 
+use super::bank::PATCH_SINK;
 use super::canvas::{Canvas, GroundKind, Grounds, Strokes, cells, fbm, smooth, srgb};
 use super::cracks::{CrackLook, Network, chunk, draw_cracks, network};
 use super::shapes::{Outline, scatter_stones, stone_palette};
 use crate::rng::Rng;
+
+/// Lifts pixel `i` of the repair's real mesh (`canvas.heap`, made on
+/// first use) to `metres` above the road, if it's lower.
+pub(super) fn lift(canvas: &mut Canvas, i: usize, metres: f32) {
+    if canvas.heap.is_empty() {
+        canvas.heap = vec![0.0; canvas.w * canvas.h];
+    }
+    // The heap counts from its edges' depth under the road.
+    let heap = metres.max(0.0) + PATCH_SINK;
+    if heap > canvas.heap[i] {
+        canvas.heap[i] = heap;
+    }
+}
 
 /// A ragged blob round `centre`, `radii` metres: for each pixel, how far
 /// out it is as a share of the edge there (1 at the edge).
@@ -179,6 +193,8 @@ pub(super) fn sealed_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         blob(canvas, &mut rng, centre, radii, 0.22)
     };
     let settle = rng.range(0.1, 0.3);
+    // Hot mix rolled in a little proud of the road, its edge a real step.
+    let proud = rng.range(0.003, 0.006);
     let offset = Vec2::new(rng.range(0.0, 2.0), rng.range(0.0, 2.0));
     let wear = canvas.noise(0.25, 4);
     let lumps = canvas.noise(0.03, 3);
@@ -189,22 +205,27 @@ pub(super) fn sealed_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let p = canvas.at(i);
         let edge = (t - 1.0) + (seal_noise[i] - 0.5) * 0.04;
         if t < 1.0 {
-            // Newer asphalt: darker, its own finer grain, sunk a little
-            // as it settled, dished in the middle.
+            // Newer asphalt: darker, its own finer grain, standing proud
+            // of the road, dished a little in the middle as it settled.
             let fill = asphalt.read(p * 1.4 + offset);
             let dish = settle * (1.0 - t * t);
             let color = fill.color * (0.55 + 0.25 * wear[i]);
             canvas.paint(i, 1.0, color, 0.75);
-            canvas.dig(i, dish, depth_m);
+            let height = proud * (1.0 - 0.5 * dish) + 0.001 * (lumps[i] - 0.5);
+            lift(canvas, i, height);
+            canvas.raise(i, height);
             canvas.detail[i] = fill.lean * 0.8;
-            canvas.bump[i] += 0.001 * (lumps[i] - 0.5);
         }
         if edge.abs() < seal_half {
             // The tar sealing its edge, smeared out each side.
             let core = 1.0 - edge.abs() / seal_half;
             let color = srgb(14, 14, 15).lerp(srgb(52, 50, 48), smooth(0.5, 0.95, wear[i]) * 0.7);
             canvas.paint(i, 0.9 * smooth(0.0, 0.25, core), color, 0.2 + 0.4 * wear[i]);
-            canvas.raise(i, 0.0015 * core.sqrt());
+            // Smeared over the step: on the patch, and thin on the road.
+            let under = if edge < 0.0 { proud } else { 0.0 };
+            let tar = under.max(proud * smooth(seal_half, 0.0, edge)) + 0.0015 * core.sqrt();
+            lift(canvas, i, tar);
+            canvas.raise(i, tar);
             canvas.sink[i] *= 1.0 - core;
         } else if edge > 0.0 && edge < seal_half * 3.0 {
             canvas.stain(
@@ -279,6 +300,13 @@ pub(super) fn cold_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
         let color = fill.color * (0.35 + 0.25 * fine[i]) * (1.0 + 0.2 * pressed);
         canvas.paint(i, smooth(1.0, 0.95, t), color, 0.65 - 0.25 * pressed);
         canvas.raise(i, rise);
+        // Its lumps stand up off the road for real, a crumbling edge.
+        let out = if pits[i] > 0.86 && t < 0.85 {
+            1.0 - 0.8 * smooth(0.86, 0.92, pits[i])
+        } else {
+            1.0
+        };
+        lift(canvas, i, rise * out);
         canvas.detail[i] = fill.lean * 1.2;
         // Bits of it have come out, here and there.
         if pits[i] > 0.86 && t < 0.85 {
@@ -314,6 +342,8 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     // Where the saw ran on past each corner.
     let overcut: [f32; 4] = std::array::from_fn(|_| rng.range(0.03, 0.15));
     let settle = rng.range(0.15, 0.35);
+    // The concrete fill stands a few millimetres proud of the sawn edge.
+    let proud = rng.range(0.003, 0.008);
     let wear = canvas.noise(0.3, 4);
     let stains = canvas.noise(0.5, 3);
     let edge_noise = canvas.noise(0.02, 3);
@@ -343,13 +373,22 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             let grey = Vec3::splat(fill.color.dot(Vec3::splat(1.0 / 3.0)));
             let color = fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty;
             canvas.paint(i, 1.0, color, fill.rough.max(0.7));
-            canvas.dig(i, settle * smooth(0.0, 0.02, inside), depth_m);
+            // Proud of the road, settled a little lower in its middle; its
+            // sawn edge a sharp step (a few millimetres in).
+            let mut height = proud
+                * (1.0 - 0.4 * settle * smooth(0.0, half.y, inside))
+                * smooth(0.0, 0.004, inside);
             canvas.detail[i] = fill.lean;
-            // Its edge chipped in a few places.
+            // Its edge chipped in a few places: broken down to the road,
+            // the fresh break a little lighter than the grimy top.
             if inside < 0.015 && edge_noise[i] > 0.7 {
-                canvas.paint(i, 1.0, fill.color * 0.6, 0.9);
-                canvas.dig(i, settle + 0.25, depth_m);
+                let chip = smooth(0.7, 0.8, edge_noise[i]);
+                canvas.paint(i, chip, color * 1.35, 0.9);
+                canvas.dig(i, (settle + 0.25) * chip, depth_m);
+                height *= 1.0 - 0.8 * chip;
             }
+            lift(canvas, i, height);
+            canvas.raise(i, height);
         }
         let from_cut = inside.abs();
         if tar_half > 0.0 && from_cut < tar_half {
@@ -360,7 +399,11 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
                 let color =
                     srgb(14, 14, 15).lerp(srgb(50, 48, 46), smooth(0.4, 0.9, wear[i]) * 0.7);
                 canvas.paint(i, 0.9, color, 0.25 + 0.4 * wear[i]);
-                canvas.raise(i, 0.0015 * core.sqrt());
+                // Over the step, on the fill and thin on the road.
+                let under = if inside > 0.0 { proud } else { 0.0 };
+                let tar = under.max(proud * smooth(ragged, 0.0, from_cut)) + 0.0015 * core.sqrt();
+                lift(canvas, i, tar);
+                canvas.raise(i, tar);
                 canvas.sink[i] *= 1.0 - core;
             }
         } else if along_x || along_y {

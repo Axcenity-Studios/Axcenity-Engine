@@ -465,7 +465,10 @@ pub(super) fn sealed_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32
             let color = srgb(12, 12, 13).lerp(srgb(52, 50, 48), dusty * 0.6);
             canvas.paint(i, smooth(0.0, -0.002, out), color, 0.22 + 0.45 * dusty);
             let lump = Canvas::noise_at(blobs, canvas.at(i), 0.015, 2);
-            canvas.raise(i, (0.0008 + 0.0012 * lump) * thick);
+            // A real band of tar, a couple of millimetres proud of the road.
+            let proud = (0.0012 + 0.0016 * lump) * thick;
+            canvas.raise(i, proud);
+            super::repairs::lift(canvas, i, proud);
             // Here and there the crack has opened again through it.
             let crack = cracks.edge(i);
             if crack < 0.0 && reopened[i] > 0.68 {

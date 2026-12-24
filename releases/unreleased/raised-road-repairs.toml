@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Road patches and tar-sealed cracks stand proud of the road"
+details = "Inserted pothole patches, cold patches, utility trench patches and tar-sealed cracks now stand a few millimetres proud of the road as real 3D shapes, not just flat pictures. A trench patch has a sharp sawn edge, a cold patch has lumps up to about 2 cm, and the tar is smeared over each step. New Look gives each one a new shape where it lies."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
