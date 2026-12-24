@@ -39,7 +39,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 16;
+pub const TREE_GENERATOR_VERSION: u32 = 17;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -93,6 +93,9 @@ pub struct LeafAnchor {
     /// How far its limb carries it in the wind (the `G` of its leaves'
     /// colour, `paint.rs`).
     pub sway: f32,
+    /// The end of its limb: it always keeps a cluster, so no twig sticks
+    /// out of the crown bare.
+    pub tip: bool,
 }
 
 /// The most of a leafy copy's triangle budget its bark may take (thinner
@@ -180,6 +183,7 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
                         direction: stem.direction(k),
                         radius: stem.radii[k],
                         sway: sway.at(&skeleton.stems, index, stem.along[k] / length),
+                        tip: k + 1 == stem.points.len(),
                     });
                 }
             }
@@ -202,6 +206,7 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
                     direction: stem.direction(k),
                     radius: stem.radii[k],
                     sway: sway.at(&skeleton.stems, index, stem.along[k] / length),
+                    tip: k + 1 == stem.points.len(),
                 });
             }
         }

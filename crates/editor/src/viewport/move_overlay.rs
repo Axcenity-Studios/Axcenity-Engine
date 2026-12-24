@@ -280,7 +280,14 @@ pub(super) fn ghost_moving(list: &mut DrawList, moves: &[(u64, Vec3, Mat4)]) {
         start.transform = *back * item.transform;
         start.id = 0;
         starts.push(start);
-        item.material.opacity = item.material.opacity.min(GHOST_OPACITY);
+        let opacity = item.material.opacity.min(GHOST_OPACITY);
+        // A cut-out keeps a texel by its opacity times the material's, so
+        // its cutoff falls with the material's: a moving tree's ghost keeps
+        // its leaves instead of standing there bare (Paul, 2026-12-23).
+        if item.material.alpha_cutoff > 0.0 && item.material.opacity > 0.0 {
+            item.material.alpha_cutoff *= opacity / item.material.opacity;
+        }
+        item.material.opacity = opacity;
         item.casts_shadow = false;
     }
     list.items.extend(starts);
@@ -452,6 +459,37 @@ mod tests {
         assert_eq!(at(0), now);
         assert!(list.items[0].material.opacity < 0.5);
         assert_eq!(at(1), Vec3::new(2.0, 1.0, 0.0));
+        assert_eq!(list.items[1].material.opacity, 1.0);
+    }
+
+    #[test]
+    fn a_moving_trees_ghost_keeps_its_leaves() {
+        let mut world = World::new();
+        let part = world.create(ClassName::Part).unwrap();
+        let workspace = world.workspace();
+        world.set_parent(part, Some(workspace)).unwrap();
+        let assets = axcenity_assets::Assets::new(std::env::temp_dir().join("axcenity-no-ghosts"));
+        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera());
+        // As a tree's leaf cards are: cut out where their picture is clear.
+        list.items[0].material.alpha_cutoff = 0.5;
+        let now = list.items[0].transform.w_axis.truncate();
+
+        ghost_moving(
+            &mut list,
+            &[(
+                axcenity_scene::item_id(part),
+                now,
+                Mat4::from_translation(Vec3::new(-4.0, 0.0, 0.0)),
+            )],
+        );
+
+        // Where it's going: as see-through as any ghost, and a leaf texel
+        // a little more than half solid is still drawn.
+        let ghost = &list.items[0].material;
+        assert!(ghost.opacity < 0.5);
+        assert!(ghost.opacity * 0.6 >= ghost.alpha_cutoff, "{ghost:?}");
+        // Where it started: as it was.
+        assert_eq!(list.items[1].material.alpha_cutoff, 0.5);
         assert_eq!(list.items[1].material.opacity, 1.0);
     }
 

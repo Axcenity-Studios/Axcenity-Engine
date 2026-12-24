@@ -29,10 +29,17 @@ const MAP_HEIGHT: u32 = 4u;
 // How much ambient light the height map's lowest point loses: a crack's
 // floor or the gaps between stones, shaded as hollows.
 const HOLLOW_OCCLUSION: f32 = 0.55;
-// Parallax steps through a sunk height map, at most, and from how far
-// (units) it's drawn flat: depth that small isn't seen farther off.
+// Parallax steps through a sunk height map: few looking straight in, more
+// at a low angle (where the shift is long and few steps slice a hole's
+// wall into streaks). And from how far (units) it's drawn flat: depth
+// that small isn't seen farther off.
 const PARALLAX_STEPS: i32 = 12;
+const PARALLAX_STEPS_LOW: i32 = 32;
 const PARALLAX_DISTANCE: f32 = 40.0;
+// The steepest the view is followed in: lower than this (looking along
+// the surface) the shift stops growing, so a hole's far wall isn't
+// stretched into a smear.
+const PARALLAX_LOWEST: f32 = 0.2;
 
 // How rough slush is, where a decal shows only on snow: wet, so the lamps
 // shine in it softly.
@@ -133,14 +140,15 @@ fn parallax_uv(uv: vec2<f32>, ray: vec3<f32>, depth: f32, ddx: vec2<f32>,
     ddy: vec2<f32>) -> vec2<f32> {
     // The box's +Z goes into the surface; the picture's u runs along -X
     // and v along -Y. Looking straight in, nothing shifts.
-    let into = max(ray.z, 0.08);
+    let into = max(ray.z, PARALLAX_LOWEST);
     let shift = vec2<f32>(-ray.x, -ray.y) / into * depth;
-    let step = 1.0 / f32(PARALLAX_STEPS);
+    let steps = i32(mix(f32(PARALLAX_STEPS_LOW), f32(PARALLAX_STEPS), saturate(ray.z)));
+    let step = 1.0 / f32(steps);
     var at = uv;
     var below = 0.0;
     var last_at = uv;
     var last_gap = 0.0;
-    for (var i = 0; i < PARALLAX_STEPS; i = i + 1) {
+    for (var i = 0; i < steps; i = i + 1) {
         let sunk = 1.0 - textureSampleGrad(decal_height_map, decal_sampler, at, ddx, ddy).r;
         let gap = below - sunk;
         if gap >= 0.0 {

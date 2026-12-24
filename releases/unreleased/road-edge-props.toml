@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Guardrails, concrete barriers, streetlights and retaining walls along roads"
+details = "A road can now stand props along its edges, following its bends and climbs: a steel guardrail on posts with its ends bent into the ground, or concrete barrier segments, on either side or both; a concrete barrier down the middle; streetlights on a tall arm pole or as lanterns, facing each other, on one side or staggered, each shining a real light; and retaining walls, cast in panels with expansion joints and a chamfered top, wherever the ground beside the road stands higher than it. They stop at junctions and zebra crossings. All are off by default and set in the road's Properties (Barrier, MedianBarrier, StreetLights, RetainingWalls)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

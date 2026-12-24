@@ -45,6 +45,8 @@ pub struct Cluster {
     pub scale: f32,
     /// How far its limb carries it in the wind ([`LeafAnchor::sway`]).
     pub sway: f32,
+    /// At a limb's end ([`LeafAnchor::tip`]): never left out.
+    tip: bool,
     seed: u64,
 }
 
@@ -95,8 +97,13 @@ pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, C
     let mut clusters = Vec::new();
     for (index, anchor) in anchors.iter().enumerate() {
         let mut rng = Rng::new(recipe.seed ^ 0x1EAF_0000_0000_0000, index as u64);
-        let count = (leaves.clusters.max(0.0) + rng.unit()).floor() as u32;
-        for _ in 0..count {
+        let mut count = (leaves.clusters.max(0.0) + rng.unit()).floor() as u32;
+        // A twig's end always has leaves (Paul, 2026-12-24: a thin limb
+        // stuck out of the oak's crown bare).
+        if anchor.tip && leaves.clusters > 0.0 {
+            count = count.max(1);
+        }
+        for i in 0..count {
             let side = Vec3::new(
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -109,7 +116,9 @@ pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, C
             // is low.
             let depth =
                 ((position - crown.center) / crown.half_size.max(Vec3::splat(1e-3))).length();
+            let keep = anchor.tip && i == 0;
             if pockets > 0.0
+                && !keep
                 && depth < 0.8
                 && value_noise(position / pocket_size, recipe.seed) < pockets
             {
@@ -130,6 +139,7 @@ pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, C
                 light: 1.0,
                 scale: 1.0 + (leaves.top_scale.max(0.05) - 1.0) * top,
                 sway: anchor.sway,
+                tip: keep,
                 seed,
             });
         }
@@ -139,7 +149,7 @@ pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, C
     let thinning = leaves.shade_thinning.clamp(0.0, 1.0);
     clusters.retain(|cluster| {
         let keep = 1.0 - thinning * (1.0 - cluster.light);
-        Rng::new(cluster.seed, 1).unit() < keep
+        cluster.tip || Rng::new(cluster.seed, 1).unit() < keep
     });
     shade(&mut clusters, &crown);
     spread(&mut clusters, &crown);
