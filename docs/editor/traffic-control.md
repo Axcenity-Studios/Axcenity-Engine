@@ -220,11 +220,11 @@ light. No Bake. MUTCD Part 6 sizes, inches:
   amber section with its visor on a post, a solar panel over it),
   RumbleStrip (132 × 13 × 0.75, three ridges, along X), ArrowBoard (a
   Type C 96 × 48 black panel of 35 hooded amber lamps, its bottom 84 up on
-  a mast over a two-wheel trailer with fenders, four levelling jacks, a
+  a two-post orange frame with cross rails over a two-wheel trailer with fenders, four levelling jacks, a
   tongue jack and a battery box under a solar panel; `Position` is the
   ground under the panel, the tongue runs back along +Z) and RollUpSign
   (the **Sign** face in fabric, any `Enum.RoadSignKind`, RoadWorkAhead by
-  default, on two crossed fibreglass ribs, its lowest point 13 up on a
+  default, fluorescent, so a little of its face glows in its own colour, on two crossed fibreglass ribs, its lowest point 13 up on a
   short mast over two springs and four splayed legs; a black vinyl back).
 - **ArrowMode** (arrow boards, `Enum.WorkZoneArrowMode`, MUTCD 6K.04),
   pointing toward **PassSide**: FlashingArrow, SequentialArrow (the shaft

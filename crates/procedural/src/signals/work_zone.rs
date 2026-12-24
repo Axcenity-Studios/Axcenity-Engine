@@ -58,7 +58,7 @@ pub enum Device {
     /// An 11 foot rubber strip across a lane.
     RumbleStrip,
     /// A Type C arrow board: a 96 by 48 inch panel of amber lamps on a
-    /// mast over a two-wheel trailer, its bottom 7 feet up.
+    /// two-post frame over a two-wheel trailer, its bottom 7 feet up.
     ArrowBoard,
     /// A 48 inch roll-up fabric sign on a spring stand.
     RollUpSign,
@@ -1022,19 +1022,20 @@ fn arrow_lamps_model(lamps: &[Vec3], lit: bool) -> Option<Model> {
             16,
         );
     }
-    let amber = [1.0, 0.55, 0.08];
+    // Warm amber (linear), its glow held back so it stays amber.
+    let amber = [1.0, 0.32, 0.015];
     let material = if lit {
         ModelMaterial {
             name: "ArrowBoardLampLit".to_owned(),
             base_color: [amber[0] * 0.8, amber[1] * 0.8, amber[2] * 0.8, 1.0],
             roughness: 0.3,
-            emissive: amber.map(|c| c * super::GLOW),
+            emissive: amber.map(|c| c * 1.3),
             ..ModelMaterial::default()
         }
     } else {
         ModelMaterial {
             name: "ArrowBoardLampDark".to_owned(),
-            base_color: [0.22, 0.14, 0.04, 1.0],
+            base_color: [0.24, 0.1, 0.02, 1.0],
             roughness: 0.12,
             ..ModelMaterial::default()
         }
@@ -1108,24 +1109,51 @@ fn add_arrow_board(parts: &mut Parts) {
             );
         }
     }
-    // The mast behind it, braced to the trailer.
-    let (deck, mast_z) = (21.0, 4.0);
-    block(
-        &mut parts.steel,
-        Vec3::new(0.0, (deck + PANEL_MIDDLE) / 2.0, mast_z),
-        Vec3::new(2.0, (PANEL_MIDDLE - deck) / 2.0, 2.0),
-    );
-    block(
-        &mut parts.steel,
-        Vec3::new(0.0, PANEL_MIDDLE, 1.6),
-        Vec3::new(14.0, 3.0, 0.6),
-    );
-    for x in [-14.0, 14.0] {
+    // The frame behind it: two orange posts joined by cross rails, the
+    // panel bolted to the top two, braced back to the trailer.
+    let (deck, mast_z, post_x) = (21.0, 4.0, 16.0);
+    let post_top = PANEL_MIDDLE + 18.0;
+    for x in [-post_x, post_x] {
+        block(
+            &mut parts.orange,
+            Vec3::new(x, (deck + post_top) / 2.0, mast_z),
+            Vec3::new(1.5, (post_top - deck) / 2.0, 1.5),
+        );
         rod(
+            &mut parts.orange,
+            Vec3::new(x, deck + 1.0, mast_z + 26.0),
+            Vec3::new(x, deck + 40.0, mast_z + 1.5),
+            1.0,
+        );
+    }
+    for y in [
+        deck + 8.0,
+        52.0,
+        78.0,
+        PANEL_MIDDLE - 14.0,
+        PANEL_MIDDLE + 14.0,
+    ] {
+        block(
+            &mut parts.orange,
+            Vec3::new(0.0, y, mast_z),
+            Vec3::new(post_x + 1.5, 1.25, 1.25),
+        );
+    }
+    // An X between the lower rails stiffens it.
+    for (from, to) in [(-1.0, 1.0), (1.0, -1.0)] {
+        rod(
+            &mut parts.orange,
+            Vec3::new(from * post_x, deck + 9.0, mast_z),
+            Vec3::new(to * post_x, 77.0, mast_z),
+            0.6,
+        );
+    }
+    // The panel's brackets onto the top rails.
+    for y in [PANEL_MIDDLE - 14.0, PANEL_MIDDLE + 14.0] {
+        block(
             &mut parts.steel,
-            Vec3::new(x, deck, mast_z + 14.0),
-            Vec3::new(0.0, deck + 30.0, mast_z + 2.0),
-            0.7,
+            Vec3::new(0.0, y, 2.0),
+            Vec3::new(post_x + 4.0, 1.5, 1.0),
         );
     }
     // The trailer: two rails and three cross members, 19 up.
@@ -1606,7 +1634,18 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         );
     }
     if let Some((mesh, picture)) = parts.sign.take() {
-        primitives.extend(mesh.primitive(sheeting("RoadSignSheeting", Some(picture))));
+        let material = if settings.device == Device::RollUpSign {
+            // Fluorescent vinyl gives back more than it's lit by in its own
+            // colour: a little of its face glows.
+            ModelMaterial {
+                emissive: [0.12; 3],
+                emissive_texture: Some(picture.clone()),
+                ..sheeting("RollUpSheeting", Some(picture))
+            }
+        } else {
+            sheeting("RoadSignSheeting", Some(picture))
+        };
+        primitives.extend(mesh.primitive(material));
     }
     if let Some((mesh, picture)) = parts.cells.take() {
         primitives.extend(mesh.primitive(ModelMaterial {
