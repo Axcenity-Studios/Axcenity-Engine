@@ -22,20 +22,24 @@ pub(crate) struct BuiltInMaterial {
     pub rough_ao_metal: (String, &'static [u8]),
     /// How strongly its normal map shows (1 as baked).
     pub normal_strength: f32,
+    /// Its colour over the maps: white keeps them as they are, another
+    /// gives a coloured material from grey maps (a MeshPart's `Color`
+    /// doesn't tint a material file).
+    pub tint: [f32; 3],
 }
 
 impl BuiltInMaterial {
-    /// Its material file: white, so the part's Color tints it, its maps'
-    /// values as they are, with repeats hidden by lighter and darker
+    /// Its material file: in its tint (white, so a Part's Color tints it),
+    /// its maps' values as they are, with repeats hidden by lighter and darker
     /// patches only so courses and joints stay lined up.
-    fn file(&self) -> MaterialFile {
+    pub(crate) fn file(&self) -> MaterialFile {
         let packed = |channel| MapFile {
             path: Some(self.rough_ao_metal.0.clone()),
             channel: Some(channel),
             ..Default::default()
         };
         MaterialFile {
-            color: Some([1.0, 1.0, 1.0]),
+            color: Some(self.tint),
             metalness: Some(1.0),
             roughness: Some(1.0),
             maps: MaterialMaps {
@@ -70,6 +74,17 @@ impl BuiltInMaterial {
 /// already at its paths (a material file the user changed stays theirs).
 /// Gives whether it wrote anything.
 pub(crate) fn install(folder: &Path, material: &BuiltInMaterial) -> io::Result<bool> {
+    install_as(folder, material, &material.file())
+}
+
+/// [`install`], writing `file` as its material file (its own
+/// [`BuiltInMaterial::file`] with something changed, such as how often
+/// its maps repeat).
+pub(crate) fn install_as(
+    folder: &Path,
+    material: &BuiltInMaterial,
+    file: &MaterialFile,
+) -> io::Result<bool> {
     let mut wrote = false;
     let mut write_new = |path: &str, contents: &[u8]| -> io::Result<()> {
         let file = folder.join(path);
@@ -86,10 +101,7 @@ pub(crate) fn install(folder: &Path, material: &BuiltInMaterial) -> io::Result<b
     for (path, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
         write_new(path, bytes)?;
     }
-    write_new(
-        &material.material_file,
-        material_json(&material.file()).as_bytes(),
-    )?;
+    write_new(&material.material_file, material_json(file).as_bytes())?;
     Ok(wrote)
 }
 
@@ -119,6 +131,7 @@ mod tests {
             normal: ("assets/textures/test/thing_normal.jpg".into(), b"n"),
             rough_ao_metal: ("assets/textures/test/thing_rough_ao.jpg".into(), b"r"),
             normal_strength: 1.0,
+            tint: [1.0; 3],
         }
     }
 

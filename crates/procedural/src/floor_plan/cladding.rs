@@ -132,7 +132,9 @@ pub(super) fn skin(
         });
     };
     let mut at = start;
-    for &(from, to, sill, head, reach) in &face.holes {
+    // Shaped tops: what a shaped hole leaves of its box, on the skin.
+    let mut fills = Vec::new();
+    for (k, &(from, to, sill, head, reach)) in face.holes.iter().enumerate() {
         let wider = if round_trim { reach } else { 0.0 };
         let (from, to) = (from - wider - SHORT, to + wider + SHORT);
         let (sill, head) = (sill - SHORT, head + SHORT);
@@ -143,8 +145,18 @@ pub(super) fn skin(
         piece(from, to, bottom, sill.max(bottom));
         piece(from, to, head.min(top), top);
         at = to;
+        if let Some(Some(shape)) = face.shapes.get(k) {
+            fills.extend(super::openings::shaped::skin_fill(
+                face,
+                shape,
+                (from, to, sill.max(bottom), head.min(top)),
+                wider + SHORT,
+                (name, (near, far), look),
+            ));
+        }
     }
     piece(at, end, bottom, top);
+    out.extend(fills);
     out
 }
 

@@ -185,6 +185,67 @@ fn a_t_junction_has_one_mouth_with_two_rounded_corners() {
 }
 
 #[test]
+fn a_curving_side_roads_corners_leave_its_own_edge_and_meet_the_other_smoothly() {
+    // A road without curbs bending hard as it meets another (Paul's first
+    // road): each corner's arc must leave the side road's real edge, along
+    // it, not a straight line on from the mouth.
+    for curbs in [false, true] {
+        let mut world = World::new();
+        let major = road(
+            &mut world,
+            &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+            20.0,
+            curbs,
+        );
+        let minor = road(
+            &mut world,
+            &[
+                (-60.0, 0.0, 70.0),
+                (-30.0, 0.0, 50.0),
+                (-12.0, 0.0, 22.0),
+                (0.0, 0.0, 0.0),
+            ],
+            20.0,
+            curbs,
+        );
+        let (a, b) = (paved(&world, major), paved(&world, minor));
+        let found = mouths(&b, &a);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].corners.len(), 2, "curbs {curbs}");
+        for &(side, corner) in &found[0].corners {
+            let r = corner.radius;
+            // Its middle a radius from each road's edge, 10 out.
+            let on_minor = b.near(corner.center).unwrap();
+            let on_major = a.near(corner.center).unwrap();
+            assert!(
+                (on_minor.offset.abs() - (10.0 + r)).abs() < 0.02,
+                "{side} curbs {curbs}: {corner:?}"
+            );
+            assert!(
+                (on_major.offset.abs() - (10.0 + r)).abs() < 0.02,
+                "{side} curbs {curbs}: {corner:?}"
+            );
+            // Its ends on each edge, and along it there.
+            for (tangent, near) in [(corner.minor_tangent, &b), (corner.major_tangent, &a)] {
+                let edge = near.near(tangent).unwrap();
+                assert!(
+                    (edge.offset.abs() - 10.0).abs() < 0.02,
+                    "{side} curbs {curbs}: {corner:?}"
+                );
+                let radial = (tangent - corner.center).normalize();
+                assert!(
+                    radial.dot(edge.tangent).abs() < 0.02,
+                    "{side} curbs {curbs}: not along the edge"
+                );
+            }
+            // And the side road's own line there is where its curb stops.
+            let on_line = b.near(corner.minor_tangent).unwrap();
+            assert!((corner.minor_along - on_line.along).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
 fn the_street_sinks_and_stops_at_the_avenue_and_the_avenue_opens_its_curb() {
     let mut world = World::new();
     let (major, minor) = tee(&mut world, true);
@@ -553,9 +614,13 @@ fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_a
         let at = ground(x, z);
         assert!(at < road + SURFACE_RISE, "avenue ({x}, {z}) at {at}");
     }
-    // Behind the corner's curb, on the block, the sidewalk's ground is
-    // still at the curbs' top.
-    let block = ground(60.0, 18.0);
+    // Along the avenue, under its curb and sidewalk (solid down into the
+    // ground), the ground stays low, so the terrain's cells don't stand up
+    // in front of the curb; past them, on the block, it's at the curbs' top.
+    let avenue = PathSettings::of(world.get(major).unwrap()).unwrap();
+    let under = ground(60.0, avenue.width / 2.0 + 1.0);
+    assert!(under < road + SURFACE_RISE, "under the sidewalk at {under}");
+    let block = ground(60.0, avenue.level_span() + 1.0);
     assert!(block > road + 0.3, "block at {block}");
 }
 
@@ -630,6 +695,120 @@ fn stop_lines_stand_where_they_are_painted_across_the_lanes_coming_in() {
         item("TerrainPathSurface", "None"),
     );
     assert!(junctions::stop_lines(&world, minor).is_empty());
+}
+
+/// A roundabout's ring, `radius` units from its middle at the origin to
+/// its line, through 16 points.
+fn roundabout(world: &mut World, radius: f32, width: f32) -> InstanceId {
+    let points: Vec<(f32, f32, f32)> = (0..16)
+        .map(|k| {
+            let angle = std::f32::consts::TAU * k as f32 / 16.0;
+            (radius * angle.cos(), 0.0, radius * angle.sin())
+        })
+        .collect();
+    let ring = road(world, &points, width, true);
+    let spline = world.get(ring).unwrap().parent().unwrap();
+    set(world, spline, "Closed", Value::Bool(true));
+    set(world, ring, "Roundabout", Value::Bool(true));
+    set(world, ring, "CenterLine", item("TerrainPathLine", "None"));
+    ring
+}
+
+#[test]
+fn roads_coming_into_a_roundabout_give_way_to_it_at_a_dashed_line() {
+    let mut world = World::new();
+    let ring = roundabout(&mut world, 40.0, 18.0);
+    // Four streets, each wider than the ring, ending on its line; one
+    // without a centre line, which still paints its give-way line.
+    let ways = [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)];
+    let streets: Vec<InstanceId> = ways
+        .iter()
+        .map(|&(x, z)| {
+            road(
+                &mut world,
+                &[(x * 140.0, 0.0, z * 140.0), (x * 40.0, 0.0, z * 40.0)],
+                22.0,
+                true,
+            )
+        })
+        .collect();
+    set(
+        &mut world,
+        streets[3],
+        "CenterLine",
+        item("TerrainPathLine", "None"),
+    );
+    let circle = paved(&world, ring);
+    for &street in &streets {
+        assert!(circle.outranks(&paved(&world, street)));
+    }
+    // The ring carries round without stopping.
+    assert!(junctions::stop_lines(&world, ring).is_empty());
+    let mut generators = Generators::default();
+    let assets = Assets::new(std::env::temp_dir());
+    assert!(generators.update(&mut world, &assets).is_empty());
+    for (&street, &(x, z)) in streets.iter().zip(&ways) {
+        let stops = junctions::stop_lines(&world, street);
+        assert_eq!(stops.len(), 1, "{stops:?}");
+        let stop = stops[0];
+        assert!(stop.gives_way && stop.roundabout, "{stop:?}");
+        // Coming in towards the middle, outside the ring's outer edge.
+        let inward = glam::Vec2::new(-x, -z);
+        assert!(stop.arriving.distance(inward) < 1e-3, "{stop:?}");
+        let out = glam::Vec2::new(stop.middle.x, stop.middle.z).dot(-inward);
+        assert!(out > 40.0 + 9.0 && out < 40.0 + 9.0 + 6.0, "{out} {stop:?}");
+        // Painted as two rows of dashes: the paint's corners near the line
+        // stand in more than two places across the lanes, and two rows
+        // deep.
+        let near: Vec<Vec3> = corners_of(&world, &assets, street, "WhiteLines")
+            .into_iter()
+            .filter(|p| {
+                let along = glam::Vec2::new(p.x, p.z).dot(-inward);
+                (along - out).abs() < 3.0
+            })
+            .collect();
+        let across = |p: &Vec3| glam::Vec2::new(p.x, p.z).dot(glam::Vec2::new(-z, x));
+        let mut places: Vec<i32> = near
+            .iter()
+            .map(|p| (across(p) * 20.0).round() as i32)
+            .collect();
+        places.sort_unstable();
+        places.dedup();
+        assert!(places.len() >= 8, "{places:?}");
+        let mut rows: Vec<i32> = near
+            .iter()
+            .map(|p| (glam::Vec2::new(p.x, p.z).dot(-inward) * 20.0).round() as i32)
+            .collect();
+        rows.sort_unstable();
+        rows.dedup();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        // Its curbs stop at the ring's edge on both sides: the corner
+        // between two streets coming in beside each other isn't taken
+        // for one across the ring, in its middle.
+        let curbs = corners_of(&world, &assets, street, "Curbs");
+        assert!(!curbs.is_empty());
+        let inside = curbs
+            .iter()
+            .find(|p| glam::Vec2::new(p.x, p.z).length() < 40.0 + 9.0 - 4.0);
+        assert!(inside.is_none(), "{inside:?}");
+    }
+    // The ring keeps its outer curb between them (one street comes in
+    // across where its line starts and ends), and cuts it where each
+    // comes in.
+    let curbs = corners_of(&world, &assets, ring, "Curbs");
+    let outer_at = |degrees: f32| {
+        let way = glam::Vec2::from_angle(degrees.to_radians());
+        curbs.iter().any(|p| {
+            let at = glam::Vec2::new(p.x, p.z);
+            at.length() > 40.0 + 9.0 && at.normalize().dot(way) > 0.999
+        })
+    };
+    for between in [45.0, 135.0, 225.0, 315.0, 38.0, 322.0] {
+        assert!(outer_at(between), "{between}");
+    }
+    for coming_in in [0.0, 90.0, 180.0, 270.0] {
+        assert!(!outer_at(coming_in), "{coming_in}");
+    }
 }
 
 /// Every corner of `path`'s pieces named `name`, in world units.

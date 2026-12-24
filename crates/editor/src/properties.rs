@@ -27,8 +27,6 @@ pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up
 /// as 0.30000001 (the closest a 32-bit float gets).
 const MAX_DECIMALS: usize = 3;
-/// The width a UDim2's two axes need side by side.
-const UDIM2_ONE_ROW: f32 = 270.0;
 
 /// Whether the Properties panel lets you rename this Instance. Services keep
 /// their names, and a Script is named after its file, so renaming it here
@@ -311,6 +309,8 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanGutter
+                    | ClassName::PlanDownspout
                     | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
@@ -353,7 +353,9 @@ pub fn show(
                 && ((generator
                     && !matches!(
                         instance.class(),
-                        ClassName::BuildingGenerator | ClassName::TerrainPath
+                        ClassName::BuildingGenerator
+                            | ClassName::TerrainPath
+                            | ClassName::StreetFixture
                     )
                     && !plan)
                     || instance.class() == ClassName::Spline)
@@ -482,9 +484,11 @@ pub fn show(
             ui.push_id(id, |ui| {
                 let class = instance.class();
                 // The header already says the class, so its own row only
-                // shows when the filter asks for it.
+                // shows when the filter asks for it; a service's name can't
+                // change and the header says it, so a service has no Data
+                // section (Paul's 2026-12-24 review).
                 let data = [
-                    shows("Data", "Name"),
+                    shows("Data", "Name") && !class.is_service(),
                     filtering && shows("Data", "ClassName"),
                 ];
                 shown_any |= data.contains(&true);
@@ -567,6 +571,12 @@ pub fn show(
                             });
                     let enabled = (!locked || name == "Locked") && !replaced;
                     let made = ui.add_enabled_ui(enabled, |ui| match value {
+                        // What the game works out (a Climate's Now): read,
+                        // never set, so drawn as plain text, not a control.
+                        ref shown if groups::is_readout(instance.class(), name) => {
+                            values::readout(ui, instance.class(), name, shown);
+                            None
+                        }
                         // Who sits there is up to the game, not the editor.
                         Value::Instance(target)
                             if name == "Occupant"
@@ -616,6 +626,32 @@ pub fn show(
                         {
                             values::fixed_exposure(ui, multiplier)
                                 .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A seat's Disabled, shown the way round every other
+                        // switch is: Enabled, on while it can be sat in.
+                        Value::Bool(disabled)
+                            if instance.class().is_seat() && name == "Disabled" =>
+                        {
+                            let mut on = !disabled;
+                            crate::widgets::toggle(ui, &mut on)
+                                .changed()
+                                .then_some(Edit::Property(name, Value::Bool(!on)))
+                        }
+                        // A season's length, in its Climate's unit: game
+                        // days, or real minutes.
+                        Value::Number(number)
+                            if instance.class() == ClassName::ClimateSeason && name == "Length" =>
+                        {
+                            let in_minutes = instance
+                                .parent()
+                                .and_then(|climate| world.get(climate))
+                                .and_then(|climate| climate.property("LengthUnit"))
+                                .is_some_and(|unit| {
+                                    matches!(unit, Value::EnumItem(item) if item.item == "RealMinutes")
+                                });
+                            let rule = values::season_length(in_minutes);
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
                         }
                         // A number with no limits of its own, as a scrub box.
                         Value::Number(number)

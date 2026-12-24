@@ -1,0 +1,68 @@
+{
+  "de": {
+    "By the eave at": "An der Traufe bei",
+    "Downspout": "Fallrohr",
+    "Gutter": "Dachrinne",
+    "Under the gutter at": "Unter der Rinne bei"
+  },
+  "es": {
+    "By the eave at": "Junto al alero en",
+    "Downspout": "Bajante",
+    "Gutter": "Canalón",
+    "Under the gutter at": "Bajo el canalón en"
+  },
+  "fr": {
+    "By the eave at": "Près de l'avant-toit à",
+    "Downspout": "Descente",
+    "Gutter": "Gouttière",
+    "Under the gutter at": "Sous la gouttière à"
+  },
+  "it": {
+    "By the eave at": "Presso la gronda a",
+    "Downspout": "Pluviale",
+    "Gutter": "Grondaia",
+    "Under the gutter at": "Sotto la grondaia a"
+  },
+  "ja": {
+    "By the eave at": "軒先の位置",
+    "Downspout": "縦どい",
+    "Gutter": "雨どい",
+    "Under the gutter at": "雨どいの下の位置"
+  },
+  "ko": {
+    "By the eave at": "처마 위치",
+    "Downspout": "선홈통",
+    "Gutter": "물받이",
+    "Under the gutter at": "물받이 아래 위치"
+  },
+  "pl": {
+    "By the eave at": "Przy okapie w",
+    "Downspout": "Rura spustowa",
+    "Gutter": "Rynna",
+    "Under the gutter at": "Pod rynną w"
+  },
+  "pt-BR": {
+    "By the eave at": "Junto ao beiral em",
+    "Downspout": "Condutor",
+    "Gutter": "Calha",
+    "Under the gutter at": "Sob a calha em"
+  },
+  "ru": {
+    "By the eave at": "У карниза в точке",
+    "Downspout": "Водосточная труба",
+    "Gutter": "Водосток",
+    "Under the gutter at": "Под желобом в точке"
+  },
+  "tr": {
+    "By the eave at": "Saçak kenarında",
+    "Downspout": "İniş borusu",
+    "Gutter": "Oluk",
+    "Under the gutter at": "Oluğun altında"
+  },
+  "zh-Hans": {
+    "By the eave at": "靠近屋檐处",
+    "Downspout": "落水管",
+    "Gutter": "檐沟",
+    "Under the gutter at": "檐沟下方处"
+  }
+}

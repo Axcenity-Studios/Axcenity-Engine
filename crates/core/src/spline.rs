@@ -530,7 +530,8 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanRamp, PlanColumn,
 /// PlanBeam, PlanSkylight or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
-/// TerrainPath's road surface, curbs, sidewalks and lane paint: its
+/// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
+/// StreetFixture's piece and lines: its
 /// children are what it made from its settings (and its spline), made
 /// again whenever they change, and never saved, sent to other devices or
 /// kept in a save slot.
@@ -540,6 +541,7 @@ pub fn is_generator(class: ClassName) -> bool {
         ClassName::SplineMesh
             | ClassName::SplineScatter
             | ClassName::BuildingGenerator
+            | ClassName::StreetFixture
             | ClassName::PlanWall
             | ClassName::PlanOpening
             | ClassName::PlanRoom
@@ -565,11 +567,12 @@ pub fn is_generator(class: ClassName) -> bool {
 }
 
 /// What a generator holds that it didn't make: a SurfacePaint (scene
-/// paint), which is the user's paint on what it makes, so it's kept when
-/// the generator makes its pieces again, and saved and sent like anything
-/// else (it and everything in it).
+/// paint), which is the user's paint on what it makes, and a Sketch drawn
+/// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
+/// cuts cut it. They're kept when the generator makes its pieces again,
+/// and saved and sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
-    class == ClassName::SurfacePaint
+    matches!(class, ClassName::SurfacePaint | ClassName::Sketch)
 }
 
 /// The children of the generator `id` that it made: all of them but those

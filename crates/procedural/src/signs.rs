@@ -514,6 +514,54 @@ pub(crate) fn sign_model(settings: &SignSettings) -> Result<Model, String> {
     Model::from_primitives_with_copies(primitives, pieces).map_err(|err| format!("{err:?}"))
 }
 
+/// A sign's plates alone, at their real size, for hardware that carries a
+/// sign of its own (the rail crossing signal's crossbuck): their backs on
+/// a plane facing -Z, the stack's top middle at `top` (units). Each face's
+/// triangles in its sheeting, then the bare backs and edges in aluminium.
+pub(crate) fn plates_alone(
+    stack: &faces::Stack,
+    reflectivity: f32,
+    top: Vec3,
+) -> Vec<(ModelMaterial, axcenity_mesh_edit::profile::Body)> {
+    let mut faces: Vec<(Arc<Face>, Mesh)> = Vec::new();
+    let mut backs = Mesh::default();
+    for plate in &stack.plates {
+        let (normal, right) = (-Vec3::Z, -Vec3::X);
+        let frame = PlateFrame {
+            normal,
+            right,
+            back: top
+                + Vec3::Y * (plate.at.y * INCH)
+                + right * (plate.at.x * INCH)
+                + normal * (plate.forward * INCH),
+            turn: plate.turn,
+            scale: 1.0,
+        };
+        let face = &plate.face;
+        let mesh = match faces.iter_mut().find(|(f, _)| Arc::ptr_eq(f, face)) {
+            Some((_, mesh)) => mesh,
+            None => {
+                faces.push((face.clone(), Mesh::default()));
+                &mut faces.last_mut().expect("just pushed").1
+            }
+        };
+        add_plate(mesh, &mut backs, face, &frame);
+    }
+    let body = |mesh: Mesh| axcenity_mesh_edit::profile::Body {
+        positions: mesh.positions,
+        normals: mesh.normals,
+        uvs: mesh.uvs,
+        indices: mesh.indices,
+        pieces: Vec::new(),
+    };
+    let mut out: Vec<_> = faces
+        .into_iter()
+        .map(|(face, mesh)| (face_material(&face, reflectivity), body(mesh)))
+        .collect();
+    out.push((aluminium(), body(backs)));
+    out
+}
+
 /// A plate: its face (and back, when printed both sides) in `face`'s
 /// mesh, its bare back and edge in `backs`.
 fn add_plate(mesh: &mut Mesh, backs: &mut Mesh, face: &Face, frame: &PlateFrame) {

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Railroad crossings: track through concrete crossing panels, the flashing-light signal and gate, and the relay bungalow"
+details = "Terrain ▸ Street kit has a new Railroad crossing group, each at its real size: a grade crossing for a two-lane road with standard-gauge track on wood ties in ballast, concrete panels level with the rails, rubber flangeways and asphalt ramps up to it; the flashing-light signal with its crossbuck, bell, red lamps and striped gate, raised with the lamps dark or down across the road with them lit; and the steel relay bungalow beside the line."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

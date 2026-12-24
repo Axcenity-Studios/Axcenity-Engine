@@ -152,6 +152,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathTreeGrate",
         items: &["Square", "Round"],
     },
+    // The kind of a TerrainPath's street trees.
+    PropertyEnum {
+        name: "TerrainPathStreetTree",
+        items: &["Maple", "Oak", "Birch", "Poplar"],
+    },
+    // What stands along a boardwalk TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathBoardwalkRailing",
+        items: &["None", "Posts", "Railing"],
+    },
     // A TerrainPath's bike lanes.
     PropertyEnum {
         name: "TerrainPathBikeLane",
@@ -161,11 +171,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // streetlights.
     PropertyEnum {
         name: "TerrainPathBarrier",
-        items: &["None", "Guardrail", "ConcreteBarrier", "ThrieBeam"],
+        items: &[
+            "None",
+            "Guardrail",
+            "ConcreteBarrier",
+            "ThrieBeam",
+            "FShape",
+            "ConstantSlope",
+            "Cable",
+            "WaterFilled",
+        ],
     },
     PropertyEnum {
         name: "TerrainPathBarrierEnds",
         items: &["TurnedDown", "ExtruderHead", "Rounded"],
+    },
+    // What shields a concrete barrier's ends from oncoming traffic.
+    PropertyEnum {
+        name: "TerrainPathCushions",
+        items: &["None", "SandBarrels", "CrashCushion"],
     },
     PropertyEnum {
         name: "TerrainPathSides",
@@ -173,7 +197,27 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathLights",
-        items: &["None", "Arm", "Lantern"],
+        items: &["None", "Arm", "Lantern", "HighMast"],
+    },
+    // What a TerrainPath's cobra-head streetlights stand on.
+    PropertyEnum {
+        name: "TerrainPathLightBases",
+        items: &["Cover", "Plate"],
+    },
+    // The sign gantries over a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathGantries",
+        items: &["None", "SignBridge", "Cantilever"],
+    },
+    // The mileposts along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathMileposts",
+        items: &["None", "Miles", "Tenths"],
+    },
+    // The utility poles strung along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathUtilityPoles",
+        items: &["None", "Wood", "Concrete"],
     },
     // The posts marking a TerrainPath's edges.
     PropertyEnum {
@@ -227,6 +271,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
+    },
+    // The shape of a PlanOpening's top (world building).
+    PropertyEnum {
+        name: "PlanOpeningTop",
+        items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
@@ -304,7 +353,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",
-        items: &["Automatic", "AtEveryEnd"],
+        items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
@@ -495,6 +544,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "RoadSignDirection",
         items: &["Right", "Left"],
+    },
+    // What a road puts up where it meets a bigger one (`procedural`'s
+    // `junction_control`).
+    PropertyEnum {
+        name: "TerrainPathJunctionControl",
+        items: &["None", "Yield", "Stop", "AllWayStop", "Signals"],
     },
     PropertyEnum {
         name: "RoadSignPlaque",

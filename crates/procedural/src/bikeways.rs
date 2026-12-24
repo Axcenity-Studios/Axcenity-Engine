@@ -24,19 +24,29 @@ use crate::streetscape::{Seat, add, arc, at_along, fan, right_of};
 pub const BIKE_LANE: f64 = 1.5 / 0.35;
 pub const BUFFER: f64 = 0.6 / 0.35;
 pub const LEAST_TRAVEL_LANE: f64 = 3.0 / 0.35;
-/// The buffer's hatching: a 100 mm bar at 45 degrees every 3 m.
+/// The buffer's hatching: a 100 mm bar every 3 m, at 45 degrees to the
+/// lane (the MUTCD allows 30 to 45).
 const HATCH: f64 = 0.1 / 0.35;
 const HATCH_SPACING: f64 = 3.0 / 0.35;
+const HATCH_ANGLE: f64 = 45.0;
 /// Symbols: the first this far past a stretch's start (where a road
 /// meets it, from the rider's side), then one every 50 m.
 const SYMBOL_IN: f64 = 4.0 / 0.35;
 const SYMBOL_SPACING: f64 = 50.0 / 0.35;
 /// How much longer the symbols are drawn along the lane than across, so
-/// they read from a bike's saddle, as they're painted.
-const STRETCH: f64 = 1.6;
+/// they read from a bike's saddle, as they're painted: the bicycle comes
+/// out 2.4 m long (the MUTCD's example is 1.8 m, which looks squat from
+/// so low an eye) and 1 m across.
+const STRETCH: f64 = 1.85;
 
 /// How much higher each of a symbol's strokes is than the one before.
-const STROKE_STEP: f64 = 0.0006;
+const STROKE_STEP: f64 = 0.0004;
+/// The worn road paint every marking is drawn in, for the editor to write.
+pub use crate::roads::PAINT_MATERIAL;
+/// Units each layer of paint stands over what it's painted on.
+pub(crate) use crate::roads::PAINT_RISE;
+/// Units a texture coordinate is, as the road's sweeps lay them.
+const TILE: f32 = 8.0;
 
 /// Green bike lane paint (sRGB).
 pub(crate) const BIKE_GREEN: Color3 = Color3::new(0.2, 0.52, 0.28);
@@ -142,94 +152,256 @@ pub(crate) fn green(path: &PathSettings, lay: Layout) -> Option<(f64, f64)> {
         .then_some((lay.inner + LINE_WIDTH / 2.0, lay.outer))
 }
 
-/// The buffer's hatching and the lane's symbols on one side (`left` or
-/// not) of `run`, a stretch of the road's line between junctions, its
-/// paint's top `top` above the line: each a flat solid `depth` deep.
+/// A frame on one side's lane of `run`, at `rider` units from where its
+/// riders come in: X out from the road's line (the rider's right), Z the
+/// way they go, its top `top` over the line.
+struct Lane<'a> {
+    run: &'a [DVec3],
+    length: f64,
+    left: bool,
+    top: f64,
+}
+
+impl Lane<'_> {
+    fn new(run: &[DVec3], left: bool, top: f64) -> Lane<'_> {
+        let length = run.windows(2).map(|w| flat(w[0], w[1])).sum();
+        Lane {
+            run,
+            length,
+            left,
+            top,
+        }
+    }
+
+    fn seat(&self, rider: f64, across: f64) -> Seat {
+        let along = if self.left {
+            self.length - rider
+        } else {
+            rider
+        };
+        let (at, way) = at_along(self.run, along.clamp(0.0, self.length));
+        let side = if self.left { -1.0 } else { 1.0 };
+        let out = right_of(way) * side;
+        Seat {
+            top: at + out * across + DVec3::Y * self.top,
+            right: out,
+            way: way * side,
+        }
+    }
+
+    /// A flat strip of paint from `x0` to `x1` out from the line, `r0` to
+    /// `r1` from the riders' start, following the line.
+    fn strip(&self, (r0, r1): (f64, f64), (x0, x1): (f64, f64), into: &mut Body) {
+        let (r0, r1) = (r0.max(0.0), r1.min(self.length));
+        if r1 - r0 < 0.02 {
+            return;
+        }
+        let steps = ((r1 - r0) / 2.0).ceil().max(1.0) as usize;
+        let edge = |k: usize| {
+            let seat = self.seat(r0 + (r1 - r0) * k as f64 / steps as f64, 0.0);
+            (seat.at(x0, 0.0, 0.0), seat.at(x1, 0.0, 0.0))
+        };
+        let mut last = edge(0);
+        for k in 1..=steps {
+            let next = edge(k);
+            flat_quad(into, [last.0, last.1, next.1, next.0]);
+            last = next;
+        }
+    }
+
+    /// A dotted line from `x.0` to `x.1` out from the road's line, from
+    /// `r0` to `r1` from the riders' start.
+    fn dots(&self, (r0, r1): (f64, f64), x: (f64, f64), into: &mut Body) {
+        let mut r = r0;
+        while r < r1 {
+            self.strip((r, (r + DOT).min(r1)), x, into);
+            r += DOT + DOT_GAP;
+        }
+    }
+}
+
+/// A flat quad facing up, its corners round it either way.
+fn flat_quad(body: &mut Body, corners: [DVec3; 4]) {
+    let up = (corners[1] - corners[0]).cross(corners[2] - corners[0]).y > 0.0;
+    let base = body.positions.len() as u32;
+    for p in corners {
+        body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+        body.normals.push([0.0, 1.0, 0.0]);
+        body.uvs.push([0.0, 0.0]);
+    }
+    if up {
+        body.indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    } else {
+        body.indices
+            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+    }
+}
+
+/// Dotted lines (and dashes of green, as `green` asks): 600 mm of paint
+/// then 1.8 m of none, as lane lines are dotted where cars cross them.
+const DOT: f64 = 0.6 / 0.35;
+const DOT_GAP: f64 = 1.8 / 0.35;
+/// Before a junction the lane's lines are dotted this far back (or half
+/// the stretch), and its buffer isn't hatched, so turning cars can merge
+/// across.
+const APPROACH: f64 = 15.0 / 0.35;
+/// Green through a junction: 1.8 m blocks 1.8 m apart.
+const GREEN_DASH: f64 = 1.8 / 0.35;
+
+/// What one side's lane paints along `run` (`left` or not), a stretch of
+/// the road's line between junctions, `meets` saying which of its ends
+/// (its first point, its last) a junction cuts: its lines, solid but for
+/// the approach to a junction, where they're dotted; the buffer's
+/// hatching up to there; and the symbols from where the riders come in.
+/// Flat paint `top` over the line.
 pub(crate) fn marks(
     path: &PathSettings,
     lay: Layout,
     run: &[DVec3],
+    meets: [bool; 2],
     left: bool,
     top: f64,
-    depth: f64,
 ) -> Body {
     let mut body = Body::default();
-    let length: f64 = run.windows(2).map(|w| flat(w[0], w[1])).sum();
-    let side = if left { -1.0 } else { 1.0 };
-    // A frame `across` units out from the line on the lane's side, at
-    // `along`: X out from the line (the rider's right), Z the way its
-    // traffic goes (the line's way on the right, against it on the left).
-    let seat_at = |along: f64, across: f64| {
-        let (at, way) = at_along(run, along);
-        let out = right_of(way) * side;
-        Seat {
-            top: at + out * across + DVec3::Y * top,
-            right: out,
-            way: way * side,
-        }
+    let lane = Lane::new(run, left, top);
+    let length = lane.length;
+    // Where the riders' stretch ends at a junction, its approach.
+    let ends_at_junction = if left { meets[0] } else { meets[1] };
+    let open = if ends_at_junction {
+        (length - APPROACH).max(length / 2.0)
+    } else {
+        length
     };
+    let half = LINE_WIDTH / 2.0;
+    let mut lines = vec![lay.inner];
     if path.bike_lanes == BikeLane::Buffered {
-        let (x0, x1) = (lay.travel + LINE_WIDTH / 2.0, lay.inner - LINE_WIDTH / 2.0);
-        let slant = x1 - x0;
+        lines.push(lay.travel);
+    }
+    for &at in &lines {
+        lane.strip((0.0, open), (at - half, at + half), &mut body);
+        lane.dots((open, length), (at - half, at + half), &mut body);
+    }
+    if path.bike_lanes == BikeLane::Buffered {
+        // Bars at HATCH_ANGLE to the lane, pointing the way traffic goes,
+        // from one line's inside to the other's.
+        let (x0, x1) = (lay.travel + half, lay.inner - half);
+        let run_along = (x1 - x0) / HATCH_ANGLE.to_radians().tan();
+        let bar = HATCH / HATCH_ANGLE.to_radians().sin();
         let mut d = HATCH_SPACING / 2.0;
-        while d + slant + HATCH < length - 1.0 {
-            // Seated on the line, so X is units out from it.
-            let seat = seat_at(d, 0.0);
-            let bar = [
+        while d + run_along + bar < open - 1.0 {
+            let seat = lane.seat(d, 0.0);
+            let corners = [
                 DVec2::new(x0, 0.0),
-                DVec2::new(x0, HATCH),
-                DVec2::new(x1, HATCH + slant),
-                DVec2::new(x1, slant),
+                DVec2::new(x0, bar),
+                DVec2::new(x1, bar + run_along),
+                DVec2::new(x1, run_along),
             ];
-            add(
-                &mut body,
-                fan(&seat, bar[0], &bar[1..], (0.0, depth), false),
-            );
+            let mut part = fan(&seat, corners[0], &corners[1..], (0.0, PAINT_RISE), false);
+            part.pieces.clear();
+            add(&mut body, part);
             d += HATCH_SPACING;
         }
     }
-    // The symbols, from where the riders come in.
     let middle = (lay.inner + lay.outer) / 2.0;
     let long = symbol_length();
     if length >= 2.0 * SYMBOL_IN + long {
-        let mut k = 0.0;
-        loop {
-            let from = SYMBOL_IN + k * SYMBOL_SPACING;
-            if from + long > length - SYMBOL_IN {
-                break;
-            }
-            let along = if left { length - from } else { from };
-            let seat = seat_at(along, middle);
-            add(&mut body, symbol(&seat, depth));
-            k += 1.0;
+        let mut from = SYMBOL_IN;
+        while from + long <= length - SYMBOL_IN {
+            add(&mut body, symbol(&lane.seat(from, middle)));
+            from += SYMBOL_SPACING;
         }
     }
+    planar_uvs(&mut body);
     body
 }
 
-/// Units the symbol and its arrow take along the lane.
-fn symbol_length() -> f64 {
-    2.9 / 0.35 * STRETCH
+/// What a lane paints across a junction it runs through, `through` the
+/// stretch of the road's line the junction takes: dotted lines along both
+/// its edges, and with green lanes dashes of green between them (white,
+/// green).
+pub(crate) fn through(
+    path: &PathSettings,
+    lay: Layout,
+    through: &[DVec3],
+    left: bool,
+    top: f64,
+) -> (Body, Body) {
+    let (mut white, mut green) = (Body::default(), Body::default());
+    if !path.bike_lane_junctions {
+        return (white, green);
+    }
+    let lane = Lane::new(through, left, top);
+    let length = lane.length;
+    let half = LINE_WIDTH / 2.0;
+    for at in [lay.inner, lay.outer - half] {
+        lane.dots((0.0, length), (at - half, at + half), &mut white);
+    }
+    if path.bike_lane_green {
+        let mut r = GREEN_DASH * 0.5;
+        while r < length {
+            lane.strip(
+                (r, (r + GREEN_DASH).min(length)),
+                (lay.inner + half, lay.outer - LINE_WIDTH),
+                &mut green,
+            );
+            r += 2.0 * GREEN_DASH;
+        }
+    }
+    planar_uvs(&mut white);
+    planar_uvs(&mut green);
+    (white, green)
 }
 
-/// A bicycle and rider seen from the side, and an arrow ahead of it, on
-/// the pavement at `seat` (X across the lane, Z the way its traffic goes,
-/// the symbol's foot at Z 0): each stroke a flat solid `depth` deep.
-fn symbol(seat: &Seat, depth: f64) -> Body {
+/// The paint's texture laid flat in the world, one copy over its
+/// material's 1.2 m, as a sweep's is.
+fn planar_uvs(body: &mut Body) {
+    body.uvs = body
+        .positions
+        .iter()
+        .map(|p| [p[0] / TILE, p[2] / TILE])
+        .collect();
+}
+
+/// Units the symbol (the bicycle, the gap and the arrow) takes along the
+/// lane.
+fn symbol_length() -> f64 {
+    (BIKE_LONG + ARROW_GAP + ARROW_LONG) / 0.35
+}
+
+/// Metres the bicycle takes along the lane (its wheels', stretched), the
+/// gap after it and the arrow's length.
+const BIKE_LONG: f64 = 1.29 * STRETCH;
+const ARROW_GAP: f64 = 1.2;
+const ARROW_LONG: f64 = 1.8;
+/// How much smaller than life the bicycle is drawn across the lane, so it
+/// stays inside the lines.
+const BIKE_ACROSS: f64 = 0.85;
+
+/// A bicycle and rider seen from the side, lying along the lane with its
+/// front wheel the way the riders go, and an arrow ahead of it, on the
+/// pavement at `seat` (X across the lane, Z the way its traffic goes, the
+/// symbol starting at Z 0 in the lane's middle): flat paint, each stroke
+/// a hair over the one before so crossing strokes don't fight.
+fn symbol(seat: &Seat) -> Body {
     let mut body = Body::default();
-    // Each stroke stands a hair above the last, so where two cross, one
-    // is on top rather than both fighting to be seen.
     let level = std::cell::Cell::new(0.0);
     let next = || {
         level.set(level.get() + STROKE_STEP);
-        (-level.get(), depth)
+        (-level.get(), PAINT_RISE)
     };
-    // Metres on the stencil (X the way the bicycle faces, Y up the
-    // symbol, the way the riders go) to the seat's plane: the bicycle faces
-    // left as riders come up to it, as stencilled.
-    let at = |x: f64, y: f64| DVec2::new(-x / 0.35, y / 0.35 * STRETCH);
+    // Metres on the stencil (X the way the bicycle faces, Y up it, the
+    // ground under its wheels at 0) to the seat's plane: X along the lane,
+    // stretched as stencils are, from Z 0; Y across it, the bicycle's top
+    // to the rider's left (towards the traffic), centred.
+    let bike = |x: f64, y: f64| {
+        DVec2::new(
+            -(y - 0.62) * BIKE_ACROSS / 0.35,
+            (x + 0.645) * STRETCH / 0.35,
+        )
+    };
     let mut stroke = |a: (f64, f64), b: (f64, f64), width: f64| {
-        let (a, b) = (at(a.0, a.1), at(b.0, b.1));
+        let (a, b) = (bike(a.0, a.1), bike(b.0, b.1));
         let along = (b - a).normalize_or_zero();
         let across = DVec2::new(-along.y, along.x) * (width / 0.35 / 2.0);
         // Its ends run a little past the points, so strokes meet.
@@ -255,30 +427,39 @@ fn symbol(seat: &Seat, depth: f64) -> Body {
     stroke(shoulder, (0.27, 0.7), 0.05);
     stroke((-0.1, 0.62), (0.13, 0.5), 0.065);
     stroke((0.13, 0.5), (0.02, 0.3), 0.05);
-    // The arrow's shaft.
-    stroke((0.0, 1.55), (0.0, 2.35), 0.1);
-    // The wheels: rings round each hub.
+    // The wheels: rings round each hub, one level a wheel.
     for hub in [rear, front] {
         let (r0, r1) = (0.215, 0.265);
         let ring = |r: f64| -> Vec<DVec2> {
             arc(r, 0.0, std::f64::consts::TAU, 28)
                 .into_iter()
-                .map(|p| at(hub.0 + p.x, hub.1 + p.y))
+                .map(|p| bike(hub.0 + p.x, hub.1 + p.y))
                 .collect()
         };
         let (inside, outside) = (ring(r0), ring(r1));
+        let level = next();
         for k in 0..inside.len() - 1 {
             let rim = [inside[k + 1], outside[k + 1], outside[k]];
-            add(&mut body, fan(seat, inside[k], &rim, next(), false));
+            add(&mut body, fan(seat, inside[k], &rim, level, false));
         }
     }
-    // The head and the arrow's head.
     let head: Vec<DVec2> = arc(0.095, 0.0, std::f64::consts::TAU, 16)
         .into_iter()
-        .map(|p| at(0.22 + p.x, 1.13 + p.y))
+        .map(|p| bike(0.22 + p.x, 1.13 + p.y))
         .collect();
-    add(&mut body, fan(seat, at(0.22, 1.13), &head, next(), true));
-    let tip = [at(0.24, 2.35), at(0.0, 2.9), at(-0.24, 2.35)];
+    add(&mut body, fan(seat, bike(0.22, 1.13), &head, next(), true));
+    // The arrow, in metres along the lane from where it starts and across
+    // from the lane's middle: a 150 mm shaft, a head 500 mm across.
+    let start = BIKE_LONG + ARROW_GAP;
+    let arrow = |along: f64, across: f64| DVec2::new(across / 0.35, (start + along) / 0.35);
+    let shaft = [
+        arrow(0.0, -0.075),
+        arrow(1.05, -0.075),
+        arrow(1.05, 0.075),
+        arrow(0.0, 0.075),
+    ];
+    add(&mut body, fan(seat, shaft[0], &shaft[1..], next(), false));
+    let tip = [arrow(1.0, 0.25), arrow(ARROW_LONG, 0.0), arrow(1.0, -0.25)];
     add(&mut body, fan(seat, tip[0], &tip[1..], next(), false));
     body.pieces.clear();
     body

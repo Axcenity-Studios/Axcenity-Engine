@@ -234,6 +234,20 @@ fn an_obj_export_reads_back_with_its_objects_materials_and_textures() {
         files.textures[0].0,
         "My_House_textures/Painted_wood_color.png"
     );
+    // Its 0.8 grey tint is in the texture, which Blender and SketchUp
+    // show without `Kd`: red 255 times 0.8 in linear light is 231.
+    let painted = files.mtl.split("newmtl Painted_wood").nth(1).unwrap();
+    assert!(painted.starts_with("\nKd 1 1 1\n"), "{painted}");
+    let pixels = image::load_from_memory(&files.textures[0].1)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(pixels.get_pixel(0, 0).0, [231, 0, 0, 255]);
+    // An untinted look keeps its colour in Kd.
+    assert!(
+        files.mtl.contains("newmtl Brick\nKd 0.6 0.2 0.1\n"),
+        "{}",
+        files.mtl
+    );
 
     let folder = std::env::temp_dir().join(format!("axcenity-obj-export-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
@@ -280,4 +294,137 @@ fn nothing_drawn_is_nothing_written() {
     // An empty object isn't listed as something to import.
     let objects = list_objects(&glb, ModelFormat::Gltf).unwrap();
     assert!(objects.is_empty(), "{objects:?}");
+}
+
+#[test]
+fn prim_names_are_usd_identifiers() {
+    use crate::scene_export::prim_name;
+    assert_eq!(prim_name("Level 1"), "Level_1");
+    assert_eq!(prim_name("1st floor"), "_1st_floor");
+    assert_eq!(prim_name("Küche"), "K_che");
+    assert_eq!(prim_name("???"), "Object");
+    assert_eq!(prim_name(""), "Object");
+}
+
+#[test]
+fn a_usd_export_is_in_metres_with_its_tree_and_shared_looks() {
+    use crate::scene_export::export_usda;
+    let nodes = house();
+    let files = export_usda(&nodes, &options(&nodes), "My House", |_| None);
+    let usda = &files.usda;
+    assert!(usda.starts_with("#usda 1.0"), "{}", &usda[..40]);
+    assert!(usda.contains("defaultPrim = \"My_House\""), "{usda}");
+    assert!(usda.contains("metersPerUnit = 1"));
+    assert!(usda.contains("upAxis = \"Y\""));
+    for prim in [
+        "def Xform \"House\"",
+        "def Xform \"Level_1\"",
+        "def Mesh \"Wall\"",
+        "def Mesh \"Door\"",
+        "def Mesh \"Floor\"",
+    ] {
+        assert!(usda.contains(prim), "{prim} in\n{usda}");
+    }
+    assert_eq!(files.report.parts, 3);
+    assert_eq!(files.report.materials, 2, "the wall and floor share Brick");
+    assert_eq!(usda.matches("def Material ").count(), 2);
+    assert_eq!(usda.matches("rel material:binding").count(), 3);
+    assert!(files.textures.is_empty());
+
+    // In engine units the stage says how long a unit is.
+    let units = ExportOptions {
+        scale: Scale::Units,
+        ..options(&nodes)
+    };
+    let files = export_usda(&nodes, &units, "House", |_| None);
+    assert!(
+        files.usda.contains("metersPerUnit = 0.35"),
+        "{}",
+        &files.usda[..300]
+    );
+}
+
+#[test]
+fn a_part_with_two_looks_gets_a_subset_for_each() {
+    use crate::scene_export::export_usda;
+    let mut wall = part(
+        "Wall",
+        [4.0, 3.0, 0.5],
+        [0.0; 3],
+        look("Brick", [0.6, 0.2, 0.1, 1.0]),
+    );
+    wall.looks.push(look("Paint", [0.9, 0.9, 0.85, 1.0]));
+    for triangle in wall.mesh.triangles.iter_mut().take(2) {
+        triangle.surface = crate::Surface::Outer(1);
+    }
+    let nodes = vec![node(None, wall)];
+    let files = export_usda(&nodes, &options(&nodes), "Wall", |_| None);
+    let usda = &files.usda;
+    assert_eq!(usda.matches("def GeomSubset ").count(), 2, "{usda}");
+    assert!(usda.contains("uniform token subsetFamily:materialBind:familyType = \"partition\""));
+    assert_eq!(files.report.materials, 2);
+}
+
+/// Four looks whose names clash once spelled for a file: a built-in Wood
+/// in two colours (as a baked plan names them), a Wood and a "Wood 2".
+fn clashing_looks() -> Vec<ExportNode> {
+    let looks = [
+        look(":built-in/Wood", [0.5, 0.3, 0.1, 1.0]),
+        look(":built-in/Wood", [0.6, 0.4, 0.2, 1.0]),
+        look("Wood", [0.7, 0.5, 0.3, 1.0]),
+        look("Wood 2", [0.8, 0.6, 0.4, 1.0]),
+    ];
+    let mut nodes = vec![group("House", None)];
+    for (i, look) in looks.into_iter().enumerate() {
+        let at = [i as f32 * 2.0, 0.5, 0.0];
+        nodes.push(node(Some(0), part("Post", [1.0; 3], at, look)));
+    }
+    nodes
+}
+
+#[test]
+fn every_material_has_its_own_name_as_each_file_spells_it() {
+    use std::collections::HashSet;
+    let nodes = clashing_looks();
+    let options = options(&nodes);
+
+    let files = export_obj(&nodes, &options, "House", |_| None);
+    let mtl: Vec<&str> = files
+        .mtl
+        .lines()
+        .filter_map(|line| line.strip_prefix("newmtl "))
+        .collect();
+    assert_eq!(mtl.len(), 4, "{mtl:?}");
+    assert_eq!(
+        mtl.iter().collect::<HashSet<_>>().len(),
+        4,
+        "unique: {mtl:?}"
+    );
+    assert!(mtl.iter().all(|n| !n.contains("built")), "{mtl:?}");
+    assert_eq!(mtl[0], "Wood");
+
+    let usda = crate::scene_export::export_usda(&nodes, &options, "House", |_| None).usda;
+    let looks: Vec<&str> = usda
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("def Material \""))
+        .collect();
+    assert_eq!(looks.len(), 4, "{looks:?}");
+    assert_eq!(
+        looks.iter().collect::<HashSet<_>>().len(),
+        4,
+        "unique: {looks:?}"
+    );
+    assert!(looks.iter().all(|n| !n.contains("built")), "{looks:?}");
+
+    let (glb, _) = export_glb(&nodes, &options, |_| None);
+    let objects = list_objects(&glb, ModelFormat::Gltf).unwrap();
+    let names: HashSet<&str> = objects
+        .iter()
+        .flat_map(|o| o.materials.iter().map(String::as_str))
+        .collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(
+        names.contains("Wood"),
+        "a built-in Wood is called Wood: {names:?}"
+    );
 }

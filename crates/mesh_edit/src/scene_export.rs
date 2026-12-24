@@ -13,7 +13,8 @@
 //!
 //! Textures are put inside a `.glb` (PNG and JPEG files as they are,
 //! anything else as PNG), so it's one file to send; an `.obj` gets them
-//! as files beside it ([`ObjFiles::textures`]).
+//! as files beside it ([`ObjFiles::textures`]). A `.usda` (and the `.usdz`
+//! the editor packs it into) keeps the tree as the `.glb` does (`usd.rs`).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -24,6 +25,9 @@ use serde_json::{Value, json};
 use crate::glb::{EmbeddedImage, EmbeddedMaps, File, MaterialMaps, surface_triangles};
 use crate::group::{GroupLook, GroupSource};
 use crate::{Mesh, Surface};
+
+mod usd;
+pub use usd::{UsdFiles, export_usda, prim_name};
 
 /// What one length of the engine is in the file.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -192,26 +196,36 @@ impl<R: FnMut(&str) -> Option<Vec<u8>>> Images<R> {
 struct Materials {
     index_of: HashMap<String, usize>,
     names: Vec<String>,
+    /// How a name is spelled in the file (`plain_name` in an `.mtl`,
+    /// `prim_name` in USD), so names are unique as written.
+    spell: fn(&str) -> String,
 }
 
 impl Materials {
+    /// Names as they are, spaces and all (glTF).
     fn new() -> Self {
+        Self::spelled(str::to_owned)
+    }
+
+    fn spelled(spell: fn(&str) -> String) -> Self {
         Self {
             index_of: HashMap::new(),
             names: Vec::new(),
+            spell,
         }
     }
 
-    /// The material for `look`, and whether it's new (`Err` names it).
+    /// The material for `look`, and whether it's new (`Err` names it,
+    /// spelled for the file and unlike every name before it).
     fn find(&mut self, look: &GroupLook) -> Result<usize, String> {
         if let Some(&index) = self.index_of.get(&look.key()) {
             return Ok(index);
         }
-        let base = look.display_name();
-        let mut name = base.clone();
+        let base = export_name(look);
+        let mut name = (self.spell)(&base);
         let mut n = 2;
         while self.names.contains(&name) {
-            name = format!("{base} {n}");
+            name = (self.spell)(&format!("{base} {n}"));
             n += 1;
         }
         Err(name)
@@ -222,6 +236,17 @@ impl Materials {
         let index = self.names.len() - 1;
         self.index_of.insert(look.key(), index);
         index
+    }
+}
+
+/// A look's material name for another program: a built-in material
+/// (`:built-in/Wood`, as baked plans and sketches name it) by its own
+/// name (`Wood`).
+fn export_name(look: &GroupLook) -> String {
+    let name = look.display_name();
+    match axcenity_core::Material::of_model_material(&name) {
+        Some(material) => material.as_str().to_owned(),
+        None => name,
     }
 }
 
@@ -385,7 +410,7 @@ pub fn export_obj(
         read,
         seen: HashMap::new(),
     };
-    let mut materials = Materials::new();
+    let mut materials = Materials::spelled(plain_name);
     // Texture file written for each image, by its hash.
     let mut texture_of: HashMap<u64, String> = HashMap::new();
     let texture_folder = format!("{}_textures", plain_name(stem));
@@ -413,7 +438,6 @@ pub fn export_obj(
             let name = match materials.find(look) {
                 Ok(index) => materials.names[index].clone(),
                 Err(name) => {
-                    let name = plain_name(&name);
                     let embedded = images.embedded(look, &mut out.report.notes);
                     write_mtl(
                         &mut out,
@@ -482,6 +506,20 @@ fn write_mtl(
     let material = &look.material;
     let [r, g, b, a] = material.base_color;
     let [er, eg, eb] = material.emissive;
+    // Blender and SketchUp show `map_Kd` as it is and leave `Kd` out, so a
+    // tinted texture (a wood a frame colour darkens) is written tinted,
+    // with `Kd` white so a program that multiplies the two doesn't tint it
+    // twice.
+    let tinted = embedded
+        .base_color
+        .as_ref()
+        .filter(|_| [r, g, b].iter().any(|c| (c - 1.0).abs() > 1e-3))
+        .and_then(|image| tinted(image, [r, g, b]));
+    let [r, g, b] = if tinted.is_some() {
+        [1.0; 3]
+    } else {
+        [r, g, b]
+    };
     let mtl = &mut out.mtl;
     let _ = writeln!(mtl, "\nnewmtl {name}");
     let _ = writeln!(mtl, "Kd {r} {g} {b}");
@@ -510,7 +548,7 @@ fn write_mtl(
             .clone()
     };
     let mut lines = Vec::new();
-    if let Some(image) = &embedded.base_color {
+    if let Some(image) = tinted.as_ref().or(embedded.base_color.as_ref()) {
         lines.push(format!("map_Kd {}", file_of(image, "color")));
         if material.alpha_mode != axcenity_assets::AlphaMode::Opaque {
             lines.push(format!("map_d {}", file_of(image, "color")));
@@ -527,6 +565,42 @@ fn write_mtl(
     for line in lines {
         let _ = writeln!(out.mtl, "{line}");
     }
+}
+
+/// `image` with its colour multiplied by `tint`, in linear light as glTF
+/// multiplies a base colour texture by its factor; alpha is kept.
+fn tinted(image: &EmbeddedImage, tint: [f32; 3]) -> Option<EmbeddedImage> {
+    let mut pixels = image::load_from_memory(&image.png).ok()?.into_rgba8();
+    let to_linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let to_srgb = |c: f32| {
+        if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    // One table per channel: every pixel's byte looked up, not worked out.
+    let tables: Vec<[u8; 256]> = tint
+        .iter()
+        .map(|&t| {
+            std::array::from_fn(|v| {
+                let linear = to_linear(v as f32 / 255.0) * t.clamp(0.0, 1.0);
+                (to_srgb(linear) * 255.0).round() as u8
+            })
+        })
+        .collect();
+    for pixel in pixels.pixels_mut() {
+        for (channel, table) in tables.iter().enumerate() {
+            pixel[channel] = table[pixel[channel] as usize];
+        }
+    }
+    EmbeddedImage::from_rgba(pixels.width(), pixels.height(), pixels.as_raw())
 }
 
 /// The box (in units) every drawn part of `nodes` fills, or `None`.

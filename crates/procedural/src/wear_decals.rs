@@ -61,6 +61,7 @@ pub enum WearDecal {
     YellowLine,
     Crosswalk,
     SkidMarks,
+    WheelRuts,
     Burnout,
     OilStain,
     GravelDrift,
@@ -123,7 +124,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 20] = [
+    pub const ALL: [WearDecal; 21] = [
         WearDecal::AsphaltCracks,
         WearDecal::AlligatorCracks,
         WearDecal::SealedCracks,
@@ -136,6 +137,7 @@ impl WearDecal {
         WearDecal::YellowLine,
         WearDecal::Crosswalk,
         WearDecal::SkidMarks,
+        WearDecal::WheelRuts,
         WearDecal::Burnout,
         WearDecal::OilStain,
         WearDecal::GravelDrift,
@@ -161,6 +163,7 @@ impl WearDecal {
             WearDecal::YellowLine => "YellowLine",
             WearDecal::Crosswalk => "Crosswalk",
             WearDecal::SkidMarks => "SkidMarks",
+            WearDecal::WheelRuts => "WheelRuts",
             WearDecal::Burnout => "Burnout",
             WearDecal::OilStain => "OilStain",
             WearDecal::GravelDrift => "GravelDrift",
@@ -187,6 +190,7 @@ impl WearDecal {
             | WearDecal::YellowLine
             | WearDecal::Crosswalk
             | WearDecal::SkidMarks
+            | WearDecal::WheelRuts
             | WearDecal::Burnout
             | WearDecal::OilStain => WearGroup::PaintAndRubber,
             WearDecal::GravelDrift
@@ -213,6 +217,7 @@ impl WearDecal {
             WearDecal::YellowLine => "Peeling yellow line",
             WearDecal::Crosswalk => "Faded crosswalk",
             WearDecal::SkidMarks => "Skid marks",
+            WearDecal::WheelRuts => "Worn wheel paths",
             WearDecal::Burnout => "Burnout marks",
             WearDecal::OilStain => "Oil stain",
             WearDecal::GravelDrift => "Gravel and sand drift",
@@ -271,6 +276,10 @@ impl WearDecal {
             WearDecal::SkidMarks => {
                 "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
+            }
+            WearDecal::WheelRuts => {
+                "A lane's two wheel paths worn darker and smoother by traffic, 6 m long \
+                 and 1.7 m apart, sunk into shallow ruts, with oil drips down the middle."
             }
             WearDecal::Burnout => "Overlapping burnout loops of tire rubber, 4 m across.",
             WearDecal::OilStain => {
@@ -355,6 +364,7 @@ impl WearDecal {
             WearDecal::WhiteLine => [4.0, 0.3],
             WearDecal::YellowLine => [4.0, 0.45],
             WearDecal::SkidMarks => [6.0, 2.4],
+            WearDecal::WheelRuts => [6.0, 2.8],
             WearDecal::Burnout => [4.0, 4.0],
             WearDecal::OilStain => [1.8, 1.8],
             WearDecal::GravelDrift | WearDecal::VehicleDebris => [2.5, 2.5],
@@ -383,6 +393,7 @@ impl WearDecal {
             WearDecal::TrenchPatch => 0.03,
             WearDecal::WhiteLine | WearDecal::YellowLine | WearDecal::Crosswalk => 0.006,
             WearDecal::SkidMarks | WearDecal::Burnout => 0.0,
+            WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
             WearDecal::GravelDrift => 0.01,
             WearDecal::VehicleDebris => 0.008,
@@ -447,6 +458,7 @@ impl WearDecal {
                 | WearDecal::YellowLine
                 | WearDecal::Crosswalk
                 | WearDecal::SkidMarks
+                | WearDecal::WheelRuts
                 | WearDecal::CurbGravel
                 | WearDecal::CurbLeaves
                 | WearDecal::CurbLitter
@@ -522,6 +534,21 @@ impl WearDecal {
         props
     }
 
+    /// The size in units of its look's own mesh (the bank or the raised
+    /// repair, [`WearDecalFiles::bank`]) at `scale`, for one that has one:
+    /// the same for every look (the picture's width, its field's reach of
+    /// its height, from its sink under the ground to its top), so it can be
+    /// placed without reading the file.
+    pub fn mesh_size(self, scale: f32) -> Option<[f32; 3]> {
+        let field = self.bank_field()?;
+        let [length, depth] = self.size().map(|side| side * scale);
+        Some([
+            length,
+            (field.top + field.sink) * UNITS_A_METRE * scale,
+            depth * field.reach,
+        ])
+    }
+
     /// The ProjectedDecal properties that make its look `seed`, but for
     /// where it is (`Position`, `Orientation`): its maps, size and depth.
     /// `scale` multiplies its real size.
@@ -571,6 +598,7 @@ impl WearDecal {
             WearDecal::YellowLine => markings::lane_line(&mut canvas, grounds, depth, true),
             WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
             WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
+            WearDecal::WheelRuts => markings::wheel_ruts(&mut canvas, grounds, depth),
             WearDecal::Burnout => markings::burnout(&mut canvas, grounds),
             WearDecal::OilStain => markings::oil_stain(&mut canvas, grounds),
             WearDecal::GravelDrift => litter::gravel_drift(&mut canvas, grounds),
@@ -841,6 +869,30 @@ impl PlacedWear {
         prop_parts(&props, self.position, normal, width_along, size_of)
     }
 
+    /// The MeshPart properties of the pieces a road lays with it without
+    /// reading any file: its look's own mesh (the bank or the raised
+    /// repair, [`WearDecal::mesh_size`]), not the plants' leaf litter, whose
+    /// size is in its file. Each with its part's name.
+    pub fn road_parts(&self) -> Vec<(&'static str, Vec<(&'static str, Value)>)> {
+        let props: Vec<WearProp> = self
+            .decal
+            .props(self.seed, self.scale)
+            .into_iter()
+            .filter(|prop| prop.model.starts_with("assets/decals/"))
+            .collect();
+        let size = self.decal.mesh_size(1.0);
+        let (width_along, normal) = self.axes();
+        let parts = prop_parts(&props, self.position, normal, width_along, |_| size);
+        props
+            .iter()
+            .map(|prop| match prop.name() {
+                "DirtBank" => "DirtBank",
+                _ => "RaisedPatch",
+            })
+            .zip(parts)
+            .collect()
+    }
+
     /// The ProjectedDecal properties of the damp band up the curb's foot
     /// behind it ([`curb_foot`]), for one that has one.
     pub fn curb_foot(&self) -> Option<Vec<(&'static str, Value)>> {
@@ -866,7 +918,7 @@ const ASPHALT_MIX: [(WearDecal, f32); 11] = [
     (WearDecal::SealedPatch, 1.0),
     (WearDecal::ColdPatch, 0.6),
     (WearDecal::TrenchPatch, 0.4),
-    (WearDecal::SkidMarks, 0.8),
+    (WearDecal::SkidMarks, 0.5),
     (WearDecal::OilStain, 1.2),
     (WearDecal::GravelDrift, 0.4),
     (WearDecal::VehicleDebris, 0.2),
@@ -1055,6 +1107,123 @@ pub fn wear_along(
     placed
 }
 
+/// Metres across the circle a corner follows below which its cars' wheel
+/// paths spread too far apart to wear in, and radians a lane's worn
+/// wheel paths turn from one straight piece to the next round a curve.
+const TIGHT_TURN: f32 = 20.0;
+const RUT_TURN: f32 = 0.1;
+
+/// How fast `line` (its points' distances along it `lengths`) turns at
+/// `distance` along it seen from above, measured over `span` either
+/// side: radians a unit, turning right above 0.
+fn turn_rate(line: &[Vec3], lengths: &[f32], distance: f32, span: f32) -> f32 {
+    let total = lengths.last().copied().unwrap_or(0.0);
+    let (from, to) = ((distance - span).max(0.0), (distance + span).min(total));
+    let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z).normalize_or(Vec3::X);
+    let before = flat(point_along(line, lengths, from).1);
+    let after = flat(point_along(line, lengths, to).1);
+    let right = before.cross(Vec3::Y);
+    after.dot(right).atan2(after.dot(before)) / (to - from).max(1e-3)
+}
+
+/// The worn wheel paths down each lane of a road through `line`, its
+/// lanes' middles `lanes` units out from its centre (left below 0), each
+/// `lane_width` units wide: [`WearDecal::WheelRuts`] down every lane
+/// wide enough for a car's track, in worn stretches (longer and more of
+/// them the more `amount`, 0 to 1, but never the whole lane) broken by
+/// plain road, each piece a little apart from the last so the wear
+/// comes and goes, and none round a corner too tight for them. The same
+/// `seed` gives the same ruts.
+pub fn wheel_paths(
+    line: &[Vec3],
+    lanes: &[f32],
+    lane_width: f32,
+    amount: f32,
+    seed: u64,
+) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    let decal = WearDecal::WheelRuts;
+    let [length, across] = decal.size();
+    // A lane narrower than the ruts' own two paths has none.
+    if line.len() < 2 || amount <= 0.0 || lane_width.is_nan() || lane_width < across * 0.8 {
+        return placed;
+    }
+    let mut lengths = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    lengths.push(0.0);
+    for pair in line.windows(2) {
+        total += pair[0].distance(pair[1]);
+        lengths.push(total);
+    }
+    let span = 3.0 * UNITS_A_METRE;
+    // Where the wheel paths are no more: round a corner tighter than this
+    // (metres across the circle it follows) each car takes its own line.
+    let tight = 1.0 / (TIGHT_TURN * UNITS_A_METRE);
+    let (first, last) = (length / 2.0, (total - length / 2.0).max(length / 2.0));
+    for (lane, &out) in lanes.iter().enumerate() {
+        // Worn stretches come and go down the lane in runs, longer and
+        // more of them the more it's worn, but always with plain road
+        // between.
+        let lane_seed = seed ^ (lane as u64 + 1).wrapping_mul(0x9E37_79B9);
+        let mut worn = Rng::new(lane_seed, u64::MAX).unit() < 0.7 * amount;
+        // Pieces in this worn run, which ends by this many at most.
+        let (mut run, longest) = (0, 2 + (4.0 * amount).round() as u32);
+        let mut distance = first;
+        for index in 0.. {
+            let mut rng = Rng::new(lane_seed, index);
+            let flip = if worn {
+                0.25 + 0.25 * (1.0 - amount)
+            } else {
+                0.1 + 0.5 * amount
+            };
+            if rng.unit() < flip || (worn && run >= longest) {
+                worn = !worn;
+            }
+            run = if worn { run + 1 } else { 0 };
+            let turn = turn_rate(line, &lengths, distance, span).abs();
+            if worn && turn < tight {
+                let (at, along) = point_along(line, &lengths, distance.min(total));
+                let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                let up = right.cross(along).normalize_or(Vec3::Y);
+                let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                placed.push(PlacedWear {
+                    decal,
+                    seed: look,
+                    position: at + right * out,
+                    orientation: orientation_on(up, along),
+                    scale: 1.0,
+                });
+            }
+            if distance >= last {
+                break;
+            }
+            // Each piece fades raggedly at its ends, and the next starts
+            // anywhere from overlapping it to a little past it, so the
+            // wear never runs as one even band; closer round a curve, as
+            // each piece is straight.
+            let apart = rng.range(0.45, 1.05) * length;
+            let step = (RUT_TURN / turn.max(1e-4)).clamp(0.3 * length, apart.max(0.3 * length));
+            distance = (distance + step).min(last);
+        }
+    }
+    placed
+}
+
+/// `placed` (from [`wear_along`]) with only a `share` (0 to 1) of its
+/// [`WearDecal::SkidMarks`] kept, the rest left out: a road's tyre wear
+/// setting. The same `seed` keeps the same ones.
+pub fn fewer_skids(placed: Vec<PlacedWear>, share: f32, seed: u64) -> Vec<PlacedWear> {
+    placed
+        .into_iter()
+        .enumerate()
+        .filter(|(index, wear)| {
+            wear.decal != WearDecal::SkidMarks || Rng::new(seed, *index as u64).unit() < share
+        })
+        .map(|(_, wear)| wear)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use axcenity_core::{ClassName, World};
@@ -1123,8 +1292,14 @@ mod tests {
                     assert_eq!(maps.normal.len(), n);
                     assert_eq!(maps.roughness.len(), n);
                     assert_eq!(maps.height_map.len(), n);
-                    // It shows, and fades out before its edges.
-                    let shown = maps.color.iter().filter(|c| c[3] > 150).count();
+                    // It shows (worn wheel paths only as a faint
+                    // darkening), and fades out before its edges.
+                    let strong = if decal == WearDecal::WheelRuts {
+                        60
+                    } else {
+                        150
+                    };
+                    let shown = maps.color.iter().filter(|c| c[3] > strong).count();
                     assert!(shown > n / 500, "{decal:?}: {shown} of {n} shown");
                     let w = maps.width as usize;
                     for x in 0..w {
@@ -1315,6 +1490,165 @@ mod tests {
         let gravel = WearDecal::CurbGravel;
         assert!(gravel.generate(11, &grounds).bank.is_empty());
         assert_eq!(gravel.files(11).bank, None);
+    }
+
+    #[test]
+    fn wheel_paths_follow_a_gentle_curve_closely_and_leave_a_tight_corner_bare() {
+        // Along +X, then a right-hand quarter turn `radius` round, then on
+        // along +Z.
+        let turn = |radius: f32| -> Vec<Vec3> {
+            let centre = Vec3::new(0.0, 0.0, radius);
+            let mut line: Vec<Vec3> = (0..60)
+                .map(|k| Vec3::new(k as f32 - 60.0, 0.0, 0.0))
+                .collect();
+            let steps = (radius * std::f32::consts::FRAC_PI_2).ceil() as usize;
+            for k in 0..=steps {
+                let angle = std::f32::consts::FRAC_PI_2 * k as f32 / steps as f32;
+                line.push(centre + Vec3::new(angle.sin(), 0.0, -angle.cos()) * radius);
+            }
+            line.extend((1..60).map(|k| Vec3::new(radius, 0.0, radius + k as f32)));
+            line
+        };
+        let lanes = [-5.0, 5.0];
+        // Round a 40 m curve, each straight piece turns only a little from
+        // the last, so the chain follows it.
+        let radius = 40.0 * UNITS_A_METRE;
+        let placed = wheel_paths(&turn(radius), &lanes, 10.0, 1.0, 4);
+        let centre = Vec3::new(0.0, 0.0, radius);
+        let round: Vec<&PlacedWear> = placed
+            .iter()
+            .filter(|w| w.position.x > 1.0 && w.position.z < radius - 1.0)
+            .collect();
+        assert!(round.len() >= 4, "{}", round.len());
+        for wear in &round {
+            let (width_along, _) = wear.axes();
+            let out = (wear.position - centre).normalize();
+            assert!(
+                width_along.dot(out).abs() < 0.05,
+                "{} {width_along}",
+                wear.position
+            );
+        }
+        // Round a 10 m corner each car takes its own line: none there.
+        let radius = 10.0 * UNITS_A_METRE;
+        let centre = Vec3::new(0.0, 0.0, radius);
+        let placed = wheel_paths(&turn(radius), &lanes, 10.0, 1.0, 4);
+        assert!(!placed.is_empty());
+        for wear in &placed {
+            let out = wear.position - centre;
+            assert!(
+                out.x < 0.5 * radius || out.z > -0.5 * radius,
+                "{}",
+                wear.position
+            );
+        }
+    }
+
+    #[test]
+    fn wheel_paths_wear_down_each_lane_in_stretches_and_only_in_lanes_wide_enough() {
+        let line = [Vec3::new(-100.0, 0.0, 0.0), Vec3::new(100.0, 0.0, 0.0)];
+        let lanes = [-5.0, 5.0];
+        let placed = wheel_paths(&line, &lanes, 10.0, 0.6, 7);
+        assert!(!placed.is_empty());
+        for wear in &placed {
+            assert_eq!(wear.decal, WearDecal::WheelRuts);
+            assert!(lanes.iter().any(|z| (wear.position.z - z).abs() < 1e-3));
+            assert!(wear.position.x.abs() <= 100.0);
+            // Its width runs down the lane, at its real size (the paths
+            // stay a car's track apart).
+            assert_eq!(wear.scale, 1.0);
+            let (width_along, normal) = wear.axes();
+            assert!(
+                width_along.x.abs() > 0.99 && normal.y > 0.99,
+                "{width_along} {normal}"
+            );
+        }
+        // More worn, more of it; the same seed, the same ruts.
+        let light = wheel_paths(&line, &lanes, 10.0, 0.15, 7).len();
+        let heavy = wheel_paths(&line, &lanes, 10.0, 1.0, 7).len();
+        assert!(
+            heavy > placed.len() && placed.len() > light,
+            "{light} {} {heavy}",
+            placed.len()
+        );
+        assert_eq!(placed, wheel_paths(&line, &lanes, 10.0, 0.6, 7));
+        // Even fully worn, no lane is one band end to end: plain road
+        // breaks it, and the pieces don't all sit evenly apart.
+        let [length, _] = WearDecal::WheelRuts.size();
+        for seed in 0..6 {
+            let worn = wheel_paths(&line, &lanes, 10.0, 1.0, seed);
+            for middle in lanes {
+                let mut down: Vec<f32> = worn
+                    .iter()
+                    .filter(|w| (w.position.z - middle).abs() < 1e-3)
+                    .map(|w| w.position.x)
+                    .collect();
+                down.sort_by(f32::total_cmp);
+                let gaps: Vec<f32> = down.windows(2).map(|pair| pair[1] - pair[0]).collect();
+                assert!(
+                    down.len() < 200 / 3 && gaps.iter().any(|&gap| gap > 1.2 * length),
+                    "{seed} {down:?}"
+                );
+                let spread = gaps.iter().copied().fold(0.0, f32::max)
+                    - gaps.iter().copied().fold(f32::MAX, f32::min);
+                assert!(spread > 0.2 * length, "{seed} {gaps:?}");
+            }
+        }
+        // None unworn, none in a lane too narrow for a car's two wheels.
+        assert!(wheel_paths(&line, &lanes, 10.0, 0.0, 7).is_empty());
+        assert!(wheel_paths(&line, &lanes, 4.0, 1.0, 7).is_empty());
+    }
+
+    #[test]
+    fn a_roads_tire_wear_keeps_only_its_share_of_skid_marks() {
+        let line = [Vec3::new(-400.0, 0.0, 0.0), Vec3::new(400.0, 0.0, 0.0)];
+        let all = wear_along(&line, 20.0, Wear::Asphalt, 1.0, 3);
+        let skids = |placed: &[PlacedWear]| {
+            placed
+                .iter()
+                .filter(|w| w.decal == WearDecal::SkidMarks)
+                .count()
+        };
+        assert!(skids(&all) >= 4, "{}", skids(&all));
+        let half = fewer_skids(all.clone(), 0.5, 9);
+        assert!(skids(&half) < skids(&all) && skids(&half) > 0);
+        // Only skids go; the same seed, the same ones.
+        assert_eq!(half.len() + skids(&all) - skids(&half), all.len());
+        assert_eq!(half, fewer_skids(all.clone(), 0.5, 9));
+        assert_eq!(skids(&fewer_skids(all.clone(), 0.0, 9)), 0);
+        assert_eq!(fewer_skids(all.clone(), 1.0, 9), all);
+    }
+
+    #[test]
+    fn a_looks_own_mesh_is_the_size_its_kind_says_for_every_look() {
+        // So a road can place it without reading the file.
+        let grounds = Grounds::new(|_| None);
+        for decal in WearDecal::ALL {
+            let Some(size) = decal.mesh_size(1.0) else {
+                assert!(decal.generate(5, &grounds).bank.is_empty(), "{decal:?}");
+                continue;
+            };
+            for seed in [5, 9] {
+                let maps = decal.generate(seed, &grounds);
+                let Some(finest) = maps.bank.first() else {
+                    continue;
+                };
+                let (min, max) = finest
+                    .silt
+                    .positions
+                    .iter()
+                    .chain(&finest.leaves.positions)
+                    .fold(
+                        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                        |(lo, hi), p| (lo.min(Vec3::from(*p)), hi.max(Vec3::from(*p))),
+                    );
+                let got = max - min;
+                assert!(
+                    got.abs_diff_eq(Vec3::from_array(size), 1e-3),
+                    "{decal:?} {seed}: {got} against {size:?}"
+                );
+            }
+        }
     }
 
     #[test]

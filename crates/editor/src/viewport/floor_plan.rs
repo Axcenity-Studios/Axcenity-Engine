@@ -39,9 +39,12 @@ use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 mod arrows;
+pub(crate) mod gutters;
 pub use arrows::Target;
 pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
+// Shaped tops: an arch's handle.
+mod opening_shape;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -84,13 +87,15 @@ pub enum PlanTool {
     Beam,
     Porch,
     Skylight,
+    Gutter,
+    Downspout,
 }
 
 impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 13] = [
+    pub const ALL: [PlanTool; 15] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -104,6 +109,8 @@ impl PlanTool {
         PlanTool::Beam,
         PlanTool::Porch,
         PlanTool::Skylight,
+        PlanTool::Gutter,
+        PlanTool::Downspout,
     ];
 
     pub fn label(self) -> &'static str {
@@ -121,6 +128,8 @@ impl PlanTool {
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
             PlanTool::Skylight => "Skylight",
+            PlanTool::Gutter => "Gutter",
+            PlanTool::Downspout => "Downspout",
         }
     }
 
@@ -162,6 +171,12 @@ impl PlanTool {
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
             }
+            PlanTool::Gutter => {
+                "Click an eave to hang a gutter on it, with a downspout at the end nearer the click; click a gutter to take it off. The roof's gutters are placed by hand from then on (Gutters: By Hand), starting from the ones it had."
+            }
+            PlanTool::Downspout => {
+                "Click a gutter to add a downspout there, click a downspout to take it off, or drag one along its gutter to move it. The roof's gutters are placed by hand from then on (Gutters: By Hand)."
+            }
         }
     }
 
@@ -182,6 +197,8 @@ impl PlanTool {
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
             PlanTool::Skylight => icons::SUN,
+            PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
+            PlanTool::Downspout => icons::DROP,
         }
     }
 
@@ -222,6 +239,17 @@ pub enum PlanAction {
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
+    /// How far an opening's arch rises (a drag of its arch handle, or the
+    /// panel's box: one step).
+    SetOpeningRise { opening: InstanceId, rise: f32 },
+    /// A free-shaped opening's points (`ShapePoints`, written down): a
+    /// point dragged or an edge bent (one step a drag), a point added or
+    /// taken away. `what` names the step ("Move a point of").
+    SetOpeningShape {
+        opening: InstanceId,
+        points: String,
+        what: &'static str,
+    },
     /// Resize an opening by one of its edges (a drag: one step): its new
     /// middle along its wall, width, sill and height.
     ResizeOpening {
@@ -249,6 +277,18 @@ pub enum PlanAction {
     AddColumn { plan: InstanceId, at: Vec2 },
     /// A skylight in the roof over `at` (a click with the Skylight tool).
     AddSkylight { plan: InstanceId, at: Vec2 },
+    /// A click with the Gutter tool, along `ray`.
+    Gutter {
+        plan: InstanceId,
+        ray: axcenity_scene::Ray,
+    },
+    /// A click (`from` and `to` the same) or a drag with the Downspout
+    /// tool.
+    Downspout {
+        plan: InstanceId,
+        from: axcenity_scene::Ray,
+        to: axcenity_scene::Ray,
+    },
     /// A beam from `start` to `end` (a drag with the Beam tool).
     AddBeam {
         plan: InstanceId,
@@ -296,6 +336,10 @@ pub enum SnapKind {
     PartCorner,
     /// On a part's outline edge, seen from above, on the plan.
     PartEdge([Vec2; 2]),
+    /// An end of a line of the drawing laid under the plan (its underlay).
+    DrawingCorner,
+    /// On a line of the drawing laid under the plan.
+    DrawingEdge([Vec2; 2]),
     Grid,
     Free,
 }
@@ -318,6 +362,8 @@ impl Snapped {
             SnapKind::Wall(_) => Some("On wall"),
             SnapKind::PartCorner => Some("Part corner"),
             SnapKind::PartEdge(_) => Some("Part edge"),
+            SnapKind::DrawingCorner => Some("Drawing corner"),
+            SnapKind::DrawingEdge(_) => Some("Drawing line"),
             SnapKind::Lined | SnapKind::Grid | SnapKind::Free => None,
         };
         let lined = self
@@ -384,6 +430,12 @@ pub enum Edge {
     End,
     Top,
     Sill,
+    /// An arch's spring line (`opening_shape.rs`).
+    Arch,
+    /// A free shape's point, by its place round it, and the middle of the
+    /// edge from it to the next (`opening_shape.rs`).
+    Point(u8),
+    Bend(u8),
 }
 
 /// The smallest an opening is resized to, across and up.
@@ -421,6 +473,9 @@ pub struct PlanInput {
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
     part_lines: Vec<[Vec2; 2]>,
+    /// How many of `part_lines` are parts'; the rest are the drawing's
+    /// laid under the plan (`underlay_lines`).
+    parts_end: usize,
     /// The lines of the drawings laid under the plan being edited
     /// (PlanUnderlay, `app/floor_plan_underlay.rs`), on the plan, which
     /// corners snap to as to parts' outlines.
@@ -440,6 +495,13 @@ pub struct PlanInput {
     /// A length being typed while a run of walls or railings is drawn
     /// (see [`typed_length`]).
     pub typed: String,
+    // Gutter layout:
+    /// Where the Downspout tool's press was, while the button is down.
+    spout_press: Option<egui::Pos2>,
+    /// The plan's eaves, for the Gutter and Downspout tools.
+    gutter_eaves: gutters::Cache,
+    /// What a click with them would do.
+    gutter_hover: gutters::Hover,
 }
 
 impl Default for PlanInput {
@@ -461,6 +523,7 @@ impl Default for PlanInput {
             stair_turn_left: true,
             stair_railings: true,
             part_lines: Vec::new(),
+            parts_end: 0,
             underlay_lines: Vec::new(),
             point: None,
             arrows: Vec::new(),
@@ -469,6 +532,9 @@ impl Default for PlanInput {
             move_step: Some(1.0),
             drag_moved: false,
             typed: String::new(),
+            spout_press: None,
+            gutter_eaves: gutters::Cache::default(),
+            gutter_hover: gutters::Hover::Nothing,
         }
     }
 }
@@ -717,17 +783,30 @@ impl PlanInput {
     }
 
     /// The corner of a part's outline (seen from above, on the plan's
-    /// ground) under `pointer`.
-    fn part_corner_under(&self, screen: &Screen, plan: &Plan, pointer: egui::Pos2) -> Option<Vec2> {
+    /// ground) or the end of a drawing's line under `pointer`, and which.
+    fn part_corner_under(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        pointer: egui::Pos2,
+    ) -> Option<(Vec2, SnapKind)> {
         self.part_lines
             .iter()
-            .flatten()
-            .filter_map(|&at| {
+            .enumerate()
+            .flat_map(|(index, line)| line.iter().map(move |&at| (index, at)))
+            .filter_map(|(index, at)| {
                 let away = screen.point(plan.to_world(at, 0.0))?.distance(pointer);
-                (away <= CORNER_POINTS).then_some((away, at))
+                (away <= CORNER_POINTS).then_some((away, index, at))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, at)| at)
+            .map(|(_, index, at)| {
+                let kind = if index < self.parts_end {
+                    SnapKind::PartCorner
+                } else {
+                    SnapKind::DrawingCorner
+                };
+                (at, kind)
+            })
     }
 
     /// The point on a part's outline edge nearest `ground` (the plan point
@@ -752,6 +831,13 @@ impl PlanInput {
         let length = a.distance(b);
         let along = round_to(Vec2::new(at.x, at.z).distance(a), self.grid).clamp(0.0, length);
         Some((a + (b - a) / length.max(1e-6) * along, [a, b]))
+    }
+
+    /// Whether `edge` is one of the drawing's lines rather than a part's.
+    fn on_drawing(&self, edge: [Vec2; 2]) -> bool {
+        self.part_lines[self.parts_end.min(self.part_lines.len())..]
+            .iter()
+            .any(|line| line.iter().zip(edge).all(|(p, q)| p.distance(q) < 1e-4))
     }
 
     /// The wall of `plan` whose line is under `pointer`, and the point on
@@ -845,8 +931,8 @@ impl PlanInput {
         if let Some((wall, at)) = self.middle_under(screen, plan, pointer, &walls) {
             return snapped(at, SnapKind::Middle(wall), NO_GUIDES);
         }
-        if let Some(at) = self.part_corner_under(screen, plan, pointer) {
-            return snapped(at, SnapKind::PartCorner, NO_GUIDES);
+        if let Some((at, kind)) = self.part_corner_under(screen, plan, pointer) {
+            return snapped(at, kind, NO_GUIDES);
         }
         // What a point lines up with, and how near it must be.
         let reach = Self::reach(screen, plan, ground, WALL_POINTS).unwrap_or(0.0);
@@ -870,7 +956,12 @@ impl PlanInput {
             };
         }
         if let Some((at, edge)) = self.part_edge_under(screen, plan, ground) {
-            return snapped(at, SnapKind::PartEdge(edge), NO_GUIDES);
+            let kind = if self.on_drawing(edge) {
+                SnapKind::DrawingEdge(edge)
+            } else {
+                SnapKind::PartEdge(edge)
+            };
+            return snapped(at, kind, NO_GUIDES);
         }
         if let Some(from) = from {
             let run = ground - from;
@@ -1002,9 +1093,11 @@ impl PlanInput {
         // The parts round the plan, for corners to snap to.
         self.part_lines = if response.contains_pointer() && self.tool.opening().is_none() {
             let mut lines = part_lines(world, plan_id, &plan);
+            self.parts_end = lines.len();
             lines.extend_from_slice(&self.underlay_lines);
             lines
         } else {
+            self.parts_end = 0;
             Vec::new()
         };
         let (pressed, down, pointer, origin, modifiers) = ui.input(|input| {
@@ -1220,6 +1313,9 @@ impl PlanInput {
                     }),
                     true,
                 )
+            }
+            PlanTool::Gutter | PlanTool::Downspout => {
+                gutters::input(self, screen, world, plan_id, over, pressed, down, clicked)
             }
             PlanTool::Skylight => {
                 self.hover =
@@ -1459,6 +1555,14 @@ impl PlanInput {
                 Drag::StairPoint { ends } => point_of(plan, ends).map(Target::End),
                 _ => None,
             };
+            // A click on a free shape's bend adds a point there; a
+            // Ctrl-click on a point takes it away.
+            if !self.drag_moved
+                && let Drag::Edge { opening, edge } = drag
+                && let Some(action) = opening_shape::clicked(plan, opening, edge, modifiers.command)
+            {
+                return (Some(action), true);
+            }
             return (None, self.released);
         }
         let Some(pointer) = over.filter(|_| moved) else {
@@ -1672,6 +1776,10 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
     if opening.kind != OpeningKind::Door {
         handles.push((Edge::Sill, plan.to_world(along(middle), hole.sill)));
     }
+    handles.extend(opening_shape::arch_handle(plan, wall, &hole));
+    // A free shape's points and bends first, so where one is on a box's
+    // handle the point is what's grabbed.
+    handles.splice(0..0, opening_shape::shape_handles(plan, wall, &hole));
     handles
 }
 
@@ -1850,7 +1958,8 @@ fn resized(
             other: spot.other(),
             height: middle,
         }),
-        Edge::Top | Edge::Sill => face.up_level.map(|level| OpeningNote {
+        Edge::Arch | Edge::Bend(_) => None,
+        Edge::Top | Edge::Sill | Edge::Point(_) => face.up_level.map(|level| OpeningNote {
             opening: Some(opening),
             text: level.text(),
             other: match level {
@@ -1867,6 +1976,17 @@ fn resized(
         Edge::End => to = x.clamp((from + SMALLEST_OPENING).min(last), last),
         Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
         Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
+        Edge::Arch => return Some((opening_shape::arch_dragged(opening, &hole, y), None)),
+        Edge::Point(k) => {
+            let raw = Vec2::new((hit - origin).dot(along), (hit - origin).dot(up));
+            let (action, own) =
+                opening_shape::point_dragged(item, &hole, k, (raw, Vec2::new(x, y)), reach)?;
+            return Some((action, note.filter(|_| !own)));
+        }
+        Edge::Bend(k) => {
+            let raw = Vec2::new((hit - origin).dot(along), (hit - origin).dot(up));
+            return Some((opening_shape::bend_dragged(item, &hole, k, raw)?, None));
+        }
     }
     Some((
         PlanAction::ResizeOpening {
@@ -1972,7 +2092,7 @@ fn arrow(
 fn marker(painter: &egui::Painter, at: egui::Pos2, kind: SnapKind, color: egui::Color32) {
     let stroke = egui::Stroke::new(2.0, color);
     match kind {
-        SnapKind::Corner | SnapKind::PartCorner => {
+        SnapKind::Corner | SnapKind::PartCorner | SnapKind::DrawingCorner => {
             let square = egui::Rect::from_center_size(at, egui::vec2(13.0, 13.0));
             painter.rect_stroke(square, 1.0, stroke, egui::StrokeKind::Middle);
         }
@@ -2157,6 +2277,9 @@ pub fn paint(
     let Some(plan) = editing.and_then(|id| Plan::of(world, id)) else {
         return;
     };
+    if let Some(id) = editing {
+        gutters::paint(painter, screen, world, id, input);
+    }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
     for wall in &plan.walls {
@@ -2237,8 +2360,13 @@ pub fn paint(
                     ),
                 );
             }
-            for (_, at) in edge_handles(&plan, opening) {
+            // Shaped tops: the shape itself.
+            opening_shape::paint_outline(painter, screen, &plan, wall, &hole);
+            for (edge, at) in edge_handles(&plan, opening) {
                 if let Some(at) = screen.point(at) {
+                    if opening_shape::paint_handle(painter, edge, at) {
+                        continue;
+                    }
                     let square = egui::Rect::from_center_size(at, egui::vec2(9.0, 9.0));
                     painter.rect_filled(square, 1.0, egui::Color32::WHITE);
                     painter.rect_stroke(
@@ -2619,14 +2747,17 @@ pub fn paint(
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
-                SnapKind::Corner | SnapKind::PartCorner | SnapKind::Middle(_) => SELECTED_COLOR,
+                SnapKind::Corner
+                | SnapKind::PartCorner
+                | SnapKind::DrawingCorner
+                | SnapKind::Middle(_) => SELECTED_COLOR,
                 SnapKind::Wall(_) => LINE_COLOR,
-                SnapKind::PartEdge(_) => PART_EDGE_COLOR,
+                SnapKind::PartEdge(_) | SnapKind::DrawingEdge(_) => PART_EDGE_COLOR,
                 SnapKind::Lined => GUIDE_COLOR,
                 _ => GHOST_COLOR,
             };
             // The part's edge it's on, drawn along its length.
-            if let SnapKind::PartEdge([a, b]) = hover.kind
+            if let SnapKind::PartEdge([a, b]) | SnapKind::DrawingEdge([a, b]) = hover.kind
                 && let (Some(a), Some(b)) = (
                     screen.point(plan.to_world(a, lift)),
                     screen.point(plan.to_world(b, lift)),
@@ -2960,6 +3091,42 @@ mod tests {
     }
 
     #[test]
+    fn a_snap_to_the_drawing_under_the_plan_is_called_the_drawings() {
+        let (ctx, mut world, plan) = setup();
+        // A part's outline from (3.3, 5.4) to (15.3, 17.4), as above, and
+        // one line of a drawing from (-12.3, -7.7) to (-2.3, -7.7).
+        let part = world.create(ClassName::Part).unwrap();
+        for (name, value) in [
+            ("Position", axcenity_core::Vector3::new(9.3, 1.0, 11.4)),
+            ("Size", axcenity_core::Vector3::new(12.0, 2.0, 12.0)),
+        ] {
+            world
+                .set_property(part, name, Value::Vector3(value))
+                .unwrap();
+        }
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            underlay_lines: vec![[Vec2::new(-12.3, -7.7), Vec2::new(-2.3, -7.7)]],
+            ..PlanInput::default()
+        };
+        let on_end = hover_at(&ctx, &mut input, &world, plan, (-12.25, -7.65));
+        assert_eq!(on_end.kind, SnapKind::DrawingCorner);
+        assert!(on_end.at.distance(Vec2::new(-12.3, -7.7)) < 1e-3);
+        assert_eq!(on_end.tag().as_deref(), Some("Drawing corner"));
+        let on_line = hover_at(&ctx, &mut input, &world, plan, (-6.0, -7.6));
+        assert!(
+            matches!(on_line.kind, SnapKind::DrawingEdge(_)),
+            "{on_line:?}"
+        );
+        assert_eq!(on_line.tag().as_deref(), Some("Drawing line"));
+        // A part's corner is still a part's.
+        let on_part = hover_at(&ctx, &mut input, &world, plan, (3.35, 5.45));
+        assert_eq!(on_part.kind, SnapKind::PartCorner);
+        assert_eq!(on_part.tag().as_deref(), Some("Part corner"));
+    }
+
+    #[test]
     fn dragging_with_the_room_tool_makes_four_walls_round_a_rectangle() {
         let (ctx, world, plan) = setup();
         let mut input = PlanInput {
@@ -3074,6 +3241,80 @@ mod tests {
             last = action.or(last);
         }
         last
+    }
+
+    #[test]
+    fn the_gutter_tools_show_the_eave_or_downspout_under_the_pointer_and_a_drag_live() {
+        use gutters::Hover;
+        let (ctx, mut world, plan) = setup();
+        let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        for i in 0..4 {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            add_wall(&mut world, plan, Vec2::new(a.0, a.1), Vec2::new(b.0, b.1));
+        }
+        let roof = world.create(ClassName::PlanRoof).unwrap();
+        world.set_parent(roof, Some(plan)).unwrap();
+        let mut input = PlanInput {
+            tool: PlanTool::Gutter,
+            ..Default::default()
+        };
+        // Where the plan's point `at` is at the eaves' height (10).
+        let spot = |at: (f32, f32)| screen().point(Vec3::new(at.0, 10.0, at.1)).unwrap();
+        let hover_at = |input: &mut PlanInput, at: (f32, f32)| {
+            // Twice: the plan's area takes the pointer from its second frame.
+            for _ in 0..2 {
+                let moved = vec![egui::Event::PointerMoved(spot(at))];
+                frame(&ctx, input, &world, plan, moved);
+            }
+            input.gutter_hover
+        };
+        // Over the front eave, which Automatic gutters: a click takes it off.
+        assert!(matches!(
+            hover_at(&mut input, (15.0, -1.0)),
+            Hover::Stretch { guttered: true, .. }
+        ));
+        // Over the middle of the roof, no eave near: nothing.
+        assert_eq!(hover_at(&mut input, (15.0, 10.0)), Hover::Nothing);
+
+        // The Downspout tool: on the gutter, a new one there; on its
+        // downspout, that one.
+        input.tool = PlanTool::Downspout;
+        assert!(matches!(
+            hover_at(&mut input, (15.0, -1.0)),
+            Hover::Spout { there: false, .. }
+        ));
+        let eaves = gutters::Eaves::of(&world, plan).unwrap();
+        let spout = *eaves.roofs[0]
+            .1
+            .downspouts
+            .iter()
+            .find(|s| s.y < 0.0)
+            .unwrap();
+        assert!(matches!(
+            hover_at(&mut input, (spout.x, spout.y)),
+            Hover::Spout { there: true, .. }
+        ));
+        // Dragged along, it follows the pointer while the button's down,
+        // and lets go as a move.
+        let (from, to) = (spot((spout.x, spout.y)), spot((20.0, -1.0)));
+        let mut seen = Vec::new();
+        let mut last = None;
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            let (action, _) = frame(&ctx, &mut input, &world, plan, events);
+            seen.push(input.gutter_hover);
+            last = action.or(last);
+        }
+        let Some(Hover::Drag { to: shown, .. }) = seen.get(3).copied() else {
+            panic!("{seen:?}");
+        };
+        assert!((shown.x - 20.0).abs() < 1.0, "{shown}");
+        assert!(matches!(last, Some(PlanAction::Downspout { from, to, .. }) if from != to));
     }
 
     #[test]
@@ -3637,12 +3878,12 @@ mod tests {
         // into the house (+y on the plan): the leaf as made, inside its
         // jambs.
         assert!(
-            (swing.hinge - Vec2::new(11.85, 0.5)).length() < 1e-3,
+            (swing.hinge - Vec2::new(11.325, 0.5)).length() < 1e-3,
             "{swing:?}"
         );
         assert!((swing.shut - Vec2::NEG_X).length() < 1e-3, "{swing:?}");
         assert!((swing.n - Vec2::Y).length() < 1e-3, "{swing:?}");
-        assert!((swing.width - 3.7).abs() < 1e-3, "{swing:?}");
+        assert!((swing.width - 2.65).abs() < 1e-3, "{swing:?}");
     }
 
     /// Two walls meeting at (10, 0): along X from (0, 0), then up to (10, 8).
