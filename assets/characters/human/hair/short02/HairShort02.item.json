@@ -180,6 +180,7 @@
     ]
   },
   "groom": {
+    "strands": "HairShort02.groom",
     "mesh": {
       "file": "HairShort02.glb",
       "object": "AxcenityHuman/HairShort02"

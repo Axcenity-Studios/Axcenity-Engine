@@ -928,6 +928,8 @@ impl Reader<'_> {
                 joints,
                 weights,
                 morphs,
+                anchors: Vec::new(),
+                strands: Vec::new(),
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,

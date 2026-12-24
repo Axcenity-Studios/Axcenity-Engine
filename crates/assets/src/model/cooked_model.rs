@@ -243,6 +243,11 @@ fn encode_primitive(out: &mut Output, images: &mut Images, primitive: &Primitive
         joints,
         weights,
         morphs,
+        // Left out on purpose: a hairstyle's strands (the only primitives
+        // with anchors) are grown onto a model after its cooked copy is
+        // read or written (`groom::attach`), never cooked.
+        anchors: _,
+        strands: _,
         lods,
         clusters,
         level,
@@ -844,6 +849,8 @@ fn decode_primitive(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Prim
         joints,
         weights,
         morphs,
+        anchors: Vec::new(),
+        strands: Vec::new(),
         lods,
         clusters,
         level,

@@ -15,6 +15,7 @@ pub(crate) mod cooked_images;
 pub(crate) mod cooked_model;
 mod fbx;
 mod gltf_takes;
+pub mod groom;
 mod hide;
 mod identity;
 mod lod;
@@ -31,6 +32,7 @@ mod test_rig;
 mod vertex_order;
 
 pub use collision::is_piece as is_collision_piece;
+pub use groom::NO_ANCHOR;
 pub use cooked_images::{COOKED_IMAGE_SCHEME, without_cooked_images};
 pub(crate) use identity::last_tag;
 pub use identity::{
@@ -196,6 +198,15 @@ impl Model {
             .enumerate()
             .map(|(index, primitive)| {
                 let material = material(index).unwrap_or_else(|| primitive.material.clone());
+                let strands = primitive
+                    .strands
+                    .iter()
+                    .map(|strand| {
+                        let mut strand = strand.shared();
+                        strand.material = material.clone();
+                        strand
+                    })
+                    .collect();
                 let tangents = if primitive.tangents.is_empty()
                     && material.has_normal_map()
                     && !primitive.uvs.is_empty()
@@ -223,6 +234,8 @@ impl Model {
                     joints: primitive.joints.clone(),
                     weights: primitive.weights.clone(),
                     morphs: primitive.morphs.clone(),
+                    anchors: primitive.anchors.clone(),
+                    strands,
                     lods: Vec::new(),
                     // The same triangles, so the same clusters.
                     clusters: primitive.clusters.clone(),
@@ -319,6 +332,21 @@ pub struct Primitive {
     /// ([`Model::morph_targets`]) moves here, one entry per shape that moves
     /// any. Empty when none does.
     pub morphs: Vec<PrimitiveMorph>,
+    /// One per position, or empty: for a hairstyle's strands
+    /// ([`groom`]), the corner of the same primitive whose blend shapes
+    /// each corner moves with ([`NO_ANCHOR`] for one that moves with its
+    /// own). A strand's corners have no shapes of their own (a hairstyle's
+    /// face and body shapes, carried by every corner, would be hundreds of
+    /// megabytes): each takes its anchor's move, a corner of the shell it
+    /// grew over, which is in the primitive too but drawn by no triangle.
+    pub anchors: Vec<u32>,
+    /// A hairstyle's strands ([`groom`]), drawn in its place up close: the
+    /// whole groom, then a share of it. Each is a primitive with
+    /// [`anchors`](Self::anchors) and no simpler copies; empty for any
+    /// other primitive. Only drawing uses them: picking, posing on the CPU
+    /// and everything else that reads a model's corners reads the
+    /// primitive itself.
+    pub strands: Vec<Primitive>,
     /// Simpler copies with the same material, each with fewer triangles
     /// than the one before, to draw far away: the file's own `_LOD1` and
     /// `_LOD2` objects, or simplified when the model was loaded (see
@@ -351,7 +379,9 @@ impl Primitive {
                 .iter()
                 .map(PrimitiveMorph::heap_bytes)
                 .sum::<usize>()
+            + std::mem::size_of_val(self.anchors.as_slice())
             + self.lods.iter().map(Primitive::heap_bytes).sum::<usize>()
+            + self.strands.iter().map(Primitive::heap_bytes).sum::<usize>()
     }
 
     /// The images its material draws with, its channel textures' too
@@ -410,6 +440,8 @@ impl Primitive {
             joints: Vec::new(),
             weights: Vec::new(),
             morphs: Vec::new(),
+            anchors: Vec::new(),
+            strands: Vec::new(),
             lods: Vec::new(),
             clusters: None,
             level: 0,
@@ -438,6 +470,8 @@ impl Primitive {
             joints: self.joints.clone(),
             weights: self.weights.clone(),
             morphs: self.morphs.clone(),
+            anchors: self.anchors.clone(),
+            strands: self.strands.iter().map(Primitive::shared).collect(),
             lods: self.lods.iter().map(Primitive::shared).collect(),
             clusters: self.clusters.clone(),
             level: self.level,
@@ -2312,6 +2346,8 @@ impl Reader<'_> {
                 joints,
                 weights,
                 morphs,
+                anchors: Vec::new(),
+                strands: Vec::new(),
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,

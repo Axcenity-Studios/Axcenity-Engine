@@ -283,6 +283,8 @@ fn without(primitive: &Primitive, kept: &dyn Fn(&Primitive) -> Kept) -> Primitiv
         joints: primitive.joints.clone(),
         weights: primitive.weights.clone(),
         morphs: primitive.morphs.clone(),
+        anchors: primitive.anchors.clone(),
+        strands: primitive.strands.iter().map(Primitive::shared).collect(),
         lods: primitive
             .lods
             .iter()

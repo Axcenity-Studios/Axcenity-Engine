@@ -95,6 +95,7 @@
     ]
   },
   "groom": {
+    "strands": "HairBob01.groom",
     "mesh": {
       "file": "HairBob01.glb",
       "object": "AxcenityHuman/HairBob01"

@@ -299,6 +299,8 @@ mod tests {
             joints: Vec::new(),
             weights: Vec::new(),
             morphs: Vec::new(),
+            anchors: Vec::new(),
+            strands: Vec::new(),
             lods: Vec::new(),
             clusters: None,
             level: 0,
