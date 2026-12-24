@@ -90,7 +90,7 @@ const HAIR_SHELL_WRAP: f32 = 0.05;
 // (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
 // scalp and its strands' lift, well inside the head's own width.
 const HAIR_SHADOW_REACH: f32 = 0.04;
-const HAIR_SHELL_FULL: f32 = 0.4;
+const HAIR_SHELL_FULL: f32 = 0.3;
 
 // How much of the white highlight off the cuticle (`hair_scatter`'s R) the
 // hairstyle's mesh under its strands keeps: it stands for hair deep under
@@ -99,6 +99,14 @@ const HAIR_SHELL_FULL: f32 = 0.4;
 // the locks over it couldn't break up (Paul, 2026-12-24: "slightly
 // plastic-looking sheen... like a glossy cap"); the locks keep theirs.
 const HAIR_UNDER_GLOSS: f32 = 0.45;
+// How much of the sun and lamps the mesh under the strands takes, and a
+// lock wider than a pixel: the deep hair the mesh stands for is shaded by
+// the strands over it, so in sunlight the crown is lit lock by lock with
+// darker hair between, not as one lit patch (still one patch with its
+// highlight alone dimmed: PC pictures, 2026-12-24). The locks take a
+// little more, so the hair is no darker for it.
+const HAIR_UNDER_SUN: f32 = 0.6;
+const HAIR_LOCK_SUN: f32 = 1.2;
 // How wide a lock is drawn where it's seen edge on, against its width
 // facing the camera (`strand_seen_width`): a lock lies on the head as a
 // flat bundle, so at the outline it's seen from its side. Drawn whole,
@@ -112,6 +120,9 @@ const LOCK_FLAT_WIDTH: f32 = 0.0043;
 // The R lobe's share for this pixel (`HAIR_UNDER_GLOSS` on the mesh under
 // the strands), as the surface found it, for `hair_scatter`.
 var<private> hair_gloss: f32 = 1.0;
+// The share of the sun and lamps this pixel takes (`HAIR_UNDER_SUN`,
+// `HAIR_LOCK_SUN`), as the surface found it, for `hair_surface`.
+var<private> hair_sun: f32 = 1.0;
 
 // The width a strand `width` wide (units) is drawn at where its normal
 // (outward, from the shell under it) is `normal` and the camera is
@@ -426,7 +437,7 @@ fn hair_surface(
             pixel, solid, lit_around) * reflectance);
     // A lock's strand lines darken or lighten all its light, its highlight
     // too.
-    return (lit + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
+    return (lit * hair_sun + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
     // PHONE END
 }
 
