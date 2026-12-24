@@ -467,6 +467,90 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
 }
 
 #[test]
+fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "ConcreteBarrier"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm = 1.0 / 350.0;
+    let concrete = find("ConcreteBarriers");
+    assert_eq!(concrete.variant, road_props::PRECAST_CONCRETE_MATERIAL);
+    assert!(concrete.collides && !find("BarrierReflectors").collides);
+    // 18 segments of about 3.8 m, each a few convex pieces round its
+    // slots, pinned at the 17 joints between them.
+    let segments = 18;
+    let pins = points(find("ConcreteBarrierPins"));
+    let heads: Vec<f64> = pins
+        .iter()
+        .filter(|p| p.y > 5.0 + 840.0 * mm)
+        .map(|p| p.x)
+        .collect();
+    let mut joints = heads.clone();
+    joints.sort_by(f64::total_cmp);
+    joints.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    assert_eq!(joints.len(), segments - 1, "{joints:?}");
+    assert!(concrete.body.pieces.len() >= segments * 7);
+    // 810 mm tall over the ground; slots through the foot 100 and 150 mm
+    // high, open on the road side.
+    let all = points(concrete);
+    let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(
+        (top - 5.0 - 813.0 * mm).abs() < 1e-6,
+        "{}",
+        (top - 5.0) / mm
+    );
+    for high in [100.0, 150.0] {
+        assert!(all.iter().any(|p| (p.y - 5.0 - high * mm).abs() < 1e-6));
+    }
+    // Straight on the straight, its toe 12 units out, but flaring away
+    // from the road over the last two segments, at about 10:1.
+    let toe = |x: f64| {
+        all.iter()
+            .filter(|p| (p.x - x).abs() < 0.6 && (p.y - 5.0 - 76.0 * mm).abs() < 1e-6)
+            .map(|p| p.z)
+            .fold(f64::MAX, f64::min)
+    };
+    assert!((toe(0.0) - 12.0).abs() < 1e-6, "{}", toe(0.0));
+    let flare = toe(-99.5) - 12.0;
+    assert!((flare - 2.0 * 200.0 / 18.0 / 10.0).abs() < 0.1, "{flare}");
+    // A reflector on each segment's top, its lens facing the road.
+    let lenses = find("BarrierReflectors");
+    assert!(lenses.body.normals.iter().all(|n| n[2] < -0.95));
+    assert_eq!(lenses.body.positions.len(), segments * 12);
+    let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
+    eprintln!(
+        "triangles a Jersey segment: concrete {}, holes {}, pin {}, reflector clip {}, lens {}",
+        triangles("ConcreteBarriers"),
+        triangles("ConcreteBarrierHoles"),
+        triangles("ConcreteBarrierPins"),
+        triangles("BarrierReflectorClips"),
+        triangles("BarrierReflectors")
+    );
+}
+
+#[test]
 fn streetlights_stand_every_spacing_and_shine_real_lights() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
@@ -739,89 +823,5 @@ fn a_road_without_props_is_made_as_before() {
     assert_eq!(
         road_props::wall_sides(world.get(path).unwrap()),
         [None, None]
-    );
-}
-
-#[test]
-fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
-    let mut world = World::new();
-    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
-    country(&mut world, path);
-    set(
-        &mut world,
-        path,
-        "Barrier",
-        item("TerrainPathBarrier", "ConcreteBarrier"),
-    );
-    set(
-        &mut world,
-        path,
-        "BarrierSides",
-        item("TerrainPathSides", "Right"),
-    );
-    let (path_settings, props) = settings(&world, path);
-    let pieces = road_props::pieces(
-        &path_settings,
-        &props,
-        &straight(-100.0, 100.0),
-        false,
-        &Cuts::default(),
-        |_| None,
-    )
-    .unwrap();
-    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
-    let mm = 1.0 / 350.0;
-    let concrete = find("ConcreteBarriers");
-    assert_eq!(concrete.variant, road_props::PRECAST_CONCRETE_MATERIAL);
-    assert!(concrete.collides && !find("BarrierReflectors").collides);
-    // 18 segments of about 3.8 m, each a few convex pieces round its
-    // slots, pinned at the 17 joints between them.
-    let segments = 18;
-    let pins = points(find("ConcreteBarrierPins"));
-    let heads: Vec<f64> = pins
-        .iter()
-        .filter(|p| p.y > 5.0 + 840.0 * mm)
-        .map(|p| p.x)
-        .collect();
-    let mut joints = heads.clone();
-    joints.sort_by(f64::total_cmp);
-    joints.dedup_by(|a, b| (*a - *b).abs() < 1.0);
-    assert_eq!(joints.len(), segments - 1, "{joints:?}");
-    assert!(concrete.body.pieces.len() >= segments * 7);
-    // 810 mm tall over the ground; slots through the foot 100 and 150 mm
-    // high, open on the road side.
-    let all = points(concrete);
-    let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
-    assert!(
-        (top - 5.0 - 813.0 * mm).abs() < 1e-6,
-        "{}",
-        (top - 5.0) / mm
-    );
-    for high in [100.0, 150.0] {
-        assert!(all.iter().any(|p| (p.y - 5.0 - high * mm).abs() < 1e-6));
-    }
-    // Straight on the straight, its toe 12 units out, but flaring away
-    // from the road over the last two segments, at about 10:1.
-    let toe = |x: f64| {
-        all.iter()
-            .filter(|p| (p.x - x).abs() < 0.6 && (p.y - 5.0 - 76.0 * mm).abs() < 1e-6)
-            .map(|p| p.z)
-            .fold(f64::MAX, f64::min)
-    };
-    assert!((toe(0.0) - 12.0).abs() < 1e-6, "{}", toe(0.0));
-    let flare = toe(-99.5) - 12.0;
-    assert!((flare - 2.0 * 200.0 / 18.0 / 10.0).abs() < 0.1, "{flare}");
-    // A reflector on each segment's top, its lens facing the road.
-    let lenses = find("BarrierReflectors");
-    assert!(lenses.body.normals.iter().all(|n| n[2] < -0.95));
-    assert_eq!(lenses.body.positions.len(), segments * 12);
-    let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
-    eprintln!(
-        "triangles a Jersey segment: concrete {}, holes {}, pin {}, reflector clip {}, lens {}",
-        triangles("ConcreteBarriers"),
-        triangles("ConcreteBarrierHoles"),
-        triangles("ConcreteBarrierPins"),
-        triangles("BarrierReflectorClips"),
-        triangles("BarrierReflectors")
     );
 }
