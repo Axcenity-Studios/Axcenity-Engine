@@ -164,6 +164,7 @@ pub(crate) fn pieces(
         variant: String::new(),
         collides: false,
         shadow: false,
+        retroreflection: 0.0,
     })
     .collect()
 }
