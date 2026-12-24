@@ -924,20 +924,27 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.5,
-                    per_cluster: 3,
-                    size: 1.2,
+                    clusters: 1.25,
+                    per_cluster: 4,
+                    size: 1.15,
                     size_jitter: 0.2,
                     spread: 55.0,
                     droop: 0.12,
                     fold: 0.04,
                     face_out: 0.55,
                     twig_start: 0.2,
-                    limb_start: 0.35,
+                    limb_start: 0.6,
                     crossed: 0.35,
-                    pockets: 0.3,
-                    pocket_size: 3.5,
-                    ..LeafLook::named("Broad (green)").leaves()
+                    pockets: 0.5,
+                    pocket_size: 5.0,
+                    shade_thinning: 0.85,
+                    soft_normals: 0.3,
+                    translucency: 0.55,
+                    color: [0.1, 0.145, 0.026],
+                    // The paintable sprays, a little lighter and warmer than the
+                    // measured summer green: an oak's sunlit crown (Paul,
+                    // 2026-12-24: "lift the leaf albedo slightly").
+                    ..LeafLook::named("Broad (any colour)").leaves()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
@@ -979,7 +986,7 @@ impl TreeRecipe {
                     // Its stout limbs take more of the stand-in, so it
                     // has room for its cards still.
                     proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
-                        triangles: 1_500,
+                        triangles: 1_800,
                         ..proxy
                     }),
                     ..MeshDetail::default()
