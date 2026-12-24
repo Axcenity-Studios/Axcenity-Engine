@@ -166,6 +166,14 @@ pub struct Model {
     pub(crate) identity_pose: Vec<BoneDelta>,
 }
 
+/// The most triangles a model made at runtime gets simpler copies for
+/// ([`Model::from_primitives_with_copies`]). Simplifying takes about 1.5 µs
+/// a triangle (release build, the cloud box): a causeway's 192,000
+/// triangles of riprap stones took 317 ms against 24 ms without copies,
+/// each time the road was made again. At this many, about 50 ms. A bigger
+/// one needs copies of its own (riprap: from its stones' simpler copies).
+pub const RUNTIME_COPIES_MOST: usize = 32_768;
+
 impl Model {
     /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
     /// tree's or a bush's crown, which rain and snow fall partly through.
@@ -198,12 +206,15 @@ impl Model {
     /// and swept pieces, a sketch's solids, road pieces), so a street of
     /// them doesn't draw every triangle far away. No clusters, which take
     /// longer to make than a model rebuilt as it's edited can wait, and
-    /// nothing kept on disk.
+    /// nothing kept on disk. Nor copies for one of more than
+    /// [`RUNTIME_COPIES_MOST`] triangles, which would hold up each rebuild.
     pub fn from_primitives_with_copies(
         primitives: Vec<Primitive>,
         pieces: Vec<Vec<[f32; 3]>>,
     ) -> Result<Model, ModelError> {
-        fit_with(primitives, pieces, Some(None), false)
+        let triangles: usize = primitives.iter().map(|p| p.indices.len() / 3).sum();
+        let simplify = (triangles <= RUNTIME_COPIES_MOST).then_some(None);
+        fit_with(primitives, pieces, simplify, false)
     }
 
     /// A new model of the same triangles with each primitive drawn by
