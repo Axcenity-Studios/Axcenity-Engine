@@ -262,6 +262,14 @@ TerrainPath.StreetLightSpacing: number
 
 Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
 
+#### StreetLightBase
+
+```luau
+TerrainPath.StreetLightBase: any
+```
+
+What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.
+
 #### StreetLightColor
 
 ```luau

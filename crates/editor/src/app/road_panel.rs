@@ -16,7 +16,7 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Sides};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
@@ -59,6 +59,8 @@ pub(crate) struct RoadOptions {
     pub light_sides: Sides,
     /// Units between one streetlight and the next on a side.
     pub light_spacing: f64,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
     /// The posts marking its edges, on which sides, and units apart on
     /// the straight.
     pub delineators: Delineators,
@@ -129,6 +131,10 @@ impl RoadOptions {
             light_spacing: get("StreetLightSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(90.0),
+            light_base: match item("StreetLightBase").as_str() {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
             delineators: DELINEATORS
                 .into_iter()
                 .find(|d| delineators_name(*d) == item("Delineators"))
@@ -177,6 +183,16 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.light_sides)),
             ),
             ("StreetLightSpacing", Value::Number(self.light_spacing)),
+            (
+                "StreetLightBase",
+                enum_value(
+                    "TerrainPathLightBases",
+                    match self.light_base {
+                        LightBase::Cover => "Cover",
+                        LightBase::Plate => "Plate",
+                    },
+                ),
+            ),
             (
                 "Delineators",
                 enum_value("TerrainPathDelineators", delineators_name(self.delineators)),
@@ -1009,6 +1025,34 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     });
     if options.lights != Lights::None {
         sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
+    }
+    if options.lights == Lights::Arm {
+        let bases = [
+            (
+                LightBase::Cover,
+                tr("Base cover"),
+                tr(
+                    "A tapered square cover hides the pole's base plate and its anchor bolts (Cover in scripts).",
+                ),
+            ),
+            (
+                LightBase::Plate,
+                tr("Bolted plate"),
+                tr(
+                    "The pole's square base plate shows, bolted down to the concrete with four anchor bolts (Plate in scripts).",
+                ),
+            ),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Pole base")).on_hover_text(scripted(
+                tr("What each streetlight pole stands on."),
+                "StreetLightBase",
+            ));
+            for (choice, name, tip) in bases {
+                ui.selectable_value(&mut options.light_base, choice, name)
+                    .tip(scripted(tip, "StreetLightBase"));
+            }
+        });
     }
     ui.add_space(4.0);
     delineator_options(ui, options);

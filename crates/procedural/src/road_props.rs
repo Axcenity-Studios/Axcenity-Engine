@@ -155,6 +155,16 @@ pub enum Lights {
     HighMast,
 }
 
+/// What a cobra-head streetlight's pole stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightBase {
+    /// A tapered square cover over the base plate and its anchor bolts.
+    #[default]
+    Cover,
+    /// The bare base plate, its anchor bolts and nuts showing.
+    Plate,
+}
+
 /// A TerrainPath's roadside settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropSettings {
@@ -171,6 +181,8 @@ pub struct PropSettings {
     /// Units between one streetlight and the next on the same side.
     pub light_spacing: f64,
     pub light_color: Color3,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
     pub walls: bool,
     /// The posts marking its edges where no barrier stands, on which
     /// sides, and units apart on the straight (closer on curves).
@@ -246,6 +258,10 @@ impl PropSettings {
                 .property("StreetLightColor")
                 .and_then(Value::as_color3)
                 .unwrap_or(DEFAULT_LIGHT_COLOR),
+            light_base: match item("StreetLightBase") {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
             walls: on("RetainingWalls"),
             delineators: match item("Delineators") {
                 "WhitePosts" => Delineators::WhitePosts,
@@ -626,7 +642,7 @@ pub(crate) fn pieces(
     }
     let lights = streetlights(path, props, line, ring, cuts);
     for light in &lights {
-        light_pieces(props.lights, light, props.light_color, &mut out)?;
+        light_pieces(props, light, &mut out)?;
     }
     delineators::delineators(
         path,
@@ -1139,16 +1155,16 @@ pub(crate) fn streetlights(
 }
 
 fn light_pieces(
-    kind: Lights,
+    props: &PropSettings,
     light: &StreetLight,
-    color: Color3,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
+    let (kind, color) = (props.lights, props.light_color);
     let StreetLight { foot, inward, .. } = light.clone();
     let along = inward.cross(DVec3::Y).normalize_or_zero();
     match kind {
         Lights::None => {}
-        Lights::Arm => lights::cobra_head(light, color, out)?,
+        Lights::Arm => lights::cobra_head(light, color, props.light_base, out)?,
         Lights::HighMast => lights::high_mast(light, color, out)?,
         Lights::Lantern => {
             let post = profile::sweep(

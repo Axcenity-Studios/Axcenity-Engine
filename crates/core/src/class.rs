@@ -3780,12 +3780,18 @@ impl ClassName {
                 ("Barrier", enum_item("TerrainPathBarrier", "None")),
                 ("BarrierSides", enum_item("TerrainPathSides", "Both")),
                 ("MedianBarrier", Value::Bool(false)),
-                // StreetLights (None, Arm or Lantern) on StreetLightSides
+                // StreetLights (None, Arm, Lantern or HighMast) on StreetLightSides
                 // (Both, Right, Left or Staggered), StreetLightSpacing units
                 // apart, shining StreetLightColor.
                 ("StreetLights", enum_item("TerrainPathLights", "None")),
                 ("StreetLightSides", enum_item("TerrainPathSides", "Both")),
                 ("StreetLightSpacing", Value::Number(90.0)),
+                // A cobra head's pole on a tapered base cover, or on its
+                // bare bolted base plate.
+                (
+                    "StreetLightBase",
+                    enum_item("TerrainPathLightBases", "Cover"),
+                ),
                 (
                     "StreetLightColor",
                     Value::Color3(Color3::new(1.0, 0.87, 0.7)),
