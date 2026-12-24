@@ -373,8 +373,8 @@ fn read_scene(scene: &ScenePipeline, size: u32) -> Vec<[f32; 3]> {
             depth_or_array_layers: 1,
         },
     );
-    scene.queue.submit([encoder.finish()]);
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+    crate::gpu_lock::submit(&scene.queue, [encoder.finish()]);
+    crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |result| {
         result.expect("could not read the probe face back");
     });
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();

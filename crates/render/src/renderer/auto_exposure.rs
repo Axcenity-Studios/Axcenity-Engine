@@ -470,15 +470,16 @@ impl AutoExposureMeter {
         let readback = &self.readbacks[index];
         readback.state.store(WAITING, Ordering::Release);
         let state = readback.state.clone();
-        readback
-            .buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
+        crate::gpu_lock::map_async(
+            readback.buffer.slice(..),
+            wgpu::MapMode::Read,
+            move |result| {
                 state.store(
                     if result.is_ok() { MAPPED } else { FAILED },
                     Ordering::Release,
                 );
-            });
+            },
+        );
     }
 }
 
