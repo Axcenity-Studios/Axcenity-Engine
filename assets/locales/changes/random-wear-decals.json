@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Jedes Abnutzungs-Decal wird zufällig erzeugt: Dies erzeugt die ausgewählten an ihrer Stelle neu, mit anderem Aussehen. Rückgängig bringt das alte Aussehen zurück.",
+    "New look for a wear decal": "Neues Aussehen für ein Abnutzungs-Decal",
+    "New look for the selected wear decals": "Neues Aussehen für die ausgewählten Abnutzungs-Decals",
+    "New looks for {count} wear decals": "Neues Aussehen für {count} Abnutzungs-Decals",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Wähle zuerst ein Abnutzungs-Decal aus (eines aus Einfügen ▸ Decals): Neues Aussehen erzeugt es neu, mit einem anderen zufälligen Aussehen."
+  },
+  "es": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Cada calcomanía de desgaste se genera al azar: esto vuelve a generar las seleccionadas donde están, con otro aspecto. Deshacer recupera el aspecto anterior.",
+    "New look for a wear decal": "Nuevo aspecto para una calcomanía de desgaste",
+    "New look for the selected wear decals": "Nuevo aspecto para las calcomanías de desgaste seleccionadas",
+    "New looks for {count} wear decals": "Nuevo aspecto para {count} calcomanías de desgaste",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Selecciona primero una calcomanía de desgaste (una insertada desde Insertar ▸ Calcomanías): Nuevo aspecto la vuelve a generar con otro aspecto al azar."
+  },
+  "fr": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Chaque décalcomanie d'usure est générée au hasard : ceci régénère celles sélectionnées sur place, avec un autre aspect. Annuler rétablit l'ancien aspect.",
+    "New look for a wear decal": "Nouvel aspect pour une décalcomanie d'usure",
+    "New look for the selected wear decals": "Nouvel aspect pour les décalcomanies d'usure sélectionnées",
+    "New looks for {count} wear decals": "Nouvel aspect pour {count} décalcomanies d'usure",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Sélectionnez d'abord une décalcomanie d'usure (insérée depuis Insérer ▸ Décalcomanies) : Nouvel aspect la régénère avec un autre aspect aléatoire."
+  },
+  "it": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Ogni decalcomania di usura è generata a caso: questo rigenera quelle selezionate dove si trovano, con un altro aspetto. Annulla ripristina l'aspetto precedente.",
+    "New look for a wear decal": "Nuovo aspetto per una decalcomania di usura",
+    "New look for the selected wear decals": "Nuovo aspetto per le decalcomanie di usura selezionate",
+    "New looks for {count} wear decals": "Nuovo aspetto per {count} decalcomanie di usura",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Seleziona prima una decalcomania di usura (inserita da Inserisci ▸ Decalcomanie): Nuovo aspetto la rigenera con un altro aspetto casuale."
+  },
+  "ja": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "摩耗デカールはどれもランダムに作られます。選択したものをその場で別の見た目で作り直します。元に戻すと前の見た目に戻ります。",
+    "New look for a wear decal": "摩耗デカールの見た目を変更",
+    "New look for the selected wear decals": "選択した摩耗デカールの見た目を変える",
+    "New looks for {count} wear decals": "{count} 個の摩耗デカールの見た目を変更",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "まず摩耗デカール（挿入 ▸ デカールで入れたもの）を選択してください。「新しい見た目」は別のランダムな見た目で作り直します。"
+  },
+  "ko": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "마모 데칼은 모두 무작위로 만들어집니다. 선택한 데칼을 그 자리에서 다른 모양으로 다시 만듭니다. 실행 취소하면 이전 모양으로 돌아갑니다.",
+    "New look for a wear decal": "마모 데칼 새 모양",
+    "New look for the selected wear decals": "선택한 마모 데칼의 새 모양",
+    "New looks for {count} wear decals": "마모 데칼 {count}개 새 모양",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "먼저 마모 데칼(삽입 ▸ 데칼에서 넣은 것)을 선택하세요. 새 모양은 다른 무작위 모양으로 다시 만듭니다."
+  },
+  "pl": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Każda naklejka zużycia jest tworzona losowo: to tworzy zaznaczone na nowo w tym samym miejscu, z innym wyglądem. Cofnij przywraca poprzedni wygląd.",
+    "New look for a wear decal": "Nowy wygląd naklejki zużycia",
+    "New look for the selected wear decals": "Nowy wygląd zaznaczonych naklejek zużycia",
+    "New looks for {count} wear decals": "Nowy wygląd {count} naklejek zużycia",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Najpierw zaznacz naklejkę zużycia (wstawioną z Wstaw ▸ Naklejki): Nowy wygląd tworzy ją na nowo z innym losowym wyglądem."
+  },
+  "pt-BR": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Cada decalque de desgaste é gerado ao acaso: isto gera de novo os selecionados onde estão, com outro visual. Desfazer traz o visual antigo de volta.",
+    "New look for a wear decal": "Novo visual para um decalque de desgaste",
+    "New look for the selected wear decals": "Novo visual para os decalques de desgaste selecionados",
+    "New looks for {count} wear decals": "Novo visual para {count} decalques de desgaste",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Selecione primeiro um decalque de desgaste (um inserido em Inserir ▸ Decalques): Novo visual o gera de novo com outro visual aleatório."
+  },
+  "ru": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Каждая декаль износа создаётся случайно: это заново создаёт выбранные на том же месте, с другим видом. Отмена возвращает прежний вид.",
+    "New look for a wear decal": "Новый вид декали износа",
+    "New look for the selected wear decals": "Новый вид выбранных декалей износа",
+    "New looks for {count} wear decals": "Новый вид для декалей износа: {count}",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Сначала выберите декаль износа (вставленную через Вставка ▸ Декали): «Новый вид» создаёт её заново со случайным другим видом."
+  },
+  "tr": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "Her aşınma çıkartması rastgele üretilir: bu, seçilenleri bulundukları yerde farklı bir görünümle yeniden üretir. Geri al eski görünümü geri getirir.",
+    "New look for a wear decal": "Bir aşınma çıkartması için yeni görünüm",
+    "New look for the selected wear decals": "Seçili aşınma çıkartmaları için yeni görünüm",
+    "New looks for {count} wear decals": "{count} aşınma çıkartması için yeni görünüm",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "Önce bir aşınma çıkartması seçin (Ekle ▸ Çıkartmalar ile eklenmiş): Yeni görünüm onu farklı, rastgele bir görünümle yeniden üretir."
+  },
+  "zh-Hans": {
+    "Every wear decal is made at random: this makes the selected ones again with a different look, where they are. Undo brings the old look back.": "每个磨损贴花都是随机生成的：这会在原处以不同的样子重新生成所选贴花。撤销可恢复原来的样子。",
+    "New look for a wear decal": "为磨损贴花换个样子",
+    "New look for the selected wear decals": "为所选磨损贴花换个样子",
+    "New looks for {count} wear decals": "为 {count} 个磨损贴花换个样子",
+    "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes it again with a different random look.": "请先选择一个磨损贴花（从“插入 ▸ 贴花”插入的）：“新样子”会用另一个随机样子重新生成它。"
+  }
+}

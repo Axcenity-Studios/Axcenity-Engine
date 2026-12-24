@@ -36,6 +36,12 @@ const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
+/// The asphalt's colour, normal and roughness-occlusion files, for the
+/// wear decals made from it (`app/wear_decals.rs`).
+pub(in crate::app) fn asphalt_map_bytes() -> [&'static [u8]; 3] {
+    ASPHALT_MAPS.map(|(_, bytes)| bytes)
+}
+
 /// The asphalt's material file in a project.
 pub(crate) const ASPHALT_MATERIAL: &str = "assets/materials/Asphalt.material.json";
 
