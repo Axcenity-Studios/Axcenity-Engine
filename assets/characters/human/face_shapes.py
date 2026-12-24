@@ -152,17 +152,19 @@ LID_TURN = 10.0
 LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
-BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
+BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
 #: The brows' own moves at 1 (metres): the whole brow up, the inner end
-#: up (none at the outer end), and the brow down (forward a little, the
-#: inner end more). MakeHuman's brow units move the brow's inner end 1.4 mm;
+#: up (none at the outer end), and the brow down (forward a little, most
+#: at the arch). MakeHuman's brow units move the brow's inner end 1.4 mm;
 #: against Paul's sheets (2026-12-24) his Surprised brows went 4 mm up,
-#: his Angry 4 mm down and his Sad inner ends 5 mm up past their outer ends.
+#: his Angry 4 mm down and his Sad inner ends 5 mm up past their outer ends
+#: (the down move measured again once the cards kept their height: 3.4 mm,
+#: with MakeHuman's own move on top).
 BROW_UP, BROW_INNER_UP = 0.0032, 0.008
 #: The outer end's drop as the inner end goes up (Paul's Sad, Worried,
 #: Fearful and Grief: outer ends 1.5 mm down, inner ends 5 mm up).
 BROW_OUTER_DOWN = 0.0018
-BROW_DOWN = np.array([0.0, -0.0042, 0.0008])
+BROW_DOWN = np.array([0.0, -0.0034, 0.0006])
 #: How far the brows' moves reach below the brow (into the upper lid,
 #: none at the lid's edge) and above it (into the forehead), and past its
 #: ends.
@@ -445,16 +447,25 @@ def sculpted(body, human, model):
     brow_in, brow_out = cards[:, 0].min(), cards[:, 0].max()
     line = np.polyfit(cards[:, 0], cards[:, 1], 2)
     brow_y = np.polyval(line, np.clip(rest[:, 0], brow_in, brow_out))
+    # All of the skin under the cards (the brow's height) moves alike, so
+    # it stays under them.
+    height = cards[:, 1] - np.polyval(line, cards[:, 0])
     up_down = rest[:, 1] - brow_y
-    vertical = np.where(up_down < 0, 1.0 - smooth(-up_down / BROW_BELOW), 1.0 - smooth(up_down / BROW_ABOVE))
+    below_card, above_card = np.minimum(up_down - height.min(), 0.0), np.maximum(up_down - height.max(), 0.0)
+    vertical = (1.0 - smooth(-below_card / BROW_BELOW)) * (1.0 - smooth(above_card / BROW_ABOVE))
     past = np.maximum(brow_in - rest[:, 0], 0.0) + np.maximum(rest[:, 0] - brow_out, 0.0)
     region = vertical * (1.0 - smooth(past / BROW_PAST)) * front * left
-    region *= rest[:, 1] > eye[1] + 0.004
+    region *= smooth((rest[:, 1] - (eye[1] + 0.004)) / 0.004)
     toward_inner = 1.0 - np.clip((rest[:, 0] - brow_in) / (brow_out - brow_in), 0.0, 1.0)
     out["brow_up"] = (BROW_UP * region)[:, None] * np.array([0.0, 1.0, 0.0])
     tilt = BROW_INNER_UP * toward_inner ** 2.0 - BROW_OUTER_DOWN * (1.0 - toward_inner) ** 2.0
     out["brow_inner_up"] = (tilt * region)[:, None] * np.array([0.0, 1.0, 0.0])
-    out["brow_down"] = (region * (0.85 + 0.3 * toward_inner))[:, None] * BROW_DOWN
+    # Down most at the arch, so the brow flattens as it lowers, and least
+    # at the inner end, which MakeHuman's own unit already takes down (Paul's
+    # Angry, Confused and Frustrated brows: nearly straight, inner ends 1 mm
+    # higher than ours were).
+    arch = 4.0 * toward_inner * (1.0 - toward_inner)
+    out["brow_down"] = (region * (0.95 + 0.4 * arch - 0.3 * toward_inner ** 2))[:, None] * BROW_DOWN
     # The smile: the corner out, up and back, the lips and the skin round
     # it going with it less the farther they are (so the lips curve up to
     # the corner instead of hooking at it), and the cheek beside the fold
@@ -649,7 +660,7 @@ def card_shapes(model, part, body, near, shares, shapes, own):
     theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
     under, _ = nearest(body.rest, points)
     if part in SMOOTH_CARDS:
-        near, shares = smooth_binding(body.rest, points)
+        near, shares = smooth_binding(body.rest, along_line(points))
     out = {}
     for control, moves in shapes.items():
         if control in KEPT:
@@ -659,6 +670,7 @@ def card_shapes(model, part, body, near, shares, shapes, own):
         made_here = own.get(control, np.zeros_like(moves))
         if part in SMOOTH_CARDS:
             made = carried(near, shares, moves)
+            made += kept_off(body, points + made, body.rest + moves)
         else:
             made = carried(near, shares, moves - made_here) + made_here[under]
         if np.abs(made).max() > 1e-5:
@@ -685,6 +697,35 @@ def unpack(rows):
         for i, (c, w) in enumerate(row):
             near[k, i], shares[k, i] = c, w
     return near, shares
+
+
+#: The least a smooth card's corner keeps off the skin as a shape moves
+#: both (metres; the brows sit 0.7 mm off it, `brows.SEAT`).
+KEEP_OFF = 0.0005
+
+
+def kept_off(body, points, skin):
+    """Each moved card corner's push out along the skin's normal to keep
+    `KEEP_OFF` off the moved skin: the skin bunched between lowered brows
+    stood in front of their inner ends, which showed as pale wedges of
+    skin over the brows in Angry (2026-12-24)."""
+    from brows import skin_under
+    off, normal = skin_under(skin, body.normals, body.triangles, points)
+    return np.maximum(KEEP_OFF - off, 0.0)[:, None] * normal
+
+
+def along_line(points):
+    """Each card corner moved up or down onto the cards' middle line (a
+    curve through them, the same on both sides), so that a card hangs on
+    the skin along that line and keeps its height as the skin round it
+    stretches or bunches: carried by the skin at its own corners, a brow
+    lowered 4 mm was squeezed from 9.7 to 4.4 mm at its inner end, into a
+    thin line down the nose (the coordinator, 2026-12-24, beside Paul's
+    Angry, whose brows stay full)."""
+    line = np.polyfit(np.abs(points[:, 0]), points[:, 1], 2)
+    out = points.copy()
+    out[:, 1] = np.polyval(line, np.abs(points[:, 0]))
+    return out
 
 
 def smooth_binding(points, queries, keep=12):

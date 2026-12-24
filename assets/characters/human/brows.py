@@ -62,7 +62,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_brows"
-VERSION = 2
+VERSION = 3
 #: The brows' alpha cut-off: where the painting's faint hairs still count
 #: (0.35 with `eyebrow008`, whose hairs are fainter).
 CUTOFF = 0.48
@@ -71,6 +71,12 @@ CUTOFF = 0.48
 PAINTING, CARDS = "eyebrow002", "eyebrow008"
 #: The painting's colour (sRGB): the Hair model's starting colour.
 COLOUR = (72, 50, 38)
+#: How thick the painted brow is kept, at its inner end and at its tail
+#: (a share of the painting's): laid over Paul's faces (2026-12-24) ours
+#: drew nearly twice as thick at the inner end, a heavy, blunt head that
+#: read as stern in the smiles (the coordinator, beside his Happy, Excited
+#: and Laughing). Version 3.
+THICK_INNER, THICK_TAIL = 0.62, 0.9
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -130,6 +136,45 @@ def layout(path):
     return np.array(uv), faces
 
 
+def thinner(alpha):
+    """The painting with each brow drawn thinner toward its middle line,
+    most at the inner end (`THICK_INNER`), least at the tail
+    (`THICK_TAIL`): every column of texels squeezed up or down toward
+    where the column's hairs are thickest, so the hairs keep their
+    drawing. The painting holds two brows, one above the other, each
+    inner end at its blunter (taller) end."""
+    out = np.zeros_like(alpha)
+    height, width = alpha.shape
+    rows = np.arange(height, dtype=np.float64)
+    for top, bottom in ((0, height // 2), (height // 2, height)):
+        part = alpha[top:bottom].astype(np.float64)
+        weight = part.sum(axis=0)
+        columns = np.nonzero(weight > weight.max() * 0.02)[0]
+        if len(columns) < 8:
+            out[top:bottom] = part
+            continue
+        y = rows[top:bottom]
+        middle = (part * y[:, None]).sum(axis=0)[columns] / weight[columns]
+        line = np.polyval(np.polyfit(columns, middle, 3), np.arange(width))
+        thick = (part > 64).sum(axis=0)
+        first, last = columns.min(), columns.max()
+        span = max(last - first, 1)
+        inner_first = thick[first:first + span // 5].mean() > thick[last - span // 5:last + 1].mean()
+        along = (np.arange(width) - first) / span
+        toward_tail = np.clip(along if inner_first else 1.0 - along, 0.0, 1.0)
+        keep = THICK_INNER + (THICK_TAIL - THICK_INNER) * toward_tail
+        # Each texel takes the painting's from farther out from the line.
+        source = line[None, :] + (y[:, None] - line[None, :]) / keep[None, :]
+        inside = (source >= top) & (source <= bottom - 1)
+        s0 = np.clip(np.floor(source).astype(int), top, bottom - 1)
+        s1 = np.minimum(s0 + 1, bottom - 1)
+        f = source - s0
+        xs = np.broadcast_to(np.arange(width), s0.shape)
+        sampled = alpha[s0, xs] * (1 - f) + alpha[s1, xs] * f
+        out[top:bottom] = np.where(inside, sampled, 0.0)
+    return out
+
+
 def painting_on_cards(assets, size):
     """`PAINTING` drawn into `CARDS`' layout: each texel of a card's face
     takes the colour at the same place in the painting's face (the two
@@ -141,6 +186,7 @@ def painting_on_cards(assets, size):
         raise SystemExit(f"{PAINTING} and {CARDS} don't share their faces")
     source = np.asarray(Image.open(os.path.join(folder, PAINTING, PAINTING + ".png")).convert("RGBA"),
                         dtype=np.float32)[..., 3]
+    source = thinner(source)
     height, width = source.shape
     alpha = np.zeros((size, size), np.float32)
     ys, xs = np.mgrid[0:size, 0:size]

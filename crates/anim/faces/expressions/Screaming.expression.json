@@ -3,8 +3,8 @@
   "intensity": 1.0,
   "transition": 0.12,
   "controls": {
-    "Brow_Inward_Left": 0.5,
-    "Brow_Inward_Right": 0.5,
+    "Brow_Inward_Left": 0.15,
+    "Brow_Inward_Right": 0.15,
     "Brow_Lower_Left": 0.6,
     "Brow_Lower_Right": 0.6,
     "Cheek_Raise_Left": 0.5,

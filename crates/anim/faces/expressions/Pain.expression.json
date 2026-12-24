@@ -5,8 +5,8 @@
   "controls": {
     "Brow_Inward_Left": 0.5,
     "Brow_Inward_Right": 0.5,
-    "Brow_Lower_Left": 0.8,
-    "Brow_Lower_Right": 0.8,
+    "Brow_Lower_Left": 0.75,
+    "Brow_Lower_Right": 0.75,
     "Cheek_Raise_Left": 0.8,
     "Cheek_Raise_Right": 0.8,
     "Eye_Closed_Left": 0.5,
