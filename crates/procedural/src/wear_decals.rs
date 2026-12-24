@@ -68,6 +68,7 @@ pub enum WearDecal {
     OilStain,
     GravelDrift,
     GravelFan,
+    DownspoutStain,
     VehicleDebris,
     CurbGravel,
     CurbLeaves,
@@ -127,7 +128,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 24] = [
+    pub const ALL: [WearDecal; 25] = [
         WearDecal::AsphaltCracks,
         WearDecal::AlligatorCracks,
         WearDecal::SealedCracks,
@@ -147,6 +148,7 @@ impl WearDecal {
         WearDecal::OilStain,
         WearDecal::GravelDrift,
         WearDecal::GravelFan,
+        WearDecal::DownspoutStain,
         WearDecal::VehicleDebris,
         WearDecal::CurbGravel,
         WearDecal::CurbLeaves,
@@ -176,6 +178,7 @@ impl WearDecal {
             WearDecal::OilStain => "OilStain",
             WearDecal::GravelDrift => "GravelDrift",
             WearDecal::GravelFan => "GravelFan",
+            WearDecal::DownspoutStain => "DownspoutStain",
             WearDecal::VehicleDebris => "VehicleDebris",
             WearDecal::CurbGravel => "CurbGravel",
             WearDecal::CurbLeaves => "CurbLeaves",
@@ -206,6 +209,7 @@ impl WearDecal {
             | WearDecal::OilStain => WearGroup::PaintAndRubber,
             WearDecal::GravelDrift
             | WearDecal::GravelFan
+            | WearDecal::DownspoutStain
             | WearDecal::VehicleDebris
             | WearDecal::CurbGravel
             | WearDecal::CurbLeaves
@@ -236,6 +240,7 @@ impl WearDecal {
             WearDecal::OilStain => "Oil stain",
             WearDecal::GravelDrift => "Gravel and sand drift",
             WearDecal::GravelFan => "Gravel spill from a dirt road",
+            WearDecal::DownspoutStain => "Washout under a downspout",
             WearDecal::VehicleDebris => "Tire shreds and debris",
             WearDecal::CurbGravel => "Gravel along a curb",
             WearDecal::CurbLeaves => "Dirt and leaves along a curb",
@@ -319,6 +324,11 @@ impl WearDecal {
                  5 m across: thick at its top edge, fanning out and thinning, drawn \
                  furthest down the wheel tracks."
             }
+            WearDecal::DownspoutStain => {
+                "The ground where a downspout pours out, its top edge against the \
+                 wall, 1.4 m across: a splashed-out hollow, a washed channel of bare \
+                 stones, a fan of pale silt, damp ground green with algae."
+            }
             WearDecal::VehicleDebris => {
                 "Debris from a crash or a truck, 2.5 m across: shreds of tire tread, \
                  broken glass and plastic, grit."
@@ -401,6 +411,7 @@ impl WearDecal {
             WearDecal::OilStain => [1.8, 1.8],
             WearDecal::GravelDrift | WearDecal::VehicleDebris => [2.5, 2.5],
             WearDecal::GravelFan => [5.0, 4.0],
+            WearDecal::DownspoutStain => [1.4, 1.2],
             WearDecal::CurbGravel | WearDecal::CurbLeaves => [3.0, 0.75],
             WearDecal::CurbLitter => [3.0, 0.9],
             WearDecal::DirtTrail => [4.0, 2.0],
@@ -430,6 +441,7 @@ impl WearDecal {
             WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
             WearDecal::GravelDrift | WearDecal::GravelFan => 0.01,
+            WearDecal::DownspoutStain => 0.035,
             WearDecal::VehicleDebris => 0.008,
             WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter => 0.012,
             WearDecal::DirtTrail => 0.07,
@@ -641,6 +653,7 @@ impl WearDecal {
             WearDecal::OilStain => markings::oil_stain(&mut canvas, grounds),
             WearDecal::GravelDrift => litter::gravel_drift(&mut canvas, grounds),
             WearDecal::GravelFan => litter::gravel_fan(&mut canvas, grounds),
+            WearDecal::DownspoutStain => litter::downspout_stain(&mut canvas, grounds, depth),
             WearDecal::VehicleDebris => litter::vehicle_debris(&mut canvas, grounds),
             WearDecal::CurbGravel => litter::curb_gravel(&mut canvas, grounds),
             WearDecal::CurbLeaves => litter::curb_leaves(&mut canvas, grounds),
@@ -1314,6 +1327,42 @@ pub fn gravel_fans(edges: &[(Vec3, Vec3)], width: f32, amount: f32, seed: u64) -
     placed
 }
 
+/// The ground washed out under downspouts: at each of `spouts`, where a
+/// downspout's water reaches the ground (the far end of its splash
+/// block, or under its mouth) and the way out from the wall there. Most
+/// spouts (more the more `amount`, 0 to 1: how long it has poured) get a
+/// [`WearDecal::DownspoutStain`] lying on the ground with its top edge
+/// where the water lands, bigger the older. The same `seed` washes out the
+/// same way.
+pub fn downspout_stains(spouts: &[(Vec3, Vec3)], amount: f32, seed: u64) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 {
+        return placed;
+    }
+    let decal = WearDecal::DownspoutStain;
+    let deep = decal.size()[1];
+    for (spout, &(at, out)) in spouts.iter().enumerate() {
+        let mut rng = Rng::new(seed, spout as u64);
+        if rng.unit() >= 0.4 + 0.6 * amount {
+            continue;
+        }
+        let out = Vec3::new(out.x, 0.0, out.z).normalize_or(Vec3::X);
+        let scale = rng.range(0.8, 1.1) * (0.7 + 0.4 * amount);
+        let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+        // Its picture's mouth lies about 13 cm down from its top edge.
+        let centre = at + out * (deep * scale / 2.0 - 0.13 * UNITS_A_METRE * scale);
+        placed.push(PlacedWear {
+            decal,
+            seed: look,
+            position: centre,
+            orientation: orientation_on(Vec3::Y, out.cross(Vec3::Y)),
+            scale,
+        });
+    }
+    placed
+}
+
 /// Metres a re-striped road's old line lay from one of its lines now,
 /// at least and at most, and how long a stretch of it is left.
 const GHOST_SHIFT: (f32, f32) = (0.4, 1.2);
@@ -1972,6 +2021,36 @@ mod tests {
         assert!(placed.iter().all(|w| w.position.z > 0.0));
         assert_eq!(placed, gravel_fans(&edges, 12.0, 0.6, 5));
         assert!(gravel_fans(&edges, 12.0, 0.0, 5).is_empty());
+    }
+
+    #[test]
+    fn a_downspout_washes_out_the_ground_from_where_its_water_lands() {
+        // Spouts along a wall, pouring out towards +X.
+        let spouts: Vec<(Vec3, Vec3)> = (0..30)
+            .map(|k| (Vec3::new(0.0, 2.0, k as f32 * 20.0), Vec3::X))
+            .collect();
+        let placed = downspout_stains(&spouts, 0.5, 9);
+        assert!(placed.len() >= 15 && placed.len() <= 30, "{}", placed.len());
+        let [_, deep] = WearDecal::DownspoutStain.size();
+        for stain in &placed {
+            assert_eq!(stain.decal, WearDecal::DownspoutStain);
+            let at = spouts[(stain.position.z / 20.0).round() as usize].0;
+            // Lying out from where the water lands, its top edge just
+            // back towards the wall, at the ground's height there.
+            let near = stain.position.x - deep * stain.scale / 2.0;
+            assert!(near < 0.0 && near > -0.2 * UNITS_A_METRE, "{near}");
+            assert!((stain.position.z - at.z).abs() < 1e-3 && stain.position.y == at.y);
+            let (width_along, normal) = stain.axes();
+            let top = width_along.cross(Vec3::Y);
+            assert!(normal.y > 0.99 && top.dot(-Vec3::X) > 0.99, "{width_along}");
+        }
+        // Older, more of them and bigger.
+        let old = downspout_stains(&spouts, 1.0, 9);
+        assert_eq!(old.len(), spouts.len());
+        let mean = |p: &[PlacedWear]| p.iter().map(|w| w.scale).sum::<f32>() / p.len() as f32;
+        assert!(mean(&old) > mean(&placed));
+        assert_eq!(placed, downspout_stains(&spouts, 0.5, 9));
+        assert!(downspout_stains(&spouts, 0.0, 9).is_empty());
     }
 
     #[test]

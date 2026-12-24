@@ -707,3 +707,130 @@ fn silt_bank(canvas: &mut Canvas, rng: &mut Rng, grounds: &Grounds, amount: &[f3
     }
     canvas.heap = heap;
 }
+
+/// The ground where a downspout pours out, the wall at its top edge: a
+/// hollow splashed out where the water lands, a channel it has washed
+/// down from there with the fines gone and its stones left bare, a fan
+/// of pale silt where it slows and drops what it carried, all of it in
+/// damp, darker ground, green with algae nearest the wall.
+pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 36);
+    let dirt = grounds.get(GroundKind::Dirt);
+    let mud = grounds.get(GroundKind::Mud);
+    canvas.lay_grain(dirt, 0.8);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let mouth = Vec2::new(w / 2.0 + rng.range(-0.06, 0.06), rng.range(0.1, 0.16));
+    // How far it washes before it drops its silt, and how it wanders.
+    let reach = rng.range(0.55, 0.72) * h;
+    let bend = rng.range(0.08, 0.18) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+    let wander = rng.next();
+    let middle = move |y: f32| {
+        let t = ((y - mouth.y) / reach).max(0.0);
+        mouth.x + bend * t * t + 0.12 * (fbm(y / 0.35, 0.0, 2, wander) - 0.5) * t.min(1.0)
+    };
+    let hollow = Vec2::new(rng.range(0.11, 0.15), rng.range(0.09, 0.12));
+    let ragged = canvas.noise(0.05, 4);
+    let blotches = canvas.noise(0.18, 3);
+    let algae = canvas.noise(0.07, 4);
+    let ripples = canvas.noise_along(0.02, 2, 6.0, 0.0);
+    let green = rng.unit() < 0.75;
+    // Where water ran, 0 to 1, for the stones scattered after.
+    let mut washed = vec![0.0f32; canvas.w * canvas.h];
+    let mut silt = vec![0.0f32; canvas.w * canvas.h];
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        let t = (p.y - mouth.y) / reach;
+        let off = p.x - middle(p.y);
+        let rag = (ragged[i] - 0.5) * 0.5;
+        // The splash hollow, an oval just under the mouth.
+        let d = Vec2::new(off, p.y - mouth.y - hollow.y * 0.5) / hollow;
+        let in_hollow = smooth(
+            1.1,
+            0.55,
+            d.length() + rag * 0.8 + (blotches[i] - 0.5) * 0.3,
+        );
+        // The channel down from it, narrow, widening, shallowing.
+        let half = 0.05 + 0.06 * t.clamp(0.0, 1.0);
+        let in_channel = smooth(1.0, 0.55, off.abs() / half + rag)
+            * smooth(-0.05, 0.1, t)
+            * smooth(1.05, 0.8, t);
+        // The fan of silt it drops where it slows, wide and rounded.
+        let fan_at = Vec2::new(middle(mouth.y + reach), mouth.y + reach * 1.08);
+        let fan = Vec2::new(
+            (p.x - fan_at.x) / (0.24 + 0.08 * blotches[i]),
+            (p.y - fan_at.y) / 0.2,
+        );
+        let in_fan = smooth(
+            1.2,
+            0.45,
+            fan.length() + rag * 0.8 + (blotches[i] - 0.5) * 0.5,
+        ) * smooth(0.6, 0.85, t);
+        // Damp all round, most near the wall and along the water's way.
+        let near = (-(p.y - mouth.y).max(0.0) / (0.3 * h)).exp();
+        let beside = (-(off.abs() / (0.16 + 0.1 * t.clamp(0.0, 1.0))).powi(2)).exp();
+        let damp = ((0.3 + 0.7 * near) * beside * (0.7 + 0.6 * blotches[i]) * smooth(1.3, 0.9, t))
+            .max(in_hollow)
+            .max(0.8 * in_channel)
+            .max(0.5 * in_fan)
+            .min(1.0);
+        let edges = smooth(0.0, 0.06, p.y)
+            * smooth(h, h - 0.15, p.y)
+            * smooth(0.0, 0.18, p.x)
+            * smooth(w, w - 0.18, p.x);
+        let cover = smooth(0.15, 0.5, damp) * edges;
+        if cover <= 0.0 {
+            continue;
+        }
+        let ground = dirt.read(p);
+        let wet = mud.read(p);
+        let water = in_hollow.max(in_channel);
+        let mut color = ground.color.lerp(wet.color * 0.7, 0.7 * water)
+            * (1.0 - 0.35 * damp - 0.25 * in_hollow);
+        let mut rough = ground.rough.max(0.7) - 0.3 * damp - 0.3 * in_hollow;
+        if green {
+            // Algae where it stays wettest: the hollow, the wall's foot.
+            let g = smooth(0.45, 0.75, algae[i])
+                * (in_hollow.max(0.7 * near * beside) * smooth(0.5, 0.9, damp));
+            color = color.lerp(srgb(46, 62, 30), 0.7 * g);
+            rough -= 0.1 * g;
+        }
+        // Silt: pale, fine, drying in thin ripples where it last flowed.
+        let s = in_fan.max(0.4 * in_channel * smooth(0.5, 0.95, t));
+        if s > 0.0 {
+            let pale = srgb(132, 118, 98) * (0.9 + 0.15 * ripples[i]);
+            color = color.lerp(pale, 0.55 * s * (0.55 + 0.6 * blotches[i]).min(1.0));
+            rough += (0.9 - rough) * 0.6 * s;
+            canvas.detail[i] *= 1.0 - 0.8 * s;
+            canvas.raise(i, 0.004 * s * (0.7 + 0.3 * ripples[i]));
+        }
+        canvas.paint(i, cover, color, rough.clamp(0.25, 1.0));
+        let deep = in_hollow.max(in_channel * (0.7 - 0.5 * t.clamp(0.0, 1.0)));
+        canvas.dig(i, deep * (1.0 - 0.5 * s), depth_m);
+        washed[i] = water * (1.0 - s);
+        silt[i] = s;
+    }
+    // Stones the water has left bare in the hollow and the channel, sat
+    // on their floor (not standing up to the ground's surface), a few
+    // washed out into the silt.
+    let floor_sink = canvas.sink.clone();
+    let grid = canvas.grid();
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.8).collect();
+    let count = 220 + rng.below(160);
+    scatter_stones(
+        canvas,
+        &mut rng,
+        count,
+        (0.003, 0.013),
+        &palette,
+        false,
+        |p| grid.read(&washed, p, 0.0).powf(1.3),
+    );
+    scatter_stones(canvas, &mut rng, 40, (0.003, 0.008), &palette, false, |p| {
+        0.3 * grid.read(&silt, p, 0.0)
+    });
+    for (i, floor) in floor_sink.iter().enumerate() {
+        if *floor > 0.0 && canvas.sink[i] < *floor {
+            canvas.sink[i] = (*floor - 0.25).max(canvas.sink[i]);
+        }
+    }
+}
