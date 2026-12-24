@@ -37,6 +37,7 @@ use axcenity_render::{
 };
 use eframe::egui;
 
+use super::curve_brush::CurveTool;
 use super::cut_lines::CutLineTool;
 use super::live_detail::{LiveDetail, LiveStroke};
 use super::projector::ProjectorState;
@@ -82,6 +83,9 @@ pub struct SculptState {
     pub area: AreaTool,
     /// Cut lines: Trim, Split or Hide Side along a line on the view.
     pub cut: CutLineTool,
+    /// The curve brush: a tube or copies laid along a curve drawn on the
+    /// model.
+    pub curve: CurveTool,
     /// The Projector: an image over the view that strokes go through.
     pub projector: ProjectorState,
     pub(super) cache: Option<SculptCache>,
@@ -106,6 +110,7 @@ impl Default for SculptState {
             show_regions: false,
             area: AreaTool::default(),
             cut: CutLineTool::default(),
+            curve: CurveTool::default(),
             projector: ProjectorState::default(),
             cache: None,
             stroke: None,
@@ -274,7 +279,7 @@ impl SculptState {
 /// The sculpt of `doc`'s active object in `cache`, made again if the mesh
 /// changed some other way since (an undo, an operation). The mask is the
 /// object's, if it still fits the vertices.
-fn sculpt_of<'a>(
+pub(super) fn sculpt_of<'a>(
     cache: &'a mut Option<SculptCache>,
     doc: &StudioDoc,
 ) -> Option<&'a mut SculptCache> {
@@ -729,7 +734,8 @@ impl ModelStudio {
         if self.sculpt.stroke.is_none()
             && (placing
                 || self.area_in_view(ui, response, screen)
-                || self.cut_line_in_view(ui, response, screen))
+                || self.cut_line_in_view(ui, response, screen)
+                || self.curve_in_view(ui, response, screen))
         {
             return;
         }
@@ -968,6 +974,8 @@ impl ModelStudio {
             self.regions_ui(ui);
             ui.add_space(8.0);
             self.cut_lines_ui(ui);
+            ui.add_space(8.0);
+            self.curves_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {

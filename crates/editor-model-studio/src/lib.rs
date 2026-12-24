@@ -42,6 +42,7 @@
 
 pub mod bake;
 mod collision;
+mod curve_brush;
 mod cut_lines;
 mod detail_levels;
 mod lattice;
@@ -68,6 +69,7 @@ mod view;
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use curve_brush::{CopySource, CurveShape, CurveTool};
 pub use cut_lines::{CutAction, CutLineTool};
 pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
@@ -2623,6 +2625,8 @@ fn hash(bytes: &[u8]) -> u64 {
 pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
+#[cfg(test)]
+mod curve_brush_tests;
 #[cfg(test)]
 mod cut_lines_tests;
 #[cfg(test)]
