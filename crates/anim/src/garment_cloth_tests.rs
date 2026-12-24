@@ -590,3 +590,86 @@ fn running_folds_are_rounded_ridges() {
         assert!(bumps < 0.52, "{path}: folds {bumps} bumpy");
     }
 }
+
+/// The default shirt's corners at the back of its upper body (between the
+/// shoulder blades, standing as at rest), by where `worn` puts them.
+fn upper_back(targets: &[Vec3]) -> Vec<usize> {
+    let middle = {
+        let mut z: Vec<f32> = targets
+            .iter()
+            .filter(|t| (1.15..1.45).contains(&t.y))
+            .map(|t| t.z)
+            .collect();
+        z.sort_by(f32::total_cmp);
+        z[z.len() / 2]
+    };
+    (0..targets.len())
+        .filter(|&i| {
+            let t = targets[i];
+            (1.15..1.45).contains(&t.y) && t.z < middle - 0.03 && t.x.abs() < 0.17
+        })
+        .collect()
+}
+
+/// How far each of `points` is from the nearest corner of `worn`'s body.
+fn off_skin(worn: &crate::garment_cloth::Worn, points: &[Vec3]) -> Vec<f32> {
+    let skin = worn.skin.as_ref().expect("a skin");
+    let body: Vec<Vec3> = (0..skin.model.primitives.len())
+        .flat_map(|i| skin.posed.primitive(&skin.model, i, 0).positions.clone())
+        .map(|p| skin.place.transform_point3(Vec3::from_array(p)))
+        .collect();
+    points
+        .iter()
+        .map(|p| {
+            body.iter()
+                .map(|b| b.distance_squared(*p))
+                .fold(f32::INFINITY, f32::min)
+                .sqrt()
+        })
+        .collect()
+}
+
+fn median(mut values: Vec<f32>) -> f32 {
+    values.sort_by(f32::total_cmp);
+    values[values.len() / 2]
+}
+
+/// Cloth the body's moves stretch is pulled taut over the skin (Paul,
+/// 2026-12-24: from the third-person camera the default shirt's back
+/// looked lumpy in a sprint and a landing, with a bulge between the
+/// shoulder blades). The shirt hangs 2 to 5 cm off the back at rest; in
+/// the landing crouch its own skinning stretched its back by a twentieth
+/// (a third in places) and left it standing as far off in lumps and a
+/// diagonal ridge. Standing as at rest, the cloth goes where its own
+/// skinning puts it.
+#[test]
+fn stretched_cloth_is_pulled_taut_over_the_skin() {
+    let assets = assets();
+    let idle = worn_on_body(&assets, SHIRT, &|rig| take_pose("Idle", 0.0, rig));
+    let sim = crate::garment_cloth::Sim::new(&idle).expect("simulated");
+    let skinned = sim.skinned(&idle);
+    let back = upper_back(&skinned);
+    assert!(back.len() > 200, "{} corners on the upper back", back.len());
+    let moved = sim
+        .targets(&idle)
+        .iter()
+        .zip(&skinned)
+        .map(|(t, s)| t.distance(*s))
+        .fold(0.0, f32::max);
+    assert!(
+        moved < 0.002,
+        "at rest the cloth moved {moved} m off its skinning"
+    );
+    let landing = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+    let at = |targets: Vec<Vec3>| back.iter().map(|&i| targets[i]).collect::<Vec<_>>();
+    let own = median(off_skin(&landing, &at(sim.skinned(&landing))));
+    let taut = off_skin(&landing, &at(sim.targets(&landing)));
+    let nearest = taut.iter().copied().fold(f32::INFINITY, f32::min);
+    let taut = median(taut);
+    eprintln!("landing: the back {own} m off the skin skinned, {taut} m taut, nearest {nearest} m");
+    assert!(
+        taut < own * 0.85,
+        "the back stood {taut} m off the skin, skinned {own} m"
+    );
+    assert!(nearest > 0.004, "a corner went {nearest} m from the skin");
+}

@@ -24,6 +24,12 @@
 //! the skeleton, worked out once), so they deepen and flatten as the body
 //! moves rather than slide.
 //!
+//! A corner lying on the body (within [`LOOSE_TIE`] of its skin) is tied
+//! to the skin under it ([`Tied`]): it goes where that place on the posed
+//! skin is, and nearer the skin where the garment's own skinning stretches
+//! the cloth, since cloth can't stretch: a shirt's back is pulled taut
+//! over shoulders reaching forward, not left standing off in lumps.
+//!
 //! The corners, in the world, go to `World::set_soft_shape(garment)`, one
 //! point per corner of each primitive in turn; the scene draws those in
 //! place of the GPU-skinned garment. A garment with nothing loose and no
@@ -57,6 +63,34 @@ const MOST_SWING: f32 = 1.5;
 /// size of the cells it's sorted into): past this, the capsules say how
 /// far it hangs off.
 const SKIN_SEARCH: f32 = 0.15;
+/// A corner this far or less off the body's skin is tied to it
+/// ([`Tied`]) whole, and one farther off than [`LOOSE_TIE`] not at all:
+/// between, partly.
+const TIE: f32 = 0.03;
+const LOOSE_TIE: f32 = 0.05;
+/// A tie moves its corner up to this far from where the garment's own
+/// skinning puts it whole, and past [`LEAST_HELD`] not at all: across a
+/// crease the skin closes over (the armpit, the inside of an elbow) a
+/// corner tied to one side would be torn off the other.
+const MOST_HELD: f32 = 0.02;
+const LEAST_HELD: f32 = 0.04;
+/// Over how many corners round one held off (or untied) the ties ease off.
+const HELD_EASING: usize = 1;
+/// How many times the stretch is averaged with its neighbours'.
+const TAUT_SMOOTHING: usize = 3;
+/// Where a garment's own skinning stretches it (each of a corner's sides
+/// longer than when tied, on average over its neighbours), real cloth
+/// can't follow: it is pulled taut, nearer the skin. A tied corner is
+/// drawn in toward the skin by this much of how far it stood off for each
+/// unit of stretch, to no less than [`TAUTEST`] of it. In a landing
+/// crouch the default shirt's back was stretched by a twentieth (a third
+/// in places) and kept the 2 to 5 cm it hangs off the back at rest, in
+/// lumps and a diagonal ridge between the shoulder blades.
+const TAUT: f32 = 10.0;
+const TAUTEST: f32 = 0.2;
+/// A tied corner is never drawn nearer the skin than this (or than it
+/// was): what is worn under it stays under it.
+const TAUT_GAP: f32 = 0.006;
 /// Rounds of constraints each update.
 const ROUNDS: usize = 4;
 /// How far off a capsule's skin a particle is kept.
@@ -230,6 +264,421 @@ impl Skin {
     }
 }
 
+/// A garment's corners that lie on the body, each tied to a place on the
+/// body's skin: a point of one of its triangles and an offset from it, in
+/// the triangle's own frame. Each update the corner goes where that place
+/// is on the posed skin, and where the garment's own skinning stretches
+/// it, nearer the skin ([`TAUT`]): cloth can't stretch, so over a back
+/// rounded in a crouch or shoulders reaching forward it is pulled taut.
+/// Skinned alone, the default shirt kept the 2 to 5 cm it hangs off the
+/// back at rest while its back was stretched by a twentieth, and showed
+/// lumps and a diagonal ridge between the shoulder blades in a sprint and
+/// a landing (Paul, 2026-12-24, from the third-person camera). Only the
+/// body corners the ties use are posed, on the CPU.
+pub(crate) struct Tied {
+    /// The body model it was tied on ([`Model::key`]).
+    model_key: u64,
+    /// The body corners used, as (primitive, corner), and each one's place
+    /// in the body's file, before its shapes and the pose move it.
+    corners: Vec<(usize, usize)>,
+    unshaped: Vec<Vec3>,
+    /// Each body primitive's corners' places in `corners` (`u32::MAX` for
+    /// one not used), to lean the used ones toward the body's shapes.
+    used: Vec<Vec<u32>>,
+    ties: Vec<Tie>,
+    /// How long each of the garment's sides ([`Sim::sides`]) was when tied.
+    rests: Vec<f32>,
+    /// Each particle's neighbours (those a side joins it to): particle
+    /// `i`'s are `next[first[i]..first[i + 1]]`.
+    first: Vec<u32>,
+    next: Vec<u32>,
+    /// How many times [`BODY_HEIGHT`] tall its body is.
+    scale: f32,
+}
+
+struct Tie {
+    particle: u32,
+    /// Its triangle's corners (in [`Tied::corners`]) and the point's
+    /// share of each.
+    corners: [u32; 3],
+    bary: Vec3,
+    /// From that point to the garment's corner, in the triangle's frame.
+    offset: Vec3,
+    /// How much of the corner's place the tie gives (the rest is its own
+    /// skinning).
+    share: f32,
+}
+
+impl Tied {
+    /// Ties each of `targets` (the garment's particles, in the world)
+    /// lying within [`LOOSE_TIE`] of the skin to the nearest point of it.
+    fn new(skin: &Skin, targets: &[Vec3], sides: &[[u32; 2]], scale: f32) -> Option<Self> {
+        let model = &skin.model;
+        let posed = skin.posed.primitives(model);
+        // The skin's corners in the world, sorted into cells.
+        let search = SKIN_SEARCH * scale;
+        let cell = |p: Vec3| (p / search).floor().as_ivec3().to_array();
+        let mut cells: HashMap<[i32; 3], Vec<(usize, usize)>> = HashMap::new();
+        let world: Vec<Vec<Vec3>> = posed
+            .iter()
+            .map(|primitive| {
+                primitive
+                    .positions
+                    .iter()
+                    .map(|p| skin.place.transform_point3(Vec3::from_array(*p)))
+                    .collect()
+            })
+            .collect();
+        for (index, points) in world.iter().enumerate() {
+            for (corner, &at) in points.iter().enumerate() {
+                cells.entry(cell(at)).or_default().push((index, corner));
+            }
+        }
+        // Each skin corner's triangles.
+        let around: Vec<Vec<Vec<u32>>> = model
+            .primitives
+            .iter()
+            .zip(&world)
+            .map(|(primitive, points)| {
+                let mut around = vec![Vec::new(); points.len()];
+                for (t, triangle) in primitive.indices.chunks_exact(3).enumerate() {
+                    for &corner in triangle {
+                        if let Some(list) = around.get_mut(corner as usize) {
+                            list.push(t as u32);
+                        }
+                    }
+                }
+                around
+            })
+            .collect();
+        let (tight, loose) = (TIE * scale, LOOSE_TIE * scale);
+        let mut used: HashMap<(usize, usize), u32> = HashMap::new();
+        let mut corners = Vec::new();
+        let mut ties = Vec::new();
+        for (particle, &point) in targets.iter().enumerate() {
+            // The nearest skin corner, then the nearest point of the
+            // triangles round it.
+            let [x, y, z] = cell(point);
+            let mut nearest = None;
+            let mut best = f32::INFINITY;
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        for &(index, corner) in
+                            cells.get(&[x + dx, y + dy, z + dz]).into_iter().flatten()
+                        {
+                            let d = world[index][corner].distance_squared(point);
+                            if d < best {
+                                best = d;
+                                nearest = Some((index, corner));
+                            }
+                        }
+                    }
+                }
+            }
+            let Some((index, corner)) = nearest else {
+                continue;
+            };
+            // Corners are a centimetre or two apart: one this far off has
+            // no skin within reach.
+            if best.sqrt() > loose + search * 0.5 {
+                continue;
+            }
+            let indices = &model.primitives[index].indices;
+            let mut found = None;
+            let mut gap = f32::INFINITY;
+            for &t in &around[index][corner] {
+                let three = [0, 1, 2].map(|k| indices[t as usize * 3 + k] as usize);
+                let [a, b, c] = three.map(|k| world[index][k]);
+                let bary = closest_on_triangle(point, a, b, c);
+                let on = a * bary.x + b * bary.y + c * bary.z;
+                let d = on.distance(point);
+                if d < gap {
+                    gap = d;
+                    found = Some((three, bary));
+                }
+            }
+            let Some((three, bary)) = found else {
+                continue;
+            };
+            if gap > loose {
+                continue;
+            }
+            let [a, b, c] = three.map(|k| world[index][k]);
+            let Some(frame) = frame(a, b, c) else {
+                continue;
+            };
+            let on = a * bary.x + b * bary.y + c * bary.z;
+            let offset = frame.transpose() * (point - on);
+            let share = ((loose - gap) / (loose - tight)).clamp(0.0, 1.0);
+            let share = share * share * (3.0 - 2.0 * share);
+            let ids = three.map(|k| {
+                *used.entry((index, k)).or_insert_with(|| {
+                    corners.push((index, k));
+                    corners.len() as u32 - 1
+                })
+            });
+            ties.push(Tie {
+                particle: particle as u32,
+                corners: ids,
+                bary,
+                offset,
+                share,
+            });
+        }
+        if ties.is_empty() {
+            return None;
+        }
+        let unshaped = corners
+            .iter()
+            .map(|&(index, corner)| Vec3::from_array(model.primitives[index].positions[corner]))
+            .collect();
+        let mut lookup: Vec<Vec<u32>> = model
+            .primitives
+            .iter()
+            .map(|primitive| vec![u32::MAX; primitive.positions.len()])
+            .collect();
+        for (k, &(index, corner)) in corners.iter().enumerate() {
+            lookup[index][corner] = k as u32;
+        }
+        let mut first = vec![0u32; targets.len() + 1];
+        for &[a, b] in sides {
+            first[a as usize + 1] += 1;
+            first[b as usize + 1] += 1;
+        }
+        for i in 0..targets.len() {
+            first[i + 1] += first[i];
+        }
+        let mut fill = first.clone();
+        let mut next = vec![0u32; first[targets.len()] as usize];
+        for &[a, b] in sides {
+            for (from, to) in [(a, b), (b, a)] {
+                next[fill[from as usize] as usize] = to;
+                fill[from as usize] += 1;
+            }
+        }
+        Some(Self {
+            model_key: model.key(),
+            first,
+            next,
+            corners,
+            unshaped,
+            used: lookup,
+            ties,
+            rests: sides
+                .iter()
+                .map(|&[a, b]| targets[a as usize].distance(targets[b as usize]))
+                .collect(),
+            scale,
+        })
+    }
+
+    /// Each of `values` with its neighbours': their least (`least`), or
+    /// the average of it and them.
+    fn smoothed(&self, values: &[f32], least: bool) -> Vec<f32> {
+        (0..values.len())
+            .map(|i| {
+                let (Some(&from), Some(&to)) = (self.first.get(i), self.first.get(i + 1)) else {
+                    return values[i];
+                };
+                let around = self.next[from as usize..to as usize]
+                    .iter()
+                    .map(|&n| values[n as usize]);
+                if least {
+                    around.fold(values[i], f32::min)
+                } else {
+                    (values[i] + around.sum::<f32>()) / (1 + to - from) as f32
+                }
+            })
+            .collect()
+    }
+
+    /// How much of its stand-off from the skin each particle keeps where
+    /// `targets` stretch the garment ([`TAUT`]).
+    fn taut(&self, targets: &[Vec3], sides: &[[u32; 2]]) -> Vec<f32> {
+        let count = targets.len();
+        let mut stretch = vec![0.0f32; count];
+        let mut around = vec![0.0f32; count];
+        for (&[a, b], &rest) in sides.iter().zip(&self.rests) {
+            let (a, b) = (a as usize, b as usize);
+            if a >= count || b >= count || rest <= 1e-6 {
+                continue;
+            }
+            let ratio = targets[a].distance(targets[b]) / rest - 1.0;
+            for end in [a, b] {
+                stretch[end] += ratio;
+                around[end] += 1.0;
+            }
+        }
+        for (stretch, around) in stretch.iter_mut().zip(&around) {
+            if *around > 0.0 {
+                *stretch /= around;
+            }
+        }
+        // Smoothed over neighbours, so it eases off over a few corners.
+        for _ in 0..TAUT_SMOOTHING {
+            stretch = self.smoothed(&stretch, false);
+        }
+        stretch
+            .iter()
+            .map(|stretch| (1.0 - TAUT * stretch.max(0.0)).max(TAUTEST))
+            .collect()
+    }
+
+    /// Moves each tied target to its place on `skin` as posed now, drawn in
+    /// where the garment's skinning (`targets`, joined by `sides`)
+    /// stretches it, less near an open edge (`reach`: [`Folds`]), where a
+    /// collar or a cuff lies over the garment's own cloth.
+    fn place(&self, skin: &Skin, targets: &mut [Vec3], sides: &[[u32; 2]], reach: Option<&[f32]>) {
+        if skin.model.key() != self.model_key {
+            return;
+        }
+        let count = targets.len();
+        let taut = self.taut(targets, sides);
+        // The used body corners leaned toward the body's shapes as they
+        // are now (a slider in Character Studio, a blink), then posed.
+        let mut shaped = self.unshaped.clone();
+        let weights = skin.posed.morph_weights();
+        for (index, primitive) in skin.model.primitives.iter().enumerate() {
+            let Some(used) = self.used.get(index) else {
+                continue;
+            };
+            for morph in &primitive.morphs {
+                let weight = weights
+                    .get(usize::from(morph.target))
+                    .copied()
+                    .unwrap_or(0.0);
+                if weight == 0.0 || !weight.is_finite() {
+                    continue;
+                }
+                for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                    if let Some(&k) = used.get(corner as usize)
+                        && k != u32::MAX
+                    {
+                        shaped[k as usize] += Vec3::from_array(*delta) * weight;
+                    }
+                }
+            }
+        }
+        let joints = skin.posed.joints();
+        let at: Vec<Vec3> = self
+            .corners
+            .iter()
+            .zip(&shaped)
+            .map(|(&(index, corner), &shaped)| {
+                let posed = blend(&skin.model.primitives[index], corner, joints)
+                    .map_or(shaped, |matrix| matrix.transform_point3(shaped));
+                skin.place.transform_point3(posed)
+            })
+            .collect();
+        // Each particle's place on the skin and how much of it it takes.
+        let mut tied = vec![Vec3::ZERO; count];
+        let mut share = vec![0.0f32; count];
+        for tie in &self.ties {
+            let particle = tie.particle as usize;
+            if particle >= count {
+                continue;
+            }
+            let [a, b, c] = tie.corners.map(|k| at[k as usize]);
+            let Some(frame) = frame(a, b, c) else {
+                continue;
+            };
+            let on = a * tie.bary.x + b * tie.bary.y + c * tie.bary.z;
+            let keep = reach
+                .and_then(|reach| reach.get(particle))
+                .copied()
+                .unwrap_or(1.0);
+            let taut = 1.0 - (1.0 - taut[particle]) * keep;
+            let mut offset = tie.offset;
+            let least = offset.z.min(TAUT_GAP * self.scale);
+            offset.z = (offset.z * taut).max(least);
+            tied[particle] = on + frame * offset;
+            let apart = tied[particle].distance(targets[particle]) / self.scale;
+            let held = ((LEAST_HELD - apart) / (LEAST_HELD - MOST_HELD)).clamp(0.0, 1.0);
+            share[particle] = tie.share * held * held * (3.0 - 2.0 * held);
+        }
+        // Eased off round a corner its tie would tear away, so the cloth
+        // there goes back to its own skinning in a few corners, not one.
+        for _ in 0..HELD_EASING {
+            share = self.smoothed(&share, true);
+        }
+        for _ in 0..HELD_EASING {
+            share = self.smoothed(&share, false);
+        }
+        for ((target, tied), share) in targets.iter_mut().zip(&tied).zip(&share) {
+            if *share > 0.0 {
+                *target = target.lerp(*tied, *share);
+            }
+        }
+    }
+}
+
+/// The blend of `joints` that moves corner `corner` of `primitive` (its
+/// skin weights, made to add up to 1), or `None` if it has none.
+fn blend(primitive: &axcenity_assets::Primitive, corner: usize, joints: &[Mat4]) -> Option<Mat4> {
+    let (indices, weights) = (
+        primitive.joints.get(corner)?,
+        primitive.weights.get(corner)?,
+    );
+    let mut matrix = Mat4::ZERO;
+    let mut total = 0.0;
+    for (&joint, &weight) in indices.iter().zip(weights) {
+        let Some(joint) = joints.get(usize::from(joint)) else {
+            continue;
+        };
+        if weight > 0.0 {
+            matrix += *joint * weight;
+            total += weight;
+        }
+    }
+    (total > 1e-6).then(|| matrix * (1.0 / total))
+}
+
+/// A triangle's frame: along its first side, across it, out of it.
+fn frame(a: Vec3, b: Vec3, c: Vec3) -> Option<glam::Mat3> {
+    let along = (b - a).try_normalize()?;
+    let out = (b - a).cross(c - a).try_normalize()?;
+    Some(glam::Mat3::from_cols(along, out.cross(along), out))
+}
+
+/// The shares of `a`, `b` and `c` of the point of their triangle nearest
+/// `p` (Ericson, Real-Time Collision Detection, 5.1.5).
+fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return Vec3::X;
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return Vec3::Y;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return Vec3::new(1.0 - v, v, 0.0);
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return Vec3::Z;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return Vec3::new(1.0 - w, 0.0, w);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return Vec3::new(0.0, 1.0 - w, w);
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * denom, vc * denom);
+    Vec3::new(1.0 - v - w, v, w)
+}
+
 impl Garments {
     /// The enabled ClothSimulations in the Workspace, as (ClothSimulation,
     /// garment MeshPart, the MeshPart it's worn on).
@@ -365,6 +814,8 @@ pub(crate) struct Sim {
     scale: f32,
     /// Where the body put each particle last update.
     last: Vec<Vec3>,
+    /// Its corners that lie on the body, tied to the body's skin.
+    tied: Option<Tied>,
 }
 
 impl Sim {
@@ -419,6 +870,7 @@ impl Sim {
             radius: Vec::new(),
             scale: 1.0,
             last: Vec::new(),
+            tied: None,
         };
         let targets = sim.targets(worn);
         // How far each corner hangs off the skin, where the skin is near;
@@ -435,6 +887,11 @@ impl Sim {
             })
             .collect();
         sim.scale = scale;
+        sim.tied = worn
+            .skin
+            .as_ref()
+            .and_then(|skin| Tied::new(skin, &targets, &sim.sides, scale));
+        let targets = sim.targets(worn);
         // Only edges with a free end move anything.
         sim.edges
             .retain(|&[a, b]| sim.radius[a as usize] > 0.0 || sim.radius[b as usize] > 0.0);
@@ -494,8 +951,20 @@ impl Sim {
         }
     }
 
-    /// Where the body puts each particle this update, in the world.
+    /// Where the body puts each particle this update, in the world: where
+    /// the garment's own skinning puts it, or, for a corner lying on the
+    /// body, on the body's skin as it moves ([`Tied`]).
     pub(crate) fn targets(&self, worn: &Worn) -> Vec<Vec3> {
+        let mut targets = self.skinned(worn);
+        if let (Some(tied), Some(skin)) = (&self.tied, &worn.skin) {
+            let reach = self.folds.as_ref().map(|folds| &folds.reach[..]);
+            tied.place(skin, &mut targets, &self.sides, reach);
+        }
+        targets
+    }
+
+    /// Where the garment's own skinning puts each particle this update.
+    pub(crate) fn skinned(&self, worn: &Worn) -> Vec<Vec3> {
         let posed: Vec<_> = (0..worn.model.primitives.len())
             .map(|index| worn.posed.primitive(&worn.model, index, 0))
             .collect();
