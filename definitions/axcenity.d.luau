@@ -5245,7 +5245,7 @@ end
 declare extern type ReflectionProbe extends Instance with
 	--- The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probes/Hall.probe.hdr". Empty, or a file that's missing, reflects the sky instead.
 	Bake: string
-	--- How far inside the part's faces, in units, its reflection fades in from what's around it.
+	--- How far inside the part's faces, in units, its reflection fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so what's outside doesn't show in them; outdoors, where the sky is reflected all round, make it long (about a fifth of the box) so its edge doesn't show as a line across wet ground.
 	BlendDistance: number
 	[string]: any
 end
@@ -5256,7 +5256,7 @@ declare extern type LightProbeVolume extends Instance with
 	Bake: string
 	--- About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
 	Spacing: number
-	--- How far inside the part's faces, in units, its light fades in from what's around it.
+	--- How far inside the part's faces, in units, its light fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so the light outside doesn't leak in; outdoors, where the sky lights what's around it, make it long (about 2.5 times Spacing) so its edge doesn't show as a straight line across the ground.
 	BlendDistance: number
 	[string]: any
 end
