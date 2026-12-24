@@ -73,11 +73,15 @@ impl ViewPreset {
                 ..full(0.0)
             },
             ViewPreset::Face => Orbit {
-                yaw: 12.0,
-                pitch: 2.0,
+                yaw: 0.0,
+                pitch: 0.0,
                 distance: 3.2,
-                // The default character's head bone as the idle holds it.
-                target: Vec3::new(0.0, HEIGHT * 0.89, -0.05),
+                // Straight on at the default character's eyes as the idle
+                // holds them (`CharacterWorkspace::focus` finds them on the
+                // character shown). Until 2026-12-24 it looked from 12
+                // degrees round at the head bone, a tenth of a unit below
+                // the eyes, so the face was seen from a little above.
+                target: Vec3::new(0.0, HEIGHT * 0.91, -0.05),
             },
             ViewPreset::Front => full(0.0),
             ViewPreset::ThreeQuarter => full(45.0),

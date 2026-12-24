@@ -692,6 +692,46 @@ mod tests {
         assert_eq!(checked, 15);
     }
 
+    /// Standing at ease, the head looks ahead: the Idle holds it within a
+    /// few degrees of level and the Walk not far below. Every take had it
+    /// 9 to 21 degrees down until 2026-12-24 (the library's head rests
+    /// tipped back against ours; `mocap.py`'s `HEAD_RAISE`), and the
+    /// character looked tired, its eyes under its lids.
+    #[test]
+    fn the_idle_and_walk_hold_the_head_about_level() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let head = rig.bone("Head").unwrap();
+        let rest = rig.world(&rig.rest_pose())[head];
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        for (name, lowest, highest) in [("Idle", -6.0, 3.0), ("Walk", -9.0, 3.0)] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            for step in 0..=20 {
+                let mut pose = rig.rest_pose();
+                take.sample(take.duration * step as f32 / 20.0, &bound, rig, &mut pose);
+                // How the head has turned from its rest, in the world: where
+                // the face, ahead (+Z) at rest, now looks.
+                let turn = rig.world(&pose)[head] * rest.inverse();
+                let ahead = turn.z_axis.truncate().normalize();
+                let pitch = ahead.y.asin().to_degrees();
+                assert!(
+                    (lowest..=highest).contains(&pitch),
+                    "{name} at {step}/20 looks {pitch:.1} degrees up"
+                );
+            }
+        }
+    }
+
     #[test]
     fn adding_it_writes_the_prefab_and_its_files_and_keeps_changed_ones() {
         let folder = std::env::temp_dir().join(format!(
