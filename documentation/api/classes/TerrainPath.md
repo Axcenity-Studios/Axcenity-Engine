@@ -252,7 +252,7 @@ Whether curb ramps are laid where two roads with curbs and sidewalks meet: at th
 TerrainPath.BikeLanes: any
 ```
 
-Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 
 #### BikeLaneGreen
 
@@ -261,6 +261,14 @@ TerrainPath.BikeLaneGreen: boolean
 ```
 
 Whether the bike lanes are painted green. Off by default.
+
+#### BikeLaneJunctions
+
+```luau
+TerrainPath.BikeLaneJunctions: boolean
+```
+
+Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 
 #### Wear
 

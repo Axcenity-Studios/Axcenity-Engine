@@ -13,7 +13,7 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::shapes::{bar, bevel_box, lathe, tube};
+use super::shapes::{bar, block, lathe, tube};
 use super::{Fixture, Part, m, put};
 
 /// Pad-mount green (Munsell 7GY 3.29/1.5, the colour utilities paint
@@ -34,21 +34,6 @@ const LABEL_BLACK: Color3 = Color3::new(0.04, 0.04, 0.04);
 const PLATE: Color3 = Color3::new(0.86, 0.86, 0.84);
 /// Holes and slots: near black.
 const HOLE: Color3 = Color3::new(0.03, 0.03, 0.03);
-
-const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
-
-/// A box between the corners `a` and `b`, its edges bevelled by `bevel`.
-fn block(a: DVec3, b: DVec3, bevel: f64, collides: bool) -> Body {
-    let (min, max) = (a.min(b), a.max(b));
-    let half = (max - min) / 2.0;
-    bevel_box(
-        (min + max) / 2.0,
-        AXES,
-        [half.x, half.y, half.z],
-        bevel,
-        collides,
-    )
-}
 
 /// A warning label on a face looking toward -Z at `z`: a yellow card
 /// `w` by `h` centred at (`x`, `y`) with a black border and a black
@@ -355,6 +340,7 @@ pub fn pad_mount() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -453,6 +439,7 @@ pub fn pedestal() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -532,6 +519,7 @@ pub fn splice_box() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -653,5 +641,6 @@ pub fn handhole() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }

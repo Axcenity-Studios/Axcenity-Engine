@@ -56,6 +56,7 @@ pub(crate) struct RoadOptions {
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
+    pub bike_lane_junctions: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -127,6 +128,7 @@ impl RoadOptions {
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -204,6 +206,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
             ),
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
+            ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -303,6 +306,9 @@ impl RoadOptions {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RoadDrawSettings {
     pub mode: DrawMode,
+    /// Lay each leg as soon as its end is clicked, carrying on from it,
+    /// rather than the whole road on Enter.
+    pub lay_as_you_go: bool,
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
@@ -323,6 +329,7 @@ impl Default for RoadDrawSettings {
     fn default() -> Self {
         Self {
             mode: DrawMode::Line,
+            lay_as_you_go: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
             elevation: Elevation::Ground,
@@ -424,6 +431,7 @@ impl RoadDrawSettings {
             snaps: self.snaps,
             block: self.block as f32,
             roads: &lines.roads,
+            lay_as_you_go: self.lay_as_you_go,
         }
     }
 }
@@ -584,6 +592,18 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         .map(|((mode, name), tip)| (*mode, *name, tip))
         .collect();
     balanced_choices(ui, &mut draw.mode, &choices);
+    if matches!(draw.mode, DrawMode::Line | DrawMode::Curve) {
+        let tip = tr(
+            "Each leg is laid as soon as you click its end (each curve as soon as it's done), and \
+             drawing carries on from there. A click on another road joins it and ends the road; \
+             double-click, Enter or Esc ends it too. Off: the whole road is laid when you press \
+             Enter.",
+        );
+        ui.horizontal(|ui| {
+            ui.label(tr("Lay as you go")).on_hover_text(tip);
+            crate::widgets::toggle(ui, &mut draw.lay_as_you_go).on_hover_text(tip);
+        });
+    }
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(
@@ -1068,6 +1088,16 @@ fn bike_options(
         tr("Paint the bike lanes green."),
     );
     crate::widgets::toggle(ui, &mut options.bike_lane_green);
+    ui.end_row();
+    row(
+        ui,
+        tr("Through junctions"),
+        "BikeLaneJunctions",
+        tr(
+            "Carry the bike lanes on through junctions as dotted lines, with dashes of green when they're green, where cars cross them.",
+        ),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_junctions);
     ui.end_row();
     let edge_lines = options
         .kind

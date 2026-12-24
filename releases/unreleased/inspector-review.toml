@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Properties numbers read cleanly and every percent looks the same"
+details = "Numbers in Properties no longer pad with zeros: 0 reads 0 beside 0.25, and counts such as Gears, Max Jumps, Z Index and a water volume's Priority step by whole numbers. Every 0 to 1 share, such as Storm Chance, Season Progress and the weather sound volumes, reads in percent like Transparency. Brightness, emitter Rate, Snowfall and Melt have no fill bar, since they have no top to be full of. A season's Length says days, a Climate's Now rows are plain text because the game works them out, a water volume shows Water Color and Tint instead of a second Color and a part Appearance section, a seat's switch says Enabled, a controller's gait is its Mode, a UI element's Position and Size have Scale and Offset headers, and services that can't be renamed have no Data section. Range boxes keep their numbers readable over the end marks."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1520]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

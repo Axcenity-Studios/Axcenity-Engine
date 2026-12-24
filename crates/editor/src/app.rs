@@ -596,6 +596,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The road the Draw Road tool is laying as it's drawn (its
+    /// TerrainPath), while more legs may come.
+    laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
@@ -1498,6 +1501,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
