@@ -42,6 +42,7 @@ impl EditorApp {
             self.output.warning(problem);
         }
         self.install_used_road_wear();
+        self.install_used_street_materials();
         self.install_used_roadside_materials();
     }
 

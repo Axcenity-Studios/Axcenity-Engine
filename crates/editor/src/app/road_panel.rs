@@ -17,6 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::road_props::{Barrier, Cushions, Ends, Lights, Sides};
+use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
@@ -46,6 +47,14 @@ pub(crate) struct RoadOptions {
     pub lanes: u32,
     pub curbs: bool,
     pub sidewalk: f64,
+    /// Its planting strip between curb and sidewalk, what it is, the
+    /// tree grates' spacing in a paver strip (0 none) and its corners'
+    /// curb ramps (`procedural::streetscape`).
+    pub verge: f64,
+    pub verge_surface: VergeSurface,
+    pub tree_grates: f64,
+    pub grate_shape: GrateShape,
+    pub curb_ramps: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -103,6 +112,11 @@ impl RoadOptions {
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
             sidewalk: number("SidewalkWidth"),
+            verge: number("Verge"),
+            verge_surface: VergeSurface::from_name(&item("VergeSurface")),
+            tree_grates: number("TreeGrateSpacing"),
+            grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
+            curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -149,6 +163,17 @@ impl RoadOptions {
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
             ("SidewalkWidth", Value::Number(self.sidewalk)),
+            ("Verge", Value::Number(self.verge)),
+            (
+                "VergeSurface",
+                enum_value("TerrainPathVerge", self.verge_surface.name()),
+            ),
+            ("TreeGrateSpacing", Value::Number(self.tree_grates)),
+            (
+                "TreeGrateShape",
+                enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
+            ),
+            ("CurbRamps", Value::Bool(self.curb_ramps)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -199,7 +224,8 @@ impl RoadOptions {
         } else {
             0.0
         };
-        self.width as f32 + 2.0 * (self.sidewalk as f32 + curb)
+        let verge = if self.sidewalk > 0.0 { self.verge } else { 0.0 };
+        self.width as f32 + 2.0 * ((self.sidewalk + verge) as f32 + curb)
     }
 
     /// Whether the road is paved (so it has lanes, curbs and crossings).
@@ -736,6 +762,9 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 length_box(ui, &mut options.sidewalk, 0.0, 40.0);
                 ui.end_row();
+                if options.sidewalk > 0.0 {
+                    walk_options(ui, options, row);
+                }
                 row(
                     ui,
                     tr("Zebra crossings"),
@@ -770,6 +799,106 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             }
             ui.end_row();
         });
+}
+
+/// The rows for what lies beside a road's sidewalk: its planting strip,
+/// tree grates and curb ramps.
+fn walk_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Planting strip"),
+        "Verge",
+        tr(
+            "A strip of grass, mulch or brick pavers between the curb and the sidewalk, \
+            for trees, lamps and signs (0.9 to 1.8 m is usual). 0 for none.",
+        ),
+    );
+    length_box(ui, &mut options.verge, 0.0, 20.0);
+    ui.end_row();
+    if options.verge > 0.0 {
+        row(
+            ui,
+            tr("Strip"),
+            "VergeSurface",
+            tr("What the planting strip is."),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for (kind, name, tip) in [
+                (
+                    VergeSurface::Grass,
+                    tr("Grass"),
+                    tr("The ground itself, raised to the curb's top."),
+                ),
+                (
+                    VergeSurface::Mulch,
+                    tr("Mulch"),
+                    tr("Dark bark mulch, a little below the curb."),
+                ),
+                (
+                    VergeSurface::Pavers,
+                    tr("Pavers"),
+                    tr("Brick pavers, level with the curb."),
+                ),
+            ] {
+                ui.selectable_value(&mut options.verge_surface, kind, name)
+                    .tip(tip);
+            }
+        });
+        ui.end_row();
+        if options.verge_surface == VergeSurface::Pavers {
+            row(
+                ui,
+                tr("Tree grates"),
+                "TreeGrateSpacing",
+                tr("Cast iron tree grates in the paver strip, this far apart. 0 for none."),
+            );
+            length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+            ui.end_row();
+            if options.tree_grates > 0.0 {
+                row(
+                    ui,
+                    tr("Grate shape"),
+                    "TreeGrateShape",
+                    tr("The shape of the tree grates."),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for (kind, name, tip) in [
+                        (
+                            GrateShape::Square,
+                            tr("Square"),
+                            tr("Square rings of bars round the trunk."),
+                        ),
+                        (
+                            GrateShape::Round,
+                            tr("Round"),
+                            tr("Round rings of bars in a round frame, pavers laid round it."),
+                        ),
+                    ] {
+                        ui.selectable_value(&mut options.grate_shape, kind, name)
+                            .tip(tip);
+                    }
+                });
+                ui.end_row();
+            }
+        }
+    }
+    if options.curbs {
+        row(
+            ui,
+            tr("Curb ramps"),
+            "CurbRamps",
+            tr(
+                "At each corner where two curbed roads meet, a ramp down to the street \
+                with a yellow pad of bumps a cane or a foot can feel.",
+            ),
+        );
+        crate::widgets::toggle(ui, &mut options.curb_ramps);
+        ui.end_row();
+    }
 }
 
 const BARRIERS: [Barrier; 4] = [
