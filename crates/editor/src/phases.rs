@@ -1,81 +1,38 @@
-//! Renovation phases (tool comparison stage 6; `docs/editor/measure.md`):
-//! parts, Models and floor plan pieces are marked **Existing**,
-//! **Demolish** or **New** with the attribute `RenovationPhase`, and the
-//! Scene View's phase view shows the building as it is, what comes down,
-//! or as it will be. An Instance takes the nearest mark at or above it, so
-//! marking a Model or a floor plan's wall marks everything in or made by
-//! it; nothing marked is Existing. The view is the editor's own, not an
+//! The Scene View's phase view (tool comparison stage 6;
+//! `docs/editor/measure.md`): the building as it is, what comes down, or
+//! as it will be, from the renovation phases parts are marked with
+//! (`axcenity_core::renovation`). The view is the editor's own, not an
 //! edit: it's never saved, sent or undone.
 
 use std::collections::{HashMap, HashSet};
 
-use axcenity_core::{InstanceId, Value, World};
+use axcenity_core::{InstanceId, World};
 use axcenity_locale::tr_key;
 use axcenity_render::DrawList;
 use axcenity_render::glam::Vec3;
 use axcenity_scene::item_id;
 
+use axcenity_core::renovation::mark_at_or_above as own_or_above;
+pub use axcenity_core::renovation::{ATTRIBUTE, Phase, phase_of};
+
 use crate::gizmo::Pose;
 
-/// The attribute that marks a phase.
-pub const ATTRIBUTE: &str = "RenovationPhase";
-
-/// What a renovation does with something.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Phase {
-    /// There now, and stays.
-    Existing,
-    /// There now, and comes down.
-    Demolish,
-    /// Not there yet: built by the work.
-    New,
-}
-
-impl Phase {
-    pub const ALL: [Phase; 3] = [Phase::Existing, Phase::Demolish, Phase::New];
-
-    /// Its name, as the attribute holds it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Phase::Existing => tr_key("Existing"),
-            Phase::Demolish => tr_key("Demolish"),
-            Phase::New => tr_key("New"),
-        }
-    }
-
-    pub fn tip(self) -> &'static str {
-        match self {
-            Phase::Existing => tr_key("There now, and stays (what isn't marked is Existing)."),
-            Phase::Demolish => tr_key("There now, and comes down."),
-            Phase::New => tr_key("Built by the work."),
-        }
-    }
-
-    fn from_name(name: &str) -> Option<Phase> {
-        Phase::ALL
-            .into_iter()
-            .find(|phase| phase.name().eq_ignore_ascii_case(name.trim()))
+/// A phase's name to show, for `tr` (the attribute keeps the English).
+pub fn label(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Existing => tr_key("Existing"),
+        Phase::Demolish => tr_key("Demolish"),
+        Phase::New => tr_key("New"),
     }
 }
 
-/// The phase `id` is in: its own mark or the nearest one above it,
-/// Existing when there's none.
-pub fn phase_of(world: &World, id: InstanceId) -> Phase {
-    own_or_above(world, id).unwrap_or(Phase::Existing)
-}
-
-/// The mark on `id` or the nearest one above it.
-fn own_or_above(world: &World, id: InstanceId) -> Option<Phase> {
-    let mut at = Some(id);
-    while let Some(instance) = at.and_then(|id| world.get(id)) {
-        if let Some(Value::String(name)) = instance.attribute(ATTRIBUTE)
-            && let Some(phase) = Phase::from_name(name)
-        {
-            return Some(phase);
-        }
-        at = instance.parent();
+/// What a phase means, for a tooltip.
+pub fn tip(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Existing => tr_key("There now, and stays (what isn't marked is Existing)."),
+        Phase::Demolish => tr_key("There now, and comes down."),
+        Phase::New => tr_key("Built by the work."),
     }
-    None
 }
 
 /// How the Scene View shows the phases.
@@ -234,7 +191,7 @@ fn place_key(at: Vec3) -> [i64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axcenity_core::{ClassName, Vector3};
+    use axcenity_core::{ClassName, Value, Vector3};
 
     fn part(world: &mut World, parent: InstanceId, x: f32) -> InstanceId {
         let id = world.create(ClassName::Part).unwrap();

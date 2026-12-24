@@ -7,7 +7,7 @@ use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::EditorApp;
-use crate::phases::{ATTRIBUTE, Phase, PhaseView, phase_of};
+use crate::phases::{self, ATTRIBUTE, Phase, PhaseView, phase_of};
 use crate::theme::{self, icons};
 use crate::widgets;
 
@@ -87,7 +87,7 @@ impl EditorApp {
                     None => tr("Nothing is selected.").to_owned(),
                     Some(first) if phases.iter().all(|p| p == first) => tr_args(
                         "{count} selected: {phase}",
-                        &[("count", &phases.len()), ("phase", &tr(first.name()))],
+                        &[("count", &phases.len()), ("phase", &tr(phases::label(*first)))],
                     ),
                     Some(_) => tr_args(
                         "{count} selected: mixed phases",
@@ -99,10 +99,10 @@ impl EditorApp {
                 ui.horizontal_wrapped(|ui| {
                     for phase in Phase::ALL {
                         let on = !phases.is_empty() && phases.iter().all(|&p| p == phase);
-                        let button = egui::Button::selectable(on, tr(phase.name()));
+                        let button = egui::Button::selectable(on, tr(phases::label(phase)));
                         if ui
                             .add_enabled(editable, button)
-                            .on_hover_text(tr(phase.tip()))
+                            .on_hover_text(tr(phases::tip(phase)))
                             .clicked()
                         {
                             marked = Some(Some(phase));
