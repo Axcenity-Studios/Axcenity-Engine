@@ -5,7 +5,13 @@ use crate::{ModelMaterial, ModelShading};
 fn groom_file(strands: &[Vec<[f32; 3]>]) -> Vec<u8> {
     let points: Vec<[f32; 3]> = strands.iter().flatten().copied().collect();
     let mut bytes = MAGIC.to_vec();
-    for value in [GROOM_VERSION, 0, strands.len() as u32, points.len() as u32, 0] {
+    for value in [
+        GROOM_VERSION,
+        0,
+        strands.len() as u32,
+        points.len() as u32,
+        0,
+    ] {
         bytes.extend(value.to_le_bytes());
     }
     bytes.extend([0u8; 24]);
@@ -92,7 +98,12 @@ fn hairstyle() -> Model {
         shading: ModelShading::Hair,
         ..ModelMaterial::default()
     };
-    let positions = vec![[-0.1, 1.0, -0.1], [0.2, 1.0, -0.1], [0.2, 1.0, 0.2], [-0.1, 0.6, 0.2]];
+    let positions = vec![
+        [-0.1, 1.0, -0.1],
+        [0.2, 1.0, -0.1],
+        [0.2, 1.0, 0.2],
+        [-0.1, 0.6, 0.2],
+    ];
     let mut shell = Primitive::new(
         positions,
         vec![[0.0, 1.0, 0.0]; 4],
@@ -129,7 +140,10 @@ fn strands_grow_on_the_hair_and_keep_its_mesh_for_far_away() {
     assert_eq!(strands.anchors[4], 0);
     assert!((strands.uvs[4][0] - 0.1).abs() < 1.0e-4 && (strands.uvs[4][1] - 0.1).abs() < 1.0e-4);
     assert_ne!(strands.uvs[4], strands.uvs[10], "each strand has its own");
-    assert_eq!(strands.uvs[4], strands.uvs[9], "a strand's corners share theirs");
+    assert_eq!(
+        strands.uvs[4], strands.uvs[9],
+        "a strand's corners share theirs"
+    );
     assert_eq!(strands.joints[4], [0, 0, 0, 0]);
     assert!(strands.normals[4][1] > 0.0);
     // Both corners of a point are at the point, on either side.
@@ -162,6 +176,8 @@ fn strand_corners_move_with_their_anchors_blend_shapes() {
     anchor_moves(strands, &mut moved);
     assert!((moved[4][1] - strands.positions[4][1] - 0.05).abs() < 1.0e-6);
     // A corner anchored elsewhere stays.
-    let elsewhere = (4..moved.len()).find(|&corner| strands.anchors[corner] != 0).unwrap();
+    let elsewhere = (4..moved.len())
+        .find(|&corner| strands.anchors[corner] != 0)
+        .unwrap();
     assert_eq!(moved[elsewhere], strands.positions[elsewhere]);
 }

@@ -32,8 +32,8 @@ mod test_rig;
 mod vertex_order;
 
 pub use collision::is_piece as is_collision_piece;
-pub use groom::NO_ANCHOR;
 pub use cooked_images::{COOKED_IMAGE_SCHEME, without_cooked_images};
+pub use groom::NO_ANCHOR;
 pub(crate) use identity::last_tag;
 pub use identity::{
     BoneChange, BoneDelta, Identity, IdentityLayer, LiveIdentity, derived_mesh_id, split_derived,
@@ -381,7 +381,11 @@ impl Primitive {
                 .sum::<usize>()
             + std::mem::size_of_val(self.anchors.as_slice())
             + self.lods.iter().map(Primitive::heap_bytes).sum::<usize>()
-            + self.strands.iter().map(Primitive::heap_bytes).sum::<usize>()
+            + self
+                .strands
+                .iter()
+                .map(Primitive::heap_bytes)
+                .sum::<usize>()
     }
 
     /// The images its material draws with, its channel textures' too

@@ -164,7 +164,12 @@ pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
     let widths = (0..points)
         .map(|_| input.f32())
         .collect::<Result<Vec<_>, _>>()?;
-    if !positions.iter().flatten().chain(&widths).all(|value| value.is_finite()) {
+    if !positions
+        .iter()
+        .flatten()
+        .chain(&widths)
+        .all(|value| value.is_finite())
+    {
         return Err(GroomError::Broken);
     }
     // Roots: a body triangle and where in it (not used, above).
@@ -283,7 +288,13 @@ fn strands_primitive(
 ) -> Primitive {
     let shell_count = shell.positions.len();
     let corners = shell_count + 2 * groom.first[strands] as usize;
-    let mut out = Primitive::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), shell.material.clone());
+    let mut out = Primitive::new(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        shell.material.clone(),
+    );
     out.key = new_key();
     out.material = shell.material.clone();
     out.positions.reserve(corners);
@@ -313,7 +324,11 @@ fn strands_primitive(
         // strand (well inside a texel) so each strand's corners share
         // texture coordinates no other strand has: the renderer's value
         // for the strand is made from them (`strand_value` in hair.wgsl).
-        let [u, v] = shell.uvs.get(root_anchor as usize).copied().unwrap_or([0.5, 0.5]);
+        let [u, v] = shell
+            .uvs
+            .get(root_anchor as usize)
+            .copied()
+            .unwrap_or([0.5, 0.5]);
         let nudge = |salt: u32| (unit_hash(strand as u32, salt) - 0.5) * UV_NUDGE;
         let uv = [u + nudge(1), v + nudge(2)];
         for (k, (&point, &width)) in points.iter().zip(widths).enumerate() {
@@ -325,7 +340,13 @@ fn strands_primitive(
             let along = ((after - before) * stretch).normalize_or(Vec3::Y);
             let fitted = to_fitted.transform_point3(place);
             // Out from the inside of the hair, as the shell's normal there.
-            let mut normal = Vec3::from(shell.normals.get(anchor as usize).copied().unwrap_or([0.0, 1.0, 0.0]));
+            let mut normal = Vec3::from(
+                shell
+                    .normals
+                    .get(anchor as usize)
+                    .copied()
+                    .unwrap_or([0.0, 1.0, 0.0]),
+            );
             if normal.dot(fitted - middle) < 0.0 {
                 normal = -normal;
             }
@@ -337,7 +358,8 @@ fn strands_primitive(
                 if has_uvs {
                     out.uvs.push(uv);
                 }
-                out.tangents.push([along.x, along.y, along.z, strand_code(side, width, share)]);
+                out.tangents
+                    .push([along.x, along.y, along.z, strand_code(side, width, share)]);
                 if jointed {
                     out.joints.push(shell.joints[anchor as usize]);
                     out.weights.push(shell.weights[anchor as usize]);
@@ -346,7 +368,12 @@ fn strands_primitive(
             }
         }
         for k in 0..count as u32 - 1 {
-            let (a, b, c, d) = (first + 2 * k, first + 2 * k + 1, first + 2 * k + 2, first + 2 * k + 3);
+            let (a, b, c, d) = (
+                first + 2 * k,
+                first + 2 * k + 1,
+                first + 2 * k + 2,
+                first + 2 * k + 3,
+            );
             out.indices.extend([a, b, c, b, d, c]);
         }
     }

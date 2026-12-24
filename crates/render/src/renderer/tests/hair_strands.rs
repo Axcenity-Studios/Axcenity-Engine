@@ -41,7 +41,12 @@ impl MeshSource for Strand {
         0x57_0000 + (self.width * 1.0e6) as u64
     }
     fn positions(&self) -> &[[f32; 3]] {
-        &[[0.0, 0.4, 0.0], [0.0, 0.4, 0.0], [0.0, -0.4, 0.0], [0.0, -0.4, 0.0]]
+        &[
+            [0.0, 0.4, 0.0],
+            [0.0, 0.4, 0.0],
+            [0.0, -0.4, 0.0],
+            [0.0, -0.4, 0.0],
+        ]
     }
     fn normals(&self) -> &[[f32; 3]] {
         &[[0.0, 0.0, 1.0]; 4]
@@ -194,8 +199,8 @@ fn a_strands_corners_move_with_their_anchors_blend_shape_every_frame() {
             .expect("the strand is posed");
         for (corner, posed) in posed.iter().enumerate() {
             let anchor = [0, 1, 0, 0, 1, 1][corner];
-            let expected = Vec3::from(ANCHORED_REST[corner])
-                + Vec3::from(SHAPE_MOVES[anchor]) * weight;
+            let expected =
+                Vec3::from(ANCHORED_REST[corner]) + Vec3::from(SHAPE_MOVES[anchor]) * weight;
             assert!(
                 posed[0].distance(expected) < 1e-4,
                 "weight {weight}, corner {corner}: {} vs {expected}",

@@ -245,7 +245,10 @@ impl Skinning {
         // matters when it has shapes.
         let anchors = source.anchors();
         let anchored = if morphs.is_some() && anchors.len() == positions.len() {
-            anchors.iter().position(|&anchor| anchor != NO_ANCHOR).unwrap_or(0)
+            anchors
+                .iter()
+                .position(|&anchor| anchor != NO_ANCHOR)
+                .unwrap_or(0)
         } else {
             0
         };

@@ -834,7 +834,10 @@ impl RayScene {
             // to a pixel's width only as each pass draws them (hair.wgsl),
             // and as built they're lines. The hair's shadow is the shadow
             // maps' (`docs/rendering/hair.md`, "Strands").
-            if draw.source().is_some_and(|source| crate::is_strands(source.as_ref())) {
+            if draw
+                .source()
+                .is_some_and(|source| crate::is_strands(source.as_ref()))
+            {
                 return (None, seen);
             }
             // What never changes of an item in a group comes from its

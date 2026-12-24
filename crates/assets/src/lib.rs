@@ -134,19 +134,19 @@ pub use material::{
     read_resolved_material, write_material_file,
 };
 pub use memory::{AssetMemory, CacheUse, model_bytes};
+pub use model::groom;
 pub use model::{
     AlphaMode, Anisotropy, Blend, Bone, BoneChange, BoneDelta, BoneTransform, COOKED_IMAGE_SCHEME,
     Channel, ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
     LiveIdentity, LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER,
-    MODEL_EXTENSIONS, MapSlot, NO_ANCHOR, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial,
-    ModelObject, ModelShading, MorphTarget, Pick, Pose, Posed, PosedBone, PosedPrimitive,
-    Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen, Take, TakeClip,
-    TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models, derived_mesh_id,
-    embedded_files, is_collision_piece, list_objects, load_model, load_models, load_takes,
-    lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
+    MODEL_EXTENSIONS, MapSlot, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial,
+    ModelObject, ModelShading, MorphTarget, NO_ANCHOR, Pick, Pose, Posed, PosedBone,
+    PosedPrimitive, Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen,
+    Take, TakeClip, TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models,
+    derived_mesh_id, embedded_files, is_collision_piece, list_objects, load_model, load_models,
+    load_takes, lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
     texture_pack_name, texture_roles, without_cooked_images,
 };
-pub use model::groom;
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,
     built_in_model_presets, last_model_preset, presets_file_with_model_preset,
