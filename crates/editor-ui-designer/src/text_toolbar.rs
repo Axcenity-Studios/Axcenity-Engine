@@ -185,7 +185,7 @@ pub(super) fn text_toolbar(
                 TextAlign::Center,
                 icons::TEXT_ALIGN_CENTER,
                 "center",
-                tr("Centre"),
+                tr("Center"),
             ),
             (
                 TextAlign::Right,
@@ -244,7 +244,7 @@ pub(super) fn text_toolbar(
             let mut color = rgba_bytes(style.color);
             if ui
                 .color_edit_button_srgba_unmultiplied(&mut color)
-                .on_hover_text(tr("Text colour"))
+                .on_hover_text(tr("Text color"))
                 .changed()
             {
                 set("color", css_color(rgba_floats(color)), false);
@@ -266,7 +266,7 @@ pub(super) fn text_toolbar(
             );
             let recolored = ui
                 .color_edit_button_srgba_unmultiplied(&mut bytes)
-                .on_hover_text(tr("Outline colour"))
+                .on_hover_text(tr("Outline color"))
                 .changed();
             if response.changed() || recolored {
                 set(
@@ -308,7 +308,7 @@ pub(super) fn text_toolbar(
                 let mut bytes = rgba_bytes(first.color);
                 if ui
                     .color_edit_button_srgba_unmultiplied(&mut bytes)
-                    .on_hover_text(tr("Shadow colour"))
+                    .on_hover_text(tr("Shadow color"))
                     .changed()
                 {
                     first.color = rgba_floats(bytes);

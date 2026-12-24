@@ -392,7 +392,7 @@ fn every_page_is_drawn_with_its_controls() {
             "Accessories",
             "Three-quarter",
             "Studio",
-            "Grey",
+            "Gray",
             "Reset",
         ] {
             assert!(drawn.iter().any(|t| t.contains(text)), "{text}");
@@ -858,7 +858,7 @@ fn the_bottom_bar_folds_its_chips_into_menus_where_it_is_narrow() {
         }
         // The view, the motion, the lighting and the backdrop are always
         // said, as chips or on their menus.
-        for text in ["Full body", "Idle", "Studio", "Grey"] {
+        for text in ["Full body", "Idle", "Studio", "Gray"] {
             assert!(
                 has(&texts, text) || says(&texts, text),
                 "{window} wide, panel {panel}: {text} in {texts:?}"

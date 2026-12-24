@@ -36,7 +36,7 @@ What the solid is made of.
 Loft.Color: Color
 ```
 
-The solid's colour.
+The solid's color.
 
 #### MaterialVariant
 

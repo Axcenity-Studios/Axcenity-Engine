@@ -76,9 +76,9 @@ A **world preset** sets up a whole landscape at once: its shape, materials, biom
 ## Roads and parts into terrain
 
 - A **SplineMesh** lays a road or fence along a spline, and **Flatten Terrain Along** levels the ground under it. See the **roads** sample.
-- A **Terrain Path** (Insert ▸ Terrain Path, into the selected spline) makes the spline a road on the terrain. Scatter rules keep off it straight away, wherever you drag its points. In its Properties, set its **Width**, the **Layer** to paint it with and how far it blends in (**Falloff**), then click **Apply to Terrain** to flatten and paint the ground under it. To keep the road from ending in a clean line, type a second layer's name (gravel or dust) into **Shoulder Layer**: Apply paints it from the road's edge out over the Falloff, so make the Falloff 8 units or more. **Edge Noise** makes that outer edge ragged (0 is even, 1 very ragged) and **Noise Scale** sets how long its bulges are. Apply also takes painted foliage off the road and thins it over **Clear Falloff** beside it, and scatter rules thin out over the same distance. **Route** lays the spline's points over the terrain from its first point to its last without climbing steeper than **Max Grade**, so the road winds round or up a hill. Both are one undo step each.
-- **Combine ▸ To Terrain** turns a selected part into ground: the terrain under it is raised to its top and painted.
-- **Combine ▸ Conform to Terrain** sets the selected parts or models down on the ground (or up out of it), and **Blend into Terrain** levels the ground under them to their bottom and paints it with the Terrain Studio's Paint layer, fading into the slope around. Each is one undo step.
+- A **Terrain Path** (Insert › Terrain Path, into the selected spline) makes the spline a road on the terrain. Scatter rules keep off it straight away, wherever you drag its points. In its Properties, set its **Width**, the **Layer** to paint it with and how far it blends in (**Falloff**), then click **Apply to Terrain** to flatten and paint the ground under it. To keep the road from ending in a clean line, type a second layer's name (gravel or dust) into **Shoulder Layer**: Apply paints it from the road's edge out over the Falloff, so make the Falloff 8 units or more. **Edge Noise** makes that outer edge ragged (0 is even, 1 very ragged) and **Noise Scale** sets how long its bulges are. Apply also takes painted foliage off the road and thins it over **Clear Falloff** beside it, and scatter rules thin out over the same distance. **Route** lays the spline's points over the terrain from its first point to its last without climbing steeper than **Max Grade**, so the road winds round or up a hill. Both are one undo step each.
+- **Combine › To Terrain** turns a selected part into ground: the terrain under it is raised to its top and painted.
+- **Combine › Conform to Terrain** sets the selected parts or models down on the ground (or up out of it), and **Blend into Terrain** levels the ground under them to their bottom and paints it with the Terrain Studio's Paint layer, fading into the slope around. Each is one undo step.
 
 ## Caves and cliffs
 
@@ -86,13 +86,13 @@ A terrain is one surface, so it can't bend back over itself. To make a cave, cut
 
 - Pick the **Holes** tool and paint over the spot: the ground there disappears, so you see, walk and fall through it. Hold **Shift** to fill it back in.
 - Build the cave under the hole from parts: a floor, walls and a ceiling. Rock parts round the opening hide its edges, and scatter rules keep clear of them.
-- Under **Scatter Rules**, **Add rule ▸ Cliff Rocks** stands rock faces on every slope steeper than 38 degrees, and **Boulders** scatters rocks over gentler slopes. The **Alpine** world preset includes cliff rocks.
+- Under **Scatter Rules**, **Add rule › Cliff Rocks** stands rock faces on every slope steeper than 38 degrees, and **Boulders** scatters rocks over gentler slopes. The **Alpine** world preset includes cliff rocks.
 
 See the **caves** sample: walk into the hill.
 
 ## Buildings
 
-- **Insert ▸ Building** puts a building in front of the camera. Its box is its footprint: drag, turn and stretch it with the Move, Rotate and Scale handles, and it's built again as you go. Inserted into a selected spline, the spline's points are its corners instead, for L-shaped or angled buildings.
+- **Insert › Building** puts a building in front of the camera. Its box is its footprint: drag, turn and stretch it with the Move, Rotate and Scale handles, and it's built again as you go. Inserted into a selected spline, the spline's points are its corners instead, for L-shaped or angled buildings.
 - In its Properties, set **Floors**, **Floor Height**, the **Roof Style** (Flat or Gable), **Window Chance** and the colors. Change the **Seed** for another arrangement of windows; the same seed always gives the same building. Name your own models in **Wall Model**, **Window Model**, **Door Model** and **Corner Model** to build with them instead of plain parts.
 - Its parts aren't saved: they're made again from its settings. Click **Bake** to keep them as an ordinary Model you can edit by hand. Scatter rules keep trees out of it, and **Blend into Terrain** levels the ground under it. See the **buildings** sample.
 

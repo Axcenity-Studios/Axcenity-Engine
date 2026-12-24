@@ -36,7 +36,7 @@ pub const THEMES: &[KitTheme] = &[
     },
     KitTheme {
         name: "Daylight",
-        about: "Bright and clean, white cards on soft grey",
+        about: "Bright and clean, white cards on soft gray",
     },
     KitTheme {
         name: "Midnight",

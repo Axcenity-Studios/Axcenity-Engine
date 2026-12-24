@@ -582,8 +582,8 @@ impl MovieWindow {
             ui.label(tr("Also write"));
             ui.checkbox(&mut passes.depth, tr("Depth"))
                 .on_hover_text(tr(
-                    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in \
-                     millimetres, or EXR. The sky is 0.",
+                    "Each frame's distance ahead of the camera, in meters: a 16-bit PNG in \
+                     millimeters, or EXR. The sky is 0.",
                 ));
             ui.checkbox(&mut passes.normals, tr("Normals"))
                 .on_hover_text(tr("Which way each pixel's surface faces, in the world."));

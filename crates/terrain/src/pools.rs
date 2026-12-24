@@ -22,6 +22,11 @@ pub struct Pools {
     pub depth: f32,
     /// Units across a typical pool (the mask noise's scale).
     pub size: f32,
+    /// 0 to 1: how strongly winding channels, about a third of a pool
+    /// wide, run between the pools and join them up (Paul's notes,
+    /// 2026-12-24: a swamp's open water is connected, not separate
+    /// ponds). 0 is pools alone.
+    pub channels: f32,
     pub seed: u64,
 }
 
@@ -64,7 +69,7 @@ pub fn dig_pools(
                 .unwrap_or(0.0);
             cover[index] = smoothstep(COVER.0, COVER.1, weight);
             let at = Vec2::new(x as f32, z as f32) * cell / scale;
-            mask[index] = noise.fbm(at.x, at.y, 3, 0.5, 2.0);
+            mask[index] = pool_mask(&noise, at, pools.channels);
             if cover[index] > 0.0 {
                 covered.push(mask[index]);
             }
@@ -121,6 +126,26 @@ pub fn dig_pools(
     cells
 }
 
+/// The mask that picks where pools are dug at `at` (in pool sizes): blobs
+/// of noise, and where `channels` is above 0, lines along which a slower
+/// noise crosses zero, so the water above the threshold winds from pool
+/// to pool.
+fn pool_mask(noise: &Noise, at: Vec2, channels: f32) -> f32 {
+    let blobs = noise.fbm(at.x, at.y, 3, 0.5, 2.0);
+    if channels <= 0.0 {
+        return blobs;
+    }
+    let along = noise
+        .offset(11)
+        .fbm(at.x * 0.45 + 7.3, at.y * 0.45, 3, 0.5, 2.0)
+        .abs();
+    let channel = (1.0 - along / CHANNEL_WIDTH) * 0.5;
+    blobs.max(channel * channels.min(1.0))
+}
+
+/// How near zero (in noise values) the channel noise is inside a channel.
+const CHANNEL_WIDTH: f32 = 0.08;
+
 fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from).max(f32::EPSILON)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -166,6 +191,7 @@ mod tests {
         share: 0.3,
         depth: 1.0,
         size: 12.0,
+        channels: 0.0,
         seed: 7,
     };
 
@@ -202,6 +228,55 @@ mod tests {
         let mut again = flat;
         dig_pools(&mut again, &placement, &rules, 0, &POOLS);
         assert_eq!(again.water(), data.water(), "the same again is the same");
+    }
+
+    #[test]
+    fn channels_join_the_pools_into_fewer_bodies_of_water() {
+        let (world, terrain, _, _) = swamp();
+        let rules = MaterialRules::of(&world, terrain);
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        // Bodies of water: groups of wet cells joined side to side.
+        let bodies = |channels: f32| {
+            let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+            let pools = Pools {
+                share: 0.45,
+                size: 6.0,
+                channels,
+                ..POOLS
+            };
+            dig_pools(&mut data, &placement, &rules, 0, &pools);
+            let wet = |x: usize, z: usize| data.water_at(x, z).is_some();
+            let mut seen = vec![false; 128 * 128];
+            let mut count = 0;
+            for start in 0..128 * 128 {
+                if seen[start] || !wet(start % 128, start / 128) {
+                    continue;
+                }
+                count += 1;
+                let mut stack = vec![start];
+                seen[start] = true;
+                while let Some(i) = stack.pop() {
+                    let (x, z) = ((i % 128) as isize, (i / 128) as isize);
+                    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let (nx, nz) = (x + dx, z + dz);
+                        if (0..128).contains(&nx) && (0..128).contains(&nz) {
+                            let j = nz as usize * 128 + nx as usize;
+                            if !seen[j] && wet(nx as usize, nz as usize) {
+                                seen[j] = true;
+                                stack.push(j);
+                            }
+                        }
+                    }
+                }
+            }
+            count
+        };
+        let (apart, joined) = (bodies(0.0), bodies(1.0));
+        // A third fewer, at least: the channels join pools up.
+        assert!(
+            joined * 3 <= apart * 2,
+            "{apart} pools, {joined} with channels"
+        );
     }
 
     #[test]

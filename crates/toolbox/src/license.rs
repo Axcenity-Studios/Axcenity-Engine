@@ -149,11 +149,11 @@ pub fn is_open(code: &str) -> bool {
 }
 
 /// How a licence reads on a badge: "CC0 1.0", "CC BY-NC 4.0", "Public
-/// domain", "Unknown licence".
+/// domain", "Unknown license".
 pub fn display(code: &str, version: &str) -> String {
     let name = match normalize(code) {
         PD => return "Public domain".to_owned(),
-        UNKNOWN => return "Unknown licence".to_owned(),
+        UNKNOWN => return "Unknown license".to_owned(),
         CC0 => "CC0".to_owned(),
         SAMPLING_PLUS => "CC Sampling+".to_owned(),
         NC_SAMPLING_PLUS => "CC NC-Sampling+".to_owned(),
@@ -169,7 +169,7 @@ pub fn display(code: &str, version: &str) -> String {
 pub fn plain_words(code: &str) -> String {
     let policy = policy(code);
     if !policy.known {
-        return "The licence isn't known, so don't use it in a game until you've checked \
+        return "The license isn't known, so don't use it in a game until you've checked \
                 its source."
             .to_owned();
     }
@@ -185,7 +185,7 @@ pub fn plain_words(code: &str) -> String {
         words.push("Use it unchanged: no edits or remixes.");
     }
     if policy.share_alike {
-        words.push("Changed versions must be shared under the same licence.");
+        words.push("Changed versions must be shared under the same license.");
     }
     words.join(" ")
 }
@@ -194,9 +194,9 @@ pub fn plain_words(code: &str) -> String {
 pub fn commercial_block(code: &str) -> Option<&'static str> {
     let policy = policy(code);
     if !policy.known {
-        Some("its licence is unknown")
+        Some("its license is unknown")
     } else if !policy.commercial {
-        Some("its licence is non-commercial")
+        Some("its license is non-commercial")
     } else {
         None
     }
@@ -287,9 +287,9 @@ mod tests {
         assert!(!unknown.known && !unknown.commercial && !unknown.modify);
         assert_eq!(
             commercial_block(CC_BY_NC),
-            Some("its licence is non-commercial")
+            Some("its license is non-commercial")
         );
-        assert_eq!(commercial_block(UNKNOWN), Some("its licence is unknown"));
+        assert_eq!(commercial_block(UNKNOWN), Some("its license is unknown"));
         assert_eq!(commercial_block(CC_BY), None);
         assert!(is_open(CC0) && is_open(PD) && is_open(CC_BY) && !is_open(CC_BY_SA));
     }
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(display(CC0, "1.0"), "CC0 1.0");
         assert_eq!(display(CC_BY_NC, "4.0"), "CC BY-NC 4.0");
         assert_eq!(display(PD, ""), "Public domain");
-        assert_eq!(display("nonsense", "2"), "Unknown licence");
+        assert_eq!(display("nonsense", "2"), "Unknown license");
         assert!(plain_words(CC0).contains("no credit needed"));
         assert!(plain_words(CC_BY_NC_ND).contains("Not for a game"));
         assert!(plain_words(CC_BY_NC_ND).contains("unchanged"));

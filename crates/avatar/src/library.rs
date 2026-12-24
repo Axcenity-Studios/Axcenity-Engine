@@ -176,7 +176,7 @@ impl Library {
                 Err(problem) => problems.push(problem),
                 Ok(base) if base.id != entry.id => problems.push(Problem::new(
                     &entry.manifest,
-                    format!("is `{}`; the catalogue says `{}`", base.id, entry.id),
+                    format!("is `{}`; the catalog says `{}`", base.id, entry.id),
                 )),
                 Ok(base) if library.manifest_path(&base.id).is_some() => problems.push(
                     Problem::new(&entry.manifest, format!("`{}` is listed twice", base.id)),
@@ -190,7 +190,7 @@ impl Library {
                 Err(problem) => problems.push(problem),
                 Ok(item) if item.id != entry.id => problems.push(Problem::new(
                     &entry.manifest,
-                    format!("is `{}`; the catalogue says `{}`", item.id, entry.id),
+                    format!("is `{}`; the catalog says `{}`", item.id, entry.id),
                 )),
                 Ok(item) if library.manifest_path(&item.id).is_some() => problems.push(
                     Problem::new(&entry.manifest, format!("`{}` is listed twice", item.id)),
@@ -217,7 +217,7 @@ impl Library {
                 found => problems.push(Problem::new(
                     &entry.file,
                     format!(
-                        "is `{}`; the catalogue says `{}`",
+                        "is `{}`; the catalog says `{}`",
                         found.unwrap_or_else(|| "no preset".to_owned()),
                         entry.id
                     ),

@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 44] = [
+pub(super) const GROUPS: [(&str, &[&str]); 59] = [
     (
         tr_key("Appearance"),
         &[
@@ -227,12 +227,17 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
             "SoundId",
             "Playing",
             "Volume",
-            "PlaybackSpeed",
             "Looped",
+            "PlaybackSpeed",
             "Spatial",
+            "Outdoors",
             "Position",
             "RollOffMinDistance",
             "RollOffMaxDistance",
+            "RollOffMode",
+            "TimePosition",
+            "TimeLength",
+            "SoundGroup",
         ],
     ),
     (
@@ -337,6 +342,151 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
             "Icicles",
         ],
     ),
+    // A Weathering: how old, then how much of each it can come to.
+    (
+        tr_key("Weathering"),
+        &[
+            "Enabled",
+            "Age",
+            "Grime",
+            "Damp",
+            "Rust",
+            "Moss",
+            "PeelingPaint",
+            "DampHeight",
+            "FollowsClimate",
+            "Seed",
+        ],
+    ),
+    // A Season: the time of year and what drives it, then the plants'
+    // look it sets (set by hand only while it doesn't follow the
+    // calendar).
+    (
+        tr_key("Season"),
+        &[
+            "Season",
+            "Progress",
+            "Strength",
+            "FollowsCalendar",
+            "FollowsWeather",
+        ],
+    ),
+    (
+        tr_key("Foliage"),
+        &[
+            "LeafColor",
+            "LeafFall",
+            "Dryness",
+            "Freshness",
+            "LeafLitter",
+            "FallingLeaves",
+            "LitterFreshness",
+        ],
+    ),
+    // A Climate (Paul 2026-12-24: one alphabetical wall of 38 rows): its
+    // year and clock, what it sets, its temperature, snow, leaves, and
+    // what it reads now.
+    (
+        tr_key("Climate"),
+        &[
+            "Enabled",
+            "Biome",
+            "Day",
+            "ClockRunning",
+            "DayLength",
+            "LengthUnit",
+            "Seed",
+        ],
+    ),
+    (
+        tr_key("Drives"),
+        &["DrivesClock", "DrivesClouds", "DrivesWind", "DrivesLeaves"],
+    ),
+    (
+        tr_key("Temperature"),
+        &[
+            "RainSnowTemperature",
+            "FrontStrength",
+            "FrontDays",
+            "TransitionDays",
+            "SleetBand",
+            "LapseRate",
+        ],
+    ),
+    (
+        tr_key("Snow and Melt"),
+        &[
+            "MaxSnowDepth",
+            "SnowfallRate",
+            "MeltRate",
+            "StormVariance",
+            "SunMelt",
+            "CanopyMelt",
+            "DryingRate",
+        ],
+    ),
+    (
+        tr_key("Leaves"),
+        &[
+            "LeafTurnTemperature",
+            "BudBurstWarmth",
+            "LeafTurnRate",
+            "LeafFallRate",
+            "LitterDecay",
+        ],
+    ),
+    (
+        tr_key("Now"),
+        &[
+            "Temperature",
+            "CurrentSeason",
+            "SeasonProgress",
+            "Storming",
+            "SnowDepth",
+            "CanopySnowDepth",
+            "LeafColor",
+            "LeafFall",
+            "LeafLitter",
+        ],
+    ),
+    // A ClimateSeason: how long, how warm and how stormy.
+    (
+        tr_key("Season Weather"),
+        &[
+            "Season",
+            "Length",
+            "MinTemperature",
+            "MaxTemperature",
+            "PrecipitationChance",
+            "StormMinHours",
+            "StormMaxHours",
+            "DrySpellMinHours",
+            "DrySpellMaxHours",
+            "IntensityMin",
+            "IntensityMax",
+        ],
+    ),
+    // The SoundService: the world's acoustics, footsteps and weather
+    // sounds (Paul 2026-12-24: one flat Other list).
+    (tr_key("Acoustics"), &["AutoReverb", "Occlusion"]),
+    (tr_key("Footsteps"), &["Footsteps", "FootstepVolume"]),
+    (
+        tr_key("Weather Sounds"),
+        &[
+            "WeatherSounds",
+            "WeatherVolume",
+            "RainVolume",
+            "SnowVolume",
+            "ThunderVolume",
+            "WindVolume",
+        ],
+    ),
+    // A LightProbeVolume's or ReflectionProbe's bake and spacing.
+    (tr_key("Probe"), &["Bake", "Spacing", "BlendDistance"]),
+    (
+        tr_key("Gear"),
+        &["Enabled", "Joint0", "Joint1", "Ratio", "Direction"],
+    ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
     (
         tr_key("Color Correction"),
@@ -370,6 +520,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
             "Intensity",
             "CameraBlur",
             "Size",
+            "Spread",
+            "Dirt",
             "Color",
         ],
     ),
@@ -457,6 +609,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
         tr_key("Light"),
         &[
             "Enabled",
+            "Color",
             "Brightness",
             "Lumens",
             "Range",
@@ -467,6 +620,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
             "Shadows",
             "ShadowStart",
             "SourceRadius",
+            "Locked",
         ],
     ),
     // Where a light or emitter stands when it isn't in a part.
@@ -524,8 +678,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
         ],
     ),
     // A VehicleSeat's: how its car drives, then what it's told and shows.
-    // Only a VehicleSeat's panel uses it ([`only_for_vehicle_seats`]):
-    // Torque and Speed are other classes' too.
+    // Only a VehicleSeat's panel shows it: Torque and Speed are other
+    // classes' too.
     (
         tr_key("Driving"),
         &[
@@ -639,6 +793,20 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Clouds" => instance.class() == ClassName::Clouds,
             "Weather" | "Snow" => instance.class() == ClassName::Weather,
             "Outlines" => instance.class() == ClassName::OutlineEffect,
+            "Acoustics" | "Footsteps" | "Weather Sounds" => {
+                instance.class() == ClassName::SoundService
+            }
+            "Probe" => matches!(
+                instance.class(),
+                ClassName::LightProbeVolume | ClassName::ReflectionProbe
+            ),
+            "Gear" => instance.class() == ClassName::GearConstraint,
+            "Weathering" => instance.class() == ClassName::Weathering,
+            "Season" | "Foliage" => instance.class() == ClassName::Season,
+            "Climate" | "Drives" | "Temperature" | "Snow and Melt" | "Leaves" | "Now" => {
+                instance.class() == ClassName::Climate
+            }
+            "Season Weather" => instance.class() == ClassName::ClimateSeason,
             "Color Correction" => instance.class() == ClassName::ColorCorrectionEffect,
             "Lens" => instance.class().is_lens_effect(),
             "Graphics Volume" => instance.class() == ClassName::GraphicsVolume,
@@ -664,6 +832,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 instance.class() != ClassName::ParticleEmitter
                     && !instance.class().is_lens_effect()
                     && instance.class() != ClassName::Atmosphere
+                    && !instance.class().is_light()
             }
             _ => true,
         })
@@ -675,14 +844,15 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 .collect(),
         })
         .collect();
-    let seat = instance.class() == ClassName::VehicleSeat;
+    // Everything no shown section holds: a property named only in other
+    // classes' groups (a gear's Enabled, a probe's BlendDistance) used to
+    // be hidden altogether.
     let other = instance
         .properties()
         .filter(|(name, _)| {
-            !GROUPS
+            !sections
                 .iter()
-                .filter(|(title, _)| seat || !only_for_vehicle_seats(title))
-                .any(|(_, names)| names.contains(name))
+                .any(|section| section.properties.iter().any(|(shown, _)| shown == name))
         })
         .map(|(name, value)| (name, value.clone()))
         .collect();
@@ -734,12 +904,6 @@ fn laid_out(instance: &Instance, layout: &super::labels::Layout) -> Vec<Section>
     });
     sections.retain(|section| !section.properties.is_empty());
     sections
-}
-
-/// Whether a group's names are left in Other for every class but a
-/// VehicleSeat, whose own section it is.
-fn only_for_vehicle_seats(title: &str) -> bool {
-    title == "Driving"
 }
 
 /// The title of the section that holds rare settings.
@@ -809,8 +973,9 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "LightInfluence",
                 "Brightness",
             ],
-            ClassName::Sound => &["RollOffMinDistance", "RollOffMaxDistance", "SoundGroup"],
-            ClassName::Model => &["ModelStreamingMode"],
+            // How it fades, where it's at and what it plays through.
+            ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
+            ClassName::Model => &[],
             // The sky's tints and the viewer's height, and how the height
             // fog thins and where it starts.
             ClassName::Atmosphere => &[
@@ -842,6 +1007,31 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "Palette",
             ],
             ClassName::DepthOfFieldEffect => &["ApertureBlades", "BladeRotation"],
+            ClassName::Weathering => &["DampHeight", "FollowsClimate", "Seed"],
+            ClassName::Season => &["FollowsWeather", "LitterFreshness"],
+            // A Climate's tuning: what most never change.
+            ClassName::Climate => &[
+                "LengthUnit",
+                "Seed",
+                "TransitionDays",
+                "SleetBand",
+                "LapseRate",
+                "StormVariance",
+                "SunMelt",
+                "CanopyMelt",
+                "DryingRate",
+                "LeafTurnRate",
+                "LeafFallRate",
+                "LitterDecay",
+                "SnowDepth",
+                "CanopySnowDepth",
+                "LeafColor",
+                "LeafFall",
+                "LeafLitter",
+            ],
+            ClassName::ClimateSeason => &["DrySpellMinHours", "IntensityMin"],
+            // A light's shadow fine-tuning, and its lock.
+            class if class.is_light() => &["ShadowStart", "SourceRadius", "Locked"],
             // Automatic exposure's fine-tuning, under Exposure's own
             // Advanced fold (the inspector overhaul's reference section).
             ClassName::Lighting => &[
@@ -874,7 +1064,7 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 /// bloom's while bloom is off, and tone mapping and bloom while
 /// post-processing is off. A range row's second end (MaxExposure, drawn on
 /// MinExposure's row) is always left out.
-pub fn hidden_by(instance: &Instance, name: &str) -> bool {
+pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
@@ -908,6 +1098,43 @@ pub fn hidden_by(instance: &Instance, name: &str) -> bool {
         (ClassName::Weather, "FootprintFadeTime") => off("FootprintsEnabled"),
         // Focused by itself: its focus distance is found, not set.
         (ClassName::DepthOfFieldEffect, "FocusDistance") => !off("AutoFocus"),
+        // Set by hand only while the Season doesn't follow the calendar.
+        (ClassName::Season, "LeafColor" | "LeafFall" | "Dryness" | "Freshness") => {
+            !off("FollowsCalendar")
+        }
+        // A stopped clock has no day length; leaves it doesn't drive keep
+        // their Season's own.
+        (ClassName::Climate, "DayLength") => off("ClockRunning"),
+        (
+            ClassName::Climate,
+            "LeafTurnTemperature"
+            | "BudBurstWarmth"
+            | "LeafTurnRate"
+            | "LeafFallRate"
+            | "LitterDecay",
+        ) => off("DrivesLeaves"),
+        (ClassName::OutlineEffect, "Thickness") => off("Enabled"),
+        // The SoundService's volumes, while what they're for is on.
+        (ClassName::SoundService, "FootstepVolume") => off("Footsteps"),
+        (
+            ClassName::SoundService,
+            "WeatherVolume" | "RainVolume" | "SnowVolume" | "ThunderVolume" | "WindVolume",
+        ) => off("WeatherSounds"),
+        (ClassName::Workspace, "StreamingMinRadius") => off("StreamingEnabled"),
+        // A lamp's strength is its Brightness in artistic light units and
+        // its Lumens in physical ones (Lighting's Light Units).
+        (class, "Brightness" | "Lumens") if class.is_light() => {
+            let physical = world.get(world.lighting()).is_some_and(|lighting| {
+                axcenity_core::photometry::LightUnits::of_lighting(lighting)
+                    == axcenity_core::photometry::LightUnits::Physical
+            });
+            (name == "Lumens") != physical
+        }
+        (class, "ShadowStart") if class.is_light() => off("Shadows"),
+        // Heard the same everywhere: no place, no fading with distance; an
+        // outdoor bed only when it isn't placed.
+        (ClassName::Sound, "Position" | "RollOffMinDistance" | "RollOffMode") => off("Spatial"),
+        (ClassName::Sound, "Outdoors") => !off("Spatial"),
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
@@ -947,6 +1174,50 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ColorCorrectionEffect, "TintColor") => tr_key("Tint"),
         (ClassName::ColorCorrectionEffect, "LookupTable") => tr_key("Look File"),
         (ClassName::DepthOfFieldEffect, "NearIntensity") => tr_key("Near Blur"),
+        // A Climate's rows, under their sections' titles.
+        (ClassName::Climate, "DrivesClock") => tr_key("Clock"),
+        (ClassName::Climate, "DrivesClouds") => tr_key("Clouds"),
+        (ClassName::Climate, "DrivesWind") => tr_key("Wind"),
+        (ClassName::Climate, "DrivesLeaves") => tr_key("Leaves"),
+        (ClassName::Climate, "RainSnowTemperature") => tr_key("Snow Below"),
+        (ClassName::Climate, "SleetBand") => tr_key("Sleet Band"),
+        (ClassName::Climate, "LapseRate") => tr_key("Colder With Height"),
+        (ClassName::Climate, "MaxSnowDepth") => tr_key("Deepest Snow"),
+        (ClassName::Climate, "SnowfallRate") => tr_key("Snowfall"),
+        (ClassName::Climate, "StormVariance") => tr_key("Storm Variety"),
+        (ClassName::Climate, "MeltRate") => tr_key("Melt"),
+        (ClassName::Climate, "SunMelt") => tr_key("Sun Melt"),
+        (ClassName::Climate, "CanopyMelt") => tr_key("Melt Under Trees"),
+        (ClassName::Climate, "DryingRate") => tr_key("Drying"),
+        (ClassName::Climate, "LeafTurnTemperature") => tr_key("Turn Below"),
+        (ClassName::Climate, "BudBurstWarmth") => tr_key("Bud Burst Warmth"),
+        (ClassName::Climate, "LeafTurnRate") => tr_key("Turning"),
+        (ClassName::Climate, "LeafFallRate") => tr_key("Falling"),
+        (ClassName::Climate, "LitterDecay") => tr_key("Litter Rotting"),
+        (ClassName::Climate, "CurrentSeason") => tr_key("Season"),
+        (ClassName::Climate, "SeasonProgress") => tr_key("Season Progress"),
+        (ClassName::Climate, "CanopySnowDepth") => tr_key("Snow Under Trees"),
+        (ClassName::ClimateSeason, "MinTemperature") => tr_key("Temperature"),
+        (ClassName::ClimateSeason, "PrecipitationChance") => tr_key("Storm Chance"),
+        (ClassName::ClimateSeason, "StormMinHours") => tr_key("Storm Length"),
+        (ClassName::ClimateSeason, "DrySpellMinHours") => tr_key("Dry Spell"),
+        (ClassName::ClimateSeason, "IntensityMin") => tr_key("Storm Strength"),
+        (ClassName::Weathering, "PeelingPaint") => tr_key("Peeling Paint"),
+        (ClassName::Workspace, "MaxSpawnedDecals") => tr_key("Max Decals"),
+        (ClassName::Workspace, "StreamingMinRadius") => tr_key("Radius"),
+        (ClassName::Model, "ModelStreamingMode") => tr_key("Streaming Mode"),
+        (class, "CustomPhysicalProperties") if class.is_base_part() => tr_key("Custom Physics"),
+        (class, "AssemblyLinearVelocity") if class.is_base_part() => tr_key("Linear Velocity"),
+        (class, "AssemblyAngularVelocity") if class.is_base_part() => tr_key("Angular Velocity"),
+        (ClassName::SoundService, "Footsteps" | "WeatherSounds") => tr_key("Enabled"),
+        (ClassName::SoundService, "FootstepVolume" | "WeatherVolume") => tr_key("Volume"),
+        (ClassName::SoundService, "RainVolume") => tr_key("Rain"),
+        (ClassName::SoundService, "SnowVolume") => tr_key("Snow"),
+        (ClassName::SoundService, "ThunderVolume") => tr_key("Thunder"),
+        (ClassName::SoundService, "WindVolume") => tr_key("Wind"),
+        (ClassName::Sound, "RollOffMinDistance") => tr_key("Fade Distance"),
+        (ClassName::Sound, "RollOffMode") => tr_key("Fade Curve"),
+        (ClassName::Sound, "Outdoors") => tr_key("Outdoor Ambience"),
         (ClassName::DepthOfFieldEffect, "FarIntensity") => tr_key("Far Blur"),
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
         _ => return None,

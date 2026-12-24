@@ -1606,7 +1606,7 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            tr("Colour"),
+            tr("Color"),
             tr("Tints the bark's picture (white leaves it as it is)."),
             &mut bark.color,
         );
@@ -1637,7 +1637,7 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         share(
             ui,
             tr("Weathering"),
-            tr("How grey and stripped the bark is on the highest, thinnest limbs."),
+            tr("How gray and stripped the bark is on the highest, thinnest limbs."),
             &mut bark.weathering,
         );
         share(
@@ -1697,13 +1697,13 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            tr("Colour"),
+            tr("Color"),
             if paintable {
-                tr("The leaves' colour.")
+                tr("The leaves' color.")
             } else {
                 tr(
-                    "Tints the leaves' picture. Pick a look that takes any colour, or a \
-                 season below, to set any colour.",
+                    "Tints the leaves' picture. Pick a look that takes any color, or a \
+                 season below, to set any color.",
                 )
             },
             &mut leaves.color,
@@ -1711,7 +1711,7 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         name(
             ui,
             tr("Season"),
-            tr("Sets the leaves' colour, picking a look that takes any colour."),
+            tr("Sets the leaves' color, picking a look that takes any color."),
         );
         ui.horizontal_wrapped(|ui| {
             for (season, color) in SEASON_COLORS {
@@ -1735,8 +1735,8 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     if !paintable && current.is_some() {
         ui.label(
             egui::RichText::new(tr(
-                "This look's picture has its own colour, which Colour tints. Seasons switch to \
-                 a look that takes any colour.",
+                "This look's picture has its own color, which Color tints. Seasons switch to \
+                 a look that takes any color.",
             ))
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),
@@ -1899,11 +1899,11 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
     let paintable = current.is_some_and(|i| LEAF_LOOKS[i].paintable);
     if !paintable {
         let wanted = if leaves.texture.contains("needles") {
-            "Needles (any colour)"
+            "Needles (any color)"
         } else if leaves.texture.contains("small_sprays") {
-            "Small (any colour)"
+            "Small (any color)"
         } else {
-            "Broad (any colour)"
+            "Broad (any color)"
         };
         if let Some(look) = LEAF_LOOKS.iter().find(|look| look.name == wanted) {
             look.apply(leaves);
@@ -1963,16 +1963,16 @@ mod tests {
         let mut oak = TreeRecipe::preset(Preset::Oak);
         paint_leaves(&mut oak.leaves, [0.6, 0.16, 0.02]);
         let look = LeafLook::of(&oak.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Broad (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Broad (any color)");
         assert_eq!(oak.leaves.color, [0.6, 0.16, 0.02]);
         let mut pine = TreeRecipe::preset(Preset::Pine);
         paint_leaves(&mut pine.leaves, [0.1, 0.2, 0.1]);
         let look = LeafLook::of(&pine.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Needles (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Needles (any color)");
         let mut birch = TreeRecipe::preset(Preset::Birch);
         paint_leaves(&mut birch.leaves, [0.08, 0.11, 0.06]);
         let look = LeafLook::of(&birch.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Small (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Small (any color)");
     }
 
     #[test]

@@ -139,8 +139,40 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
-/// Tall, dense reeds for the edges of water (the Swamp biome).
-pub const REEDS: GrassPreset = GRASS_PRESETS[6];
+
+/// A swamp's reeds (the Swamp biome): the Reeds' stems, but in tight beds
+/// with open mud between (Paul's notes, 2026-12-24: reeds over every bit
+/// of mud hid it), as reeds grow in a marsh.
+pub const MARSH_REEDS: GrassPreset = GrassPreset {
+    name: "Marsh Reeds",
+    hint: tr_key("Tall, dark reed beds with open mud between, for a swamp"),
+    numbers: &[
+        // Knee to waist high, in beds with open water and mud between:
+        // the engine shots of 2026-12-24 showed taller, thicker reeds
+        // hiding the swamp's water where Paul's target has grassy banks.
+        ("BladeHeight", 2.4),
+        ("BladeWidth", 0.06),
+        ("Density", 3.0),
+        ("Clumping", 0.92),
+        ("ClumpSize", 7.0),
+        ("Lean", 0.15),
+        ("Curvature", 0.2),
+        ("WindResponse", 0.7),
+        ("SeedHeads", 0.22),
+        ("Weeds", 0.0),
+        ("Flowers", 0.0),
+        ("Dryness", 0.2),
+    ],
+    colors: &[
+        ("RootColor", [0.14, 0.18, 0.08]),
+        ("TipColor", [0.36, 0.42, 0.18]),
+        // Dark, wet dead reed: the thatch at each tuft's foot is coloured
+        // from this, and the default's pale straw made it a cream mat on
+        // the dark mud, a metre across among the sparse beds (the engine
+        // shots of 2026-12-24).
+        ("DryColor", [0.3, 0.24, 0.15]),
+    ],
+};
 
 /// The grass a forest's floor gets with its trees and bushes (the Forest
 /// rules and the Lowland Forest biome): thinner, patchier and drier than a
@@ -530,9 +562,9 @@ fn grass_look(
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
             for (name, label, otherwise, tip) in [
-                ("RootColor", tr("Root colour"), defaults.root_color, tr("The colour of blades at their foot.")),
-                ("TipColor", tr("Tip colour"), defaults.tip_color, tr("The colour of blades at their tips.")),
-                ("DryColor", tr("Dry colour"), defaults.dry_color, tr("The colour of dry and dead blades, and of dead brush.")),
+                ("RootColor", tr("Root color"), defaults.root_color, tr("The color of blades at their foot.")),
+                ("TipColor", tr("Tip color"), defaults.tip_color, tr("The color of blades at their tips.")),
+                ("DryColor", tr("Dry color"), defaults.dry_color, tr("The color of dry and dead blades, and of dead brush.")),
             ] {
                 field(ui, label);
                 let color = instance
@@ -555,9 +587,9 @@ fn grass_look(
                 ui.end_row();
             }
             for (name, label, otherwise, range, suffix, tip) in [
-                ("Saturation", tr("Saturation"), defaults.saturation, 0.0..=2.0, "", tr("How strong its colours are: 1 as picked, 0 grey. A little under 1 sits grass with the rest of a scene.")),
-                ("Brightness", tr("Brightness"), defaults.brightness, 0.0..=2.0, "", tr("How bright its colours are: 1 as picked.")),
-                ("ColorVariation", tr("Variation"), defaults.color_variation, 0.0..=1.0, "", tr("How much tufts' colour drifts from patch to patch.")),
+                ("Saturation", tr("Saturation"), defaults.saturation, 0.0..=2.0, "", tr("How strong its colors are: 1 as picked, 0 gray. A little under 1 sits grass with the rest of a scene.")),
+                ("Brightness", tr("Brightness"), defaults.brightness, 0.0..=2.0, "", tr("How bright its colors are: 1 as picked.")),
+                ("ColorVariation", tr("Variation"), defaults.color_variation, 0.0..=1.0, "", tr("How much tufts' color drifts from patch to patch.")),
                 ("Dryness", tr("Dryness"), defaults.dryness, 0.0..=1.0, "", tr("How much of it has dried out, in patches: 0 green all over, 1 straw.")),
                 ("MaxDistance", tr("Drawn to"), defaults.max_distance, 20.0..=600.0, " units", tr("How far from the camera it's drawn. It thins out gradually toward there, so farther costs more.")),
             ] {

@@ -387,7 +387,7 @@ impl EditorApp {
         ui.add_space(space::S);
         ui.add(
             egui::Label::new(
-                egui::RichText::new(tr("Before its first change in a chat, the project is kept as a version (File ▸ Version History), so a whole chat can be rolled back. For outside AI apps such as Claude Code or Cursor, see AI connections."))
+                egui::RichText::new(tr("Before its first change in a chat, the project is kept as a version (File › Version History), so a whole chat can be rolled back. For outside AI apps such as Claude Code or Cursor, see AI connections."))
                     .size(type_scale::SMALL)
                     .color(palette.text_weak),
             )
@@ -557,7 +557,9 @@ impl EditorApp {
                 ui.end_row();
 
                 ui.label(tr("Context"));
-                ui.horizontal(|ui| {
+                // The hint goes under the number and wraps there: beside it,
+                // it stretched the window past its top bar.
+                ui.vertical(|ui| {
                     let mut context = form.connection.context();
                     if ui
                         .add(egui::DragValue::new(&mut context).range(4_096..=2_000_000).speed(256.0))
@@ -565,10 +567,13 @@ impl EditorApp {
                     {
                         form.connection.context = context;
                     }
-                    ui.label(
-                        egui::RichText::new(tr("tokens the model holds; older tool results are left out to stay inside it (not for Claude, whose history goes whole)."))
-                            .size(type_scale::SMALL)
-                            .color(palette.text_weak),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(tr("tokens the model holds; older tool results are left out to stay inside it (not for Claude, whose history goes whole)."))
+                                .size(type_scale::SMALL)
+                                .color(palette.text_weak),
+                        )
+                        .wrap(),
                     );
                 });
                 ui.end_row();

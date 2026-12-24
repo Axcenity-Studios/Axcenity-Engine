@@ -62,10 +62,16 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
         .property("WaterColor")
         .and_then(Value::as_color3)
         .map_or(defaults.deep_color, |color| [color.r, color.g, color.b]);
+    let wave_height = number("WaveHeight", defaults.wave_height).max(0.0);
     Water {
         deep_color,
         clarity: number("WaterClarity", defaults.clarity).max(0.01),
-        wave_height: number("WaveHeight", defaults.wave_height).max(0.0),
+        wave_height,
+        // Shore foam is waves breaking: the default's band on water with
+        // the default waves or higher, less on calmer water, none on still
+        // water (a swamp's pools showed a white band all round their
+        // gentle banks, 2026-12-24).
+        foam: shore_foam(wave_height, defaults),
         wave_length: number("WaveLength", defaults.wave_length).max(0.5),
         wave_speed: number("WaveSpeed", defaults.wave_speed).max(0.0),
         wave_direction: number("WaveDirection", defaults.wave_direction),
@@ -81,6 +87,15 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
             .map_or(defaults.current, |v| [v.x, v.z]),
         ..defaults
     }
+}
+
+/// How far shore foam reaches on water whose waves are `wave_height`
+/// units high: `defaults.foam` from the default waves up, thinning to
+/// nothing on water a twentieth as rough.
+fn shore_foam(wave_height: f32, defaults: Water) -> f32 {
+    let rough = defaults.wave_height.max(f32::EPSILON);
+    let still = rough / 20.0;
+    defaults.foam * ((wave_height - still) / (rough - still)).clamp(0.0, 1.0)
 }
 
 /// A WaterVolume's water: the top of its box (whatever its Shape), with
@@ -692,5 +707,29 @@ mod volume_tests {
                 .items
                 .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod foam_tests {
+    use super::*;
+    use axcenity_core::{ClassName, Value, World};
+
+    #[test]
+    fn shore_foam_follows_the_waves_and_still_water_has_none() {
+        let mut world = World::new();
+        let terrain = world.create(ClassName::Terrain).unwrap();
+        let foam_with = |world: &mut World, waves: f64| {
+            world
+                .set_property(terrain, "WaveHeight", Value::Number(waves))
+                .unwrap();
+            water_look(world.get(terrain).unwrap()).foam
+        };
+        let full = Water::default().foam;
+        assert_eq!(foam_with(&mut world, 0.25), full, "the default waves");
+        assert_eq!(foam_with(&mut world, 1.5), full, "a rough sea");
+        let calm = foam_with(&mut world, 0.05);
+        assert!(calm > 0.0 && calm < full * 0.25, "a calm lake: {calm}");
+        assert_eq!(foam_with(&mut world, 0.01), 0.0, "a swamp's still pools");
     }
 }

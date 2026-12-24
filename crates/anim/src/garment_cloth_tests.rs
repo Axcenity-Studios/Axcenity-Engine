@@ -81,7 +81,7 @@ fn loose_cloth_swings_off_the_body_and_what_fits_stays_on_it() {
     let tight = sim.radius.len() - free;
     // Harem pants: loose round the legs, tight at the waist and ankles.
     assert!(
-        free > sim.radius.len() / 10,
+        free > sim.radius.len() / 25,
         "{free} of {} loose",
         sim.radius.len()
     );
@@ -118,8 +118,9 @@ fn loose_cloth_swings_off_the_body_and_what_fits_stays_on_it() {
     };
     let lagging = mean_x(|r| r > 0.1);
     let followed = mean_x(|r| r <= 0.0);
+    // (Its loosest corners may swing 0.16 units, 5.6 cm on this body.)
     assert!(
-        followed - lagging > 0.1,
+        followed - lagging > 0.03,
         "loose cloth lags: {lagging} vs {followed}"
     );
     for _ in 0..120 {
@@ -170,8 +171,8 @@ fn a_corner_swings_by_how_far_it_hangs_off_the_body() {
     }];
     let swing = |x: f32| crate::garment_cloth::swing(Vec3::new(x, -1.0, 0.0), &body, 1.0);
     assert_eq!(swing(0.3), 0.0, "on the skin");
-    assert_eq!(swing(0.34), 0.0, "close fitting");
-    assert!((swing(0.6) - 1.0).abs() < 1e-4, "{}", swing(0.6));
+    assert_eq!(swing(0.32), 0.0, "close fitting");
+    assert!((swing(0.6) - 1.08).abs() < 1e-4, "{}", swing(0.6));
     assert_eq!(swing(10.0), 1.5, "at most");
     assert_eq!(
         crate::garment_cloth::swing(Vec3::X, &[], 1.0),
@@ -250,6 +251,7 @@ fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
             b: Vec3::new(0.0, 1.8, 0.0),
             radius: 0.1,
         }],
+        skin: None,
     }
 }
 
@@ -341,4 +343,128 @@ fn a_garment_far_from_the_viewer_is_drawn_skinned() {
     animators.set_viewer(Some(Vector3::new(0.0, 2.5, 10.0)), None);
     animators.update(&mut world, &assets, 1.0 / 60.0);
     assert!(world.soft_shape(pants).is_some(), "near enough");
+}
+
+/// The game's default shirt on the human base in `pose` (bone name, turn),
+/// in the file's space (metres), with its body capsules.
+fn shirt_on_body(assets: &Assets, pose: &[(&str, glam::Quat)]) -> crate::garment_cloth::Worn {
+    let shirt = assets
+        .model_blocking(
+            "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb",
+        )
+        .expect("the shirt loads");
+    let body = assets.model_blocking(BODY).expect("the body loads");
+    let posed_rig = |rig: &axcenity_assets::Rig| {
+        let mut bones = rig.rest_pose();
+        for (name, turn) in pose {
+            if let Some(bone) = rig.bone(name) {
+                bones[bone].rotation *= *turn;
+            }
+        }
+        bones
+    };
+    let shirt_rig = shirt.rig.clone().expect("a skeleton");
+    let posed = shirt.pose(&posed_rig(&shirt_rig)).expect("posed");
+    let body_rig = body.rig.clone().expect("a skeleton");
+    let places: Vec<Vec3> = body_rig
+        .world(&posed_rig(&body_rig))
+        .iter()
+        .map(|m| m.w_axis.truncate())
+        .collect();
+    let capsules = crate::body_capsules::BodyCapsules::of(&body)
+        .expect("capsules")
+        .place(&places, glam::Mat4::IDENTITY);
+    let body_posed = body.pose(&posed_rig(&body_rig)).expect("posed");
+    let skin = crate::garment_cloth::Skin {
+        model: body.clone(),
+        posed: std::sync::Arc::new(body_posed),
+        place: body_rig.fit.inverse(),
+    };
+    crate::garment_cloth::Worn {
+        garment: InstanceId::from_bits(1),
+        settings: crate::garment_cloth::GarmentSettings {
+            enabled: true,
+            looseness: 0.5,
+            stiffness: 0.8,
+            damping: 0.15,
+            wind_affected: false,
+            folds: 1.0,
+        },
+        model: shirt,
+        posed: std::sync::Arc::new(posed),
+        place: shirt_rig.fit.inverse(),
+        body: capsules,
+        skin: Some(skin),
+    }
+}
+
+/// How far the shirt's cloth ends up from where skinning puts it after a
+/// second: (95th percentile, most), metres.
+fn shirt_offsets(worn: &crate::garment_cloth::Worn, gravity: f32) -> (f32, f32, usize) {
+    let mut sim = crate::garment_cloth::Sim::new(worn).expect("simulated");
+    let skinned = sim.targets(worn);
+    for _ in 0..60 {
+        let mut targets = sim.targets(worn);
+        sim.fold(&mut targets, worn, 1.0 / 60.0);
+        sim.step(
+            &targets,
+            worn,
+            Vec3::new(0.0, -gravity, 0.0),
+            Vec3::ZERO,
+            1.0 / 60.0,
+        );
+    }
+    let mut offsets: Vec<f32> = sim
+        .x
+        .iter()
+        .zip(&skinned)
+        .map(|(x, t)| x.distance(*t))
+        .collect();
+    offsets.sort_by(f32::total_cmp);
+    let free = sim.radius.iter().filter(|&&r| r > 0.0).count();
+    (
+        offsets[offsets.len() * 95 / 100],
+        offsets[offsets.len() - 1],
+        free,
+    )
+}
+
+/// The game's default shirt fits: hung off the body's own skin (not its
+/// capsules, which sit well inside the back and belly), none of it swings
+/// or sags, and in a forward lean it only folds, no ridge more than
+/// about twice `MOST_FOLD` off the body (Paul, 2026-12-24: in a run the
+/// shirt ballooned at the belly and back, its folds lumpy and its collar
+/// off the neck). Measured from the capsules alone, 414 of its corners
+/// swung and sagged by up to 3.3 cm; its folds stood up to 1.9 cm off.
+/// Now 51 of its 4,096 hang loose enough to swing (by its hem), at most
+/// 1.1 cm at rest.
+#[test]
+fn a_fitted_shirt_hangs_off_the_skin_and_only_folds() {
+    let assets = assets();
+    let lean = [
+        ("Spine", glam::Quat::from_rotation_x(0.35)),
+        ("Chest", glam::Quat::from_rotation_x(0.2)),
+        ("LeftUpperArm", glam::Quat::from_rotation_x(0.6)),
+        ("RightUpperArm", glam::Quat::from_rotation_x(-0.6)),
+        ("LeftLowerArm", glam::Quat::from_rotation_x(1.2)),
+        ("RightLowerArm", glam::Quat::from_rotation_x(1.2)),
+    ];
+    let rest = shirt_on_body(&assets, &[]);
+    let corners = rest
+        .model
+        .primitives
+        .iter()
+        .map(|p| p.positions.len())
+        .sum::<usize>();
+    let (p95, most, free) = shirt_offsets(&rest, 9.81);
+    assert!(free * 25 <= corners, "{free} of {corners} corners swing");
+    assert!(p95 < 1e-4, "at rest it stays put: {p95}");
+    assert!(most < 0.015, "its loosest corners hang a little: {most}");
+    let leaning = shirt_on_body(&assets, &lean);
+    let (p95, most, _) = shirt_offsets(&leaning, 9.81);
+    assert!(p95 > 0.003, "it folds: {p95}");
+    assert!(
+        most < 0.015,
+        "folds no deeper than a centimetre or so: {most}"
+    );
 }

@@ -26,7 +26,7 @@ impl EditorApp {
             self.select_from_viewport(Some(panel));
             self.output.info(tr(
                 "The World has a Review panel already. Open it in the UI Designer to change it, \
-                 or its colours in review.css.",
+                 or its colors in review.css.",
             ));
             return;
         }
