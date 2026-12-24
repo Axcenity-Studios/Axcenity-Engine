@@ -260,7 +260,11 @@ fn the_shipped_versions_list_the_current_files() {
     }
     assert!(
         missing.is_empty(),
-        "run assets/characters/shipped_versions.py: {missing:?}"
+        "these character library files changed without their new version in \
+         assets/characters/shipped-versions.txt, so a project holding that version \
+         would count it as the person's own and never be refreshed again. Run \
+         `python assets/characters/shipped_versions.py` (in a full clone) and commit \
+         the list: {missing:?}"
     );
 }
 

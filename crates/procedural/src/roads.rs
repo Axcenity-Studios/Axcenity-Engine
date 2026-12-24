@@ -20,7 +20,7 @@
 //! trail down an unpaved path that isn't gravel. Their seed comes from the
 //! road's line, so every device lays the same ones.
 
-use axcenity_assets::{Assets, Model, Primitive};
+use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
@@ -107,6 +107,10 @@ pub(crate) struct Piece {
     pub(crate) variant: String,
     pub(crate) collides: bool,
     pub(crate) shadow: bool,
+    /// How brightly it shines back at headlights, 0 to 1 (its model
+    /// material's [`retroreflection`](axcenity_assets::ModelMaterial::retroreflection)):
+    /// reflectors, studs, chevrons and sign faces.
+    pub(crate) retroreflection: f32,
 }
 
 /// The cross-sections of everything `path` lays on the ground, each as
@@ -378,6 +382,7 @@ fn paint_piece(name: &'static str, color: Color3) -> Piece {
         variant: String::new(),
         collides: false,
         shadow: false,
+        retroreflection: 0.0,
     }
 }
 
@@ -418,6 +423,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         // Soil is only seen: the ground under it is walked on.
         collides: name != "VergeSoil",
         shadow: !matches!(name, "Surface" | "Corners" | "VergeSoil"),
+        retroreflection: 0.0,
     }
 }
 
@@ -472,6 +478,7 @@ fn boards(
                 variant: String::new(),
                 collides: false,
                 shadow: true,
+                retroreflection: 0.0,
             });
         }
     }
@@ -1151,7 +1158,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             piece.body.normals,
             piece.body.uvs,
             piece.body.indices,
-            material_look(piece.material, piece.color),
+            ModelMaterial {
+                retroreflection: piece.retroreflection,
+                ..material_look(piece.material, piece.color)
+            },
         );
         let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
             Ok(model) => model,
