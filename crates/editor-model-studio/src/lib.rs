@@ -54,6 +54,7 @@ mod modifiers;
 pub mod paint;
 mod projector;
 mod proportional;
+mod quad_remesh;
 mod regions;
 pub mod rig;
 pub mod sculpt;
@@ -2643,6 +2644,8 @@ pub mod modifiers_tests;
 pub mod paint_tests;
 #[cfg(test)]
 mod projector_tests;
+#[cfg(test)]
+mod quad_remesh_tests;
 #[cfg(test)]
 mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]

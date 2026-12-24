@@ -72,6 +72,8 @@ pub struct SculptState {
     pub paint: PaintChannels,
     /// Voxel Remesh's voxel size, in units.
     pub voxel_size: f32,
+    /// About how many quads Quad Remesh makes.
+    pub quad_faces: usize,
     /// The Mesh Filter picked, and how much it does (R15.1).
     pub filter: MeshFilter,
     pub filter_amount: f32,
@@ -104,6 +106,7 @@ impl Default for SculptState {
             thumbs: StampThumbs::default(),
             paint: PaintChannels::default(),
             voxel_size: 0.05,
+            quad_faces: 2000,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
             live: LiveDetail::default(),
@@ -1044,6 +1047,7 @@ impl ModelStudio {
             if let Some(remesh) = detail {
                 self.sculpt_detail(remesh);
             }
+            self.quad_remesh_ui(ui);
             self.detail_levels_ui(ui);
             self.live_detail_ui(ui);
         });
