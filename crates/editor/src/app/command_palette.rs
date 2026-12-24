@@ -1963,6 +1963,8 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
+            crate::viewport::floor_plan::PlanTool::Gutter,
+            crate::viewport::floor_plan::PlanTool::Downspout,
         ] {
             let label = tool.label();
             add(

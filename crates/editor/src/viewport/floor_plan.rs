@@ -39,6 +39,7 @@ use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 mod arrows;
+pub(crate) mod gutters;
 pub use arrows::Target;
 pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
@@ -86,13 +87,15 @@ pub enum PlanTool {
     Beam,
     Porch,
     Skylight,
+    Gutter,
+    Downspout,
 }
 
 impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 13] = [
+    pub const ALL: [PlanTool; 15] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -106,6 +109,8 @@ impl PlanTool {
         PlanTool::Beam,
         PlanTool::Porch,
         PlanTool::Skylight,
+        PlanTool::Gutter,
+        PlanTool::Downspout,
     ];
 
     pub fn label(self) -> &'static str {
@@ -123,6 +128,8 @@ impl PlanTool {
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
             PlanTool::Skylight => "Skylight",
+            PlanTool::Gutter => "Gutter",
+            PlanTool::Downspout => "Downspout",
         }
     }
 
@@ -164,6 +171,12 @@ impl PlanTool {
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
             }
+            PlanTool::Gutter => {
+                "Click an eave to hang a gutter on it, with a downspout at the end nearer the click; click a gutter to take it off. The roof's gutters are placed by hand from then on (Gutters: By Hand), starting from the ones it had."
+            }
+            PlanTool::Downspout => {
+                "Click a gutter to add a downspout there, click a downspout to take it off, or drag one along its gutter to move it. The roof's gutters are placed by hand from then on (Gutters: By Hand)."
+            }
         }
     }
 
@@ -184,6 +197,8 @@ impl PlanTool {
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
             PlanTool::Skylight => icons::SUN,
+            PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
+            PlanTool::Downspout => icons::DROP,
         }
     }
 
@@ -262,6 +277,18 @@ pub enum PlanAction {
     AddColumn { plan: InstanceId, at: Vec2 },
     /// A skylight in the roof over `at` (a click with the Skylight tool).
     AddSkylight { plan: InstanceId, at: Vec2 },
+    /// A click with the Gutter tool, along `ray`.
+    Gutter {
+        plan: InstanceId,
+        ray: axcenity_scene::Ray,
+    },
+    /// A click (`from` and `to` the same) or a drag with the Downspout
+    /// tool.
+    Downspout {
+        plan: InstanceId,
+        from: axcenity_scene::Ray,
+        to: axcenity_scene::Ray,
+    },
     /// A beam from `start` to `end` (a drag with the Beam tool).
     AddBeam {
         plan: InstanceId,
@@ -459,6 +486,13 @@ pub struct PlanInput {
     /// A length being typed while a run of walls or railings is drawn
     /// (see [`typed_length`]).
     pub typed: String,
+    // Gutter layout:
+    /// Where the Downspout tool's press was, while the button is down.
+    spout_press: Option<egui::Pos2>,
+    /// The plan's eaves, for the Gutter and Downspout tools.
+    gutter_eaves: gutters::Cache,
+    /// What a click with them would do.
+    gutter_hover: gutters::Hover,
 }
 
 impl Default for PlanInput {
@@ -488,6 +522,9 @@ impl Default for PlanInput {
             move_step: Some(1.0),
             drag_moved: false,
             typed: String::new(),
+            spout_press: None,
+            gutter_eaves: gutters::Cache::default(),
+            gutter_hover: gutters::Hover::Nothing,
         }
     }
 }
@@ -1239,6 +1276,9 @@ impl PlanInput {
                     }),
                     true,
                 )
+            }
+            PlanTool::Gutter | PlanTool::Downspout => {
+                gutters::input(self, screen, world, plan_id, over, pressed, down, clicked)
             }
             PlanTool::Skylight => {
                 self.hover =
@@ -2200,6 +2240,9 @@ pub fn paint(
     let Some(plan) = editing.and_then(|id| Plan::of(world, id)) else {
         return;
     };
+    if let Some(id) = editing {
+        gutters::paint(painter, screen, world, id, input);
+    }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
     for wall in &plan.walls {
@@ -3122,6 +3165,80 @@ mod tests {
             last = action.or(last);
         }
         last
+    }
+
+    #[test]
+    fn the_gutter_tools_show_the_eave_or_downspout_under_the_pointer_and_a_drag_live() {
+        use gutters::Hover;
+        let (ctx, mut world, plan) = setup();
+        let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        for i in 0..4 {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            add_wall(&mut world, plan, Vec2::new(a.0, a.1), Vec2::new(b.0, b.1));
+        }
+        let roof = world.create(ClassName::PlanRoof).unwrap();
+        world.set_parent(roof, Some(plan)).unwrap();
+        let mut input = PlanInput {
+            tool: PlanTool::Gutter,
+            ..Default::default()
+        };
+        // Where the plan's point `at` is at the eaves' height (10).
+        let spot = |at: (f32, f32)| screen().point(Vec3::new(at.0, 10.0, at.1)).unwrap();
+        let hover_at = |input: &mut PlanInput, at: (f32, f32)| {
+            // Twice: the plan's area takes the pointer from its second frame.
+            for _ in 0..2 {
+                let moved = vec![egui::Event::PointerMoved(spot(at))];
+                frame(&ctx, input, &world, plan, moved);
+            }
+            input.gutter_hover
+        };
+        // Over the front eave, which Automatic gutters: a click takes it off.
+        assert!(matches!(
+            hover_at(&mut input, (15.0, -1.0)),
+            Hover::Stretch { guttered: true, .. }
+        ));
+        // Over the middle of the roof, no eave near: nothing.
+        assert_eq!(hover_at(&mut input, (15.0, 10.0)), Hover::Nothing);
+
+        // The Downspout tool: on the gutter, a new one there; on its
+        // downspout, that one.
+        input.tool = PlanTool::Downspout;
+        assert!(matches!(
+            hover_at(&mut input, (15.0, -1.0)),
+            Hover::Spout { there: false, .. }
+        ));
+        let eaves = gutters::Eaves::of(&world, plan).unwrap();
+        let spout = *eaves.roofs[0]
+            .1
+            .downspouts
+            .iter()
+            .find(|s| s.y < 0.0)
+            .unwrap();
+        assert!(matches!(
+            hover_at(&mut input, (spout.x, spout.y)),
+            Hover::Spout { there: true, .. }
+        ));
+        // Dragged along, it follows the pointer while the button's down,
+        // and lets go as a move.
+        let (from, to) = (spot((spout.x, spout.y)), spot((20.0, -1.0)));
+        let mut seen = Vec::new();
+        let mut last = None;
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            let (action, _) = frame(&ctx, &mut input, &world, plan, events);
+            seen.push(input.gutter_hover);
+            last = action.or(last);
+        }
+        let Some(Hover::Drag { to: shown, .. }) = seen.get(3).copied() else {
+            panic!("{seen:?}");
+        };
+        assert!((shown.x - 20.0).abs() < 1.0, "{shown}");
+        assert!(matches!(last, Some(PlanAction::Downspout { from, to, .. }) if from != to));
     }
 
     #[test]
