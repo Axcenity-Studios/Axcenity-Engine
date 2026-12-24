@@ -156,6 +156,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLights",
         items: &["None", "Arm", "Lantern"],
     },
+    // The posts marking a TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathDelineators",
+        items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",

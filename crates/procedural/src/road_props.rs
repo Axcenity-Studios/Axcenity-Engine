@@ -1,6 +1,6 @@
 //! What a TerrainPath stands along its edges: guardrails or concrete
 //! barriers, a barrier down its middle, streetlights (with the lights
-//! they shine), and retaining walls where the ground beside it stands
+//! they shine), delineator posts or snow poles, and retaining walls where the ground beside it stands
 //! higher than the road.
 //!
 //! Everything rides on the road's own line ([`road_line`](crate::paths::road_line))
@@ -84,6 +84,9 @@ const LANTERN_BLACK: Color3 = Color3::new(0.07, 0.08, 0.08);
 /// A warm white, like an LED streetlight's.
 pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
 
+mod delineators;
+pub use delineators::Delineators;
+
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Barrier {
@@ -133,6 +136,11 @@ pub struct PropSettings {
     pub light_spacing: f64,
     pub light_color: Color3,
     pub walls: bool,
+    /// The posts marking its edges where no barrier stands, on which
+    /// sides, and units apart on the straight (closer on curves).
+    pub delineators: Delineators,
+    pub delineator_sides: Sides,
+    pub delineator_spacing: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -187,6 +195,19 @@ impl PropSettings {
                 .and_then(Value::as_color3)
                 .unwrap_or(DEFAULT_LIGHT_COLOR),
             walls: on("RetainingWalls"),
+            delineators: match item("Delineators") {
+                "WhitePosts" => Delineators::WhitePosts,
+                "YellowPosts" => Delineators::YellowPosts,
+                "SnowPoles" => Delineators::SnowPoles,
+                _ => Delineators::None,
+            },
+            delineator_sides: sides("DelineatorSides"),
+            delineator_spacing: instance
+                .property("DelineatorSpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(140.0)
+                .clamp(10.0, 1000.0),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -194,7 +215,11 @@ impl PropSettings {
 
     /// Whether it stands anything beside the road.
     pub fn any(&self) -> bool {
-        self.barrier != Barrier::None || self.median || self.lights != Lights::None || self.walls
+        self.barrier != Barrier::None
+            || self.median
+            || self.lights != Lights::None
+            || self.walls
+            || self.delineators != Delineators::None
     }
 
     /// The edges (0 right, 1 left) its barriers stand on.
@@ -555,7 +580,8 @@ fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
 /// The pieces that stand along `path`'s road, laid along `line` (world
 /// points, as the road's own pieces are) less what `cuts` leaves out:
 /// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
-/// StreetLightPoles, StreetLightHeads and StreetLightLamps; and
+/// StreetLightPoles, StreetLightHeads and StreetLightLamps;
+/// DelineatorPosts, DelineatorBands and DelineatorBases; and
 /// RetainingWalls, reading the ground through `ground` (world X, Z to its
 /// height, or `None` off the terrain). An error says why one can't be made.
 pub(crate) fn pieces(
@@ -592,9 +618,23 @@ pub(crate) fn pieces(
     if props.median {
         median(&open, length, cuts, &mut out)?;
     }
-    for light in streetlights(path, props, line, ring, cuts) {
-        light_pieces(props.lights, &light, props.light_color, &mut out)?;
+    let lights = streetlights(path, props, line, ring, cuts);
+    for light in &lights {
+        light_pieces(props.lights, light, props.light_color, &mut out)?;
     }
+    delineators::delineators(
+        path,
+        props.delineators,
+        props.delineator_sides,
+        props.delineator_spacing,
+        |side| props.barrier_on(side),
+        &open,
+        length,
+        cuts,
+        &props.light_gaps,
+        &lights,
+        &mut out,
+    );
     Ok(out)
 }
 

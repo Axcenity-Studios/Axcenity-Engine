@@ -3790,6 +3790,13 @@ impl ClassName {
                     "StreetLightColor",
                     Value::Color3(Color3::new(1.0, 0.87, 0.7)),
                 ),
+                // Delineators (None, WhitePosts, YellowPosts or
+                // SnowPoles) marking its edges where no barrier stands, on
+                // DelineatorSides, DelineatorSpacing units apart on the
+                // straight and closer on curves.
+                ("Delineators", enum_item("TerrainPathDelineators", "None")),
+                ("DelineatorSides", enum_item("TerrainPathSides", "Both")),
+                ("DelineatorSpacing", Value::Number(140.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
