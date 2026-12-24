@@ -122,7 +122,7 @@ pub fn loft_model(world: &World, loft: InstanceId) -> Result<Model, String> {
 
 /// A Revolve's or Loft's solid: a MeshPart named Body.
 pub(crate) fn make_turned(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
-    let Some(instance) = world.get(id) else {
+    let Some(instance) = world.get(id).filter(|i| super::is_on(i)) else {
         return (Vec::new(), Vec::new(), None);
     };
     let (name, class) = (instance.name().to_owned(), instance.class());

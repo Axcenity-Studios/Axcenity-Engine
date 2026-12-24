@@ -118,7 +118,7 @@ fn clicking_the_middle_of_the_view_picks_the_part_the_camera_faces() {
     // The start camera looks at the origin, where a new part sits.
     let viewport = Viewport::new();
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
-    let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+    let screen = viewport.editing_screen(rect);
     assert_eq!(
         axcenity_scene::pick(&world, screen.ray(rect.center())),
         Some(part)
@@ -232,7 +232,7 @@ fn spline_frame(
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
                 let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-                let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                let screen = viewport.editing_screen(rect);
                 result = viewport.spline_input(ui, &response, &screen, world, editing);
             });
     });
@@ -245,7 +245,7 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
     let ctx = egui::Context::default();
     let mut viewport = Viewport::new();
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
-    let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+    let screen = viewport.editing_screen(rect);
     let on_screen = |x: f32, z: f32| screen.point(Vec3::new(x, 0.0, z)).unwrap();
     let none = egui::Modifiers::NONE;
     let press = |pos, pressed, modifiers| egui::Event::PointerButton {
@@ -493,7 +493,7 @@ fn drag_frame(
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
                 let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-                let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                let screen = viewport.editing_screen(rect);
                 let ui_scene = UiScene {
                     layout: &layout,
                     handles: None,
@@ -727,7 +727,7 @@ fn box_frame(
             .show(ui, |ui| {
                 let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
                 viewport.handle_input(ui, &response, rect.height(), false, false);
-                let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                let screen = viewport.editing_screen(rect);
                 result = Some(viewport.box_select_input(ui, &response, &screen, world, &[]));
             });
     });

@@ -43,8 +43,12 @@ pub(crate) mod pen {
 /// once printed or copied.
 pub(crate) const MIN_TEXT: f32 = 2.5;
 
-/// Millimetres kept clear round text when lines behind it are broken.
+/// Millimetres kept clear round text when lines behind it are broken:
+/// a line running along the text (a dimension line under its figure)
+/// keeps a hair's gap, a line crossing it (a section or leader line) a
+/// clear 1.5 mm, as the rulebook's extension gaps.
 const TEXT_CLEAR: f32 = 0.6;
+const CROSSING_CLEAR: f32 = 1.5;
 
 /// One sheet of paper and what's drawn on it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -175,7 +179,7 @@ impl Page {
     }
 
     /// Breaks every open line where it runs behind text, keeping
-    /// [`TEXT_CLEAR`] round each line of text, as drafting masks
+    /// [`TEXT_CLEAR`] or [`CROSSING_CLEAR`] round each line of text, as drafting masks
     /// dimension, section and leader lines under their labels. Closed
     /// outlines (walls, tags, frames) stay whole. Call it once the page
     /// is drawn.
@@ -306,17 +310,18 @@ impl TextBox {
         let along = Vec2::new(cos, sin);
         let up = Vec2::new(sin, -cos);
         TextBox {
-            start: t.at + along * (start - TEXT_CLEAR),
+            start: t.at + along * start,
             along,
             up,
-            length: width + TEXT_CLEAR * 2.0,
-            low: -t.size * 0.22 - TEXT_CLEAR,
-            high: t.size * 0.74 + TEXT_CLEAR,
+            length: width,
+            low: -t.size * 0.22,
+            high: t.size * 0.74,
         }
     }
 
-    /// The part of the line `a`..`b` inside the box, as fractions along
-    /// it (Liang-Barsky clipping in the box's own frame).
+    /// The part of the line `a`..`b` inside the box and the clear round
+    /// it, as fractions along it (Liang-Barsky clipping in the box's own
+    /// frame).
     fn covers(&self, a: Vec2, b: Vec2) -> Option<(f32, f32)> {
         let local = |p: Vec2| {
             let d = p - self.start;
@@ -324,10 +329,16 @@ impl TextBox {
         };
         let (p, q) = (local(a), local(b));
         let d = q - p;
+        let crossing = d.length() > 1e-6 && (d.x / d.length()).abs() < 0.9;
+        let clear = if crossing {
+            CROSSING_CLEAR
+        } else {
+            TEXT_CLEAR
+        };
         let (mut from, mut to) = (0.0f32, 1.0f32);
         for (delta, low, high, at) in [
-            (d.x, 0.0, self.length, p.x),
-            (d.y, self.low, self.high, p.y),
+            (d.x, -clear, self.length + clear, p.x),
+            (d.y, self.low - clear, self.high + clear, p.y),
         ] {
             if delta.abs() < 1e-9 {
                 if at < low || at > high {

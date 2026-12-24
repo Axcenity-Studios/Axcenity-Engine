@@ -8694,6 +8694,10 @@ declare extern type TerrainPath extends Instance with
 	SidewalkWidth: number
 	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.
+	JunctionControl: any
+	--- Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).
+	StreetName: string
 	--- Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
 	Verge: number
 	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).
@@ -8971,7 +8975,7 @@ declare extern type FloorPlan extends Instance with
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 	function ToPlan(self, position: Vector3): Vector2
-	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give meters, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give meters, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material, a door and window `schedule` (alike openings counted, with their names as marks) and `phaseTotals` (walls, openings, floor area and stairs added up by renovation phase: Existing, Demolish, New; each wall, room, opening, stair and railing also has its `phase`). The editor's Quantities panel shows the same figures.
 	function GetQuantities(self, unit: string?): {[string]: any}
 end
 
@@ -9536,6 +9540,8 @@ declare extern type Extrude extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9569,6 +9575,8 @@ declare extern type SketchHole extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9608,6 +9616,8 @@ declare extern type Sweep extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9643,6 +9653,8 @@ declare extern type Revolve extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9676,6 +9688,8 @@ declare extern type Loft extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9743,6 +9757,8 @@ declare extern type TrafficSignal extends Instance with
 	HousingColor: Color
 	--- If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.
 	PreemptionDetector: boolean
+	--- On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.
+	StreetName: string
 	--- What it does (Enum.TrafficSignalMode): Cycle (green for GreenTime, yellow for YellowTime, red for RedTime, round and round), FlashingYellow or FlashingRed (once a second), Dark (off), or Manual (it shows Light, for a script to change). Cycle by default.
 	Mode: any
 	--- What it shows (Enum.TrafficSignalLight): Green, Yellow, Red, GreenArrow (its turn heads' green arrow, the others red) or YellowArrow (their yellow arrow, the others red). In Manual, set it to change what it shows; in Cycle, the game keeps it saying what it shows, so a script can read it or listen for its change (in the editor it's left as you set it).

@@ -1675,7 +1675,7 @@ impl EditorApp {
                 && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
                     &ctx,
                     rect,
-                    self.viewport.render_camera(),
+                    self.viewport.editing_view(rect),
                     &self.world,
                     &self.assets,
                     &self.weather_ui.brush,

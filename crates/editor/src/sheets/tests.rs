@@ -218,3 +218,27 @@ fn lines_break_behind_text_and_outlines_stay_whole() {
     assert!(strokes.iter().any(|(_, closed)| *closed), "outline whole");
     assert_eq!(page.items.len(), 6);
 }
+
+#[test]
+fn a_line_crossing_text_stops_well_clear_of_it() {
+    let mut page = Page::new(100.0, 100.0);
+    // A section line straight down through a dimension's figure.
+    page.line(Vec2::new(50.0, 10.0), Vec2::new(50.0, 90.0), 0.5, 0.0);
+    page.text(Vec2::new(50.0, 50.0), "10.85 m", 2.5, Align::Centre);
+    page.break_lines_behind_text();
+    let ends: Vec<f32> = page
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Stroke { points, .. } => Some(points.clone()),
+            _ => None,
+        })
+        .flat_map(|points| [points[0].y, points[points.len() - 1].y])
+        .collect();
+    assert_eq!(ends.len(), 4, "broken in two: {ends:?}");
+    // The text's top is 0.74 × 2.5 above its baseline (y grows down) and
+    // its bottom 0.22 × 2.5 below: 1.5 mm clear past both.
+    let (top, bottom) = (50.0 - 2.5 * 0.74, 50.0 + 2.5 * 0.22);
+    assert!((ends[1] - (top - 1.5)).abs() < 1e-3, "{ends:?}");
+    assert!((ends[2] - (bottom + 1.5)).abs() < 1e-3, "{ends:?}");
+}

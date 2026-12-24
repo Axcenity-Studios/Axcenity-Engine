@@ -232,21 +232,30 @@ impl EditorApp {
     /// nothing is hidden: the game shows every layer.
     pub(in crate::app) fn update_layer_sets(&mut self) {
         if self.playing() {
-            if !self.layer_sets.unpickable.is_empty() {
+            if !self.layer_sets.unpickable.is_empty()
+                || !self.viewport.phase_marks.hidden.is_empty()
+            {
                 self.explorer.hidden.clear();
                 self.viewport
                     .set_layer_sets(Default::default(), Default::default());
                 // Worked out again after Stop.
                 self.layer_sets = Default::default();
+                self.viewport.phase_marks = Default::default();
             }
             return;
         }
-        if self.layer_sets.update(&self.world, &self.layer_view) {
-            self.explorer.hidden = self.layer_sets.hidden.clone();
-            self.viewport.set_layer_sets(
-                self.layer_sets.hidden.clone(),
-                self.layer_sets.unpickable.clone(),
-            );
+        let layers = self.layer_sets.update(&self.world, &self.layer_view);
+        // A phase view's left-out phase is hidden as a hidden layer is.
+        let view = self.viewport.phase_view;
+        let phases = self.viewport.phase_marks.update(&self.world, view);
+        if layers || phases {
+            let left_out = &self.viewport.phase_marks.hidden;
+            let mut hidden = self.layer_sets.hidden.clone();
+            hidden.extend(left_out.iter().copied());
+            let mut unpickable = self.layer_sets.unpickable.clone();
+            unpickable.extend(left_out.iter().copied());
+            self.explorer.hidden = hidden.clone();
+            self.viewport.set_layer_sets(hidden, unpickable);
         }
     }
 }

@@ -1529,6 +1529,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, &structure, &line, &held, ground,
         ));
     }
+    results.extend(crate::junction_control::add(world, id, &path));
     results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
 }
