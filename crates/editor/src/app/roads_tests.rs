@@ -929,12 +929,12 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
     }
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         use axcenity_procedural::floor_plan::{RoofShape, StairShape};
-        use axcenity_procedural::road_props::{Barrier, Delineators, Lights, Poles};
+        use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Poles};
         let pictures = super::option_pictures::PICTURE;
         let width = super::option_pictures::CARD_WIDTH;
         crate::snapshot::snapshot(
             &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
-            egui::vec2(560.0, 900.0),
+            egui::vec2(560.0, 960.0),
             vec![Vec::new(); 3],
             |ui| {
                 ui.ctx().set_pixels_per_point(2.0);
@@ -1092,6 +1092,24 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
                                 "Concrete",
                                 Box::new(|p, r| {
                                     super::road_pictures::draw_poles(p, r, Poles::Concrete)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::None)
+                                }),
+                            ),
+                            (
+                                "Sign bridge",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::SignBridge)
+                                }),
+                            ),
+                            (
+                                "Cantilever",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::Cantilever)
                                 }),
                             ),
                         ];

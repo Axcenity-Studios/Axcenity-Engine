@@ -12,7 +12,7 @@
 //! than on a real road so a dash shows.
 
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Delineators, Lights, Poles};
+use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Poles};
 use axcenity_render::glam::Vec3;
 use egui::{Color32, Painter, Pos2, Rect, Stroke};
 
@@ -810,6 +810,75 @@ pub(crate) fn draw_poles(painter: &Painter, rect: Rect, poles: Poles) {
                 .collect();
             scene.line(points, wire);
         }
+    }
+    scene.paint(painter, rect);
+}
+
+/// A sign gantry card: a short stretch of two-lane road with the steel
+/// truss across it, on a leg each side (a sign bridge) or one at the
+/// right reaching over its lanes (a cantilever).
+pub(crate) fn draw_gantry(painter: &Painter, rect: Rect, gantries: Gantries) {
+    let mut scene = scene();
+    let (across, along) = (5.0, 3.2);
+    let span = (-along, along);
+    ground(&mut scene, (-across, across), span, 2.4);
+    scene.layer = 1.0;
+    let edge = 3.6;
+    scene.cuboid(
+        Vec3::new(-edge, 0.0, -along),
+        Vec3::new(edge, 0.35, along),
+        ASPHALT,
+    );
+    scene.layer = 2.0;
+    for x in [-edge + 0.5, edge - 0.5] {
+        mark(&mut scene, (x - 0.15, x + 0.15), span, 0.37, WHITE);
+    }
+    for z in [-along + 0.4, 1.0] {
+        mark(&mut scene, (-0.15, 0.15), (z, z + 1.6), 0.37, WHITE);
+    }
+    tufts(&mut scene, (edge, across), span, 0.0, 4);
+    scene.layer = 3.0;
+    let legs: &[f32] = match gantries {
+        Gantries::None => {
+            scene.paint(painter, rect);
+            none_sign(painter, rect);
+            return;
+        }
+        Gantries::SignBridge => &[-4.3, 4.3],
+        Gantries::Cantilever => &[4.3],
+    };
+    let (low, high) = (5.2, 6.4);
+    let reach = if legs.len() == 2 { -4.3 } else { -0.6 };
+    for &x in legs {
+        // Two posts braced together, across the road's way.
+        for dz in [-0.45, 0.45] {
+            scene.cuboid(
+                Vec3::new(x - 0.16, 0.0, dz - 0.16),
+                Vec3::new(x + 0.16, high + 0.2, dz + 0.16),
+                STEEL,
+            );
+        }
+        scene.cuboid(
+            Vec3::new(x - 0.45, 0.0, -0.75),
+            Vec3::new(x + 0.45, 0.3, 0.75),
+            CONCRETE,
+        );
+    }
+    // The box truss: four chords, with diagonals down its faces.
+    for (y, dz) in [(low, -0.45), (low, 0.45), (high, -0.45), (high, 0.45)] {
+        scene.cuboid(
+            Vec3::new(reach, y - 0.12, dz - 0.12),
+            Vec3::new(4.3, y + 0.12, dz + 0.12),
+            STEEL,
+        );
+    }
+    let panels = ((4.3 - reach) / 1.2).round().max(2.0) as usize;
+    let lace = Stroke::new(0.9, STEEL_DARK);
+    for k in 0..panels {
+        let a = reach + (4.3 - reach) * k as f32 / panels as f32;
+        let b = reach + (4.3 - reach) * (k + 1) as f32 / panels as f32;
+        let (y0, y1) = if k % 2 == 0 { (low, high) } else { (high, low) };
+        scene.line(vec![Vec3::new(a, y0, 0.46), Vec3::new(b, y1, 0.46)], lace);
     }
     scene.paint(painter, rect);
 }

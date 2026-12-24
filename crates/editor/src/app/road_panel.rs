@@ -17,7 +17,9 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Poles, Sides};
+use axcenity_procedural::road_props::{
+    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Poles, Sides,
+};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Rect, vec2};
@@ -77,6 +79,11 @@ pub(crate) struct RoadOptions {
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
+    /// The sign gantries over it, units apart, and whether they have
+    /// catwalks.
+    pub gantries: Gantries,
+    pub gantry_spacing: f64,
+    pub gantry_catwalk: bool,
     pub walls: bool,
     /// Utility poles strung with their lines (`procedural::street_kit`),
     /// on which edges and how far apart (units).
@@ -167,6 +174,15 @@ impl RoadOptions {
             delineator_spacing: get("DelineatorSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
+            gantries: match item("Gantries").as_str() {
+                "SignBridge" => Gantries::SignBridge,
+                "Cantilever" => Gantries::Cantilever,
+                _ => Gantries::None,
+            },
+            gantry_spacing: get("GantrySpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(400.0),
+            gantry_catwalk: on("GantryCatwalk"),
             walls: on("RetainingWalls"),
             poles: POLES
                 .into_iter()
@@ -254,6 +270,12 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.delineator_sides)),
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
+            (
+                "Gantries",
+                enum_value("TerrainPathGantries", gantries_name(self.gantries)),
+            ),
+            ("GantrySpacing", Value::Number(self.gantry_spacing)),
+            ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
             ("RetainingWalls", Value::Bool(self.walls)),
             (
                 "UtilityPoles",
@@ -1217,6 +1239,7 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if !traffic {
         options.barrier = Barrier::None;
         options.delineators = Delineators::None;
+        options.gantries = Gantries::None;
         if matches!(options.lights, Lights::Arm | Lights::HighMast) {
             options.lights = Lights::Lantern;
         }
@@ -1408,6 +1431,10 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if traffic {
         ui.add_space(4.0);
         delineator_options(ui, options);
+        if options.paved() {
+            ui.add_space(4.0);
+            gantry_options(ui, options);
+        }
     }
     ui.add_space(4.0);
     let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
@@ -1607,6 +1634,68 @@ const HIGH_MAST_SPACING: f64 = 430.0;
 
 /// The posts marking the road's edges: a tile for each kind, then their
 /// sides and spacing.
+fn gantries_name(gantries: Gantries) -> &'static str {
+    match gantries {
+        Gantries::None => "None",
+        Gantries::SignBridge => "SignBridge",
+        Gantries::Cantilever => "Cantilever",
+    }
+}
+
+/// The sign gantry tiles, and with a gantry its spacing and catwalk.
+fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Sign gantries")).on_hover_text(scripted(
+        tr("Steel frames over the road that carry overhead signs and signals."),
+        "Gantries",
+    ));
+    let kinds = [
+        (Gantries::None, tr("None"), tr("No gantries over the road.")),
+        (
+            Gantries::SignBridge,
+            tr("Sign bridge"),
+            tr(
+                "A steel box truss across the whole road, 6.4 m clear, on a braced frame each side (SignBridge in scripts).",
+            ),
+        ),
+        (
+            Gantries::Cantilever,
+            tr("Cantilever"),
+            tr(
+                "A steel box truss on one frame at the right-hand side, reaching over that side's lanes (Cantilever in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.gantries == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                super::road_pictures::draw_gantry(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.gantries = kind;
+            }
+        }
+    });
+    if options.gantries != Gantries::None {
+        ui.horizontal(|ui| {
+            ui.label(tr("Gantry spacing")).on_hover_text(scripted(
+                tr("How far apart the gantries are along the road."),
+                "GantrySpacing",
+            ));
+            length_box(ui, &mut options.gantry_spacing, 60.0, 5000.0);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Catwalk")).on_hover_text(scripted(
+                tr("A walkway with a rail along each gantry's front, for servicing a message board."),
+                "GantryCatwalk",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_catwalk);
+        });
+    }
+}
+
 fn delineator_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     ui.label(tr("Edge posts")).on_hover_text(scripted(
         tr("Posts marking the edges where there's no barrier, so they show at night and in snow."),

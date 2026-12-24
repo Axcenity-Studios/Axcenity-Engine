@@ -3938,6 +3938,13 @@ impl ClassName {
                 ("Delineators", enum_item("TerrainPathDelineators", "None")),
                 ("DelineatorSides", enum_item("TerrainPathSides", "Both")),
                 ("DelineatorSpacing", Value::Number(140.0)),
+                // Sign gantries (None, SignBridge across the road or
+                // Cantilever over its right side) GantrySpacing units
+                // apart, each with a catwalk along its front when
+                // GantryCatwalk is on.
+                ("Gantries", enum_item("TerrainPathGantries", "None")),
+                ("GantrySpacing", Value::Number(400.0)),
+                ("GantryCatwalk", Value::Bool(false)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),

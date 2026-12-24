@@ -194,6 +194,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLightBases",
         items: &["Cover", "Plate"],
     },
+    // The sign gantries over a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathGantries",
+        items: &["None", "SignBridge", "Cantilever"],
+    },
     // The utility poles strung along a TerrainPath.
     PropertyEnum {
         name: "TerrainPathUtilityPoles",
