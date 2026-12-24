@@ -3,7 +3,8 @@
 //! two white bands, an 18 inch cone, a 42 inch channelizer cone, a
 //! tubular marker, a drum, a Type II or Type III barricade (the Type III
 //! with its ROAD CLOSED sign), a folding plastic barricade, a solar
-//! hazard beacon or a temporary rumble strip.
+//! hazard beacon or a temporary rumble strip. Its plastic carries a
+//! season's road grime and scuffs near its foot.
 //!
 //! Its `Position` is the ground under its middle; its front (the side
 //! traffic sees) looks along -Z. White bands and barricade rails are
@@ -14,7 +15,7 @@
 //! the traffic signals' shared yellow lens models by `run_signals`, on
 //! the signals' clock, so every flashing light flashes together.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axcenity_assets::{Assets, Image, Model, ModelMaterial};
 use axcenity_core::{Color3, InstanceId, Material, Value, World};
@@ -24,6 +25,7 @@ use super::cabinet::{block, rod};
 use super::{Head, HeadAt, Lamp, box_points, flash_on, item, number, quad, tube, visor};
 use crate::signs::canvas::{Canvas, Rgb, UvMap, rect};
 use crate::signs::faces::{self, Kind, Plaque, Spec};
+use crate::signs::finish::hash;
 use crate::signs::{INCH, Mesh, aluminium, galvanized};
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,
@@ -48,7 +50,8 @@ pub enum Device {
     TypeIIBarricade,
     /// Three striped rails on posts and skids, across a closed road.
     TypeIIIBarricade,
-    /// A folding plastic A-frame, a striped band on each side.
+    /// A moulded plastic A-frame: on each leaf a striped band over two
+    /// windows, a handle on its ridge.
     FoldingBarricade,
     /// A 12 inch amber lamp on a post with its solar panel.
     HazardBeacon,
@@ -511,6 +514,9 @@ fn add_type_ii(parts: &mut Parts, pass_left: bool, light: bool) {
     ));
 }
 
+/// Half a Type III barricade's skid, inches: 5 feet front to back.
+const SKID: f32 = 30.0;
+
 fn add_type_iii(parts: &mut Parts, pass_left: bool, road_closed: bool, light: bool) {
     let (post, top) = (30.0, 62.0);
     for x in [-post, post] {
@@ -519,18 +525,26 @@ fn add_type_iii(parts: &mut Parts, pass_left: bool, road_closed: bool, light: bo
             Vec3::new(x, top / 2.0, 0.0),
             Vec3::new(1.0, top / 2.0, 1.0),
         );
-        // A skid along the ground and a brace each way.
+        // A long flat skid along the ground, front to back, a rubber pad
+        // under each end, and a brace each way up to the post.
         block(
             &mut parts.steel,
             Vec3::new(x, 1.0, 0.0),
-            Vec3::new(1.0, 1.0, 18.0),
+            Vec3::new(1.75, 0.75, SKID),
         );
-        for z in [-15.0, 15.0] {
+        for z in [-SKID + 2.5, SKID - 2.5] {
+            block(
+                &mut parts.rubber,
+                Vec3::new(x, 0.125, z),
+                Vec3::new(2.0, 0.125, 2.5),
+            );
+        }
+        for z in [-SKID + 6.0, SKID - 6.0] {
             rod(
                 &mut parts.steel,
-                Vec3::new(x, 2.0, z),
-                Vec3::new(x, 18.0, z.signum() * 1.0),
-                0.5,
+                Vec3::new(x, 1.75, z),
+                Vec3::new(x, 24.0, z.signum() * 1.0),
+                0.6,
             );
         }
     }
@@ -581,41 +595,70 @@ fn add_type_iii(parts: &mut Parts, pass_left: bool, road_closed: bool, light: bo
     }
     parts.pieces.push(box_points(
         Vec3::new(0.0, top / 2.0, 0.0) * INCH,
-        Vec3::new(36.0, top / 2.0, 18.0) * INCH,
+        Vec3::new(36.0, top / 2.0, SKID) * INCH,
     ));
 }
 
+/// A moulded plastic A-frame: two leaves hinged at the top, each an open
+/// frame with two windows through it under its striped band, a foot at
+/// each corner, and a handle moulded on its ridge.
 fn add_folding(parts: &mut Parts, pass_left: bool, light: bool) {
-    let (top, foot) = (40.0, 10.0);
+    let (top, foot, half) = (38.0, 10.0, 12.0);
     let size = Vec2::new(24.0, 8.0);
     let (image, uv) = stripes(size, pass_left);
     parts.stripes = Some(image);
+    let hinge = Vec3::new(0.0, top, 0.0);
     for side in [-1.0_f32, 1.0] {
-        // The panel's down its slope, from the hinge to its foot.
+        // Down the leaf's slope, from the hinge to the ground.
         let down = Vec3::new(0.0, -top, side * foot);
         let length = down.length();
-        let up = -down / length;
-        // Seen from its own side: the front panel's reader's right is -X.
+        let (along, up) = (down / length, -down / length);
+        // Seen from its own side: the front leaf's reader's right is -X.
         let right = Vec3::X * side;
         let out = right.cross(up);
-        let middle = Vec3::new(0.0, top, 0.0) + down / 2.0 + out * 0.6;
-        parts.orange.cuboid(
-            middle * INCH,
-            [right, up, out],
-            [12.0 * INCH, length / 2.0 * INCH, 0.6 * INCH],
-        );
-        // Its foot, thicker, and the handle slot near the top.
-        parts.orange.cuboid(
-            (Vec3::new(0.0, top, 0.0) + down * 0.97 + out * 1.4) * INCH,
-            [right, up, out],
-            [12.0 * INCH, 1.2 * INCH, 1.4 * INCH],
-        );
-        parts.rubber.cuboid(
-            (Vec3::new(0.0, top, 0.0) + down * 0.08 + out * 1.21) * INCH,
-            [right, up, out],
-            [3.0 * INCH, 0.8 * INCH, 0.01 * INCH],
-        );
-        let band = Vec3::new(0.0, top, 0.0) + down * (10.0 / length) + out * 1.2;
+        // A piece of the leaf from `x0` to `x1` across and `s0` to `s1`
+        // down from the hinge, 1.2 inches thick.
+        let mut piece = |x0: f32, x1: f32, s0: f32, s1: f32| {
+            let middle = hinge + along * ((s0 + s1) / 2.0) + right * ((x0 + x1) / 2.0) + out * 0.6;
+            parts.orange.cuboid(
+                middle * INCH,
+                [right, up, out],
+                [(x1 - x0) / 2.0 * INCH, (s1 - s0) / 2.0 * INCH, 0.6 * INCH],
+            );
+        };
+        // The solid top holding the band, the two windows' frame (its
+        // stiles and the mullion between them), and the bottom rail.
+        let (windows, rail) = (15.0, 34.0);
+        piece(-half, half, 0.0, windows);
+        for (x0, x1) in [(-half, -9.5), (-1.5, 1.5), (9.5, half)] {
+            piece(x0, x1, windows, rail);
+        }
+        piece(-half, half, rail, length);
+        // A moulded rim round each window, standing out a little.
+        for (x0, x1) in [(-9.5, -1.5), (1.5, 9.5)] {
+            for (a, b, c, d) in [
+                (x0, x1, windows, windows + 0.6),
+                (x0, x1, rail - 0.6, rail),
+                (x0, x0 + 0.6, windows, rail),
+                (x1 - 0.6, x1, windows, rail),
+            ] {
+                let middle = hinge + along * ((c + d) / 2.0) + right * ((a + b) / 2.0) + out * 1.5;
+                parts.orange.cuboid(
+                    middle * INCH,
+                    [right, up, out],
+                    [(b - a) / 2.0 * INCH, (d - c) / 2.0 * INCH, 0.3 * INCH],
+                );
+            }
+        }
+        // A foot at each corner, flat on the ground.
+        for x in [-half + 2.5, half - 2.5] {
+            block(
+                &mut parts.orange,
+                Vec3::new(x, 0.75, side * (foot + 0.6)),
+                Vec3::new(2.5, 0.75, 3.0),
+            );
+        }
+        let band = hinge + along * 8.0 + out * 1.23;
         let corners = [
             (-size.x / 2.0, -size.y / 2.0),
             (size.x / 2.0, -size.y / 2.0),
@@ -630,13 +673,139 @@ fn add_folding(parts: &mut Parts, pass_left: bool, light: bool) {
             out,
         );
     }
+    // The ridge the leaves hinge on, and the handle moulded on it.
+    block(
+        &mut parts.orange,
+        Vec3::new(0.0, top + 0.2, 0.0),
+        Vec3::new(half, 0.8, 1.4),
+    );
+    for x in [-4.5, 4.5] {
+        rod(
+            &mut parts.orange,
+            Vec3::new(x, top + 0.8, 0.0),
+            Vec3::new(x, top + 2.4, 0.0),
+            0.7,
+        );
+    }
+    rod(
+        &mut parts.orange,
+        Vec3::new(-5.0, top + 2.4, 0.0),
+        Vec3::new(5.0, top + 2.4, 0.0),
+        0.7,
+    );
     if light {
-        add_light(parts, Vec3::new(0.0, top + 0.3, 0.0));
+        add_light(parts, Vec3::new(0.0, top + 3.1, 0.0));
     }
     parts.pieces.push(box_points(
-        Vec3::new(0.0, top / 2.0, 0.0) * INCH,
-        Vec3::new(12.0, top / 2.0, foot + 1.5) * INCH,
+        Vec3::new(0.0, (top + 3.1) / 2.0, 0.0) * INCH,
+        Vec3::new(half, (top + 3.1) / 2.0, foot + 3.6) * INCH,
     ));
+}
+
+/// How far round (across) and up the worn finish runs before it repeats,
+/// inches.
+const WORN_ACROSS: f32 = 48.0;
+const WORN_UP: f32 = 128.0;
+
+/// Smooth noise from 0 to 1 at `x`, `y` (cells), repeating every
+/// `period` cells across.
+fn noise(x: f32, y: f32, period: i32, seed: u32) -> f32 {
+    let (cx, cy) = (x.floor(), y.floor());
+    let (tx, ty) = (x - cx, y - cy);
+    let (tx, ty) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+    let at = |i: i32, j: i32| hash((cx as i32 + i).rem_euclid(period), cy as i32 + j, seed);
+    let (a, b) = (
+        at(0, 0) + (at(1, 0) - at(0, 0)) * tx,
+        at(0, 1) + (at(1, 1) - at(0, 1)) * tx,
+    );
+    a + (b - a) * ty
+}
+
+/// A season out on the road, as a picture laid round a device by height
+/// (`WORN_ACROSS` round, `WORN_UP` up, the ground at its first row) to
+/// darken its plastic: road grime splashed up its foot to a wandering
+/// edge 4 to 9 inches up, specks of it higher, scuffs where it's been
+/// kicked and dragged, and the colour a little uneven all over. Made
+/// once, the same every time.
+fn worn() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let n = 256;
+        let (across, up) = (WORN_ACROSS / n as f32, WORN_UP / n as f32);
+        // A scuff in each cell 8 inches round by 6 up, or none: where it
+        // starts, how long, how tilted, how thick.
+        let (cell_a, cell_h) = (8.0, 6.0);
+        let cells_round = (WORN_ACROSS / cell_a) as i32;
+        let scuff = |ci: i32, cj: i32| {
+            let ci = ci.rem_euclid(cells_round);
+            // Scuffs are commoner low down, where boots and bumpers reach.
+            let likely = if cj < 4 { 0.55 } else { 0.2 };
+            (hash(ci, cj, 31) < likely).then(|| {
+                (
+                    (ci as f32 + hash(ci, cj, 33)) * cell_a,
+                    (cj as f32 + hash(ci, cj, 35)) * cell_h,
+                    2.0 + hash(ci, cj, 37) * 4.0,
+                    (hash(ci, cj, 39) - 0.5) * 0.5,
+                    0.1 + hash(ci, cj, 41) * 0.2,
+                )
+            })
+        };
+        let mut rgba = Vec::with_capacity(n * n * 4);
+        for row in 0..n {
+            let h = (row as f32 + 0.5) * up;
+            for col in 0..n {
+                let a = (col as f32 + 0.5) * across;
+                let period = |cell: f32| (WORN_ACROSS / cell) as i32;
+                // Uneven colour, faded in patches.
+                let mottle = 1.0
+                    - 0.05 * noise(a / 6.0, h / 6.0, period(6.0), 3)
+                    - 0.025 * noise(a / 1.5, h / 1.5, period(1.5), 5);
+                // Grime up to a wandering edge, heaviest at the ground.
+                let edge = 4.0 + 5.0 * noise(a / 5.0, 0.0, period(5.0), 7);
+                let mut grime = ((edge - h) / edge).clamp(0.0, 1.0).powf(0.7)
+                    * (0.55 + 0.45 * noise(a / 1.2, h / 1.2, period(1.2), 9));
+                // Specks thrown higher by passing tyres.
+                if h < 16.0 && hash(col as i32, row as i32, 11) > 0.97 + h / 16.0 * 0.025 {
+                    grime = grime.max(0.6);
+                }
+                // The scuffs near this pixel: the colour rubbed grey.
+                let (ci, cj) = ((a / cell_a).floor() as i32, (h / cell_h).floor() as i32);
+                let mut rubbed = 0.0_f32;
+                for dj in -1..=1 {
+                    for di in -1..=1 {
+                        let Some((sa, sh, long, tilt, thick)) = scuff(ci + di, cj + dj) else {
+                            continue;
+                        };
+                        // Wrapped round, so a scuff crosses the seam.
+                        let mut da = a - sa;
+                        da -= (da / WORN_ACROSS).round() * WORN_ACROSS;
+                        let along = da.clamp(0.0, long);
+                        let off = (h - sh - along * tilt).abs();
+                        if da >= 0.0 && da <= long && off < thick {
+                            rubbed = rubbed.max(1.0 - off / thick);
+                        }
+                    }
+                }
+                let dirt = [0.5, 0.44, 0.37];
+                let c: [f32; 3] = std::array::from_fn(|k| {
+                    let grimed = 1.0 + (dirt[k] - 1.0) * grime;
+                    mottle * grimed * (1.0 - 0.22 * rubbed)
+                });
+                rgba.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+                rgba.push(255);
+            }
+        }
+        Arc::new(Image::new(n as u32, n as u32, rgba))
+    })
+    .clone()
+}
+
+/// Lays `worn` on a mesh: round by where it is across, up by height.
+fn wear(mesh: &mut Mesh) {
+    mesh.remap_uvs(|p| {
+        let p = p / INCH;
+        [(p.x + p.z) / WORN_ACROSS, p.y / WORN_UP]
+    });
 }
 
 /// Solar cells: dark blue, a silver grid, `size` inches.
@@ -784,13 +953,35 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         retroreflection: settings.reflectivity,
         ..ModelMaterial::default()
     };
+    // Plastic and sheeting a season old (`worn`).
+    for mesh in [
+        &mut parts.orange,
+        &mut parts.bands,
+        &mut parts.board,
+        &mut parts.yellow,
+        &mut parts.visors,
+    ] {
+        wear(mesh);
+    }
+    let worn_plastic = |name: &str, colour: [f32; 3]| ModelMaterial {
+        name: name.to_owned(),
+        base_color_texture: Some(worn()),
+        ..look(Material::Plastic, colour)
+    };
     let mut primitives = Vec::new();
-    primitives.extend(parts.orange.primitive(look(Material::Plastic, ORANGE)));
-    primitives.extend(parts.bands.primitive(sheeting("WorkZoneSheeting", None)));
+    primitives.extend(
+        parts
+            .orange
+            .primitive(worn_plastic("WorkZoneOrange", ORANGE)),
+    );
+    primitives.extend(parts.bands.primitive(ModelMaterial {
+        base_color: [0.9, 0.9, 0.88, 1.0],
+        ..sheeting("WorkZoneSheeting", Some(worn()))
+    }));
     primitives.extend(
         parts
             .board
-            .primitive(look(Material::Plastic, [0.9, 0.9, 0.88])),
+            .primitive(worn_plastic("WorkZoneBoard", [0.9, 0.9, 0.88])),
     );
     primitives.extend(
         parts
@@ -798,7 +989,7 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
             .primitive(look(Material::Plastic, [0.05, 0.05, 0.05])),
     );
     primitives.extend(parts.steel.primitive(galvanized()));
-    let yellow = look(Material::Plastic, [0.95, 0.72, 0.05]);
+    let yellow = worn_plastic("WorkZoneYellow", [0.95, 0.72, 0.05]);
     primitives.extend(parts.yellow.primitive(yellow.clone()));
     primitives.extend(parts.visors.primitive(ModelMaterial {
         double_sided: true,

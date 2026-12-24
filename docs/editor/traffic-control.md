@@ -211,14 +211,22 @@ light. No Bake. MUTCD Part 6 sizes, inches:
   base, 3 in white bands 2 in from the top and 6 in apart), Drum (36 × 18,
   ribbed, white stripes 12–18 and 24–30, a handle, a tyre-rubber ring),
   TypeIIBarricade (two 36 × 8 rails on a folding steel A-frame, 40 high),
-  TypeIIIBarricade (three 72 × 8 rails on posts with skids and braces, 62
-  high, the ROAD CLOSED sign R11-2 when **RoadClosed**), FoldingBarricade
-  (a plastic A-frame, a striped band each side), HazardBeacon (a 12 in
+  TypeIIIBarricade (three 72 × 8 rails on posts, each post on a 60 in
+  flat steel skid running front to back with rubber pads and a brace each
+  way, 62 high, the ROAD CLOSED sign R11-2 when **RoadClosed**),
+  FoldingBarricade (a moulded plastic A-frame 38 high at its ridge: each
+  leaf a striped band over two windows, a foot at each corner, a handle
+  on the ridge), HazardBeacon (a 12 in
   amber section with its visor on a post, a solar panel over it) and
   RumbleStrip (132 × 13 × 0.75, three ridges, along X).
 - **Sheeting**: white bands and rails are retroreflective (`Reflectivity`);
   rail stripes are 6 in at 45°, sloping down toward **PassSide** (the side
   traffic passes, seen from the front).
+- **Wear**: the plastic and the white bands look a season old: road
+  grime splashed up the foot to a wandering edge 4 to 9 in up, specks of
+  it higher, scuffs (more of them low down) and slightly uneven colour.
+  It is one picture made once (`work_zone::worn`), laid round each
+  device by height. A Weathering over a device ages it further.
 - **WarningLight** (drums and barricades; None by default): Flashing (Type
   A) or Steady (Type C), a 7 in lens in a yellow housing on a bracket
   (one on a drum or folding barricade, two on a Type II or III). A
