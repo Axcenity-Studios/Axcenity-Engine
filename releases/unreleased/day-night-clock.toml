@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Day and night by the real clock, with long summer days and short winter ones"
+details = "A Climate's day now takes DayLength for a full 24 hours, with daytime and night each taking their share. DaytimeScale and NightScale make either last longer, EndlessDay and EndlessNight hold the clock at noon or midnight, and DaysPerYear sets the length of the year. With SeasonalDaylight (on by default) the sun follows the seasons from Lighting's latitude: winter days are short with a low sun and summer days long with a high one. DrivesWeather off runs the year without storms. New read-only outputs give the Year, DayOfYear, DayOfSeason, IsDaytime, SunriseTime, SunsetTime and DaylightHours, and Lighting's new SunDeclination tilts the Simple sun."
+features = ["renderer.sky", "renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

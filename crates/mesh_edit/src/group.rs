@@ -764,6 +764,7 @@ fn variant_look(standard: &StandardMaterial, path: &str, part_color: Option<Colo
             strength: standard.clear_coat,
             roughness: standard.clear_coat_roughness,
         }),
+        retroreflection: standard.retroreflection,
         ..ModelMaterial::default()
     };
     turn_placement(&mut material, standard.rotation);

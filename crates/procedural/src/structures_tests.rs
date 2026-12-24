@@ -680,8 +680,10 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
                     if ground > top + 0.05 {
                         teeth.push((x, z, ground - top));
                     }
-                } else if cover_at(&soil, x, z).is_some_and(|y| y > ground + 0.05) {
-                    // Nor the backfill up through the ground.
+                } else if cover_at(&soil, x, z).is_some_and(|y| y > ground + 0.1) {
+                    // Nor the backfill up through the ground (more than
+                    // 35 mm: the ground drawn between its corners differs
+                    // from this reading by about that).
                     poking.push((x, z));
                 }
             }
@@ -841,7 +843,10 @@ fn a_road_on_the_ground_lays_no_structure() {
     assert!(structure(&world, path).is_empty());
     assert!(!structures::reads_ground(&world, path));
     update(&mut world);
-    assert_eq!(made(&world, path), ["Surface"]);
+    // (Its 240 units are cut into stretches, all of them surface.)
+    let mut names = made(&world, path);
+    names.dedup();
+    assert_eq!(names, ["Surface"]);
 }
 
 #[test]
