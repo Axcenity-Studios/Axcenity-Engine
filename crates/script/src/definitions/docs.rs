@@ -4150,6 +4150,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "Floats",
+        "If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.",
+    ),
+    (
+        ClassName::ScatterRule,
         "RotationRange",
         "Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.",
     ),
