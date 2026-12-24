@@ -27,7 +27,8 @@ use glam::{DVec2, DVec3, Vec3};
 
 use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
 use crate::paths::{
-    CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
+    CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, SURFACE_RISE, Surface, road_line,
+    road_line_held,
 };
 use crate::road_props;
 use crate::sketch::material_look;
@@ -54,10 +55,6 @@ const EDGE_LINE_IN: f64 = 0.5;
 /// centre line, each side: clear of the barrier's foot (60 cm across) by
 /// about 50 cm.
 const MEDIAN_LINE: f64 = 2.4;
-/// Units the gutter pan's edge at the curb sinks below its lip at the
-/// surface, so water runs to the curb: 35 mm over its 450 mm, about 1 in
-/// 12 as a pan is laid.
-pub const GUTTER_FALL: f64 = 0.1;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
@@ -573,7 +570,7 @@ pub(crate) fn curb_profile(path: &PathSettings, face: f64, gutter: f64) -> Vec<D
         DVec2::new(back, curb_top),
         DVec2::new(face + CURB_CHAMFER, curb_top),
         DVec2::new(face, curb_top - CURB_CHAMFER),
-        DVec2::new(face, top - GUTTER_FALL),
+        DVec2::new(face, top - f64::from(GUTTER_FALL)),
         DVec2::new(lip, top),
     ]
 }

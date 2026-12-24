@@ -588,8 +588,16 @@ fn a_curb_and_its_gutter_pan_are_street_sized_and_the_same_on_roads_and_corners(
     let top = curb.iter().map(|p| p.y).fold(f64::MIN, f64::max);
     assert!((0.13..=0.18).contains(&metres(top - lip.y)), "{top}");
     assert!((0.13..=0.18).contains(&metres(curb[1].x)), "{curb:?}");
-    // A road's own edge is the same outline moved out to its face.
+    // Apply keeps the ground under the pan all the way to its foot,
+    // deeper than the surface stands over the line.
     let half = f64::from(settings.width) / 2.0;
+    for step in 0..=20 {
+        let away = half - gutter + gutter * f64::from(step) / 20.0;
+        let pan = lip.y - fall * (away - (half - gutter));
+        let ground = f64::from(settings.ground_offset(away as f32 - 1e-4));
+        assert!(ground < pan - 0.01, "{away}: ground {ground}, pan {pan}");
+    }
+    // A road's own edge is the same outline moved out to its face.
     let edge = crate::roads::outlines(&settings)
         .into_iter()
         .find(|(name, _, _)| *name == "Curbs")
