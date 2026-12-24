@@ -8624,6 +8624,8 @@ declare extern type TerrainPath extends Instance with
 	Surface: any
 	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
 	SurfaceMaterialVariant: string
+	--- Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).
+	Roundabout: boolean
 	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
 	CenterLine: any
 	--- The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.

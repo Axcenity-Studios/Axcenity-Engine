@@ -4355,6 +4355,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Roundabout",
+        "Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).",
+    ),
+    (
+        ClassName::TerrainPath,
         "CenterLine",
         "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
     ),
