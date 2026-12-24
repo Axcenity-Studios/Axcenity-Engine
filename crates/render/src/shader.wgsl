@@ -1491,7 +1491,7 @@ fn lit_pixel(
     // own alpha stays 1.
     let alpha = select(clamp(shaded.opacity, 0.0, 1.0), 1.0, solid);
     let eye = frame.camera_position.xyz;
-    let seen = fogged(frame.fog, eye, in.world_position, color + shaded.emissive);
+    let seen = fogged_open(frame.fog, eye, in.world_position, color + shaded.emissive, haze_open());
     // See-through items blend premultiplied (`create_pipeline_for`): what
     // enters the surface counts by its opacity, what it reflects in whole
     // (`see_through_specular`, the Standard model's), dimmed by the fog

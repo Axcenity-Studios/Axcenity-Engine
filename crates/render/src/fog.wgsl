@@ -242,6 +242,18 @@ fn fogged(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>) -> ve
     return fogged_along(fog, eye, dir, distance, hazed);
 }
 
+// `fogged`, with only `open` (0 to 1) of the light the air and fog scatter
+// toward the eye along the way: what's lost on the way is lost all the
+// same. `fogged` is the color times what gets through plus that light, so
+// the light is what it gives black.
+fn fogged_open(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>, open: f32) -> vec3<f32> {
+    let seen = fogged(fog, eye, position, color);
+    if open >= 1.0 {
+        return seen;
+    }
+    return seen - (1.0 - open) * fogged(fog, eye, position, vec3<f32>(0.0));
+}
+
 // The sky's light just above the horizon looking along `dir`, between the
 // eighths of the way round it was looked at.
 fn air_light(dir: vec3<f32>) -> vec3<f32> {

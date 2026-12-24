@@ -30,7 +30,7 @@
 use axcenity_render::glam::Vec3;
 
 use super::{OPEN_SKY_Y, SHELTER_LOW};
-use crate::particles::Surfaces;
+use crate::particles::{SurfaceHit, Surfaces};
 use axcenity_core::Vector3;
 
 /// A field cell's channel 3 carries its shelter code (0 to [`SOLID`]) in
@@ -292,13 +292,26 @@ impl RoofDrift {
                 })
             })
             .collect();
+        // And back down each from the sky: a ray that starts inside a
+        // wall (a cell's middle on the wall's face, or in it) passes out
+        // through the wall without meeting it, but the ray back meets the
+        // wall's outside. Until 2026-12-24 only the way up was cast, and
+        // the cells along a closed room's walls read a third to over half
+        // open (the most in its corners), which lit a bright stripe down
+        // each corner of the room with ray traced GI off (Paul's closed
+        // room test).
+        let back: Vec<(Vector3, Vector3)> = rays.iter().map(|&(from, to)| (to, from)).collect();
         let hits = surfaces(None, &rays);
+        let hits_back = surfaces(None, &back);
+        // Through a plant's crown, snow comes (its canopy thins it).
+        let clear = |hit: &Option<SurfaceHit>| hit.as_ref().is_none_or(|hit| hit.plant.is_some());
         for (cell, &(index, _)) in overhangs.iter().enumerate() {
-            let share: f32 = hits[cell * ways.len()..(cell + 1) * ways.len()]
+            let rays = cell * ways.len()..(cell + 1) * ways.len();
+            let share: f32 = hits[rays.clone()]
                 .iter()
+                .zip(&hits_back[rays])
                 .zip(&ways)
-                // Through a plant's crown, snow comes (its canopy thins it).
-                .filter(|(hit, _)| hit.as_ref().is_none_or(|hit| hit.plant.is_some()))
+                .filter(|((up, down), _)| clear(up) && clear(down))
                 .map(|(_, &(_, weight))| weight)
                 .sum();
             self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));

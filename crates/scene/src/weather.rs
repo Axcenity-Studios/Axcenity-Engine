@@ -354,10 +354,6 @@ struct Target {
     footprint_fade: f32,
     /// Raw `SurfaceMask` string for change detection.
     surface_mask: String,
-    /// Whether the sky's light is dimmed under roofs (Lighting's
-    /// `SkyOcclusion`): the sky grid and the far field are kept, and the
-    /// field made, in clear weather too, for the renderer to read.
-    sky_occlusion: bool,
 }
 
 impl Default for Target {
@@ -377,7 +373,6 @@ impl Default for Target {
             footprints: true,
             footprint_fade: 30.0,
             surface_mask: String::new(),
-            sky_occlusion: true,
         }
     }
 }
@@ -389,10 +384,6 @@ impl Target {
             .and_then(|lighting| weather_in(world, lighting))
             .map_or_else(Self::default, Self::read);
         target.thaw = thaw_of(world);
-        target.sky_occlusion = lighting
-            .and_then(|lighting| lighting.property("SkyOcclusion"))
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
         target
     }
 
@@ -434,7 +425,6 @@ impl Target {
             footprints,
             footprint_fade,
             surface_mask,
-            sky_occlusion: true,
         }
     }
 
@@ -1159,6 +1149,10 @@ pub(crate) struct WeatherState {
     prints: prints::Prints,
     /// Cached GPU weather field built during `update`.
     field: Option<Arc<WeatherField>>,
+    /// Tests that count their own rays turn off the roofs kept in clear,
+    /// still weather for the sky's light and ray traced GI.
+    #[cfg(test)]
+    pub(crate) no_roofs_in_clear: bool,
     /// The terrain chunks split small over trodden snow.
     trodden: std::cell::RefCell<trodden::Trodden>,
     /// Leaves falling from the crowns round the camera and lying under
@@ -1180,6 +1174,15 @@ pub(crate) struct WeatherState {
 }
 
 impl WeatherState {
+    #[cfg(test)]
+    fn no_roofs_in_clear(&self) -> bool {
+        self.no_roofs_in_clear
+    }
+    #[cfg(not(test))]
+    fn no_roofs_in_clear(&self) -> bool {
+        false
+    }
+
     /// Starts again from the world's weather as it is, such as when Play
     /// starts or stops.
     pub(crate) fn reset(&mut self) {
@@ -1336,8 +1339,12 @@ impl WeatherState {
         // sway by.
         let windy =
             self.occlusion_enabled && Vec3::new(wind.x, 0.0, wind.z).length() >= shelter::CALM;
-        // And the sky's light under roofs, in any weather.
-        let roofed = self.occlusion_enabled && target.sky_occlusion;
+        // And the sky's light under roofs, in any weather: kept with
+        // `SkyOcclusion` off too, since ray traced GI asks the roofs where
+        // its probes can't say what lights a surface (lighting.wgsl's
+        // `sky_open`; until 2026-12-24 a small open room's shade went
+        // black again with it off).
+        let roofed = self.occlusion_enabled && !self.no_roofs_in_clear();
         if !weathering && !windy && !roofed {
             self.leaves.clear();
             self.prints.clear();
@@ -3222,10 +3229,10 @@ mod tests {
         // Clear, then a storm that takes 10 seconds to come in. The sky's
         // light under roofs would build the far field in clear weather too.
         let mut world = World::new();
-        world
-            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
-            .unwrap();
-        let mut state = WeatherState::default();
+        let mut state = WeatherState {
+            no_roofs_in_clear: true,
+            ..Default::default()
+        };
         state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
         state.update(&world, 0.016, &mut random, &mut ground);
         assert!(state.far_grid.is_none(), "no far field in clear weather");
@@ -3236,7 +3243,10 @@ mod tests {
         let easing = known_after(&mut state, &world, &mut random, &mut ground);
         assert_eq!(easing, 20 * far::BLOCKS_CATCHING_UP, "while it eases in");
         // The same weather there from the start.
-        let mut state = WeatherState::default();
+        let mut state = WeatherState {
+            no_roofs_in_clear: true,
+            ..Default::default()
+        };
         state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
         let settled = known_after(&mut state, &world, &mut random, &mut ground);
         assert_eq!(settled, 20 * 8, "settled from the start");
@@ -3511,11 +3521,13 @@ mod tests {
         assert!(state.far_grid.is_some(), "and far off");
         assert!(state.shelter.is_none(), "but no wind shelter in still air");
 
+        // Kept with Lighting's `SkyOcclusion` off too: ray traced GI asks
+        // the roofs what's open.
         world
             .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
             .unwrap();
         state.update(&world, 0.016, &mut random, &mut ground);
-        assert!(state.field().is_none(), "turned off, nothing is kept");
+        assert!(state.field().is_some(), "kept with sky occlusion off");
     }
 
     /// A movie's cut, or each of a dissolve's two cameras, gets the roofs
@@ -3585,11 +3597,11 @@ mod tests {
         };
         // The sky's light under roofs needs the field too; this test is
         // about the wind alone.
-        world
-            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
-            .unwrap();
         let mut random = Random::default();
-        let mut state = WeatherState::default();
+        let mut state = WeatherState {
+            no_roofs_in_clear: true,
+            ..Default::default()
+        };
         state.note_camera(view(Vec3::new(0.0, 2.0, 0.0)));
         state.update(&world, 0.016, &mut random, &mut surfaces);
         assert!(state.field().is_none(), "nothing to do in still air");
