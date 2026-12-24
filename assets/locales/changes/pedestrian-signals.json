@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Button arrow points": "Pfeil des Tasters zeigt nach",
+    "Countdown": "Restzeitanzeige",
+    "Follows signal": "Folgt der Ampel",
+    "Push button": "Taster",
+    "Walk seconds": "Gehen (Sekunden)"
+  },
+  "es": {
+    "Button arrow points": "La flecha del pulsador apunta a",
+    "Countdown": "Cuenta atrás",
+    "Follows signal": "Sigue al semáforo",
+    "Push button": "Pulsador",
+    "Walk seconds": "Paso (segundos)"
+  },
+  "fr": {
+    "Button arrow points": "La flèche du bouton pointe vers",
+    "Countdown": "Décompte",
+    "Follows signal": "Suit le feu",
+    "Push button": "Bouton d'appel",
+    "Walk seconds": "Traversée (secondes)"
+  },
+  "it": {
+    "Button arrow points": "La freccia del pulsante punta a",
+    "Countdown": "Conto alla rovescia",
+    "Follows signal": "Segue il semaforo",
+    "Push button": "Pulsante di chiamata",
+    "Walk seconds": "Attraversamento (secondi)"
+  },
+  "ja": {
+    "Button arrow points": "押しボタンの矢印の向き",
+    "Countdown": "残り時間表示",
+    "Follows signal": "連動する信号",
+    "Push button": "押しボタン",
+    "Walk seconds": "青（秒）"
+  },
+  "ko": {
+    "Button arrow points": "버튼 화살표 방향",
+    "Countdown": "잔여시간 표시",
+    "Follows signal": "연동 신호등",
+    "Push button": "보행 버튼",
+    "Walk seconds": "보행 (초)"
+  },
+  "pl": {
+    "Button arrow points": "Strzałka przycisku wskazuje",
+    "Countdown": "Odliczanie",
+    "Follows signal": "Podąża za sygnalizatorem",
+    "Push button": "Przycisk",
+    "Walk seconds": "Przejście (sekundy)"
+  },
+  "pt-BR": {
+    "Button arrow points": "A seta da botoeira aponta para",
+    "Countdown": "Contagem regressiva",
+    "Follows signal": "Segue o semáforo",
+    "Push button": "Botoeira",
+    "Walk seconds": "Travessia (segundos)"
+  },
+  "ru": {
+    "Button arrow points": "Стрелка кнопки указывает",
+    "Countdown": "Обратный отсчёт",
+    "Follows signal": "Следует за светофором",
+    "Push button": "Кнопка вызова",
+    "Walk seconds": "Переход (секунды)"
+  },
+  "tr": {
+    "Button arrow points": "Buton okunun yönü",
+    "Countdown": "Geri sayım",
+    "Follows signal": "Bağlı olduğu lamba",
+    "Push button": "Yaya butonu",
+    "Walk seconds": "Geçiş (saniye)"
+  },
+  "zh-Hans": {
+    "Button arrow points": "按钮箭头指向",
+    "Countdown": "倒计时",
+    "Follows signal": "跟随的信号灯",
+    "Push button": "行人按钮",
+    "Walk seconds": "通行（秒）"
+  }
+}

@@ -20,6 +20,13 @@ impl EditorApp {
     /// The Depot tab: its two lists' switch, then the list picked.
     pub(in crate::app) fn depot_pane(&mut self, ui: &mut egui::Ui) {
         let was = self.depot_list;
+        // "Downloaded / Imported" doesn't fit a narrow column; its tip
+        // still says both.
+        let owned = if ui.available_width() < 280.0 {
+            tr("Downloaded")
+        } else {
+            tr("Downloaded / Imported")
+        };
         ui.horizontal(|ui| {
             crate::widgets::segmented_tips(
                 ui,
@@ -30,11 +37,7 @@ impl EditorApp {
                         Some(icons::MAGNIFYING_GLASS),
                         tr("Browse"),
                     ),
-                    (
-                        DepotList::Owned,
-                        Some(icons::TRAY_ARROW_DOWN),
-                        tr("Downloaded / Imported"),
-                    ),
+                    (DepotList::Owned, Some(icons::TRAY_ARROW_DOWN), owned),
                 ],
                 &[
                     tr("Search ambientCG, Poly Haven and Openverse, or list your library."),

@@ -908,8 +908,9 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     assert_eq!(app.history.undo_label(), Some("Add Skylight"));
     let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
     assert_eq!(app.selected, Some(light));
-    // A curb of four sides and its glass.
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    // A curb of four sides, its glass and the eight flashing sheets
+    // round it.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
     app.plan_action(PlanAction::SetStairPoints(vec![(
         (light, true),
         Vec2::new(10.0, 16.0),
@@ -920,7 +921,7 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         app.world.get(light).unwrap().property("Point"),
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
 }
 
 #[test]
@@ -1044,7 +1045,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
             .collect()
     };
     let made = names(&app);
-    for name in ["Deck", "Column", "Beam", "Roof", "Gutter"] {
+    // No Gutter: under Automatic a porch's eave this short drips off.
+    for name in ["Deck", "Column", "Beam", "Roof"] {
         assert!(made.iter().any(|n| n == name), "{name}: {made:?}");
     }
     app.plan_action(PlanAction::SetStairPoints(vec![(
@@ -1061,4 +1063,52 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     app.undo();
     app.undo();
     assert!(children_of(&app, plan, ClassName::PlanPorch).is_empty());
+}
+
+#[test]
+fn fewer_gutters_lays_out_every_older_roof_in_the_house_in_one_step() {
+    use axcenity_core::EnumItem;
+    let layout = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanRoofGutterLayout".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let roof = app.selected.unwrap();
+    // A new roof is already Automatic: nothing to offer.
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    // As a house saved before the setting loads: its roof and a level
+    // above's.
+    app.add_level_above(plan);
+    app.history.seal();
+    let level = children_of(&app, plan, ClassName::FloorPlan)[0];
+    app.add_plan_roof(level);
+    app.history.seal();
+    let upper = app.selected.unwrap();
+    for id in [roof, upper] {
+        app.world
+            .set_property(id, "GutterLayout", layout("AtEveryEnd"))
+            .unwrap();
+    }
+    // Asked from either level, it's the whole house.
+    assert_eq!(app.roofs_with_every_gutter(level).len(), 2);
+    app.use_fewer_gutters(level);
+    app.history.seal();
+    let name = app.world.get(plan).unwrap().name().to_owned();
+    assert_eq!(
+        app.history.undo_label(),
+        Some(format!("Fewer Gutters on {name}").as_str())
+    );
+    for id in [roof, upper] {
+        let got = app.world.get(id).unwrap().property("GutterLayout");
+        assert_eq!(got, Some(&layout("Automatic")));
+    }
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    app.undo();
+    assert_eq!(app.roofs_with_every_gutter(plan).len(), 2);
 }

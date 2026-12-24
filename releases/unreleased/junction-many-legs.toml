@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Junctions where five or more roads meet"
+details = "Where several streets meet a bigger road at one place, they no longer leave curb islands in the middle of it or cross each other's sidewalks. Neighbouring streets share one rounded corner, and crossings no longer overlap."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

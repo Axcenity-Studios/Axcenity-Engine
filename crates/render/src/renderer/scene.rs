@@ -262,8 +262,12 @@ impl ScenePipeline {
         let auto_exposure = capabilities
             .compute_shaders
             .then(|| auto_exposure::AutoExposureMeter::new(&device));
-        let mut terrain =
-            terrain::TerrainPass::new(&device, &frame_layout, texture_bytes.clone(), samples);
+        let mut terrain = terrain::TerrainPass::new(
+            (&device, &queue),
+            &frame_layout,
+            texture_bytes.clone(),
+            samples,
+        );
         terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
@@ -3268,7 +3272,7 @@ impl ScenePipeline {
         let commands = encoder.finish();
         counts.command_buffers = commands.len() as u32;
         cpu.lap(CpuSection::Encode);
-        let submitted = self.queue.submit(commands);
+        let submitted = crate::gpu_lock::submit(&self.queue, commands);
         if let Some(latency) = &mut self.latency {
             latency.submitted(&self.queue);
         }
@@ -4382,6 +4386,14 @@ impl ScenePipeline {
         for &shader in &uses.surface_shaders {
             self.prepare_surface_shader(shader);
         }
+        // The ground under each terrain's grass, before its chunks bind it.
+        self.terrain.grass.prepare(
+            (&self.device, &self.queue),
+            &list.grass,
+            self.graphics.grass_detail.reach(),
+            list.season.uniform(list.weather.snow),
+            frame,
+        );
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
                 for weights in &surface.weights {

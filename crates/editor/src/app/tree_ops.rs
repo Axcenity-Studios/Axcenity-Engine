@@ -65,6 +65,12 @@ impl EditorApp {
             }
             Action::Animate(id) => self.animate(id),
             Action::ExportPackage(id) => self.export_object_package_with_dialog(id),
+            Action::ExportModel(id) => {
+                if !self.selection.contains(&id) {
+                    self.select_from_viewport(Some(id));
+                }
+                self.export_model_with_dialog();
+            }
             Action::SaveMaterial(id) => self.save_material(id),
             Action::MakeUnique(id) => self.make_unique(id),
             Action::Prefab(action) => self.prefab_action(action),
@@ -235,6 +241,17 @@ impl EditorApp {
         }
         if what == Insertable::BuildingGenerator {
             self.insert_building(near.or(self.selected));
+            return;
+        }
+        if matches!(
+            what,
+            Insertable::RoadSign
+                | Insertable::TrafficSignal
+                | Insertable::PedestrianSignal
+                | Insertable::SignalCabinet
+                | Insertable::WorkZoneDevice
+        ) {
+            self.insert_road_sign(what);
             return;
         }
         if what == Insertable::FloorPlan {
