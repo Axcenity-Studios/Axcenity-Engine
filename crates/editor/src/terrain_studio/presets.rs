@@ -269,13 +269,6 @@ impl LayerPreset {
             ("TileSize", Value::Number(self.tile)),
             ("Triplanar", Value::Bool(self.triplanar)),
         ];
-        if let Some(shore) = self.shore {
-            let [r, g, b] = shore.submerged;
-            values.extend([
-                ("ShoreWetness", Value::Number(shore.wetness)),
-                ("SubmergedColor", Value::Color3(Color3::new(r, g, b))),
-            ]);
-        }
         if let Some(name) = self.textures {
             let [color, normal, packed] = ground_texture_files(name);
             let [r, g, b] = self.tint;
@@ -333,6 +326,14 @@ impl LayerPreset {
                 ("MaxSlope", 30.0),
                 ("SlopeFade", 20.0),
             ]),
+        }
+        // Wet near the terrain's water (`docs/terrain.md`, wet shores).
+        if let Some(shore) = self.shore {
+            let [r, g, b] = shore.submerged;
+            values.extend([
+                ("ShoreWetness", Value::Number(shore.wetness)),
+                ("SubmergedColor", Value::Color3(Color3::new(r, g, b))),
+            ]);
         }
         values
     }
