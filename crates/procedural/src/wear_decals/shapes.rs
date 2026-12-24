@@ -139,6 +139,59 @@ pub(super) fn scatter_stones(
     }
 }
 
+/// Loose stones, up to `count` of them where `density(p)` (0 to 1) is
+/// high, `size` metres across at most, drawn and kept on the canvas as
+/// real stones ([`super::canvas::Pebble`]) that don't overlap.
+pub(super) fn lay_pebbles(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    count: usize,
+    size: (f32, f32),
+    palette: &[Vec3],
+    density: impl Fn(Vec2) -> f32,
+) {
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let mut tries = 0;
+    while canvas.pebbles.len() < count && tries < count * 20 {
+        tries += 1;
+        let p = Vec2::new(rng.range(0.1, w - 0.1), rng.range(0.1, h - 0.1));
+        if rng.unit() > density(p) {
+            continue;
+        }
+        let radius = (size.0 + (size.1 - size.0) * rng.unit().powi(2)) / 2.0;
+        let stretch = rng.range(1.0, 1.5);
+        let reach = radius * stretch * 1.25;
+        let crowded = canvas
+            .pebbles
+            .iter()
+            .any(|other| other.centre.distance(p) < reach + other.radius * other.stretch * 1.25);
+        if crowded {
+            continue;
+        }
+        let s = Stone {
+            centre: p,
+            radius,
+            angle: rng.range(0.0, TAU),
+            stretch,
+            height: radius * rng.range(0.55, 0.85),
+            color: palette[rng.below(palette.len())] * rng.range(0.85, 1.15),
+            rough: rng.range(0.6, 0.85),
+            flat: false,
+            shadow: 0.7,
+        };
+        stone(canvas, rng, &s);
+        let seed = rng.next();
+        canvas.pebbles.push(super::canvas::Pebble {
+            centre: s.centre,
+            radius: s.radius,
+            stretch: s.stretch,
+            angle: s.angle,
+            height: s.height,
+            seed,
+        });
+    }
+}
+
 /// The stones of gravel and road grit, linear.
 pub(super) fn stone_palette() -> [Vec3; 6] {
     [

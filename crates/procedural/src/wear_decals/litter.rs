@@ -8,8 +8,8 @@ use glam::{Vec2, Vec3};
 
 use super::canvas::{Canvas, GroundKind, Grounds, around, fbm, smooth, srgb};
 use super::shapes::{
-    Outline, Stone, can, leaf, leaf_palette, scatter_stones, scrap, shards, stone, stone_palette,
-    twig, tyre_shred, weathered,
+    Outline, Stone, can, lay_pebbles, leaf, leaf_palette, scatter_stones, scrap, shards, stone,
+    stone_palette, twig, tyre_shred, weathered,
 };
 use crate::rng::Rng;
 
@@ -123,6 +123,11 @@ pub(super) fn gravel_drift(canvas: &mut Canvas, grounds: &Grounds) {
         false,
         |_| 0.4,
     );
+    // Its biggest loose stones, real ones.
+    let count = 14 + rng.below(14);
+    lay_pebbles(canvas, &mut rng, count, (0.02, 0.05), &palette, |p| {
+        grid.read(&amount, p, 0.0).powf(1.5)
+    });
 }
 
 /// Gravel and dirt carried onto asphalt where an unpaved road meets it:
@@ -141,15 +146,17 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
     let ragged = canvas.noise(0.4, 3);
     let clumps = canvas.noise(0.2, 3);
     let along = canvas.noise_along(0.25, 3, 4.0, std::f32::consts::FRAC_PI_2);
+    let border = canvas.noise(0.35, 3);
     let wobble = rng.next();
     let amount: Vec<f32> = (0..canvas.w * canvas.h)
         .map(|i| {
             let p = canvas.at(i);
             let t = p.y / reach;
             // Lobed and ragged at its sides, rounded where it starts.
-            let half = mouth * (0.85 + 0.75 * t.min(1.2)) * (0.75 + 0.5 * ragged[i]);
+            let half = (mouth * (0.85 + 0.75 * t.min(1.2)) * (0.75 + 0.5 * ragged[i])).min(0.4 * w);
             let across = (p.x - middle).abs() / half;
-            let body = (-2.2 * t.powf(0.8)).exp()
+            // Thickest where the wheels came off the dirt, thinning fast.
+            let body = (-2.4 * t.powf(0.9)).exp()
                 * smooth(1.0, 0.4, across)
                 * (0.5 + 0.7 * clumps[i]).min(1.0);
             // Down the wheel tracks it's carried further, in broken
@@ -163,21 +170,22 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
                         smooth(1.0, 0.25, (p.x - at).abs() / 0.16)
                     })
                     .fold(0.0, f32::max)
-                    * (-1.6 * t).exp()
+                    * (-1.2 * t).exp()
                     * smooth(0.35, 0.75, along[i])
             } else {
                 0.0
             };
-            // Fading out before every edge.
+            // Fading out unevenly well before every edge, so no side of
+            // its box shows.
+            let reach = 0.3 + 0.6 * border[i];
             let edges = smooth(0.0, 0.12, p.y)
-                * smooth(h, h - 0.4, p.y)
-                * smooth(0.0, 0.3, p.x)
-                * smooth(w, w - 0.3, p.x);
-            body.max(0.6 * streak) * edges
+                * smooth(0.0, reach + 0.2, h - p.y)
+                * smooth(0.0, reach, p.x.min(w - p.x));
+            body.max(0.8 * streak) * edges
         })
         .collect();
     for (i, a) in amount.iter().enumerate() {
-        canvas.stain(i, 0.55 * smooth(0.0, 0.3, *a), srgb(124, 108, 86));
+        canvas.stain(i, 0.65 * smooth(0.0, 0.25, *a), srgb(124, 108, 86));
     }
     sand(canvas, grounds, &amount, GroundKind::Asphalt);
     let palette = stone_palette();
@@ -202,6 +210,11 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
         false,
         |p| 0.35 * grid.read(&amount, p, 0.0).sqrt().min(1.0),
     );
+    // The biggest loose stones, real ones, most near where it comes in.
+    let count = 40 + rng.below(30);
+    lay_pebbles(canvas, &mut rng, count, (0.02, 0.06), &palette, |p| {
+        grid.read(&amount, p, 0.0).powf(1.5)
+    });
 }
 
 pub(super) fn vehicle_debris(canvas: &mut Canvas, grounds: &Grounds) {
@@ -737,6 +750,7 @@ pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f
     // Where water ran, 0 to 1, for the stones scattered after.
     let mut washed = vec![0.0f32; canvas.w * canvas.h];
     let mut silt = vec![0.0f32; canvas.w * canvas.h];
+    let mut hollows = vec![0.0f32; canvas.w * canvas.h];
     for i in 0..canvas.w * canvas.h {
         let p = canvas.at(i);
         let t = (p.y - mouth.y) / reach;
@@ -778,7 +792,14 @@ pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f
             * smooth(0.0, 0.18, p.x)
             * smooth(w, w - 0.18, p.x);
         let cover = smooth(0.15, 0.5, damp) * edges;
+        // A wider halo of damp darkening whatever grows round it.
+        let halo = (0.3 + 0.7 * near)
+            * (-(off.abs() / (0.3 + 0.15 * t.clamp(0.0, 1.0))).powi(2)).exp()
+            * smooth(1.5, 1.0, t)
+            * (0.6 + 0.8 * blotches[i]).min(1.0)
+            * edges;
         if cover <= 0.0 {
+            canvas.stain(i, 0.3 * halo, srgb(28, 30, 18));
             continue;
         }
         let ground = dirt.read(p);
@@ -786,7 +807,8 @@ pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f
         let water = in_hollow.max(in_channel);
         let mut color = ground.color.lerp(wet.color * 0.7, 0.7 * water)
             * (1.0 - 0.35 * damp - 0.25 * in_hollow);
-        let mut rough = ground.rough.max(0.7) - 0.3 * damp - 0.3 * in_hollow;
+        // Damp but not glittering: little of the ground's own speckle.
+        let mut rough = 0.85 + 0.1 * (ground.rough - 0.5) - 0.3 * damp - 0.3 * in_hollow;
         if green {
             // Algae where it stays wettest: the hollow, the wall's foot.
             let g = smooth(0.45, 0.75, algae[i])
@@ -808,6 +830,7 @@ pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f
         canvas.dig(i, deep * (1.0 - 0.5 * s), depth_m);
         washed[i] = water * (1.0 - s);
         silt[i] = s;
+        hollows[i] = in_hollow;
     }
     // Stones the water has left bare in the hollow and the channel, sat
     // on their floor (not standing up to the ground's surface), a few
@@ -831,6 +854,11 @@ pub(super) fn downspout_stain(canvas: &mut Canvas, grounds: &Grounds, depth_m: f
     for (i, floor) in floor_sink.iter().enumerate() {
         if *floor > 0.0 && canvas.sink[i] < *floor {
             canvas.sink[i] = (*floor - 0.25).max(canvas.sink[i]);
+        }
+        // The stones down the channel matte with silt, not glinting: only
+        // the hollow's pool is glossy.
+        if washed[i] > 0.0 {
+            canvas.rough[i] = canvas.rough[i].max(0.7 - 0.4 * hollows[i]);
         }
     }
 }

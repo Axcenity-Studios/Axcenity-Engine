@@ -365,6 +365,8 @@ impl WearDecal {
             bank: self.bank_field().map(|field| {
                 path(if field == bank::PATCH {
                     "raised.glb"
+                } else if field == bank::STONES {
+                    "stones.glb"
                 } else {
                     "bank.glb"
                 })
@@ -478,6 +480,7 @@ impl WearDecal {
             | WearDecal::SealedPatch
             | WearDecal::ColdPatch
             | WearDecal::TrenchPatch => Some(bank::PATCH),
+            WearDecal::GravelFan | WearDecal::GravelDrift => Some(bank::STONES),
             _ => None,
         }
     }
@@ -667,6 +670,10 @@ impl WearDecal {
             leaf_cards::shade_under(&mut canvas, &cards);
             canvas.fade_border(0.04, canvas.mpp * 3.0);
             bank::levels(&canvas, &cards, bank::CURB_BANK)
+        } else if self.bank_field() == Some(bank::STONES) {
+            // Loose stones lying on it.
+            canvas.fade_border(0.04, 0.04);
+            bank::pebble_levels(&canvas, bank::STONES)
         } else if let Some(field) = self.bank_field() {
             // A repair standing proud of the road.
             canvas.fade_border(0.04, 0.04);
@@ -738,6 +745,9 @@ impl WearProp {
         }
         if self.model.ends_with("_raised.glb") {
             return "RaisedPatch";
+        }
+        if self.model.ends_with("_stones.glb") {
+            return "LooseStones";
         }
         let file = self.model.rsplit('/').next().unwrap_or(&self.model);
         file.strip_suffix(".glb").unwrap_or(file)
@@ -939,6 +949,7 @@ impl PlacedWear {
             .iter()
             .map(|prop| match prop.name() {
                 "DirtBank" => "DirtBank",
+                "LooseStones" => "LooseStones",
                 _ => "RaisedPatch",
             })
             .zip(parts)
@@ -1761,14 +1772,15 @@ mod tests {
         // Twice as big, twice the size.
         let bigger = decal.props(5, 2.0);
         assert!((bigger[1].scale - props[1].scale * 2.0).abs() < 1e-4);
-        // Others bring none but a repair's own raised mesh.
+        // Others bring none but their own mesh: a repair's raised fill or
+        // loose stones.
         for other in WearDecal::ALL {
             if other != decal {
                 assert!(
                     other
                         .props(5, 1.0)
                         .iter()
-                        .all(|prop| prop.name() == "RaisedPatch"),
+                        .all(|prop| matches!(prop.name(), "RaisedPatch" | "LooseStones")),
                     "{other:?}"
                 );
             }
@@ -2021,6 +2033,50 @@ mod tests {
         assert!(placed.iter().all(|w| w.position.z > 0.0));
         assert_eq!(placed, gravel_fans(&edges, 12.0, 0.6, 5));
         assert!(gravel_fans(&edges, 12.0, 0.0, 5).is_empty());
+    }
+
+    #[test]
+    fn gravel_spills_and_drifts_bring_real_loose_stones_over_the_ones_they_paint() {
+        let grounds = Grounds::new(|_| None);
+        for decal in [WearDecal::GravelFan, WearDecal::GravelDrift] {
+            let maps = decal.generate(7, &grounds);
+            assert_eq!(maps.bank.len(), 3, "{decal:?}");
+            let [width, height] = decal.size();
+            let finest = &maps.bank[0].silt;
+            let stones = finest.indices.len() / 3;
+            assert!(stones > 200, "{decal:?} {stones}");
+            // Fewer triangles each level, the same box at all of them: the
+            // picture, from just under the ground to 4 cm up.
+            for level in &maps.bank {
+                let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+                for p in &level.silt.positions {
+                    low = low.min(Vec3::from_array(*p));
+                    high = high.max(Vec3::from_array(*p));
+                }
+                assert!((high.x - low.x - width).abs() < 0.01, "{low} {high}");
+                assert!((high.z - low.z - height).abs() < 0.01, "{low} {high}");
+                assert!((high.y - bank::STONES.top * UNITS_A_METRE).abs() < 1e-4);
+                assert!((low.y + bank::STONES.sink * UNITS_A_METRE).abs() < 1e-4);
+                // Every stone faces up, its colour where its decal paints it.
+                for (n, uv) in level.silt.normals.iter().zip(&level.silt.uvs) {
+                    assert!(n[1] > 0.0, "{n:?}");
+                    assert!((0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1]));
+                }
+            }
+            assert!(maps.bank[2].silt.indices.len() < maps.bank[0].silt.indices.len() / 4);
+            let files = decal.files(7);
+            assert!(
+                files
+                    .bank
+                    .as_deref()
+                    .is_some_and(|f| f.ends_with("_stones.glb"))
+            );
+            assert!(maps.bank_glb(&files).is_some());
+            let props = decal.props(7, 1.0);
+            assert_eq!(props.len(), 1);
+            assert_eq!(props[0].name(), "LooseStones");
+            assert_eq!(decal.mesh_size(1.0).map(|s| s[2]), Some(height));
+        }
     }
 
     #[test]

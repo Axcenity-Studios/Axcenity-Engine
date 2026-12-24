@@ -436,12 +436,19 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
             });
         }
     }
+    let oil = canvas.noise_along(0.3, 3, 5.0, 0.0);
     for i in 0..canvas.w * canvas.h {
         let p = canvas.at(i);
         // Faded in and out over the ends, so neighbours overlap smoothly.
         let ends = smooth(0.0, 0.8, p.x) * smooth(w, w - 0.8, p.x);
         if ends <= 0.0 {
             continue;
+        }
+        // Down the lane's middle between the wheels, cars' oil drips: dark
+        // and glossy in patches, not rubber.
+        let drips = smooth(0.3, 0.06, (p.y - middle).abs()) * smooth(0.55, 0.8, oil[i]) * ends;
+        if drips > 0.0 {
+            canvas.paint(i, 0.35 * drips, srgb(24, 21, 17), 0.2);
         }
         for track in &tracks {
             // Each band wanders a touch (little, so pieces chained round a
@@ -465,8 +472,17 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
                 * stripe
                 * (0.78 + 0.3 * patchy[i]).min(1.0)
                 * (0.8 + 0.3 * scuffs[i]);
-            canvas.paint(i, (1.35 * a).min(0.9), rubber_color, 0.5);
+            // Polished glossy where the tread scraped hardest, in its
+            // middle; matte with rubber dust out to its edges and between
+            // the stripes.
+            let polish =
+                smooth(0.85, 0.15, s.abs()) * smooth(0.75, 0.95, stripe) * (0.6 + 0.4 * scuffs[i]);
+            let rough = 0.88 - 0.45 * polish;
+            canvas.paint(i, (1.35 * a).min(0.9), rubber_color, rough);
             canvas.detail[i] *= 1.0 - 0.45 * a;
+            // Rubber dust at its edges: a pale grey matte haze.
+            let fringe = smooth(0.55, 0.95, s.abs()) * track.dark * ends * (0.4 + 0.6 * patchy[i]);
+            canvas.paint(i, 0.12 * fringe, srgb(70, 68, 66), 0.95);
         }
     }
 }
