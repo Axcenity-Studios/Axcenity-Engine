@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketch, Pull and Cut on floor plans before baking"
+details = "Draw a shape on a floor plan's wall or floor and Pull it: pushed in, it cuts a hole in the wall or floor at once; pulled out, it makes a solid on it. The sketch lives in that wall or room, moves with it when the plan changes, and its cuts are made again every time the wall is, so nothing has to be baked first. Deleting the wall keeps the sketch in the plan, and Bake keeps the cuts."
+features = ["editor.floor-plans", "editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

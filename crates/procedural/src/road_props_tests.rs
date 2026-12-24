@@ -112,47 +112,289 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     )
     .unwrap();
     let names: Vec<&str> = pieces.iter().map(|p| p.name).collect();
-    assert_eq!(names, ["Guardrails", "GuardrailPosts"]);
+    assert_eq!(
+        names,
+        [
+            "Guardrails",
+            "GuardrailSoil",
+            "GuardrailGrass",
+            "GuardrailPosts",
+            "GuardrailBlockouts",
+            "GuardrailBolts"
+        ]
+    );
+    // Galvanized steel, the posts and bolts weathered.
+    assert_eq!(pieces[0].variant, road_props::GALVANIZED_MATERIAL);
+    assert_eq!(pieces[3].variant, road_props::WEATHERED_MATERIAL);
     let rails = points(&pieces[0]);
     // Both sides, 2 units past the asphalt's edge (10 out), the beam's
-    // face towards the road.
+    // crests towards the road.
     let right: Vec<&DVec3> = rails.iter().filter(|p| p.z > 0.0).collect();
     let left: Vec<&DVec3> = rails.iter().filter(|p| p.z < 0.0).collect();
     assert!(!right.is_empty() && !left.is_empty());
+    // (The nearest steel is a splice's lapped panel, one thickness in
+    // front of the rail.)
+    let lapped = 12.0 - 6.0 / 350.0;
     let nearest = right.iter().map(|p| p.z).fold(f64::MAX, f64::min);
-    assert!((nearest - 12.0).abs() < 1e-3, "{nearest}");
+    assert!((nearest - lapped).abs() < 2e-3, "{nearest}");
     let nearest = left.iter().map(|p| -p.z).fold(f64::MAX, f64::min);
-    assert!((nearest - 12.0).abs() < 1e-3, "{nearest}");
-    // In the middle the beam stands about 42 cm to 73 cm up; at the ends it
-    // goes into the ground.
-    // (A straight sweep keeps only its ends' points: the ramps' tops.)
-    let middle: Vec<&&DVec3> = right.iter().filter(|p| p.x.abs() < 91.0).collect();
+    assert!((nearest - lapped).abs() < 2e-3, "{nearest}");
+    // In the middle the W-beam is 310 mm tall, its top 787 mm up (AASHTO
+    // M180 at today's mounting height); at the ends it goes into the
+    // ground, flaring away from the road.
+    // (A straight sweep keeps only its ends' points: the bends' tops,
+    // where the mitre tilts the beam a little.)
+    let mm = 1.0 / 350.0;
+    let middle: Vec<&&DVec3> = right.iter().filter(|p| p.x.abs() < 90.01).collect();
     let low = middle.iter().map(|p| p.y).fold(f64::MAX, f64::min);
     let high = middle.iter().map(|p| p.y).fold(f64::MIN, f64::max);
     assert!(
-        (low - 6.2).abs() < 1e-3 && (high - 7.09).abs() < 1e-3,
+        (low - (5.0 + 477.0 * mm)).abs() < 0.02 && (high - (5.0 + 787.0 * mm)).abs() < 0.02,
         "{low} {high}"
     );
     let first = right.iter().map(|p| p.x).fold(f64::MAX, f64::min);
-    let end = right
-        .iter()
-        .filter(|p| p.x < first + 0.5)
-        .map(|p| p.y)
-        .fold(f64::MIN, f64::max);
+    let end: Vec<&&DVec3> = right.iter().filter(|p| p.x < first + 0.5).collect();
+    let top = end.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    let flare = end.iter().map(|p| p.z).fold(f64::MAX, f64::min);
     assert!(first < -99.0, "{first}");
-    assert!(end < 5.0, "the beam's end is buried: {end}");
-    // Posts every 5.4 units each side, behind the beam, standing into the
-    // ground; each post and its block collide as their own pieces.
-    let posts = &pieces[1];
-    let count = posts.body.pieces.len() / 2;
-    assert!((60..=70).contains(&count), "{count} posts");
+    assert!(top < 4.5, "the beam's end is buried: {top}");
+    assert!(flare > 12.9, "the end flares away from the road: {flare}");
+    // W6×9 posts 1.905 m apart each side, an I of three bars each, behind
+    // their blockouts (an I as well); everything collides but the soil and
+    // the bolts.
+    let posts = &pieces[3];
+    let count = posts.body.pieces.len() / 3;
+    assert!((64..=70).contains(&count), "{count} posts");
     let behind = points(posts)
         .iter()
         .filter(|p| p.z > 0.0)
         .map(|p| p.z)
         .fold(f64::MAX, f64::min);
-    assert!(behind > 12.2, "{behind}");
-    assert!(pieces.iter().all(|p| p.collides));
+    let blockout = (83.0 + 20.0 + 200.0) * mm;
+    assert!((behind - (12.0 + blockout)).abs() < 1e-3, "{behind}");
+    // A blockout on each, but for the short posts hidden behind the rail
+    // where it bends down.
+    let blockouts = pieces[4].body.pieces.len() / 3;
+    assert!(
+        blockouts < count && blockouts + 8 >= count,
+        "{blockouts} of {count}"
+    );
+    // Posts and blockouts stand over the rail's top, so their I shows.
+    let rail_top = 5.0 + 787.0 * mm;
+    let post_top = points(posts).iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    let block_top = points(&pieces[4])
+        .iter()
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        post_top > rail_top + 0.1 && block_top > rail_top + 0.05,
+        "{post_top} {block_top}"
+    );
+    let colliding: Vec<bool> = pieces.iter().map(|p| p.collides).collect();
+    assert_eq!(colliding, [true, false, false, true, true, false]);
+    // Each end goes into a heap of soil on the ground, a hand high, with
+    // tufts of grass round it.
+    let soil = points(&pieces[1]);
+    assert!(soil.iter().any(|p| p.x < -90.0) && soil.iter().any(|p| p.x > 90.0));
+    assert!(
+        soil.iter().all(|p| p.y > 4.9 && p.y < 5.45),
+        "on the ground"
+    );
+    let heap = soil.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(heap > 5.25, "heaped up: {heap}");
+    assert!(!pieces[2].body.indices.is_empty());
+    for piece in &pieces {
+        eprintln!(
+            "{}: {} triangles per 100 units of road (both sides)",
+            piece.name,
+            piece.body.indices.len() / 3 / 2
+        );
+    }
+
+    // Where the ground falls away beside the road (1.5 under its line),
+    // the ends reach down into it, and the soil lies on it.
+    let low = road_props::pieces(
+        &path_settings,
+        &props,
+        &line,
+        false,
+        &Cuts::default(),
+        |_| Some(3.5),
+    )
+    .unwrap();
+    let rails = points(&low[0]);
+    let deepest = rails.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(deepest < 3.5 - 0.3, "the end is buried: {deepest}");
+    let soil = points(&low[1]);
+    assert!(
+        soil.iter().all(|p| p.y > 3.4 && p.y < 3.95),
+        "on the low ground"
+    );
+}
+
+#[test]
+fn a_rounded_end_curls_the_rail_back_away_from_the_road() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierEnds",
+        item("TerrainPathBarrierEnds", "Rounded"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let names: Vec<&str> = pieces.iter().map(|p| p.name).collect();
+    assert_eq!(
+        names,
+        [
+            "Guardrails",
+            "GuardrailPosts",
+            "GuardrailBlockouts",
+            "GuardrailBolts"
+        ]
+    );
+    // Level to its ends, which curl round past them and back, away from
+    // the road: a 300 mm curl to the crests.
+    let mm = 1.0 / 350.0;
+    let rail = points(&pieces[0]);
+    let level: Vec<&DVec3> = rail.iter().filter(|p| p.x.abs() < 99.9).collect();
+    let low = level.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!((low - (5.0 + 477.0 * mm)).abs() < 0.02, "{low}");
+    // The shoe is a flat sheet as tall as the rail, lapped over its face
+    // a splice's length and bolted there.
+    let shoe: Vec<&DVec3> = rail.iter().filter(|p| p.x < -100.1).collect();
+    let shoe_low = shoe.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let shoe_high = shoe.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((shoe_low - low).abs() < 1.0 * mm, "{shoe_low}");
+    assert!(
+        (shoe_high - low - 310.0 * mm).abs() < 1.0 * mm,
+        "{shoe_high}"
+    );
+    let near = rail.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    let lapped = rail
+        .iter()
+        .filter(|p| p.z < near + 1.0 * mm)
+        .map(|p| p.x)
+        .fold(f64::MIN, f64::max);
+    assert!(lapped > -100.0 + 300.0 * mm, "{lapped}");
+    let bolts = points(&pieces[3]);
+    let on_lap = bolts
+        .iter()
+        .filter(|p| p.x > -100.0 && p.x < -100.0 + 300.0 * mm && p.z < near)
+        .count();
+    assert!(on_lap > 0, "no bolts on the lap");
+    let past = rail.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(past < -100.0 - 250.0 * mm, "{past}");
+    let back = rail
+        .iter()
+        .filter(|p| p.x < -99.8)
+        .map(|p| p.z)
+        .fold(f64::MIN, f64::max);
+    assert!(back > 12.0 + 600.0 * mm, "{back}");
+}
+
+#[test]
+fn a_thrie_beam_ends_in_extruder_heads_with_chevron_plates() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "ThrieBeam"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierEnds",
+        item("TerrainPathBarrierEnds", "ExtruderHead"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let named = |name: &str| {
+        pieces
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    // A 508 mm beam of three crests, its top 864 mm up, all along: it
+    // isn't turned down.
+    let mm = 1.0 / 350.0;
+    let rail = points(named("Guardrails"));
+    let low = rail.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let high = rail.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((low - (5.0 + 356.0 * mm)).abs() < 1e-3, "{low}");
+    assert!((high - (5.0 + 864.0 * mm)).abs() < 1e-3, "{high}");
+    // A head at each end, its plate facing along the road away from the
+    // rail, striped in yellow and black.
+    let heads = points(named("GuardrailTerminals"));
+    let west = heads.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    let east = heads.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+    assert!(west < -99.9 && east > 99.9, "{west} {east}");
+    let yellow = named("GuardrailChevrons");
+    let black = named("GuardrailChevronsDark");
+    assert!(!yellow.body.indices.is_empty() && !black.body.indices.is_empty());
+    // The impact faces face along the road; the markers on the rail
+    // behind them face the road.
+    let along: Vec<f32> = yellow
+        .body
+        .normals
+        .iter()
+        .map(|n| n[0])
+        .filter(|x| x.abs() > 0.99)
+        .collect();
+    assert!(along.iter().any(|&x| x < 0.0) && along.iter().any(|&x| x > 0.0));
+    assert!(yellow.body.normals.iter().any(|n| n[2] < -0.99));
+    // Every stripe's triangles face the way its normals say (a clipped
+    // band's first corners can lie in a line).
+    for stripe in [yellow, black] {
+        let p = points(stripe);
+        for t in stripe.body.indices.chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| p[i as usize]);
+            let n = stripe.body.normals[t[0] as usize];
+            let n = DVec3::new(f64::from(n[0]), f64::from(n[1]), f64::from(n[2]));
+            assert!((b - a).cross(c - a).dot(n) >= 0.0, "a stripe faces away");
+        }
+    }
+    // Under each head a post with a ground strut, and an anchor cable.
+    assert!(named("GuardrailPosts").collides && !named("GuardrailBolts").collides);
 }
 
 #[test]
@@ -181,8 +423,18 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
     let mut cuts = Cuts::default();
     cuts.kerb[0].push((90.0, 110.0));
     let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
-    assert_eq!(pieces.len(), 1);
-    assert_eq!(pieces[0].name, "ConcreteBarriers");
+    let names: Vec<&str> = pieces.iter().map(|p| p.name).collect();
+    assert_eq!(
+        names,
+        [
+            "ConcreteBarriers",
+            "ConcreteBarrierHoles",
+            "ConcreteBarrierJoints",
+            "ConcreteBarrierPins",
+            "BarrierReflectorClips",
+            "BarrierReflectors"
+        ]
+    );
     let all = points(&pieces[0]);
     assert!(all.iter().all(|p| p.z > 11.9), "only on the right");
     // Nothing across the mouth (with the margin), segments either side.
@@ -193,7 +445,10 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
     assert!(all.iter().any(|p| p.x < -90.0) && all.iter().any(|p| p.x > 90.0));
     // In 3.8 m segments, each its own solid: about 200 / 11 of them, less
     // the mouth.
-    let tops = all.iter().filter(|p| (p.y - 2.3).abs() < 1e-3).count();
+    let tops = all
+        .iter()
+        .filter(|p| (p.y - 813.0 / 350.0).abs() < 1e-3)
+        .count();
     assert!(tops > 0);
     // The median barrier stops where the paint does.
     set(
@@ -206,10 +461,661 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
     let (path_settings, props) = settings(&world, path);
     cuts.paint.push((95.0, 105.0));
     let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
-    assert_eq!(pieces.len(), 1);
+    assert_eq!(pieces[0].name, "MedianBarrier");
     let middle = points(&pieces[0]);
     assert!(middle.iter().all(|p| p.z.abs() < 1.0));
     assert!(middle.iter().all(|p| p.x < -7.99 || p.x > 7.99));
+}
+
+#[test]
+fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "ConcreteBarrier"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm = 1.0 / 350.0;
+    let concrete = find("ConcreteBarriers");
+    assert_eq!(concrete.variant, road_props::PRECAST_CONCRETE_MATERIAL);
+    assert!(concrete.collides && !find("BarrierReflectors").collides);
+    // 18 segments of about 3.8 m, each a few convex pieces round its
+    // slots, pinned at the 17 joints between them.
+    let segments = 18;
+    let pins = points(find("ConcreteBarrierPins"));
+    let heads: Vec<f64> = pins
+        .iter()
+        .filter(|p| p.y > 5.0 + 840.0 * mm)
+        .map(|p| p.x)
+        .collect();
+    let mut joints = heads.clone();
+    joints.sort_by(f64::total_cmp);
+    joints.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    assert_eq!(joints.len(), segments - 1, "{joints:?}");
+    assert!(concrete.body.pieces.len() >= segments * 7);
+    // 810 mm tall over the ground; slots through the foot 100 and 150 mm
+    // high, open on the road side.
+    let all = points(concrete);
+    let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(
+        (top - 5.0 - 813.0 * mm).abs() < 1e-6,
+        "{}",
+        (top - 5.0) / mm
+    );
+    for high in [100.0, 150.0] {
+        assert!(all.iter().any(|p| (p.y - 5.0 - high * mm).abs() < 1e-6));
+    }
+    // Straight on the straight, its toe 12 units out, but flaring away
+    // from the road over the last two segments, at about 10:1.
+    let toe = |x: f64| {
+        all.iter()
+            .filter(|p| (p.x - x).abs() < 0.6 && (p.y - 5.0 - 76.0 * mm).abs() < 1e-6)
+            .map(|p| p.z)
+            .fold(f64::MAX, f64::min)
+    };
+    assert!((toe(0.0) - 12.0).abs() < 1e-6, "{}", toe(0.0));
+    let flare = toe(-99.5) - 12.0;
+    assert!((flare - 2.0 * 200.0 / 18.0 / 10.0).abs() < 0.1, "{flare}");
+    // A reflector on each segment's top, its lens facing the road.
+    let lenses = find("BarrierReflectors");
+    assert!(lenses.body.normals.iter().all(|n| n[2] < -0.95));
+    assert_eq!(lenses.body.positions.len(), segments * 12);
+    let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
+    eprintln!(
+        "triangles a Jersey segment: concrete {}, holes {}, pin {}, reflector clip {}, lens {}",
+        triangles("ConcreteBarriers"),
+        triangles("ConcreteBarrierHoles"),
+        triangles("ConcreteBarrierPins"),
+        triangles("BarrierReflectorClips"),
+        triangles("BarrierReflectors")
+    );
+}
+
+#[test]
+fn concrete_barrier_ends_facing_traffic_get_crash_cushions() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "ConcreteBarrier"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "SandBarrels"),
+    );
+    let mm = 1.0 / 350.0;
+    let lay = |world: &World| {
+        let (path_settings, props) = settings(world, path);
+        road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap()
+    };
+    let centres = |piece: &crate::roads::Piece| -> Vec<DVec3> {
+        piece
+            .body
+            .pieces
+            .iter()
+            .map(|hull| {
+                let sum = hull.iter().fold(DVec3::ZERO, |s, p| {
+                    s + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64)
+                });
+                sum / hull.len() as f64
+            })
+            .collect()
+    };
+    let pieces = lay(&world);
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    // Traffic on the right comes on along the line and on the left back
+    // along it: nine barrels before each barrier's first end, in rows of
+    // 3, 3, 2 and 1 from the barrier out, each 0.9 m across, on its side
+    // of the road and none in the lanes.
+    let barrels = centres(find("SandBarrels"));
+    assert!(find("SandBarrels").collides && !find("SandBarrelLids").collides);
+    assert_eq!(barrels.len(), 18, "{barrels:?}");
+    let right: Vec<&DVec3> = barrels.iter().filter(|c| c.x < -100.0).collect();
+    let left: Vec<&DVec3> = barrels.iter().filter(|c| c.x > 100.0).collect();
+    assert_eq!((right.len(), left.len()), (9, 9));
+    assert!(right.iter().all(|c| c.z > 12.0) && left.iter().all(|c| c.z < -12.0));
+    assert!(right.iter().all(|c| c.x > -100.0 - 4.5 * 965.0 * mm));
+    let across = 2.0
+        * points(find("SandBarrels"))
+            .iter()
+            .filter(|p| (p.x - right[0].x).abs() < 1.3 && (p.z - right[0].z).abs() < 1.3)
+            .map(|p| p.z - right[0].z)
+            .fold(0.0, f64::max);
+    assert!((across / mm - 910.0).abs() < 15.0, "{}", across / mm);
+    let row = |c: &DVec3| ((-100.0 - c.x) / (965.0 * mm)).floor() as usize;
+    let mut rows = [0; 4];
+    for c in &right {
+        rows[row(c)] += 1;
+    }
+    assert_eq!(rows, [3, 3, 2, 1]);
+    // The cushioned end stays straight; the other still flares away.
+    let concrete = points(find("ConcreteBarriers"));
+    let toe = |x: f64| {
+        concrete
+            .iter()
+            .filter(|p| (p.x - x).abs() < 0.6 && (p.y - 5.0 - 76.0 * mm).abs() < 1e-6 && p.z > 0.0)
+            .map(|p| p.z)
+            .fold(f64::MAX, f64::min)
+    };
+    assert!((toe(-99.5) - 12.0).abs() < 1e-6, "{}", toe(-99.5));
+    assert!(toe(99.5) > 12.5, "{}", toe(99.5));
+    let triangles = |piece: &str| find(piece).body.indices.len() / 3;
+    eprintln!(
+        "triangles nine sand barrels: barrels {}, lids {}",
+        triangles("SandBarrels") / 2,
+        triangles("SandBarrelLids") / 2
+    );
+
+    // A steel crash cushion: six bays of telescoping thrie-beam panels
+    // reaching 5.5 m from the end, a striped nose facing the traffic.
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "CrashCushion"),
+    );
+    let pieces = lay(&world);
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    assert!(pieces.iter().all(|p| p.name != "SandBarrels"));
+    let panels = points(find("CrashCushionPanels"));
+    let first: Vec<&DVec3> = panels.iter().filter(|p| p.x < 0.0).collect();
+    let reach = first.iter().map(|p| -100.0 - p.x).fold(0.0, f64::max);
+    assert!((reach - 6.0 * 915.0 * mm).abs() < 0.3, "{}", reach / mm);
+    let middle = 12.0 + 305.0 * mm;
+    assert!(first.iter().all(|p| (p.z - middle).abs() < 420.0 * mm));
+    let stripes = find("CrashCushionStripes");
+    // Rounded in plan, its stripes wrapping round the front.
+    let front: Vec<(&[f32; 3], &[f32; 3])> = stripes
+        .body
+        .positions
+        .iter()
+        .zip(&stripes.body.normals)
+        .filter(|(p, _)| p[0] < 0.0)
+        .collect();
+    assert!(front.iter().all(|(_, n)| n[0] < 0.01 && n[1].abs() < 1e-6));
+    assert!(front.iter().any(|(_, n)| n[0] < -0.99));
+    let nose = points(stripes);
+    assert!(
+        nose.iter()
+            .filter(|p| p.x < 0.0)
+            .all(|p| p.x < -100.0 - 6.0 * 915.0 * mm + 0.01)
+    );
+    let tip = nose.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(
+        (tip + 100.0 + (6.0 * 915.0 + 420.0) * mm).abs() < 0.05,
+        "{tip}"
+    );
+    let triangles = |piece: &str| find(piece).body.indices.len() / 3 / 2;
+    eprintln!(
+        "triangles a crash cushion: panels {}, frames {}, nose {}, stripes {}",
+        triangles("CrashCushionPanels"),
+        triangles("CrashCushionFrames"),
+        triangles("CrashCushionNoses"),
+        triangles("CrashCushionStripes")
+    );
+
+    // A median meets traffic at both its ends: barrels centred on it.
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "None"),
+    );
+    set(&mut world, path, "MedianBarrier", Value::Bool(true));
+    set(
+        &mut world,
+        path,
+        "BarrierCushions",
+        item("TerrainPathCushions", "SandBarrels"),
+    );
+    let pieces = lay(&world);
+    let barrels = centres(pieces.iter().find(|p| p.name == "SandBarrels").unwrap());
+    assert_eq!(barrels.len(), 10);
+    let sum = barrels.iter().fold(DVec3::ZERO, |s, c| s + *c);
+    assert!(sum.z.abs() < 1e-6 && barrels.iter().all(|c| c.x.abs() > 100.0));
+}
+
+#[test]
+fn tall_concrete_barriers_are_f_shapes_and_constant_slopes() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let mm = 1.0 / 350.0;
+    let lay = |world: &mut World, barrier: &str| {
+        set(world, path, "Barrier", item("TerrainPathBarrier", barrier));
+        let (path_settings, props) = settings(world, path);
+        road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap()
+    };
+    let top = |pieces: &[crate::roads::Piece]| {
+        let concrete = pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarriers")
+            .unwrap();
+        points(concrete)
+            .iter()
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max)
+    };
+    let count = |pieces: &[crate::roads::Piece], name: &str| {
+        pieces
+            .iter()
+            .find(|p| p.name == name)
+            .map_or(0, |p| p.body.indices.len())
+    };
+    // The F-shape: 1070 mm tall in 6.1 m segments, slotted and pinned like
+    // the Jersey, its toe's slope breaking at 255 mm.
+    let pieces = lay(&mut world, "FShape");
+    assert!((top(&pieces) - 5.0 - 1070.0 * mm).abs() < 1e-6);
+    let concrete = points(
+        pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarriers")
+            .unwrap(),
+    );
+    assert!(
+        concrete
+            .iter()
+            .any(|p| (p.y - 5.0 - 255.0 * mm).abs() < 1e-6)
+    );
+    let pins = points(
+        pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarrierPins")
+            .unwrap(),
+    );
+    let mut joints: Vec<f64> = pins
+        .iter()
+        .filter(|p| p.y > 5.0 + 1090.0 * mm)
+        .map(|p| p.x)
+        .collect();
+    joints.sort_by(f64::total_cmp);
+    joints.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    // 200 units over 6.1 m segments: 11, so 10 joints.
+    assert_eq!(joints.len(), 10, "{joints:?}");
+    assert!(count(&pieces, "ConcreteBarrierHoles") > 0);
+    // Wider at the foot than the Jersey, standing just as far out.
+    let toe = concrete
+        .iter()
+        .filter(|p| p.x.abs() < 50.0 && p.y > 5.0)
+        .map(|p| p.z)
+        .fold(f64::MAX, f64::min);
+    assert!((toe - 12.0).abs() < 1e-6, "{toe}");
+
+    // The constant slope: 1070 mm, one plane up each face, cast in place
+    // with no slots, holes or pins, a sawn joint every 6.1 m.
+    let pieces = lay(&mut world, "ConstantSlope");
+    assert!((top(&pieces) - 5.0 - 1070.0 * mm).abs() < 1e-6);
+    assert_eq!(count(&pieces, "ConcreteBarrierPins"), 0);
+    assert_eq!(count(&pieces, "ConcreteBarrierHoles"), 0);
+    let concrete = pieces
+        .iter()
+        .find(|p| p.name == "ConcreteBarriers")
+        .unwrap();
+    let low = 5.0 + 0.1;
+    let high = 5.0 + 1000.0 * mm;
+    let face: Vec<&[f32; 3]> = concrete
+        .body
+        .positions
+        .iter()
+        .zip(&concrete.body.normals)
+        .filter(|(p, n)| f64::from(p[1]) > low && f64::from(p[1]) < high && n[2] < -0.5)
+        .map(|(_, n)| n)
+        .collect();
+    assert!(!face.is_empty());
+    assert!(face.iter().all(|n| (n[1] - 0.187).abs() < 0.01), "{face:?}");
+    let triangles = |pieces: &[crate::roads::Piece]| count(pieces, "ConcreteBarriers") / 3;
+    eprintln!(
+        "triangles 200 units of concrete barrier: constant slope {}",
+        triangles(&pieces)
+    );
+}
+
+/// How many of `piece`'s triangles turn their backs on their own corners'
+/// normals (drawn from inside, they'd vanish from outside).
+fn backwards(piece: &crate::roads::Piece) -> usize {
+    let body = &piece.body;
+    let at = |i: u32| DVec3::from(body.positions[i as usize].map(f64::from));
+    let normal = |i: u32| DVec3::from(body.normals[i as usize].map(f64::from));
+    body.indices
+        .chunks(3)
+        .filter(|t| {
+            let face = (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0]));
+            face.length() > 1e-12 && face.dot(normal(t[0]) + normal(t[1]) + normal(t[2])) < 0.0
+        })
+        .count()
+}
+
+#[test]
+fn cable_barriers_string_four_ropes_on_posts_down_to_anchors() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Cable"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm = 1.0 / 350.0;
+    // Four ropes, at 530, 650, 770 and 890 mm in the middle, two each side
+    // of the posts.
+    let ropes = points(find("CableBarrierRopes"));
+    // (A straight rope keeps only the rings where it bends.)
+    let middle: Vec<&DVec3> = ropes.iter().filter(|p| p.x.abs() < 70.5).collect();
+    for high in [530.0, 650.0, 770.0, 890.0] {
+        assert!(
+            middle
+                .iter()
+                .any(|p| (p.y - 5.0 - high * mm).abs() < 10.0 * mm),
+            "no rope at {high} mm"
+        );
+    }
+    let top = middle.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(
+        (top - 5.0 - (890.0 + 9.5) * mm).abs() < 2.0 * mm,
+        "{}",
+        (top - 5.0) / mm
+    );
+    // Down to the anchors' tops at the ends.
+    let end_top = ropes
+        .iter()
+        .filter(|p| p.x < -99.9)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(end_top - 5.0 < 200.0 * mm, "{}", (end_top - 5.0) / mm);
+    // Posts about 3.2 m apart between the anchors, each in a socket, each
+    // colliding; two anchor blocks.
+    let posts = find("CableBarrierPosts");
+    assert!(posts.collides && find("CableBarrierRopes").collides);
+    let count = posts.body.pieces.len();
+    let expected = ((200.0 - 2.0 * 0.45 * 10500.0 * mm) / (3200.0 * mm)).round() as usize + 1;
+    assert_eq!(count, expected);
+    assert_eq!(find("CableBarrierAnchors").body.pieces.len(), 2);
+    // On its side of the road, behind the shoulder.
+    assert!(ropes.iter().all(|p| p.z > 11.5));
+    for piece in &pieces {
+        assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
+    }
+    let triangles = |name: &str| find(name).body.indices.len() / 3;
+    eprintln!(
+        "triangles 200 units of cable barrier: ropes {}, posts {}, bands {}, sockets {}, anchors {}",
+        triangles("CableBarrierRopes"),
+        triangles("CableBarrierPosts"),
+        triangles("CableBarrierBands"),
+        triangles("CableBarrierSockets"),
+        triangles("CableBarrierAnchors")
+    );
+}
+
+#[test]
+fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "WaterFilled"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm: f64 = 1.0 / 350.0;
+    // 1.83 m segments by turns orange and white: 200 units is 38 of them.
+    let segments = (200.0 / (1830.0 * mm)).round() as usize;
+    let orange = find("WaterBarriersOrange");
+    let white = find("WaterBarriersWhite");
+    assert!(orange.collides && white.collides);
+    let tops = |piece: &crate::roads::Piece| {
+        let mut xs: Vec<f64> = points(piece)
+            .iter()
+            .filter(|p| (p.y - 5.0 - 810.0 * mm).abs() < 1e-6)
+            .map(|p| p.x)
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        // A segment's two ends are 5 units apart, the next of its colour 10.
+        xs.dedup_by(|a, b| (*a - *b).abs() < 6.0);
+        xs.len()
+    };
+    assert_eq!(
+        tops(orange) + tops(white),
+        segments,
+        "{} {}",
+        tops(orange),
+        tops(white)
+    );
+    assert_eq!(tops(orange), segments.div_ceil(2));
+    // 810 mm tall, 460 mm across, two fork pockets through each foot.
+    let all = points(orange);
+    let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((top - 5.0 - 810.0 * mm).abs() < 1e-6);
+    let across = all.iter().map(|p| p.z).fold(f64::MIN, f64::max)
+        - all.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    assert!(
+        across < 460.0 * mm + 1e-6 && across > 450.0 * mm,
+        "{}",
+        across / mm
+    );
+    assert!(all.iter().any(|p| (p.y - 5.0 - 170.0 * mm).abs() < 1e-6));
+    // Windows through the middle (their tops at 570 mm) and the notch in
+    // the top (740 mm).
+    for high in [570.0, 740.0] {
+        assert!(
+            all.iter().any(|p| (p.y - 5.0 - high * mm).abs() < 1e-6),
+            "{high}"
+        );
+    }
+    assert_eq!(orange.variant, road_props::ORANGE_PLASTIC_MATERIAL);
+    assert_eq!(white.variant, road_props::WHITE_PLASTIC_MATERIAL);
+    // A pin and a chain at each of the joints between them.
+    let pins = find("WaterBarrierPins");
+    let pin_triangles = pins.body.indices.len() / 3;
+    assert!(pin_triangles > 0 && pin_triangles % (segments - 1) == 0);
+    assert!(!find("WaterBarrierChains").body.indices.is_empty());
+    for piece in &pieces {
+        assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
+    }
+    let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
+    eprintln!(
+        "triangles a water-filled segment: body {}, cap {}, pin {}, chain {}",
+        (triangles("WaterBarriersOrange") + triangles("WaterBarriersWhite")),
+        triangles("WaterBarrierCaps"),
+        triangles("WaterBarrierPins"),
+        triangles("WaterBarrierChains")
+    );
+}
+
+#[test]
+fn cobra_heads_and_high_masts_stand_on_footings_at_real_heights() {
+    let mm: f64 = 1.0 / 350.0;
+    // Each kind, its base, its height, lamps a light, and half its base
+    // plate's side.
+    for (kind, base, top, per_light, plate) in [
+        ("Arm", "Cover", 9100.0, 1, 200.0),
+        ("Arm", "Plate", 9100.0, 1, 200.0),
+        ("HighMast", "Cover", 30000.0, 6, 520.0),
+    ] {
+        let mut world = World::new();
+        let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+        country(&mut world, path);
+        set(
+            &mut world,
+            path,
+            "StreetLights",
+            item("TerrainPathLights", kind),
+        );
+        set(
+            &mut world,
+            path,
+            "StreetLightSides",
+            item("TerrainPathSides", "Right"),
+        );
+        set(&mut world, path, "StreetLightSpacing", Value::Number(100.0));
+        set(
+            &mut world,
+            path,
+            "StreetLightBase",
+            item("TerrainPathLightBases", base),
+        );
+        let (path_settings, props) = settings(&world, path);
+        let pieces = road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap();
+        let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+        let lights = road_props::streetlights(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+        );
+        assert_eq!(lights.len(), 2, "{kind}");
+        let poles = find("StreetLightPoles");
+        assert!(poles.collides);
+        assert_eq!(poles.variant, road_props::GALVANIZED_MATERIAL);
+        let high = points(poles).iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+        assert!(
+            high > top * mm && high < (top + 700.0) * mm,
+            "{kind} {}",
+            high / mm
+        );
+        // On a concrete foundation standing proud of the ground, with a
+        // base plate and nuts on it.
+        let bases = points(find("StreetLightBases"));
+        let over = bases.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+        assert!(
+            over > 90.0 * mm && over < 160.0 * mm,
+            "{kind} {}",
+            over / mm
+        );
+        assert!(bases.iter().any(|p| p.y < 5.0 - 1.0));
+        // Wide enough to carry the plate's corners, and round.
+        let foot = lights[0].foot;
+        let reach = bases
+            .iter()
+            .filter(|p| p.distance(foot) < 3.0)
+            .map(|p| (p.x - foot.x).hypot(p.z - foot.z))
+            .fold(0.0, f64::max);
+        assert!(
+            reach > (plate * 2f64.sqrt() + 50.0) * mm,
+            "{kind} {}",
+            reach / mm
+        );
+        // A cobra head's cover hides its plate and bolts; else they show.
+        let covered = kind == "Arm" && base == "Cover";
+        let nuts = points(find("StreetLightBolts"))
+            .into_iter()
+            .any(|p| p.distance(foot) < 3.0 && p.y < foot.y + 250.0 * mm);
+        assert_eq!(nuts, !covered, "{kind} {base}");
+        if covered {
+            let low = points(poles)
+                .into_iter()
+                .filter(|p| p.distance(foot) < 3.0 && p.y < foot.y + 600.0 * mm)
+                .map(|p| (p.x - foot.x).abs().max((p.z - foot.z).abs()))
+                .fold(0.0, f64::max);
+            assert!(low > plate * mm, "the cover reaches {}", low / mm);
+        }
+        // Its lamps: one lens a cobra head, six floodlights a mast.
+        let lamps = find("StreetLightLamps");
+        assert_eq!(lamps.body.indices.len() % (lights.len() * per_light), 0);
+        for piece in &pieces {
+            assert_eq!(backwards(piece), 0, "{kind}: {} faces inward", piece.name);
+        }
+        let triangles = |name: &str| find(name).body.indices.len() / 3 / lights.len();
+        eprintln!(
+            "triangles a {kind} on a {base}: pole {}, base {}, bolts {}, head {}, lamps {}",
+            triangles("StreetLightPoles"),
+            triangles("StreetLightBases"),
+            triangles("StreetLightBolts"),
+            triangles("StreetLightHeads"),
+            triangles("StreetLightLamps"),
+        );
+    }
 }
 
 #[test]
@@ -486,4 +1392,134 @@ fn a_road_without_props_is_made_as_before() {
         road_props::wall_sides(world.get(path).unwrap()),
         [None, None]
     );
+}
+
+/// Where each post of `piece` stands, seen from above: its corners
+/// grouped by the post they belong to (posts stand units apart).
+fn post_spots(piece: &crate::roads::Piece) -> Vec<DVec2> {
+    let mut spots: Vec<(DVec2, usize)> = Vec::new();
+    for p in points(piece) {
+        let flat = DVec2::new(p.x, p.z);
+        match spots.iter_mut().find(|(s, _)| s.distance(flat) < 0.6) {
+            Some((s, n)) => {
+                *s = (*s * *n as f64 + flat) / (*n + 1) as f64;
+                *n += 1;
+            }
+            None => spots.push((flat, 1)),
+        }
+    }
+    spots.into_iter().map(|(s, _)| s).collect()
+}
+
+#[test]
+fn delineators_mark_the_edges_without_a_barrier_closer_on_curves() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    set(
+        &mut world,
+        path,
+        "Delineators",
+        item("TerrainPathDelineators", "WhitePosts"),
+    );
+    set(&mut world, path, "DelineatorSpacing", Value::Number(40.0));
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let posts = find("DelineatorPosts");
+    assert!(!posts.collides && !find("DelineatorBands").collides);
+    assert_eq!(
+        find("DelineatorBases").material,
+        axcenity_core::Material::Rubber
+    );
+    // Only on the left, which has no guardrail, 2.5 units past the
+    // asphalt, every 40 units from 20 in.
+    let spots = post_spots(posts);
+    let xs: Vec<f64> = spots.iter().map(|s| s.x.round()).collect();
+    assert_eq!(xs, [-80.0, -40.0, 0.0, 40.0, 80.0]);
+    assert!(spots.iter().all(|s| (s.y + 12.5).abs() < 0.01), "{spots:?}");
+    // 1.23 m tall from its base, its bands near the top.
+    let mm = 1.0 / 350.0;
+    let ys: Vec<f64> = points(posts).iter().map(|p| p.y).collect();
+    let (low, high) = (
+        ys.iter().copied().fold(f64::MAX, f64::min),
+        ys.iter().copied().fold(f64::MIN, f64::max),
+    );
+    assert!(
+        (high - low - 1190.0 * mm).abs() < 1.0 * mm,
+        "{}",
+        (high - low) / mm
+    );
+    let band_low = points(find("DelineatorBands"))
+        .iter()
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!((band_low - low - 840.0 * mm).abs() < 1.0 * mm);
+    let triangles = |name: &str| find(name).body.indices.len() / 3 / spots.len();
+    eprintln!(
+        "triangles a flexible post: post {}, bands {}, base {}",
+        triangles("DelineatorPosts"),
+        triangles("DelineatorBands"),
+        triangles("DelineatorBases")
+    );
+
+    // Round a half circle of 100 units (35 m), they close up to the
+    // MUTCD's 3√(R − 50) feet: about 21 units.
+    set(&mut world, path, "DelineatorSpacing", Value::Number(140.0));
+    set(
+        &mut world,
+        path,
+        "Delineators",
+        item("TerrainPathDelineators", "SnowPoles"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let bend: Vec<DVec3> = (0..=200)
+        .map(|k| {
+            let a = std::f64::consts::PI * k as f64 / 200.0;
+            DVec3::new(100.0 * a.cos(), 5.0, 100.0 * a.sin())
+        })
+        .collect();
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &bend,
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let names: Vec<&str> = pieces.iter().map(|p| p.name).collect();
+    assert!(names.contains(&"DelineatorPosts") && !names.contains(&"DelineatorBases"));
+    let poles = pieces.iter().find(|p| p.name == "DelineatorPosts").unwrap();
+    // On the left (the guardrail keeps the right), outside the bend.
+    let spots = post_spots(poles);
+    assert!(spots.len() >= 10, "{spots:?}");
+    assert!(spots.iter().all(|s| (s.length() - 112.5).abs() < 0.01));
+    let gap = spots[1].angle_to(spots[2]).abs() * 100.0;
+    assert!((gap - 21.0).abs() < 1.5, "{gap}");
+    // A snow pole stands 1.83 m out of the ground (and 0.3 m into it).
+    let ys: Vec<f64> = points(poles).iter().map(|p| p.y).collect();
+    let span =
+        ys.iter().copied().fold(f64::MIN, f64::max) - ys.iter().copied().fold(f64::MAX, f64::min);
+    assert!((span - 2132.0 * mm).abs() < 1.0 * mm, "{}", span / mm);
 }

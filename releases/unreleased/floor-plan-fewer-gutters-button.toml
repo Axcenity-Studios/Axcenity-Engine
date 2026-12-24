@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Fewer Gutters for houses already built"
+details = "Houses saved before the new gutter layout keep a gutter on every eave. Open the Floor Plan panel's Roof step and press Fewer Gutters to lay out every roof of the house the new way, in one step you can undo."
+features = ["editor.floor-plans"]
+prs = [1456]

@@ -13,6 +13,7 @@ use axcenity_core::{Vector2, Vector3};
 use axcenity_editor_tools::pull as math;
 use axcenity_locale::tr;
 use axcenity_mesh_edit::profile::Shape;
+use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Vec3};
 
@@ -373,13 +374,23 @@ impl EditorApp {
                 if length.abs() < math::THINNEST {
                     return Err(too_thin());
                 }
+                // On a floor plan's wall or floor, the sketch goes in it (if
+                // it isn't yet) to follow it, and a cut cuts it live:
+                // nothing is saved.
+                let plan_host =
+                    host.filter(|&host| plan_sketches::item_of(&self.world, host) == Some(host));
                 let cuts = host.is_some() && distance < 0.0 && !copy;
-                if cuts && self.project.is_none() {
+                if cuts && plan_host.is_none() && self.project.is_none() {
                     return Err("open or save a project first: the part with the hole is \
                                 saved in it."
                         .to_owned());
                 }
                 let name = self.world.get(sketch).ok_or_else(gone)?.name().to_owned();
+                if let Some(host) = plan_host
+                    && plan_sketches::host_of(&self.world, sketch) != Some(host)
+                {
+                    let _ = self.world.set_parent(sketch, Some(host));
+                }
                 let (into, made) = if copy {
                     self.copy_sketch_with_extrude(sketch, 0.0, length)?
                 } else {
@@ -404,7 +415,8 @@ impl EditorApp {
                         _ => format!("Pull {name}"),
                     },
                     select: Some(made),
-                    cut: cuts.then_some(into),
+                    // Parts are cut and saved; a plan item cuts itself.
+                    cut: (cuts && plan_host.is_none()).then_some(into),
                 })
             }
         }
