@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Hair highlights break up lock by lock, with flyaway hairs at the outline"
+details = "A hairstyle's shine now varies from lock to lock instead of lying as one band, and the stray hairs drawn at playing distance are the ones that stick out of the hair, so they show along its outline."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
