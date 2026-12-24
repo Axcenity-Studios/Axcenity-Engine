@@ -765,9 +765,9 @@ pub(super) struct MapsUniform {
     /// plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
     /// The levels the cut-out's alpha texture left out
-    /// (`texture_need.rs`; set by `create_material`), then how
-    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`),
-    /// then unused.
+    /// (`texture_need.rs`; set by `create_material`), a wire's radius
+    /// ([`crate::Material::wire_radius`]; 0 for anything else), then how
+    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`).
     pub(super) levels: [f32; 4],
 }
 

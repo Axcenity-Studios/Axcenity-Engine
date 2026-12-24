@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Poles, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::strip_furniture::StreetTree;
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
@@ -63,6 +63,7 @@ pub(crate) struct RoadOptions {
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
+    pub bike_lane_junctions: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -84,6 +85,11 @@ pub(crate) struct RoadOptions {
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
     pub walls: bool,
+    /// Utility poles strung with their lines (`procedural::street_kit`),
+    /// on which edges and how far apart (units).
+    pub poles: Poles,
+    pub pole_sides: Sides,
+    pub pole_spacing: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
 }
@@ -131,6 +137,7 @@ impl RoadOptions {
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -170,6 +177,17 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
             walls: on("RetainingWalls"),
+            poles: POLES
+                .into_iter()
+                .find(|p| poles_name(*p) == item("UtilityPoles"))
+                .unwrap_or_default(),
+            pole_sides: match item("UtilityPoleSides").as_str() {
+                "" => Sides::Right,
+                _ => sides("UtilityPoleSides"),
+            },
+            pole_spacing: get("UtilityPoleSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             wear: number("Wear").clamp(0.0, 1.0),
         }
     }
@@ -202,6 +220,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
             ),
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
+            ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -250,6 +269,15 @@ impl RoadOptions {
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
+            (
+                "UtilityPoles",
+                enum_value("TerrainPathUtilityPoles", poles_name(self.poles)),
+            ),
+            (
+                "UtilityPoleSides",
+                enum_value("TerrainPathSides", sides_name(self.pole_sides)),
+            ),
+            ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
         ]
     }
@@ -285,6 +313,9 @@ impl RoadOptions {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RoadDrawSettings {
     pub mode: DrawMode,
+    /// Lay each leg as soon as its end is clicked, carrying on from it,
+    /// rather than the whole road on Enter.
+    pub lay_as_you_go: bool,
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
@@ -305,6 +336,7 @@ impl Default for RoadDrawSettings {
     fn default() -> Self {
         Self {
             mode: DrawMode::Line,
+            lay_as_you_go: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
             elevation: Elevation::Ground,
@@ -406,6 +438,7 @@ impl RoadDrawSettings {
             snaps: self.snaps,
             block: self.block as f32,
             roads: &lines.roads,
+            lay_as_you_go: self.lay_as_you_go,
         }
     }
 }
@@ -557,6 +590,18 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             ui.selectable_value(&mut draw.mode, *mode, *name).tip(tip);
         }
     });
+    if matches!(draw.mode, DrawMode::Line | DrawMode::Curve) {
+        let tip = tr(
+            "Each leg is laid as soon as you click its end (each curve as soon as it's done), and \
+             drawing carries on from there. A click on another road joins it and ends the road; \
+             double-click, Enter or Esc ends it too. Off: the whole road is laid when you press \
+             Enter.",
+        );
+        ui.horizontal(|ui| {
+            ui.label(tr("Lay as you go")).on_hover_text(tip);
+            crate::widgets::toggle(ui, &mut draw.lay_as_you_go).on_hover_text(tip);
+        });
+    }
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(
@@ -1026,6 +1071,16 @@ fn bike_options(
     );
     crate::widgets::toggle(ui, &mut options.bike_lane_green);
     ui.end_row();
+    row(
+        ui,
+        tr("Through junctions"),
+        "BikeLaneJunctions",
+        tr(
+            "Carry the bike lanes on through junctions as dotted lines, with dashes of green when they're green, where cars cross them.",
+        ),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_junctions);
+    ui.end_row();
     let edge_lines = options
         .kind
         .properties()
@@ -1059,6 +1114,16 @@ const DELINEATORS: [Delineators; 4] = [
     Delineators::SnowPoles,
 ];
 const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
+const POLES: [Poles; 3] = [Poles::None, Poles::Wood, Poles::Concrete];
+
+/// The names scripts and saved files use (`Enum.TerrainPathUtilityPoles`).
+fn poles_name(poles: Poles) -> &'static str {
+    match poles {
+        Poles::None => "None",
+        Poles::Wood => "Wood",
+        Poles::Concrete => "Concrete",
+    }
+}
 
 /// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
 fn barrier_name(barrier: Barrier) -> &'static str {
@@ -1356,6 +1421,109 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             crate::widgets::toggle(ui, &mut options.walls);
             ui.end_row();
         });
+    utility_options(ui, options);
+}
+
+/// The Roadside section's utility poles: their kind as tiles, their
+/// edges and how far apart they stand.
+fn utility_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.add_space(4.0);
+    ui.label(tr("Utility poles")).on_hover_text(scripted(
+        tr("Power and phone poles beside the road, with their lines hanging from pole to pole."),
+        "UtilityPoles",
+    ));
+    let poles = [
+        (Poles::None, tr("None"), tr("No utility poles.")),
+        (
+            Poles::Wood,
+            tr("Wood"),
+            tr(
+                "Wooden poles with a timber crossarm, porcelain insulators and a transformer on some.",
+            ),
+        ),
+        (
+            Poles::Concrete,
+            tr("Concrete"),
+            tr("Concrete poles with a steel crossarm and grey polymer insulators."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in poles {
+            let on = options.poles == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_poles(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.poles = kind;
+            }
+        }
+    });
+    if options.poles == Poles::None {
+        return;
+    }
+    sides_row(ui, "UtilityPoleSides", &mut options.pole_sides, false);
+    egui::Grid::new("road utility poles")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            ui.label(tr("Pole spacing")).on_hover_text(scripted(
+                tr("How far apart the poles on one side are. Real lines are strung 30 to 50 m apart."),
+                "UtilityPoleSpacing",
+            ));
+            length_box(ui, &mut options.pole_spacing, 40.0, 400.0);
+            ui.end_row();
+        });
+}
+
+/// A utility pole tile's picture: a pole with its crossarm and two
+/// lines sagging away from it.
+fn paint_poles(painter: &egui::Painter, rect: Rect, poles: Poles) {
+    let ground = paint_roadside(painter, rect);
+    let x = rect.min.x + rect.width() * 0.62;
+    let (pole, arm) = match poles {
+        Poles::None => return,
+        Poles::Wood => (
+            Color32::from_rgb(112, 86, 62),
+            Color32::from_rgb(132, 118, 100),
+        ),
+        Poles::Concrete => (Color32::from_rgb(178, 176, 170), STEEL),
+    };
+    let top = rect.min.y + 8.0;
+    painter.line_segment(
+        [Pos2::new(x, ground), Pos2::new(x, top)],
+        Stroke::new(3.0, pole),
+    );
+    let arm_y = top + 3.0;
+    painter.line_segment(
+        [Pos2::new(x - 13.0, arm_y), Pos2::new(x + 13.0, arm_y)],
+        Stroke::new(2.0, arm),
+    );
+    let wire = Stroke::new(1.0, Color32::from_rgb(70, 72, 74));
+    for (dx, dy) in [
+        (-11.0, -2.0),
+        (11.0, -2.0),
+        (5.0, -2.0),
+        (3.0, 9.0),
+        (3.0, 18.0),
+    ] {
+        let from = Pos2::new(x + dx, arm_y + dy);
+        let away = Pos2::new(rect.min.x + 4.0, from.y + 2.0);
+        let middle = Pos2::new((from.x + away.x) / 2.0, from.y + 5.0);
+        painter.add(egui::Shape::line(vec![from, middle, away], wire));
+        let back = Pos2::new(rect.max.x - 2.0, from.y + 1.5);
+        painter.add(egui::Shape::line(
+            vec![from, Pos2::new((from.x + back.x) / 2.0, from.y + 3.0), back],
+            wire,
+        ));
+    }
+    // The transformer can, hanging below the arm.
+    painter.rect_filled(
+        Rect::from_x_y_ranges(x - 9.0..=x - 3.5, arm_y + 6.0..=arm_y + 14.0),
+        1.5,
+        Color32::from_rgb(150, 160, 156),
+    );
 }
 
 /// The crash cushions a concrete barrier's ends can have.

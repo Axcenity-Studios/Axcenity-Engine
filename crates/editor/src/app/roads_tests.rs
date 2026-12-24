@@ -95,6 +95,47 @@ fn drawing_a_road_makes_its_spline_path_and_ground_in_one_undo_step() {
 }
 
 #[test]
+fn laid_as_it_is_drawn_each_leg_extends_one_road_and_is_its_own_undo_step() {
+    use crate::viewport::road::RoadAction;
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    assert!(app.road_draw.lay_as_you_go);
+    let a = Vec3::new(-60.0, 14.0, 0.0);
+    let b = Vec3::new(0.0, 20.0, 0.0);
+    let c = Vec3::new(60.0, 26.0, 10.0);
+    // The first leg is laid as soon as its end is clicked.
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    // The next carries the same road on, as its own step.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 1);
+    // Finishing with nothing new adds no step and lets the road go.
+    app.road_action(RoadAction::Finish(vec![a, b, c]));
+    assert_eq!(app.laying_road, None);
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    // Undo takes back one leg at a time.
+    app.undo();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    app.undo();
+    assert!(app.world.get(path).is_none());
+    // The next road drawn is a new one, laid as it's drawn.
+    app.road_action(RoadAction::Lay(vec![b, c]));
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let laying = app.laying_road.expect("a new road being laid");
+    let spline = app.world.get(laying).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+}
+
+#[test]
 fn a_kind_button_sets_a_path_up_as_another_kind_in_one_step() {
     let (mut app, terrain) = sloped_ground();
     let path = app
@@ -698,6 +739,54 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
         crate::snapshot::snapshot(
             &folder.join("roads-panel-roadside.png"),
             egui::vec2(260.0, 1700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn the_roads_panel_strings_utility_poles_along_the_next_road() {
+    use axcenity_procedural::road_props::{Poles, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.poles, Poles::None, "no poles beside a road at first");
+    assert_eq!(own.pole_sides, Sides::Right);
+    app.road_options.poles = Poles::Concrete;
+    app.road_options.pole_sides = Sides::Left;
+    app.road_options.pole_spacing = 100.0;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let instance = app.world.get(path).unwrap();
+    let item = |name: &str| match instance.property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("UtilityPoles"), "Concrete");
+    assert_eq!(item("UtilityPoleSides"), "Left");
+    assert_eq!(
+        instance.property("UtilityPoleSpacing"),
+        Some(&Value::Number(100.0))
+    );
+    let props = axcenity_procedural::road_props::PropSettings::of(instance).unwrap();
+    assert_eq!(props.poles, Poles::Concrete);
+    assert_eq!(props.pole_sides, Sides::Left);
+    // The tab draws the poles' tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-utility-poles.png"),
+            egui::vec2(260.0, 1900.0),
             vec![Vec::new(); 3],
             |ui| {
                 egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));

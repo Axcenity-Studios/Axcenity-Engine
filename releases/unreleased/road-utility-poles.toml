@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Utility poles with sagging power and phone lines along roads"
+details = "A road can now stand a row of utility poles along one edge or both, strung with their lines: wooden poles, mid brown with drying cracks, tar-dark at the foot and weathered higher up, with a timber crossarm and porcelain insulators, or spun concrete poles with a steel arm and grey polymer insulators. Each pole carries three primary lines, a neutral, a secondary rack and two phone or cable lines, all hanging in real catenary sags between poles; about one pole in four carries a transformer with its fused cutout and leads, and the poles at the ends of a row and where it turns are guyed to the ground with yellow guards. Far away the lines stay thin, unbroken lines that fade into the sky instead of breaking into dots. Poles stand behind the curb, sidewalk, barrier or streetlights, skip junctions, bridges and tunnels, and are set in the Roads panel's Roadside section or the road's Properties (UtilityPoles, UtilityPoleSides, UtilityPoleSpacing). Off by default."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -209,7 +209,10 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     middles_sorted.sort_by(f32::total_cmp);
     for (k, middle) in middles_sorted.iter().enumerate() {
         let between = (offsets[k] + offsets[k + 1]) / 2.0;
-        assert!((f64::from(*middle) - between).abs() < 1e-3, "{middle} vs {between}");
+        assert!(
+            (f64::from(*middle) - between).abs() < 1e-3,
+            "{middle} vs {between}"
+        );
     }
     assert!((f64::from(lane_width) - (offsets[1] - offsets[0])).abs() < 1e-3);
     // The middle, one between the two lanes each side, an edge each side.

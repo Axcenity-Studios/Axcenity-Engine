@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Bike lanes painted flat, through junctions, with the bicycle along the lane"
+details = "Bike lane markings are now flat worn paint, with the asphalt's stones showing through and the paint scuffed off their tops, instead of raised plates. The bicycle symbol lies along the lane facing the way riders go, stretched along it so it reads from the saddle, with more room before its arrow. A buffered lane's hatching is angled at 45 degrees. For the last 15 m before a junction the lane's lines are dotted and its buffer bare, so turning cars can merge across, and the lane carries on through the junction as dotted lines with dashes of green when it's green (BikeLaneJunctions, on by default)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Shader werden beim ersten Start dieser Engine-Version für deine Grafikkarte kompiliert; später öffnet es sich schneller."
+  },
+  "es": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Los shaders se compilan para tu tarjeta gráfica la primera vez que se ejecuta esta versión del motor; las siguientes aperturas son más rápidas."
+  },
+  "fr": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Les shaders sont compilés pour votre carte graphique la première fois que cette version du moteur s'exécute ; les ouvertures suivantes sont plus rapides."
+  },
+  "it": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Gli shader vengono compilati per la tua scheda grafica la prima volta che si avvia questa versione del motore; le aperture successive sono più rapide."
+  },
+  "ja": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "このエンジンのバージョンを初めて実行するとき、シェーダーがグラフィックカード向けにコンパイルされます。次回からはより速く開きます。"
+  },
+  "ko": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "이 엔진 버전을 처음 실행할 때 셰이더가 그래픽 카드에 맞게 컴파일됩니다. 다음부터는 더 빨리 열립니다."
+  },
+  "pl": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Shadery są kompilowane dla Twojej karty graficznej przy pierwszym uruchomieniu tej wersji silnika; kolejne otwarcia są szybsze."
+  },
+  "pt-BR": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Os shaders são compilados para sua placa de vídeo na primeira vez que esta versão do motor é executada; as próximas aberturas são mais rápidas."
+  },
+  "ru": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Шейдеры компилируются для вашей видеокарты при первом запуске этой версии движка; в следующий раз открытие будет быстрее."
+  },
+  "tr": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "Gölgelendiriciler, motorun bu sürümü ilk kez çalıştığında ekran kartınız için derlenir; sonraki açılışlar daha hızlıdır."
+  },
+  "zh-Hans": {
+    "Shaders are compiled for your graphics card the first time this engine version runs; later opens are quicker.": "首次运行此引擎版本时，会为你的显卡编译着色器；之后打开会更快。"
+  }
+}

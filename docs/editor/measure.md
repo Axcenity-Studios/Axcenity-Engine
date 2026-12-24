@@ -30,9 +30,9 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 - A MeshPart, union or other part with a model uses its triangles (`measure::mesh_bulk`, through `mesh_edit::solid_of`): volume by the divergence theorem, area by adding up triangles. A mesh with holes in its surface (an edge not shared by exactly two triangles, matching corners by position) says "about … (open mesh)": its volume is only a guess.
 - Terrain has none. The sum is worked out again only when the selection or the world changes (`World::revision_version`).
 
-## Clearances
+## Clearances (Code Checks)
 
-**View > Overlays > Clearances** (also Settings > Viewport, and search "clearances"; saved between runs) checks every floor plan against common building limits. Green meets the limit and amber doesn't. The overlay only reads floor plans (`procedural::floor_plan`) and never changes them. The marks are worked out again after the world changes, once nothing is being dragged, at most every 0.3 s (`app/clearances.rs`). They're drawn by `viewport/clearance.rs`.
+**View > Overlays > Code Checks** (the Clearances overlay; also the **Code Checks** switch in the Floor Plan panel's header, Settings > Viewport "Show code checks", and search "code checks"; saved between runs) checks every floor plan against common building limits. While it's on, the switch says how many notes are amber ("Code Checks · 2", its tooltip "2 to review"), and its tooltip says "All clear" when none are. The checks are design hints drawn from the US residential code (IRC 2024) and the ADA, never a verdict that a building meets a code: the local code and building official decide, and many places amend these figures. Green meets the limit and amber doesn't. The overlay only reads floor plans (`procedural::floor_plan`) and never changes them. The marks are worked out again after the world changes, once nothing is being dragged, at most every 0.3 s (`app/clearances.rs`). They're drawn by `viewport/clearance.rs`.
 
 | Check | Limit | Where it comes from |
 |---|---|---|
@@ -40,9 +40,20 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 | Stair riser | 7¾ in (0.197 m) or less | US residential code, IRC R311.7.5.1 |
 | Stair tread | 10 in (0.254 m) or more | IRC R311.7.5.2 |
 | Headroom over the nosings | 6 ft 8 in (2.032 m) or more | IRC R311.7.2 |
+| Risers, and treads, within one flight | within ⅜ in (9.5 mm) of each other | IRC R318.7.5.1, R318.7.5.2 (2024 numbering; R311.7.5 before) |
+| A hinged door's swing | not over stairs (or a stairwell from the level below), nor over another door's swing | design practice (stairs: IRC R318.7.6's landing at a door) |
+| A room's ceiling | 7 ft (2.134 m) or more over at least half its floor; 6 ft 8 in (2.032 m) in a room named bath, toilet, WC, laundry, powder or utility | IRC R305.1 and its sloped-ceiling exception |
+| Anything low overhead in a room (a beam, a duct) | 80 in (2.032 m) or more | IRC R318.7.2's headroom, ADA 307.4's 80 in vertical clearance |
+| A way in | each room has a door or plain opening on its walls, or stairs in it or up into it from the level below | |
+| A way out of a bedroom | a room whose name has "bed" has a window or a door to the outside | IRC emergency escape and rescue openings |
 
 - **Doors**: each leaf's swing is drawn on the floor as a quarter circle on the side it opens to (`floor_plan::inside_side`), hung as `opening_blocks` hangs it. The note gives the opening's width. For now the swing and width come from the hole, not the frame's inner span. The building tools thread is adding a shared `floor_plan::swings` that the overlay will switch to.
 - **Stairs** (straight ones; L, U and spiral aren't checked yet) are measured from what they built, not from their settings. Rays go down onto the stair's own parts every 0.05 units along its line to find each riser and tread, from the floor at its foot to the top of its last riser. A "tread" longer than 2.5 units is a landing and isn't checked. Rays then go up from just past each nosing, past the stair's own parts, to whatever is overhead: the floor above, a beam or a part placed by hand. The note gives how many risers there are, the tallest riser, the shallowest tread and the least headroom. A line marks where the headroom is least.
+- **Even stairs** (straight ones): each nosing found every 0.05 units is moved back to its edge (`code_checks::refined_nosings`, to under a millimetre), and treads are compared between edges found on the steps only: the first nosing reaches past the line's start and the last tread ends at the floor above, so those two aren't compared. Risers come from the same walk. The unseen ramp smooth stairs are walked on by (Transparency 1) is left out of the walk, as is every unseen part in the ceiling rays.
+- **Door swings** use `floor_plan::swings` (the leaf's own width from its jambs), drawn amber over the usual swing when they reach more than 0.02 units over a stair's outline (`Stair::outlines`), a stairwell from the level below (`Plan::wells_below`) or another opening's swing. A pair's own two leaves don't count.
+- **Ceilings** are measured from what the plan built: rays straight up from 0.2 units above the floor, on a grid at least 0.75 units apart (at most about 8 across), kept 0.3 units in from the walls' faces and off stairs and stairwells, to the plan's own first seen part overhead (its ceilings, beams, roofs and the levels inside it). Parts placed by hand outside the FloorPlan, such as furniture, aren't counted. The note gives the ceiling's height, or its lowest and highest when it slopes. A sample at least 0.1 units lower than the samples on both sides of it, across or along, is something overhead (a beam), not a sloping ceiling; the lowest of those is checked against 80 in. A room with nothing overhead (no ceiling or roof) gets no ceiling note.
+- **Ways in and out** look a little past each face of an opening's wall at its middle: a door or plain opening with this room on one side is a way in, and one whose other side is in no room is a door to the outside. Room names are read in English only.
+- Code: `app/clearances/code_checks.rs` (tests in `code_checks_tests.rs`), hooked in by `clearances()` and `stair_marks`; the panel's switch is `code_checks::toggle`.
 - The limits are residential ones, and a project can't change them yet. Ramps come with the building tools thread's PlanRamp, whose MaxGrade (1:12 by default) the overlay will read.
 
 ## Section views

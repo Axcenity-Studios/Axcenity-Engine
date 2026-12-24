@@ -104,6 +104,9 @@ pub struct PathSettings {
     /// whether they're painted green.
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
+    /// Whether the bike lanes carry on through junctions, dotted (and
+    /// dashed green with `bike_lane_green`).
+    pub bike_lane_junctions: bool,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -311,6 +314,8 @@ impl PathSettings {
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: instance.property("BikeLaneJunctions")
+                != Some(&Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
