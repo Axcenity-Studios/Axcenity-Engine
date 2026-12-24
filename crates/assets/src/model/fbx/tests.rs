@@ -520,6 +520,25 @@ fn textures_of_unknown_use_and_height_maps_are_noted_and_left_out() {
         "{warnings}"
     );
     assert!(!model.primitives[0].material.has_textures());
+
+    // One named as a displacement map is drawn as depth.
+    std::fs::write(
+        folder.join("Pyramid_Displacement.png"),
+        solid_png([90, 90, 90, 255]),
+    )
+    .unwrap();
+    let fbx = pyramid_fbx_with_textures(false, &[linked("Bump", "Pyramid_Displacement.png")]);
+    let model = load_fbx(&fbx, &folder).unwrap();
+    assert!(model.warnings.is_empty(), "{:?}", model.warnings);
+    let height = model.primitives[0]
+        .material
+        .height_texture
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        height.image.file.as_deref(),
+        Some("Pyramid_Displacement.png")
+    );
 }
 
 #[test]
@@ -891,6 +910,12 @@ fn a_scanned_rocks_maps_beside_it_fill_its_untextured_material() {
         Some("Scan_Rock_ab12cd_High_4K_AO.jpg")
     );
     assert!(material.specular_texture.is_none(), "the gloss workflow's");
+    let height = material.height_texture.as_ref().unwrap();
+    assert_eq!(
+        height.image.file.as_deref(),
+        Some("Scan_Rock_ab12cd_High_4K_Displacement.jpg"),
+        "displacement, not bump"
+    );
     // Textured, so its coordinates and tangents are read.
     assert_eq!(primitive.uvs.len(), primitive.positions.len());
     assert_eq!(primitive.tangents.len(), primitive.positions.len());
@@ -899,7 +924,7 @@ fn a_scanned_rocks_maps_beside_it_fill_its_untextured_material() {
         panic!("{:?}", model.maps_found);
     };
     assert_eq!(found.pack, "Scan_Rock_ab12cd_High");
-    assert_eq!(found.used.len(), 4, "{:?}", found.used);
+    assert_eq!(found.used.len(), 5, "{:?}", found.used);
     let why = |map: &str| {
         found
             .left_out
@@ -910,7 +935,7 @@ fn a_scanned_rocks_maps_beside_it_fill_its_untextured_material() {
     assert_eq!(why("Gloss"), Some(beside::MapLeftOut::SameAs));
     assert_eq!(why("Specular"), Some(beside::MapLeftOut::SpecularWorkflow));
     assert_eq!(why("Cavity"), Some(beside::MapLeftOut::Cavity));
-    assert_eq!(why("Displacement"), Some(beside::MapLeftOut::Height));
+    assert_eq!(why("Bump"), Some(beside::MapLeftOut::Bump));
 }
 
 #[test]
@@ -940,7 +965,7 @@ fn importing_a_scanned_rock_copies_the_maps_it_uses_and_loads_them_again() {
             "Scan_Rock_ab12cd_High_4K_Normal.jpg",
             "Scan_Rock_ab12cd_High_4K_Roughness.jpg",
         ],
-        "the maps it uses and its height map, but not the ones that say the same again"
+        "the maps it uses, but not the ones that say the same again"
     );
     let bytes = std::fs::read(copy.join("Scan_Rock_ab12cd_High.fbx")).unwrap();
     let again = load_model(&bytes, &copy, ModelFormat::Fbx).unwrap();

@@ -482,6 +482,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
 
     if porch.roof {
         roof_blocks(&mut out, plan, &at, porch);
+        super::roof_edges::line_undersides(&mut out, plan);
     }
     out.truncate(MAX_BLOCKS);
     out

@@ -18,7 +18,9 @@
 //! skinned primitive of a model that has such a body: the human base's
 //! own boxer briefs, which have no blend shapes of their own, showed the
 //! hidden skin through from far away (Paul, 2026-12-23, in VR). A file's
-//! own copies of any of these are still used.
+//! own copies of any of these are still used, but not a billboard copy (a
+//! material named `…Billboard…` or `…Impostor…`, as a Megascans plant's
+//! last copy is): it's meant to turn to the camera, which a copy can't.
 //! A project's model also keeps them on disk ([`super::lod_cache`]), so
 //! loading it again doesn't simplify again.
 //!
@@ -71,10 +73,16 @@ pub fn level_of(name: &str) -> u8 {
     if name.ends_with(PROXY_SUFFIX) && name.len() > PROXY_SUFFIX.len() {
         return PROXY;
     }
-    (1..=LEVELS)
+    // Copies past the renderer's two (a scanned plant's `_LOD3`) are read
+    // as copies too, so they're never drawn as parts of the full model,
+    // and left out (`attach_leaving`).
+    (1..=MOST_LEVELS)
         .find(|level| name.ends_with(&format!("_lod{level}")))
         .unwrap_or(0)
 }
+
+/// The deepest `_LODn` a name is read as a copy for.
+const MOST_LEVELS: u8 = 9;
 
 /// The level of a `_PROXY` object: the model's stand-in for far shadows
 /// and ray tracing ([`Model::proxy`](super::Model)), never drawn as it.
@@ -97,6 +105,13 @@ pub(super) fn full_path(path: &str) -> Option<&str> {
 /// Splits `primitives` into the full model's and their simpler copies, and
 /// gives each full one its copies: the file's own, or simplified ones
 /// (from the mesh cache, for a model `in_project` that has them there).
+/// Whether a copy's material is a billboard's or an impostor's
+/// (`MI_Plant_Billboard`), a card meant to turn to face the camera.
+fn is_billboard(material: &str) -> bool {
+    let name = material.to_lowercase();
+    name.contains("billboard") || name.contains("impostor")
+}
+
 /// The primitives must already be fitted, so all of them are placed alike.
 #[cfg(test)]
 pub(super) fn attach(
@@ -117,6 +132,12 @@ pub(super) fn attach_leaving(
         .into_iter()
         .partition(|primitive| primitive.level == 0);
     for copy in copies {
+        // A camera-facing billboard (a scanned plant's last copy) can't be
+        // turned to the camera here, and the far leaf cards stand in for it.
+        // Nor are copies past the two the renderer draws.
+        if is_billboard(&copy.material.name) || copy.level > LEVELS {
+            continue;
+        }
         // Its full primitive has its material, or is the only one.
         let only = full.len() == 1;
         let Some(owner) = full
@@ -780,12 +801,14 @@ mod tests {
     }
 
     #[test]
-    fn names_ending_in_lod_1_or_2_are_simpler_copies() {
+    fn names_ending_in_lod_and_a_number_are_simpler_copies() {
         assert_eq!(level_of("Rock_LOD1"), 1);
         assert_eq!(level_of("rock_lod2 "), 2);
         assert_eq!(level_of("Rock_LOD0"), 0);
         assert_eq!(level_of("Rock"), 0);
-        assert_eq!(level_of("Rock_LOD3"), 0);
+        // Read as a copy (a scanned plant's billboard), to be left out.
+        assert_eq!(level_of("Rock_LOD3"), 3);
+        assert_eq!(full_path("SM_Plant_VarA_LOD3"), Some("SM_Plant_VarA"));
         assert_eq!(level_of("LOD1"), 0);
         assert_eq!(level_of("Tree_PROXY"), PROXY);
         assert_eq!(level_of("tree_proxy "), PROXY);

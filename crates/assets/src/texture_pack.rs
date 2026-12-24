@@ -338,6 +338,15 @@ mod tests {
             ("Rock_BaseColor_4K.png", "Rock"),
             ("C:/Downloads/wall-normal.png", "wall"),
             ("leaves_AO_01.png", "leaves"),
+            // A Megascans plant's maps, packed ones included.
+            ("T_sgbmM_4K_B-O.png", "T_sgbmM"),
+            ("T_sgbmM_4K_ORT.png", "T_sgbmM"),
+            ("T_sgbmM_4K_B.png", "T_sgbmM"),
+            ("T_sgbmM_4K_Billboard_N-T.png", "T_sgbmM_4K_Billboard"),
+            (
+                "Sandstone_Rock_vd5rdhd_High_4K_Cavity.jpg",
+                "Sandstone_Rock_vd5rdhd_High",
+            ),
         ];
         for (file, pack) in cases {
             assert_eq!(texture_pack_name(file).as_deref(), Some(pack), "{file}");

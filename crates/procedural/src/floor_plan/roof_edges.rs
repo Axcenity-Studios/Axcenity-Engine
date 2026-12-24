@@ -48,6 +48,10 @@ const RAFTER_SPACING: f32 = 2.0;
 const RAFTER: (f32, f32) = (0.17, 0.45);
 /// Units a rafter's tail runs back in over the wall's top.
 const RAFTER_IN: f32 = 0.3;
+/// Units: how thick the painted lining under a roof's slabs is, and how
+/// far under the slab it hangs, so the two never draw in the same place.
+const LINING: f32 = 0.03;
+const LINING_GAP: f32 = 0.005;
 
 /// A gable or hip roof's eaves: the corners of its slopes' foot at the
 /// walls' outer faces (`outer`), which edges are gable `ends` (no
@@ -122,7 +126,7 @@ impl Eaves<'_> {
         }
         let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
         match roof.under_eaves {
-            UnderEaves::Boxed => self.soffits(out, &trim),
+            UnderEaves::Boxed => self.soffits(out, &soffit_look(plan)),
             UnderEaves::Open => self.rafters(out, &trim),
             UnderEaves::Plain => {}
         }
@@ -351,6 +355,57 @@ impl Eaves<'_> {
 
 /// A flat roof's fascia: round its edge `over` (anticlockwise), its top
 /// at `top`.
+/// What's under the eaves is drawn in: painted boards (the soffit, the
+/// boards closing its ends and the lining under a roof's slopes), never
+/// the roof's covering.
+pub(super) fn soffit_look(plan: &Plan) -> Look {
+    part(Material::WoodPlanks, plan.settings.trim_color, 0.0)
+}
+
+/// A painted board lining under each slab of roof in `out` (the blocks
+/// named "Roof"), so its covering (shingles, slate, tiles) never shows
+/// from below: not under a gable's rake or the eaves' overhang, nor from
+/// inside. Each lines its slab's whole underside, the same shape just
+/// under it.
+pub(super) fn line_undersides(out: &mut Vec<Block>, plan: &Plan) {
+    let look = soffit_look(plan);
+    let linings: Vec<Block> = out
+        .iter()
+        .filter(|block| block.name == "Roof")
+        .filter_map(|block| lining_under(block, &look))
+        .collect();
+    out.extend(linings);
+}
+
+/// The lining under one slab of roof, if it lies more flat than upright.
+fn lining_under(slab: &Block, look: &Look) -> Option<Block> {
+    let wedge = matches!(slab.look, Look::Part { wedge: true, .. });
+    // A wedge's thickness is across its X (`triangle_wedges`), a box
+    // slab's up its Y.
+    let (axis, thick) = if wedge {
+        (slab.rotation * Vec3::X, slab.size.x)
+    } else {
+        (slab.rotation * Vec3::Y, slab.size.y)
+    };
+    let down = if axis.y > 0.0 { -axis } else { axis };
+    if down.y > -0.1 {
+        return None;
+    }
+    let mut size = slab.size;
+    if wedge {
+        size.x = LINING;
+    } else {
+        size.y = LINING;
+    }
+    Some(Block {
+        name: "RoofLining",
+        center: slab.center + down * (thick / 2.0 + LINING_GAP + LINING / 2.0),
+        rotation: slab.rotation,
+        size,
+        look: if wedge { as_wedge(look) } else { look.clone() },
+    })
+}
+
 pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, over: &[Vec2], top: f32) {
     let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
     let path: Vec<Vec3> = over.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();

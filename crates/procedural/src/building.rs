@@ -781,7 +781,7 @@ pub const TILE_SIZE: f32 = 8.0;
 
 /// `block` (a part) with its textures placed so that, on the face looking
 /// up, they sit where one copy laid over the whole ground would: U along
-/// +X, V along -Z (as an unturned part's top has them), from the origin,
+/// +X, V along +Z (as an unturned part's top has them), from the origin,
 /// `TILE_SIZE` units a copy. Floor pieces
 /// placed this way meet without seams, however they are cut and turned. A
 /// wedge whose up face would show its textures mirrored is turned over
@@ -793,8 +793,8 @@ pub(crate) fn lined_up(block: &Block) -> Block {
         return block;
     };
     let up = |local: Vec3, rotation: Quat| (rotation * local).y > 0.999;
-    // A wedge's triangular sides: the -X side shows its texture
-    // unmirrored. With +X up, the same triangle is the wedge turned so its
+    // A wedge's triangular sides: only the -X side is looked up below.
+    // With +X up, the same triangle is the wedge turned so its
     // legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X up.
     if *wedge && up(Vec3::X, block.rotation) {
         let m = Mat3::from_quat(block.rotation);
@@ -805,7 +805,7 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     // The up face: its outward normal, and the directions its texture's U
     // and V run (the built-in meshes' layout, `render::mesh`), all local.
     let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
-        &[(Vec3::NEG_X, Vec3::Z, Vec3::Y)]
+        &[(Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y)]
     } else {
         &axcenity_mesh_edit::BLOCK_FACES
     };
@@ -816,8 +816,8 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     let corner = (normal - u - v) * half;
     let origin = block.center + block.rotation * corner;
     let along = block.rotation * u;
-    // How far round from the ground's U (+X, then -Z) the face's U runs.
-    let (a, b) = (along.x, -along.z);
+    // How far round from the ground's U (+X, then +Z) the face's U runs.
+    let (a, b) = (along.x, along.z);
     let turn = (-b).atan2(a);
     let (sin, cos) = turn.sin_cos();
     let turned = |p: Vec2| Vec2::new(p.x * cos + p.y * sin, p.y * cos - p.x * sin);
@@ -825,7 +825,7 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     // `turn_maps`) and then adds the offset; the face's corner has to land
     // where the ground copy has it.
     let middle = Vec2::splat(0.5);
-    let wanted = Vec2::new(origin.x, -origin.z) / TILE_SIZE;
+    let wanted = Vec2::new(origin.x, origin.z) / TILE_SIZE;
     let slide = wanted - middle + turned(middle);
     let slide = Vec2::new(slide.x.rem_euclid(1.0), slide.y.rem_euclid(1.0)) * TILE_SIZE;
     *place = Some(TexturePlace {

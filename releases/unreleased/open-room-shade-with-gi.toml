@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "rendering"
+title = "Open rooms aren't blackened by ray traced GI"
+details = "With ray traced GI on, a small room with no roof could draw its shaded walls nearly black, with a soft wavy line across them and bright spots in the corners. Its walls were thinner than the spacing of the light probes, so most probes near a shaded spot stood inside or behind the walls, and the light they gave up was lost. That light now comes from the sky wherever nothing stands over the spot, so the shade is lit about as it is with GI off. Closed rooms stay as dark as before."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = [1299]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

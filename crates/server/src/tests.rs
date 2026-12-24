@@ -32,6 +32,7 @@ fn the_game_port_and_password_can_come_in_any_order() {
             hub_name: None,
             relay: None,
             no_port_map: false,
+            websocket: None,
             emulate: None,
             character_authority: None,
             tick_rate: None,

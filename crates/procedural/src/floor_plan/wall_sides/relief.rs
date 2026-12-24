@@ -9,7 +9,7 @@
 //! as the skin does. One face's prisms are one mesh ([`Look::Swept`]),
 //! drawn with the finish's material file. Its texture coordinates are the
 //! skin's (across from where the face's line crosses the plan's origin,
-//! up from the plan's ground, `TILE_SIZE` a copy), so the boards, ribs
+//! down from the plan's ground, `TILE_SIZE` a copy), so the boards, ribs
 //! and battens stand where the texture draws them.
 
 use std::sync::Arc;
@@ -364,8 +364,10 @@ fn prism(
 }
 
 /// The flat convex polygon `corners` facing away from `middle`, its
-/// texture laid as the skin's: on a face looking out, across and up; on
-/// one looking up or down, across and out; on an end, out and up.
+/// texture laid as the skin's (`axcenity_mesh_edit::BLOCK_FACES`, a
+/// picture's V running down it): on a face looking out, across and down;
+/// on one looking up, across and out (in, looking down); on an end, to its
+/// right seen from outside, and down.
 fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
     let centre = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
     let mut normal = (corners[1] - corners[0])
@@ -385,11 +387,11 @@ fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
     );
     let uv = |p: Vec3| -> [f32; 2] {
         let (u, v) = if out >= rise && out >= side {
-            (p.dot(piece.u), p.y)
+            (p.dot(piece.u), -p.y)
         } else if rise >= side {
-            (p.dot(piece.u), p.dot(piece.n))
+            (p.dot(piece.u), p.dot(piece.n) * normal.y.signum())
         } else {
-            (p.dot(piece.n), p.y)
+            (-p.dot(piece.n) * normal.dot(piece.u).signum(), -p.y)
         };
         [u / TILE_SIZE, v / TILE_SIZE]
     };
@@ -512,13 +514,13 @@ mod tests {
         assert!((out_at(0.97) - 0.07).abs() < 1e-3);
         assert!((out_at(1.47) - 0.07).abs() < 1e-3);
         // Every triangle faces out of its prism, and its texture runs
-        // across and up as the skin's does.
+        // across and down as the skin's does.
         assert_eq!(body.indices.len() % 3, 0);
         for (p, uv) in points.iter().zip(&body.uvs) {
             let front =
-                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 && (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 && (uv[1] + p.y / TILE_SIZE).abs() < 1e-4;
             let other =
-                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 || (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 || (uv[1] + p.y / TILE_SIZE).abs() < 1e-4;
             assert!(front || other, "{p} {uv:?}");
         }
         assert!(body.volume() > 0.0, "faces point out: {}", body.volume());

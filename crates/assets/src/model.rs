@@ -771,6 +771,10 @@ fn skin_masks_of(extras: &gltf::json::Extras) -> Vec<usize> {
 /// channels are listed in `docs/rendering/skin.md`).
 pub const SKIN_MASKS: usize = 3;
 
+/// How deep a model's height map is drawn, in units, unless it says: as
+/// a SurfaceAppearance's `ParallaxDepth` default.
+pub const PARALLAX_DEPTH: f32 = 0.05;
+
 /// A glTF metallic-roughness material. Colors are linear, as in the file.
 /// The textures all use the primitive's one set of texture coordinates.
 #[derive(Clone, Debug)]
@@ -808,6 +812,15 @@ pub struct ModelMaterial {
     /// How strongly the non-metal parts reflect, for older (Phong)
     /// materials: 0.5 is the usual amount, 0 none, 1 twice that.
     pub specular_texture: Option<Arc<Image>>,
+    /// Light is high: drawn as depth by parallax occlusion mapping near the
+    /// camera, [`parallax_depth`](Self::parallax_depth) units deep (a
+    /// scanned asset's displacement map beside it, `model/beside.rs`; an
+    /// FBX's linked height map). Not drawn with an opacity map, whose place
+    /// it takes in the shader.
+    pub height_texture: Option<ChannelTexture>,
+    /// How deep [`height_texture`](Self::height_texture)'s darkest is below
+    /// its lightest, in units, as a SurfaceAppearance's `ParallaxDepth`.
+    pub parallax_depth: f32,
     /// Multiplies the texture coordinates: 2 repeats the textures twice
     /// as often.
     pub uv_scale: [f32; 2],
@@ -961,6 +974,8 @@ impl Default for ModelMaterial {
             emissive_texture: None,
             opacity_texture: None,
             specular_texture: None,
+            height_texture: None,
+            parallax_depth: PARALLAX_DEPTH,
             uv_scale: [1.0, 1.0],
             uv_rotation: 0.0,
             uv_offset: [0.0, 0.0],
@@ -2627,6 +2642,7 @@ impl Reader<'_> {
             None => material,
         };
         let mut material = material;
+        material.names_win();
         self.beside_maps(index, &mut material);
         Ok((material, uv_set))
     }
