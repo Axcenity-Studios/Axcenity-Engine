@@ -150,11 +150,39 @@ pub struct PavedBeside {
     /// meet. Its surface is beyond the arc from the middle, between its
     /// ends, out to where the edges meet.
     pub corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
-    /// The bigger roads it meets (each one's line and half its width),
-    /// whose surface its Apply leaves to them: their own Apply lays the
-    /// ground there at their height, which this road's own height near
-    /// its end would otherwise pull to a step.
-    pub bigger: Vec<(Vec<Vec2>, f32)>,
+    /// The bigger roads it meets, whose surface its Apply leaves to them
+    /// (their own Apply lays the ground there at their height, which this
+    /// road's own height near its end would otherwise pull to a step), and
+    /// whose slope it bends to near them ([`grade`](Self::grade)).
+    pub bigger: Vec<Bigger>,
+}
+
+/// A bigger road a road meets, seen from the smaller one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bigger {
+    /// Its line ([`road_line`], every
+    /// [`SPACING`](crate::roads::SPACING)), round to its first point again
+    /// for a ring.
+    pub line: Vec<Vec3>,
+    /// Half its width.
+    pub half: f32,
+    /// Units from its line the smaller road's height blends back to its
+    /// own ([`junctions::meet_majors`](crate::junctions::meet_majors)).
+    pub reach: f32,
+}
+
+impl Bigger {
+    /// How much of the way to its height a smaller road is brought
+    /// `away` units from its line, as
+    /// [`junctions::meet_majors`](crate::junctions::meet_majors) brings
+    /// it: all of it on its surface, easing to none at its reach.
+    pub fn weight(&self, away: f32) -> f32 {
+        if away <= self.half {
+            1.0
+        } else {
+            1.0 - smoothstep(self.half, self.reach, away)
+        }
+    }
 }
 
 impl PavedBeside {
@@ -182,9 +210,40 @@ impl PavedBeside {
     /// Whether world `at` (X, Z) is on a bigger road's surface (or
     /// gutter), which Apply leaves to that road.
     pub fn under_bigger(&self, at: Vec2) -> bool {
+        self.bigger.iter().any(|bigger| {
+            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| away <= bigger.half)
+        })
+    }
+
+    /// Units to raise the road at world `at` (X, Z), whose own line's
+    /// nearest point is `on_line` at height `line_y`, so it follows the
+    /// slope of a bigger road it comes out of. Its line is brought to the
+    /// bigger road's height where it is, all the way inside it and less
+    /// further out ([`junctions::meet_majors`](crate::junctions::meet_majors));
+    /// each point beside it is brought the same way to the bigger road's
+    /// height where that point is, from the line's own height before it
+    /// was. Without it, a mouth onto a road on a slope was level across,
+    /// a step either side of where the line meets it (0.7 units at a
+    /// corner 16 out on an 8% slope).
+    pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
         self.bigger
             .iter()
-            .any(|(line, half)| on_line(line, *half, at))
+            .filter_map(|bigger| {
+                let (away, there, ..) = nearest_on(&bigger.line, at)?;
+                let (line_away, line_there, ..) = nearest_on(&bigger.line, on_line)?;
+                let (weight, line_weight) = (bigger.weight(away), bigger.weight(line_away));
+                if weight == 0.0 && line_weight == 0.0 {
+                    return None;
+                }
+                // The line's height before it met the bigger road.
+                let own = if line_weight < 0.999 {
+                    (line_y - line_weight * line_there) / (1.0 - line_weight)
+                } else {
+                    line_y
+                };
+                Some(own + (there - own) * weight - line_y)
+            })
+            .sum()
     }
 }
 
@@ -1071,6 +1130,15 @@ pub fn apply_line_held(
             if away > reach {
                 continue;
             }
+            // Bent to a bigger road's slope near where it comes out of it,
+            // as its pieces are.
+            let y = if path.beside.bigger.is_empty() {
+                y
+            } else {
+                let (a, b) = (line[segment], line[(segment + 1).min(line.len() - 1)]);
+                let on_line = Vec2::new(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+                y + path.beside.grade(at, on_line, y)
+            };
             let shape = shapes[if t < 0.5 {
                 segment
             } else {

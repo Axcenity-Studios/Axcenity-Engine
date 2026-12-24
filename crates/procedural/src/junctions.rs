@@ -27,7 +27,7 @@ use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{DVec2, Vec3};
 
-use crate::paths::{GUTTER, PathSettings, PavedBeside, Surface, curve_points, spline_of};
+use crate::paths::{Bigger, GUTTER, PathSettings, PavedBeside, Surface, curve_points, spline_of};
 
 /// Units of curb return round a corner where both roads have curbs (about
 /// 4 m), at least the curb and sidewalk behind it and a little more.
@@ -324,13 +324,24 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
         if met.is_empty() {
             continue;
         }
-        let line: Vec<_> = other.plan.iter().map(|&p| flat(p)).collect();
-        if other.outranks(&me) {
-            beside
-                .bigger
-                .push((line.clone(), other.settings.width / 2.0));
+        if other.outranks(&me)
+            && let Some(mut line) = crate::paths::road_line(world, other.id, spacing)
+        {
+            if other.closed
+                && let Some(&first) = line.first()
+            {
+                line.push(first);
+            }
+            beside.bigger.push(Bigger {
+                line,
+                half: other.settings.width / 2.0,
+                reach: other.settings.span() + BLEND,
+            });
         }
-        beside.roads.push((line, other.settings.width / 2.0));
+        beside.roads.push((
+            other.plan.iter().map(|&p| flat(p)).collect(),
+            other.settings.width / 2.0,
+        ));
         for mouth in &met {
             for (_, corner) in &mouth.corners {
                 beside.corners.push((
@@ -1055,7 +1066,9 @@ fn paint_reach(path: &PathSettings, roundabout: bool) -> f64 {
 
 /// Brings `line` (the paved road `path`'s, every `spacing` units) to the
 /// height of each bigger road it meets: fully inside it, blending back to
-/// its own height over the bigger road's span and [`BLEND`] more. The
+/// its own height over the bigger road's span and [`BLEND`] more. (Its
+/// pieces and Apply then bend across it to the bigger road's slope there,
+/// [`PavedBeside::grade`].) The
 /// bigger road's heights are `major_line(major)`.
 pub fn meet_majors(
     world: &World,

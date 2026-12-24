@@ -780,6 +780,61 @@ fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> V
 }
 
 #[test]
+fn a_corner_meets_a_sloping_road_at_its_height_all_along_its_edge() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // A road climbing 8% along X, and a plain one bending into it from
+    // the side (so one corner runs a long way along it).
+    let major = road(
+        &mut world,
+        &[(-100.0, -8.0, 0.0), (100.0, 8.0, 0.0)],
+        20.0,
+        false,
+    );
+    let minor = road(
+        &mut world,
+        &[
+            (-60.0, 0.0, 90.0),
+            (-34.0, 0.0, 58.0),
+            (-12.0, 0.0, 26.0),
+            (0.0, 0.0, 0.0),
+        ],
+        16.0,
+        false,
+    );
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let line = road_line(&world, major, SPACING).unwrap();
+    let major_y = |x: f32| {
+        let near = line
+            .iter()
+            .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
+            .unwrap();
+        near.y
+    };
+    // The corners' tops along the bigger road's edge (its side the
+    // smaller one comes from), each at the bigger road's height there.
+    let mut tops: Vec<Vec3> = Vec::new();
+    for p in corners_of(&world, &assets, minor, "Corners") {
+        if (p.z - 10.0).abs() > 0.05 {
+            continue;
+        }
+        match tops.iter_mut().find(|t| (t.x - p.x).abs() < 1e-3) {
+            Some(top) if p.y > top.y => *top = p,
+            Some(_) => {}
+            None => tops.push(p),
+        }
+    }
+    let reach = tops.iter().map(|t| t.x.abs()).fold(0.0_f32, f32::max);
+    assert!(reach > 10.0, "a long corner: {tops:?}");
+    for top in &tops {
+        let want = major_y(top.x) + SURFACE_RISE;
+        assert!((top.y - want).abs() < 0.05, "{top} wants {want}");
+    }
+}
+
+#[test]
 fn where_many_roads_meet_the_smaller_ones_share_corners_and_lay_none_inside_the_biggest() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
