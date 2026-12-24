@@ -458,6 +458,34 @@ mirror commit.
   (sfx100v2_footstep_wood_03.ogg), wood_09.ogg
   (sfx100v2_footstep_wood_04.ogg).
 
+Rain recordings
+---------------
+assets/sounds/rain/ (built into the editor and the player: rain heard on
+hard ground, metal, glass, wood and water). Each file is a stretch of a
+Freesound recording's high-quality preview, high-passed, made to loop,
+matched in loudness and encoded as Ogg Vorbis (build.sh);
+assets/sounds/rain/sources.json has each one's stretch and changes.
+
+- glass.ogg: "rain against window 2" by bastipictures
+  (https://freesound.org/people/bastipictures/sounds/243781/). Licence:
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- hard.ogg: "Rain on Sidewalk" by timothyd4y
+  (https://freesound.org/people/timothyd4y/sounds/527498/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- metal.ogg: "Pluie toit appenti" by nicotep
+  (https://freesound.org/people/nicotep/sounds/725817/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- water.ogg: "180723 Rain, on water lake, modulating light to med, cottage
+  ONTARIO.flac" by TRP (https://freesound.org/people/TRP/sounds/572429/).
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- wood.ogg: "Rain, Heavy, Falling Wooden Porch" by CHallSmith
+  (https://freesound.org/people/CHallSmith/sounds/870825/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
 Human character (Character Studio and the default humanoid)
 -----------------------------------------------------------
 assets/characters/human/ is the engine's character: its body, the default

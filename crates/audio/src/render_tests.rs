@@ -41,6 +41,9 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        // The rain's recordings, which the game decodes on a thread of
+        // their own, here before anything plays.
+        crate::rain_beds::RainBeds::wait();
         let mut engine = AudioEngine::<Capture>::with_backend(()).unwrap();
         engine.decoded.insert(NOISE.to_owned(), noise());
         engine.decoded.insert(STEPS.to_owned(), steps());

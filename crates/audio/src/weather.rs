@@ -1,6 +1,7 @@
 //! The weather's own sound: rain, falling snow, wind and thunder, made as
-//! it plays (no sound files, so nothing loops or repeats, and every layer
-//! follows how hard the weather is from moment to moment).
+//! it plays (so every layer follows how hard the weather is from moment
+//! to moment), with rain on hard surfaces from recordings
+//! ([`RainBeds`]).
 //!
 //! The host says how hard each layer is ([`GameAudio::set_weather`](crate::GameAudio::set_weather));
 //! the engine hands that to a [`WeatherSynth`] playing on a track of its
@@ -27,6 +28,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use axcenity_core::sound::rain::{RainMix, RainSurface};
+
+use crate::rain_beds::RainBeds;
 use kira::Frame;
 use kira::info::Info;
 use kira::sound::{Sound, SoundData};
@@ -99,6 +102,9 @@ const LOUDNESS: f32 = 0.56;
 const RAIN_HISS: f32 = 0.11;
 const RAIN_BODY: f32 = 0.022;
 const RAIN_DROPS: f32 = 0.26;
+/// How loud the recordings of rain on hard ground, metal, glass, wood and
+/// water play (`assets/sounds/rain/`, each matched to -28 dB).
+const RAIN_BEDS: f32 = 1.2;
 /// The low drumming of rain on the roof over a shut-in listener, added to
 /// the body as the outdoors closes off (`open` 1 to 0): the walls' low-pass
 /// keeps little of the hiss, and indoors a downpour is that rumble.
@@ -109,7 +115,7 @@ const HISS_FROM: f32 = 450.0;
 const HISS_TO: f32 = 7_000.0;
 /// The top of a near drop's tick, in Hz: a splat, not a click.
 const DROPS_TO: f32 = 6_000.0;
-/// The most drops ticking (or ringing) at once.
+/// The most drops ticking at once.
 const MOST_DROPS: usize = 40;
 /// Seconds the surfaces' mix takes to follow a change (walking from the
 /// street under a tin porch roof).
@@ -211,6 +217,7 @@ impl SoundData for WeatherSynthData {
     type Handle = WeatherControl;
 
     fn into_sound(self) -> Result<(Box<dyn Sound>, Self::Handle), Self::Error> {
+        RainBeds::start();
         let params = Arc::new(WeatherParams::default());
         let (strikes, heard) = channel();
         let synth = WeatherSynth::new(Arc::clone(&params), heard, self.seed);
@@ -292,144 +299,104 @@ struct Ear {
     roll_low: [f32; 2],
 }
 
-/// One drop: a tick of noise, and off metal, glass, wood or water a ring
-/// (a fading tone; a water drop's rises, as a bubble's does).
+/// One drop on leaves or soft ground: a tick of noise.
 #[derive(Clone, Copy, Default)]
 struct Drop {
     level: [f32; 2],
     fade: f32,
-    ring: [f32; 2],
-    ring_fade: f32,
-    /// The ring's phase and its step a sample (radians), which grows by
-    /// `chirp` a sample.
-    phase: f32,
-    step: f32,
-    chirp: f32,
 }
 
 impl Drop {
     fn done(&self) -> bool {
-        self.level == [0.0; 2] && self.ring == [0.0; 2]
+        self.level == [0.0; 2]
     }
 }
 
-/// What a drop striking each [`RainSurface`] is like.
+/// What rain striking each [`RainSurface`] is like.
 #[derive(Clone, Copy)]
 struct DropSound {
-    /// How loud its tick of noise is, and how long (seconds) at the least
-    /// and most.
+    /// How loud its recording plays ([`RainBeds`]); 0 where the synth
+    /// ticks its drops instead.
+    bed: f32,
+    /// How loud a ticked drop is, and how long (seconds) at the least and
+    /// most.
     tick: f32,
     tick_length: (f32, f32),
-    /// How loud its ring starts (0: none), how long it takes to fade by
-    /// two thirds (seconds), its pitches (Hz, one picked at random and
-    /// spread by `spread`) and how much it rises over its first 10 ms.
-    ring: f32,
-    ring_length: (f32, f32),
-    pitches: &'static [f32],
-    spread: f32,
-    rise: f32,
-    /// How many more drops are heard on it than on hard ground.
+    /// How many more drops are ticked on it than the base rate.
     busy: f32,
     /// How bright the hiss on it is (1 as on hard ground) and how loud.
     hiss_tone: f32,
     hiss: f32,
 }
 
-/// Each surface's drops, in [`RainSurface::ALL`]'s order. The rings were
-/// set by ear against recordings' character: sheet metal's inharmonic
-/// pings in the low kHz, glass short and high, wood a dull low knock, and
-/// water's bubbles a short rising tone of 1 to 4 kHz.
+/// Each surface's rain, in [`RainSurface::ALL`]'s order. Hard ground,
+/// metal, glass, wood and water play their recordings; leaves and soft
+/// ground tick. The beds' levels match each recording's loudness heard at
+/// rain 0.7 to hard ground's, give or take a little for how loud rain on
+/// it is (metal and glass louder, water a little softer).
 const DROP_SOUNDS: [DropSound; 7] = [
-    // Hard: a bright splat.
+    // Hard: a pavement in rain.
     DropSound {
-        tick: 1.0,
-        tick_length: (0.0015, 0.0075),
-        ring: 0.0,
-        ring_length: (0.0, 0.0),
-        pitches: &[],
-        spread: 0.0,
-        rise: 0.0,
-        busy: 1.0,
+        bed: 1.0,
+        tick: 0.0,
+        tick_length: (0.0, 0.0),
+        busy: 0.0,
         hiss_tone: 1.0,
-        hiss: 1.0,
+        hiss: 0.6,
     },
-    // Metal: a ping that rings on.
+    // Metal: a shed's metal roof, a dense damped patter.
     DropSound {
-        tick: 0.45,
-        tick_length: (0.001, 0.004),
-        ring: 0.22,
-        ring_length: (0.05, 0.16),
-        pitches: &[1_650.0, 2_480.0, 3_870.0, 5_300.0],
-        spread: 0.08,
-        rise: 0.0,
-        busy: 1.0,
-        hiss_tone: 1.1,
-        hiss: 1.0,
+        bed: 1.4,
+        tick: 0.0,
+        tick_length: (0.0, 0.0),
+        busy: 0.0,
+        hiss_tone: 1.0,
+        hiss: 0.5,
     },
-    // Glass: a short high tink.
+    // Glass: drops tapping a window.
     DropSound {
-        tick: 0.4,
-        tick_length: (0.0008, 0.003),
-        ring: 0.3,
-        ring_length: (0.012, 0.03),
-        pitches: &[4_600.0, 6_200.0, 7_800.0],
-        spread: 0.1,
-        rise: 0.0,
-        busy: 1.0,
-        hiss_tone: 1.1,
-        hiss: 0.9,
+        bed: 1.4,
+        tick: 0.0,
+        tick_length: (0.0, 0.0),
+        busy: 0.0,
+        hiss_tone: 1.0,
+        hiss: 0.5,
     },
-    // Wood: a dull knock.
+    // Wood: rain on a porch's boards.
     DropSound {
-        tick: 0.45,
-        tick_length: (0.002, 0.006),
-        ring: 0.45,
-        ring_length: (0.005, 0.012),
-        pitches: &[380.0, 560.0, 820.0],
-        spread: 0.15,
-        rise: 0.0,
-        busy: 1.0,
+        bed: 1.1,
+        tick: 0.0,
+        tick_length: (0.0, 0.0),
+        busy: 0.0,
         hiss_tone: 0.8,
-        hiss: 0.9,
+        hiss: 0.5,
     },
     // Leaves: a soft, busy crackle.
     DropSound {
+        bed: 0.0,
         tick: 0.7,
         tick_length: (0.0006, 0.0025),
-        ring: 0.0,
-        ring_length: (0.0, 0.0),
-        pitches: &[],
-        spread: 0.0,
-        rise: 0.0,
         busy: 1.8,
         hiss_tone: 1.0,
         hiss: 0.9,
     },
     // Soft ground: a muffled patter.
     DropSound {
+        bed: 0.0,
         tick: 0.35,
         tick_length: (0.002, 0.008),
-        ring: 0.0,
-        ring_length: (0.0, 0.0),
-        pitches: &[],
-        spread: 0.0,
-        rise: 0.0,
         busy: 0.8,
         hiss_tone: 0.55,
         hiss: 0.75,
     },
-    // Water: plops, a bubble's rising tone.
+    // Water: rain on a lake, a fizz with small plops.
     DropSound {
-        tick: 0.2,
-        tick_length: (0.0008, 0.003),
-        ring: 0.3,
-        ring_length: (0.005, 0.014),
-        pitches: &[1_100.0, 1_700.0, 2_400.0, 3_300.0],
-        spread: 0.2,
-        rise: 0.6,
-        busy: 1.0,
-        hiss_tone: 0.8,
-        hiss: 0.85,
+        bed: 1.0,
+        tick: 0.0,
+        tick_length: (0.0, 0.0),
+        busy: 0.0,
+        hiss_tone: 1.0,
+        hiss: 0.5,
     },
 ];
 
@@ -466,6 +433,10 @@ pub(crate) struct WeatherSynth {
     gust_to: f32,
     gust_in: f32,
     drops: [Drop; MOST_DROPS],
+    /// The recordings, once decoded, and how far into each it's playing
+    /// (frames).
+    beds: Option<&'static RainBeds>,
+    bed_at: [f64; RainSurface::ALL.len()],
     claps: [Option<Clap>; MOST_CLAPS],
 }
 
@@ -486,6 +457,11 @@ impl WeatherSynth {
             gust_to: 0.6,
             gust_in: 0.0,
             drops: [Drop::default(); MOST_DROPS],
+            beds: RainBeds::ready(),
+            // Each starts somewhere of its own.
+            bed_at: std::array::from_fn(|index| {
+                (seed as f64 * 0.37 + index as f64 * 7_919.0) % 44_100.0
+            }),
             claps: [None; MOST_CLAPS],
         }
     }
@@ -601,7 +577,17 @@ impl Sound for WeatherSynth {
         let rush = 0.7 * wind * (0.35 + 0.65 * gust) * wind_up;
         let whistle_f = band_f(650.0 + 900.0 * gust, dt);
         let whistle = 0.05 * ((wind - 0.45) / 0.55).clamp(0.0, 1.0) * gust * gust * wind_up;
-        let drop_rate = (30.0 + 700.0 * rain) * mixed(|sound| sound.busy) * dt;
+        let ticking = mixed(|sound| sound.busy);
+        let drop_rate = (30.0 + 700.0 * rain) * ticking * dt;
+        // The recordings are of steady rain: quieter (and so further off)
+        // as it eases.
+        if self.beds.is_none() {
+            self.beds = RainBeds::ready();
+        }
+        let bed_level = RAIN_BEDS * rain.powf(0.8) * rain_up;
+        let bed_gains = RainSurface::ALL.map(|surface| {
+            DROP_SOUNDS[surface.index()].bed * surfaces.0[surface.index()] * bed_level
+        });
         let drop_level = RAIN_DROPS * rain.powf(0.4) * rain_up;
         let drops_high = pole(1200.0, dt);
         let drops_low = pole(DROPS_TO, dt);
@@ -620,16 +606,22 @@ impl Sound for WeatherSynth {
         for frame in out.iter_mut() {
             // A new drop now and then, somewhere between the ears.
             if rain > 0.0
+                && ticking > 0.0
                 && self.noise[0].unit() < drop_rate
                 && let Some(drop) = self.drops.iter_mut().find(|drop| drop.done())
             {
                 let noise = &mut self.noise;
-                // What it strikes, by the surfaces' shares.
-                let mut pick = noise[1].unit();
-                let mut struck = RainSurface::Hard;
+                // Which of the ticking surfaces it strikes, by their shares
+                // of the ticks.
+                let mut pick = noise[1].unit() * ticking;
+                let mut struck = RainSurface::Leaves;
                 for (surface, share) in RainSurface::ALL.into_iter().zip(surfaces.0) {
+                    let ticks = share * DROP_SOUNDS[surface.index()].busy;
+                    if ticks <= 0.0 {
+                        continue;
+                    }
                     struck = surface;
-                    pick -= share;
+                    pick -= ticks;
                     if pick <= 0.0 {
                         break;
                     }
@@ -640,55 +632,39 @@ impl Sound for WeatherSynth {
                 let pan = [(1.0 - side).sqrt(), (1.0 + side).sqrt()];
                 let between = |(low, high): (f32, f32), at: f32| low + (high - low) * at;
                 let length = between(sound.tick_length, noise[1].unit());
-                let mut ring = [0.0; 2];
-                let (mut ring_fade, mut step, mut chirp) = (0.0, 0.0, 1.0);
-                if sound.ring > 0.0 {
-                    let which = (noise[0].unit() * sound.pitches.len() as f32) as usize;
-                    let pitch = sound.pitches[which.min(sound.pitches.len() - 1)]
-                        * (1.0 + sound.spread * noise[1].next());
-                    step = TAU * pitch * dt;
-                    // Up by `rise` over 10 ms, then on at that rate.
-                    chirp = (1.0 + sound.rise).powf(dt / 0.01);
-                    ring_fade = (-dt / between(sound.ring_length, noise[0].unit())).exp();
-                    ring = pan.map(|ear| ear * loud * sound.ring);
-                }
                 *drop = Drop {
                     level: pan.map(|ear| ear * loud * sound.tick),
                     fade: (-dt / length).exp(),
-                    ring,
-                    ring_fade,
-                    phase: 0.0,
-                    step,
-                    chirp,
                 };
             }
             let mut drops = [0.0f32; 2];
-            let mut rings = [0.0f32; 2];
             for drop in &mut self.drops {
                 if drop.done() {
                     continue;
                 }
-                if drop.level != [0.0; 2] {
-                    let tick = self.noise[1].next();
-                    drops[0] += tick * drop.level[0];
-                    drops[1] += tick * drop.level[1];
-                    drop.level = drop.level.map(|level| level * drop.fade);
-                    if drop.level[0].max(drop.level[1]) < 1e-4 {
-                        drop.level = [0.0; 2];
-                    }
+                let tick = self.noise[1].next();
+                drops[0] += tick * drop.level[0];
+                drops[1] += tick * drop.level[1];
+                drop.level = drop.level.map(|level| level * drop.fade);
+                if drop.level[0].max(drop.level[1]) < 1e-4 {
+                    drop.level = [0.0; 2];
                 }
-                if drop.ring != [0.0; 2] {
-                    let tone = drop.phase.sin();
-                    rings[0] += tone * drop.ring[0];
-                    rings[1] += tone * drop.ring[1];
-                    drop.phase = (drop.phase + drop.step) % TAU;
-                    // A bubble stops rising once it's past half the
-                    // Nyquist rate.
-                    drop.step = (drop.step * drop.chirp).min(std::f32::consts::PI * 0.5);
-                    drop.ring = drop.ring.map(|level| level * drop.ring_fade);
-                    if drop.ring[0].max(drop.ring[1]) < 1e-4 {
-                        drop.ring = [0.0; 2];
+            }
+
+            // The recordings, each by its surface's share.
+            let mut beds = [0.0f32; 2];
+            if let Some(recorded) = self.beds {
+                for (surface, gain) in RainSurface::ALL.into_iter().zip(bed_gains) {
+                    let Some(bed) = recorded.of(surface) else {
+                        continue;
+                    };
+                    let at = &mut self.bed_at[surface.index()];
+                    if gain > 0.0 {
+                        let heard = bed.at(*at);
+                        beds[0] += heard.left * gain;
+                        beds[1] += heard.right * gain;
                     }
+                    *at = bed.on(*at, (bed.rate * dt) as f64);
                 }
             }
 
@@ -751,7 +727,7 @@ impl Sound for WeatherSynth {
                     sum += ear.roar_low[1] * roar;
                     ear.drops_high += drops_high * (drops[index] - ear.drops_high);
                     ear.drops_low += drops_low * (drops[index] - ear.drops_high - ear.drops_low);
-                    sum += ear.drops_low + rings[index];
+                    sum += ear.drops_low + beds[index];
                 }
                 if snow > 0.0 {
                     ear.hush_high += hush_high * (soft - ear.hush_high);
@@ -810,6 +786,7 @@ mod tests {
     use super::*;
 
     fn synth() -> (WeatherSynth, WeatherControl) {
+        RainBeds::wait();
         let params = Arc::new(WeatherParams::default());
         let (strikes, heard) = channel();
         (
@@ -875,9 +852,11 @@ mod tests {
     }
 
     /// Paul (2026-12-24): rain on metal, glass or other materials should
-    /// sound different. Each surface's drops are its own: wood knocks low,
-    /// metal and water ring in the low kHz, glass tinks high, and rain on
-    /// grass is quieter than on concrete.
+    /// sound different, and like the real thing (not bells, keys or
+    /// bubbles). Each hard surface plays its recording: wood and glass
+    /// knock and tap in the low mids, metal patters in the low kHz,
+    /// pavement and water fizz bright, rain on grass is quieter than on
+    /// concrete, and none of them is much louder than another.
     #[test]
     fn each_surface_the_rain_falls_on_sounds_its_own() {
         let heard = RainSurface::ALL.map(|surface| {
@@ -890,16 +869,23 @@ mod tests {
         let of = |surface: RainSurface| heard[surface.index()];
         let (_, hard, [hard_low, hard_mid, hard_high]) = of(RainSurface::Hard);
         let (_, _, [wood_low, ..]) = of(RainSurface::Wood);
+        let (_, _, [glass_low, ..]) = of(RainSurface::Glass);
         let (_, _, [_, metal_mid, metal_high]) = of(RainSurface::Metal);
-        let (_, _, [_, glass_mid, glass_high]) = of(RainSurface::Glass);
-        let (_, _, [_, water_mid, _]) = of(RainSurface::Water);
+        let (_, _, [water_low, water_mid, water_high]) = of(RainSurface::Water);
         let (_, soft, _) = of(RainSurface::Soft);
         assert!(wood_low > hard_low * 2.0, "wood knocks low");
-        assert!(metal_mid > hard_mid * 1.2, "metal pings");
-        assert!(water_mid > hard_mid * 1.2, "water plops");
+        assert!(glass_low > hard_low * 2.0, "glass taps low");
         assert!(
-            glass_high > hard_high && glass_high > metal_high && glass_mid < metal_mid,
-            "glass tinks high"
+            metal_mid > hard_mid * 1.2 && metal_high < hard_high,
+            "metal patters"
+        );
+        assert!(
+            water_high > 0.3 && water_low < wood_low && water_mid > hard_mid,
+            "water fizzes"
+        );
+        assert!(
+            hard_high > hard_mid && hard_high > hard_low,
+            "pavement is bright"
         );
         assert!(soft < hard * 0.7, "grass is quieter: {soft} vs {hard}");
         for (surface, loud, _) in heard {

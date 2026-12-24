@@ -35,6 +35,7 @@ pub use axcenity_core::sound::SoundAction;
 
 mod built_in;
 mod effects;
+mod rain_beds;
 mod weather;
 
 pub use weather::{Strike, WeatherLayers};

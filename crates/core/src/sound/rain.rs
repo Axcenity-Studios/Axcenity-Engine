@@ -2,9 +2,9 @@
 //! (Paul, 2026-12-24: rain on metal, glass or other materials should
 //! sound different). `sim::RainSurfaces` finds it with rays down through
 //! the rain round the listener; the audio crate's weather synth gives each
-//! surface its own drops: pings off metal, tinks off glass, knocks on
-//! wood, a soft crackle in leaves, a dull patter on soft ground and plops
-//! in water.
+//! surface its own sound: recordings of rain on a pavement, a metal roof,
+//! a window, wooden boards and a lake, a soft crackle in leaves and a dull
+//! patter on soft ground.
 
 use crate::Material;
 use crate::sound::footsteps::Surface;
@@ -12,19 +12,19 @@ use crate::sound::footsteps::Surface;
 /// A kind of surface rain sounds different on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RainSurface {
-    /// Concrete, stone, asphalt, tiles, plastic: a bright splat.
+    /// Concrete, stone, asphalt, tiles, plastic: a bright fizz of splashes.
     Hard,
-    /// Sheet metal: a ringing ping.
+    /// Sheet metal: a dense, damped patter.
     Metal,
-    /// Glass and ice: a short high tink.
+    /// Glass and ice: drops tapping a pane.
     Glass,
-    /// Wood: a dull knock.
+    /// Wood: rain on boards.
     Wood,
     /// Plants' leaves: a soft, busy crackle.
     Leaves,
     /// Grass, earth, sand, snow and cloth: a muffled patter.
     Soft,
-    /// Water: plops.
+    /// Water: a soft fizz with small plops.
     Water,
 }
 
@@ -58,7 +58,7 @@ impl RainSurface {
     }
 
     /// What rain sounds like on a part of `material`: as a footstep does,
-    /// but glass and ice ring rather than sound like concrete.
+    /// but glass and ice tap rather than sound like concrete.
     pub fn of_material(material: Material) -> RainSurface {
         match material {
             Material::Glass | Material::Ice => RainSurface::Glass,
