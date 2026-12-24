@@ -3880,11 +3880,12 @@ impl ClassName {
                 ("StreetName", Value::String(String::new())),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
-                // Mulch or Pavers; cast iron tree grates every
-                // TreeGrateSpacing units in a paver strip (0 for none),
-                // Square or Round (TreeGrateShape);
-                // and, on, curb ramps with yellow tactile pads at its
-                // curbed corners.
+                // Mulch or Pavers; street trees (StreetTree: Maple, Oak,
+                // Birch or Poplar) every TreeGrateSpacing units in it (0
+                // for none), in a paver strip each in a cast iron grate,
+                // Square or Round (TreeGrateShape), and with StripBenches
+                // benches between them; and, on, curb ramps with yellow
+                // tactile pads at its curbed corners.
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
@@ -3892,6 +3893,8 @@ impl ClassName {
                     "TreeGrateShape",
                     enum_item("TerrainPathTreeGrate", "Square"),
                 ),
+                ("StreetTree", enum_item("TerrainPathStreetTree", "Maple")),
+                ("StripBenches", Value::Bool(true)),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a

@@ -1,7 +1,8 @@
 Poly Haven sets laminate_floor_02 (Dario Barresi, Charlotte Baglioni),
 herringbone_parquet (Jenelle van Heerden, Sergej Majboroda),
 terracotta_floor_tiles (Dimitrios Savva), garage_floor (Jenelle van
-Heerden) and linoleum_brown (Rob Tuytel)
+Heerden), linoleum_brown (Rob Tuytel), and white_maple_veneer,
+oak_veneer_01 and american_walnut_veneer (Jenelle van Heerden)
 Distributed by Poly Haven (https://polyhaven.com)
 
 ambientCG sets WoodFloor064, Tiles074, Tiles071, Travertine009, Carpet016
