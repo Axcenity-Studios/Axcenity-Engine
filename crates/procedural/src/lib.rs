@@ -105,6 +105,9 @@ mod scatter;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod street_kit;
+#[cfg(test)]
+mod street_kit_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;

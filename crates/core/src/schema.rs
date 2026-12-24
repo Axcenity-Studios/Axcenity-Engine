@@ -156,6 +156,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLights",
         items: &["None", "Arm", "Lantern"],
     },
+    // The utility poles strung along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathUtilityPoles",
+        items: &["None", "Wood", "Concrete"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",
