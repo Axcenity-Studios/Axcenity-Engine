@@ -51,14 +51,15 @@
 //!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
 //!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`, `play`, `play-front` (a game's third
-//!   person camera, from behind and from in front), `play-close` (over the shoulder); from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   person camera, from behind and from in front), `play-close` (over the shoulder), `play-near` (closer, the head
+//!   about 400 pixels across); from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
 //! - `AXCENITY_CAPTURE_STRANDS_ALONE=1`: hairstyles with strands drawn
 //!   without their own mesh under them (`groom::draw_strands_alone`).
 //! - `AXCENITY_CAPTURE_LOCKS=<0, 1 or 2>`: which of `groom::LOCK_STYLES`
-//!   hairstyles' locks are grown in (1 without it).
+//!   hairstyles' locks are grown in (0 without it).
 //! - `AXCENITY_CAPTURE_TIME=<frames>`: that many more frames of each view,
 //!   with the GPU's median time for them, its triangles and each part's
 //!   level of detail written out.
@@ -245,7 +246,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 11] = [
+pub(crate) const MORE_VIEWS: [View; 12] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -277,6 +278,14 @@ pub(crate) const MORE_VIEWS: [View; 11] = [
     View {
         name: "play-close",
         eye: [1.3, 5.2, 2.0],
+        target: [0.0, 4.5, 0.0],
+        fov: 70.0,
+    },
+    // The same camera at under half that distance: the head about 400
+    // pixels across, as a game's camera comes when it closes in.
+    View {
+        name: "play-near",
+        eye: [0.55, 4.8, 0.85],
         target: [0.0, 4.5, 0.0],
         fov: 70.0,
     },
