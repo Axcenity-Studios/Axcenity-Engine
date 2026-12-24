@@ -997,7 +997,12 @@ fn a_weak_smile_lifts_its_corners_before_its_lips_part() {
         layer.value[face_control(name).unwrap()]
     };
     let quarter = layer_at(0.25);
-    assert!((at(&quarter, "Mouth_Smile_Left") - 0.25 * preset("Mouth_Smile_Left")).abs() < 1e-6);
+    let corner = at(&quarter, "Mouth_Smile_Left") / preset("Mouth_Smile_Left");
+    assert!(
+        (corner - 0.25f32.powf(crate::face_play::LEADING_SOONER)).abs() < 1e-6,
+        "{corner}"
+    );
+    assert!(corner > 0.35, "a quarter smile already reads: {corner}");
     let lip = at(&quarter, "Upper_Lip_Raise") / preset("Upper_Lip_Raise");
     assert!(
         (lip - 0.25f32.powf(crate::face_play::PARTING_LATER)).abs() < 1e-6,
@@ -1007,5 +1012,5 @@ fn a_weak_smile_lifts_its_corners_before_its_lips_part() {
     let full = layer_at(1.0);
     assert_eq!(at(&full, "Upper_Lip_Raise"), preset("Upper_Lip_Raise"));
     assert_eq!(crate::face_play::strength_for("Jaw_Open", 1.5), 1.5);
-    assert_eq!(crate::face_play::strength_for("Mouth_Smile_Left", 0.5), 0.5);
+    assert_eq!(crate::face_play::strength_for("Brow_Raise_Left", 0.5), 0.5);
 }

@@ -59,7 +59,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -67,11 +67,11 @@ sys.path.insert(0, HERE)
 from brows import part, write_positions  # noqa: E402
 from correctives import smooth  # noqa: E402
 from glb import Glb  # noqa: E402
-from refine import Writer, armature, read  # noqa: E402
+from refine import Writer, armature, divide_mesh, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_teeth"
-VERSION = 3
+VERSION = 4
 #: The upper front teeth's gum line above the base's feet (metres): where
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
@@ -117,6 +117,10 @@ BACK_DARKEST, BACK_FROM, BACK_OVER = 0.35, 0.010, 0.016
 #: 12 mm), and in an open grin both rows read equally bright where the
 #: lower ones sit back in shadow.
 LOWER_LIGHT = 0.7
+#: The share of that darkening the gum takes: at all of it the gum above
+#: the upper back teeth, where a full smile lifts the lip off it, read as
+#: a dark strip between lip and teeth (the coordinator, 2026-12-24).
+GUM_SHARE = 0.35
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
@@ -157,6 +161,12 @@ LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2
 #: How far each upper tooth comes down past the lower teeth under it
 #: (metres): the rows meet when the jaw is shut.
 BITE = 0.0012
+#: Times each of the teeth's triangles is divided in four by Loop's rules
+#: (`refine.divide_mesh`), which round the surface between its corners:
+#: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and
+#: close up each crown showed flat facets and an angular outline (Paul's
+#: brief, 2026-12-24: tooth curvature and edge bevels).
+DIVISIONS = 1
 
 
 def teeth_of(model, positions):
@@ -469,7 +479,11 @@ def main():
     kept = back_light(model)
     kept = np.asarray(Image.fromarray(np.clip(kept * 255, 0, 255).astype(np.uint8)).resize(
         (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0
-    rgb = rgb * kept
+    value = rgb.max(axis=2)
+    saturation = (value - rgb.min(axis=2)) / np.maximum(value, 1.0)
+    gum = np.asarray(Image.fromarray(((saturation >= 0.35) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(4)), dtype=np.float32)[..., None] / 255.0
+    rgb = rgb * (kept + (1.0 - kept) * (1.0 - GUM_SHARE) * gum)
     out = io.BytesIO()
     Image.fromarray(np.clip(rgb * ENAMEL_TINT + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
     writer = Writer(model)
@@ -484,6 +498,11 @@ def main():
     print(f"Teeth: upper edge {(teeth[~lower, 1].min() - edge) * 1000:.1f} mm lower, "
           f"{crown.sum()} crown corners {LONGER}x longer, {lower.sum()} lower corners and the tongue "
           f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded, {closed} upper teeth brought down to the bite")
+    report = {}
+    for _ in range(DIVISIONS):
+        divide_mesh(model, "Teeth", lambda names, top, corners: np.ones(len(corners), dtype=bool), report)
+    print(f"Teeth: divided {DIVISIONS} times to {report.get('triangles', [0, 0])[1]} triangles, "
+          f"the surface moved at most {report.get('moved_mm', 0)} mm")
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(path)
 

@@ -321,11 +321,25 @@ def normals_of(points, triangles, count):
 
 
 def refine(model, report):
+    """Divides the hands' and the toes' skin (`PARTS_OF`)."""
+
+    def choose(names, top, corners):
+        wanted = np.array([any(name and name.startswith(side) and name[len(side):].startswith(PARTS_OF)
+                               for side in SIDES) for name in names])
+        return wanted[top][corners].all(axis=1)
+
+    divide_mesh(model, BODY, choose, report)
+
+
+def divide_mesh(model, node_name, choose, report):
+    """Divides the triangles of the node `node_name`'s mesh that
+    `choose(bone names, each corner's main bone, triangles)` picks, with
+    its bones, texture coordinates and shapes (see the module's text)."""
     nodes = model.json["nodes"]
-    node = next(n for n in nodes if n.get("name") == BODY and "mesh" in n)
+    node = next(n for n in nodes if n.get("name") == node_name and "mesh" in n)
     mesh = model.json["meshes"][node["mesh"]]
     if len(mesh["primitives"]) != 1:
-        raise ValueError("the body has more than one primitive")
+        raise ValueError(f"{node_name} has more than one primitive")
     primitive = mesh["primitives"][0]
     attributes = primitive["attributes"]
     names = [nodes[j].get("name") for j in model.json["skins"][node.get("skin", 0)]["joints"]]
@@ -340,14 +354,12 @@ def refine(model, report):
     if raw_weights.dtype != np.float32:
         weights /= np.iinfo(raw_weights.dtype).max
     if "JOINTS_1" in attributes:
-        raise ValueError("the body has more than four bones a corner")
+        raise ValueError(f"{node_name} has more than four bones a corner")
     corners = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     count = len(position)
 
     top = joints[np.arange(count), weights.argmax(axis=1)]
-    wanted = np.array([any(name and name.startswith(side) and name[len(side):].startswith(PARTS_OF)
-                           for side in SIDES) for name in names])
-    chosen = wanted[top][corners].all(axis=1)
+    chosen = choose(names, top, corners)
 
     place, places = weld(position)
     tris = place[corners]

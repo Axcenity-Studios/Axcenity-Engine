@@ -224,12 +224,36 @@ const PARTING: &[&str] = &[
 /// See [`PARTING`].
 pub const PARTING_LATER: f32 = 1.8;
 
+/// The controls that lift the corners and cheeks and narrow the eyes from
+/// below (FACS AU12 and AU6): at part strength they come in sooner, each
+/// taking the strength to the power `LEADING_SOONER`. At a straight share
+/// a Happy at 25 % lifted its corners too little to read and looked
+/// neutral or stern with its lips closed (the coordinator, 2026-12-24).
+const LEADING: &[&str] = &[
+    "Mouth_Smile_Left",
+    "Mouth_Smile_Right",
+    "Lip_Corner_Pull_Left",
+    "Lip_Corner_Pull_Right",
+    "Cheek_Raise_Left",
+    "Cheek_Raise_Right",
+    "Eye_Squint_Left",
+    "Eye_Squint_Right",
+];
+
+/// See [`LEADING`].
+pub const LEADING_SOONER: f32 = 0.55;
+
 /// The share of an expression's value `control` takes at `strength`: the
-/// strength itself, or for a control in [`PARTING`] its power
-/// `PARTING_LATER` between 0 and 1 (full strength and past it unchanged).
+/// strength itself, or between 0 and 1 its power `PARTING_LATER` for a
+/// control in [`PARTING`] and `LEADING_SOONER` for one in [`LEADING`]
+/// (full strength and past it unchanged).
 pub fn strength_for(control: &str, strength: f32) -> f32 {
-    if (0.0..1.0).contains(&strength) && PARTING.contains(&control) {
+    if !(0.0..1.0).contains(&strength) {
+        strength
+    } else if PARTING.contains(&control) {
         strength.powf(PARTING_LATER)
+    } else if LEADING.contains(&control) {
+        strength.powf(LEADING_SOONER)
     } else {
         strength
     }
