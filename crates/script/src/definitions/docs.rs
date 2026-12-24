@@ -4386,7 +4386,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "SidewalkWidth",
-        "Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs scored across every 1.5 m. 0, none, by default.",
+        "Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4396,7 +4396,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "VergeSurface",
-        "What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).",
+        "What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).",
     ),
     (
         ClassName::TerrainPath,

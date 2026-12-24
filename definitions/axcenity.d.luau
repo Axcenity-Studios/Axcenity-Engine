@@ -8636,13 +8636,13 @@ declare extern type TerrainPath extends Instance with
 	Curbs: boolean
 	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
 	CurbHeight: number
-	--- Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs scored across every 1.5 m. 0, none, by default.
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 	SidewalkWidth: number
 	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
 	--- Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
 	Verge: number
-	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
+	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
 	VergeSurface: any
 	--- Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
 	TreeGrateSpacing: number

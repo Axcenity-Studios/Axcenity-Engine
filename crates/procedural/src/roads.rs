@@ -153,14 +153,13 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
             }
         } else if verge > 0.0 {
             // A grass strip is the ground: a band of bare soil shows along
-            // each of its edges, against the curb and the sidewalk.
+            // each of its edges, against the curb and the sidewalk
+            // ([`streetscape::soil_edges`] lays both in this box, its top
+            // the ground there).
             let ground = if path.curbs { curb_top - 0.04 } else { 0.0 };
-            let soil = streetscape::SOIL_EDGE.min(verge / 4.0);
-            let (low, high) = (ground - 0.1, ground + 0.004);
-            for (a, b) in [(from, from + soil), (from + verge - soil, from + verge)] {
-                for flip in [false, true] {
-                    out.push(("VergeSoil", rectangle(a, b, low, high), flip));
-                }
+            let strip = rectangle(from, from + verge, ground - 0.1, ground);
+            for flip in [false, true] {
+                out.push(("VergeSoil", strip.clone(), flip));
             }
         }
         let from = from + verge;
@@ -372,6 +371,11 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
             (material, color, String::new())
         }
         ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
+        ("Sidewalks", _) => (
+            Material::Concrete,
+            SIDEWALK,
+            streetscape::SIDEWALK_MATERIAL.to_owned(),
+        ),
         _ => (Material::Concrete, SIDEWALK, String::new()),
     };
     Piece {
@@ -546,6 +550,14 @@ fn pieces(
             for (a, b) in streetscape::less(&stretches, &holes) {
                 let run = cut(&open, a, b);
                 if run.len() < 2 {
+                    continue;
+                }
+                if name == "VergeSoil" {
+                    let (inner, outer, ground) = verge_box(&outline);
+                    let part = streetscape::soil_edges(&run, (inner, outer), ground, flip);
+                    if !part.indices.is_empty() {
+                        put(&mut pieces, name, part, || solid_piece(path, name));
+                    }
                     continue;
                 }
                 let how = Sweep {

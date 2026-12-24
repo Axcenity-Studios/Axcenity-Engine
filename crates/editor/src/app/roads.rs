@@ -199,6 +199,30 @@ fn cobblestone_material() -> axcenity_assets::MaterialFile {
     photographed_material(&COBBLESTONE_MAPS, 2.4 / 0.35, Some(90.0))
 }
 
+/// The broom-finished concrete a sidewalk's slabs are drawn with
+/// (`assets/roads/textures/sidewalk.py` makes it), by the path each map
+/// is written to in a project.
+const SIDEWALK_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/sidewalk_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_rough_ao.jpg"),
+    ),
+];
+
+/// The sidewalk concrete's material file: its maps cover a slab, 1.5 m
+/// (4.3 units), each way, the broom's strokes running across the walk.
+fn sidewalk_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&SIDEWALK_MAPS, 1.5 / 0.35, None)
+}
+
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
 type Photographed = (
@@ -582,6 +606,55 @@ impl EditorApp {
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
             .is_some_and(|applied| applied.samples > 0);
         Some((path, spline_name, shaped))
+    }
+
+    /// Writes the sidewalk concrete ([`SIDEWALK_MATERIAL`]) into the
+    /// project, once, when a road's pieces first use it and it isn't there
+    /// (a project's own edit is kept). Run after the generators.
+    pub(super) fn install_used_sidewalk_concrete(&mut self) {
+        use axcenity_procedural::streetscape::SIDEWALK_MATERIAL;
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // The project it's known to be in, so it's looked for once.
+        static THERE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref() == Some(&project) {
+            return;
+        }
+        let used = self
+            .world
+            .all_below(self.world.workspace(), |class| {
+                class == ClassName::TerrainPath
+            })
+            .into_iter()
+            .filter_map(|path| self.world.get(path))
+            .flat_map(|path| path.children().to_vec())
+            .filter_map(|child| self.world.get(child))
+            .any(|part| {
+                part.property("MaterialVariant").and_then(Value::as_str) == Some(SIDEWALK_MATERIAL)
+            });
+        if !used {
+            return;
+        }
+        match write_photographed(
+            &project,
+            &SIDEWALK_MAPS,
+            SIDEWALK_MATERIAL,
+            &sidewalk_material(),
+        ) {
+            Ok(()) => {
+                self.assets.forget(SIDEWALK_MATERIAL);
+                *there = Some(project);
+            }
+            Err(error) => {
+                self.output.warning(format!(
+                    "The sidewalk's concrete couldn't be written: {error}."
+                ));
+                // Not again every frame.
+                *there = Some(project);
+            }
+        }
     }
 
     /// Writes into the project the pictures of the wear decals roads have

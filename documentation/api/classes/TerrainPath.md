@@ -180,7 +180,7 @@ How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default
 TerrainPath.SidewalkWidth: number
 ```
 
-Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs scored across every 1.5 m. 0, none, by default.
+Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 
 #### Crosswalks
 
@@ -204,7 +204,7 @@ Units of planting strip between each curb (or edge) and the sidewalk, only with 
 TerrainPath.VergeSurface: any
 ```
 
-What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
+What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
 
 #### TreeGrateSpacing
 

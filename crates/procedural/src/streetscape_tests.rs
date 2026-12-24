@@ -213,6 +213,82 @@ fn a_paver_strip_stands_between_curb_and_sidewalk_with_tree_grates() {
     assert!(frame.iter().any(|p| (p.x.abs() - hole).abs() < 0.01));
 }
 
+/// A made piece's triangles in the world.
+fn triangles(world: &World, assets: &Assets, id: InstanceId) -> Vec<[Vec3; 3]> {
+    let Some(Value::String(mesh)) = world.get(id).unwrap().property("MeshId") else {
+        panic!("no mesh");
+    };
+    let model = assets.model_blocking(mesh).unwrap();
+    let (at, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+    model
+        .primitives
+        .iter()
+        .flat_map(|p| {
+            p.indices.chunks(3).map(|t| {
+                std::array::from_fn(|k| at + Vec3::from(p.positions[t[k] as usize]) * size)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_grates_bars_never_meet_face_to_face_at_its_top() {
+    for shape in ["Square", "Round"] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);
+        set(&mut world, path, "Verge", Value::Number(4.0));
+        set(
+            &mut world,
+            path,
+            "VergeSurface",
+            item("TerrainPathVerge", "Pavers"),
+        );
+        set(&mut world, path, "TreeGrateSpacing", Value::Number(25.0));
+        set(
+            &mut world,
+            path,
+            "TreeGrateShape",
+            item("TerrainPathTreeGrate", shape),
+        );
+        let mut generators = Generators::default();
+        assert!(generators.update(&mut world, &assets).is_empty());
+        let middle = 10.0 + CURB_WIDTH + 2.0;
+        let grate = triangles(&world, &assets, child(&world, path, "TreeGrates").unwrap());
+        let near: Vec<[Vec3; 3]> = grate
+            .into_iter()
+            .filter(|t| {
+                t.iter()
+                    .all(|p| p.x.abs() < 2.0 && (p.z - middle).abs() < 2.0)
+            })
+            .collect();
+        let top = near.iter().flatten().map(|p| p.y).fold(f32::MIN, f32::max);
+        // Faces at the grate's top, seen from above.
+        let tops: Vec<[Vec3; 3]> = near
+            .into_iter()
+            .filter(|t| t.iter().all(|p| (p.y - top).abs() < 1e-4))
+            .collect();
+        assert!(!tops.is_empty());
+        let inside = |t: &[Vec3; 3], x: f32, z: f32| {
+            let side = |a: Vec3, b: Vec3| (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+            let s = [side(t[0], t[1]), side(t[1], t[2]), side(t[2], t[0])];
+            s.iter().all(|&v| v > 1e-6) || s.iter().all(|&v| v < -1e-6)
+        };
+        // No point of the top is covered by two faces there (one bar's
+        // through another's), on a grid off the bars' edges.
+        let mut x = -1.7 + 0.003_17;
+        while x < 1.7 {
+            let mut z = middle - 1.7 + 0.002_91;
+            while z < middle + 1.7 {
+                let over = tops.iter().filter(|t| inside(t, x, z)).count();
+                assert!(over <= 1, "{shape}: {over} faces meet at ({x}, {z})");
+                z += 0.013;
+            }
+            x += 0.013;
+        }
+    }
+}
+
 #[test]
 fn a_round_grate_sits_in_a_round_frame_with_pavers_round_it() {
     let mut world = World::new();
@@ -280,6 +356,24 @@ fn a_grass_strip_has_soil_along_its_edges_and_mulch_stays_above_the_ground() {
     let ground = settings.ground_offset(curb_back + 2.0);
     let top = at.iter().map(|p| p.y).fold(f32::MIN, f32::max);
     assert!(top > ground && top < ground + 0.01, "{top} over {ground}");
+    // Its edge on the grass's side wanders, and dips under the ground.
+    let edges: Vec<f32> = at
+        .iter()
+        .filter(|p| p.z > 0.0 && p.z < curb_back + 1.0 && p.y < ground)
+        .map(|p| p.z - curb_back)
+        .collect();
+    let (least, most) = edges
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), &w| (a.min(w), b.max(w)));
+    let soil = (0.05 / 0.35) as f32;
+    assert!(least >= soil * 0.5 - 1e-3 && most <= soil * 1.5 + 1e-3);
+    assert!(most - least > soil * 0.3, "{least} to {most}");
+    // The sidewalk is drawn in its broom-finished concrete.
+    let walk = child(&world, path, "Sidewalks").unwrap();
+    assert_eq!(
+        world.get(walk).unwrap().property("MaterialVariant"),
+        Some(&Value::String(streetscape::SIDEWALK_MATERIAL.into()))
+    );
 
     // A mulch strip: Apply's ground stays under the mulch's top.
     set(

@@ -38,8 +38,8 @@ const SLAB_EDGE_STEPS: usize = 3;
 /// how bright each is against the sidewalk's colour.
 pub(crate) const SLAB_TONES: [(&str, f32); 3] = [
     ("Sidewalks", 1.0),
-    ("SidewalksPale", 1.05),
-    ("SidewalksDeep", 0.94),
+    ("SidewalksPale", 1.08),
+    ("SidewalksDeep", 0.91),
 ];
 
 /// Units across a curb ramp's level bottom (1.2 m), and along the curb
@@ -79,6 +79,9 @@ const GRATE_BAR: f64 = 0.07;
 const GRATE_SLOT: f64 = 0.08;
 /// The gap between a grate's two halves.
 const GRATE_SPLIT: f64 = 0.03;
+/// Units a grate's ribs lie below its rings' tops (6 mm), so the rings
+/// run over them, as they're cast, rather than meeting them face to face.
+const RIB_DROP: f64 = 0.006 / 0.35;
 /// The width of the steel angle frame a grate sits in (50 mm), flush with
 /// the pavers round it.
 const GRATE_ANGLE: f64 = 0.05 / 0.35;
@@ -86,16 +89,25 @@ const GRATE_ANGLE: f64 = 0.05 / 0.35;
 /// the ground Apply lays behind a curb, so no grass shows through.
 const PIT_DEPTH: f64 = 0.035;
 
+/// The broom-finished concrete material file a sidewalk's slabs and
+/// ramps are drawn with (the editor writes it into a project when a road
+/// first uses it; without it they're the built-in Concrete).
+pub const SIDEWALK_MATERIAL: &str = "assets/materials/SidewalkConcrete.material.json";
+
 /// Colours (sRGB).
 pub(crate) const PAVERS: Color3 = Color3::new(0.52, 0.31, 0.24);
 pub(crate) const MULCH: Color3 = Color3::new(0.27, 0.18, 0.12);
 /// Bare garden soil, where a grass strip meets a curb or a sidewalk.
 pub(crate) const SOIL: Color3 = Color3::new(0.24, 0.19, 0.14);
-/// Units of that soil along each edge of a grass strip (50 mm).
+/// Units of that soil along each edge of a grass strip (50 mm on
+/// average: it wanders from half that to half as much again).
 pub(crate) const SOIL_EDGE: f64 = 0.05 / 0.35;
+/// Units between the cross sections of a soil edge, so its wandering
+/// shows.
+const SOIL_STEP: f64 = 0.35;
 const CAST_IRON: Color3 = Color3::new(0.14, 0.14, 0.13);
 const STEEL: Color3 = Color3::new(0.32, 0.32, 0.31);
-const TACTILE_YELLOW: Color3 = Color3::new(0.93, 0.71, 0.08);
+const TACTILE_YELLOW: Color3 = Color3::new(0.95, 0.73, 0.03);
 
 /// What a TerrainPath's planting strip is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -296,6 +308,123 @@ pub(crate) fn slabs(
         add(&mut tones[tone], body);
     }
     Ok(tones)
+}
+
+/// The bare soil along both edges of a grass strip from `inner` to
+/// `outer` units out from `run` (to its left if `left`), the ground there
+/// `ground` units above the run: against the curb or the sidewalk it lies
+/// a little above the ground, just under the concrete's top, and slopes
+/// under the ground towards the grass, so the grass meets it along an
+/// uneven line. Each edge's width wanders along it.
+pub(crate) fn soil_edges(
+    run: &[DVec3],
+    (inner, outer): (f64, f64),
+    ground: f64,
+    left: bool,
+) -> Body {
+    let mut body = Body::default();
+    let length: f64 = run.windows(2).map(|w| flat(w[0], w[1])).sum();
+    if length < SOIL_STEP || outer - inner < 4.0 * SOIL_EDGE * 0.5 {
+        return body;
+    }
+    let side = if left { -1.0 } else { 1.0 };
+    let widest = ((outer - inner) / 4.0).min(SOIL_EDGE * 1.5);
+    let steps = (length / SOIL_STEP).ceil() as usize;
+    let stations: Vec<(DVec3, DVec3)> = (0..=steps)
+        .map(|i| {
+            let (at, way) = at_along(run, length * i as f64 / steps as f64);
+            (at, right_of(way) * side)
+        })
+        .collect();
+    let seed = place_hash(run[0]);
+    for (edge, (wall, into)) in [(inner, 1.0), (outer, -1.0)].into_iter().enumerate() {
+        let seed = seed.wrapping_add(edge as u64 * 0x9e37_79b9);
+        // Each cross section: the soil's top against the concrete, its
+        // middle and its edge just under the ground, the grass's side.
+        let rows: Vec<[DVec3; 3]> = stations
+            .iter()
+            .enumerate()
+            .map(|(i, &(at, right))| {
+                let d = length * i as f64 / steps as f64;
+                let width = (SOIL_EDGE * (0.5 + wobble(d, seed))).min(widest);
+                let rise = 0.004 + 0.004 * wobble(d * 1.7, seed ^ 0x51);
+                let point = |x: f64, y: f64| at + right * x + DVec3::Y * y;
+                [
+                    point(wall, ground + rise),
+                    point(wall + into * width * 0.45, ground + rise * 0.6),
+                    point(wall + into * width, ground - 0.015),
+                ]
+            })
+            .collect();
+        add(&mut body, ribbon(&rows, length / steps as f64));
+    }
+    body
+}
+
+/// A surface through `rows` of three points each, facing up, shaded
+/// smoothly: `step` units between rows, for its texture.
+fn ribbon(rows: &[[DVec3; 3]], step: f64) -> Body {
+    let mut body = Body::default();
+    let mut normals = vec![[DVec3::ZERO; 3]; rows.len()];
+    let mut quads = Vec::new();
+    for i in 0..rows.len().saturating_sub(1) {
+        for j in 0..2 {
+            let q = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)];
+            let at = |(a, b): (usize, usize)| rows[a][b];
+            let mut face = (at(q[2]) - at(q[0])).cross(at(q[1]) - at(q[3]));
+            if face.y < 0.0 {
+                face = -face;
+            }
+            for &(a, b) in &q {
+                normals[a][b] += face;
+            }
+            quads.push(q);
+        }
+    }
+    for q in quads {
+        let base = body.positions.len() as u32;
+        let at = |(a, b): (usize, usize)| rows[a][b];
+        for &(a, b) in &q {
+            let p = at((a, b));
+            let n = normals[a][b].try_normalize().unwrap_or(DVec3::Y);
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
+            body.uvs
+                .push([(a as f64 * step / 8.0) as f32, b as f32 * 0.02]);
+        }
+        // Facing up, whichever way the rows run.
+        let up = (at(q[1]) - at(q[0])).cross(at(q[2]) - at(q[0])).y > 0.0;
+        if up {
+            body.indices
+                .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        } else {
+            body.indices
+                .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+        }
+    }
+    body
+}
+
+/// A smooth wandering from 0 to 1 along `d` units, different for each
+/// `seed`: two rows of random heights, one every 0.9 units and one every
+/// 0.45, eased between.
+fn wobble(d: f64, seed: u64) -> f64 {
+    let row = |d: f64, cell: f64, salt: u64| {
+        let at = d / cell;
+        let k = at.floor();
+        let height = |k: f64| {
+            let bytes = [
+                (k as i64).to_le_bytes(),
+                seed.wrapping_add(salt).to_le_bytes(),
+            ]
+            .concat();
+            (crate::terrain_scatter::fnv(&bytes) % 1000) as f64 / 999.0
+        };
+        let t = at - k;
+        let t = t * t * (3.0 - 2.0 * t);
+        height(k) * (1.0 - t) + height(k + 1.0) * t
+    };
+    row(d, 0.9, 0) * 0.7 + row(d, 0.45, 7) * 0.3
 }
 
 /// A hash of where `at` is seen from above, to a tenth of a unit.
@@ -552,7 +681,12 @@ pub(crate) fn corner_ramp(
     }
     let tile = 8.0;
     let curb_body = loft(&stations, &curbs, &creases, tile);
-    let walk_body = loft(&stations, &walks, &creases, tile);
+    let mut walk_body = loft(&stations, &walks, &creases, tile);
+    // The broom's strokes run across the way down a ramp, along the arc,
+    // as they're drawn for grip (on a sidewalk, across the walk).
+    for uv in &mut walk_body.uvs {
+        uv.swap(0, 1);
+    }
     for (name, body) in [("Curbs", curb_body), ("Sidewalks", walk_body)] {
         if let Some(have) = pieces.iter_mut().find(|p| p.name == name) {
             add(&mut have.body, body);
@@ -971,8 +1105,9 @@ fn square_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, B
         let (a, b) = (r - GRATE_BAR, r);
         bar((-b, b), (a, b), thin);
         bar((-b, b), (-b, -a), thin);
+        // Each ring's sides stop at its half's split edge.
         for sign in [-1.0, 1.0] {
-            let z = (sign * s, sign * a);
+            let z = (sign * (s + f * 0.6), sign * a);
             let z = (z.0.min(z.1), z.0.max(z.1));
             bar((-b, -a), z, thin);
             bar((a, b), z, thin);
@@ -981,16 +1116,12 @@ fn square_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, B
     }
     // Ribs from the opening out to the frame, under the rings.
     let rib = 0.05;
+    let mut rib_bar =
+        |x: (f64, f64), z: (f64, f64)| add(&mut grate, seat.bar(x, z, RIB_DROP, GRATE_DEPTH * 0.6));
     for sign in [-1.0f64, 1.0] {
         let z = (sign * GRATE_OPENING, sign * (half - f));
-        bar((-rib, rib), (z.0.min(z.1), z.0.max(z.1)), GRATE_DEPTH * 0.6);
+        rib_bar((-rib, rib), (z.0.min(z.1), z.0.max(z.1)));
     }
-    bar((GRATE_OPENING, half - f), (-rib, rib), GRATE_DEPTH * 0.6);
-    bar(
-        (-(half - f), -GRATE_OPENING),
-        (-rib, rib),
-        GRATE_DEPTH * 0.6,
-    );
     grate.pieces = vec![slab_hull(seat, half)];
     // The angle: a flat steel band round the grate, down into the ground.
     let mut frame = Body::default();
@@ -1016,33 +1147,38 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
     let s = GRATE_SPLIT / 2.0;
     let f = GRATE_FRAME;
     // Each half: from just past the split on one side round to the other.
-    let halves = |r: f64| {
-        let gap = (s / r).clamp(0.0, 0.5).asin();
+    // Each half: from `edge` past the split on one side round to the other.
+    let halves = |r: f64, edge: f64| {
+        let gap = (edge / r).clamp(0.0, 0.5).asin();
         [(gap, PI - gap), (PI + gap, TAU - gap)]
     };
-    let mut band = |(r0, r1): (f64, f64), d: f64| {
-        for span in halves(r0) {
+    let mut band = |(r0, r1): (f64, f64), edge: f64, d: f64| {
+        for span in halves(r0, edge) {
             add(&mut grate, ring_band(seat, (r0, r1), span, (0.0, d)));
         }
     };
-    band((half - f, half), GRATE_DEPTH);
-    band((GRATE_OPENING - GRATE_BAR, GRATE_OPENING), GRATE_DEPTH);
+    band((half - f, half), s, GRATE_DEPTH);
+    band((GRATE_OPENING - GRATE_BAR, GRATE_OPENING), s, GRATE_DEPTH);
+    // The rings between stop at their half's split edge.
     let mut r = GRATE_OPENING + GRATE_SLOT;
     while r + GRATE_BAR <= half - f - GRATE_SLOT + 1e-6 {
-        band((r, r + GRATE_BAR), GRATE_DEPTH * 0.8);
+        band((r, r + GRATE_BAR), s + f * 0.6, GRATE_DEPTH * 0.8);
         r += GRATE_BAR + GRATE_SLOT;
     }
-    // Each half's straight edges along the split, and ribs.
+    // Each half's straight edges along the split, and ribs. The edges
+    // stop at the rim's inner edge, whose straight steps (at most 0.25
+    // units long round its outside) cut inside its circle.
+    let reach = (half - f) * (0.125 / half).cos() - 1e-4;
     for sign in [-1.0, 1.0] {
         let z = (sign * s, sign * (s + f * 0.6));
         let z = (z.0.min(z.1), z.0.max(z.1));
         add(
             &mut grate,
-            seat.bar((-(half - f), -GRATE_OPENING), z, 0.0, GRATE_DEPTH),
+            seat.bar((-reach, -GRATE_OPENING), z, 0.0, GRATE_DEPTH),
         );
         add(
             &mut grate,
-            seat.bar((GRATE_OPENING, half - f), z, 0.0, GRATE_DEPTH),
+            seat.bar((GRATE_OPENING, reach), z, 0.0, GRATE_DEPTH),
         );
     }
     let rib = 0.05;
@@ -1055,7 +1191,7 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
         add(
             &mut grate,
             crate::road_props::cuboid(
-                seat.at(c * mid, -GRATE_DEPTH * 0.3, sn * mid),
+                seat.at(c * mid, -RIB_DROP - GRATE_DEPTH * 0.3, sn * mid),
                 [along, DVec3::Y, along.cross(DVec3::Y).normalize_or_zero()],
                 [(half - f - GRATE_OPENING) / 2.0, GRATE_DEPTH * 0.3, rib],
             ),
