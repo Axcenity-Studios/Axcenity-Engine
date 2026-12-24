@@ -281,3 +281,72 @@ fn nothing_drawn_is_nothing_written() {
     let objects = list_objects(&glb, ModelFormat::Gltf).unwrap();
     assert!(objects.is_empty(), "{objects:?}");
 }
+
+#[test]
+fn prim_names_are_usd_identifiers() {
+    use crate::scene_export::prim_name;
+    assert_eq!(prim_name("Level 1"), "Level_1");
+    assert_eq!(prim_name("1st floor"), "_1st_floor");
+    assert_eq!(prim_name("Küche"), "K_che");
+    assert_eq!(prim_name("???"), "Object");
+    assert_eq!(prim_name(""), "Object");
+}
+
+#[test]
+fn a_usd_export_is_in_metres_with_its_tree_and_shared_looks() {
+    use crate::scene_export::export_usda;
+    let nodes = house();
+    let files = export_usda(&nodes, &options(&nodes), "My House", |_| None);
+    let usda = &files.usda;
+    assert!(usda.starts_with("#usda 1.0"), "{}", &usda[..40]);
+    assert!(usda.contains("defaultPrim = \"My_House\""), "{usda}");
+    assert!(usda.contains("metersPerUnit = 1"));
+    assert!(usda.contains("upAxis = \"Y\""));
+    for prim in [
+        "def Xform \"House\"",
+        "def Xform \"Level_1\"",
+        "def Mesh \"Wall\"",
+        "def Mesh \"Door\"",
+        "def Mesh \"Floor\"",
+    ] {
+        assert!(usda.contains(prim), "{prim} in\n{usda}");
+    }
+    assert_eq!(files.report.parts, 3);
+    assert_eq!(files.report.materials, 2, "the wall and floor share Brick");
+    assert_eq!(usda.matches("def Material ").count(), 2);
+    assert_eq!(usda.matches("rel material:binding").count(), 3);
+    assert!(files.textures.is_empty());
+
+    // In engine units the stage says how long a unit is.
+    let units = ExportOptions {
+        scale: Scale::Units,
+        ..options(&nodes)
+    };
+    let files = export_usda(&nodes, &units, "House", |_| None);
+    assert!(
+        files.usda.contains("metersPerUnit = 0.35"),
+        "{}",
+        &files.usda[..300]
+    );
+}
+
+#[test]
+fn a_part_with_two_looks_gets_a_subset_for_each() {
+    use crate::scene_export::export_usda;
+    let mut wall = part(
+        "Wall",
+        [4.0, 3.0, 0.5],
+        [0.0; 3],
+        look("Brick", [0.6, 0.2, 0.1, 1.0]),
+    );
+    wall.looks.push(look("Paint", [0.9, 0.9, 0.85, 1.0]));
+    for triangle in wall.mesh.triangles.iter_mut().take(2) {
+        triangle.surface = crate::Surface::Outer(1);
+    }
+    let nodes = vec![node(None, wall)];
+    let files = export_usda(&nodes, &options(&nodes), "Wall", |_| None);
+    let usda = &files.usda;
+    assert_eq!(usda.matches("def GeomSubset ").count(), 2, "{usda}");
+    assert!(usda.contains("uniform token subsetFamily:materialBind:familyType = \"partition\""));
+    assert_eq!(files.report.materials, 2);
+}
