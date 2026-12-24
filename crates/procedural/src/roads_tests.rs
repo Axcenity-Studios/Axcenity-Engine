@@ -451,29 +451,35 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
         &[],
     );
     assert_eq!(places.len(), 2, "{places:?}");
-    let covers = made(&world, path)
+    // Long roads come in stretches, so the covers may be in several parts.
+    let covers: Vec<_> = made(&world, path)
         .into_iter()
-        .find(|(name, _)| name == "Manholes")
+        .filter(|(name, _)| name == "Manholes")
         .map(|(_, id)| id)
-        .expect("manhole covers");
-    let part = world.get(covers).unwrap();
-    assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+        .collect();
+    assert!(!covers.is_empty(), "manhole covers");
     // Worn tops and the tar round them are their own looks.
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
     for look in ["ManholeTops", "ManholeSeams"] {
         assert!(names.iter().any(|n| n == look), "{look} in {names:?}");
     }
-    let mesh = part.property("MeshId").and_then(Value::as_str).unwrap();
-    let model = assets.model_blocking(mesh).unwrap();
-    let (at, size) = (
-        vector(&world, covers, "Position"),
-        vector(&world, covers, "Size"),
-    );
-    let corners: Vec<Vec3> = model.primitives[0]
-        .positions
-        .iter()
-        .map(|&p| Vec3::from(p) * size + at)
-        .collect();
+    let mut corners: Vec<Vec3> = Vec::new();
+    for &covers in &covers {
+        let part = world.get(covers).unwrap();
+        assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+        let mesh = part.property("MeshId").and_then(Value::as_str).unwrap();
+        let model = assets.model_blocking(mesh).unwrap();
+        let (at, size) = (
+            vector(&world, covers, "Position"),
+            vector(&world, covers, "Size"),
+        );
+        corners.extend(
+            model.primitives[0]
+                .positions
+                .iter()
+                .map(|&p| Vec3::from(p) * size + at),
+        );
+    }
     let top = crate::paths::SURFACE_RISE;
     for (along, side) in [(-150.0f32, 1.0f32), (150.0, -1.0)] {
         let mine: Vec<&Vec3> = corners
