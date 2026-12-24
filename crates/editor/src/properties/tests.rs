@@ -1836,3 +1836,112 @@ mod layout_fix_tests {
         }
     }
 }
+
+mod parts_and_lights_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    /// Every property of every class is in one of its sections: one
+    /// named only in other classes' groups (a gear's Enabled, a probe's
+    /// BlendDistance, an Attachment's Position) used to be hidden.
+    #[test]
+    fn no_class_hides_a_property() {
+        for class in ClassName::ALL {
+            let mut world = World::new();
+            let Ok(id) = world.create(class) else {
+                continue;
+            };
+            let instance = world.get(id).unwrap();
+            let shown = sections(instance);
+            for (name, _) in instance.properties() {
+                assert!(
+                    shown
+                        .iter()
+                        .any(|section| section.properties.iter().any(|(n, _)| *n == name)),
+                    "{class:?}'s {name} is in no section"
+                );
+            }
+        }
+    }
+
+    /// A lamp shows Brightness with artistic light units and Lumens with
+    /// physical ones, never both, and its shadow start only with shadows
+    /// on; its Color is in its Light section.
+    #[test]
+    fn a_lamp_shows_the_strength_its_light_units_use() {
+        let mut world = World::new();
+        let light = world.create(ClassName::SpotLight).unwrap();
+        world.set_parent(light, Some(world.workspace())).unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        let shown = shown_with_filter(&world, light, "");
+        assert!(
+            has(&shown, "Brightness") && !has(&shown, "Lumens"),
+            "{shown:?}"
+        );
+        assert!(!has(&shown, "Appearance"), "Color is in Light: {shown:?}");
+        assert!(has(&shown, "°"), "the angle says its unit: {shown:?}");
+        world
+            .set_property(
+                world.lighting(),
+                "LightUnits",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "LightUnits".to_owned(),
+                    item: "Physical".to_owned(),
+                }),
+            )
+            .unwrap();
+        world
+            .set_property(light, "Shadows", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, light, "");
+        assert!(has(&shown, "Lumens") && has(&shown, "lm"), "{shown:?}");
+        assert!(!has(&shown, "Brightness"), "{shown:?}");
+    }
+
+    /// The SoundService is three sections, and the weather's volumes hide
+    /// while weather sounds are off; a Sound's two fade distances are one
+    /// row, shown only while it's placed.
+    #[test]
+    fn sound_settings_are_grouped_and_hide_what_does_nothing() {
+        let mut world = World::new();
+        let service = world.sound_service();
+        let titles: Vec<&str> = sections(world.get(service).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(titles, ["Acoustics", "Footsteps", "Weather Sounds"]);
+        let shown = shown_with_filter(&world, service, "");
+        assert!(shown.iter().any(|t| t == "Thunder"), "{shown:?}");
+        world
+            .set_property(service, "WeatherSounds", Value::Bool(false))
+            .unwrap();
+        let shown = shown_with_filter(&world, service, "");
+        assert!(!shown.iter().any(|t| t == "Thunder"), "{shown:?}");
+
+        let sound = world.create(ClassName::Sound).unwrap();
+        world.set_parent(sound, Some(world.workspace())).unwrap();
+        world
+            .set_property(sound, "Spatial", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, sound, "Fade");
+        assert!(shown.iter().any(|t| t == "Fade Distance"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t.contains("Max")), "{shown:?}");
+    }
+
+    /// A light probe volume says it isn't baked yet and offers Bake
+    /// Probes instead of a text box for its bake's file.
+    #[test]
+    fn a_probe_offers_bake_probes() {
+        let mut world = World::new();
+        let probe = world.create(ClassName::LightProbeVolume).unwrap();
+        world.set_parent(probe, Some(world.workspace())).unwrap();
+        let shown = shown_with_filter(&world, probe, "");
+        for text in ["Not baked yet", "Blend Distance"] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+        assert!(
+            shown.iter().any(|t| t.ends_with("Bake Probes")),
+            "{shown:?}"
+        );
+    }
+}

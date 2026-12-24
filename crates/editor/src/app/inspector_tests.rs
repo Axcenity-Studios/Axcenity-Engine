@@ -44,3 +44,15 @@ fn a_weather_preset_sets_the_weather_and_the_wind_as_one_undo_step() {
     assert_eq!(get(&app, "SnowCover"), Some(Value::Number(0.0)));
     assert_eq!(wind(&app), before);
 }
+
+/// A probe's Bake Probes button asks for the same bake as the ribbon's.
+#[test]
+fn bake_probes_in_properties_asks_for_the_ribbons_bake() {
+    let mut app = EditorApp::new(None);
+    let probe = app.world.create(ClassName::LightProbeVolume).unwrap();
+    app.world
+        .set_parent(probe, Some(app.world.workspace()))
+        .unwrap();
+    app.apply(probe, Edit::BakeProbes);
+    assert!(app.bake_probes_asked);
+}
