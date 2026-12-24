@@ -394,6 +394,11 @@ const STRAND_WIDTH_STEPS: f32 = 1.0e6;
 // A whole pixel: any narrower and a strand lying between two pixels'
 // middles covers neither (without TAA's jitter, it's never drawn).
 const STRAND_LEAST_PIXELS: f32 = 1.0;
+// How far out across a lock (from its middle, 0, to its edge, 1) its
+// opacity starts to fade (after its colour has started to darken).
+const STRAND_SOFT_EDGE: f32 = 0.6;
+// How much lighter a lock is in its middle and darker at its edges.
+const LOCK_EDGE_SHADE: f32 = 0.2;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -401,8 +406,9 @@ const STRAND_MARK: f32 = 2.0;
 // A bigger map only gets strands a little wider and fainter than they
 // need be, which its filter averages the same.
 const STRAND_SHADOW_TEXELS: f32 = 2048.0;
-// How much darker or lighter one strand is than the next.
-const STRAND_SHADE_SPREAD: f32 = 0.2;
+// How much darker or lighter one strand is than the next (from 25%
+// darker to 25% lighter): a thin lock reads apart from its neighbours.
+const STRAND_SHADE_SPREAD: f32 = 0.5;
 // How far toward the camera a strand is drawn (units: 2 mm), so one lying
 // on the hairstyle's own mesh under it (assets' groom.rs `lifted_out`)
 // wins the depth test against it. Moved along the line of sight, a strand
@@ -438,6 +444,55 @@ fn is_strand_corner(w: f32) -> bool {
 // by the side it's seen from, so only its size counts).
 fn is_strand_pixel(in: VertexOut) -> bool {
     return abs(in.tangent.w) >= 1.5;
+}
+
+// Where across its ribbon a strand corner is, as `item_vertex` puts it in
+// `rise` (snow's, which strands never take): from -3 on one side to -1 on
+// the other, always below 0 so no snow is drawn on it.
+fn strand_rise(side: f32) -> f32 {
+    return -2.0 - side;
+}
+
+// How much darker a hairstyle's mesh under its locks is drawn (0 to 1),
+// from its corner's tangent `w`: between 1.05 and 1.45 (`groom::under_code`),
+// where other corners' is 1 and strands' 2 or more; 0 for any other.
+fn under_layer(w: f32) -> f32 {
+    let size = abs(w);
+    return select(0.0, clamp((size - 1.05) / 0.4, 0.0, 1.0), size > 1.02 && size < 1.5);
+}
+
+// The `rise` a corner of that mesh carries its darkness in: from -0.05
+// (none) to -0.55 (black), between snow's (0 and over) and strands' (-1 and
+// under).
+fn under_rise(under: f32) -> f32 {
+    return -0.05 - 0.5 * under;
+}
+
+// A pixel's colour factor for being on that mesh: 1 off it.
+fn under_layer_shade(in: VertexOut) -> f32 {
+    let on = in.rise < -0.02 && in.rise > -0.8;
+    return select(1.0, 1.0 - clamp((-in.rise - 0.05) / 0.5, 0.0, 1.0), on);
+}
+
+// A lock's colour factor: lighter in its middle and darker toward its
+// edges (`LOCK_EDGE_SHADE` either way), as much lighter as darker over
+// what it shows, so a head of locks is no darker than its mesh was (the
+// shaded side went near black with darker edges alone, 2026-12-24). A
+// thin strand, which its ribbon doesn't show whole, is left as it is.
+fn lock_edge_shade(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = mix(1.0 + LOCK_EDGE_SHADE, 1.0 - LOCK_EDGE_SHADE, smoothstep(0.0, 1.0, across));
+    return select(1.0, edge, in.slab.y > 0.999);
+}
+
+// A strand pixel's opacity: its colour's alpha times the share of the
+// drawn ribbon the strand really covers. A ribbon the strand covers whole
+// (a lock, wider than a pixel or two) fades out over its outer third each
+// side, so a lock is soft at its edges as a real one is, not a flat band.
+fn strand_opacity(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = 1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across);
+    return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 
 // A strand corner's width (a share of its model's height) and how far

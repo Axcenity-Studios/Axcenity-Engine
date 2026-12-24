@@ -118,7 +118,9 @@ fn reflect_hit_light(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec
         }
         light += lamp.radiance_cone.rgb * reach.w * facing / PI;
     }
-    light += surrounding_diffuse(position, n, frame.sky_top.w);
+    // The sky's share kept off what's under a roof, as on the screen: a
+    // closed room's walls seen in a reflection aren't sky lit either.
+    light += surrounding_diffuse_roofed(position, n, frame.sky_top.w, sky_open_traced(position, n));
     return color * light;
 }
 

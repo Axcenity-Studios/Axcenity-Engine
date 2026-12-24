@@ -1,5 +1,5 @@
 category = "feature"
-subsystem = "rendering"
+subsystem = "renderer"
 title = "Dense leaves and fences get automatic detail levels"
 details = "Cut-out meshes such as scanned plants' leaves and fences now draw with virtual geometry, as solid meshes already did, once they have 16,384 triangles or more. Each simpler level keeps every leaf's outline, so leaves never shrink or disappear far away; only the detail inside each leaf is taken away. Plants made of flat cards have nothing inside a leaf to take away, so they keep their usual levels of detail."
 features = []

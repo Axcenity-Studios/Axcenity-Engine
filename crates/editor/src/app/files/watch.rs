@@ -201,7 +201,7 @@ impl EditorApp {
     }
 
     /// The world file changed: load it, unless the world has unsaved changes.
-    pub(super) fn world_file_changed(&mut self) {
+    pub(in crate::app) fn world_file_changed(&mut self) {
         let Some(project) = &mut self.project else {
             return;
         };

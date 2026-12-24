@@ -81,7 +81,7 @@ fn ui_properties_only_appear_in_the_ui_section_for_ui_instances() {
     let frame = world.create(ClassName::Frame).unwrap();
     let sections = sections(world.get(frame).unwrap());
 
-    assert_eq!(titles(&sections), ["UI"]);
+    assert_eq!(titles(&sections), ["Layout", "Look", "Interaction"]);
     assert!(
         sections[0]
             .properties
@@ -2092,5 +2092,124 @@ mod water_emitter_and_joint_tests {
             titles,
             ["Joint", "Limits", "Slide Motor", "Turn Motor", "Display"]
         );
+    }
+}
+mod vehicle_controller_and_ui_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    fn placed(world: &mut World, class: ClassName) -> InstanceId {
+        let id = world.create(class).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        id
+    }
+
+    /// Seats, controllers, UI elements, movers, wheels, Clickables and
+    /// Mechanisms have a section for every setting: nothing is left under
+    /// Other.
+    #[test]
+    fn batch_d_classes_leave_nothing_under_other() {
+        for class in [
+            ClassName::VehicleSeat,
+            ClassName::Seat,
+            ClassName::ThirdPersonController,
+            ClassName::TextLabel,
+            ClassName::TextButton,
+            ClassName::Frame,
+            ClassName::LinearVelocity,
+            ClassName::AngularVelocity,
+            ClassName::VectorForce,
+            ClassName::Torque,
+            ClassName::AlignPosition,
+            ClassName::AlignOrientation,
+            ClassName::ClickDetector,
+            ClassName::VehicleWheel,
+            ClassName::Mechanism,
+        ] {
+            let mut world = World::new();
+            let id = world.create(class).unwrap();
+            let titles: Vec<&str> = sections(world.get(id).unwrap())
+                .iter()
+                .map(|section| section.title)
+                .collect();
+            assert!(!titles.contains(&"Other"), "{class:?}: {titles:?}");
+        }
+    }
+
+    /// A VehicleSeat's engine speeds are one row and what it's told while
+    /// driven is folded; a controller is five sections, and turns to face
+    /// its way at a speed only while it auto-rotates.
+    #[test]
+    fn a_car_and_a_controller_show_their_main_rows() {
+        let mut world = World::new();
+        let seat = placed(&mut world, ClassName::VehicleSeat);
+        let shown = shown_with_filter(&world, seat, "");
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        assert!(
+            has(&shown, "Engine Speed") && !has(&shown, "Redline Rpm"),
+            "{shown:?}"
+        );
+        assert!(!has(&shown, "Throttle"), "{shown:?}");
+        assert!(is_advanced(ClassName::VehicleSeat, "Throttle"));
+
+        let controller = placed(&mut world, ClassName::ThirdPersonController);
+        let titles: Vec<&str> = sections(world.get(controller).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "Movement",
+                "Jumping",
+                "Crouch and Swim",
+                "Climbing",
+                "Camera"
+            ]
+        );
+        let hidden = |world: &World, name: &str| {
+            groups::hidden_by(world, world.get(controller).unwrap(), name)
+        };
+        assert!(!hidden(&world, "TurnSpeed") && hidden(&world, "CameraMaxZoomDistance"));
+        world
+            .set_property(controller, "AutoRotate", Value::Bool(false))
+            .unwrap();
+        assert!(hidden(&world, "TurnSpeed"));
+    }
+
+    /// A UI element's transparencies are scrub boxes in percent (no
+    /// round-thumb slider), its colors under Look and its words under
+    /// Text; a one-attachment mover shows its world target, a
+    /// two-attachment one its Attachment B.
+    #[test]
+    fn ui_and_movers_show_what_they_use() {
+        let mut world = World::new();
+        let label = placed(&mut world, ClassName::TextLabel);
+        let titles: Vec<&str> = sections(world.get(label).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(titles, ["Layout", "Look", "Text", "Interaction"]);
+        let shown = shown_with_filter(&world, label, "");
+        assert!(shown.iter().any(|t| t == "%"), "{shown:?}");
+
+        let align = placed(&mut world, ClassName::AlignPosition);
+        let has = |world: &World, text: &str| {
+            shown_with_filter(world, align, "")
+                .iter()
+                .any(|t| t == text)
+        };
+        assert!(has(&world, "Attachment B") && !has(&world, "Target"));
+        world
+            .set_property(
+                align,
+                "Mode",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PositionAlignmentMode".to_owned(),
+                    item: "OneAttachment".to_owned(),
+                }),
+            )
+            .unwrap();
+        assert!(!has(&world, "Attachment B") && has(&world, "Target"));
     }
 }

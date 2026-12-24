@@ -187,10 +187,14 @@ PLANT_MODELS = {
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
-# `bake.py`): each file's prefix, the Poly Haven set and its authors.
+# `bake.py`): each file's prefix, the set, its page and its authors.
 ROAD_MAPS = {
-    "asphalt": ("Clean Asphalt", "clean_asphalt", "Dimitrios Savva"),
-    "cobblestone": ("Cobblestone Floor 03", "cobblestone_floor_03", "Rob Tuytel"),
+    "asphalt": ("Asphalt 015 from ambientCG", "https://ambientcg.com/view?id=Asphalt015", "Lennart Demes"),
+    "cobblestone": (
+        "Cobblestone Floor 03 from Poly Haven",
+        "https://polyhaven.com/a/cobblestone_floor_03",
+        "Rob Tuytel",
+    ),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -494,7 +498,7 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
         fill(
             "assets/roads/textures/ (built into the editor and written into a project "
             "with the material file of a road's asphalt or cobblestone surface) are baked by bake.py "
-            "from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL "
+            "from ambientCG's and Poly Haven's 1K maps: the colour, the OpenGL "
             f"normal map, and roughness and ambient occlusion packed into one. Licence: {CC0}."
         )
     )
@@ -512,7 +516,7 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
         if prefix in used:
             out.append(
                 item(
-                    f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                    f"{title} by {authors} ({set_id}): "
                     f"{', '.join(sorted(used[prefix]))}."
                 )
             )
