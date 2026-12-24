@@ -151,6 +151,17 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
             for flip in [false, true] {
                 out.push(("Verge", strip.clone(), flip));
             }
+        } else if verge > 0.0 {
+            // A grass strip is the ground: a band of bare soil shows along
+            // each of its edges, against the curb and the sidewalk.
+            let ground = if path.curbs { curb_top - 0.04 } else { 0.0 };
+            let soil = streetscape::SOIL_EDGE.min(verge / 4.0);
+            let (low, high) = (ground - 0.1, ground + 0.004);
+            for (a, b) in [(from, from + soil), (from + verge - soil, from + verge)] {
+                for flip in [false, true] {
+                    out.push(("VergeSoil", rectangle(a, b, low, high), flip));
+                }
+            }
         }
         let from = from + verge;
         let walk = rectangle(from, from + f64::from(path.sidewalk), -BURY, walk_top);
@@ -313,6 +324,26 @@ fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: impl FnOnc
     }
 }
 
+/// Adds a sidewalk's slabs of each tone ([`streetscape::SLAB_TONES`]) to
+/// that tone's piece, each the sidewalk's look a little paler or deeper.
+fn put_slabs(pieces: &mut Vec<Piece>, path: &PathSettings, tones: [Body; 3]) {
+    for ((name, bright), part) in streetscape::SLAB_TONES.into_iter().zip(tones) {
+        if part.indices.is_empty() {
+            continue;
+        }
+        put(pieces, name, part, || {
+            let mut piece = solid_piece(path, "Sidewalks");
+            piece.name = name;
+            piece.color = Color3::new(
+                piece.color.r * bright,
+                piece.color.g * bright,
+                piece.color.b * bright,
+            );
+            piece
+        });
+    }
+}
+
 fn paint_piece(name: &'static str, color: Color3) -> Piece {
     Piece {
         name,
@@ -340,6 +371,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
                 .unwrap_or((Material::Concrete, SIDEWALK));
             (material, color, String::new())
         }
+        ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
         _ => (Material::Concrete, SIDEWALK, String::new()),
     };
     Piece {
@@ -348,8 +380,9 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         material,
         color,
         variant,
-        collides: true,
-        shadow: !matches!(name, "Surface" | "Corners"),
+        // Soil is only seen: the ground under it is walked on.
+        collides: name != "VergeSoil",
+        shadow: !matches!(name, "Surface" | "Corners" | "VergeSoil"),
     }
 }
 
@@ -488,10 +521,13 @@ fn pieces(
             continue;
         }
         let side = usize::from(flip);
-        if name == "Verge" {
+        if name == "Verge" || name == "VergeSoil" {
             // Open where its tree grates stand.
             let stretches = kept(length, &[&cuts.kerb[side]]);
-            let holes = if path.verge_surface == VergeSurface::Pavers && path.tree_grates > 0.0 {
+            let grates = name == "Verge"
+                && path.verge_surface == VergeSurface::Pavers
+                && path.tree_grates > 0.0;
+            let holes = if grates {
                 let (inner, outer, top) = verge_box(&outline);
                 streetscape::tree_grates(
                     &open,
@@ -501,6 +537,7 @@ fn pieces(
                     top,
                     -BURY,
                     flip,
+                    path.grate_shape,
                     &mut pieces,
                 )
             } else {
@@ -521,12 +558,13 @@ fn pieces(
             continue;
         }
         for run in runs(&[&cuts.kerb[side]]) {
-            let part = if name == "Sidewalks" {
-                streetscape::slabs(&outline, &run, closed, &how(flip), None)?
+            if name == "Sidewalks" {
+                let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
+                put_slabs(&mut pieces, path, tones);
             } else {
-                profile::sweep(&outline, &run, &how(flip))?
-            };
-            put(&mut pieces, name, part, || solid_piece(path, name));
+                let part = profile::sweep(&outline, &run, &how(flip))?;
+                put(&mut pieces, name, part, || solid_piece(path, name));
+            }
         }
     }
     if path.surface == Surface::Planks {
@@ -709,8 +747,8 @@ fn junction_pieces(
                 let part = profile::sweep(&curb, arc, &how)?;
                 put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
                 if walked {
-                    let part = streetscape::slabs(&outline, arc, false, &how, ends)?;
-                    put(pieces, "Sidewalks", part, || solid_piece(path, "Sidewalks"));
+                    let tones = streetscape::slabs(&outline, arc, false, &how, ends)?;
+                    put_slabs(pieces, path, tones);
                 }
             }
             if let Some(stretch) = ramp {

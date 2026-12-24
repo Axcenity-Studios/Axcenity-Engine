@@ -95,7 +95,10 @@ fn a_sidewalk_is_poured_as_slabs_with_joints_every_one_and_a_half_metres() {
         DVec2::new(15.0, 0.5),
         DVec2::new(10.0, 0.5),
     ];
-    let body = streetscape::slabs(&outline, &run, false, &Sweep::default(), None).unwrap();
+    let tones = streetscape::slabs(&outline, &run, false, &Sweep::default(), None).unwrap();
+    // The slabs are shared among the tones, more than one of them used.
+    assert!(tones.iter().filter(|t| !t.indices.is_empty()).count() > 1);
+    let positions: Vec<[f32; 3]> = tones.iter().flat_map(|t| t.positions.clone()).collect();
     // Seven slabs over 30 units (4.29 apart), each its own solid.
     let count = (30.0 / JOINT_SPACING).round();
     assert_eq!(count, 7.0);
@@ -104,21 +107,25 @@ fn a_sidewalk_is_poured_as_slabs_with_joints_every_one_and_a_half_metres() {
     for k in 1..count as usize {
         let joint = k as f64 * pitch;
         assert!(
-            body.positions.iter().all(|p| {
+            positions.iter().all(|p| {
                 let x = f64::from(p[0]);
                 x <= joint - 0.039 || x >= joint - 1e-3
             }),
             "a slab reaches into the joint at {joint}"
         );
     }
-    // The top's edges are tooled: some corners sit just below the top.
-    assert!(
-        body.positions
-            .iter()
-            .any(|p| (f64::from(p[1]) - (0.5 - 0.025)).abs() < 1e-4)
-    );
+    // The top's edges are rounded, as tooled: corners stand on a 12 mm
+    // quarter circle, some between the side's top and the top's edge.
+    let edge = 0.012 / 0.35;
+    let rounded = |p: &[f32; 3]| {
+        let (x, y) = (f64::from(p[2]), f64::from(p[1]));
+        let (cx, cy) = (15.0 - edge, 0.5 - edge);
+        let r = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+        x > cx + 1e-4 && y > cy + 1e-4 && (r - edge).abs() < 1e-4
+    };
+    assert!(positions.iter().any(rounded));
     // The slabs still run the whole length.
-    let far = body.positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+    let far = positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
     assert!((far - 30.0).abs() < 1e-3, "{far}");
 }
 
@@ -183,17 +190,117 @@ fn a_paver_strip_stands_between_curb_and_sidewalk_with_tree_grates() {
     };
     assert_eq!(spots(1.0), [-2, -1, 0, 1, 2], "{:?}", spots(1.0));
     assert_eq!(spots(-1.0), [-2, -1, 0, 1, 2]);
+    // The strip is open over the middle grate, its pavers laid up to the
+    // grate's frame on each side of it, and the frame stands round it.
     let pavers = corners(&world, &assets, verge);
+    let middle = curb_back + 2.0;
+    let (half, hole) = (0.6 / 0.35, 0.6 / 0.35 + 0.05 / 0.35);
     assert!(
         !pavers
             .iter()
-            .any(|p| p.x.abs() < 1.0 && p.y > 0.3 && p.z > 0.0),
+            .any(|p| p.x.abs() < half - 0.01 && (p.z - middle).abs() < half - 0.01 && p.y > 0.3),
         "the strip is open over the middle grate"
     );
+    assert!(
+        pavers.iter().any(|p| p.x.abs() < hole + 0.01
+            && (p.z - middle).abs() > hole - 0.01
+            && p.y > 0.3
+            && p.z > 0.0),
+        "pavers beside the middle grate"
+    );
+    let frames = child(&world, path, "TreeGrateFrames").expect("grate frames");
+    let frame = corners(&world, &assets, frames);
+    assert!(frame.iter().any(|p| (p.x.abs() - hole).abs() < 0.01));
 }
 
 #[test]
-fn a_grass_strip_is_the_ground_and_lays_nothing() {
+fn a_round_grate_sits_in_a_round_frame_with_pavers_round_it() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);
+    set(&mut world, path, "Verge", Value::Number(4.0));
+    set(
+        &mut world,
+        path,
+        "VergeSurface",
+        item("TerrainPathVerge", "Pavers"),
+    );
+    set(&mut world, path, "TreeGrateSpacing", Value::Number(25.0));
+    set(
+        &mut world,
+        path,
+        "TreeGrateShape",
+        item("TerrainPathTreeGrate", "Round"),
+    );
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let middle = 10.0 + CURB_WIDTH + 2.0;
+    let half = 0.6 / 0.35;
+    let ring = |id: InstanceId| -> Vec<f32> {
+        corners(&world, &assets, id)
+            .iter()
+            .filter(|p| p.x.abs() < 3.0 && p.z > 0.0)
+            .map(|p| (p.x * p.x + (p.z - middle) * (p.z - middle)).sqrt())
+            .collect()
+    };
+    // The grate's outer edge and its frame are round: their corners lie on
+    // circles round the trunk, none past the frame.
+    let grate = ring(child(&world, path, "TreeGrates").unwrap());
+    let edge = grate.iter().copied().fold(f32::MIN, f32::max);
+    assert!((edge - half).abs() < 0.01, "{edge}");
+    let frame = ring(child(&world, path, "TreeGrateFrames").unwrap());
+    let rim = frame.iter().copied().fold(f32::MIN, f32::max);
+    assert!((rim - (half + 0.05 / 0.35)).abs() < 0.01, "{rim}");
+    // Pavers fill the square round it right up to the frame.
+    let pavers = ring(child(&world, path, "Verge").unwrap());
+    let nearest = pavers.iter().copied().fold(f32::MAX, f32::min);
+    assert!((nearest - rim).abs() < 0.01, "{nearest}");
+}
+
+#[test]
+fn a_grass_strip_has_soil_along_its_edges_and_mulch_stays_above_the_ground() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);
+    set(&mut world, path, "Verge", Value::Number(4.0));
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let soil = child(&world, path, "VergeSoil").expect("soil edges");
+    assert_eq!(
+        world.get(soil).unwrap().property("CanCollide"),
+        Some(&Value::Bool(false))
+    );
+    let curb_back = 10.0 + CURB_WIDTH;
+    let at = corners(&world, &assets, soil);
+    let inner = at.iter().map(|p| p.z.abs()).fold(f32::MAX, f32::min);
+    let outer = at.iter().map(|p| p.z.abs()).fold(f32::MIN, f32::max);
+    assert!((inner - curb_back).abs() < 0.01 && (outer - (curb_back + 4.0)).abs() < 0.01);
+    // Just above the ground Apply lays there.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let ground = settings.ground_offset(curb_back + 2.0);
+    let top = at.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    assert!(top > ground && top < ground + 0.01, "{top} over {ground}");
+
+    // A mulch strip: Apply's ground stays under the mulch's top.
+    set(
+        &mut world,
+        path,
+        "VergeSurface",
+        item("TerrainPathVerge", "Mulch"),
+    );
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let mulch = child(&world, path, "Verge").expect("a mulch strip");
+    let top = corners(&world, &assets, mulch)
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::MIN, f32::max);
+    assert!(settings.ground_offset(curb_back + 2.0) < top - 0.01);
+    assert!(child(&world, path, "VergeSoil").is_none());
+}
+
+#[test]
+fn a_grass_strip_is_the_ground_with_no_strip_laid() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);

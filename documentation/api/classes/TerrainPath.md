@@ -204,7 +204,7 @@ Units of planting strip between each curb (or edge) and the sidewalk, only with 
 TerrainPath.VergeSurface: any
 ```
 
-What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
+What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers level with the curb).
 
 #### TreeGrateSpacing
 
@@ -212,7 +212,15 @@ What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the grou
 TerrainPath.TreeGrateSpacing: number
 ```
 
-Units between cast iron tree grates (1.2 m square, over a pit of mulch) in a paver planting strip. 0, none, by default.
+Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+
+#### TreeGrateShape
+
+```luau
+TerrainPath.TreeGrateShape: any
+```
+
+The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
 
 #### CurbRamps
 

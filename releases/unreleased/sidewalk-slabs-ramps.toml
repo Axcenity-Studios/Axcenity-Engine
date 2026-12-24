@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
 title = "Sidewalk slabs, planting strips, tree grates and curb ramps"
-details = "Sidewalks are now poured slabs with a joint every 1.5 m. A street can have a planting strip of grass, mulch or brick pavers between the curb and the sidewalk, with cast iron tree grates in a paver strip. Where two streets with curbs meet, each corner gets a curb ramp down to the street with flared sides and a yellow pad of bumps. Crosswalks are wider bars, with the stop line set back behind them. Set them in the Roads panel or on the road's properties (Verge, VergeSurface, TreeGrateSpacing, CurbRamps)."
+details = "Sidewalks are now poured slabs with a rounded joint every 1.5 m, each slab a slightly different shade. A street can have a planting strip of grass (with soil along its edges), mulch or brick pavers between the curb and the sidewalk, with cast iron tree grates, square or round, set in a steel frame in a paver strip. Where two streets with curbs meet, each corner gets a curb ramp down to the street with flat flared sides and a yellow pad of bumps. Crosswalks are wider bars, with the stop line set back behind them. Set them in the Roads panel or on the road's properties (Verge, VergeSurface, TreeGrateSpacing, TreeGrateShape, CurbRamps)."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

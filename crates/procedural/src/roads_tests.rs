@@ -126,7 +126,17 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface", "Curbs", "Sidewalks", "CenterLine"]);
+    assert_eq!(
+        names,
+        [
+            "Surface",
+            "Curbs",
+            "Sidewalks",
+            "SidewalksPale",
+            "SidewalksDeep",
+            "CenterLine"
+        ]
+    );
     let pieces = made(&world, path);
     let piece = |name: &str| pieces.iter().find(|(n, _)| n == name).unwrap().1;
 
@@ -477,7 +487,16 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
     };
     let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
     // Unpainted, with curbs and sidewalks.
-    assert_eq!(names, ["Surface", "Curbs", "Sidewalks"]);
+    assert_eq!(
+        names,
+        [
+            "Surface",
+            "Curbs",
+            "Sidewalks",
+            "SidewalksPale",
+            "SidewalksDeep"
+        ]
+    );
     assert_eq!(
         material(&world, cobbles, "Surface"),
         Material::Granite.model_material_name()

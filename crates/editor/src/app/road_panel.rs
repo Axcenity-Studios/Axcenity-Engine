@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::road_props::{Barrier, Lights, Sides};
-use axcenity_procedural::streetscape::VergeSurface;
+use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
@@ -52,6 +52,7 @@ pub(crate) struct RoadOptions {
     pub verge: f64,
     pub verge_surface: VergeSurface,
     pub tree_grates: f64,
+    pub grate_shape: GrateShape,
     pub curb_ramps: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
@@ -105,6 +106,7 @@ impl RoadOptions {
             verge: number("Verge"),
             verge_surface: VergeSurface::from_name(&item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing"),
+            grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
@@ -140,6 +142,10 @@ impl RoadOptions {
                 enum_value("TerrainPathVerge", self.verge_surface.name()),
             ),
             ("TreeGrateSpacing", Value::Number(self.tree_grates)),
+            (
+                "TreeGrateShape",
+                enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
+            ),
             ("CurbRamps", Value::Bool(self.curb_ramps)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
@@ -808,6 +814,32 @@ fn walk_options(
             );
             length_box(ui, &mut options.tree_grates, 0.0, 200.0);
             ui.end_row();
+            if options.tree_grates > 0.0 {
+                row(
+                    ui,
+                    tr("Grate shape"),
+                    "TreeGrateShape",
+                    tr("The shape of the tree grates."),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for (kind, name, tip) in [
+                        (
+                            GrateShape::Square,
+                            tr("Square"),
+                            tr("Square rings of bars round the trunk."),
+                        ),
+                        (
+                            GrateShape::Round,
+                            tr("Round"),
+                            tr("Round rings of bars in a round frame, pavers laid round it."),
+                        ),
+                    ] {
+                        ui.selectable_value(&mut options.grate_shape, kind, name)
+                            .tip(tip);
+                    }
+                });
+                ui.end_row();
+            }
         }
     }
     if options.curbs {

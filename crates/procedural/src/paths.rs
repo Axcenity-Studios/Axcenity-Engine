@@ -24,7 +24,7 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
-use crate::streetscape::VergeSurface;
+use crate::streetscape::{GrateShape, VergeSurface};
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -82,8 +82,10 @@ pub struct PathSettings {
     /// only with a sidewalk.
     pub verge: f32,
     pub verge_surface: VergeSurface,
-    /// Units between tree grates in a paver strip, 0 for none.
+    /// Units between tree grates in a paver strip, 0 for none, and their
+    /// shape.
     pub tree_grates: f32,
+    pub grate_shape: GrateShape,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Zebra crossings across it where it meets a bigger road
@@ -153,6 +155,9 @@ pub const GUTTER: f32 = 1.3;
 /// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
 /// the ground under the pan to keep it out of sight.
 pub const GUTTER_FALL: f32 = 0.1;
+/// Units a mulch planting strip's top lies under the curb's
+/// ([`streetscape::verge_sink`](crate::streetscape)).
+pub const MULCH_SINK: f32 = 0.08;
 /// Units a road's surface stands above its line (and the ground Apply
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
@@ -230,6 +235,7 @@ impl PathSettings {
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
+            grate_shape: GrateShape::from_name(item("TreeGrateShape")),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
@@ -273,6 +279,15 @@ impl PathSettings {
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
         if self.curbs && away > half {
+            // Under a mulch planting strip, below the mulch.
+            let verge = half + CURB_WIDTH;
+            if self.sidewalk > 0.0
+                && self.verge_surface == VergeSurface::Mulch
+                && away > verge
+                && away < verge + self.verge
+            {
+                return SURFACE_RISE + self.curb_height - MULCH_SINK - 0.02;
+            }
             // A hair under the curb's top, so it shows its edge.
             return SURFACE_RISE + self.curb_height - 0.04;
         }
