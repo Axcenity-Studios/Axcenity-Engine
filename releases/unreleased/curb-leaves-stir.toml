@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Some curb leaves stir in the wind"
+details = "About one in four of the curled leaves along a curb is loose: in the wind its tip and edges lift and shiver while its stalk stays put. The rest lie still, and they look the same as before."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
