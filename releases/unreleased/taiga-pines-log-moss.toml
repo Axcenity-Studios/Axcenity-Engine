@@ -1,6 +1,6 @@
 category = "improvement"
 subsystem = "terrain"
 title = "Darker taiga pines, mossier logs, clearer swamps, softer dunes"
-details = "The Taiga Forest biome grows its own pines with darker, grey-brown bark. Moss on fallen logs and stumps has relief and a fine grain of tufts instead of reading as flat paint. The Swamp's dead trees stand spread across it rather than a few in one corner, its air is clearer, its cattail leaves curve softly, and duckweed lines its banks. The taiga floor has more trunks, taller spruce saplings, low moss cushions, and branches lying apart rather than in piles. Dune ripples are shallower and uneven, and the desert scrub is thin dead twigs."
+details = "The Taiga Forest biome grows its own pines with darker, grey-brown bark. Moss on fallen logs and stumps has relief and a fine grain of tufts instead of reading as flat paint. The Swamp's dead trees stand spread across it rather than a few in one corner, its air is clearer, its cattail leaves curve softly, and duckweed lines its banks. The taiga floor has more trunks, taller spruce saplings, low moss cushions, and branches lying apart rather than in piles. Dune ripples are shallower and uneven, and the desert scrub is thin dead twigs. A biome can lay a second ground in patches through its own, such as moss through a forest's needles, and the Taiga Forest and Swamp now do, over darker, less orange needles."
 features = ["terrain.studio"]
 prs = [1436]

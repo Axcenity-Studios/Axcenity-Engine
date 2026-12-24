@@ -46,6 +46,20 @@ pub struct BiomePreset {
     /// to this if that's still the default 0 (a swamp's damp air; Paul's
     /// target, 2026-12-24). 0 leaves it.
     pub haze: f64,
+    /// A second ground laid in patches through its own (moss through a
+    /// taiga's needles), made like its ground if the terrain has no layer
+    /// of that name and room for one (a reference, as `pools` is).
+    pub patches: Option<&'static BiomePatches>,
+}
+
+/// A biome's patch layer: `layer` over about `amount` (0 to 1) of its
+/// ground, in patches about `scale` units across (the Biome's
+/// `PatchLayer`, `PatchAmount` and `PatchScale`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BiomePatches {
+    pub layer: LayerPreset,
+    pub amount: f64,
+    pub scale: f64,
 }
 
 /// A swamp's Atmosphere `Haze`: damp air that softens the far banks (the
@@ -109,6 +123,12 @@ impl BiomePreset {
         if self.high < 1.0 {
             values.push(("MaxHeight", Value::Number((self.high * height).round())));
         }
+        if let Some(patches) = self.patches {
+            // Its PatchLayer is set by whoever makes the layer, as its
+            // GroundLayer is.
+            values.push(("PatchAmount", Value::Number(patches.amount)));
+            values.push(("PatchScale", Value::Number(patches.scale)));
+        }
         values
     }
 }
@@ -135,6 +155,30 @@ const fn ground(
     }
 }
 
+/// Moss over a forest's or a swamp's ground, laid in patches through it
+/// (`BiomePatches`): Forest Ground 01 graded to a muted olive.
+pub const FOREST_MOSS: LayerPreset = ground(
+    "Forest Moss",
+    [0.29, 0.32, 0.17],
+    0.95,
+    "forest_moss",
+    [0.9, 0.9, 0.88],
+);
+
+/// The taiga's moss through its needles.
+pub const TAIGA_MOSS: BiomePatches = BiomePatches {
+    layer: FOREST_MOSS,
+    amount: 0.22,
+    scale: 6.0,
+};
+
+/// The swamp's moss on its banks.
+pub const SWAMP_MOSS: BiomePatches = BiomePatches {
+    layer: FOREST_MOSS,
+    amount: 0.15,
+    scale: 9.0,
+};
+
 pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     name: "Lowland Forest",
     ground: Some(ground(
@@ -153,6 +197,7 @@ pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 /// Paul's reference sheet's deciduous forest floor (2026-12-23): oak,
 /// maple and birch over a floor of brown leaf litter, with drifts of
@@ -178,6 +223,7 @@ pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
     pools: None,
     clear_air: true,
     haze: 0.0,
+    patches: None,
 };
 /// A northern conifer forest (Paul's biome sheets, 2026-12-23): a floor of
 /// fallen needles under pines and spruces, with bilberry, moss, cones and
@@ -189,7 +235,9 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
         [0.45, 0.3, 0.19],
         0.9,
         "needle_litter",
-        [0.95, 0.92, 0.88],
+        // Nearly neutral: warmer, the floor between the trees read as pale
+        // salmon soil in the round 10 "before" shots.
+        [0.9, 0.88, 0.86],
     )),
     low: 0.2,
     high: 0.75,
@@ -202,6 +250,10 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     pools: None,
     clear_air: true,
     haze: 0.0,
+    // Moss through the needles, patches some 2 m across over a fifth of
+    // the floor, so it reads green and brown from afar as well as close,
+    // where the moss plants thin out (Paul's target, 2026-12-24).
+    patches: Some(&TAIGA_MOSS),
 };
 /// The Swamp's open water: over half of it, in wide pools some 8 m
 /// across that run into each other, 35 cm deep at their middles (Paul's
@@ -243,6 +295,8 @@ pub const SWAMP: BiomePreset = BiomePreset {
     pools: Some(&SWAMP_POOLS),
     clear_air: false,
     haze: SWAMP_HAZE,
+    // Mossy patches on the banks between the mud.
+    patches: Some(&SWAMP_MOSS),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
@@ -270,6 +324,7 @@ pub const DESERT_DUNES: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
@@ -289,6 +344,7 @@ pub const MEADOW: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 pub const ALPINE: BiomePreset = BiomePreset {
     name: "Alpine",
@@ -308,6 +364,7 @@ pub const ALPINE: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 pub const BEACH: BiomePreset = BiomePreset {
     name: "Beach",
@@ -324,6 +381,7 @@ pub const BEACH: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 /// Covers nothing by itself until its settings are changed or its ground
 /// is painted; no rules yet.
@@ -339,6 +397,7 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
     pools: None,
     clear_air: false,
     haze: 0.0,
+    patches: None,
 };
 
 /// The biomes the Add menu offers.
@@ -662,6 +721,64 @@ impl TerrainStudio {
                         .changed()
                     {
                         set(name, Value::Number(value));
+                    }
+                    ui.end_row();
+                }
+                let patch = instance
+                    .property("PatchLayer")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                field(ui, tr("Patches"));
+                egui::ComboBox::from_id_salt(("biome patches", biome))
+                    .selected_text(if patch.is_empty() {
+                        tr("None")
+                    } else {
+                        patch.as_str()
+                    })
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(patch.is_empty(), tr("None")).clicked() {
+                            set("PatchLayer", Value::String(String::new()));
+                        }
+                        for name in layers.iter().filter(|name| **name != ground) {
+                            if ui.selectable_label(*name == patch, name).clicked() {
+                                set("PatchLayer", Value::String(name.clone()));
+                                // A first pick shows at once.
+                                if number("PatchAmount", 0.0) <= 0.0 {
+                                    set("PatchAmount", Value::Number(0.2));
+                                }
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr(
+                        "A second layer laid in patches through this biome's ground, such as moss \
+                         or bare soil through needles",
+                    ));
+                ui.end_row();
+                if !patch.is_empty() {
+                    field(ui, tr("Patch cover"));
+                    let mut amount = number("PatchAmount", 0.0);
+                    if numeric::slider(ui, "PatchAmount", &mut amount, 0.0..=1.0, "")
+                        .on_hover_text(tr("How much of the biome's ground the patches cover"))
+                        .changed()
+                    {
+                        set("PatchAmount", Value::Number(amount));
+                    }
+                    ui.end_row();
+                    field(ui, tr("Patch size"));
+                    let mut scale = number("PatchScale", 10.0);
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut scale)
+                                .range(0.5..=200.0)
+                                .speed(0.2)
+                                .max_decimals(1),
+                        )
+                        .on_hover_text(tr("Units across one patch"))
+                        .changed()
+                    {
+                        set("PatchScale", Value::Number(scale));
                     }
                     ui.end_row();
                 }

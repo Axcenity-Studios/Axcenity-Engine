@@ -4399,6 +4399,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units across the edge noise's patches. 48 by default.",
     ),
     (
+        ClassName::Biome,
+        "PatchLayer",
+        "The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchAmount",
+        "0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchScale",
+        "Units across one patch of the PatchLayer. 10 by default.",
+    ),
+    (
         ClassName::TerrainPath,
         "Enabled",
         "If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.",

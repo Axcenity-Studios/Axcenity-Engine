@@ -27,3 +27,4 @@ Each set has three 1024 × 1024 JPEG maps:
 | `needle_litter_*` | Forest Ground 03 (https://polyhaven.com/a/forrest_ground_03): pine needles over soil | Rob Tuytel |
 | `swamp_mud_*` | Mud Forest (https://polyhaven.com/a/mud_forest): dark wet mud with sprouts | eye-candy.xyz |
 | `dune_sand_*` | Aerial Beach 02 (https://polyhaven.com/a/aerial_beach_02): flat sand, drawn 20 units a tile by the Desert Dunes biome, which draws its wind ripples over it | Rob Tuytel |
+| `forest_moss_*` | Forest Ground 01 (https://polyhaven.com/a/forrest_ground_01): grass and needles, graded to a muted moss olive for the moss patches through the Taiga Forest's and the Swamp's ground | Rob Tuytel |

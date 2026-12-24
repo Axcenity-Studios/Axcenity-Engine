@@ -281,6 +281,30 @@ fn taiga_swamp_and_dunes_files() {
         } else {
             assert_eq!(ripples, Some(0.0), "{}", preset.name);
         }
+        // The taiga and the swamp lay moss in patches through their ground.
+        let patch = app
+            .world
+            .get(biome)
+            .unwrap()
+            .property("PatchLayer")
+            .cloned();
+        if let Some(patches) = preset.patches {
+            assert_eq!(
+                patch,
+                Some(Value::String("Forest Moss".into())),
+                "{}",
+                preset.name
+            );
+            assert_eq!(
+                app.world.get(biome).unwrap().property("PatchAmount"),
+                Some(&Value::Number(patches.amount))
+            );
+            for file in crate::terrain_studio::ground_texture_files("forest_moss") {
+                assert!(folder.join(&file).is_file(), "{file}");
+            }
+        } else {
+            assert_eq!(patch, Some(Value::String(String::new())), "{}", preset.name);
+        }
         if preset.name == TAIGA_FOREST.name {
             // The taiga's pines are its own variant, grown with darker,
             // greyer bark than the Pine species'.
