@@ -641,6 +641,14 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
+    /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
+    /// makes nothing itself; the roof hangs the gutter.
+    PlanGutter,
+    /// Inside a FloorPlan: a downspout placed by hand under the gutter
+    /// nearest `Point` on the plan, for a roof whose GutterLayout is
+    /// ByHand. It makes nothing itself; the roof runs the pipe.
+    PlanDownspout,
     /// Inside a FloorPlan: a porch along the outside of a wall from
     /// `Start` to `End`, `Depth` out: a deck at the floor on a skirt or
     /// piers, steps down to the ground, posts and a beam, and a shed roof
@@ -880,6 +888,8 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanGutter,
+        ClassName::PlanDownspout,
         ClassName::PlanPorch,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1069,6 +1079,8 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanGutter => "PlanGutter",
+            ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -4158,6 +4170,10 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
             ],
+            // On the plan, by the eave (or gutter) it's on.
+            ClassName::PlanGutter | ClassName::PlanDownspout => {
+                vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))]
+            }
             ClassName::PlanSkylight => vec![
                 // Its middle, seen from above, on the plan.
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -5414,6 +5430,8 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanGutter
+            | ClassName::PlanDownspout
             | ClassName::PlanPorch
             | ClassName::Sketch
             | ClassName::SketchProfile
