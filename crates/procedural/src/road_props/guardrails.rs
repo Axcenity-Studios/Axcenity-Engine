@@ -342,10 +342,11 @@ pub(crate) fn run(
     }
     if rounded {
         for (end, inward) in [(a, 1.0), (b, -1.0)] {
-            add(
-                &mut rails,
-                end_shoe(rail, open, end, inward, face, rail_foot, sign),
-            );
+            let (shoe, shoe_bolts) = end_shoe(rail, open, end, inward, face, rail_foot, sign);
+            add(&mut rails, shoe);
+            for (at, out) in shoe_bolts {
+                add(&mut bolts, bolt(at, out));
+            }
         }
     }
     put(
@@ -708,11 +709,11 @@ fn grass_blade(base: DVec3, lean: DVec3, tall: f64) -> Body {
 }
 
 /// A rounded end shoe at the end of a run `end` along `open`, the rail
-/// running `inward` (+1 along the line, -1 back) from it: a pressed steel
-/// sheet carried round a half turn away from the road, cupping the end.
-/// From the rail's own corrugated profile where it joins it, it flattens
-/// and flares a little taller over the first third of the turn, a sheet
-/// closed top to bottom whose edges curl back like a cupped hand's.
+/// running `inward` (+1 along the line, -1 back) from it: a plain steel
+/// sheet as tall as the rail, flat top to bottom, lapped over the rail's
+/// face for a splice's length and bent a half turn away from the road, an
+/// open curl that the rail's end shows inside from above. Gives the sheet
+/// and its lap's bolts, each a spot on its face and the way out of it.
 #[allow(clippy::too_many_arguments)]
 fn end_shoe(
     rail: Rail,
@@ -722,48 +723,54 @@ fn end_shoe(
     face: f64,
     rail_foot: f64,
     sign: f64,
-) -> Body {
+) -> (Body, Vec<(DVec3, DVec3)>) {
     const STEPS: usize = 16;
-    const FLARE_UP: f64 = 0.16;
+    /// The gap left between the sheet's back and the rail's crests.
+    const GAP: f64 = 1.0 * MM;
     let (p, way) = point_at(open, end);
     let right = right_of(way) * sign;
+    let back_way = way * inward;
     let centre = p + right * (face + SHOE_RADIUS);
-    let samples = 10 * rail.crests();
-    // Each ring round the turn, from where it joins the rail to its tip:
-    // the sheet's front and back across it, as points in the world.
-    let mut rings: Vec<(Vec<DVec3>, Vec<DVec3>)> = Vec::new();
-    for k in 0..=STEPS {
+    // Where the sheet's back runs, the way into its curl there and how
+    // far round from its lapped edge: straight over the rail's face for
+    // the lap, then round the turn.
+    let mut stations: Vec<(DVec3, DVec3, f64)> = [LAP, LAP / 2.0, 0.0]
+        .iter()
+        .map(|&d| (p + right * face + back_way * d, right, LAP - d))
+        .collect();
+    for k in 1..=STEPS {
         let turn = std::f64::consts::PI * k as f64 / STEPS as f64;
         let at =
-            centre - right * (SHOE_RADIUS * turn.cos()) - way * (inward * SHOE_RADIUS * turn.sin());
+            centre - right * (SHOE_RADIUS * turn.cos()) - back_way * (SHOE_RADIUS * turn.sin());
         let inside = DVec3::new(centre.x - at.x, 0.0, centre.z - at.z).normalize_or(right);
-        let s = (k as f64 / STEPS as f64 / 0.35).clamp(0.0, 1.0);
-        let flat = s * s * (3.0 - 2.0 * s);
-        let height = rail.height() * (1.0 + FLARE_UP * flat);
-        let foot = rail_foot - rail.height() * FLARE_UP * flat / 2.0;
-        let front: Vec<DVec2> = (0..=samples)
-            .map(|i| {
-                let t = i as f64 / samples as f64;
-                let w = rail.set_back(t * rail.height());
-                let cup = 0.6 * DEPTH * (2.0 * t - 1.0).powi(4);
-                DVec2::new(w * (1.0 - flat) + cup * flat, foot + height * t)
-            })
-            .collect();
-        let place = |q: DVec2| at + inside * q.x + DVec3::Y * q.y;
-        let back = front.iter().map(|q| place(*q + DVec2::X * STEEL)).collect();
-        rings.push((front.iter().map(|q| place(*q)).collect(), back));
+        stations.push((at, inside, LAP + SHOE_RADIUS * turn));
     }
+    // Each station's sheet across, bottom to top: its front and back.
+    let rows = [0.0, 0.5, 1.0];
+    let rings: Vec<(Vec<DVec3>, Vec<DVec3>)> = stations
+        .iter()
+        .map(|&(at, inside, _)| {
+            let place = |x: f64| {
+                rows.iter()
+                    .map(|t| at + inside * x + DVec3::Y * (rail_foot + rail.height() * t))
+                    .collect()
+            };
+            (place(-STEEL - GAP), place(-GAP))
+        })
+        .collect();
+    let last = rings.len() - 1;
+    let samples = rows.len() - 1;
     let mut body = Body::default();
     let middle = |r: &(Vec<DVec3>, Vec<DVec3>), i: usize| (r.0[i] + r.1[i]) / 2.0;
-    // The sheet's two sides, smooth: a grid of corners each side, its
-    // normal from its neighbours round the turn and across the sheet,
-    // facing out from the sheet's middle.
+    // The sheet's two sides, smooth round the turn: a grid of corners
+    // each side, its normal from its neighbours round the turn and across
+    // the sheet, facing out from the sheet's middle.
     for front in [true, false] {
         let side = |k: usize| if front { &rings[k].0 } else { &rings[k].1 };
         let base = body.positions.len() as u32;
         for (k, ring) in rings.iter().enumerate() {
             for i in 0..=samples {
-                let along = side(k.min(STEPS - 1) + 1)[i] - side(k.saturating_sub(1))[i];
+                let along = side((k + 1).min(last))[i] - side(k.saturating_sub(1))[i];
                 let across = side(k)[(i + 1).min(samples)] - side(k)[i.saturating_sub(1)];
                 let n = along.cross(across).normalize_or_zero();
                 let away = side(k)[i] - middle(ring, i);
@@ -772,13 +779,13 @@ fn end_shoe(
                 body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
                 body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
                 body.uvs.push([
-                    (SHOE_RADIUS * std::f64::consts::PI * k as f64 / STEPS as f64 / 8.0) as f32,
+                    (stations[k].2 / 8.0) as f32,
                     (-(p.y - rail_foot) / 8.0) as f32,
                 ]);
             }
         }
         let at = |k: usize, i: usize| base + (k * (samples + 1) + i) as u32;
-        for k in 0..STEPS {
+        for k in 0..last {
             for i in 0..samples {
                 let quad = [at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i)];
                 let corner = |q: u32| {
@@ -803,31 +810,42 @@ fn end_shoe(
             }
         }
     }
-    // Its top and bottom edges, flat, and a convex piece to collide as
-    // each step round.
-    for k in 0..STEPS {
+    // Its thin top and bottom rims, flat, and a convex piece to collide
+    // as each step round.
+    for k in 0..last {
         let (a, b) = (&rings[k], &rings[k + 1]);
-        for i in [0, samples] {
+        for (i, up) in [(0, -1.0), (samples, 1.0)] {
             let quad = [a.0[i], a.1[i], b.1[i], b.0[i]];
-            let inner = if i == 0 { 1 } else { samples - 1 };
-            let away = (middle(a, inner) + middle(b, inner)) / 2.0;
-            let centre = (quad[0] + quad[1] + quad[2] + quad[3]) / 4.0;
-            let n = (quad[1] - quad[0]).cross(quad[3] - quad[0]);
-            let n = if n.dot(centre - away) < 0.0 { -n } else { n }.normalize_or_zero();
-            steel::face(&mut body, &quad, n, &[[0.0, 0.0]; 4]);
+            steel::face(&mut body, &quad, DVec3::Y * up, &[[0.0, 0.0]; 4]);
         }
         let hull = a.0.iter().chain(&a.1).chain(&b.0).chain(&b.1);
         body.pieces
             .push(hull.map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect());
     }
-    // The tip's edge.
-    let (last, before) = (&rings[STEPS], &rings[STEPS - 1]);
-    let tip = (last.0[samples / 2] - before.0[samples / 2]).normalize_or_zero();
-    for i in 0..samples {
-        let quad = [last.0[i], last.0[i + 1], last.1[i + 1], last.1[i]];
-        steel::face(&mut body, &quad, tip, &[[0.0, 0.0]; 4]);
+    // The lapped edge over the rail, the seam, and the tip's edge.
+    for (k, next) in [(0, 1), (last, last - 1)] {
+        let (ring, by) = (&rings[k], &rings[next]);
+        let out = (ring.0[0] - by.0[0]).normalize_or_zero();
+        for i in 0..samples {
+            let quad = [ring.0[i], ring.0[i + 1], ring.1[i + 1], ring.1[i]];
+            steel::face(&mut body, &quad, out, &[[0.0, 0.0]; 4]);
+        }
     }
-    body
+    // Its lap's bolts, in a splice's rows and columns.
+    let bolts = rail
+        .splice_rows()
+        .iter()
+        .flat_map(|&y| {
+            [-SPLICE_COLUMNS, SPLICE_COLUMNS].map(|column| {
+                let at = p
+                    + right * (face - STEEL - GAP)
+                    + back_way * (LAP / 2.0 + column)
+                    + DVec3::Y * (rail_foot + y);
+                (at, -right)
+            })
+        })
+        .collect();
+    (body, bolts)
 }
 
 /// An extruder head at the end of a run `end` along a road's line, the

@@ -196,7 +196,10 @@ fn guardrails_stand_past_each_shoulder_with_posts_and_ends_bent_into_the_ground(
     // tufts of grass round it.
     let soil = points(&pieces[1]);
     assert!(soil.iter().any(|p| p.x < -90.0) && soil.iter().any(|p| p.x > 90.0));
-    assert!(soil.iter().all(|p| p.y > 4.9 && p.y < 5.45), "on the ground");
+    assert!(
+        soil.iter().all(|p| p.y > 4.9 && p.y < 5.45),
+        "on the ground"
+    );
     let heap = soil.iter().map(|p| p.y).fold(f64::MIN, f64::max);
     assert!(heap > 5.25, "heaped up: {heap}");
     assert!(!pieces[2].body.indices.is_empty());
@@ -279,13 +282,29 @@ fn a_rounded_end_curls_the_rail_back_away_from_the_road() {
     let level: Vec<&DVec3> = rail.iter().filter(|p| p.x.abs() < 99.9).collect();
     let low = level.iter().map(|p| p.y).fold(f64::MAX, f64::min);
     assert!((low - (5.0 + 477.0 * mm)).abs() < 0.02, "{low}");
-    // The shoe flares a little taller than the rail.
-    let shoe_low = rail
+    // The shoe is a flat sheet as tall as the rail, lapped over its face
+    // a splice's length and bolted there.
+    let shoe: Vec<&DVec3> = rail.iter().filter(|p| p.x < -100.1).collect();
+    let shoe_low = shoe.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let shoe_high = shoe.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((shoe_low - low).abs() < 1.0 * mm, "{shoe_low}");
+    assert!(
+        (shoe_high - low - 310.0 * mm).abs() < 1.0 * mm,
+        "{shoe_high}"
+    );
+    let near = rail.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    let lapped = rail
         .iter()
-        .filter(|p| p.x < -100.1)
-        .map(|p| p.y)
-        .fold(f64::MAX, f64::min);
-    assert!(shoe_low < low - 15.0 * mm, "{shoe_low}");
+        .filter(|p| p.z < near + 1.0 * mm)
+        .map(|p| p.x)
+        .fold(f64::MIN, f64::max);
+    assert!(lapped > -100.0 + 300.0 * mm, "{lapped}");
+    let bolts = points(&pieces[3]);
+    let on_lap = bolts
+        .iter()
+        .filter(|p| p.x > -100.0 && p.x < -100.0 + 300.0 * mm && p.z < near)
+        .count();
+    assert!(on_lap > 0, "no bolts on the lap");
     let past = rail.iter().map(|p| p.x).fold(f64::MAX, f64::min);
     assert!(past < -100.0 - 250.0 * mm, "{past}");
     let back = rail
