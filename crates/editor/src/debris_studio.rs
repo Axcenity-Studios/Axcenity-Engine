@@ -12,6 +12,7 @@
 
 use std::sync::mpsc;
 
+use axcenity_editor_kit::numeric;
 use axcenity_editor_tools::object_viewer::ObjectViewer;
 use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_procedural::debris::{DebrisRecipe, Detail, Environment, Kind};
@@ -640,11 +641,7 @@ impl Setting<'_> {
         let mut percent = *value / max * 100.0;
         let mut changed = false;
         self.row(ui, |ui| {
-            let response = ui.add(
-                egui::Slider::new(&mut percent, 0.0..=100.0)
-                    .suffix("%")
-                    .max_decimals(0),
-            );
+            let response = numeric::slider(ui, self.name, &mut percent, 0.0..=100.0, "%");
             changed = response.changed();
             response
         });
@@ -676,11 +673,16 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
             hint: tr_key("Its longest side, in units (1 unit is 0.35 m)."),
         }
         .row(ui, |ui| {
-            ui.add(
-                egui::Slider::new(&mut recipe.size, low..=high)
-                    .suffix(" units")
-                    .max_decimals(2)
-                    .logarithmic(true),
+            numeric::scrub_with(
+                ui,
+                "recipe.size",
+                &mut recipe.size,
+                &numeric::Scrub {
+                    range: [low, high],
+                    unit: "units",
+                    default: None,
+                    scale: numeric::Scale::Log,
+                },
             )
         });
         let s = &mut recipe.shape;
@@ -718,7 +720,9 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                 ends: (low, tr_key("Many")),
                 hint,
             }
-            .row(ui, |ui| ui.add(egui::Slider::new(&mut s.forks, 0..=8)));
+            .row(ui, |ui| {
+                numeric::slider(ui, "s.forks", &mut s.forks, 0..=8, "")
+            });
             if recipe.kind == Kind::Stump {
                 Setting {
                     icon: icons::ARROWS_VERTICAL,
@@ -729,7 +733,7 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                     ),
                 }
                 .row(ui, |ui| {
-                    ui.add(egui::Slider::new(&mut s.height, 0.1..=2.0).max_decimals(2))
+                    numeric::slider(ui, "s.height", &mut s.height, 0.1..=2.0, "")
                 });
             }
         } else {
@@ -740,7 +744,7 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                 hint: tr_key("How much longer it is than wide."),
             }
             .row(ui, |ui| {
-                ui.add(egui::Slider::new(&mut s.length, 1.0..=4.0).max_decimals(2))
+                numeric::slider(ui, "s.length", &mut s.length, 1.0..=4.0, "")
             });
             Setting {
                 icon: icons::ARROWS_VERTICAL,
@@ -749,7 +753,7 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                 hint: tr_key("How tall it is for its width."),
             }
             .row(ui, |ui| {
-                ui.add(egui::Slider::new(&mut s.height, 0.1..=2.0).max_decimals(2))
+                numeric::slider(ui, "s.height", &mut s.height, 0.1..=2.0, "")
             });
             Setting {
                 icon: icons::DIAMOND,
