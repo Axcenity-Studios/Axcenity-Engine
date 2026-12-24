@@ -76,6 +76,10 @@ COLOUR = (72, 50, 38)
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
 #: through the cards' seams in Happy and Worried.
 SEAT = 0.0007
+#: How far the brows' inner ends go up (metres), fading out over how far
+#: along the brow: laid over Paul's neutral face, ours slanted down to the
+#: nose where his are level at the inner end.
+INNER_UP, INNER_FADE = 0.0015, 0.016
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200
@@ -199,6 +203,11 @@ def main():
     normals = read(model, body_primitive["attributes"]["NORMAL"]).astype(np.float64)
     triangles = read(model, body_primitive["indices"]).reshape(-1, 3)
     brows_primitive, brows = part(model, "Brows")
+    if done < 2:
+        # The inner ends up, then seated on the skin with the rest.
+        inner = np.abs(brows[:, 0]).min()
+        along = (np.abs(brows[:, 0]) - inner) / INNER_FADE
+        brows[:, 1] += INNER_UP * (1.0 - np.clip(along, 0.0, 1.0)) ** 2
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)

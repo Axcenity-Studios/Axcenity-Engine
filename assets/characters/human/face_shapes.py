@@ -117,6 +117,11 @@ REMADE = {"Mouth_Smile_{Side}": 0.35}
 #: 2026-12-24, beside Paul's sheets: his Happy shows upper teeth only).
 #: The lower lip's own control is `Lower_Lip_Lower`.
 UPPER_ONLY = ("Upper_Lip_Raise", "Upper_Lip_Raise_Left", "Upper_Lip_Raise_Right")
+#: How many rounds of averaging with their neighbours those moves get:
+#: MakeHuman's raise folds the skin beside the mouth's corner into a short,
+#: sharp crease (the coordinator, 2026-12-24, laying our Happy over Paul's:
+#: his has a long, soft fold there and no crease).
+UPPER_RELAX = 12
 #: What the build made and this step keeps as it was.
 KEPT = [c for c in face.CONTROLS
         if c not in UPPER_ONLY
@@ -126,7 +131,7 @@ KEPT = [c for c in face.CONTROLS
 #: control -> [(move, amount)].
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
-    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
+    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.75)],
     "Brow_Lower_{Side}": [("brows_together", 1.0)],
     "Cheek_Puff": [("puff", 1.0)],
     "Mouth_Left": [("mouth_side", 1.0)],
@@ -147,7 +152,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
-CHEEK_MOVE = np.array([0.0012, 0.0065, 0.0038])
+CHEEK_MOVE = np.array([0.0012, 0.0085, 0.0038])
 CHEEK_SPREAD = 0.013
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
@@ -175,6 +180,9 @@ LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.002, 0.001]), 0.012
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
 UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.005, 0.0]), 0.022
+#: The upper lip's middle lifted a little more (its edge dipped there over
+#: the front teeth, where Paul's runs in one smooth curve), and how wide.
+MIDDLE_LIFT, MIDDLE_WIDTH = 0.0012, 0.006
 
 RACES = face.RACES
 SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
@@ -449,11 +457,36 @@ def sculpted(body, human, model):
     whole *= (1.0 - body.jaw) ** 2 * smooth((abs(corner[0]) - 0.003 - rest[:, 0]) / 0.014)
     whole *= smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004) * smooth(0.5 + rest[:, 0] / 0.012)
     smile += whole[:, None] * UPPER_LIFT
+    # On the thinning's own corners (half from each side at the middle).
+    smile[:, 1] += MIDDLE_LIFT * lip * np.exp(-(rest[:, 0] / MIDDLE_WIDTH) ** 2)
     smile += lower[:, None] * LOWER_LIFT
     out["smile"] = smile
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     return out
+
+
+def relaxed(body, moves, rounds):
+    """`moves` averaged `rounds` times, each corner halfway to the mean of
+    the corners it shares an edge with (welded across the map's seams), on
+    the corners they move only, so the move's edge stays where it was."""
+    places = body.places
+    at = np.zeros((places, 3))
+    np.add.at(at, body.welded, moves)
+    count = np.bincount(body.welded, minlength=places)[:, None]
+    at /= np.maximum(count, 1)
+    tri = body.welded[body.triangles]
+    a = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2]])
+    b = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0]])
+    a, b = np.concatenate([a, b]), np.concatenate([b, a])
+    moving = np.linalg.norm(at, axis=1) > 1e-7
+    degree = np.bincount(a, minlength=places)[:, None]
+    for _ in range(rounds):
+        mean = np.zeros_like(at)
+        np.add.at(mean, a, at[b])
+        mean /= np.maximum(degree, 1)
+        at = np.where(moving[:, None], 0.5 * at + 0.5 * mean, at)
+    return at[body.welded]
 
 
 def make(body, human, model):
@@ -465,7 +498,8 @@ def make(body, human, model):
     upper = 1.0 - smooth((body.jaw - 0.2) / 0.5)
     for control in UPPER_ONLY:
         # From MakeHuman's own unit, so that a second run gives the same.
-        shapes[control] = face_unit_control(human, control, body.rest) * upper[:, None]
+        moves = relaxed(body, face_unit_control(human, control, body.rest), UPPER_RELAX)
+        shapes[control] = moves * upper[:, None]
     for control, share in REMADE.items():
         for side, cap, _ in SIDES:
             name = control.format(Side=cap)

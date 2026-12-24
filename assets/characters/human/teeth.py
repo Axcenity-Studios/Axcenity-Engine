@@ -67,7 +67,7 @@ DOWN = -0.002
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
-WIDER, WIDER_FROM, WIDER_OVER = 0.0025, 0.012, 0.01
+WIDER, WIDER_FROM, WIDER_OVER = 0.0035, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
 FORWARD, FORWARD_SPREAD = 0.003, 0.018

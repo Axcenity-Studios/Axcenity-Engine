@@ -22,6 +22,13 @@ This step, in plain Python:
   sky straight on, more toward its edge, and nothing round it reflected
   the same (in-engine captures, 2026-12-23). The shell's triangles are
   dropped, so the file has no `Cornea`.
+- **The iris is brown** (version 4, 2026-12-24). MakeHuman's `brown_eye`
+  is painted a saturated red-brown (its iris averages sRGB 69, 15, 3),
+  which read as red eyes in every picture beside Paul's reference sheet,
+  whose irises average 49, 33, 28 and 59, 39, 30. Each iris texel keeps
+  its lightness (so the fibres, the dark rim and the pupil stay) times
+  `IRIS_LIGHT`, in the reference's hue (`IRIS_HUE`), fading back to the
+  painting just past the iris's edge.
 - **The iris keeps its depth.** MakeHuman's ball carries its iris as a
   disc set back about 1 mm from the front of the white, so it already
   shifts against the eye's reflections as the view turns.
@@ -56,14 +63,21 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_eyes"
-#: 1 and 2 drew the shell as a clear cornea; 3 leaves it out.
-VERSION = 3
+#: 1 and 2 drew the shell as a clear cornea; 3 leaves it out; 4 makes the
+#: iris brown.
+VERSION = 4
 #: The ball's material: opaque, and wet.
 BALL_ROUGHNESS = 0.08
 #: The material versions 1 and 2 gave the shell.
 CORNEA = "Cornea"
 #: A texel of the iris: far from the white's grey (saturated) or dark.
 IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
+#: The iris's new hue (linear-light shares that sum to one: the reference's
+#: average iris), how much lighter than the painting's lightness it is, and
+#: over what share of its radius past its edge it fades back.
+IRIS_HUE = np.array([0.57, 0.27, 0.16])
+IRIS_LIGHT = 1.3
+IRIS_EDGE = (1.05, 1.25)
 
 
 def marked(model):
@@ -163,6 +177,47 @@ def change_eyes(model, report):
                    "shell_triangles_left_out": int(shell.sum())})
 
 
+def to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - 0.055)
+
+
+def brown_iris(model, report):
+    """Version 4: each iris painted in `IRIS_HUE` at its own lightness."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    primitive = mesh["primitives"][0]
+    position = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    uv = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    image = eye_texture(model, primitive["material"])
+    height, width = image.shape[:2]
+    ys, xs = np.mgrid[0:height, 0:width]
+    keep = np.ones((height, width), np.float32)
+    for side in (1.0, -1.0):
+        middle, radius = iris_of(image, uv[np.sign(position[:, 0]) == side])
+        out = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
+        edge = np.clip((out - IRIS_EDGE[0]) / (IRIS_EDGE[1] - IRIS_EDGE[0]), 0.0, 1.0)
+        keep = np.minimum(keep, edge * edge * (3 - 2 * edge))
+    linear = to_linear(image[..., :3])
+    light = linear @ np.array([0.2126, 0.7152, 0.0722])
+    brown = light[..., None] * IRIS_LIGHT * IRIS_HUE / (IRIS_HUE @ np.array([0.2126, 0.7152, 0.0722]))
+    rgb = linear * keep[..., None] + np.clip(brown, 0, 1) * (1 - keep[..., None])
+    out = np.clip(to_srgb(rgb) * 255 + 0.5, 0, 255).astype(np.uint8)
+    texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    record = model.json["images"][model.json["textures"][texture]["source"]]
+    alpha = np.clip(image[..., 3] * 255 + 0.5, 0, 255).astype(np.uint8)
+    data = io.BytesIO()
+    Image.fromarray(np.dstack([out, alpha]), "RGBA").save(data, "PNG")
+    writer = Writer(model)
+    record["bufferView"] = writer._view(data.getvalue())
+    record["mimeType"] = "image/png"
+    writer.done()
+    iris = keep < 0.5
+    report["iris_srgb"] = [int(v) for v in out[iris].mean(axis=0)]
+
+
 def drop_cornea(model, report):
     """Versions 1 and 2 to 3: the shell's primitive and its material left
     out (`Glb.write` drops what nothing refers to), the ball as wet as
@@ -187,10 +242,11 @@ def change(path, check=False):
     report = {}
     if done in (1, 2):
         drop_cornea(model, report)
-    elif done:
+    elif done not in (0, 3):
         raise ValueError(f"{path} carries an unknown version of this change: build it again first")
-    else:
+    elif not done:
         change_eyes(model, report)
+    brown_iris(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
     return report
