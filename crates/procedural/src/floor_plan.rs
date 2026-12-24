@@ -70,6 +70,7 @@ pub use porches::{
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
+pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
 pub use roof_shapes::{Profile, is_upright};
 pub use roofing::Covering as RoofCovering;
@@ -465,6 +466,10 @@ pub struct Plan {
     /// The terrain under it, if any ([`Grade`]): `None` from
     /// [`Plan::of`], which `Generators::update` fills in.
     pub grade: Option<std::rc::Rc<Grade>>,
+    // Gutter layout:
+    /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
+    /// for roofs whose GutterLayout is ByHand.
+    pub by_hand: roof_edges::ByHand,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -595,6 +600,7 @@ impl Plan {
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
         let mut porches = Vec::new();
+        let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -762,6 +768,12 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
+                ClassName::PlanGutter => by_hand
+                    .gutters
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
+                ClassName::PlanDownspout => by_hand
+                    .downspouts
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
                 ClassName::PlanSkylight => skylights.push(Skylight {
                     id: child,
                     at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
@@ -881,6 +893,7 @@ impl Plan {
             guards_below: Vec::new(),
             ground: 0.0,
             grade: None,
+            by_hand,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -1937,4 +1950,18 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     }
     out.truncate(MAX_BLOCKS);
     out
+}
+
+/// Where `roof`'s eaves are on the plan, and the gutters and downspouts
+/// it lays along them as it is now (its porches' too, for the house's
+/// main roof, which theirs follow).
+pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
+    roof_edges::laid_out(|| {
+        roof_blocks(plan, &layout.roof_outlines(plan, roof), roof);
+        if porches::main_roof(plan).is_some_and(|main| main.id == roof.id) {
+            for porch in &plan.porches {
+                porch_blocks(plan, layout, porch);
+            }
+        }
+    })
 }

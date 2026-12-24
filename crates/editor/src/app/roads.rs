@@ -510,7 +510,52 @@ impl EditorApp {
                     self.draw_road_grid(preset, &lines);
                 }
             }
+            RoadAction::Roundabout(ring) => {
+                if let Some(preset) = self.road_tool {
+                    self.draw_roundabout(preset, &ring);
+                }
+            }
         }
+    }
+
+    /// A roundabout's ring of `preset` road through `ring` (round to its
+    /// first point again), as one undo step: one way, so no centre line,
+    /// no crossings of its own, and every road meeting it gives way.
+    /// Selects it.
+    pub(super) fn draw_roundabout(
+        &mut self,
+        preset: PathPreset,
+        ring: &[Vec3],
+    ) -> Option<InstanceId> {
+        if self.playing() || ring.len() < 3 {
+            return None;
+        }
+        let before = self.world.clone();
+        let (path, spline_name, _) = self.lay_road(preset, ring, true, false)?;
+        let none = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".to_owned(),
+            item: "None".to_owned(),
+        });
+        for (name, value) in [
+            ("Roundabout", Value::Bool(true)),
+            ("CenterLine", none),
+            ("Crosswalks", Value::Bool(false)),
+        ] {
+            let _ = self.world.set_property(path, name, value);
+        }
+        self.history.record_world(
+            &mut self.world,
+            format!("Draw {} Roundabout", preset.name()),
+            before,
+        );
+        self.generate_frame();
+        self.select_from_viewport(Some(path));
+        self.output.info(tr_args(
+            "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its \
+             points to change it.",
+            &[("name", &spline_name)],
+        ));
+        Some(path)
     }
 
     /// A road set up as `preset` through `points`: a Spline, its points and

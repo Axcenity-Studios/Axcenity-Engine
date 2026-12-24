@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Model Studio's panels keep their text inside the window"
+details = "In a narrow Model Studio window, Mass, Friction and Bounciness rows now put Override under the value instead of running off the panel's edge, Edit mode's Vertex, Edge and Face buttons move onto the next toolbar row, the checks bar at the bottom grows to fit its line, the hint along the bottom of the view wraps with a margin on both sides, and the side panel shows its scroll bar whenever there is more below."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1515]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Tall F-shape and single-slope concrete road barriers"
+details = "Two taller concrete barriers, 1.07 m, join the Roads panel for freeways that carry trucks: the F-shape, precast segments whose sloped foot is lower than a Jersey barrier's, and the single slope, a wall cast in place with each face one smooth slope and a sawn joint every 6 m. Both flare at their ends or take sand barrels or a crash cushion, like the Jersey barrier. Scripts set them with TerrainPath.Barrier = FShape or ConstantSlope."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
