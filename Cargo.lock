@@ -1147,6 +1147,7 @@ dependencies = [
  "axcenity-shield",
  "axcenity-steam",
  "axcenity-workspace-hack",
+ "js-sys",
  "log",
  "postcard",
  "profiling",
@@ -1159,6 +1160,9 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tungstenite",
+ "wasm-bindgen",
+ "web-sys",
  "web-time",
 ]
 

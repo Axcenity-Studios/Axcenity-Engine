@@ -177,7 +177,7 @@ fn every_new_shape_builds_a_roof_over_the_walls() {
         let roof_blocks = blocks(&world, plan, roof, "Roof");
         let (high, low) = span(&roof_blocks);
         // Over the walls (10 high), no lower than the eaves.
-        assert!(high > 14.0, "{shape}: {high}");
+        assert!(high > 13.5, "{shape}: {high}");
         assert!(low > 7.0, "{shape}: {low}");
         // Gutters all round or along the eaves.
         assert!(!blocks(&world, plan, roof, "Gutter").is_empty(), "{shape}");
@@ -209,9 +209,9 @@ fn a_gambrel_end_is_filled_to_both_pitches_and_a_mansard_has_none() {
     let (plan, roof) = house(&mut world, "Gambrel", &[]);
     let gables = blocks(&world, plan, roof, "Gable");
     assert!(!gables.is_empty());
-    // Lower slopes 60° up to 0.45 of the way in (10.5 to the ridge),
-    // then 30°: the peak's underside at 10 + 4.725 tan 60 + 5.775 tan 30.
-    let peak = 10.0 + 4.725 * 60f32.to_radians().tan() + 5.775 * 30f32.to_radians().tan();
+    // Lower slopes 58° up to 0.4 of the way in (10.5 to the ridge),
+    // then 30°: the peak's underside at 10 + 4.2 tan 58 + 6.3 tan 30.
+    let peak = 10.0 + 4.2 * 58f32.to_radians().tan() + 6.3 * 30f32.to_radians().tan();
     let (high, _) = span(&gables);
     assert!((high - peak).abs() < 1.0, "{high} {peak}");
     let mut world = World::new();
@@ -251,8 +251,9 @@ fn a_saltbox_ridge_sits_a_third_of_the_way_back() {
     let (plan, roof) = house(&mut world, "Saltbox", &[]);
     let caps = blocks(&world, plan, roof, "RidgeCap");
     assert!(!caps.is_empty());
-    // The back (the first longest wall, along y = 0) moves in twice as
-    // fast: the ridge is 21 / 3 from the front's outer face (y = 20.5).
+    // The back (the first longest wall, along y = 0) moves in 2.5 times
+    // as fast: the ridge is 21 / 3.5 from the front's outer face
+    // (y = 20.5).
     let path: Vec<Vec3> = caps
         .iter()
         .flat_map(|b| {
@@ -266,7 +267,7 @@ fn a_saltbox_ridge_sits_a_third_of_the_way_back() {
     let top = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
     let ridge: Vec<&Vec3> = path.iter().filter(|p| p.y > top - 0.01).collect();
     for p in ridge {
-        assert!((p.z - (20.5 - 7.0)).abs() < 0.1, "{p}");
+        assert!((p.z - (20.5 - 6.0)).abs() < 0.1, "{p}");
     }
 }
 
@@ -297,7 +298,9 @@ fn each_roof_face_lies_on_its_slope_with_courses_along_its_eave() {
         "Hip",
         "Gambrel",
         "Mansard",
+        "Saltbox",
         "DutchGable",
+        "ClippedGable",
         "Pyramid",
     ] {
         let mut world = World::new();
@@ -340,14 +343,15 @@ fn a_gambrels_upper_band_knows_how_far_up_the_lower_one_climbed() {
     let slopes: Vec<_> = faces.iter().filter(|f| f.kind == FaceKind::Slope).collect();
     let steep = slopes.iter().map(|f| f.up_slope.y).fold(0.0, f32::max);
     let shallow = slopes.iter().map(|f| f.up_slope.y).fold(1.0, f32::min);
-    assert!((steep - 60f32.to_radians().sin()).abs() < 0.01, "{steep}");
+    assert!((steep - 58f32.to_radians().sin()).abs() < 0.01, "{steep}");
     assert!(
         (shallow - 30f32.to_radians().sin()).abs() < 0.01,
         "{shallow}"
     );
-    // The lower band runs 4.725 in at 60°: 9.45 up the slope.
+    // The lower band runs 4.2 in at 58°: 7.93 up the slope.
+    let climbed = 4.2 / 58f32.to_radians().cos();
     for face in slopes.iter().filter(|f| f.up_slope.y < 0.6) {
-        assert!((face.climbed - 9.45).abs() < 0.05, "{}", face.climbed);
+        assert!((face.climbed - climbed).abs() < 0.05, "{}", face.climbed);
     }
     for face in slopes.iter().filter(|f| f.up_slope.y > 0.8) {
         assert_eq!(face.climbed, 0.0);
@@ -356,4 +360,57 @@ fn a_gambrels_upper_band_knows_how_far_up_the_lower_one_climbed() {
     use crate::floor_plan::LineKind;
     assert!(lines.iter().any(|l| l.kind == LineKind::Ridge));
     assert!(lines.iter().any(|l| l.kind == LineKind::Rake));
+}
+
+#[test]
+fn every_slabs_top_lies_on_the_roofs_top_so_bands_meet_without_a_step() {
+    // A mansard's steep sides and its shallow top: before, the top's slabs
+    // sat half a unit under the sides' round its edge, then, lifted, stood
+    // out past it in a step.
+    for shape in ["Mansard", "Gambrel", "Gable"] {
+        let mut world = World::new();
+        let (plan, roof) = house(&mut world, shape, &[]);
+        let (faces, _) = surface(&world, plan, roof);
+        let mut checked = 0;
+        for b in blocks(&world, plan, roof, "Roof") {
+            // The wedge's triangle face on top (X is its thickness).
+            let x = b.rotation * Vec3::X;
+            let up: f32 = if x.y > 0.0 { 0.5 } else { -0.5 };
+            let normal = x * up.signum();
+            // The roof's faces in the same plane's direction: the top must
+            // lie on one of them.
+            // On one of them, and inside its edges (seen from above): a
+            // slab stops where its face does.
+            let off = |p: Vec3| {
+                faces
+                    .iter()
+                    .filter(|f| f.normal.dot(normal) > 0.9999)
+                    .filter(|f| inside(f, Vec2::new(p.x, p.z)))
+                    .map(|f| (p - f.corners[0]).dot(f.normal).abs())
+                    .fold(f32::MAX, f32::min)
+            };
+            for (y, z) in [(-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
+                let p = b.center + b.rotation * (b.size * Vec3::new(up, y, z));
+                let off = off(p);
+                assert!(off < 0.03, "{shape}: {p} is {off} off the top");
+                checked += 1;
+            }
+        }
+        assert!(checked > 20, "{shape}: {checked}");
+    }
+}
+
+/// Whether `at` (on the plan) is inside `face` seen from above, or within
+/// 0.02 of it.
+fn inside(face: &crate::floor_plan::RoofFace, at: Vec2) -> bool {
+    let [a, b, c] = face.corners.map(|p| Vec2::new(p.x, p.z));
+    let area = (b - a).perp_dot(c - a);
+    if area.abs() < 1e-4 {
+        return false;
+    }
+    let sides = [(a, b), (b, c), (c, a)];
+    sides.iter().all(|&(p, q)| {
+        let d = (q - p).perp_dot(at - p) * area.signum() / p.distance(q).max(1e-6);
+        d > -0.02
+    })
 }

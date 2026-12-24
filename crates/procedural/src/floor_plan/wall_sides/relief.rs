@@ -9,7 +9,7 @@
 //! as the skin does. One face's prisms are one mesh ([`Look::Swept`]),
 //! drawn with the finish's material file. Its texture coordinates are the
 //! skin's (across from where the face's line crosses the plan's origin,
-//! up from the plan's ground, `TILE_SIZE` a copy), so the boards, ribs
+//! down from the plan's ground, `TILE_SIZE` a copy), so the boards, ribs
 //! and battens stand where the texture draws them.
 
 use std::sync::Arc;
@@ -19,6 +19,7 @@ use glam::{Vec2, Vec3};
 
 use super::Finish;
 use crate::building::{Block, Look, Swept, TILE_SIZE};
+use crate::floor_plan::finish::Face;
 
 /// What stands out of a finish's face. Cross-sections are (across, out)
 /// in units, out from the skin's face, their corners anticlockwise.
@@ -199,28 +200,111 @@ pub(in crate::floor_plan) fn relief_block(
             }
         }
     }
-    of_body(body, *material, *color, variant.clone())
+    of_body("Relief", body, *material, *color, variant.clone())
 }
 
-/// `section` (its x across, convex) cut to `low..high` across.
-fn clipped(section: &[Vec2], low: f32, high: f32) -> Vec<Vec2> {
-    let cut = |points: Vec<Vec2>, keep: &dyn Fn(Vec2) -> f32| {
-        let mut out = Vec::new();
-        for i in 0..points.len() {
-            let (a, b) = (points[i], points[(i + 1) % points.len()]);
-            let (ka, kb) = (keep(a), keep(b));
-            if ka >= 0.0 {
-                out.push(a);
-            }
-            if (ka >= 0.0) != (kb >= 0.0) {
-                out.push(a + (b - a) * (ka / (ka - kb)));
-            }
+/// The convex polygon `points` cut to where `keep` is at least 0 (a
+/// straight line's side, `keep` linear).
+fn cut(points: Vec<Vec2>, keep: impl Fn(Vec2) -> f32) -> Vec<Vec2> {
+    let mut out = Vec::new();
+    for i in 0..points.len() {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        let (ka, kb) = (keep(a), keep(b));
+        if ka >= 0.0 {
+            out.push(a);
         }
-        out
+        if (ka >= 0.0) != (kb >= 0.0) {
+            out.push(a + (b - a) * (ka / (ka - kb)));
+        }
+    }
+    out
+}
+
+/// The part of a skin over its rectangle under a sloping wall top (a
+/// wall with a `Rise`): from `low` (the rectangle's top) up to the line
+/// from `tops.0` at `face`'s start to `tops.1` at its end, through the
+/// skin's thickness (`near` to `far` out of the face), stopping round any
+/// opening that reaches above `low`. One mesh named `name`, drawn as
+/// `look` (the skin's), its texture lined up with the skin's. None when
+/// the top is level.
+pub(in crate::floor_plan) fn sloped_top(
+    name: &'static str,
+    face: &Face,
+    low: f32,
+    tops: (f32, f32),
+    (near, far): (f32, f32),
+    look: &Look,
+) -> Option<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return None;
     };
-    let points = cut(section.to_vec(), &|p| p.x - low);
-    let points = cut(points, &|p| high - p.x);
-    // Too thin a sliver to draw.
+    let length = face.a.distance(face.b);
+    if (tops.0 - tops.1).abs() < 0.01 || length < 0.01 {
+        return None;
+    }
+    let d = (face.b - face.a) / length;
+    let (u, n) = (Vec3::new(d.x, 0.0, d.y), {
+        let p = d.perp();
+        Vec3::new(p.x, 0.0, p.y)
+    });
+    let origin = Vec3::new(face.a.x, 0.0, face.a.y);
+    let start = if face.reflex.0 { -far } else { 0.0 };
+    let end = length + if face.reflex.1 { far } else { 0.0 };
+    let top = |s: f32| (tops.0 + (tops.1 - tops.0) * s / length).max(low);
+    let whole = vec![
+        Vec2::new(start, low),
+        Vec2::new(end, low),
+        Vec2::new(end, top(end)),
+        Vec2::new(start, top(start)),
+    ];
+    // Along the face: between openings from `low` up, over one from its
+    // head up.
+    let mut spans = Vec::new();
+    let mut at = start;
+    for &(from, to, _sill, head, reach) in &face.holes {
+        let (from, to) = (from - reach, to + reach);
+        if head <= low {
+            continue;
+        }
+        spans.push((at, from, low));
+        spans.push((from, to, head));
+        at = to;
+    }
+    spans.push((at, end, low));
+    let piece = Piece {
+        u,
+        n,
+        from: start,
+        to: end,
+        low,
+        high: tops.0.max(tops.1),
+        out: 0.0,
+    };
+    let mut body = Body::default();
+    for (from, to, floor) in spans {
+        let section = cut(clipped(&whole, from, to), |p| p.y - floor);
+        prism(
+            &mut body,
+            &piece,
+            &section,
+            |p, t| origin + u * p.x + Vec3::Y * p.y + n * t,
+            (near, far),
+        );
+    }
+    of_body(name, body, *material, *color, variant.clone())
+}
+
+/// `section` (its x across, convex) cut to `low..high` across; empty
+/// when too thin a sliver is left to draw.
+fn clipped(section: &[Vec2], low: f32, high: f32) -> Vec<Vec2> {
+    let points = cut(section.to_vec(), |p| p.x - low);
+    let points = cut(points, |p| high - p.x);
     let (lo, hi) = points.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
         (lo.min(p.x), hi.max(p.x))
     });
@@ -280,8 +364,10 @@ fn prism(
 }
 
 /// The flat convex polygon `corners` facing away from `middle`, its
-/// texture laid as the skin's: on a face looking out, across and up; on
-/// one looking up or down, across and out; on an end, out and up.
+/// texture laid as the skin's (`axcenity_mesh_edit::BLOCK_FACES`, a
+/// picture's V running down it): on a face looking out, across and down;
+/// on one looking up, across and out (in, looking down); on an end, to its
+/// right seen from outside, and down.
 fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
     let centre = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
     let mut normal = (corners[1] - corners[0])
@@ -301,11 +387,11 @@ fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
     );
     let uv = |p: Vec3| -> [f32; 2] {
         let (u, v) = if out >= rise && out >= side {
-            (p.dot(piece.u), p.y)
+            (p.dot(piece.u), -p.y)
         } else if rise >= side {
-            (p.dot(piece.u), p.dot(piece.n))
+            (p.dot(piece.u), p.dot(piece.n) * normal.y.signum())
         } else {
-            (p.dot(piece.n), p.y)
+            (-p.dot(piece.n) * normal.dot(piece.u).signum(), -p.y)
         };
         [u / TILE_SIZE, v / TILE_SIZE]
     };
@@ -323,6 +409,7 @@ fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
 
 /// `body` (in the plan's space) as a block round its middle.
 fn of_body(
+    name: &'static str,
     mut body: Body,
     material: axcenity_core::Material,
     color: axcenity_core::Color3,
@@ -340,7 +427,7 @@ fn of_body(
     body.positions.iter_mut().for_each(around);
     body.pieces.iter_mut().flatten().for_each(around);
     Some(Block {
-        name: "Relief",
+        name,
         center,
         rotation: glam::Quat::IDENTITY,
         size: (high - low).max(Vec3::splat(0.01)),
@@ -427,13 +514,13 @@ mod tests {
         assert!((out_at(0.97) - 0.07).abs() < 1e-3);
         assert!((out_at(1.47) - 0.07).abs() < 1e-3);
         // Every triangle faces out of its prism, and its texture runs
-        // across and up as the skin's does.
+        // across and down as the skin's does.
         assert_eq!(body.indices.len() % 3, 0);
         for (p, uv) in points.iter().zip(&body.uvs) {
             let front =
-                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 && (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 && (uv[1] + p.y / TILE_SIZE).abs() < 1e-4;
             let other =
-                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 || (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 || (uv[1] + p.y / TILE_SIZE).abs() < 1e-4;
             assert!(front || other, "{p} {uv:?}");
         }
         assert!(body.volume() > 0.0, "faces point out: {}", body.volume());

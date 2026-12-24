@@ -322,9 +322,11 @@ fn every_preset_sets_real_properties_and_is_told_apart() {
         }
         assert_eq!(PathPreset::of(world.get(path).unwrap()), Some(preset));
         let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
-        assert_eq!(
-            settings.builds(),
-            !matches!(preset, PathPreset::Footpath | PathPreset::Trail)
-        );
+        assert_eq!(settings.builds(), preset.paved());
+        // The unpaved ones paint the ground with no markings.
+        if !preset.paved() {
+            assert_eq!(settings.center_line, crate::paths::Line::None);
+            assert!(!settings.edge_lines && !settings.curbs);
+        }
     }
 }

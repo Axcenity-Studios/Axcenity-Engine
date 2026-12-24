@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Roof coverings: shingles, tiles, slate, metal, shakes and gravel"
+details = "A floor plan roof can be covered with asphalt shingles, clay barrel tiles, concrete tiles, natural or synthetic slate, standing seam or corrugated metal, cedar shakes, aged copper or gravel, picked from a menu with a picture of each. The courses run level along every slope from its eave with no seams between roof pieces, at real sizes on any pitch; clay tiles and corrugated sheet show their curves along the eaves, metal roofs their seams, and each covering has its own ridge and hip caps. The building styles use them."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

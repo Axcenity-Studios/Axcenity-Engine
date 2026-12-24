@@ -232,7 +232,7 @@ pub fn mask_of(world: &World, paint: InstanceId) -> PaintMask {
 /// Gives `part`, baked out of `owner` (a floor plan wall), the paint on
 /// the owner as it lies on the part, in the part's own frame, so it looks
 /// the same once baked: a SurfacePaint with a PaintLayer for each colour of
-/// the rooms' paint (in SmoothPlastic, as the wall draws it), then copies
+/// the rooms' paint (in Plastic, as the wall draws it), then copies
 /// of the owner's own SurfacePaint's layers. Does nothing where none of
 /// it is on the part. Returns whether it gave the part paint.
 pub fn carry(world: &mut World, owner: InstanceId, part: InstanceId) -> bool {
@@ -298,7 +298,7 @@ pub fn carry(world: &mut World, owner: InstanceId, part: InstanceId) -> bool {
             continue;
         };
         let _ = world.set_name(layer, "Wall Paint");
-        let _ = world.set_property(layer, "Material", Value::Material(Material::SmoothPlastic));
+        let _ = world.set_property(layer, "Material", Value::Material(Material::Plastic));
         let _ = world.set_property(layer, "Color", Value::Color3(color));
         let _ = world.set_parent(layer, Some(copy));
     }

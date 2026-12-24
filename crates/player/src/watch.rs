@@ -47,6 +47,9 @@ pub struct Arguments {
     /// `--no-port-map` with `--host`: don't ask the router to forward the
     /// port (MP5b).
     pub no_port_map: bool,
+    /// `--websocket <port>` with `--host`: also take players in web pages,
+    /// over WebSockets on that TCP port (browser plan W6).
+    pub websocket: Option<u16>,
     /// `--dev`: the F9 Game Console, even in a built game whose
     /// project setting has it off (Phase 71).
     pub dev: bool,
@@ -190,6 +193,17 @@ impl Arguments {
                 parsed.lan = true;
             } else if argument == "--no-port-map" {
                 parsed.no_port_map = true;
+            } else if argument == "--websocket" {
+                let port = arguments
+                    .next()
+                    .map(|port| port.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let Ok(port) = port.parse::<u16>() else {
+                    bail!(
+                        "--websocket takes the TCP port players in web pages join on, such as 47801, not `{port}`\n\n{USAGE}"
+                    );
+                };
+                parsed.websocket = Some(port);
             } else if argument == "--relay" {
                 let Some(relay) = arguments.next() else {
                     bail!(

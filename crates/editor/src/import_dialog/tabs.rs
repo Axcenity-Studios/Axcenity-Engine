@@ -322,7 +322,11 @@ pub(super) fn found_lines(found: &axcenity_assets::MapsFound) -> Vec<String> {
             tr("the specular workflow's; the roughness map is used"),
         ),
         (MapLeftOut::Cavity, tr("the occlusion map does its work")),
-        (MapLeftOut::Height, tr("models don't draw height maps yet")),
+        (MapLeftOut::Bump, tr("the normal map gives the same bumps")),
+        (
+            MapLeftOut::Height,
+            tr("it would take the place of this material's opacity map"),
+        ),
         (MapLeftOut::Linked, tr("the file has one already")),
         (MapLeftOut::Unreadable, tr("couldn't be read")),
     ];
@@ -568,6 +572,10 @@ fn slot_help(slot: Slot) -> &'static str {
         Slot::AmbientOcclusion => tr("Darkens creases and corners that little light reaches."),
         Slot::Opacity => tr("Which parts are solid (white) and which see-through (black)."),
         Slot::Specular => tr("How strongly the non-metal parts reflect, for older materials."),
+        Slot::Height => tr(
+            "Depth seen up close: light parts stand out, dark parts sink in. Not drawn with an \
+             opacity map.",
+        ),
     }
 }
 

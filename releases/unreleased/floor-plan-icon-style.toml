@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan option pictures in colour"
+details = "The Floor Plan panel's door, window, opening, stair and roof choices are now coloured pictures on rounded cards: wooden doors with handles, windows with blue glass and sills, openings in a wall, and stairs and roofs drawn in 3D."
+features = ["editor.floor-plans"]
+prs = []

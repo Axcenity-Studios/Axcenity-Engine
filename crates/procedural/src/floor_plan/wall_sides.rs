@@ -22,7 +22,7 @@
 mod relief;
 
 pub use relief::Relief;
-pub(in crate::floor_plan) use relief::relief_block;
+pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
 use super::cladding::{Layer, skin};
 use super::finish::faces;
@@ -216,7 +216,7 @@ impl Finish {
     /// drawn with until its file is in the project.
     pub fn material(self) -> Material {
         match self {
-            Finish::Default | Finish::Plain => Material::SmoothPlastic,
+            Finish::Default | Finish::Plain => Material::Plastic,
             Finish::Brick | Finish::OldBrick => Material::Brick,
             Finish::LapSiding | Finish::BoardAndBatten | Finish::WoodShingles => {
                 Material::WoodPlanks
@@ -349,16 +349,17 @@ pub(super) fn rooms_and_faces<'a>(
 }
 
 /// `block` (a skin piece on a face running `along`, its visible face its
-/// +Z, whose texture starts at its -X -Y corner) with its texture placed
-/// so every piece on a line of faces shares one: across from where `along`
-/// crosses the plan's origin, up from the plan's ground.
+/// +Z, whose texture starts at its top -X corner and runs down, as
+/// `axcenity_mesh_edit::BLOCK_FACES` has it) with its texture placed so
+/// every piece on a line of faces shares one: across from where `along`
+/// crosses the plan's origin, down from the plan's ground.
 pub(super) fn lined_up_on_face(mut block: Block, along: Vec2) -> Block {
     if let Look::Part { place, .. } = &mut block.look {
-        let corner = block.center - block.rotation * (block.size / 2.0);
+        let corner = block.center + block.rotation * (block.size * Vec3::new(-0.5, 0.5, -0.5));
         let u = Vec2::new(corner.x, corner.z).dot(along);
         *place = Some(TexturePlace {
             degrees: 0.0,
-            offset: Vec2::new(u.rem_euclid(TILE_SIZE), corner.y.rem_euclid(TILE_SIZE)),
+            offset: Vec2::new(u.rem_euclid(TILE_SIZE), (-corner.y).rem_euclid(TILE_SIZE)),
         });
     }
     block
@@ -405,6 +406,18 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     .and_then(|r| relief_block(r, &pieces, &look)),
             );
             out.extend(pieces);
+            // Up to a sloping top (a wall with a Rise) under no ceiling.
+            if !ceiling {
+                let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                out.extend(sloped_top(
+                    "Finish",
+                    face,
+                    top,
+                    tops,
+                    (-depth, PROUD),
+                    &look,
+                ));
+            }
         }
     }
     out

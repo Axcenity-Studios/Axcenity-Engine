@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Browse": "Durchsuchen",
+    "Downloaded / Imported": "Heruntergeladen / Importiert",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Jedes heruntergeladene oder importierte Asset jeder Art: die zweite Liste des Depots.",
+    "Every asset downloaded to this computer or imported into this project.": "Jedes Asset, das auf diesen Computer heruntergeladen oder in dieses Projekt importiert wurde.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "ambientCG, Poly Haven und Openverse durchsuchen oder deine Bibliothek anzeigen."
+  },
+  "es": {
+    "Browse": "Explorar",
+    "Downloaded / Imported": "Descargados / Importados",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Cada recurso descargado o importado, de cualquier tipo: la otra lista del Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Cada recurso descargado en este equipo o importado en este proyecto.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Busca en ambientCG, Poly Haven y Openverse, o muestra tu biblioteca."
+  },
+  "fr": {
+    "Browse": "Parcourir",
+    "Downloaded / Imported": "Téléchargés / Importés",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Chaque ressource téléchargée ou importée, de tout type : l’autre liste du Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Chaque ressource téléchargée sur cet ordinateur ou importée dans ce projet.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Rechercher dans ambientCG, Poly Haven et Openverse, ou afficher votre bibliothèque."
+  },
+  "it": {
+    "Browse": "Sfoglia",
+    "Downloaded / Imported": "Scaricati / Importati",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Ogni asset scaricato o importato, di ogni tipo: l’altra lista del Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Ogni asset scaricato su questo computer o importato in questo progetto.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Cerca in ambientCG, Poly Haven e Openverse, o mostra la tua libreria."
+  },
+  "ja": {
+    "Browse": "参照",
+    "Downloaded / Imported": "ダウンロード済み / インポート済み",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "ダウンロードまたはインポートしたすべての種類のアセット: Depot のもう一つのリスト。",
+    "Every asset downloaded to this computer or imported into this project.": "このコンピューターにダウンロードした、またはこのプロジェクトにインポートしたすべてのアセット。",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "ambientCG、Poly Haven、Openverse を検索、またはライブラリを表示します。"
+  },
+  "ko": {
+    "Browse": "찾아보기",
+    "Downloaded / Imported": "다운로드됨 / 가져옴",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "다운로드했거나 가져온 모든 종류의 에셋: Depot의 다른 목록.",
+    "Every asset downloaded to this computer or imported into this project.": "이 컴퓨터에 다운로드했거나 이 프로젝트로 가져온 모든 에셋.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "ambientCG, Poly Haven, Openverse를 검색하거나 라이브러리를 표시합니다."
+  },
+  "pl": {
+    "Browse": "Przeglądaj",
+    "Downloaded / Imported": "Pobrane / Zaimportowane",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Każdy pobrany lub zaimportowany zasób dowolnego rodzaju: druga lista Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Każdy zasób pobrany na ten komputer lub zaimportowany do tego projektu.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Szukaj w ambientCG, Poly Haven i Openverse albo pokaż swoją bibliotekę."
+  },
+  "pt-BR": {
+    "Browse": "Navegar",
+    "Downloaded / Imported": "Baixados / Importados",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Cada recurso baixado ou importado, de qualquer tipo: a outra lista do Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Cada recurso baixado neste computador ou importado neste projeto.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Pesquise no ambientCG, Poly Haven e Openverse, ou mostre sua biblioteca."
+  },
+  "ru": {
+    "Browse": "Обзор",
+    "Downloaded / Imported": "Загруженные / Импортированные",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Каждый загруженный или импортированный ресурс любого типа: второй список Depot.",
+    "Every asset downloaded to this computer or imported into this project.": "Каждый ресурс, загруженный на этот компьютер или импортированный в этот проект.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "Искать в ambientCG, Poly Haven и Openverse или показать вашу библиотеку."
+  },
+  "tr": {
+    "Browse": "Göz at",
+    "Downloaded / Imported": "İndirilen / İçe aktarılan",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "Her türden indirilen veya içe aktarılan her varlık: Depot’un diğer listesi.",
+    "Every asset downloaded to this computer or imported into this project.": "Bu bilgisayara indirilen veya bu projeye içe aktarılan her varlık.",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "ambientCG, Poly Haven ve Openverse içinde arayın veya kitaplığınızı listeleyin."
+  },
+  "zh-Hans": {
+    "Browse": "浏览",
+    "Downloaded / Imported": "已下载 / 已导入",
+    "Every asset downloaded or imported, of every kind: the Depot's other list.": "每个已下载或已导入的各类资源：Depot 的另一个列表。",
+    "Every asset downloaded to this computer or imported into this project.": "下载到这台电脑或导入到此项目的每个资源。",
+    "Search ambientCG, Poly Haven and Openverse, or list your library.": "搜索 ambientCG、Poly Haven 和 Openverse，或列出你的资源库。"
+  }
+}

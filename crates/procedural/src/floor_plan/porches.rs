@@ -482,6 +482,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
 
     if porch.roof {
         roof_blocks(&mut out, plan, &at, porch);
+        super::roof_edges::line_undersides(&mut out, plan);
     }
     out.truncate(MAX_BLOCKS);
     out
@@ -493,7 +494,8 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
     let main = main_roof(plan);
     let look = main.map_or_else(
         || part(Material::Slate, Color3::new(0.32, 0.3, 0.32), 0.0),
-        |r| part(r.material, r.color, 0.0).with_variant(r.variant.as_deref()),
+        // Roofing materials: the main roof's covering.
+        super::roofing::look,
     );
     let (l, d, side, o) = (at.length, at.depth, at.side, at.overhang);
     let (cos, sin) = (at.pitch.cos(), at.pitch.sin());
@@ -511,12 +513,17 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
     let vm = (v0 + v1) / 2.0;
     let on_top = |u: f32, v: f32| lift(at.at(u, v), at.roof_top(v));
     let span = (v1 - v0) / cos;
-    out.push(oriented(
-        "Roof",
-        on_top(l / 2.0, vm) - up * (ROOF / 2.0),
-        (along, up),
-        Vec3::new(l + 2.0 * side, ROOF, span),
-        &look,
+    // Roofing materials: its courses run from its eave, as the main roof's.
+    out.push(super::roofing::lay_from_eave(
+        &oriented(
+            "Roof",
+            on_top(l / 2.0, vm) - up * (ROOF / 2.0),
+            (along, up),
+            Vec3::new(l + 2.0 * side, ROOF, span),
+            &look,
+        ),
+        on_top(0.0, v1),
+        -slope,
     ));
     // Flashing up the wall's face over the roof's top edge.
     let metal = part(Material::Metal, Color3::new(0.22, 0.23, 0.25), 0.0);
@@ -548,6 +555,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         flashing: false,
         brackets: None,
         gable_accent: None,
+        covering: super::roofing::Covering::Plain,
     });
     // No eave brackets or gable ornaments under a porch's own roof.
     let roof = Roof {
@@ -558,7 +566,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
     if roof.fascia {
         // Boards up its sides, over the slab's ends, as deep out as the
         // eave's fascia, which runs on to their faces.
-        let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
         for u in [-side - 0.1, l + side + 0.1] {
             out.push(oriented(
                 "RakeBoard",

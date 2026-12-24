@@ -170,6 +170,9 @@ pub struct Roof {
     pub brackets: Option<super::Brackets>,
     /// An ornament at each gable's peak, if it has a model for one.
     pub gable_accent: Option<super::GableAccent>,
+    // Roofing materials:
+    /// What covers it: shingles, tiles, slate, metal... (`roofing.rs`).
+    pub covering: super::roofing::Covering,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -564,6 +567,9 @@ pub(super) struct Pitched {
     pub faces: Vec<Slope>,
     pub profile: Profile,
     pub speeds: Vec<f32>,
+    /// When each edge's speed changes on the way in (the first at 0,
+    /// `speeds`), as `slopes_staged` took them.
+    pub stages: Vec<(f32, Vec<f32>)>,
 }
 
 /// `roof`'s slopes over `outline` (straightened, anticlockwise), its
@@ -590,6 +596,7 @@ pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
         faces,
         profile: recipe.profile,
         speeds: recipe.stages[0].1.clone(),
+        stages: recipe.stages,
     }
 }
 
@@ -615,8 +622,8 @@ fn lift(p: Vec2, up: f32) -> Vec3 {
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
-    let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
-    let wall = plan.wall_look();
+    // Roofing materials: its covering's look, or its own Material.
+    let look = super::roofing::look(roof);
     let half = s.wall_thickness / 2.0;
     let top = roof_base(plan, outlines, roof);
     let thickness = roof.thickness.max(0.05);
@@ -679,6 +686,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
+                    let wall = super::gables::gable_look(plan, (a, b));
                     triangle(
                         &mut out,
                         "Gable",
@@ -695,9 +703,20 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     );
                 }
             }
-            _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look, &wall),
+            _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
     }
+    // Roofing materials: the slabs' textures laid along their slopes (a
+    // plain roof's too, so its pieces meet without seams), and a covering's
+    // seams, eaves and caps.
+    let faces = super::roof_faces(plan, outlines, roof);
+    super::roofing::lay_all(&mut out, &faces, thickness);
+    if roof.covering != super::roofing::Covering::Plain {
+        let lines = super::roof_lines(plan, outlines, roof);
+        out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
+    }
+    // Painted boards under it, so its covering never shows from below.
+    super::roof_edges::line_undersides(&mut out, plan);
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -705,7 +724,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
 /// A pitched roof (gable, hip and the shapes built like them,
 /// `roof_shapes.rs`) over `outline`, its slopes' underside starting at
 /// `top` over the walls' outer faces; its covering `look`, its gable ends
-/// `wall`.
+/// in the finish of the wall under each (`gables.rs`).
 fn pitched_blocks(
     out: &mut Vec<Block>,
     plan: &Plan,
@@ -713,7 +732,6 @@ fn pitched_blocks(
     roof: &Roof,
     top: f32,
     look: &Look,
-    wall: &Look,
 ) {
     let s = &plan.settings;
     let n = outline.len();
@@ -723,13 +741,24 @@ fn pitched_blocks(
     let pitch = pitched(outline, roof, half);
     let profile = &pitch.profile;
     let foot_rise = profile.rise_at(0.0);
-    // A slope's underside passes over the walls' top outer edges; its
-    // middle (where its triangles are) is half its thickness above that,
-    // measured at the foot's pitch all the way up, so the bands of a
-    // gambrel or mansard meet.
-    let lift_off = thickness / 2.0 * (1.0 + foot_rise * foot_rise).sqrt();
-    // How high a slope's middle is `t` in from the walls' outer faces.
-    let height = |t: f32| top + profile.height(t) + lift_off;
+    // A slope's underside passes over the walls' top outer edges, so its
+    // top is its thickness (upright, at the foot's pitch) over them.
+    let upright = |rise: f32| thickness * (1.0 + rise * rise).sqrt();
+    // How high the roof's top is `t` in from the walls' outer faces.
+    let surface = |t: f32| top + profile.height(t) + upright(foot_rise);
+    // A slab whose top is the triangle `corners` (on the roof's top):
+    // its middle half its thickness under it, square to it, so slabs of
+    // any pitch meet edge to edge on top (a gambrel's or mansard's bands
+    // at their break, two slopes along a hip or ridge).
+    let slab = |out: &mut Vec<Block>, corners: [Vec3; 3]| {
+        let [a, b, c] = corners;
+        let mut normal = (b - a).cross(c - a).normalize_or_zero();
+        if normal.y < 0.0 {
+            normal = -normal;
+        }
+        let under = corners.map(|p| p - normal * thickness / 2.0);
+        triangle(out, "Roof", under, thickness, look);
+    };
     // The skylights' holes in each slope.
     let holes: Vec<(usize, [Vec2; 4])> = plan
         .skylights
@@ -754,19 +783,21 @@ fn pitched_blocks(
                 .normalize_or_zero()
                 .perp()
                 * back;
-            let at = |(p, t): (Vec2, f32)| lift(p + pull, height(t) - lift_off);
+            // Up to the underside of the band over each corner.
+            let at = |(p, t): (Vec2, f32)| lift(p + pull, surface(t) - upright(profile.rise_at(t)));
             let [a, b, c] = corners.map(at);
-            triangle(out, "Gable", [a, b, c], s.wall_thickness, wall);
+            let wall = super::gables::gable_look(plan, (outline[edge], outline[(edge + 1) % n]));
+            triangle(out, "Gable", [a, b, c], s.wall_thickness, &wall);
             continue;
         }
-        let at = |(p, t): (Vec2, f32)| lift(p, height(t));
+        let at = |(p, t): (Vec2, f32)| lift(p, surface(t));
         let cut: Vec<&[Vec2; 4]> = holes
             .iter()
             .filter(|(e, _)| *e == edge)
             .map(|(_, hole)| hole)
             .collect();
         if cut.is_empty() {
-            triangle(out, "Roof", corners.map(at), thickness, look);
+            slab(out, corners.map(at));
             continue;
         }
         // Cut round the holes on the plan: a point's height is how far
@@ -774,7 +805,7 @@ fn pitched_blocks(
         // straight gable and hip roofs).
         let (a, b) = (outer[edge], outer[(edge + 1) % n]);
         let inward = (b - a).normalize_or_zero().perp();
-        let up = |p: Vec2| lift(p, height((p - a).dot(inward) / speeds[edge].max(1e-3)));
+        let up = |p: Vec2| lift(p, surface((p - a).dot(inward) / speeds[edge].max(1e-3)));
         let mut piece: Vec<Vec2> = corners.iter().map(|&(p, _)| p).collect();
         if area(&piece) < 0.0 {
             piece.reverse();
@@ -792,7 +823,7 @@ fn pitched_blocks(
                 if (q - p).perp_dot(r - p).abs() < 1e-4 {
                     continue;
                 }
-                triangle(out, "Roof", [up(p), up(q), up(r)], thickness, look);
+                slab(out, [up(p), up(q), up(r)]);
             }
         }
     }
@@ -803,7 +834,7 @@ fn pitched_blocks(
         ends,
         faces,
         profile,
-        top: height(0.0) + lift_off,
+        top: surface(0.0),
         overhang: rake,
     };
     creases.blocks(out, plan, roof, look);
@@ -814,7 +845,7 @@ fn pitched_blocks(
         return;
     }
     let o = roof.overhang;
-    let (low, edge_height) = (height(-o), height(0.0));
+    let (low, edge_height) = (surface(-o), surface(0.0));
     for i in (0..n).filter(|&i| !ends[i]) {
         let (a, b) = (outer[i], outer[(i + 1) % n]);
         let normal = (b - a).normalize_or_zero().perp();
@@ -826,8 +857,8 @@ fn pitched_blocks(
             lift(out_from(b), low),
             lift(out_from(a), low),
         ];
-        triangle(out, "Roof", [quad[0], quad[1], quad[2]], thickness, look);
-        triangle(out, "Roof", [quad[0], quad[2], quad[3]], thickness, look);
+        slab(out, [quad[0], quad[1], quad[2]]);
+        slab(out, [quad[0], quad[2], quad[3]]);
         // The corner after this edge, if the next slopes too.
         let next = (i + 1) % n;
         if ends[next] {
@@ -839,27 +870,21 @@ fn pitched_blocks(
             continue;
         }
         let miter = b - velocity((normal, speeds[i]), (next_normal, speeds[next])) * o;
-        triangle(
+        slab(
             out,
-            "Roof",
             [
                 lift(b, edge_height),
                 lift(out_from(b), low),
                 lift(miter, low),
             ],
-            thickness,
-            look,
         );
-        triangle(
+        slab(
             out,
-            "Roof",
             [
                 lift(b, edge_height),
                 lift(miter, low),
                 lift(b - next_normal * o * speeds[next], low),
             ],
-            thickness,
-            look,
         );
     }
     // The fascia, gutters and what's under the eaves: one run of eaves
@@ -875,7 +900,7 @@ fn pitched_blocks(
             outer,
             ends: &apart,
             overhang: o * reach,
-            top: low + lift_off,
+            top: low,
             base: top,
             pitch: (foot_rise / reach.max(1e-3)).atan(),
             porch: false,
