@@ -32,6 +32,9 @@ const FEATURES: [(&str, &str, ViewPreset, [f32; 2]); 7] = [
     ("ears", "ear_left", ViewPreset::Face, [30.0, 0.0]),
 ];
 
+/// How long each test frame takes, as far as the preview's motion knows.
+const FRAME_SECONDS: f64 = 1.0 / 60.0;
+
 struct Studio {
     ctx: egui::Context,
     workspace: CharacterWorkspace,
@@ -49,8 +52,21 @@ impl Studio {
         }
     }
 
-    /// One frame with `events`.
+    /// One frame with `events`, a 60th of a second after the last whatever
+    /// the clock says. The preview's idle motion and blinking go on by the
+    /// time between frames (`CharacterWorkspace::step`), so on a busy
+    /// machine, where a frame took longer, a test saw the face in another
+    /// pose (eyes half shut) than when run alone.
+    /// `AXCENITY_STUDIO_TEST_STEP` (seconds, up to 0.1) tries another step.
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        let step = std::env::var("AXCENITY_STUDIO_TEST_STEP")
+            .ok()
+            .and_then(|step| step.parse::<f64>().ok())
+            .unwrap_or(FRAME_SECONDS);
+        let now = Instant::now();
+        self.workspace.last_frame = now
+            .checked_sub(std::time::Duration::from_secs_f64(step))
+            .or(Some(now));
         let workspace = &mut self.workspace;
         theme::run(&self.ctx, input(events), |ui| {
             workspace.ui(ui, None);
