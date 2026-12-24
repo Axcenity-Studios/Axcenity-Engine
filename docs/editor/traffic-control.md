@@ -217,8 +217,25 @@ light. No Bake. MUTCD Part 6 sizes, inches:
   FoldingBarricade (a moulded plastic A-frame 38 high at its ridge: each
   leaf a striped band over two windows, a foot at each corner, a handle
   on the ridge), HazardBeacon (a 12 in
-  amber section with its visor on a post, a solar panel over it) and
-  RumbleStrip (132 × 13 × 0.75, three ridges, along X).
+  amber section with its visor on a post, a solar panel over it),
+  RumbleStrip (132 × 13 × 0.75, three ridges, along X), ArrowBoard (a
+  Type C 96 × 48 black panel of 35 hooded amber lamps, its bottom 84 up on
+  a two-post orange frame with cross rails over a two-wheel trailer with fenders, four levelling jacks, a
+  tongue jack and a battery box under a solar panel; `Position` is the
+  ground under the panel, the tongue runs back along +Z) and RollUpSign
+  (the **Sign** face in fabric, any `Enum.RoadSignKind`, RoadWorkAhead by
+  default, fluorescent, so a little of its face glows in its own colour, on two crossed fibreglass ribs, its lowest point 13 up on a
+  short mast over two springs and four splayed legs; a black vinyl back).
+- **ArrowMode** (arrow boards, `Enum.WorkZoneArrowMode`, MUTCD 6K.04),
+  pointing toward **PassSide**: FlashingArrow, SequentialArrow (the shaft
+  a third at a time, then the head), SequentialChevron (three chevrons in
+  turn), DoubleArrow and Caution (the four corner lamps). Every pattern
+  takes 1.6 s (37.5 a minute): flashing ones are lit for the first half,
+  sequences light step by step and stay lit until a last dark step. Each
+  group of lamps is one MeshPart, `ArrowLamps`, switched between its own
+  lit and dark models (`:runtime/arrow-board-<mode>-<side>-<group>-lit.glb`)
+  by `run_signals` on the signals' clock, so every board is in step; the
+  panel keeps all 35 lamps' hoods whatever it shows.
 - **Sheeting**: white bands and rails are retroreflective (`Reflectivity`);
   rail stripes are 6 in at 45°, sloping down toward **PassSide** (the side
   traffic passes, seen from the front).

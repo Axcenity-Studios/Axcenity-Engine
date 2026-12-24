@@ -57,6 +57,11 @@ pub enum Device {
     HazardBeacon,
     /// An 11 foot rubber strip across a lane.
     RumbleStrip,
+    /// A Type C arrow board: a 96 by 48 inch panel of amber lamps on a
+    /// two-post frame over a two-wheel trailer, its bottom 7 feet up.
+    ArrowBoard,
+    /// A 48 inch roll-up fabric sign on a spring stand.
+    RollUpSign,
 }
 
 impl Device {
@@ -71,13 +76,15 @@ impl Device {
             "FoldingBarricade" => Device::FoldingBarricade,
             "HazardBeacon" => Device::HazardBeacon,
             "RumbleStrip" => Device::RumbleStrip,
+            "ArrowBoard" => Device::ArrowBoard,
+            "RollUpSign" => Device::RollUpSign,
             _ => Device::Cone,
         }
     }
 
     /// Every device, in the order of the enum.
     #[cfg(test)]
-    pub const ALL: [Device; 10] = [
+    pub const ALL: [Device; 12] = [
         Device::Cone,
         Device::SmallCone,
         Device::ChannelizerCone,
@@ -88,6 +95,8 @@ impl Device {
         Device::FoldingBarricade,
         Device::HazardBeacon,
         Device::RumbleStrip,
+        Device::ArrowBoard,
+        Device::RollUpSign,
     ];
 
     /// How tall it stands, inches (to its top, lamps left out).
@@ -102,6 +111,10 @@ impl Device {
             Device::TypeIIIBarricade => 62.0,
             Device::HazardBeacon => 82.0,
             Device::RumbleStrip => 0.75,
+            Device::ArrowBoard => 132.0,
+            // A foot up, then a 48 inch diamond, its rounded corners 65.4
+            // apart.
+            Device::RollUpSign => 78.4,
         }
     }
 
@@ -138,6 +151,34 @@ impl WarningLight {
     }
 }
 
+/// What an arrow board shows (`ArrowMode`, `Enum.WorkZoneArrowMode`),
+/// toward the side traffic passes (MUTCD 6K.04).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrowMode {
+    /// The whole arrow flashing.
+    FlashingArrow,
+    /// The arrow's shaft lit a third at a time, then its head, then dark.
+    SequentialArrow,
+    /// Three chevrons lit one after another, then dark.
+    SequentialChevron,
+    /// An arrow each way, flashing: traffic passes either side.
+    DoubleArrow,
+    /// The four corner lamps flashing: take care, no lane closed.
+    Caution,
+}
+
+impl ArrowMode {
+    fn named(name: &str) -> ArrowMode {
+        match name {
+            "SequentialArrow" => ArrowMode::SequentialArrow,
+            "SequentialChevron" => ArrowMode::SequentialChevron,
+            "DoubleArrow" => ArrowMode::DoubleArrow,
+            "Caution" => ArrowMode::Caution,
+            _ => ArrowMode::FlashingArrow,
+        }
+    }
+}
+
 /// A WorkZoneDevice's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeviceSettings {
@@ -148,6 +189,10 @@ pub struct DeviceSettings {
     /// A Type III barricade's ROAD CLOSED sign.
     pub road_closed: bool,
     pub reflectivity: f32,
+    /// What an arrow board shows.
+    pub arrow: ArrowMode,
+    /// A roll-up sign's face (`Sign`, `Enum.RoadSignKind`).
+    pub sign: Kind,
 }
 
 impl DeviceSettings {
@@ -158,6 +203,11 @@ impl DeviceSettings {
             pass_left: item(instance, "PassSide") == "Left",
             road_closed: instance.property("RoadClosed") != Some(&Value::Bool(false)),
             reflectivity: number(instance, "Reflectivity", 1.0).clamp(0.0, 1.0) as f32,
+            arrow: ArrowMode::named(&item(instance, "ArrowMode")),
+            sign: match item(instance, "Sign").as_str() {
+                "" => Kind::RoadWorkAhead,
+                name => Kind::named(name),
+            },
         }
     }
 
@@ -187,10 +237,57 @@ pub(crate) struct LampAt {
     pub scale: f32,
 }
 
-/// One device's warning lamp, lit each frame by `run_signals`.
+/// How long an arrow board takes to show its pattern once, seconds: 37.5
+/// flashes a minute (MUTCD 6K.04: 25 to 40).
+const ARROW_CYCLE: f64 = 1.6;
+
+/// When a work zone lamp is lit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pattern {
+    Steady,
+    /// Half of each second, with the signals' flashing lights.
+    Flash,
+    /// Half of each `ARROW_CYCLE`.
+    ArrowFlash,
+    /// Step `index` of a sequence of `count` within each `ARROW_CYCLE`:
+    /// lit from its step to the last, then all dark for one more step.
+    Sequence {
+        index: u8,
+        count: u8,
+    },
+}
+
+impl Pattern {
+    pub(crate) fn lit(self, now: f64) -> bool {
+        match self {
+            Pattern::Steady => true,
+            Pattern::Flash => flash_on(now),
+            Pattern::ArrowFlash => now.rem_euclid(ARROW_CYCLE) < ARROW_CYCLE / 2.0,
+            Pattern::Sequence { index, count } => {
+                let step = ARROW_CYCLE / f64::from(count + 1);
+                let at = now.rem_euclid(ARROW_CYCLE);
+                at >= f64::from(index) * step && at < f64::from(count) * step
+            }
+        }
+    }
+
+    /// Seconds from `now` until it may next change, if it ever does.
+    fn wait(self, now: f64) -> Option<f64> {
+        let every = match self {
+            Pattern::Steady => return None,
+            Pattern::Flash => 0.5,
+            Pattern::ArrowFlash => ARROW_CYCLE / 2.0,
+            Pattern::Sequence { count, .. } => ARROW_CYCLE / f64::from(count + 1),
+        };
+        Some(every - now.rem_euclid(every))
+    }
+}
+
+/// One device's warning lamp (or an arrow board's group of lamps), lit
+/// each frame by `run_signals`.
 pub(crate) struct BeaconLamp {
     part: InstanceId,
-    steady: bool,
+    pattern: Pattern,
     dark: String,
     lit: String,
     shown: Option<bool>,
@@ -209,6 +306,10 @@ struct Parts {
     /// Lamp housings and the beacon's head.
     yellow: Mesh,
     visors: Mesh,
+    /// Black, both sides drawn: an arrow board's lamp hoods.
+    hoods: Mesh,
+    /// A roll-up sign's black vinyl back.
+    vinyl: Mesh,
     /// Aluminium: a sign's back, a solar panel's frame.
     metal: Mesh,
     /// The striped sheeting on rails, drawn on `stripes`.
@@ -808,6 +909,525 @@ fn wear(mesh: &mut Mesh) {
     });
 }
 
+/// An arrow board's panel: its middle's height and its lamps' spacing
+/// across and up, inches.
+const PANEL_MIDDLE: f32 = 108.0;
+const LAMP_ACROSS: f32 = 7.0;
+const LAMP_UP: f32 = 9.0;
+/// How far its lamps stand out of the panel's face, inches.
+const LAMP_FACE: f32 = -1.7;
+
+/// Where lamp `col`, `row` of an arrow board is (its lens's front middle,
+/// inches), the arrow pointing toward the reader's right (-X) unless
+/// `left`.
+fn lamp_at(col: i32, row: i32, left: bool) -> Vec3 {
+    let x = col as f32 * LAMP_ACROSS;
+    Vec3::new(
+        if left { x } else { -x },
+        PANEL_MIDDLE + row as f32 * LAMP_UP,
+        LAMP_FACE,
+    )
+}
+
+/// The lamps an arrow board lights for `mode` (columns -6 to 6 toward
+/// the arrow's point, rows -2 to 2), in groups each lit by its pattern.
+fn arrow_groups(mode: ArrowMode) -> Vec<(Vec<(i32, i32)>, Pattern)> {
+    let head = |tip: i32| {
+        vec![
+            (tip, 0),
+            (tip - 1, 1),
+            (tip - 1, -1),
+            (tip - 2, 2),
+            (tip - 2, -2),
+        ]
+    };
+    let shaft = |from: i32, to: i32| (from..=to).map(|c| (c, 0)).collect::<Vec<_>>();
+    let sequence = |groups: Vec<Vec<(i32, i32)>>| {
+        let count = groups.len() as u8;
+        groups
+            .into_iter()
+            .enumerate()
+            .map(|(index, lamps)| {
+                (
+                    lamps,
+                    Pattern::Sequence {
+                        index: index as u8,
+                        count,
+                    },
+                )
+            })
+            .collect()
+    };
+    match mode {
+        ArrowMode::FlashingArrow => {
+            let mut lamps = shaft(-6, 5);
+            lamps.extend(head(6).into_iter().skip(1).chain([(6, 0)]));
+            lamps.dedup();
+            vec![(lamps, Pattern::ArrowFlash)]
+        }
+        ArrowMode::SequentialArrow => {
+            let mut last = shaft(2, 5);
+            last.extend(head(6).into_iter().skip(1).chain([(6, 0)]));
+            sequence(vec![shaft(-6, -3), shaft(-2, 1), last])
+        }
+        ArrowMode::SequentialChevron => sequence(vec![head(-2), head(2), head(6)]),
+        ArrowMode::DoubleArrow => {
+            let mut lamps = shaft(-5, 5);
+            for (c, r) in head(6) {
+                lamps.extend([(c, r), (-c, r)]);
+            }
+            lamps.sort();
+            lamps.dedup();
+            vec![(lamps, Pattern::ArrowFlash)]
+        }
+        ArrowMode::Caution => vec![(
+            vec![(-6, -2), (-6, 2), (6, -2), (6, 2)],
+            Pattern::ArrowFlash,
+        )],
+    }
+}
+
+/// Every lamp the panel has, whichever way and whatever it shows.
+fn every_lamp() -> Vec<(i32, i32)> {
+    let mut lamps = Vec::new();
+    for mode in [
+        ArrowMode::FlashingArrow,
+        ArrowMode::SequentialChevron,
+        ArrowMode::DoubleArrow,
+        ArrowMode::Caution,
+    ] {
+        for (group, _) in arrow_groups(mode) {
+            for (c, r) in group {
+                lamps.extend([(c, r), (-c, r)]);
+            }
+        }
+    }
+    lamps.sort();
+    lamps.dedup();
+    lamps
+}
+
+/// An arrow board's lamp: a 5 inch amber lens a little proud of its
+/// hood's mouth.
+const LAMP_RADIUS: f32 = 2.4;
+
+/// A model of the lamps at `lamps` (inches), lit or dark.
+fn arrow_lamps_model(lamps: &[Vec3], lit: bool) -> Option<Model> {
+    let mut mesh = Mesh::default();
+    for &at in lamps {
+        mesh.bar(
+            at * INCH,
+            (at + Vec3::Z * 0.7) * INCH,
+            LAMP_RADIUS * INCH,
+            16,
+        );
+    }
+    // Warm amber (linear), its glow held back so it stays amber.
+    let amber = [1.0, 0.32, 0.015];
+    let material = if lit {
+        ModelMaterial {
+            name: "ArrowBoardLampLit".to_owned(),
+            base_color: [amber[0] * 0.8, amber[1] * 0.8, amber[2] * 0.8, 1.0],
+            roughness: 0.3,
+            emissive: amber.map(|c| c * 1.3),
+            ..ModelMaterial::default()
+        }
+    } else {
+        ModelMaterial {
+            name: "ArrowBoardLampDark".to_owned(),
+            base_color: [0.24, 0.1, 0.02, 1.0],
+            roughness: 0.12,
+            ..ModelMaterial::default()
+        }
+    };
+    let (lo, hi) = lamps.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(lo, hi), &p| (lo.min(p), hi.max(p)),
+    );
+    let half = (hi - lo) / 2.0 + Vec3::new(LAMP_RADIUS, LAMP_RADIUS, 0.35);
+    let primitives: Vec<_> = mesh.primitive(material).into_iter().collect();
+    Model::from_primitives_with_copies(
+        primitives,
+        vec![box_points(
+            ((lo + hi) / 2.0 + Vec3::Z * 0.35) * INCH,
+            half * INCH,
+        )],
+    )
+    .ok()
+}
+
+/// A trailer-mounted arrow board: the panel facing -Z with its lamps'
+/// hoods (the lamps are parts of their own), its mast, and the trailer
+/// behind it with its axle, wheels, fenders, levelling jacks, tongue and
+/// battery box under a solar panel.
+fn add_arrow_board(parts: &mut Parts) {
+    // The panel: black, 96 by 48, 2 deep, its face at z -1.
+    block(
+        &mut parts.rubber,
+        Vec3::new(0.0, PANEL_MIDDLE, 0.0),
+        Vec3::new(48.0, 24.0, 1.0),
+    );
+    // A painted rim round it.
+    for (middle, half) in [
+        (
+            Vec3::new(0.0, PANEL_MIDDLE + 23.5, 0.0),
+            Vec3::new(48.4, 0.9, 1.3),
+        ),
+        (
+            Vec3::new(0.0, PANEL_MIDDLE - 23.5, 0.0),
+            Vec3::new(48.4, 0.9, 1.3),
+        ),
+        (
+            Vec3::new(47.5, PANEL_MIDDLE, 0.0),
+            Vec3::new(0.9, 24.4, 1.3),
+        ),
+        (
+            Vec3::new(-47.5, PANEL_MIDDLE, 0.0),
+            Vec3::new(0.9, 24.4, 1.3),
+        ),
+    ] {
+        block(&mut parts.orange, middle, half);
+    }
+    for (c, r) in every_lamp() {
+        let at = lamp_at(c, r, false);
+        // An open hood round its top three quarters, shading it.
+        let mouth = Vec3::new(at.x, at.y, -1.0);
+        let steps = 12;
+        let round = |k: i32| {
+            let angle = (-45.0 + 270.0 * k as f32 / steps as f32).to_radians();
+            Vec3::new(angle.cos(), angle.sin(), 0.0)
+        };
+        for k in 0..steps {
+            let (a, b) = (round(k), round(k + 1));
+            let ring = |d: Vec3, z: f32| (mouth + d * 2.9 - Vec3::Z * z) * INCH;
+            quad(
+                &mut parts.hoods,
+                [ring(a, 0.0), ring(b, 0.0), ring(b, 3.0), ring(a, 3.0)],
+                [a, b, b, a],
+                [[0.0, 0.0]; 4],
+                (a + b) / 2.0,
+            );
+        }
+    }
+    // The frame behind it: two orange posts joined by cross rails, the
+    // panel bolted to the top two, braced back to the trailer.
+    let (deck, mast_z, post_x) = (21.0, 4.0, 16.0);
+    let post_top = PANEL_MIDDLE + 18.0;
+    for x in [-post_x, post_x] {
+        block(
+            &mut parts.orange,
+            Vec3::new(x, (deck + post_top) / 2.0, mast_z),
+            Vec3::new(1.5, (post_top - deck) / 2.0, 1.5),
+        );
+        rod(
+            &mut parts.orange,
+            Vec3::new(x, deck + 1.0, mast_z + 26.0),
+            Vec3::new(x, deck + 40.0, mast_z + 1.5),
+            1.0,
+        );
+    }
+    for y in [
+        deck + 8.0,
+        52.0,
+        78.0,
+        PANEL_MIDDLE - 14.0,
+        PANEL_MIDDLE + 14.0,
+    ] {
+        block(
+            &mut parts.orange,
+            Vec3::new(0.0, y, mast_z),
+            Vec3::new(post_x + 1.5, 1.25, 1.25),
+        );
+    }
+    // An X between the lower rails stiffens it.
+    for (from, to) in [(-1.0, 1.0), (1.0, -1.0)] {
+        rod(
+            &mut parts.orange,
+            Vec3::new(from * post_x, deck + 9.0, mast_z),
+            Vec3::new(to * post_x, 77.0, mast_z),
+            0.6,
+        );
+    }
+    // The panel's brackets onto the top rails.
+    for y in [PANEL_MIDDLE - 14.0, PANEL_MIDDLE + 14.0] {
+        block(
+            &mut parts.steel,
+            Vec3::new(0.0, y, 2.0),
+            Vec3::new(post_x + 4.0, 1.5, 1.0),
+        );
+    }
+    // The trailer: two rails and three cross members, 19 up.
+    let (rail_x, back, front) = (22.0, -2.0, 66.0);
+    for x in [-rail_x, rail_x] {
+        block(
+            &mut parts.orange,
+            Vec3::new(x, 19.0, (back + front) / 2.0),
+            Vec3::new(1.5, 2.0, (front - back) / 2.0),
+        );
+    }
+    for z in [back + 1.5, mast_z, 30.0, front - 1.5] {
+        block(
+            &mut parts.orange,
+            Vec3::new(0.0, 19.0, z),
+            Vec3::new(rail_x, 1.5, 1.5),
+        );
+    }
+    // The tongue to its coupler, and the jack it stands on unhitched.
+    let hitch = Vec3::new(0.0, 19.0, 112.0);
+    for x in [-rail_x, rail_x] {
+        rod(
+            &mut parts.orange,
+            Vec3::new(x, 19.0, front - 6.0),
+            hitch,
+            1.5,
+        );
+    }
+    block(
+        &mut parts.steel,
+        hitch + Vec3::Z * 3.0,
+        Vec3::new(2.0, 1.8, 4.0),
+    );
+    let jack = Vec3::new(5.0, 0.0, 100.0);
+    rod(
+        &mut parts.steel,
+        jack + Vec3::Y * 2.0,
+        jack + Vec3::Y * 30.0,
+        1.1,
+    );
+    block(
+        &mut parts.steel,
+        jack + Vec3::Y * 0.5,
+        Vec3::new(3.0, 0.5, 3.0),
+    );
+    rod(
+        &mut parts.steel,
+        jack + Vec3::Y * 30.0,
+        jack + Vec3::new(5.0, 31.0, 0.0),
+        0.3,
+    );
+    // The axle, its wheels and fenders.
+    let axle = Vec3::new(0.0, 11.0, 30.0);
+    rod(
+        &mut parts.steel,
+        axle - Vec3::X * 30.0,
+        axle + Vec3::X * 30.0,
+        1.25,
+    );
+    for side in [-1.0_f32, 1.0] {
+        let wheel = axle + Vec3::X * side * 29.0;
+        parts.rubber.bar(
+            (wheel - Vec3::X * 3.0) * INCH,
+            (wheel + Vec3::X * 3.0) * INCH,
+            11.0 * INCH,
+            28,
+        );
+        parts.steel.bar(
+            (wheel + Vec3::X * side * 3.0) * INCH,
+            (wheel + Vec3::X * side * 3.3) * INCH,
+            5.5 * INCH,
+            20,
+        );
+        block(
+            &mut parts.orange,
+            wheel + Vec3::new(0.0, 13.0, 0.0),
+            Vec3::new(4.0, 0.25, 13.0),
+        );
+        for z in [-12.5, 12.5] {
+            block(
+                &mut parts.orange,
+                wheel + Vec3::new(0.0, 8.0, z),
+                Vec3::new(4.0, 5.0, 0.25),
+            );
+        }
+    }
+    // A levelling jack at each corner, down on its pad.
+    for x in [-rail_x, rail_x] {
+        for z in [back + 2.0, front - 2.0] {
+            rod(
+                &mut parts.steel,
+                Vec3::new(x, 1.0, z),
+                Vec3::new(x, 17.0, z),
+                1.1,
+            );
+            block(
+                &mut parts.steel,
+                Vec3::new(x, 0.5, z),
+                Vec3::new(3.0, 0.5, 3.0),
+            );
+        }
+    }
+    // The battery box with its lid, and the solar panel tilted over it.
+    let lid = 39.0;
+    block(
+        &mut parts.orange,
+        Vec3::new(0.0, (deck + lid) / 2.0, 52.0),
+        Vec3::new(18.0, (lid - deck) / 2.0, 11.0),
+    );
+    block(
+        &mut parts.orange,
+        Vec3::new(0.0, lid + 0.4, 52.0),
+        Vec3::new(18.6, 0.4, 11.6),
+    );
+    block(
+        &mut parts.steel,
+        Vec3::new(0.0, lid - 4.0, 63.2),
+        Vec3::new(2.5, 1.5, 0.4),
+    );
+    let tilt = 25.0_f32.to_radians();
+    let up = Vec3::new(0.0, tilt.sin(), -tilt.cos());
+    let n = Vec3::X.cross(up);
+    let panel = Vec3::new(0.0, lid + 7.0, 52.0);
+    for z in [44.0, 60.0] {
+        rod(
+            &mut parts.steel,
+            Vec3::new(0.0, lid + 0.8, z),
+            Vec3::new(0.0, lid + 7.0 - (z - 52.0) * tilt.tan(), z),
+            0.5,
+        );
+    }
+    parts.metal.cuboid(
+        panel * INCH,
+        [Vec3::X, up, n],
+        [19.0 * INCH, 12.0 * INCH, 0.6 * INCH],
+    );
+    let size = Vec2::new(37.0, 23.0);
+    let (image, uv) = cells(size);
+    let mut mesh = Mesh::default();
+    let face = panel + n * 0.62;
+    let corners = [
+        (-size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, size.y / 2.0),
+        (-size.x / 2.0, size.y / 2.0),
+    ];
+    quad(
+        &mut mesh,
+        corners.map(|(x, y)| (face + Vec3::X * x + up * y) * INCH),
+        [n; 4],
+        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
+        n,
+    );
+    parts.cells = Some((mesh, image));
+    parts.pieces.push(box_points(
+        Vec3::new(0.0, 22.0, 55.0) * INCH,
+        Vec3::new(33.0, 22.0, 58.0) * INCH,
+    ));
+    parts.pieces.push(box_points(
+        Vec3::new(0.0, PANEL_MIDDLE, 0.0) * INCH,
+        Vec3::new(48.5, 24.5, 1.5) * INCH,
+    ));
+}
+
+/// A roll-up sign: its fabric face (any sign, fluorescent orange for
+/// work zone ones) held by two crossed fibreglass ribs, clamped to a
+/// short mast on two springs over four splayed legs.
+fn add_roll_up(parts: &mut Parts, sign: Kind, left: bool) {
+    let hub = 4.0;
+    block(
+        &mut parts.steel,
+        Vec3::new(0.0, hub, 0.0),
+        Vec3::new(2.0, 1.0, 2.0),
+    );
+    // The legs splay out to rubber feet, the front pair toward traffic.
+    for angle in [45.0_f32, 135.0, 225.0, 315.0] {
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let foot = Vec3::new(cos * 20.0, 0.6, sin * 20.0);
+        rod(&mut parts.steel, Vec3::new(0.0, hub, 0.0), foot, 0.55);
+        block(
+            &mut parts.rubber,
+            foot + Vec3::new(0.0, -0.1, 0.0),
+            Vec3::new(1.2, 0.5, 1.2),
+        );
+    }
+    // The two springs side by side, each a coil of wire.
+    let (spring_lo, spring_hi) = (hub + 1.0, 10.0);
+    for x in [-1.4_f32, 1.4] {
+        let turns = 7.0;
+        let steps = (turns * 12.0) as i32;
+        let point = |i: i32| {
+            let t = i as f32 / steps as f32;
+            let angle = t * turns * std::f32::consts::TAU;
+            Vec3::new(
+                x + 0.9 * angle.cos(),
+                spring_lo + (spring_hi - spring_lo) * t,
+                0.9 * angle.sin(),
+            )
+        };
+        for i in 0..steps {
+            parts
+                .steel
+                .bar(point(i) * INCH, point(i + 1) * INCH, 0.16 * INCH, 6);
+        }
+    }
+    block(
+        &mut parts.steel,
+        Vec3::new(0.0, spring_hi + 0.4, 0.0),
+        Vec3::new(2.6, 0.4, 1.0),
+    );
+    let stack = faces::stack(&Spec {
+        kind: sign,
+        text: String::new(),
+        cross_street: String::new(),
+        left,
+        plaque: Plaque::None,
+        plaque_text: String::new(),
+        fluorescent: true,
+    });
+    let Some(plate) = stack.plates.first() else {
+        return;
+    };
+    let face = &plate.face;
+    // Its lowest point a foot up (MUTCD 6F.03), on the mast's clamp.
+    let bottom = face.outline.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let top = face.outline.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    let low = 13.0;
+    let middle = Vec3::new(0.0, low - bottom, -0.8);
+    rod(
+        &mut parts.steel,
+        Vec3::new(0.0, spring_hi + 0.8, 0.0),
+        Vec3::new(0.0, low + 1.5, 0.0),
+        0.7,
+    );
+    block(
+        &mut parts.steel,
+        Vec3::new(0.0, low + 1.5, -0.2),
+        Vec3::new(1.0, 1.5, 0.5),
+    );
+    // Reader's right is -X.
+    let at = |p: Vec2, z: f32| (middle + Vec3::new(-p.x, p.y, z)) * INCH;
+    let mut mesh = Mesh::default();
+    let front: Vec<Vec3> = face.outline.iter().map(|&p| at(p, 0.0)).collect();
+    let uvs: Vec<[f32; 2]> = face.outline.iter().map(|&p| face.uv.at(p)).collect();
+    mesh.polygon(&front, -Vec3::Z, &uvs);
+    let back: Vec<Vec3> = face.outline.iter().rev().map(|&p| at(p, 0.08)).collect();
+    parts
+        .vinyl
+        .polygon(&back, Vec3::Z, &vec![[0.0, 0.0]; back.len()]);
+    parts.sign = Some((mesh, face.image.clone()));
+    // The ribs across its back, corner to corner, in pockets.
+    let (half_x, half_y) = (face.size.x / 2.0 - 1.0, (top - bottom) / 2.0 - 1.0);
+    let centre = Vec2::new(0.0, (top + bottom) / 2.0);
+    for (from, to) in [
+        (Vec2::new(-half_x, 0.0), Vec2::new(half_x, 0.0)),
+        (Vec2::new(0.0, -half_y), Vec2::new(0.0, half_y)),
+    ] {
+        let (from, to) = (at(centre + from, 0.5), at(centre + to, 0.5));
+        parts.rubber.bar(from, to, 0.3 * INCH, 8);
+        for end in [from, to] {
+            parts.rubber.bar(
+                end - Vec3::Z * 0.3 * INCH,
+                end + Vec3::Z * 0.4 * INCH,
+                0.9 * INCH,
+                8,
+            );
+        }
+    }
+    parts.pieces.push(box_points(
+        Vec3::new(0.0, (low - bottom + top) / 2.0, 0.0) * INCH,
+        Vec3::new(face.size.x / 2.0, (low - bottom + top) / 2.0, 14.0) * INCH,
+    ));
+}
+
 /// Solar cells: dark blue, a silver grid, `size` inches.
 fn cells(size: Vec2) -> (Arc<Image>, UvMap) {
     let mut canvas = Canvas::new(size, 256, [0.05, 0.08, 0.18]);
@@ -936,6 +1556,8 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         Device::FoldingBarricade => add_folding(&mut parts, settings.pass_left, light),
         Device::HazardBeacon => add_beacon(&mut parts),
         Device::RumbleStrip => add_rumble_strip(&mut parts),
+        Device::ArrowBoard => add_arrow_board(&mut parts),
+        Device::RollUpSign => add_roll_up(&mut parts, settings.sign, settings.pass_left),
     }
     let look = |material: Material, [r, g, b]: [f32; 3]| {
         crate::sketch::material_look(material, Color3::new(r, g, b))
@@ -995,6 +1617,14 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         double_sided: true,
         ..yellow
     }));
+    primitives.extend(parts.hoods.primitive(ModelMaterial {
+        double_sided: true,
+        ..look(Material::Plastic, [0.03, 0.03, 0.03])
+    }));
+    primitives.extend(parts.vinyl.primitive(ModelMaterial {
+        name: "RollUpVinyl".to_owned(),
+        ..look(Material::Fabric, [0.08, 0.08, 0.08])
+    }));
     primitives.extend(parts.metal.primitive(aluminium()));
     if let Some(picture) = parts.stripes.take() {
         primitives.extend(
@@ -1004,7 +1634,18 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         );
     }
     if let Some((mesh, picture)) = parts.sign.take() {
-        primitives.extend(mesh.primitive(sheeting("RoadSignSheeting", Some(picture))));
+        let material = if settings.device == Device::RollUpSign {
+            // Fluorescent vinyl gives back more than it's lit by in its own
+            // colour: a little of its face glows.
+            ModelMaterial {
+                emissive: [0.12; 3],
+                emissive_texture: Some(picture.clone()),
+                ..sheeting("RollUpSheeting", Some(picture))
+            }
+        } else {
+            sheeting("RoadSignSheeting", Some(picture))
+        };
+        primitives.extend(mesh.primitive(material));
     }
     if let Some((mesh, picture)) = parts.cells.take() {
         primitives.extend(mesh.primitive(ModelMaterial {
@@ -1109,7 +1750,11 @@ pub(crate) fn make_device(
                 results.push(part);
                 beacons.push(BeaconLamp {
                     part,
-                    steady,
+                    pattern: if steady {
+                        Pattern::Steady
+                    } else {
+                        Pattern::Flash
+                    },
                     dark: dark.clone(),
                     lit: lit.clone(),
                     shown: Some(steady),
@@ -1120,6 +1765,61 @@ pub(crate) fn make_device(
             signals.beacons.insert(id, beacons);
         }
     }
+    if settings.device == Device::ArrowBoard {
+        let mut groups = Vec::new();
+        let mode = format!("{:?}", settings.arrow).to_lowercase();
+        let side = if settings.pass_left { "left" } else { "right" };
+        for (index, (lamps, pattern)) in arrow_groups(settings.arrow).into_iter().enumerate() {
+            let lamps: Vec<Vec3> = lamps
+                .into_iter()
+                .map(|(c, r)| lamp_at(c, r, settings.pass_left))
+                .collect();
+            let path = |lit: bool| {
+                format!(
+                    ":runtime/arrow-board-{mode}-{side}-{index}-{}.glb",
+                    if lit { "lit" } else { "dark" }
+                )
+            };
+            let (dark, lit) = (path(false), path(true));
+            let mut made = None;
+            for (name, glow) in [(&dark, false), (&lit, true)] {
+                if let Some(model) = arrow_lamps_model(&lamps, glow) {
+                    made.get_or_insert((Vec3::from(model.center), Vec3::from(model.size)));
+                    signals.ensure(name, || model);
+                }
+            }
+            let Some((center, size)) = made else {
+                continue;
+            };
+            if let Some(part) = add_result(
+                world,
+                id,
+                "ArrowLamps",
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(dark.clone())),
+                    ("Position", place(center)),
+                    ("Orientation", orientation.clone()),
+                    ("Size", Value::Vector3(vector3(size))),
+                    ("CanCollide", Value::Bool(false)),
+                    ("CastShadow", Value::Bool(false)),
+                ],
+            ) {
+                results.push(part);
+                groups.push(BeaconLamp {
+                    part,
+                    pattern,
+                    dark,
+                    lit,
+                    // Lit by the next `run_signals`.
+                    shown: None,
+                });
+            }
+        }
+        if !groups.is_empty() {
+            signals.beacons.insert(id, groups);
+        }
+    }
     (results, vec![model_id], None)
 }
 
@@ -1127,10 +1827,9 @@ impl super::Signals {
     /// Lights every work zone lamp: steady ones always, flashing ones half
     /// of each second.
     pub(super) fn run_beacons(&mut self, world: &mut World, now: f64) {
-        let on = flash_on(now);
         for lamps in self.beacons.values_mut() {
             for lamp in lamps.iter_mut() {
-                let lit = lamp.steady || on;
+                let lit = lamp.pattern.lit(now);
                 if lamp.shown == Some(lit) {
                     continue;
                 }
@@ -1141,10 +1840,13 @@ impl super::Signals {
         }
     }
 
-    /// Whether any work zone lamp flashes.
-    pub(super) fn beacons_flash(&self) -> bool {
+    /// Seconds from `now` until a work zone lamp may next change, if one
+    /// ever does.
+    pub(super) fn beacons_wait(&self, now: f64) -> Option<f64> {
         self.beacons
             .values()
-            .any(|lamps| lamps.iter().any(|lamp| !lamp.steady))
+            .flatten()
+            .filter_map(|lamp| lamp.pattern.wait(now))
+            .min_by(f64::total_cmp)
     }
 }
