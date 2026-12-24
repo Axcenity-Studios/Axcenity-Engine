@@ -814,7 +814,9 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         (
             Barrier::ConcreteBarrier,
             tr("Concrete"),
-            tr("A row of concrete barrier segments, as on a highway (ConcreteBarrier in scripts)."),
+            tr(
+                "Precast concrete Jersey segments pinned together, their ends flaring away from the road, as on a highway (ConcreteBarrier in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {

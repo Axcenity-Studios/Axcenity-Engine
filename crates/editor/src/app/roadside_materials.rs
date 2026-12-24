@@ -1,6 +1,6 @@
-//! The roadside hardware's materials (galvanized steel, and the same
-//! weathered: `procedural::road_props::GALVANIZED_MATERIAL` and
-//! `WEATHERED_MATERIAL`): their maps are built in (`assets/roads/hardware/`)
+//! The roadside hardware's materials (galvanized steel, the same
+//! weathered, and precast concrete: `procedural::road_props::GALVANIZED_MATERIAL`,
+//! `WEATHERED_MATERIAL` and `PRECAST_CONCRETE_MATERIAL`): their maps are built in (`assets/roads/hardware/`)
 //! and written into the project, with a material file, the first time a
 //! road's guardrail (or another kit's piece) uses one.
 
@@ -9,13 +9,15 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axcenity_core::{ClassName, Value};
-use axcenity_procedural::road_props::{GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
+use axcenity_procedural::road_props::{
+    GALVANIZED_MATERIAL, PRECAST_CONCRETE_MATERIAL, WEATHERED_MATERIAL,
+};
 
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 
 /// Each material's stem (its maps' names) and its material file.
-const MATERIALS: [(&str, &str, [&[u8]; 3]); 2] = [
+const MATERIALS: [(&str, &str, [&[u8]; 3]); 3] = [
     (
         "galvanized",
         GALVANIZED_MATERIAL,
@@ -32,6 +34,15 @@ const MATERIALS: [(&str, &str, [&[u8]; 3]); 2] = [
             include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_color.jpg"),
             include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_normal.jpg"),
             include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_rough_ao.jpg"),
+        ],
+    ),
+    (
+        "precast_concrete",
+        PRECAST_CONCRETE_MATERIAL,
+        [
+            include_bytes!("../../../../assets/roads/hardware/precast_concrete_color.jpg"),
+            include_bytes!("../../../../assets/roads/hardware/precast_concrete_normal.jpg"),
+            include_bytes!("../../../../assets/roads/hardware/precast_concrete_rough_ao.jpg"),
         ],
     ),
 ];
