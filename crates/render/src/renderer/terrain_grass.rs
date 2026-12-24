@@ -66,7 +66,11 @@ const FAR_SHADE: f32 = 0.72;
 /// How much of the ground a layer hides for each unit of its blades' area
 /// over a square unit of ground (`Density` × 6 blades × `BladeWidth` ×
 /// `BladeHeight`, half facing up).
-const FAR_COVER: f32 = 2.5;
+const FAR_COVER: f32 = 6.0;
+/// How much less of the ground a layer gathered into clumps (`Clumping` 1)
+/// hides than an even one: from afar the clumps' blades, spread wide,
+/// hide most of the ground between them too.
+const FAR_CLUMPS: f32 = 0.2;
 /// The share of the grass's colour the ground under it takes near the
 /// camera, where the grass's own blades and thatch hide it anyway: a
 /// little, so bare spots between clumps keep the ground's own look up close.
@@ -75,6 +79,43 @@ const NEAR_SHARE: f32 = 0.35;
 /// reach and of where it ends: about where its thatch narrows away
 /// (`GRASS_THATCH_FADE`, grass.wgsl, 0.35 of `MaxDistance`).
 const THIN_FROM: f32 = 0.3;
+
+/// The constants above, which `AXCENITY_GRASS_FAR` (`shade,near,cover,clumps`)
+/// replaces, for measuring them on a real scene.
+#[derive(Clone, Copy, Debug)]
+struct Tuning {
+    shade: f32,
+    near: f32,
+    cover: f32,
+    clumps: f32,
+}
+
+fn tuning() -> Tuning {
+    static TUNING: std::sync::OnceLock<Tuning> = std::sync::OnceLock::new();
+    *TUNING.get_or_init(|| {
+        let set = std::env::var("AXCENITY_GRASS_FAR").ok().and_then(|text| {
+            let values: Vec<f32> = text
+                .split(',')
+                .filter_map(|v| v.trim().parse().ok())
+                .collect();
+            match values[..] {
+                [shade, near, cover, clumps] => Some(Tuning {
+                    shade,
+                    near,
+                    cover,
+                    clumps,
+                }),
+                _ => None,
+            }
+        });
+        set.unwrap_or(Tuning {
+            shade: FAR_SHADE,
+            near: NEAR_SHARE,
+            cover: FAR_COVER,
+            clumps: FAR_CLUMPS,
+        })
+    })
+}
 
 /// The share of the year's dryness (`Season::uniform`'s z) the grass's
 /// blades are dried by on average (`grass_season_dry` in grass.wgsl: its
@@ -130,22 +171,22 @@ pub(super) fn far_color(look: &GrassLook, season: [f32; 4]) -> [f32; 3] {
     let year_dry = (year * SEASON_DRY_MEAN).clamp(0.0, 1.0);
     let root = seasoned(root, year_dry, fresh, 1.0, straw);
     let tip = seasoned(tip, year_dry, fresh, 0.0, straw);
-    mix(root, tip, FAR_TIP).map(|c| c * FAR_SHADE)
+    mix(root, tip, FAR_TIP).map(|c| c * tuning().shade)
 }
 
 /// How much of the ground `look` hides where it grows fully, seen from
-/// afar: by its blades' area over the ground, and less the more it's
-/// gathered into clumps with bare ground between (`Clumping`; a clump's
-/// noise is under its middle, `smoothstep(0.28, 0.62, n)`, about 0.65 of
-/// the ground on average).
+/// afar: by its blades' area over the ground (so a few sparse tufts on sand
+/// tint it only a little), and a little less the more it's gathered into
+/// clumps with bare ground between (`Clumping`).
 pub(super) fn far_strength(look: &GrassLook) -> f32 {
     let area = 0.5
         * look.density.clamp(0.05, 64.0)
         * 6.0
         * look.blade_width.max(0.002)
         * look.blade_height.max(0.01);
-    let hides = 1.0 - (-FAR_COVER * area).exp();
-    let fill = 1.0 - 0.35 * look.clumping.clamp(0.0, 1.0);
+    let tuning = tuning();
+    let hides = 1.0 - (-tuning.cover * area).exp();
+    let fill = 1.0 - tuning.clumps * look.clumping.clamp(0.0, 1.0);
     (hides * fill).clamp(0.0, 1.0)
 }
 
@@ -155,14 +196,14 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let ends = (look.max_distance * reach.farthest).max(1.0);
     let full = full_distance(ends, reach.full);
     let color = far_color(look, season);
+    // Its tufts thin by a quarter each time the distance doubles from
+    // `full`, and past the third time only a sparse last level is left (to
+    // `ends`): by there the ground must look like the grass.
+    let thin = full.max(THIN_FROM * ends).min(ends * 0.9);
+    let all = (4.0 * full).clamp(thin + 1.0, ends);
     GrassFarRaw {
         color: [color[0], color[1], color[2], far_strength(look)],
-        reach: [
-            (full.max(THIN_FROM * ends)).min(ends * 0.9),
-            ends,
-            NEAR_SHARE,
-            0.0,
-        ],
+        reach: [thin, all, tuning().near, 0.0],
     }
 }
 
@@ -440,12 +481,16 @@ mod tests {
         };
         let high = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::High.reach());
         let low = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::Low.reach());
-        assert_eq!(high.reach[1], 200.0);
-        assert!((low.reach[1] - 120.0).abs() < 1e-3, "{:?}", low.reach);
+        // High's first level reaches 38 units: tufts thin from 60 (0.3 of
+        // 200), and by its third level's end (4 × 38) only a sparse last
+        // level is left, so the ground is all grass's colour by there.
+        assert!((high.reach[0] - 60.0).abs() < 1e-3, "{:?}", high.reach);
+        assert!((high.reach[1] - 152.0).abs() < 1e-3, "{:?}", high.reach);
+        // Low draws to 0.6 of it, and its levels are shorter.
         assert!(
-            high.reach[0] >= 60.0 && high.reach[0] < 180.0,
+            low.reach[1] <= 120.0 && low.reach[1] > low.reach[0],
             "{:?}",
-            high.reach
+            low.reach
         );
         assert!(low.reach[0] < high.reach[0]);
     }
