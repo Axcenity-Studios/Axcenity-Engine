@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan downspouts tucked in and splash blocks on the ground"
+details = "Downspouts drop straight out of the gutter, tuck back to the wall just under the eaves, are slimmer and strapped to the wall, and end just over their splash blocks. Splash blocks, foundations and downspouts now reach a baseplate or other part the house stands on, not only terrain, so nothing floats above it."
+features = ["editor.floor-plans"]
+prs = []
