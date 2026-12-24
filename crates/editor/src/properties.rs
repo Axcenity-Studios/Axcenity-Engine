@@ -1218,7 +1218,24 @@ fn section_icon(title: &str) -> &'static str {
         "Terrain" => icons::MOUNTAINS,
         "Tiling" => icons::GRID_FOUR,
         "Auto Material" => icons::MAGIC_WAND,
-        "UI" => icons::LAYOUT,
+        "UI" | "Layout" => icons::LAYOUT,
+        "Look" => icons::PALETTE,
+        "Text" => icons::TEXT_T,
+        "Interaction" | "Click" => icons::CURSOR_CLICK,
+        "Driving" => icons::CAR,
+        "Steering" => icons::STEERING_WHEEL,
+        "While Driven" => icons::GAUGE,
+        "Seat" => icons::ARMCHAIR,
+        "Movement" => icons::PERSON_SIMPLE_WALK,
+        "Jumping" => icons::ARROW_FAT_UP,
+        "Crouch and Swim" => icons::SWIMMING_POOL,
+        "Climbing" => icons::LADDER,
+        "Camera" => icons::VIDEO_CAMERA,
+        "Mover" => icons::ARROWS_OUT_CARDINAL,
+        "Wheel" => icons::TIRE,
+        "Suspension" => icons::ARROWS_DOWN_UP,
+        "Mechanism" => icons::DOOR_OPEN,
+        "Use" => icons::HAND_POINTING,
         "Audio" => icons::SPEAKER_HIGH,
         "Shadows" => icons::SUN,
         "Time of Day" => icons::CLOCK,
@@ -1613,15 +1630,11 @@ pub fn property_rows(
 
 /// The slider for a WeatherVolume's `Snow` or `Wetness`: the share of the
 /// world's it has inside, from 0 (none) through 1 (as outside) to 2.
-fn weather_share_control(ui: &mut egui::Ui, mut share: f64) -> Option<f64> {
+fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Option<f64> {
     // `Edits`, not `Always`, which writes the value back every frame.
-    ui.add(
-        egui::Slider::new(&mut share, 0.0..=2.0)
-            .clamping(egui::SliderClamping::Edits)
-            .max_decimals(2),
-    )
-    .changed()
-    .then_some(share)
+    axcenity_editor_kit::numeric::slider(ui, name, &mut share, 0.0..=2.0, "")
+        .changed()
+        .then_some(share)
 }
 
 /// Draws the control for one property of a `class` and returns the edit
@@ -1639,7 +1652,8 @@ fn value_control(
         Value::Number(share)
             if class == ClassName::WeatherVolume && matches!(name, "Snow" | "Wetness") =>
         {
-            weather_share_control(ui, share).map(|share| Edit::Property(name, Value::Number(share)))
+            weather_share_control(ui, name, share)
+                .map(|share| Edit::Property(name, Value::Number(share)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

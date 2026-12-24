@@ -497,8 +497,16 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // A direction along the surface, so it stretches with the shape: the
     // way the placed texture's U runs, so a turned or mirrored normal map
     // still tips the surface the way its picture shows.
+    // A hairstyle's mesh under its locks marks how much darker it's drawn
+    // in its tangent's `w` (hair.wgsl's `under_layer`): its handedness is
+    // the sign alone, and the darkness goes on in `rise` (below 0, no snow).
+    let under = under_layer(vertex.tangent.w);
+    let handed = select(vertex.tangent.w, sign(vertex.tangent.w), under > 0.0);
     out.tangent = placed_tangent((model * vec4<f32>(posed.tangent, 0.0)).xyz,
-        (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, vertex.tangent.w);
+        (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, handed);
+    if under > 0.0 {
+        out.rise = under_rise(under);
+    }
     if is_strand_corner(vertex.tangent.w) {
         // A hair strand's corner, spread across it (hair.wgsl's
         // `strand_spread`): it carries the way the strand runs, and in
@@ -516,7 +524,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
         out.tangent = vec4<f32>(along, STRAND_MARK);
         out.slab = vec3<f32>(parts.y, spread.z, strand_value(vertex.uv));
-        out.rise = 0.0;
+        out.rise = strand_rise(sign(vertex.tangent.w));
     }
     return out;
 }
@@ -1103,9 +1111,12 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // lighter than the next strand.
     // Its normal map isn't read (what it holds at the root is a card's).
     let strand = is_strand_pixel(in);
-    shaded.opacity = select(shaded.opacity, in.base_color.a * in.slab.y, strand);
+    shaded.opacity = select(shaded.opacity, strand_opacity(in), strand);
     shaded.normal = select(shaded.normal, normalize(in.normal) * facing, strand);
     shaded.base_color *= select(1.0, 1.0 + STRAND_SHADE_SPREAD * (in.slab.z - 0.5), strand);
+    // A lock darkens toward its edges, and the mesh under the locks is
+    // drawn darker, so neighbouring locks part with shadow between them.
+    shaded.base_color *= select(under_layer_shade(in), lock_edge_shade(in), strand);
     return shaded;
 }
 
@@ -1395,7 +1406,7 @@ fn cut_out_opacity(in: VertexOut) -> f32 {
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     return select(in.base_color.a * mix(texel.a, opacity_map, maps.settings.w),
-        in.base_color.a * in.slab.y, is_strand_pixel(in));
+        strand_opacity(in), is_strand_pixel(in));
 }
 
 // Draws a cut-out surface's depth before the scene is lit, with one sample

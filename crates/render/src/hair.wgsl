@@ -63,6 +63,15 @@ const HAIR_SHIFT_SPREAD: f32 = 0.3;
 // The atlas's data where a material has none: halfway along every strand,
 // a middle per-strand value, no streak, no occlusion of its own.
 const HAIR_NO_DATA: vec4<f32> = vec4<f32>(0.5, 0.5, 0.0, 1.0);
+// The data map's own occlusion (0.55 where the hair touches the head, none
+// 25 mm off it) darkens the sky's light only on a loose card, one that
+// stands clear of the head (`hair_data_occlusion`). On a shell (the cap and
+// the cards lying on the head) it took a short hairstyle, which lies within
+// 25 mm of the head all over, 39% of the sky's light, and its shaded side
+// went from 29 to 17 of 255 outdoors once the editor brought Overgrown
+// Street's library up to date (PC pictures, 2026-12-24; 26 with a third of
+// it): what is seen of hair lying on the head is the outside of the hair,
+// open to the sky. A strand lies outside too, over the mesh.
 // How wide the band of opacities round a hair card's cutoff is that its
 // hashed alpha grades under TAA (`hair_cut_threshold`): 0.2 to 0.8 at
 // glTF's default cutoff of 0.5.
@@ -71,6 +80,10 @@ const HAIR_HASH_BAND: f32 = 0.6;
 // surface faces this far away from the light (as n·l), and whole where it
 // faces it by this much.
 const HAIR_SHELL_WRAP: f32 = 0.05;
+// How far toward the sun a hair pixel's shadow is looked up
+// (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
+// scalp and its strands' lift, well inside the head's own width.
+const HAIR_SHADOW_REACH: f32 = 0.04;
 const HAIR_SHELL_FULL: f32 = 0.1;
 
 fn hair_has_data() -> bool {
@@ -79,6 +92,24 @@ fn hair_has_data() -> bool {
 
 fn hair_has_flow() -> bool {
     return (u32(maps.shading.y + 0.5) & 2u) != 0u;
+}
+
+// Where a hair pixel looks the sun's shadow up: `HAIR_SHADOW_REACH`
+// toward the sun, so the hair's own strands and mesh within that of it
+// don't shadow it (the shadow map can't tell a strand 0.5 mm over the mesh
+// from the mesh, nor a gap between locks: with locks drawn over the mesh,
+// each shadowed the other and short02's shaded back went from 29 to 17 of
+// 255 on the PC, 2026-12-24), while the head and anything farther still
+// do.
+fn hair_shadow_point(world: vec3<f32>) -> vec3<f32> {
+    return world + frame.sun_direction.xyz * HAIR_SHADOW_REACH;
+}
+
+// The share of the sky's light the data map's occlusion `a` leaves a
+// pixel: all of it on a shell, its strands' included (why: above
+// `HAIR_HASH_BAND`), `a` on a loose card.
+fn hair_data_occlusion(a: f32) -> f32 {
+    return select(a, 1.0, (u32(maps.shading.y + 0.5) & 4u) != 0u);
 }
 
 // How much of a light from `l` reaches a hair pixel whose mesh's own
@@ -293,7 +324,8 @@ fn hair_surface(
     let tilt = HAIR_TILT * maps.shading.z * (1.0 + HAIR_SHIFT_SPREAD * (2.0 * data.g - 1.0));
     let secondary = maps.shading.w;
 
-    let sun_parts = sun_arrival_parts(world_position, geometric, pixel, solid);
+    let sun_parts = sun_arrival_parts(hair_shadow_point(world_position), geometric, pixel,
+        solid);
     let sun = sun_parts.arrival;
     let sun_visible = sun.visible * hair_shell(outward, sun.l);
     var lit = hair_scatter(t, v, sun.l, colour, roughness, tilt, secondary, sun_visible)
@@ -330,7 +362,7 @@ fn hair_surface(
         max(dot(around, v), 1e-4));
     let lit_around = surroundings(world_position, around, reflect(-v, around), sheen_roughness,
         environment);
-    let ambient = occlusion * data.a * (
+    let ambient = occlusion * hair_data_occlusion(data.a) * (
         lit_around.ambient * reflectance
         + lit_around.light * colour
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
@@ -394,6 +426,11 @@ const STRAND_WIDTH_STEPS: f32 = 1.0e6;
 // A whole pixel: any narrower and a strand lying between two pixels'
 // middles covers neither (without TAA's jitter, it's never drawn).
 const STRAND_LEAST_PIXELS: f32 = 1.0;
+// How far out across a lock (from its middle, 0, to its edge, 1) its
+// opacity starts to fade (after its colour has started to darken).
+const STRAND_SOFT_EDGE: f32 = 0.6;
+// How much lighter a lock is in its middle and darker at its edges.
+const LOCK_EDGE_SHADE: f32 = 0.2;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -401,8 +438,9 @@ const STRAND_MARK: f32 = 2.0;
 // A bigger map only gets strands a little wider and fainter than they
 // need be, which its filter averages the same.
 const STRAND_SHADOW_TEXELS: f32 = 2048.0;
-// How much darker or lighter one strand is than the next.
-const STRAND_SHADE_SPREAD: f32 = 0.2;
+// How much darker or lighter one strand is than the next (from 25%
+// darker to 25% lighter): a thin lock reads apart from its neighbours.
+const STRAND_SHADE_SPREAD: f32 = 0.5;
 // How far toward the camera a strand is drawn (units: 2 mm), so one lying
 // on the hairstyle's own mesh under it (assets' groom.rs `lifted_out`)
 // wins the depth test against it. Moved along the line of sight, a strand
@@ -438,6 +476,55 @@ fn is_strand_corner(w: f32) -> bool {
 // by the side it's seen from, so only its size counts).
 fn is_strand_pixel(in: VertexOut) -> bool {
     return abs(in.tangent.w) >= 1.5;
+}
+
+// Where across its ribbon a strand corner is, as `item_vertex` puts it in
+// `rise` (snow's, which strands never take): from -3 on one side to -1 on
+// the other, always below 0 so no snow is drawn on it.
+fn strand_rise(side: f32) -> f32 {
+    return -2.0 - side;
+}
+
+// How much darker a hairstyle's mesh under its locks is drawn (0 to 1),
+// from its corner's tangent `w`: between 1.05 and 1.45 (`groom::under_code`),
+// where other corners' is 1 and strands' 2 or more; 0 for any other.
+fn under_layer(w: f32) -> f32 {
+    let size = abs(w);
+    return select(0.0, clamp((size - 1.05) / 0.4, 0.0, 1.0), size > 1.02 && size < 1.5);
+}
+
+// The `rise` a corner of that mesh carries its darkness in: from -0.05
+// (none) to -0.55 (black), between snow's (0 and over) and strands' (-1 and
+// under).
+fn under_rise(under: f32) -> f32 {
+    return -0.05 - 0.5 * under;
+}
+
+// A pixel's colour factor for being on that mesh: 1 off it.
+fn under_layer_shade(in: VertexOut) -> f32 {
+    let on = in.rise < -0.02 && in.rise > -0.8;
+    return select(1.0, 1.0 - clamp((-in.rise - 0.05) / 0.5, 0.0, 1.0), on);
+}
+
+// A lock's colour factor: lighter in its middle and darker toward its
+// edges (`LOCK_EDGE_SHADE` either way), as much lighter as darker over
+// what it shows, so a head of locks is no darker than its mesh was (the
+// shaded side went near black with darker edges alone, 2026-12-24). A
+// thin strand, which its ribbon doesn't show whole, is left as it is.
+fn lock_edge_shade(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = mix(1.0 + LOCK_EDGE_SHADE, 1.0 - LOCK_EDGE_SHADE, smoothstep(0.0, 1.0, across));
+    return select(1.0, edge, in.slab.y > 0.999);
+}
+
+// A strand pixel's opacity: its colour's alpha times the share of the
+// drawn ribbon the strand really covers. A ribbon the strand covers whole
+// (a lock, wider than a pixel or two) fades out over its outer third each
+// side, so a lock is soft at its edges as a real one is, not a flat band.
+fn strand_opacity(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = 1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across);
+    return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 
 // A strand corner's width (a share of its model's height) and how far

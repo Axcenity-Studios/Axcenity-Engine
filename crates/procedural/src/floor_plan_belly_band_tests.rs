@@ -2,7 +2,7 @@
 //! the gable's finish meets the wall's.
 
 use axcenity_core::{EnumItem, InstanceId, Value, World};
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use crate::building::Block;
 use crate::floor_plan::{Layout, Plan, roof_blocks};
@@ -127,5 +127,89 @@ fn a_shed_roofs_filled_up_walls_and_no_hip_get_belly_bands() {
             "{shape}"
         );
         world.set_parent(hip, None).unwrap();
+    }
+}
+
+/// The swept pieces named `name`: each one's points and path, in the
+/// world.
+fn swept(
+    world: &World,
+    plan: InstanceId,
+    roof: InstanceId,
+    name: &str,
+) -> Vec<(Vec<Vec3>, Vec<Vec3>)> {
+    named(world, plan, roof, name)
+        .0
+        .into_iter()
+        .map(|b| {
+            let crate::building::Look::Swept(swept) = &b.look else {
+                panic!("{name} is swept");
+            };
+            let at = |p: Vec3| b.center + p;
+            let points = swept
+                .body
+                .positions
+                .iter()
+                .map(|&p| at(Vec3::from(p)))
+                .collect();
+            (points, swept.path.iter().map(|&p| at(p)).collect())
+        })
+        .collect()
+}
+
+#[test]
+fn at_a_gables_rake_the_drip_edge_stops_under_the_rake_board_and_the_eave_box_closes() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    // 20 x 20 to the walls' middles, 1 thick: faces 10.5 off the middle,
+    // the eaves and rakes 1 further out.
+    let middle = Vec3::new(10.0, 0.0, 10.0);
+    let drips = swept(&world, plan, gable, "DripEdge");
+    // Along each of the two eaves: the whole drip edge up to the rake
+    // lines, and past each its cap and lip alone, out with the fascia.
+    assert_eq!(drips.len(), 6, "{}", drips.len());
+    let (whole, lips): (Vec<_>, Vec<_>) = drips
+        .into_iter()
+        .partition(|(_, path)| path[0].distance(path[path.len() - 1]) > 5.0);
+    assert_eq!((whole.len(), lips.len()), (2, 4));
+    for (_, path) in &whole {
+        let d = (path[path.len() - 1] - path[0]).normalize();
+        for p in path {
+            assert!(((*p - middle).dot(d).abs() - 11.5).abs() < 1e-3, "{p}");
+        }
+    }
+    for (points, path) in &lips {
+        let d = (path[1] - path[0]).normalize();
+        let out = Vec3::new(d.z, 0.0, -d.x);
+        // Past the rake line, and nothing in from the eaves' edge (the
+        // flange up the roof would climb out through the rake board).
+        for p in points {
+            assert!((*p - middle).dot(d).abs() > 11.5 - 1e-3, "{p}");
+            assert!((*p - middle).dot(out).abs() > 11.5 - 1e-3, "{p}");
+        }
+    }
+    // Each boxed eave's end past a gable is closed behind too: a board
+    // along the eave wall's face from the rake line to the gable wall.
+    let (returns, _) = named(&world, plan, gable, "EaveReturn");
+    let backs: Vec<_> = returns
+        .iter()
+        .filter(|b| (b.size.x - 1.0).abs() < 1e-4 && (b.size.z - 0.05).abs() < 1e-4)
+        .collect();
+    assert_eq!(backs.len(), 4, "{returns:?}");
+    for back in backs {
+        let at = back.center - middle;
+        let (along, across) = if at.x.abs() > at.z.abs() {
+            (at.x, at.z)
+        } else {
+            (at.z, at.x)
+        };
+        assert!((along.abs() - 11.0).abs() < 1e-3, "{}", back.center);
+        assert!(
+            (across.abs() - (10.5 - 0.025)).abs() < 1e-3,
+            "{}",
+            back.center
+        );
     }
 }

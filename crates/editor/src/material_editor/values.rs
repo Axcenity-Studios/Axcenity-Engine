@@ -167,7 +167,7 @@ pub(super) fn values(
         label.on_hover_text(tr("Both sides of each face are drawn and lit."));
         ui.horizontal(|ui| {
             let mut on = file.double_sided.unwrap_or(base.double_sided);
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "double sided",
                     Box::new(move |file| file.double_sided = Some(on)),
@@ -242,7 +242,7 @@ pub(super) fn values(
             let mut on = file
                 .keep_joints_lined_up
                 .unwrap_or(base.keep_joints_lined_up);
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "keep joints lined up",
                     Box::new(move |file| file.keep_joints_lined_up = Some(on)),
@@ -480,7 +480,7 @@ pub(super) fn shading_rows(
             .on_hover_text(tr("How many bands of light from dark to fully lit."));
         ui.horizontal(|ui| {
             let mut steps = own.steps.unwrap_or(below.steps);
-            if ui.add(egui::Slider::new(&mut steps, 1..=8)).changed() {
+            if numeric::slider(ui, "steps", &mut steps, 1..=8, "").changed() {
                 changes.push((
                     "toon steps",
                     Box::new(move |file| toon_of(file).steps = Some(steps)),
@@ -654,7 +654,7 @@ pub(super) fn water_rows(
         ));
         ui.horizontal(|ui| {
             let mut on = own.is_some() || base.is_some();
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "water",
                     Box::new(move |file| file.water = on.then(WaterFile::default)),
