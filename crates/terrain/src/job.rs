@@ -127,6 +127,18 @@ pub fn parallel_rows<R: Send>(
         .map_or(1, usize::from)
         .clamp(1, 16)
         .min(rows.max(1));
+    if threads <= 1 {
+        // One core, or a web page, which has no threads: here, in order.
+        let mut out = Vec::with_capacity(rows);
+        for index in 0..rows {
+            if control.cancelled() {
+                return None;
+            }
+            out.push(row(index));
+            control.set_progress(from + (to - from) * (index + 1) as f32 / rows as f32);
+        }
+        return Some(out);
+    }
     let done = AtomicU32::new(0);
     let mut parts: Vec<Option<Vec<(usize, R)>>> = Vec::new();
     std::thread::scope(|scope| {
