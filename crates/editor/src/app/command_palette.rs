@@ -1787,6 +1787,16 @@ impl EditorApp {
                     &["Draw street", "curb", "kerb", "sidewalk", "pavement"][..],
                 ),
                 (
+                    PathPreset::GravelRoad,
+                    tr_key("Gravel Road"),
+                    &["Draw gravel road", "alley", "back road", "unpaved road"][..],
+                ),
+                (
+                    PathPreset::DirtRoad,
+                    tr_key("Dirt Road"),
+                    &["Draw dirt road", "farm track", "lane", "unpaved road"][..],
+                ),
+                (
                     PathPreset::ConcretePath,
                     tr_key("Concrete Path"),
                     &["Draw path", "walkway", "concrete"][..],

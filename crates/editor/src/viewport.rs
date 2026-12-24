@@ -492,9 +492,10 @@ pub struct ViewportScene<'a> {
     pub face_tool: Option<face_tool::FaceToolKind>,
     /// The guide tool on, if one is: the left button places guides.
     pub guide_tool: Option<guide_tool::GuideToolKind>,
-    /// With the Draw Road tool on, how wide the road's strip is drawn
-    /// (units): the left button puts the road's points.
-    pub road_tool: Option<f32>,
+    /// With the Draw Road tool on, what the road being drawn allows (how
+    /// wide its strip is drawn, how steep it may climb): the left button
+    /// puts the road's points.
+    pub road_tool: Option<road::RoadLimits>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -2523,14 +2524,16 @@ impl Viewport {
             self.guide_tool.stop();
             None
         };
-        let road_action = if let Some(width) = road_width {
+        let road_action = if let Some(limits) = road_width {
             let step = if snap.rotate_on {
                 snap.rotate_step
             } else {
                 0.0
             };
-            let action = self.road_tool.input(ui, &response, &screen, world, step);
-            road::paint(&ui.painter_at(rect), &screen, &self.road_tool, width);
+            let action = self
+                .road_tool
+                .input(ui, &response, &screen, world, step, limits);
+            road::paint(&ui.painter_at(rect), &screen, &self.road_tool, limits.width);
             action
         } else {
             self.road_tool.stop();
