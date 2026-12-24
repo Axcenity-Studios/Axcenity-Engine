@@ -110,7 +110,7 @@ enum Pick {
 }
 
 /// A small picture of each finish for the menus, made once.
-fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui::TextureHandle> {
+pub(super) fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui::TextureHandle> {
     static THUMBS: OnceLock<Mutex<HashMap<WallFinish, Option<egui::TextureHandle>>>> =
         OnceLock::new();
     let thumbs = THUMBS.get_or_init(Default::default);

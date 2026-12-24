@@ -51,8 +51,8 @@ struct Maps {
     aging: vec4<f32>,
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
-    // then how retroreflective it is (lighting.wgsl's `retroreflection`),
-    // then unused.
+    // a wire's radius in units (`wire_spread`; 0 for anything else), then
+    // how retroreflective it is (lighting.wgsl's `retroreflection`).
     levels: vec4<f32>,
 }
 
@@ -412,6 +412,9 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var world_position = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz,
         instance.sway, foliage), 1.0);
     let world_normal = normal_matrix * posed.normal;
+    // A wire's tube far away: spread to a pixel, faded below (`wire_spread`).
+    let wire = wire_spread(world_position.xyz, world_normal, instance.skin);
+    world_position = vec4<f32>(wire.xyz, 1.0);
 
     var out: VertexOut;
     // Painted Interior or Exterior, the item takes the weather so
@@ -428,7 +431,8 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
-        && item_role(instance.sway.w) != ROLE_DECAL && !is_strand_corner(vertex.tangent.w) {
+        && item_role(instance.sway.w) != ROLE_DECAL && !is_strand_corner(vertex.tangent.w)
+        && maps.levels.y <= 0.0 {
         let facing = world_normal / max(length(world_normal), 1e-6);
         // No taller than the item is narrow: snow on a picket or a post top
         // stands about as high as the top is wide, not as deep as on a
@@ -510,7 +514,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.foliage = vec4<f32>(foliage.xw, corner_lows(vertex.index, instance.skin));
     out.base_color = instance.base_color;
     out.emissive = instance.emissive_fade.xyz;
-    out.fade = instance.emissive_fade.w;
+    out.fade = wire_faded(instance.emissive_fade.w, wire.w);
     out.role = floor(instance.sway.w);
     out.item_middle = instance.model_3.xyz;
     out.item_half_size = 0.5 * vec3<f32>(length(instance.model_0.xyz),
@@ -564,6 +568,51 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         out.rise = strand_rise(sign(vertex.tangent.w));
     }
     return out;
+}
+
+// A wire's tube (`Material::wire_radius`, `maps.levels.y` its radius in
+// units) is never drawn thinner than this many pixels across: thinner, its
+// triangles fall between pixels' middles and it breaks into dots.
+const WIRE_LEAST_PIXELS: f32 = 1.0;
+// Below this share of a pixel a wire covers, it isn't drawn at all.
+const WIRE_GONE: f32 = 0.04;
+
+// A corner `world` of a wire's tube, whose normal there (`normal`) points
+// out from its middle: moved out so the tube is at least
+// `WIRE_LEAST_PIXELS` across on screen (xyz), and the share of that the
+// wire really covers (w: 1 where it's wide enough, and for anything that
+// isn't a wire). A wire is drawn with the see-through items (not in the
+// prepass); the shadow pass and the moving items' motion pass, which have
+// no material, leave it as it is: a far wire's shadow is a hair thinner.
+fn wire_spread(world: vec3<f32>, normal: vec3<f32>, skin: vec2<u32>) -> vec4<f32> {
+    let radius = maps.levels.y;
+    if radius <= 0.0 || !at_rest(skin) {
+        return vec4<f32>(world, 1.0);
+    }
+    let out = normalize_or_zero(normal);
+    let middle = world - out * radius;
+    // Pixels a unit across at the middle's depth (`strand_spread`'s way).
+    let depth = abs((frame.view_proj * vec4<f32>(middle, 1.0)).w);
+    let pixels = 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6));
+    let scale = length(vec3<f32>(frame.view_proj[0].y, frame.view_proj[1].y,
+        frame.view_proj[2].y));
+    let real = 2.0 * radius * scale * 0.5 * pixels.y / max(depth, 1e-6);
+    if real >= WIRE_LEAST_PIXELS {
+        return vec4<f32>(world, 1.0);
+    }
+    return vec4<f32>(middle + out * radius * WIRE_LEAST_PIXELS / max(real, 1e-9),
+        real / WIRE_LEAST_PIXELS);
+}
+
+// An item's fade for a corner of a wire spread to `cover` of a pixel's
+// share (`wire_spread`): how much of it is drawn, which `main_pixel`
+// blends it by (none below `WIRE_GONE`). Anything else keeps its own.
+fn wire_faded(fade: f32, cover: f32) -> f32 {
+    if cover >= 1.0 {
+        return fade;
+    }
+    let shown = select(fade, 2.0 - fade, fade > 1.0);
+    return select(shown * cover, 0.0, cover < WIRE_GONE);
 }
 
 // The tangent (`xyz`, and its handedness in `w`) of the texture as the
@@ -1269,12 +1318,18 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // off, any cut-out's: `cut_threshold`).
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, data_texel.g, blur);
-    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy)
-        || sectioned_out(drawn.world_position) {
+    // A wire is drawn with the see-through items, blended by how much of
+    // its pixel it covers far away (`wire_faded`, in its fade) instead of
+    // dithered: TAA keeps a dithered line a pixel wide dotted.
+    let wire = see_through && maps.levels.y > 0.0;
+    if shaded.opacity < cut || (!wire && dithered_out(in.fade, in.clip_position.xy))
+        || (wire && in.fade <= 0.0) || sectioned_out(drawn.world_position) {
         discard;
     }
-    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
-        see_through);
+    let lit = lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel,
+        footprint, see_through);
+    // Blended premultiplied: the whole colour scales with the coverage.
+    return select(lit, lit * min(in.fade, 1.0), wire);
 }
 
 // How bright a section's fill is, as a share of the light falling on the
@@ -1573,7 +1628,7 @@ fn lit_pixel(
         clear_coat = maps.toon.xw;
         // How brightly it shines back at lamps by the eye
         // (`retroreflection_uniform`).
-        retroreflection = maps.levels.y;
+        retroreflection = maps.levels.z;
         // A tree's bark greys where its mask says it's weathered.
         var base_color = shaded.base_color;
         if foliage {

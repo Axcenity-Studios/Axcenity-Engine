@@ -4903,7 +4903,7 @@ fn coated(color: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: 
 // How retroreflective the surface being lit is, 0 to 1: sign sheeting,
 // lane studs and reflectors, whose glass beads or prisms send light back
 // the way it came. The item shader sets it for a standard material that
-// is (`maps.levels.y`); 0 everywhere else.
+// is (`maps.levels.z`); 0 everywhere else.
 var<private> retroreflection: f32 = 0.0;
 
 // How many times brighter than a white matte surface a fully

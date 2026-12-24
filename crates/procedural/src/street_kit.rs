@@ -1,0 +1,184 @@
+//! The street kit: realistic roadside hardware at real sizes (a unit is
+//! 0.35 m) that a road lays along itself and that can stand on its own.
+//! Utility poles with their crossarms, insulators, transformers and guy
+//! wires, and the lines that sag between them, come first
+//! ([`poles`], [`wires`]).
+//!
+//! Each piece is built in its own space: Y up, its front toward -Z, its
+//! origin at the middle of its foot on the ground. A road carries it out
+//! to where it stands with a [`Place`]; [`KIT`] lists every piece that can
+//! be made on its own (the editor's Insert ▸ Street kit), so other road
+//! hardware joins the same list.
+
+pub mod poles;
+pub mod shapes;
+pub mod wires;
+
+use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
+
+pub use shapes::Place;
+
+use crate::roads::Piece;
+
+/// Units in `metres` metres: the kit is measured in metres, as the real
+/// hardware is.
+pub const fn m(metres: f64) -> f64 {
+    metres / 0.35
+}
+
+/// One part of a kit piece: what it's made of and its triangles, before
+/// it's a MeshPart.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub name: &'static str,
+    pub body: Body,
+    pub material: Material,
+    pub color: Color3,
+    pub collides: bool,
+}
+
+impl Part {
+    /// How it's drawn: its material in its colour, a wire's thickness
+    /// marked so the renderer keeps it smooth far away
+    /// ([`wires::radius_of`]).
+    pub fn look(&self) -> axcenity_assets::ModelMaterial {
+        axcenity_assets::ModelMaterial {
+            wire_radius: wires::radius_of(self.name),
+            ..crate::sketch::material_look(self.material, self.color)
+        }
+    }
+
+    pub fn new(name: &'static str, body: Body, material: Material, color: Color3) -> Part {
+        Part {
+            name,
+            body,
+            material,
+            color,
+            collides: false,
+        }
+    }
+
+    pub fn colliding(self) -> Part {
+        Part {
+            collides: true,
+            ..self
+        }
+    }
+
+    pub(crate) fn into_piece(self) -> Piece {
+        Piece {
+            name: self.name,
+            body: self.body,
+            material: self.material,
+            color: self.color,
+            variant: String::new(),
+            collides: self.collides,
+            shadow: true,
+            retroreflection: 0.0,
+        }
+    }
+}
+
+/// `part` added to `parts`, joined to the part of the same name if there
+/// is one (so a whole road's insulators are one mesh).
+pub fn put(parts: &mut Vec<Part>, part: Part) {
+    if part.body.indices.is_empty() {
+        return;
+    }
+    if let Some(have) = parts
+        .iter_mut()
+        .find(|p| p.name == part.name && p.material == part.material && p.color == part.color)
+    {
+        shapes::add(&mut have.body, part.body);
+    } else {
+        parts.push(part);
+    }
+}
+
+/// A kit piece placed on its own: its parts in its own space, and the
+/// points lines are strung from (for a pole), each named for the line.
+#[derive(Clone, Debug, Default)]
+pub struct Fixture {
+    pub parts: Vec<Part>,
+    pub points: Vec<(String, glam::DVec3)>,
+}
+
+/// One row of the kit: a piece's name (the file it's written to and the
+/// menu's entry), the group it's listed under, a line on what it is, and
+/// how it's made.
+pub struct KitPiece {
+    pub name: &'static str,
+    pub group: &'static str,
+    pub about: &'static str,
+    pub build: fn() -> Fixture,
+}
+
+/// Every piece of the street kit that can be placed on its own, in the
+/// order the menu lists them.
+pub const KIT: &[KitPiece] = &[
+    KitPiece {
+        name: "WoodUtilityPole",
+        group: "Utilities",
+        about: "A 12 m wooden power pole with a crossarm, three insulators, a neutral, a secondary rack and two phone cables",
+        build: || poles::fixture(poles::PoleKind::Wood, false),
+    },
+    KitPiece {
+        name: "WoodUtilityPoleTransformer",
+        group: "Utilities",
+        about: "The wooden power pole with a transformer and its fused cutout",
+        build: || poles::fixture(poles::PoleKind::Wood, true),
+    },
+    KitPiece {
+        name: "ConcreteUtilityPole",
+        group: "Utilities",
+        about: "An 11 m spun concrete power pole with a steel crossarm and polymer insulators",
+        build: || poles::fixture(poles::PoleKind::Concrete, false),
+    },
+    KitPiece {
+        name: "ConcreteUtilityPoleTransformer",
+        group: "Utilities",
+        about: "The concrete power pole with a transformer and its fused cutout",
+        build: || poles::fixture(poles::PoleKind::Concrete, true),
+    },
+];
+
+impl Fixture {
+    /// Its parts as one model, each part a primitive in its material's
+    /// look, with the colliding parts' pieces to collide as and simpler
+    /// copies to draw far away (as a road's pieces have). `None` when
+    /// it has no triangles.
+    pub fn model(&self) -> Option<axcenity_assets::Model> {
+        let primitives: Vec<_> = self
+            .parts
+            .iter()
+            .filter(|part| !part.body.indices.is_empty())
+            .map(|part| {
+                axcenity_assets::Primitive::new(
+                    part.body.positions.clone(),
+                    part.body.normals.clone(),
+                    part.body.uvs.clone(),
+                    part.body.indices.clone(),
+                    part.look(),
+                )
+            })
+            .collect();
+        if primitives.is_empty() {
+            return None;
+        }
+        let pieces = self
+            .parts
+            .iter()
+            .filter(|part| part.collides)
+            .flat_map(|part| part.body.pieces.iter().cloned())
+            .collect();
+        axcenity_assets::Model::from_primitives_with_copies(primitives, pieces).ok()
+    }
+}
+
+/// The kit piece named `name`, made.
+pub fn make(name: &str) -> Option<Fixture> {
+    KIT.iter()
+        .find(|piece| piece.name == name)
+        .map(|piece| (piece.build)())
+}
