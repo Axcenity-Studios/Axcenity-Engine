@@ -26,6 +26,7 @@ impl EditorApp {
         if self.play.is_some() {
             return;
         }
+        self.install_used_wall_finishes();
         // Each copy in a Collaborate session makes its own, so they're
         // never sent.
         let generators = &mut self.generators;
