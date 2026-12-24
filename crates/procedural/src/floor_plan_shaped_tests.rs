@@ -9,7 +9,7 @@ use crate::building::{Block, Look};
 use crate::floor_plan::{Hole, Layout, OpeningTop, Plan, opening_blocks, wall_blocks};
 use crate::floor_plan_tests::{floor_plan, make, opening, square};
 
-fn top(name: &str) -> Value {
+pub(crate) fn top(name: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "PlanOpeningTop".to_owned(),
         item: name.to_owned(),
@@ -18,7 +18,7 @@ fn top(name: &str) -> Value {
 
 /// A square house 20 across, its first wall (z 0, 1 thick, 8 tall) with
 /// one opening of `kind` in it set as `properties` say.
-fn house(kind: &str, properties: &[(&str, Value)]) -> (World, InstanceId, InstanceId) {
+pub(crate) fn house(kind: &str, properties: &[(&str, Value)]) -> (World, InstanceId, InstanceId) {
     let mut world = World::new();
     let plan = floor_plan(&mut world);
     let walls = square(&mut world, plan);
@@ -32,14 +32,14 @@ fn house(kind: &str, properties: &[(&str, Value)]) -> (World, InstanceId, Instan
     (world, plan, id)
 }
 
-fn read(world: &World, plan: InstanceId) -> (Plan, Layout) {
+pub(crate) fn read(world: &World, plan: InstanceId) -> (Plan, Layout) {
     let plan = Plan::of(world, plan).unwrap();
     let layout = Layout::of(&plan);
     (plan, layout)
 }
 
 /// How much solid `blocks` hold: boxes, wedges (half a box) and meshes.
-fn solid(blocks: &[Block]) -> f32 {
+pub(crate) fn solid(blocks: &[Block]) -> f32 {
     blocks
         .iter()
         .map(|block| match &block.look {
@@ -53,14 +53,14 @@ fn solid(blocks: &[Block]) -> f32 {
         .sum()
 }
 
-fn meshes<'a>(blocks: &'a [Block], name: &str) -> Vec<&'a Block> {
+pub(crate) fn meshes<'a>(blocks: &'a [Block], name: &str) -> Vec<&'a Block> {
     blocks
         .iter()
         .filter(|b| b.name == name && matches!(b.look, Look::Swept(_)))
         .collect()
 }
 
-fn area(points: &[Vec2]) -> f32 {
+pub(crate) fn area(points: &[Vec2]) -> f32 {
     let n = points.len();
     (0..n)
         .map(|i| points[i].perp_dot(points[(i + 1) % n]))
@@ -77,6 +77,7 @@ fn hole(shape: OpeningTop, rise: f32) -> Hole {
         trim: 0.0,
         shape,
         rise,
+        free: None,
     }
 }
 

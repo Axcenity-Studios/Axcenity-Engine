@@ -207,7 +207,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // The shape of a PlanOpening's top (world building).
     PropertyEnum {
         name: "PlanOpeningTop",
-        items: &["Flat", "Segmental", "Round", "Pointed", "Circle"],
+        items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.

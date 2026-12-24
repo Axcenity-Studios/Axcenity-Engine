@@ -224,6 +224,14 @@ pub enum PlanAction {
     /// How far an opening's arch rises (a drag of its arch handle, or the
     /// panel's box: one step).
     SetOpeningRise { opening: InstanceId, rise: f32 },
+    /// A free-shaped opening's points (`ShapePoints`, written down): a
+    /// point dragged or an edge bent (one step a drag), a point added or
+    /// taken away. `what` names the step ("Move a point of").
+    SetOpeningShape {
+        opening: InstanceId,
+        points: String,
+        what: &'static str,
+    },
     /// Resize an opening by one of its edges (a drag: one step): its new
     /// middle along its wall, width, sill and height.
     ResizeOpening {
@@ -388,6 +396,10 @@ pub enum Edge {
     Sill,
     /// An arch's spring line (`opening_shape.rs`).
     Arch,
+    /// A free shape's point, by its place round it, and the middle of the
+    /// edge from it to the next (`opening_shape.rs`).
+    Point(u8),
+    Bend(u8),
 }
 
 /// The smallest an opening is resized to, across and up.
@@ -1456,6 +1468,14 @@ impl PlanInput {
                 Drag::StairPoint { ends } => point_of(plan, ends).map(Target::End),
                 _ => None,
             };
+            // A click on a free shape's bend adds a point there; a
+            // Ctrl-click on a point takes it away.
+            if !self.drag_moved
+                && let Drag::Edge { opening, edge } = drag
+                && let Some(action) = opening_shape::clicked(plan, opening, edge, modifiers.command)
+            {
+                return (Some(action), true);
+            }
             return (None, self.released);
         }
         let Some(pointer) = over.filter(|_| moved) else {
@@ -1670,6 +1690,9 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
         handles.push((Edge::Sill, plan.to_world(along(middle), hole.sill)));
     }
     handles.extend(opening_shape::arch_handle(plan, wall, &hole));
+    // A free shape's points and bends first, so where one is on a box's
+    // handle the point is what's grabbed.
+    handles.splice(0..0, opening_shape::shape_handles(plan, wall, &hole));
     handles
 }
 
@@ -1848,8 +1871,8 @@ fn resized(
             other: spot.other(),
             height: middle,
         }),
-        Edge::Arch => None,
-        Edge::Top | Edge::Sill => face.up_level.map(|level| OpeningNote {
+        Edge::Arch | Edge::Bend(_) => None,
+        Edge::Top | Edge::Sill | Edge::Point(_) => face.up_level.map(|level| OpeningNote {
             opening: Some(opening),
             text: level.text(),
             other: match level {
@@ -1867,6 +1890,16 @@ fn resized(
         Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
         Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
         Edge::Arch => return Some((opening_shape::arch_dragged(opening, &hole, y), None)),
+        Edge::Point(k) => {
+            let raw = Vec2::new((hit - origin).dot(along), (hit - origin).dot(up));
+            let (action, own) =
+                opening_shape::point_dragged(item, &hole, k, (raw, Vec2::new(x, y)), reach)?;
+            return Some((action, note.filter(|_| !own)));
+        }
+        Edge::Bend(k) => {
+            let raw = Vec2::new((hit - origin).dot(along), (hit - origin).dot(up));
+            return Some((opening_shape::bend_dragged(item, &hole, k, raw)?, None));
+        }
     }
     Some((
         PlanAction::ResizeOpening {
@@ -2237,8 +2270,13 @@ pub fn paint(
                     ),
                 );
             }
-            for (_, at) in edge_handles(&plan, opening) {
+            // Shaped tops: the shape itself.
+            opening_shape::paint_outline(painter, screen, &plan, wall, &hole);
+            for (edge, at) in edge_handles(&plan, opening) {
                 if let Some(at) = screen.point(at) {
+                    if opening_shape::paint_handle(painter, edge, at) {
+                        continue;
+                    }
                     let square = egui::Rect::from_center_size(at, egui::vec2(9.0, 9.0));
                     painter.rect_filled(square, 1.0, egui::Color32::WHITE);
                     painter.rect_stroke(

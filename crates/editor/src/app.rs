@@ -93,6 +93,8 @@ mod nav_overlay;
 mod open;
 mod openers;
 mod opening_tops;
+#[cfg(test)]
+mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod people_history;

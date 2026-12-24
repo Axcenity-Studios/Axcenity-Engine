@@ -1,12 +1,14 @@
 //! Shaped tops in the Floor Plan panel (world building): a row of
 //! pictures of each top a door, window or opening can have (flat, a
-//! shallow arch, a half round, a pointed arch, a circle) and a box for how
-//! far an arch rises, for the selected openings. Each pick is one undo
-//! step.
+//! shallow arch, a half round, a pointed arch, a circle, a free shape)
+//! and a box for how far an arch rises, for the selected openings. A free
+//! shape starts as the top it had, and says how its points are moved in
+//! the Scene view, with buttons to straighten its edges or make it a box
+//! again. Each pick is one undo step.
 
 use super::*;
 use crate::widgets::Tip;
-use axcenity_procedural::floor_plan::{Hole, Opening, OpeningKind, OpeningTop};
+use axcenity_procedural::floor_plan::{FreeShape, Hole, Opening, OpeningKind, OpeningTop, Plan};
 use egui::{Color32, Painter, Rect, Shape, Stroke, pos2, vec2};
 
 /// Points across and up a top's picture.
@@ -26,8 +28,10 @@ impl EditorApp {
         ui.horizontal_wrapped(|ui| {
             ui.label("Top");
             for top in OpeningTop::ALL {
-                // A door can't be a circle: it would have no floor.
-                if top == OpeningTop::Circle && openings.iter().all(|o| o.kind == OpeningKind::Door)
+                // A door can't be a circle: it would have no floor. Nor a
+                // free shape: its leaves are square.
+                if matches!(top, OpeningTop::Circle | OpeningTop::Free)
+                    && openings.iter().all(|o| o.kind == OpeningKind::Door)
                 {
                     continue;
                 }
@@ -56,52 +60,126 @@ impl EditorApp {
                 }
             });
         }
+        let mut reshape = None;
+        if first.top == OpeningTop::Free && first.kind != OpeningKind::Door {
+            ui.label(
+                egui::RichText::new(
+                    "In the Scene view, drag a dot to move a corner and a diamond to bend an edge. Click a diamond to add a corner there; Ctrl-click a dot to take it away. A free-shaped window is fixed glass: it doesn't open.",
+                )
+                .small()
+                .color(crate::theme::palette(ui.ctx()).text_weak),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button(crate::theme::with_icon(
+                        crate::theme::icons::LINE_SEGMENTS,
+                        "Straighten Edges",
+                    ))
+                    .tip("Make every edge of the shape straight, keeping its corners.")
+                    .clicked()
+                {
+                    reshape = Some(Reshape::Straighten);
+                }
+                if ui
+                    .button(crate::theme::with_icon(
+                        crate::theme::icons::SQUARE,
+                        "Back to a Box",
+                    ))
+                    .tip("Start the shape again from the opening's box: four corners, straight edges.")
+                    .clicked()
+                {
+                    reshape = Some(Reshape::Box);
+                }
+            });
+        }
         if let Some(top) = pick {
             self.set_opening_tops(openings, top);
+        }
+        if let Some(reshape) = reshape {
+            self.reshape_openings(openings, reshape);
         }
         if let Some(value) = rise {
             self.set_opening_rise(openings, value);
         }
     }
 
+    /// `opening`'s hole as made.
+    fn hole_of(&self, opening: &Opening) -> Option<Hole> {
+        crate::viewport::floor_plan::editing(&self.world, Some(opening.id))
+            .and_then(|plan| Plan::of(&self.world, plan))
+            .and_then(|plan| plan.hole(opening))
+    }
+
     /// How far `opening`'s arch rises as made: its TopRise, or its
     /// shape's own when that's 0, kept inside its wall.
     fn shown_rise(&self, opening: &Opening) -> f32 {
-        crate::viewport::floor_plan::editing(&self.world, Some(opening.id))
-            .and_then(|plan| axcenity_procedural::floor_plan::Plan::of(&self.world, plan))
-            .and_then(|plan| plan.hole(opening))
+        self.hole_of(opening)
             .map_or(opening.top_rise, |hole| hole.rise)
     }
 
     /// How wide `opening`'s hole is as made.
     fn shown_width(&self, opening: &Opening) -> f32 {
-        crate::viewport::floor_plan::editing(&self.world, Some(opening.id))
-            .and_then(|plan| axcenity_procedural::floor_plan::Plan::of(&self.world, plan))
-            .and_then(|plan| plan.hole(opening))
+        self.hole_of(opening)
             .map_or(opening.width, |hole| hole.to - hole.from)
     }
 
-    /// Gives `openings` the top `top`, as one undo step.
+    /// Straightens the free-shaped `openings`' edges, or makes them boxes
+    /// again, as one undo step.
+    pub(super) fn reshape_openings(&mut self, openings: &[Opening], reshape: Reshape) {
+        let edits: Vec<(InstanceId, Vec<Edit>)> = openings
+            .iter()
+            .filter(|o| o.top == OpeningTop::Free && o.kind != OpeningKind::Door)
+            .map(|o| {
+                let shape = match (reshape, FreeShape::of(&o.shape_points)) {
+                    (Reshape::Straighten, Some(shape)) => shape.straightened(),
+                    _ => FreeShape::rectangle(),
+                };
+                (
+                    o.id,
+                    vec![Edit::Property("ShapePoints", Value::String(shape.text()))],
+                )
+            })
+            .collect();
+        let Some(&(first, _)) = edits.first() else {
+            return;
+        };
+        let who = self.openings_name(first, edits.len());
+        let what = match reshape {
+            Reshape::Straighten => format!("Straighten the edges of {who}"),
+            Reshape::Box => format!("Make {who} a box again"),
+        };
+        self.change_many(Field::Property("ShapePoints"), what, edits);
+        self.generate_frame();
+    }
+
+    /// Gives `openings` the top `top`, as one undo step. A free shape
+    /// starts as the top it had (unless it has points of its own from
+    /// before); doors keep theirs.
     pub(super) fn set_opening_tops(&mut self, openings: &[Opening], top: OpeningTop) {
         let edits: Vec<(InstanceId, Vec<Edit>)> = openings
             .iter()
             .filter(|o| o.top != top)
+            .filter(|o| !(top == OpeningTop::Free && o.kind == OpeningKind::Door))
             .map(|o| {
                 let top = if top == OpeningTop::Circle && o.kind == OpeningKind::Door {
                     OpeningTop::Round
                 } else {
                     top
                 };
-                (
-                    o.id,
-                    vec![Edit::Property(
-                        "Top",
-                        Value::EnumItem(axcenity_core::EnumItem {
-                            enum_name: "PlanOpeningTop".to_owned(),
-                            item: top.name().to_owned(),
-                        }),
-                    )],
-                )
+                let mut edits = vec![Edit::Property(
+                    "Top",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "PlanOpeningTop".to_owned(),
+                        item: top.name().to_owned(),
+                    }),
+                )];
+                if top == OpeningTop::Free && FreeShape::of(&o.shape_points).is_none() {
+                    let start = self
+                        .hole_of(o)
+                        .map_or_else(FreeShape::rectangle, |hole| FreeShape::from_hole(&hole));
+                    edits.push(Edit::Property("ShapePoints", Value::String(start.text())));
+                }
+                (o.id, edits)
             })
             .collect();
         let Some(&(first, _)) = edits.first() else {
@@ -154,6 +232,18 @@ impl EditorApp {
     }
 }
 
+/// A change to free shapes from the panel's buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reshape {
+    /// Every edge straight, the points kept.
+    Straighten,
+    /// The opening's box: four corners.
+    Box,
+}
+
+/// The shape a free top's card shows: a peak over straight sides, bowed.
+const CARD_SHAPE: &str = "0 0 0, 1 0 0, 1 0.6 0.12, 0.5 1 0.12, 0 0.6 0";
+
 /// What each top looks like, for its card's tip.
 fn tip(top: OpeningTop) -> &'static str {
     match top {
@@ -169,6 +259,9 @@ fn tip(top: OpeningTop) -> &'static str {
         }
         OpeningTop::Circle => {
             "The whole window a circle (an oval when it isn't square). A circle window is fixed glass: it doesn't open."
+        }
+        OpeningTop::Free => {
+            "Any shape you like: move its corners, add more and bend its edges in the Scene view. It starts as the top it had. A free-shaped window is fixed glass: it doesn't open."
         }
     }
 }
@@ -200,6 +293,9 @@ pub(crate) fn draw_top(painter: &Painter, rect: Rect, top: OpeningTop) {
         trim: 0.0,
         shape: top,
         rise: top.natural_rise(4.0),
+        free: (top == OpeningTop::Free)
+            .then(|| FreeShape::of(CARD_SHAPE))
+            .flatten(),
     };
     let area = rect.shrink(8.0);
     let unit = (area.width() / 4.0).min(area.height() / 5.0);
@@ -225,4 +321,13 @@ pub(crate) fn draw_top(painter: &Painter, rect: Rect, top: OpeningTop) {
         GLASS_BOTTOM,
         Stroke::new(1.0, Color32::from_black_alpha(60)),
     ));
+    // A free shape's points, as its handles are in the Scene view.
+    if let Some(free) = hole.free {
+        for k in 0..free.points().len() {
+            let p = free.place((hole.from, hole.to, hole.sill, hole.top), k);
+            let at = pos2(origin.x + p.x * unit, origin.y - p.y * unit);
+            painter.circle_filled(at, 2.5, Color32::WHITE);
+            painter.circle_stroke(at, 2.5, Stroke::new(1.0, crate::theme::overlay::SELECTED));
+        }
+    }
 }
