@@ -517,6 +517,9 @@ impl EditorApp {
             ("Offset", Value::Number(f64::from(tidy(offset)))),
         ];
         properties.extend(preset.properties());
+        // Your own preset, when one is picked for the tool.
+        let kind_of = super::plan_presets::SavedKind::of_opening(kind);
+        properties.extend(self.plan_presets.for_new(kind_of));
         let opening = self.new_plan_item(ClassName::PlanOpening, &name, properties);
         self.place_in_plan(plan, vec![opening], format!("Add {name}"));
         self.select_from_viewport(Some(opening));
@@ -567,6 +570,10 @@ impl EditorApp {
             ),
         ];
         stair_properties.extend(base);
+        stair_properties.extend(
+            self.plan_presets
+                .for_new(super::plan_presets::SavedKind::Stairs),
+        );
         let stair = self.new_plan_item(ClassName::PlanStair, &name, stair_properties);
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
         self.select_from_viewport(Some(stair));

@@ -9,6 +9,7 @@
 //! lays them out.
 
 use super::floor_plans::OpeningChange;
+use super::plan_presets::{Row, SavedAsk, SavedKind, saved_presets_row};
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 use crate::widgets::Tip;
@@ -227,6 +228,8 @@ struct Asks {
     level_above: bool,
     roof_click: bool,
     style: Option<usize>,
+    /// Your own presets' rows (`plan_presets.rs`).
+    saved: Option<SavedAsk>,
     finish: Option<(&'static str, bool)>,
     own_roof: bool,
     roof_shape: Option<RoofShape>,
@@ -410,6 +413,9 @@ impl EditorApp {
             tool.hint()
         };
         hint_line(ui, hint);
+        // Your own presets, read again if their folder changed.
+        self.refresh_plan_presets();
+        let has_project = self.project.is_some();
 
         // The options for the tool picked or for what's selected.
         let input = &mut self.viewport.plan;
@@ -481,6 +487,19 @@ impl EditorApp {
                                     }
                                 }
                             });
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::of_opening(first.kind),
+                                &ids,
+                                Some(first.id),
+                                &mut asks.saved,
+                            );
                             ui.horizontal_wrapped(|ui| {
                             if ui
                                 .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
@@ -508,21 +527,41 @@ impl EditorApp {
                         &format!("New {}", kind_name(kind).to_lowercase()),
                         |ui| {
                             ui.horizontal_wrapped(|ui| {
+                            let saved = SavedKind::of_opening(kind);
+                            let own = self.plan_presets.picked_for_new(saved).is_some();
                             for (index, preset) in Preset::of_kind(kind) {
-                                let on = std::ptr::eq(input.preset(kind), preset);
+                                let on = !own && std::ptr::eq(input.preset(kind), preset);
                                 if super::option_pictures::preset_button(ui, on, preset)
                                     .tip("Doors or windows put in a wall from now on are built this way.")
                                     .clicked()
                                 {
                                     input.pick_preset(kind, index);
+                                    asks.saved = Some(SavedAsk::ForNew { kind: saved, file: None });
                                 }
                             }
                         });
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::of_opening(kind),
+                                &[],
+                                None,
+                                &mut asks.saved,
+                            );
                         },
                     );
                 }
             }
             Step::Stairs => {
+                let own = self
+                    .plan_presets
+                    .picked_for_new(SavedKind::Stairs)
+                    .is_some();
                 if input.tool == PlanTool::Stairs {
                     options(ui, "New stairs", |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -533,11 +572,13 @@ impl EditorApp {
                                     StairShape::U => ("U-Shape", "Two flights side by side, turning back (a half turn) at a landing across both."),
                                     StairShape::Spiral => ("Spiral", "Wedge treads winding round a pole."),
                                 };
-                                if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
+                                let on = !own && input.stair_shape == shape;
+                                if super::option_pictures::stair_button(ui, on, shape, label, input.stair_turn_left)
                                     .tip(tip)
                                     .clicked()
                                 {
                                     input.stair_shape = shape;
+                                    asks.saved = Some(SavedAsk::ForNew { kind: SavedKind::Stairs, file: None });
                                 }
                             }
                         });
@@ -555,7 +596,43 @@ impl EditorApp {
                             ui.checkbox(&mut input.stair_railings, "Railings")
                                 .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
                         });
+                        let row = Row {
+                            presets: &self.plan_presets,
+                            world: &self.world,
+                            has_project,
+                        };
+                        saved_presets_row(ui, row, SavedKind::Stairs, &[], None, &mut asks.saved);
                     });
+                } else if input.tool == PlanTool::Select {
+                    // Selected stairs: your presets build them, and Save
+                    // as Preset keeps the first.
+                    let stairs: Vec<InstanceId> = self
+                        .selection
+                        .iter()
+                        .copied()
+                        .filter(|&id| {
+                            self.world
+                                .get(id)
+                                .is_some_and(|i| i.class() == ClassName::PlanStair)
+                        })
+                        .collect();
+                    if let Some(&first) = stairs.first() {
+                        options(ui, &selection_title("Stairs", &stairs, &self.world), |ui| {
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::Stairs,
+                                &stairs,
+                                Some(first),
+                                &mut asks.saved,
+                            );
+                        });
+                    }
                 }
             }
             Step::Roof => {
@@ -633,6 +710,21 @@ impl EditorApp {
                     });
                 }
                 options(ui, "Wall finishes", |ui| self.wall_finish_row(ui, plan));
+                options(ui, "Your styles", |ui| {
+                    let row = Row {
+                        presets: &self.plan_presets,
+                        world: &self.world,
+                        has_project,
+                    };
+                    saved_presets_row(
+                        ui,
+                        row,
+                        SavedKind::Style,
+                        &[plan],
+                        Some(plan),
+                        &mut asks.saved,
+                    );
+                });
             }
         }
     }
@@ -738,6 +830,9 @@ impl EditorApp {
         }
         if let Some(change) = asks.change {
             self.change_openings(chosen, change);
+        }
+        if let Some(ask) = asks.saved {
+            self.do_saved_ask(ask);
         }
         if asks.level_above {
             self.add_level_above(plan);
