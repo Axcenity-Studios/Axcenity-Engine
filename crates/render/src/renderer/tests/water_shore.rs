@@ -344,7 +344,12 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Rings of ripples 0.16 units long fade out where a pixel spans more
+    // than about a tenth of that, as in a game a few metres off, so this
+    // frame is finer than the others: at 96 pixels the stirs faded away
+    // and none showed (the PC run, 2026-12-24).
+    const STIR_SIZE: u32 = 320;
+    let mut renderer = TextureRenderer::new(&device, &queue, STIR_SIZE, STIR_SIZE);
     renderer.set_graphics(&graphics());
     let calm = still([0.02, 0.1, 0.12], 4.0);
     let at = |renderer: &mut TextureRenderer, look: Water, time: f32| {
@@ -374,7 +379,7 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
             .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6))
             .count()
     };
-    let area = (SIZE * SIZE) as usize;
+    let area = (STIR_SIZE * STIR_SIZE) as usize;
     assert!(
         changed(&quiet, &first) * 50 > area,
         "rings show: {}",
@@ -384,6 +389,7 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         changed(&first, &at(&mut renderer, stirred, 4.1)) * 50 > area,
         "and spread"
     );
+    eprintln!("stirred {} of {area} pixels", changed(&quiet, &first));
     assert!(
         first == at(&mut renderer, stirred, 3.0),
         "the same at the same time"
