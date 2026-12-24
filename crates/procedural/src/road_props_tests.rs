@@ -708,6 +708,115 @@ fn concrete_barrier_ends_facing_traffic_get_crash_cushions() {
 }
 
 #[test]
+fn tall_concrete_barriers_are_f_shapes_and_constant_slopes() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let mm = 1.0 / 350.0;
+    let lay = |world: &mut World, barrier: &str| {
+        set(world, path, "Barrier", item("TerrainPathBarrier", barrier));
+        let (path_settings, props) = settings(world, path);
+        road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap()
+    };
+    let top = |pieces: &[crate::roads::Piece]| {
+        let concrete = pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarriers")
+            .unwrap();
+        points(concrete)
+            .iter()
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max)
+    };
+    let count = |pieces: &[crate::roads::Piece], name: &str| {
+        pieces
+            .iter()
+            .find(|p| p.name == name)
+            .map_or(0, |p| p.body.indices.len())
+    };
+    // The F-shape: 1070 mm tall in 6.1 m segments, slotted and pinned like
+    // the Jersey, its toe's slope breaking at 255 mm.
+    let pieces = lay(&mut world, "FShape");
+    assert!((top(&pieces) - 5.0 - 1070.0 * mm).abs() < 1e-6);
+    let concrete = points(
+        pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarriers")
+            .unwrap(),
+    );
+    assert!(
+        concrete
+            .iter()
+            .any(|p| (p.y - 5.0 - 255.0 * mm).abs() < 1e-6)
+    );
+    let pins = points(
+        pieces
+            .iter()
+            .find(|p| p.name == "ConcreteBarrierPins")
+            .unwrap(),
+    );
+    let mut joints: Vec<f64> = pins
+        .iter()
+        .filter(|p| p.y > 5.0 + 1090.0 * mm)
+        .map(|p| p.x)
+        .collect();
+    joints.sort_by(f64::total_cmp);
+    joints.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    // 200 units over 6.1 m segments: 11, so 10 joints.
+    assert_eq!(joints.len(), 10, "{joints:?}");
+    assert!(count(&pieces, "ConcreteBarrierHoles") > 0);
+    // Wider at the foot than the Jersey, standing just as far out.
+    let toe = concrete
+        .iter()
+        .filter(|p| p.x.abs() < 50.0 && p.y > 5.0)
+        .map(|p| p.z)
+        .fold(f64::MAX, f64::min);
+    assert!((toe - 12.0).abs() < 1e-6, "{toe}");
+
+    // The constant slope: 1070 mm, one plane up each face, cast in place
+    // with no slots, holes or pins, a sawn joint every 6.1 m.
+    let pieces = lay(&mut world, "ConstantSlope");
+    assert!((top(&pieces) - 5.0 - 1070.0 * mm).abs() < 1e-6);
+    assert_eq!(count(&pieces, "ConcreteBarrierPins"), 0);
+    assert_eq!(count(&pieces, "ConcreteBarrierHoles"), 0);
+    let concrete = pieces
+        .iter()
+        .find(|p| p.name == "ConcreteBarriers")
+        .unwrap();
+    let low = 5.0 + 0.1;
+    let high = 5.0 + 1000.0 * mm;
+    let face: Vec<&[f32; 3]> = concrete
+        .body
+        .positions
+        .iter()
+        .zip(&concrete.body.normals)
+        .filter(|(p, n)| f64::from(p[1]) > low && f64::from(p[1]) < high && n[2] < -0.5)
+        .map(|(_, n)| n)
+        .collect();
+    assert!(!face.is_empty());
+    assert!(face.iter().all(|n| (n[1] - 0.187).abs() < 0.01), "{face:?}");
+    let triangles = |pieces: &[crate::roads::Piece]| count(pieces, "ConcreteBarriers") / 3;
+    eprintln!(
+        "triangles 200 units of concrete barrier: constant slope {}",
+        triangles(&pieces)
+    );
+}
+
+#[test]
 fn streetlights_stand_every_spacing_and_shine_real_lights() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
