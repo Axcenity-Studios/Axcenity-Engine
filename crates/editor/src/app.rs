@@ -2768,10 +2768,12 @@ impl EditorApp {
             {
                 self.paint_clicked(part);
             }
-            if let Some(part) = clicked.part {
-                self.material_dropper_clicked(part);
+            let dropped = clicked
+                .part
+                .is_some_and(|part| self.material_dropper_clicked(part));
+            if !dropped {
+                self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             }
-            self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();

@@ -556,6 +556,9 @@ impl EditorApp {
             || self.viewport.sketch.drawing()
             || self.viewport.sketch.arrow_busy()
             || array_typing;
+        // An open menu or popup closes on Escape; the tool stays (the menus
+        // are drawn after this, so one open last frame is still open here).
+        let menu_open = egui::Popup::is_any_open(ctx);
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
                 return None;
@@ -563,7 +566,8 @@ impl EditorApp {
             let tools: Vec<Action> = Tool::ALL.into_iter().map(Action::Tool).collect();
             match shortcuts::consume_first(input, &tools) {
                 Some(Action::Tool(tool)) => Some(tool),
-                _ => shortcuts::pressed(input, Action::PutToolDown).then_some(Tool::Select),
+                _ => (shortcuts::pressed(input, Action::PutToolDown) && !menu_open)
+                    .then_some(Tool::Select),
             }
         };
         let keys = ctx.input_mut(|input| {
