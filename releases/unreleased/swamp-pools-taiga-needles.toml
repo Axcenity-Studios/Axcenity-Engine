@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Swamps with their own pools, a deeper taiga floor and warmer dunes"
 details = "Adding the Swamp biome now digs shallow pools into its ground and fills them with water, with cattails standing in them and duckweed floating on top. Scatter rules can float on water with the new Floats setting, and keep off painted water unless they may stand underwater. The taiga floor gets a 3D carpet of fallen needles and moss in irregular drifts, the desert sand is a warmer gold, and the Desert world preset lays the Desert Dunes biome over its dunes."
 features = ["terrain.studio"]
-prs = []
+prs = [1329]
