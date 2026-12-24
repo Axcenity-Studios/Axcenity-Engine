@@ -21,7 +21,7 @@
 //!   boards stay the roof's own (`roof_creases.rs`).
 //!
 //! `Plain` is the roof as it was: its `Material`, `MaterialVariant` and
-//! `Color`, still laid along the slopes. With a covering the material
+//! `Color`, laid along the slopes too, so its pieces meet without seams. With a covering the material
 //! file stands in for both, and `Color` tints it: every covering's
 //! textures are grey, so the roof shows the colour picked
 //! ([`Covering::color`] is each one's usual colour, which the editor sets

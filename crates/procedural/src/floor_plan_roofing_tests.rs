@@ -102,14 +102,17 @@ fn a_covered_roof_draws_its_covering_tinted_by_its_color_caps_too() {
 }
 
 #[test]
-fn every_roof_shapes_slabs_are_laid_along_their_slopes() {
+fn every_roof_shapes_slabs_are_laid_along_their_slopes_plain_or_covered() {
     use crate::building::Look;
     use crate::floor_plan::{Layout, Plan, RoofShape, roof_blocks};
-    for shape in RoofShape::ALL {
+    for (shape, covering) in RoofShape::ALL
+        .into_iter()
+        .flat_map(|shape| [(shape, Covering::Plain), (shape, Covering::Slate)])
+    {
         let mut world = World::new();
         let plan = floor_plan(&mut world);
         square(&mut world, plan);
-        let id = roof(&mut world, plan, shape.name(), Covering::Slate);
+        let id = roof(&mut world, plan, shape.name(), covering);
         let read = Plan::of(&world, plan).unwrap();
         let layout = Layout::of(&read);
         let made = read.roofs.iter().find(|r| r.id == id).unwrap();
@@ -126,7 +129,7 @@ fn every_roof_shapes_slabs_are_laid_along_their_slopes() {
             };
             assert!(
                 place.is_some(),
-                "{shape:?}: a slab not laid at {}",
+                "{shape:?} {covering:?}: a slab not laid at {}",
                 slab.center
             );
         }

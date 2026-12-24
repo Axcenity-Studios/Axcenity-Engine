@@ -702,12 +702,13 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look, &wall),
         }
     }
-    // Roofing materials: the slabs' textures laid along their slopes, and
-    // the covering's seams, eaves and caps.
+    // Roofing materials: the slabs' textures laid along their slopes (a
+    // plain roof's too, so its pieces meet without seams), and a covering's
+    // seams, eaves and caps.
+    let faces = super::roof_faces(plan, outlines, roof);
+    super::roofing::lay_all(&mut out, &faces, thickness);
     if roof.covering != super::roofing::Covering::Plain {
-        let faces = super::roof_faces(plan, outlines, roof);
         let lines = super::roof_lines(plan, outlines, roof);
-        super::roofing::lay_all(&mut out, &faces, thickness);
         out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
     }
     out.truncate(MAX_BLOCKS);
