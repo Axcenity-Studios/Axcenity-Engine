@@ -517,7 +517,7 @@ impl Plan {
             turn: vector("Orientation").map_or(0.0, |o| o.y),
             wall_height,
             wall_thickness,
-            wall_material: material(instance, "WallMaterial", Material::SmoothPlastic),
+            wall_material: material(instance, "WallMaterial", Material::Plastic),
             wall_variant: path(instance, "WallMaterialVariant"),
             wall_color: color(instance, "WallColor", Color3::new(0.88, 0.86, 0.82)),
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
@@ -718,7 +718,7 @@ impl Plan {
                     width: number(item, "Width", 1.0).clamp(0.1, 50.0),
                     shape: ColumnShape::of(item.property("Shape")),
                     trim: flag(item, "Trim", true),
-                    material: material(item, "Material", Material::SmoothPlastic),
+                    material: material(item, "Material", Material::Plastic),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
@@ -1847,7 +1847,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
         );
     }
     if room.ceiling {
-        let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);
+        let look = part(Material::Plastic, room.ceiling_color, 0.0);
         let top = plan.settings.wall_height;
         let wells: Vec<Vec<Vec2>> = plan.stairs.iter().flat_map(Stair::wells).collect();
         out.extend(stairs::holed_slab(

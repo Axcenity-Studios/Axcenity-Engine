@@ -130,7 +130,7 @@ impl Eaves<'_> {
         if self.overhang <= 0.01 {
             return;
         }
-        let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
         match roof.under_eaves {
             UnderEaves::Boxed => self.soffits(out, &soffit_look(plan)),
             UnderEaves::Open => self.rafters(out, &trim),
@@ -415,7 +415,7 @@ fn lining_under(slab: &Block, look: &Look) -> Option<Block> {
 }
 
 pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, over: &[Vec2], top: f32) {
-    let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
     let path: Vec<Vec3> = over.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
     let how = Sweep {
         closed: true,

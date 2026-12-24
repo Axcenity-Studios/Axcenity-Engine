@@ -216,7 +216,7 @@ impl Finish {
     /// drawn with until its file is in the project.
     pub fn material(self) -> Material {
         match self {
-            Finish::Default | Finish::Plain => Material::SmoothPlastic,
+            Finish::Default | Finish::Plain => Material::Plastic,
             Finish::Brick | Finish::OldBrick => Material::Brick,
             Finish::LapSiding | Finish::BoardAndBatten | Finish::WoodShingles => {
                 Material::WoodPlanks
