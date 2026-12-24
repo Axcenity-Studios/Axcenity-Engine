@@ -82,6 +82,8 @@ pub(crate) struct RoadOptions {
     pub walls: bool,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
+    /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
+    pub tire_wear: f64,
 }
 
 impl Default for RoadOptions {
@@ -165,6 +167,10 @@ impl RoadOptions {
                 .unwrap_or(140.0),
             walls: on("RetainingWalls"),
             wear: number("Wear").clamp(0.0, 1.0),
+            tire_wear: get("TireWear")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.5)
+                .clamp(0.0, 1.0),
         }
     }
 
@@ -240,6 +246,7 @@ impl RoadOptions {
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
             ("Wear", Value::Number(self.wear)),
+            ("TireWear", Value::Number(self.tire_wear)),
         ]
     }
 
@@ -836,6 +843,22 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 .changed()
             {
                 options.wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+            }
+            ui.end_row();
+            row(
+                ui,
+                tr("Tire wear"),
+                "TireWear",
+                tr(
+                    "How much of that wear is from tires: worn wheel paths down the lanes and \
+                     skid marks. 0% for none, 100% for a busy road.",
+                ),
+            );
+            let mut percent = (options.tire_wear * 100.0).round() as i32;
+            if axcenity_editor_kit::numeric::slider(ui, "tire wear", &mut percent, 0..=100, "%")
+                .changed()
+            {
+                options.tire_wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
             }
             ui.end_row();
         });

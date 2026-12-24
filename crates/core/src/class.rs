@@ -3869,7 +3869,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -3881,6 +3884,10 @@ impl ClassName {
                 // gravel and leaves against curbs, a worn dirt trail down
                 // an unpaved path.
                 ("Wear", Value::Number(0.0)),
+                // 0 to 1: how much of that wear tyres leave on asphalt:
+                // worn wheel paths down its lanes and skid marks (1 is
+                // a busy road's, 0 none).
+                ("TireWear", Value::Number(0.5)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
