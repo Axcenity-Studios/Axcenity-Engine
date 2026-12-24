@@ -163,7 +163,7 @@ fn strands_grow_on_the_hair_and_keep_its_mesh_for_far_away() {
     assert!(tip > 0.99);
     // Farther: a strand drawn as a thin lock, then as a wider one.
     let (full_width, _) = decode_strand(strands.tangents[4][3]).unwrap();
-    let style = LOCK_STYLES[1];
+    let style = LOCK_STYLES[0];
     for (level, widen) in [(1, style.lock_widen), (2, style.far_widen)] {
         let locks = &hair.strands[level];
         assert!(is_strands(locks));
@@ -264,21 +264,21 @@ fn farther_copies_draw_a_share_of_the_strands_as_locks_and_strays() {
             .0
     };
     let full = width_of(0, 0);
-    // The default style: 8% as locks and the last 1% as strays; 4% as
+    // The default style: 6% as locks and the last 1% as strays; 3% as
     // wider locks.
-    let style = LOCK_STYLES[1];
+    let style = LOCK_STYLES[0];
     assert_eq!(hair.strands[0].positions.len(), 4 + 4 * 300);
-    assert_eq!(hair.strands[1].positions.len(), 4 + 4 * (24 + 3));
-    assert_eq!(hair.strands[2].positions.len(), 4 + 4 * (12 + 3));
+    assert_eq!(hair.strands[1].positions.len(), 4 + 4 * (18 + 3));
+    assert_eq!(hair.strands[2].positions.len(), 4 + 4 * (9 + 3));
     let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.01;
     assert!(near(width_of(1, 0), full * style.lock_widen));
-    assert!(near(width_of(1, 24), full * STRAY_WIDEN));
+    assert!(near(width_of(1, 18), full * STRAY_WIDEN));
     assert!(near(width_of(2, 0), full * style.far_widen));
-    assert!(near(width_of(2, 12), full * STRAY_WIDEN));
+    assert!(near(width_of(2, 9), full * STRAY_WIDEN));
     // The same strands as the nearer copy's locks, so they hand over.
     assert_eq!(
-        hair.strands[2].positions[4..4 + 4 * 12],
-        hair.strands[1].positions[4..4 + 4 * 12]
+        hair.strands[2].positions[4..4 + 4 * 9],
+        hair.strands[1].positions[4..4 + 4 * 9]
     );
     // Its tip narrower than its root, past the strand's own taper.
     let tip = decode_strand(hair.strands[1].tangents[4 + 2][3]).unwrap().0;

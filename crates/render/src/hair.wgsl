@@ -397,8 +397,8 @@ const STRAND_LEAST_PIXELS: f32 = 1.0;
 // How far out across a lock (from its middle, 0, to its edge, 1) its
 // opacity starts to fade (after its colour has started to darken).
 const STRAND_SOFT_EDGE: f32 = 0.6;
-// How dark a lock is at its edges, against its middle.
-const LOCK_EDGE_SHADE: f32 = 0.55;
+// How much lighter a lock is in its middle and darker at its edges.
+const LOCK_EDGE_SHADE: f32 = 0.2;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -474,12 +474,14 @@ fn under_layer_shade(in: VertexOut) -> f32 {
     return select(1.0, 1.0 - clamp((-in.rise - 0.05) / 0.5, 0.0, 1.0), on);
 }
 
-// A lock's colour factor: full in its middle, darker toward its edges
-// (`LOCK_EDGE_SHADE` at them). A thin strand, which its ribbon doesn't
-// show whole, is left as it is.
+// A lock's colour factor: lighter in its middle and darker toward its
+// edges (`LOCK_EDGE_SHADE` either way), as much lighter as darker over
+// what it shows, so a head of locks is no darker than its mesh was (the
+// shaded side went near black with darker edges alone, 2026-12-24). A
+// thin strand, which its ribbon doesn't show whole, is left as it is.
 fn lock_edge_shade(in: VertexOut) -> f32 {
     let across = abs(-in.rise - 2.0);
-    let edge = mix(1.0, LOCK_EDGE_SHADE, smoothstep(0.2, 1.0, across));
+    let edge = mix(1.0 + LOCK_EDGE_SHADE, 1.0 - LOCK_EDGE_SHADE, smoothstep(0.0, 1.0, across));
     return select(1.0, edge, in.slab.y > 0.999);
 }
 

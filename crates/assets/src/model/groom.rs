@@ -67,14 +67,16 @@ pub struct LockStyle {
 
 /// The lock styles to compare (`use_lock_style`, the character capture
 /// tool's `AXCENITY_CAPTURE_LOCKS`), each drawing about as much of the
-/// picture: wide locks over a lightly darkened mesh, middling ones, and
-/// many narrow ones over a darker mesh. The middle one is the default.
+/// picture: wide locks over a lightly darkened mesh (the default: the best
+/// at 1:1 at Paul's size, PC pictures 2026-12-24, with the darkening
+/// halved since the shaded side went darker than before), middling ones,
+/// and many narrow ones over a darker mesh (dull and dirty-looking).
 pub const LOCK_STYLES: [LockStyle; 3] = [
     LockStyle {
         lock_share: 0.06,
         lock_widen: 25.0,
         far_widen: 40.0,
-        under: 0.25,
+        under: 0.12,
     },
     LockStyle {
         lock_share: 0.08,
@@ -90,8 +92,7 @@ pub const LOCK_STYLES: [LockStyle; 3] = [
     },
 ];
 
-/// Which of [`LOCK_STYLES`] [`attach`] grows.
-static LOCK_STYLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+static LOCK_STYLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Has every groom attached from now on grow lock style `style` (an index
 /// into [`LOCK_STYLES`], clamped).
