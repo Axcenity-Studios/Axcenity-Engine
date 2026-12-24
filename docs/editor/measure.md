@@ -56,6 +56,15 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 - Code: `app/clearances/code_checks.rs` (tests in `code_checks_tests.rs`), hooked in by `clearances()` and `stair_marks`; the panel's switch is `code_checks::toggle`.
 - The limits are residential ones, and a project can't change them yet. Ramps come with the building tools thread's PlanRamp, whose MaxGrade (1:12 by default) the overlay will read.
 
+## Overlaps
+
+**Shape > Measure > Overlaps** (or search "overlaps", "interference", "clash") is the interference check (tool comparison stage 9; Fusion's Interference, Revit's clash checks). It lists the parts that go into each other, deepest first, in a window. With something selected it checks only those objects and what's inside them; with nothing selected, the whole Workspace. Each row names both parts and how far one goes into the other (in the length unit chosen in Settings, or "overlap" when two triangle-mesh shapes can't say how far). Clicking a row picks both and frames them in the Scene View, and **Check Again** checks the same objects as they are now. Nothing in the world changes.
+
+- The shapes are the colliders physics uses (`axcenity_physics::overlaps`, `physics/src/overlaps.rs`), whether or not `CanCollide` is on, so a MeshPart counts by its collision shape (its hull, or its pieces with a precise fidelity). Terrains aren't checked.
+- Parts that only touch (stacked bricks, a wall standing on a floor) don't count: an overlap has to be deeper than 1 mm.
+- The pieces one generator makes (all of a floor plan's walls, floors and roofs; a road's pieces) aren't checked against each other, since they're meant to meet. A part placed through a wall is.
+- Code: the window and button are `editor/src/app/overlaps.rs`. Tests: `physics` `overlaps::tests`, the editor's `app::overlaps::tests`.
+
 ## Section views
 
 **Model > Measure > Section** (search "section", "cutaway" or "plan view") cuts the Scene View open. It starts as a plan view: everything more than 1.2 m (4 ft, about 3.4 units) above the bottom of the selection, or above the ground with nothing selected, is cut away. The **Section** panel at the bottom left sets how:
@@ -80,6 +89,16 @@ Select **Lighting**: its **Time of Day** rows set the sun, and the Scene View dr
 - **Geographic Longitude** (degrees east, west negative), **Time Zone** (hours ahead of UTC, in quarter hours) and **North Offset** (degrees north is turned from −Z, clockwise seen from above; the compass shows it).
 - A shadow study is the Clock Time slider dragged through the day, or Clock Time (and Date) keyed in the Sequencer and rendered with Render Movie.
 
+## Renovation phases
+
+**Model > Measure > Phases** opens the Phases window, for drawing a renovation: what's there now and stays (**Existing**), what comes down (**Demolish**) and what's built (**New**).
+
+- **Mark the selection** sets the attribute `RenovationPhase` (`"Existing"`, `"Demolish"` or `"New"`) on each selected thing in the Workspace, as one undo step; **Clear** takes it off. Something takes the nearest mark at or above it (`phases::phase_of`), so marking a Model, a FloorPlan or one of its walls marks everything in it and everything it builds; what isn't marked is Existing. The window says what the selection is in now.
+- **Show in the Scene View** picks the phase view: **Everything** (as built), **Phases in Color** (Existing grey, Demolish red, New in its own colours), **Before** (as it is: New left out), **Demolition** (New left out, Existing grey, Demolish red) and **After** (as it will be: Demolish left out, Existing grey). What a view leaves out is hidden like a hidden layer (`EditorApp::update_layer_sets`): not drawn, not in the Explorer, and clicks go through it. The colours are laid over the draw list after the section cut (`PhaseMarks::tint`; plain parts are matched by where they're drawn, MeshParts by their item ID). Terrain and characters keep their colours.
+- The view is this editor's, like the section view: not saved, not sent to others in a Collaborate session, never an undo step. Play shows everything in its own colours.
+- The quantity takeoff counts each phase (below, "By renovation phase").
+- Code: `core` `renovation.rs` (`Phase`, `phase_of`, shared with the takeoff), the editor's `phases.rs` (the views, `PhaseMarks`) and `app/phases.rs` (the window, `set_phase`, `set_phase_view`). Tests: `phases::tests` (a mark covering what's inside, each view's hidden set) and `app::phases_tests` (one undo step, the views hiding and colouring, Play).
+
 ## Quantity takeoff
 
 **View > Panels > World & Scene > Quantities** counts what the world's floor plans and parts are made of, in the unit lengths are shown in (Settings > Units; areas in m², ft² or square units, volumes the same). The figures come from `procedural::quantities` (`quantities.rs`), which reads each FloorPlan and measures what its generators build, so they match the parts in the world:
@@ -89,6 +108,7 @@ Select **Lighting**: its **Time of Day** rows set the sun, and the Scene View dr
 - **Doors & Windows**: a schedule. Openings built alike (kind, preset or Custom, the size of the hole, sill, leaves, how it opens) share a line, with a count and their names as marks.
 - **Stairs & Trims**: risers, riser height, the treads and landings built and handrail length per stair; per plan, baseboard, crown and handrail (stairs and PlanRailings), posts and balusters.
 - **Parts**: ordinary parts (not made by a floor plan, and not zones or volumes) by class and material, with the volume their shapes fill (a Ball, Cylinder, Wedge or Capsule by its own formula). Mesh parts and unions count by the box round them, marked "about … (box)".
+- **By renovation phase**: once anything is marked Demolish or New ([Renovation phases](#renovation-phases)), every wall, room, opening, stair, railing and part carries its phase, Summary adds a table of what each phase adds up to (walls and their net area, doors, windows, floor area, parts; `Quantities::phase_totals`), and Parts gets a Phase column (alike parts in two phases are two rows). CSV adds a "By renovation phase" table after "Walls by material" and the same Phase column in Parts; JSON gives each row a `phase` and adds `phaseTotals`. The door and window schedule doesn't split by phase.
 - **Only the plan being edited** narrows it to the floor plan the selection is in, with its levels.
 - **CSV…** and **JSON…** (and **File > Export Quantities as CSV… / JSON…**) save the same figures. CSV is one table after another, each with a title and a header naming its unit (`Net area (m2)`), for a spreadsheet; names that start like a formula get a `'` so a spreadsheet never runs them. JSON (`format` 1, `unit`, `plans`, `wallTotals`, `schedule`, `parts`) is for other programs. Millimetres and centimetres write metres; feet and inches write feet or inches.
 - Scripts get a plan's own figures with `FloorPlan:GetQuantities(unit)` (`"units"` if left out; the same keys as the JSON's plan, with `unit`, `wallTotals` and `schedule`).

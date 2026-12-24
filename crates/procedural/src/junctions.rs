@@ -399,6 +399,7 @@ fn corner(
     point: DVec2,
     out: DVec2,
     side: f64,
+    minor: &Paved,
     major: &Paved,
     major_side: f64,
     (minor_half, major_half, radius, least): (f64, f64, f64, f64),
@@ -437,7 +438,70 @@ fn corner(
         radius,
     };
     let mouth = (point, out, side, minor_half);
-    Some(curved(straight, mouth, (major, major_side, major_half)).unwrap_or(straight))
+    let bigger = (major, major_side, major_half);
+    Some(
+        both_curved(straight, minor, mouth, bigger)
+            .or_else(|| curved(straight, mouth, bigger))
+            .unwrap_or(straight),
+    )
+}
+
+/// `corner` (worked out as if both roads ran straight on from the mouth)
+/// moved so its arc is its radius from each road's edge where the edge
+/// really is: on a curving smaller road its arc leaves that road's own
+/// edge, along it, instead of a straight line on from the mouth that
+/// left a sliver of ground and a sharp point where the edge curved away
+/// (Paul's first road, 2026-12-24). Its middle is found by Newton's
+/// method from where it was. The mouth and bigger road are as
+/// [`curved`]'s. None where that can't be found near where it was.
+fn both_curved(
+    corner: Corner,
+    minor: &Paved,
+    (point, out, side, minor_half): (DVec2, DVec2, f64, f64),
+    (major, major_side, major_half): (&Paved, f64, f64),
+) -> Option<Corner> {
+    let radius = corner.radius;
+    // Which side of the smaller road's own line the corner is on: `side`
+    // is of the way out, which runs back along the line at its start.
+    let line_way = minor.near(point)?.tangent;
+    let minor_side = side * if line_way.dot(out) < 0.0 { -1.0 } else { 1.0 };
+    // How far the arc's middle is from where it should be, from each edge.
+    let miss = |c: DVec2| -> Option<DVec2> {
+        let to_minor = minor.near(c)?.offset * minor_side - (minor_half + radius);
+        let to_major = major.near(c)?.offset * major_side - (major_half + radius);
+        Some(DVec2::new(to_minor, to_major))
+    };
+    let mut center = corner.center;
+    let mut f = miss(center)?;
+    let step = 1e-3;
+    for _ in 0..16 {
+        if f.length() < 1e-5 {
+            break;
+        }
+        let dx = (miss(center + DVec2::X * step)? - f) / step;
+        let dy = (miss(center + DVec2::Y * step)? - f) / step;
+        // Solve [dx dy] · move = -f.
+        let det = dx.x * dy.y - dy.x * dx.y;
+        if det.abs() < 1e-9 {
+            return None;
+        }
+        let shift = DVec2::new(-f.x * dy.y + f.y * dy.x, -dx.x * f.y + dx.y * f.x) / det;
+        center += shift.clamp_length_max(radius);
+        f = miss(center)?;
+    }
+    if f.length() > 0.01 || center.distance(corner.center) > 2.0 * radius {
+        return None;
+    }
+    let on_minor = minor.near(center)?;
+    let on_major = major.near(center)?;
+    Some(Corner {
+        minor_tangent: on_minor.point + right(on_minor.tangent) * minor_side * minor_half,
+        minor_along: on_minor.along,
+        major_tangent: on_major.point + right(on_major.tangent) * major_side * major_half,
+        major_along: on_major.along,
+        center,
+        ..corner
+    })
 }
 
 /// `corner` (worked out as if the bigger road ran straight on from the
@@ -582,12 +646,20 @@ pub fn mouths(minor: &Paved, major: &Paved) -> Vec<Mouth> {
                         point,
                         out_way,
                         side,
+                        minor,
                         major,
                         major_side,
                         (minor_half, major_half, radius, least),
                     )?;
                     let reach = (c.minor_tangent - point).dot(out_way);
-                    c.minor_along = minor_along + if forward { reach } else { -reach };
+                    let straight_on = minor_along + if forward { reach } else { -reach };
+                    // Along the road's own line where it curves, as far
+                    // as straight on where it doesn't.
+                    c.minor_along = minor
+                        .near(c.minor_tangent)
+                        .map(|near| near.along)
+                        .filter(|along| (along - straight_on).abs() < 2.0 * c.radius + 1.0)
+                        .unwrap_or(straight_on);
                     Some((side, c))
                 })
                 .collect();

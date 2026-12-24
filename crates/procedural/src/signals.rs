@@ -22,7 +22,8 @@ use axcenity_assets::{Assets, Image, Model, ModelMaterial, Primitive};
 use axcenity_core::{Color3, EnumItem, InstanceId, Material, Value, World};
 use glam::{Vec2, Vec3};
 
-use crate::signs::{INCH, Mesh, aluminium, galvanized, treated_wood};
+use crate::signs::faces;
+use crate::signs::{INCH, Mesh, aluminium, face_material, galvanized, treated_wood};
 
 pub(crate) mod cabinet;
 pub(crate) mod pedestrian;
@@ -248,6 +249,8 @@ pub struct SignalSettings {
     pub housing: [f32; 3],
     pub preemption: bool,
     pub reflectivity: f32,
+    /// The street name sign on a mast arm (none when empty).
+    pub street_name: String,
 }
 
 /// A TrafficSignal's settings for what it shows.
@@ -305,6 +308,10 @@ impl SignalSettings {
             housing: [housing.r, housing.g, housing.b],
             preemption: flag("PreemptionDetector", false),
             reflectivity: number(instance, "Reflectivity", 1.0).clamp(0.0, 1.0) as f32,
+            street_name: match instance.property("StreetName") {
+                Some(Value::String(name)) => name.trim().to_owned(),
+                _ => String::new(),
+            },
         }
     }
 }
@@ -396,6 +403,36 @@ fn head_height(head: Head) -> f32 {
 /// own space (its foot at the origin).
 struct Layout {
     heads: Vec<HeadAt>,
+    street_sign: Option<StreetSign>,
+}
+
+/// A street name sign hung under a mast arm, between the pole and the
+/// heads.
+struct StreetSign {
+    face: Arc<faces::Face>,
+    /// Its face's middle, in the signal's own space (units).
+    middle: Vec3,
+}
+
+/// Units out along the arm from the pole's middle a street name sign
+/// begins (1.5 ft: clear of the pole and the arm's flange).
+const STREET_SIGN_FROM: f32 = 1.3;
+/// Units between a street name sign and the nearest head's housing.
+const STREET_SIGN_GAP: f32 = 1.5;
+
+/// The shortest mast arm that holds a street name sign `wide` units long
+/// and a head past it (a shorter one hangs no sign).
+fn street_sign_reach(wide: f32) -> f32 {
+    STREET_SIGN_FROM + wide + STREET_SIGN_GAP + SECTION_WIDTH * INCH + 1.5
+}
+
+/// The shortest mast arm that holds the street name sign saying `name`
+/// and a head past it.
+pub(crate) fn street_sign_needs(name: &str) -> f32 {
+    if name.trim().is_empty() {
+        return 0.0;
+    }
+    street_sign_reach(faces::overhead_street_name(name).size.x * INCH)
 }
 
 /// The heads over the road, from the arm's end inward (or round the
@@ -464,11 +501,30 @@ fn spread(count: usize, from: f32, to: f32) -> Vec<f32> {
 fn layout(settings: &SignalSettings) -> Layout {
     let over = road_heads(settings);
     let mut heads = Vec::new();
+    let mut street_sign = None;
     match settings.mount {
         Mount::MastArm => {
             let root = arm_root(settings, &over);
             let tip = settings.reach - 1.5;
-            let start = 3.0_f32.min(tip);
+            let mut start = 3.0_f32.min(tip);
+            let face = (!settings.street_name.is_empty())
+                .then(|| faces::overhead_street_name(&settings.street_name))
+                .filter(|face| street_sign_reach(face.size.x * INCH) <= settings.reach);
+            if let Some(face) = face {
+                let wide = face.size.x * INCH;
+                let x = STREET_SIGN_FROM + wide / 2.0;
+                // Hung level under the arm, its top 3 in below the arm's
+                // underside where it's lowest (by the pole).
+                let (y, r) = arm_at(settings, root, STREET_SIGN_FROM);
+                let top = y - r - 3.0 * INCH;
+                street_sign = Some(StreetSign {
+                    middle: Vec3::new(x, top - face.size.y / 2.0 * INCH, 0.0),
+                    face,
+                });
+                // The heads go past it, out toward the arm's end.
+                let past = STREET_SIGN_FROM + wide + STREET_SIGN_GAP + SECTION_WIDTH / 2.0 * INCH;
+                start = past.max(start).min(tip);
+            }
             for (head, x) in over.iter().zip(spread(over.len(), start, tip)) {
                 let (y, r) = arm_at(settings, root, x);
                 let top = y - r - 6.0 * INCH;
@@ -519,7 +575,7 @@ fn layout(settings: &SignalSettings) -> Layout {
         }
         _ => {}
     }
-    Layout { heads }
+    Layout { heads, street_sign }
 }
 
 /// A pedestal's post top, units (10 feet).
@@ -1306,6 +1362,57 @@ fn add_mast_arm(
 
 /// A rigid mount from the arm down to a head's top: a clamp round the
 /// arm and a pipe to the head.
+/// A street name sign under the mast arm: its face (returned, to be drawn
+/// in its own sheeting), an aluminium back, a channel across its back and
+/// two straps up round the arm.
+fn add_street_sign(
+    settings: &SignalSettings,
+    root: f32,
+    sign: &StreetSign,
+    metal: &mut Mesh,
+    steel: &mut Mesh,
+    pieces: &mut Vec<Vec<[f32; 3]>>,
+) -> (Mesh, Arc<faces::Face>) {
+    let face = &sign.face;
+    let at = |p: Vec2, z: f32| sign.middle + Vec3::new(-p.x, p.y, z) * INCH;
+    let mut front = Mesh::default();
+    let points: Vec<Vec3> = face.outline.iter().map(|&p| at(p, -0.05)).collect();
+    let uvs: Vec<[f32; 2]> = face.outline.iter().map(|&p| face.uv.at(p)).collect();
+    front.polygon(&points, -Vec3::Z, &uvs);
+    let back: Vec<Vec3> = face.outline.iter().rev().map(|&p| at(p, 0.05)).collect();
+    metal.polygon(&back, Vec3::Z, &vec![[0.0, 0.0]; back.len()]);
+    let half = face.size / 2.0;
+    // An extruded channel across its back, a third down.
+    steel.cuboid(
+        sign.middle + Vec3::new(0.0, half.y / 3.0, 0.6) * INCH,
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        [(half.x - 3.0) * INCH, 1.0 * INCH, 0.5 * INCH],
+    );
+    // Two straps from the channel up round the arm, a foot in from each
+    // end.
+    for x in [-(half.x - 12.0), half.x - 12.0] {
+        let along = sign.middle.x + x * INCH;
+        let (y, r) = arm_at(settings, root, along);
+        let low = sign.middle.y + (half.y / 3.0 - 1.0) * INCH;
+        let high = y + r + 0.5 * INCH;
+        steel.cuboid(
+            Vec3::new(along, (low + high) / 2.0, 1.3 * INCH + r / 2.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            [1.0 * INCH, (high - low) / 2.0, 0.2 * INCH],
+        );
+        steel.cuboid(
+            Vec3::new(along, high, 0.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            [1.0 * INCH, 0.25 * INCH, r + 1.5 * INCH],
+        );
+    }
+    pieces.push(box_points(
+        sign.middle,
+        Vec3::new(half.x, half.y, 1.0) * INCH,
+    ));
+    (front, face.clone())
+}
+
 fn add_arm_mount(settings: &SignalSettings, root: f32, head: &HeadAt, steel: &mut Mesh) {
     let x = head.back.x;
     let (y, r) = arm_at(settings, root, x);
@@ -1516,6 +1623,7 @@ fn signal_model(settings: &SignalSettings, layout: &Layout) -> Result<Model, Str
     let mut wood = Mesh::default();
     let mut plastic = Mesh::default();
     let mut glass = Mesh::default();
+    let mut street_faces = Vec::new();
     let mut pieces = Vec::new();
     let over: Vec<Head> = road_heads(settings);
     let overhead =
@@ -1529,6 +1637,16 @@ fn signal_model(settings: &SignalSettings, layout: &Layout) -> Result<Model, Str
             }
             if settings.preemption {
                 add_detector(settings, root, &mut plastic, &mut steel, &mut glass);
+            }
+            if let Some(sign) = &layout.street_sign {
+                street_faces.push(add_street_sign(
+                    settings,
+                    root,
+                    sign,
+                    &mut metal,
+                    &mut steel,
+                    &mut pieces,
+                ));
             }
         }
         Mount::SpanWire => {
@@ -1577,6 +1695,9 @@ fn signal_model(settings: &SignalSettings, layout: &Layout) -> Result<Model, Str
     faces.sort_by_key(|(lamps, _)| *lamps);
     for (lamps, mesh) in faces {
         primitives.extend(mesh.primitive(backplate_material(lamps, settings.reflectivity)));
+    }
+    for (mesh, face) in street_faces {
+        primitives.extend(mesh.primitive(face_material(&face, settings.reflectivity)));
     }
     primitives.extend(steel.primitive(galvanized()));
     primitives.extend(metal.primitive(aluminium()));

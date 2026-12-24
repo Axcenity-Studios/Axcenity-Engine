@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Straight verticals: upright lines stay upright as you look up or down"
+details = "The Straight verticals button on the Scene View bar keeps walls, columns and door frames upright when you look up at a tall building or down at a floor, like an architect's two-point perspective or a shift lens. The camera stays level and the picture slides up or down instead of tilting. Clicking and dragging still land where you point. Looking steeply down, the view tilts as usual."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -43,6 +43,10 @@ pub struct Part {
     pub material: Material,
     pub color: Color3,
     pub collides: bool,
+    /// A finish of its own in place of its material and colour, such as a
+    /// sign's printed sheeting (laid along a road, a part draws in its
+    /// material and colour only).
+    pub finish: Option<axcenity_assets::ModelMaterial>,
 }
 
 impl Part {
@@ -50,6 +54,9 @@ impl Part {
     /// marked so the renderer keeps it smooth far away
     /// ([`wires::radius_of`]).
     pub fn look(&self) -> axcenity_assets::ModelMaterial {
+        if let Some(finish) = &self.finish {
+            return finish.clone();
+        }
         axcenity_assets::ModelMaterial {
             wire_radius: wires::radius_of(self.name),
             ..crate::sketch::material_look(self.material, self.color)
@@ -63,6 +70,24 @@ impl Part {
             material,
             color,
             collides: false,
+            finish: None,
+        }
+    }
+
+    /// A part drawn in `finish` (a sign's sheeting), never joined to another.
+    pub fn finished(
+        name: &'static str,
+        body: Body,
+        finish: axcenity_assets::ModelMaterial,
+    ) -> Part {
+        Part {
+            finish: Some(finish),
+            ..Part::new(
+                name,
+                body,
+                Material::SmoothPlastic,
+                Color3::new(1.0, 1.0, 1.0),
+            )
         }
     }
 
@@ -93,10 +118,13 @@ pub fn put(parts: &mut Vec<Part>, part: Part) {
     if part.body.indices.is_empty() {
         return;
     }
-    if let Some(have) = parts
-        .iter_mut()
-        .find(|p| p.name == part.name && p.material == part.material && p.color == part.color)
-    {
+    if let Some(have) = parts.iter_mut().find(|p| {
+        p.finish.is_none()
+            && part.finish.is_none()
+            && p.name == part.name
+            && p.material == part.material
+            && p.color == part.color
+    }) {
         shapes::add(&mut have.body, part.body);
     } else {
         parts.push(part);

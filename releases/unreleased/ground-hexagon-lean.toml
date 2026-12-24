@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "No honeycomb pattern on Gravel, Snow and Needle Litter ground"
+details = "The built-in Gravel layer's normal map leaned to one side, so the anti-tiling's turned hexagons were lit light and dark in turn, a honeycomb along road shoulders and in gravel patches. Snow and Needle Litter leaned a little too. The maps are fixed, and opening a project replaces its unchanged older copies."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -115,6 +115,29 @@ fn a_wall_finish_tile_is_written_into_the_project_when_picked() {
 }
 
 #[test]
+fn a_floor_tile_is_written_into_the_project_at_its_real_size_when_picked() {
+    let folder = copy_of_example("touched", "picker-floor");
+    let mut app = EditorApp::new(Some(&folder));
+    let pick = app
+        .ready_tile(TileKind::Library("herringbone_parquet"))
+        .expect("a pick");
+    let PickedMaterial::File(path) = &pick else {
+        panic!("{pick:?}");
+    };
+    assert_eq!(
+        path,
+        "assets/materials/architecture/Herringbone parquet.material.json"
+    );
+    let text = std::fs::read_to_string(folder.join(path)).unwrap();
+    let file = axcenity_assets::parse_material(&text).unwrap();
+    // 3.4 m of parquet a copy: under one copy over a part's 2.8 m tile.
+    assert!((file.tiling.unwrap()[0] - 2.8 / 3.4).abs() < 1e-3);
+    // Once in the project it's still shown in Floors, not This project.
+    assert!(architectural_materials::is_library_file(path));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
 fn names_read_in_sentence_case_like_the_wall_finishes() {
     assert_eq!(
         PickedMaterial::BuiltIn(Material::WoodPlanks).name(),

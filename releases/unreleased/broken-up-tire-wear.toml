@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tire wear on roads comes and goes, with its own setting"
+details = "Worn wheel paths no longer run as one even dark band down every lane: each wheel path wears in its own short, uneven patches with plain road between, a little lighter than before. Skid marks are rarer. A new Tire wear setting on roads and in the road tool says how much of a road's wear is from tires: 0% for none, 100% for a busy road; roads default to 50%."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
