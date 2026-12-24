@@ -235,3 +235,134 @@ fn apply_holds_the_ground_up_behind_a_retaining_wall() {
     // In front of the wall the road's ground is laid as before.
     assert!((ground(&walled, 4.0) - ground(&open, 4.0)).abs() < 1e-3);
 }
+
+/// `path`'s line, then the ground applied under it and the line read
+/// again: how far any point of it moved.
+fn moved_by_apply(world: &mut World, land: InstanceId, path: InstanceId) -> (f32, Vec<glam::Vec3>) {
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let (line, held) = road_line_held(world, path, 1.0).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+    world.set_terrain(land, Arc::new(data));
+    let again = road_line(world, path, 1.0).unwrap();
+    assert_eq!(line.len(), again.len());
+    let moved = line
+        .iter()
+        .zip(&again)
+        .map(|(a, b)| (a.y - b.y).abs())
+        .fold(0.0, f32::max);
+    (moved, again)
+}
+
+#[test]
+fn a_ramp_that_follows_the_ground_stays_put_once_its_embankment_is_applied() {
+    let mut world = World::new();
+    let land = flat(&mut world);
+    let path = road(
+        &mut world,
+        &[
+            (-120.0, 10.0, 0.0, "Ground"),
+            (-60.0, 30.0, 0.0, "Embankment"),
+            (60.0, 30.0, 0.0, "Embankment"),
+            (120.0, 10.0, 0.0, "Ground"),
+        ],
+        20.0,
+    );
+    set(&mut world, path, "Falloff", Value::Number(6.0));
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let (moved, _) = moved_by_apply(&mut world, land, path);
+    assert!(moved < 0.05, "the line moved {moved} after Apply");
+}
+
+#[test]
+fn a_cutting_down_to_a_tunnel_stays_put_and_out_of_the_ground_once_applied() {
+    let mut world = World::new();
+    // A hill 55 high over the middle, falling to the plain (10) by 80 out.
+    let land = flat(&mut world);
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..129 {
+        for x in 0..129 {
+            let wx = (x as f32 * 2.0 - 128.0).abs();
+            let height = 10.0 + 45.0 * (1.0 - ((wx - 30.0) / 50.0).clamp(0.0, 1.0));
+            heights[z * 129 + x] = height / 100.0;
+        }
+    }
+    world.set_terrain(land, Arc::new(data));
+    let path = road(
+        &mut world,
+        &[
+            (-120.0, 10.0, 0.0, "Ground"),
+            (-50.0, 10.0, 0.0, "Tunnel"),
+            (50.0, 10.0, 0.0, "Tunnel"),
+            (120.0, 10.0, 0.0, "Ground"),
+        ],
+        20.0,
+    );
+    set(&mut world, path, "Falloff", Value::Number(6.0));
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let (moved, line) = moved_by_apply(&mut world, land, path);
+    assert!(moved < 0.1, "the line moved {moved} after Apply");
+    // In the cutting in front of each portal (where the hill stood less
+    // than a tunnel's cover over it) the road is above the ground Apply
+    // cut, not buried in it.
+    let hill = |x: f32| 10.0 + 45.0 * (1.0 - ((x.abs() - 30.0) / 50.0).clamp(0.0, 1.0));
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let data = world.terrain(land).unwrap();
+    let cutting: Vec<_> = line
+        .iter()
+        .filter(|p| hill(p.x) > p.y + 1.0 && hill(p.x) - p.y < crate::elevation::TUNNEL_COVER - 1.0)
+        .collect();
+    assert!(cutting.len() > 10, "{}", cutting.len());
+    for point in cutting {
+        let ground = placement.ground_y(data, point.x, point.z).unwrap();
+        assert!(ground < point.y + 0.2, "buried at {point}: ground {ground}");
+    }
+}
+
+#[test]
+fn a_raised_road_keeps_the_ground_level_under_its_barriers_before_its_sides_slope() {
+    let mut world = World::new();
+    let land = flat(&mut world);
+    let path = road(
+        &mut world,
+        &[
+            (-110.0, 10.0, 0.0, "Ground"),
+            (-50.0, 30.0, 0.0, "Embankment"),
+            (50.0, 30.0, 0.0, "Embankment"),
+            (110.0, 10.0, 0.0, "Ground"),
+        ],
+        20.0,
+    );
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    let instance = world.get(path).unwrap();
+    let shelf = crate::road_props::shelf_sides(instance);
+    let mut settings = PathSettings::of(instance).unwrap();
+    // Out past the guardrail, 2 past the road's edge.
+    assert!(shelf.iter().all(|&s| s > 10.0 + 2.0), "{shelf:?}");
+    settings.shelf = shelf;
+    let (line, held) = road_line_held(&world, path, 1.0).unwrap();
+    let top = line[line.len() / 2].y;
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+    let ground = |z: f32| placement.ground_y(&data, 0.0, z).unwrap();
+    for z in [12.0, shelf[1] - 0.5] {
+        assert!((ground(z) - top).abs() < 0.2, "at {z}: {} {top}", ground(z));
+        assert!(
+            (ground(-z) - top).abs() < 0.2,
+            "at -{z}: {} {top}",
+            ground(-z)
+        );
+    }
+    // Then 1 in 2 down to the plain.
+    let side = ground(shelf[1] + 10.0);
+    assert!((side - (top - 5.0)).abs() < 0.8, "{side} {top}");
+}

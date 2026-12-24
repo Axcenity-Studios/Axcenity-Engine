@@ -1945,3 +1945,152 @@ mod parts_and_lights_tests {
         );
     }
 }
+
+mod water_emitter_and_joint_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    fn placed(world: &mut World, class: ClassName) -> InstanceId {
+        let id = world.create(class).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        id
+    }
+
+    fn item(enum_name: &str, item: &str) -> Value {
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: enum_name.to_owned(),
+            item: item.to_owned(),
+        })
+    }
+
+    /// Water, emitters, joints, attachments, spawn points, Health and
+    /// prompts have a section for every setting: nothing is left under
+    /// Other.
+    #[test]
+    fn batch_c_classes_leave_nothing_under_other() {
+        for class in [
+            ClassName::Terrain,
+            ClassName::WaterVolume,
+            ClassName::ParticleEmitter,
+            ClassName::WeldConstraint,
+            ClassName::HingeConstraint,
+            ClassName::BallSocketConstraint,
+            ClassName::PrismaticConstraint,
+            ClassName::CylindricalConstraint,
+            ClassName::SpringConstraint,
+            ClassName::RopeConstraint,
+            ClassName::RodConstraint,
+            ClassName::Attachment,
+            ClassName::SpawnLocation,
+            ClassName::Health,
+            ClassName::ProximityPrompt,
+        ] {
+            let mut world = World::new();
+            let id = world.create(class).unwrap();
+            let titles: Vec<&str> = sections(world.get(id).unwrap())
+                .iter()
+                .map(|section| section.title)
+                .collect();
+            assert!(!titles.contains(&"Other"), "{class:?}: {titles:?}");
+        }
+    }
+
+    /// A Terrain's water is Water, Waves, Swell and Floating; its flood
+    /// level shows while it floods, the swell's length while it has a
+    /// height, and what floats while the water holds things up.
+    #[test]
+    fn water_shows_what_its_switches_turn_on() {
+        let mut world = World::new();
+        let terrain = placed(&mut world, ClassName::Terrain);
+        let titles: Vec<&str> = sections(world.get(terrain).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(titles, ["Terrain", "Water", "Waves", "Swell", "Floating"]);
+        let has = |world: &World, text: &str| {
+            shown_with_filter(world, terrain, "")
+                .iter()
+                .any(|t| t == text)
+        };
+        assert!(!has(&world, "Flood Level"));
+        world
+            .set_property(terrain, "Water", Value::Bool(true))
+            .unwrap();
+        assert!(has(&world, "Flood Level"));
+        let hidden =
+            |world: &World, name: &str| groups::hidden_by(world, world.get(terrain).unwrap(), name);
+        assert!(hidden(&world, "SwellLength"));
+        world
+            .set_property(terrain, "SwellHeight", Value::Number(1.0))
+            .unwrap();
+        assert!(!hidden(&world, "SwellLength") && !hidden(&world, "FluidDrag"));
+        world
+            .set_property(terrain, "Buoyancy", Value::Bool(false))
+            .unwrap();
+        assert!(hidden(&world, "FluidDrag") && hidden(&world, "WavePhysics"));
+    }
+
+    /// An emitter's size, color and transparency at birth and death are
+    /// one row each; its Rate gives way to its Count as a sub-emitter, and
+    /// bouncing shows while it collides.
+    #[test]
+    fn an_emitter_pairs_its_start_and_end_and_hides_what_does_nothing() {
+        let mut world = World::new();
+        let emitter = placed(&mut world, ClassName::ParticleEmitter);
+        let shown = shown_with_filter(&world, emitter, "");
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        assert!(has(&shown, "Size") && !has(&shown, "Size End"), "{shown:?}");
+        assert!(
+            !has(&shown, "Transparency End") && !has(&shown, "Bounce"),
+            "{shown:?}"
+        );
+        let hidden =
+            |world: &World, name: &str| groups::hidden_by(world, world.get(emitter).unwrap(), name);
+        assert!(!hidden(&world, "Rate") && hidden(&world, "EmitCount"));
+        world
+            .set_property(emitter, "EmitOn", item("ParticleEmitterEmitOn", "Birth"))
+            .unwrap();
+        assert!(hidden(&world, "Rate") && !hidden(&world, "EmitCount"));
+        world
+            .set_property(emitter, "Collides", Value::Bool(true))
+            .unwrap();
+        assert!(has(&shown_with_filter(&world, emitter, ""), "Bounce"));
+    }
+
+    /// A hinge's angle limits are one range row while they're on, and its
+    /// drive shows only what a servo uses; a cylindrical joint drives its
+    /// slide and its turn in two sections.
+    #[test]
+    fn a_hinge_shows_its_limits_and_the_drive_it_has() {
+        let mut world = World::new();
+        let hinge = placed(&mut world, ClassName::HingeConstraint);
+        let has = |world: &World, text: &str| {
+            shown_with_filter(world, hinge, "")
+                .iter()
+                .any(|t| t == text)
+        };
+        assert!(!has(&world, "Angle") && has(&world, "Friction"));
+        world
+            .set_property(hinge, "LimitsEnabled", Value::Bool(true))
+            .unwrap();
+        world
+            .set_property(hinge, "ActuatorType", item("ActuatorType", "Servo"))
+            .unwrap();
+        let shown = shown_with_filter(&world, hinge, "");
+        for text in ["Angle", "Target Angle", "Turn Speed", "Max Torque"] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+        for text in ["Upper Angle", "Spin Speed", "Friction", "Stiffness"] {
+            assert!(!shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+        let cylinder = world.create(ClassName::CylindricalConstraint).unwrap();
+        let titles: Vec<&str> = sections(world.get(cylinder).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(
+            titles,
+            ["Joint", "Limits", "Slide Motor", "Turn Motor", "Display"]
+        );
+    }
+}

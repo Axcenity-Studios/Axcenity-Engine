@@ -232,6 +232,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         time: 0.0,
         grid: None,
         section: None,
+        shadow_only: Vec::new(),
         wind: Vec3::ZERO,
         edges: None,
         grading: None,
