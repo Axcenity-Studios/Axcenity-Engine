@@ -414,6 +414,50 @@ impl WearDecal {
         (width.max(height) * 0.35).clamp(1.0, 4.0)
     }
 
+    /// The 3D pieces laid over it, where a flat picture can't stand up off
+    /// the ground: fallen leaves heaped against the curb (the ground
+    /// plants' leaf litter and twigs, `assets/plants/`). The decal does
+    /// the dirt and the flat leaves, these the height. Empty for most
+    /// kinds. The same `seed` and `scale` give the same pieces.
+    pub fn props(self, seed: u32, scale: f32) -> Vec<WearProp> {
+        if self != WearDecal::CurbLeaves {
+            return Vec::new();
+        }
+        let mut rng = Rng::new(u64::from(seed) ^ 0x1eaf, 0);
+        let [length, depth] = self.size().map(|side| side * scale);
+        let mut props = Vec::new();
+        // Drifts at their own size (real leaves, 5 to 12 cm), overlapping
+        // into a heap along the curb (the top edge): each drift's far side
+        // tucks in under the curb, its near side spills onto the road.
+        let mut along = -length / 2.0 + LITTER_ACROSS * 0.4;
+        while along < length / 2.0 - LITTER_ACROSS * 0.4 {
+            if rng.unit() < 0.85 {
+                let size = scale * rng.range(0.85, 1.15);
+                let half = LITTER_ACROSS * size / 2.0;
+                // How far it reaches out from the curb.
+                let reach = depth * rng.range(0.35, 0.75);
+                props.push(WearProp {
+                    model: LEAF_LITTER,
+                    along: along + rng.range(-0.15, 0.15) * LITTER_ACROSS,
+                    toward_top: depth / 2.0 - reach + half,
+                    turn: rng.range(0.0, std::f32::consts::TAU),
+                    scale: size,
+                });
+            }
+            along += LITTER_ACROSS * rng.range(0.28, 0.45) * scale;
+        }
+        for _ in 0..1 + rng.below(2) {
+            props.push(WearProp {
+                model: TWIGS,
+                along: rng.range(-0.4, 0.4) * length,
+                toward_top: rng.range(0.0, 0.35) * depth,
+                turn: rng.range(0.0, std::f32::consts::TAU),
+                scale: scale * rng.range(0.6, 0.9),
+            });
+        }
+        props
+    }
+
     /// The ProjectedDecal properties that make its look `seed`, but for
     /// where it is (`Position`, `Orientation`): its maps, size and depth.
     /// `scale` multiplies its real size.
@@ -494,6 +538,26 @@ pub fn orientation_on(normal: Vec3, width_along: Vec3) -> Vector3 {
     let z = -normal;
     let y = z.cross(x);
     orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+}
+
+/// The ground plants' drift of fallen leaves (`assets/plants/`).
+pub const LEAF_LITTER: &str = "assets/plants/LeafLitter.glb";
+/// About how wide [`LEAF_LITTER`]'s drift is, in units (a metre).
+const LITTER_ACROSS: f32 = 2.8;
+/// Fallen twigs.
+pub const TWIGS: &str = "assets/plants/Twigs.glb";
+
+/// A 3D piece laid over a wear decal ([`WearDecal::props`]), in the
+/// decal's own frame (units): `along` its width (its box's X), `toward_top`
+/// toward its picture's top edge (+Y, against the curb), turned `turn`
+/// radians about the surface's normal, `scale` times its model's own size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WearProp {
+    pub model: &'static str,
+    pub along: f32,
+    pub toward_top: f32,
+    pub turn: f32,
+    pub scale: f32,
 }
 
 /// What wears a stretch of road or path ([`wear_along`]).
@@ -821,6 +885,38 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn curb_leaves_bring_real_leaves_heaped_along_the_curb() {
+        let decal = WearDecal::CurbLeaves;
+        let props = decal.props(5, 1.0);
+        let [length, depth] = decal.size();
+        assert!(props.len() >= 4, "{props:?}");
+        assert!(props.iter().any(|p| p.model == TWIGS));
+        for prop in &props {
+            assert!([LEAF_LITTER, TWIGS].contains(&prop.model), "{prop:?}");
+            assert!(prop.along.abs() <= length / 2.0, "{prop:?}");
+            // Real leaves, near their own size.
+            assert!(prop.scale > 0.5 && prop.scale < 1.2, "{prop:?}");
+            if prop.model == LEAF_LITTER {
+                // Its near edge out on the decal, its far side under the
+                // curb (past the top edge), not out on the road.
+                let near = prop.toward_top - LITTER_ACROSS * prop.scale / 2.0;
+                assert!(near > -depth / 2.0 && near < depth / 2.0, "{prop:?}");
+                assert!(prop.toward_top + LITTER_ACROSS * prop.scale / 2.0 > depth / 2.0);
+            }
+        }
+        assert_eq!(props, decal.props(5, 1.0));
+        assert_ne!(props, decal.props(6, 1.0));
+        // Twice as big, twice the size.
+        let bigger = decal.props(5, 2.0);
+        assert!((bigger[0].scale - props[0].scale * 2.0).abs() < 1e-4);
+        for other in WearDecal::ALL {
+            if other != decal {
+                assert!(other.props(5, 1.0).is_empty(), "{other:?}");
+            }
+        }
     }
 
     #[test]

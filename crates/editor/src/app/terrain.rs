@@ -40,7 +40,7 @@ mod disk;
 mod grass;
 mod jobs;
 mod layers;
-mod plants;
+pub(super) mod plants;
 mod scatter;
 mod strokes;
 mod tiles;
