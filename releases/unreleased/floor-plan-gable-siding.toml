@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plan gables carry the wall's siding"
 details = "A floor plan's gable ends now use the outside cladding of the walls (siding, brick or stone) all the way up to the roof, instead of a plain triangle above the eaves."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1284]
