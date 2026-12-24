@@ -30,9 +30,8 @@ const TWO_COLUMNS_FROM: f32 = 520.0;
 /// The widest the page's content gets.
 const MAX_WIDTH: f32 = 860.0;
 /// The shortcuts the page lists.
-const SHORTCUTS: [Shortcut; 7] = [
+const SHORTCUTS: [Shortcut; 6] = [
     Shortcut::Search,
-    Shortcut::QuickOpen,
     Shortcut::Save,
     Shortcut::Play,
     Shortcut::Undo,
@@ -228,7 +227,7 @@ fn start_column(ui: &mut egui::Ui, palette: &theme::Palette, picked: &mut Option
         ),
         (
             icons::MAGNIFYING_GLASS,
-            "Search everything",
+            "Search",
             "Objects, scripts, assets and commands",
             Picked::Search,
         ),
