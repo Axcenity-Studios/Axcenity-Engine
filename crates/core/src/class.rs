@@ -3834,6 +3834,13 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // What it puts up where it meets a bigger road (None, Yield,
+                // Stop, AllWayStop or Signals): a junction gets the more of
+                // what its two roads ask for.
+                (
+                    "JunctionControl",
+                    enum_item("TerrainPathJunctionControl", "None"),
+                ),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
                 // Mulch or Pavers; cast iron tree grates every

@@ -1,0 +1,353 @@
+//! What a paved road puts up where it meets a bigger one, by its
+//! `JunctionControl` (`Enum.TerrainPathJunctionControl`): a YIELD or STOP
+//! sign at each of its stop lines, STOP signs with ALL WAY plaques on
+//! every way in, or a mast arm traffic signal over every way in, the two
+//! roads' signals taking turns. A junction gets the more of what its two
+//! roads ask for (None, Yield, Stop, AllWayStop, then Signals).
+//!
+//! Everything it puts up is a RoadSign or a TrafficSignal (each a
+//! generator of its own) made by the road that gives way, as its results:
+//! made again with the road, never saved. Right-hand traffic: a sign
+//! stands at the near right corner, in the middle of its curb return, and
+//! a signal's pole at the far right corner, its arm reaching back over
+//! the lanes coming in. Where a way in has no corner on that side (the
+//! straight side of a T), it stands just off the road's edge.
+//!
+//! It reads only `junctions`' public API: where the stop lines are
+//! ([`junctions::stop_lines`]) and the mouths and corners
+//! ([`junctions::layout`]). Behavior: `docs/editor/traffic-control.md`.
+
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
+use glam::DVec2;
+
+use crate::add_instance;
+use crate::junctions::{self, Corner, Meeting, Paved, StopLine, right};
+use crate::paths::PathSettings;
+
+/// Units (2 ft) past a road's edge, or in from a curb return, a sign's
+/// post or a signal's pole stands.
+const SET_BACK: f64 = 1.75;
+/// Seconds of a junction's signal cycle: each road's green and yellow,
+/// then a second of all red before the other's green.
+const GREEN: f64 = 25.0;
+const YELLOW: f64 = 4.0;
+const ALL_RED: f64 = 1.0;
+/// How tall a sign stands from its foot to its top (the RoadSign's
+/// default `Size.Y`: a 7 ft bottom over a sidewalk).
+const SIGN_HEIGHT: f32 = 8.3;
+
+/// What a junction is controlled by, from least to most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Control {
+    None,
+    Yield,
+    Stop,
+    AllWayStop,
+    Signals,
+}
+
+impl Control {
+    /// The `JunctionControl` of the TerrainPath `id` (None if it has none).
+    pub fn of(world: &World, id: InstanceId) -> Control {
+        match world.get(id).and_then(|i| i.property("JunctionControl")) {
+            Some(Value::EnumItem(item)) => match item.item.as_str() {
+                "Yield" => Control::Yield,
+                "Stop" => Control::Stop,
+                "AllWayStop" => Control::AllWayStop,
+                "Signals" => Control::Signals,
+                _ => Control::None,
+            },
+            _ => Control::None,
+        }
+    }
+
+    /// Whether the bigger road's ways in get devices too.
+    fn every_way(self) -> bool {
+        matches!(self, Control::AllWayStop | Control::Signals)
+    }
+}
+
+/// One way into a junction: where traffic comes from and what stands
+/// beside it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Approach {
+    /// The way traffic drives in, seen from above (unit length).
+    pub arriving: DVec2,
+    /// Whether it's the bigger road's way in (its signals take the
+    /// other turn).
+    pub major: bool,
+    /// Where its sign or signal pole stands (X and Z) and the ground's
+    /// height there.
+    pub at: DVec2,
+    pub ground: f32,
+    /// How far its signal's arm reaches back over the lanes coming in.
+    pub reach: f64,
+    /// Lanes coming in.
+    pub lanes: u32,
+}
+
+/// The junctions the road `id` gives way at, each with what controls it
+/// and its ways in. Empty when neither road at any of them asks for
+/// anything (the usual case, read without laying anything out).
+pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)> {
+    let own = Control::of(world, id);
+    let asks = |road| Control::of(world, road) != Control::None;
+    if own == Control::None
+        && !world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .any(asks)
+    {
+        return Vec::new();
+    }
+    let spacing = crate::roads::SPACING;
+    let all = Paved::all(world, spacing);
+    let Some(me) = all.iter().find(|road| road.id == id) else {
+        return Vec::new();
+    };
+    let others: Vec<Paved> = all.iter().filter(|road| road.id != id).cloned().collect();
+    let (_, meetings) = junctions::layout(me, &others, |_, _| 0.0);
+    let stops: Vec<StopLine> = junctions::stop_lines(world, id)
+        .into_iter()
+        .filter(|stop| stop.gives_way)
+        .collect();
+    let mut found = Vec::new();
+    for group in junctions_of(me, &others, &meetings) {
+        let control = own.max(Control::of(world, group.major.id));
+        if control == Control::None {
+            continue;
+        }
+        let corners: Vec<Corner> = group
+            .meetings
+            .iter()
+            .flat_map(|m| m.mouth.corners.iter().map(|(_, corner)| *corner))
+            .collect();
+        let mut ways = Vec::new();
+        let mut ground = None;
+        for meeting in &group.meetings {
+            let mouth = &meeting.mouth;
+            let reach = junctions::stop_distance(&me.settings) + mouth.clear();
+            let line = mouth.point + mouth.out * reach;
+            let Some(stop) = stops.iter().find(|stop| {
+                DVec2::new(f64::from(stop.middle.x), f64::from(stop.middle.z)).distance(line)
+                    < f64::from(stop.half_width) + 1.0
+            }) else {
+                continue;
+            };
+            let surface = stop.middle.y - crate::roads::LINE_RISE as f32;
+            ground.get_or_insert(surface);
+            ways.push(way(
+                -mouth.out,
+                false,
+                group.center,
+                &me.settings,
+                &group.major.settings,
+                &corners,
+                control,
+                surface,
+            ));
+        }
+        let Some(surface) = ground else {
+            continue;
+        };
+        if control.every_way() {
+            for arriving in [group.tangent, -group.tangent] {
+                ways.push(way(
+                    arriving,
+                    true,
+                    group.center,
+                    &group.major.settings,
+                    &me.settings,
+                    &corners,
+                    control,
+                    surface,
+                ));
+            }
+        }
+        found.push((control, ways));
+    }
+    found
+}
+
+/// The mouths of `me` that open out of one bigger road at one spot: a
+/// road crossing another gives way on both sides of it.
+struct Junction<'a> {
+    major: &'a Paved,
+    center: DVec2,
+    /// The bigger road's own way there.
+    tangent: DVec2,
+    meetings: Vec<&'a Meeting>,
+}
+
+fn junctions_of<'a>(me: &Paved, others: &'a [Paved], meetings: &'a [Meeting]) -> Vec<Junction<'a>> {
+    let mut found: Vec<Junction<'a>> = Vec::new();
+    for meeting in meetings {
+        let mouth = &meeting.mouth;
+        // The bigger road it opens out of: the one whose edge the mouth
+        // is on, at the spot along it the mouth says.
+        let Some((major, near)) = others
+            .iter()
+            .filter_map(|road| {
+                let near = junctions::nearest(&road.plan, &road.along, mouth.point)?;
+                let off = (near.offset.abs() - f64::from(road.settings.width) / 2.0).abs()
+                    + (near.along - mouth.major_along).abs();
+                Some((off, road, near))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .filter(|(off, ..)| *off < 1.0)
+            .map(|(_, road, near)| (road, near))
+        else {
+            continue;
+        };
+        let center = near.point;
+        let close = f64::from(me.settings.width.max(major.settings.width));
+        match found
+            .iter_mut()
+            .find(|j| j.major.id == major.id && j.center.distance(center) < close)
+        {
+            Some(junction) => junction.meetings.push(meeting),
+            None => found.push(Junction {
+                major,
+                center,
+                tangent: near.tangent.normalize_or_zero(),
+                meetings: vec![meeting],
+            }),
+        }
+    }
+    found
+}
+
+/// The way in `arriving` along `road` into the junction at `center`,
+/// across `crossing`: its sign at the near right corner, or its signal's
+/// pole at the far right one.
+#[allow(clippy::too_many_arguments)]
+fn way(
+    arriving: DVec2,
+    major: bool,
+    center: DVec2,
+    road: &PathSettings,
+    crossing: &PathSettings,
+    corners: &[Corner],
+    control: Control,
+    surface: f32,
+) -> Approach {
+    let side = right(arriving);
+    let half = f64::from(road.width) / 2.0;
+    let across = f64::from(crossing.width) / 2.0;
+    let far = control == Control::Signals;
+    let ahead = if far { 1.0 } else { -1.0 };
+    let corner = corners
+        .iter()
+        .filter(|c| {
+            let d = c.center - center;
+            d.dot(arriving) * ahead > 0.0 && d.dot(side) > 0.0
+        })
+        .min_by(|a, b| {
+            a.center
+                .distance(center)
+                .total_cmp(&b.center.distance(center))
+        });
+    let at = match corner {
+        // In the middle of the curb return, set back from its edge.
+        Some(c) => c.center + (c.point - c.center).normalize_or_zero() * (c.radius - SET_BACK),
+        None => {
+            let along = if far {
+                across + SET_BACK
+            } else {
+                -(across + junctions::stop_distance(road))
+            };
+            center + arriving * along + side * (half + SET_BACK)
+        }
+    };
+    let ground = surface + if road.curbs { road.curb_height } else { 0.0 };
+    // From the pole back to the road's middle, less a little.
+    let reach = ((at - center).dot(side) - 1.0).max(4.0);
+    Approach {
+        arriving,
+        major,
+        at,
+        ground,
+        reach,
+        lanes: road.lanes_each_way.max(1),
+    }
+}
+
+/// Puts up what the road `id` (`path`) asks for at its junctions, as its
+/// results.
+pub(crate) fn add(world: &mut World, id: InstanceId, path: &PathSettings) -> Vec<InstanceId> {
+    if path.surface == crate::paths::Surface::None {
+        return Vec::new();
+    }
+    let mut results = Vec::new();
+    for (control, ways) in approaches(world, id) {
+        for way in ways {
+            results.extend(put_up(world, id, control, &way));
+        }
+    }
+    results
+}
+
+fn put_up(
+    world: &mut World,
+    road: InstanceId,
+    control: Control,
+    way: &Approach,
+) -> Option<InstanceId> {
+    // Its face (-Z) looks back at the traffic coming in.
+    let turn = way.arriving.x.atan2(way.arriving.y).to_degrees() as f32;
+    let orientation = Value::Vector3(Vector3::new(0.0, turn, 0.0));
+    let (x, z) = (way.at.x as f32, way.at.y as f32);
+    let item = |enumeration: &str, name: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: enumeration.to_owned(),
+            item: name.to_owned(),
+        })
+    };
+    match control {
+        Control::None => None,
+        Control::Signals => {
+            let cycle = 2.0 * (GREEN + YELLOW + ALL_RED);
+            add_instance(
+                world,
+                road,
+                ClassName::TrafficSignal,
+                "JunctionSignal",
+                vec![
+                    ("Position", Value::Vector3(Vector3::new(x, way.ground, z))),
+                    ("Orientation", orientation),
+                    ("Reach", Value::Number(way.reach.clamp(4.0, 90.0))),
+                    ("Heads", Value::Number(f64::from(way.lanes.min(4)))),
+                    ("GreenTime", Value::Number(GREEN)),
+                    ("YellowTime", Value::Number(YELLOW)),
+                    ("RedTime", Value::Number(cycle - GREEN - YELLOW)),
+                    (
+                        "Offset",
+                        Value::Number(if way.major { 0.0 } else { cycle / 2.0 }),
+                    ),
+                ],
+            )
+        }
+        _ => {
+            let (sign, plaque, name) = match control {
+                Control::Yield => ("Yield", "None", "YieldSign"),
+                Control::AllWayStop => ("Stop", "AllWay", "StopSign"),
+                _ => ("Stop", "None", "StopSign"),
+            };
+            add_instance(
+                world,
+                road,
+                ClassName::RoadSign,
+                name,
+                vec![
+                    (
+                        "Position",
+                        Value::Vector3(Vector3::new(x, way.ground + SIGN_HEIGHT / 2.0, z)),
+                    ),
+                    ("Orientation", orientation),
+                    ("Sign", item("RoadSignKind", sign)),
+                    ("Plaque", item("RoadSignPlaque", plaque)),
+                ],
+            )
+        }
+    }
+}

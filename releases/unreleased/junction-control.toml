@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Stop signs, yield signs and traffic signals at road junctions"
+details = "A road's new At junctions setting puts YIELD or STOP signs at the corners where it meets a bigger road, STOP signs with ALL WAY plaques on every way in, or working mast arm traffic signals over every way in, the two roads taking turns."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

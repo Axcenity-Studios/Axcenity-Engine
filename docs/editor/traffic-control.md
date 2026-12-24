@@ -3,8 +3,8 @@
 Signs, signals and work zone devices for roads (Paul's sheet 3 of
 2026-12-24). This file covers what exists now: the **RoadSign** and the
 **TrafficSignal**, the **PedestrianSignal**, the **SignalCabinet** and the
-**WorkZoneDevice**. Arrow boards, message boards and speed trailers come
-next.
+**WorkZoneDevice**, and the signs and signals a road puts up at its
+junctions.
 
 ## RoadSign
 
@@ -163,6 +163,41 @@ players and scripts). No Bake.
 - Its lens models are shared like a traffic signal's:
   `:runtime/signal-walk-<over|side>-<walk|hand|dark>.glb` and
   `:runtime/signal-countdown-<n|dark>.glb`, made as they're first shown.
+
+## At junctions (a road's JunctionControl)
+
+A paved TerrainPath's **JunctionControl** (`Enum.TerrainPathJunctionControl`,
+the Roads panel's "At junctions" row) puts signs or signals up where it
+gives way to a bigger road (`procedural/src/junction_control.rs`, called
+once from `roads.rs` `make_road`, reading only `junctions`' public API).
+A junction gets the more of what its two roads ask for: None, Yield,
+Stop, AllWayStop, then Signals, so a bigger road set to Signals gets them
+at every road that comes into it.
+
+- **Yield** and **Stop**: a RoadSign (YieldSign or StopSign) by each of
+  the road's ways in, matched to its stop line
+  (`junctions::stop_lines`), at the near right corner: in the middle of
+  the curb return, 1.75 units (2 ft) in from its edge (`SET_BACK`), or
+  1.75 past the road's edge, level with the stop line, where there's no
+  corner. Its face looks back at the traffic coming in; its foot is on the
+  curb's top.
+- **AllWayStop**: STOP signs with the ALL WAY plaque, on the bigger
+  road's two ways in as well.
+- **Signals**: a mast arm TrafficSignal (JunctionSignal) at the far right
+  corner of every way in, the bigger road's too, its arm (`Reach`) back
+  to just short of the road's middle and a head for each lane coming in
+  (at most 4). The two roads take turns: 25 s green, 4 s yellow, then red
+  for the other road's green and yellow and a second of all red each way
+  (`RedTime` 31); the smaller road's `Offset` is half the 60 s cycle.
+- A road crossing a bigger one gives way on both sides: its two mouths
+  make one junction, so the bigger road's ways in are signed once.
+- They're the road's results, made again with it and never saved; each is
+  a generator of its own, made the frame after. Right-hand traffic.
+  Tests: `junction_control_tests.rs`.
+- Not yet: pedestrian signals at signalled crosswalks, a stop line
+  painted on the bigger road at an all-way stop, and two different
+  smaller roads meeting the bigger one at one spot sign its ways in
+  twice.
 
 ## SignalCabinet
 
