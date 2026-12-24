@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Overalls and T-shirt",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-worksuit01-overalls"
+    },
+    {
+      "id": "makehuman/crude-male-shirt"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-worksuit01",
+    "kind": "outfit",
+    "about": "MakeHuman's overalls and t-shirt, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 80
+  }
+}

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Mocap: arms reach your hands when you start seated, and touching fingers close round each other"
+details = "If your eye height reads low when mocap calibrates (you were sitting, or the headset's floor is off), the character is now sized by your hands instead, so its arms reach where yours are. Fingers that touch your other hand curl around it, as a hand does, instead of bending backward, fanning out or pointing into it, and the hands stop where they touch. Two fists together stay fists."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [1344]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

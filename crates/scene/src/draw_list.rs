@@ -323,10 +323,12 @@ pub(crate) fn add_instance(
     };
     // What a Weathering ages gets its moss, rust and grime.
     if items.len() > first_item && aging.any() {
+        let made_of = model_made_of(instance, assets, meshes);
         aging.apply(
             world,
             id,
             instance,
+            made_of,
             &mut items[first_item..],
             painted.as_deref(),
         );
@@ -560,6 +562,29 @@ pub(crate) fn part_pieces(shape: PartType, transform: Mat4) -> Vec<(PartType, Ma
         ));
     }
     pieces
+}
+
+/// The built-in Material every piece of a MeshPart's model names, if they
+/// all name one (a floor plan's swept trim, a roof covering's caps, a
+/// Sketch's Extrude): what it's made of, for Weathering.
+fn model_made_of(
+    instance: &Instance,
+    assets: &Assets,
+    meshes: &mut MeshCache,
+) -> Option<axcenity_core::Material> {
+    if !instance.class().has_model() {
+        return None;
+    }
+    let mesh_id = instance.property("MeshId").and_then(Value::as_str)?;
+    let ModelLookup::Ready(model, _) = meshes.models.get(assets, mesh_id) else {
+        return None;
+    };
+    let mut names = model
+        .primitives
+        .iter()
+        .map(|primitive| axcenity_core::Material::of_model_material(&primitive.material.name));
+    let first = names.next()??;
+    names.all(|name| name == Some(first)).then_some(first)
 }
 
 /// Whether a Part or MeshPart casts a sun shadow: its `CastShadow`, on
@@ -1109,7 +1134,9 @@ struct ModelMesh {
     /// stand-in.
     index: usize,
     stand_in_primitive: bool,
-    /// 0 for the primitive itself, else which of its simpler copies.
+    /// Which of its levels: for a hairstyle, first its strands (all of
+    /// them, then a share, `Primitive::strands`), then the primitive
+    /// itself and then its simpler copies.
     level: usize,
     /// Its simpler copies, each made the first time it's drawn and kept:
     /// the renderer asks for one per draw.
@@ -1125,7 +1152,7 @@ impl ModelMesh {
             index,
             stand_in_primitive: false,
             level: 0,
-            copies: (0..model.primitives[index].lods.len())
+            copies: (0..model.primitives[index].lods.len() + model.primitives[index].strands.len())
                 .map(|_| OnceLock::new())
                 .collect(),
             stand_in: (stand_in, OnceLock::new()),
@@ -1143,9 +1170,11 @@ impl ModelMesh {
 
     fn primitive(&self) -> &Primitive {
         let full = self.full();
+        let strands = full.strands.len();
         match self.level {
-            0 => full,
-            level => &full.lods[level - 1],
+            level if level < strands => &full.strands[level],
+            level if level == strands => full,
+            level => &full.lods[level - strands - 1],
         }
     }
 }
@@ -1169,6 +1198,9 @@ impl MeshSource for ModelMesh {
     fn indices(&self) -> &[u32] {
         &self.primitive().indices
     }
+    fn native_size(&self) -> [f32; 3] {
+        self.model.size
+    }
     fn foliage(&self) -> &[[f32; 4]] {
         // Only a material that says so packs a plant's data in its colours
         // (the primitive's own: a simpler copy's is the same).
@@ -1183,6 +1215,9 @@ impl MeshSource for ModelMesh {
     }
     fn skin_weights(&self) -> &[[f32; 4]] {
         &self.primitive().weights
+    }
+    fn anchors(&self) -> &[u32] {
+        &self.primitive().anchors
     }
     fn morph_count(&self) -> usize {
         self.primitive().morphs.len()
@@ -1233,8 +1268,11 @@ impl MeshSource for ModelMesh {
     }
     fn clusters(&self) -> Option<&Arc<axcenity_render::clusters::ClusterMesh>> {
         // Only the full mesh: its clusters index its own corners.
+        // (A hairstyle with strands has none: its level 0 is its strands.)
         match self.level {
-            0 if !self.stand_in_primitive => self.full().clusters.as_ref(),
+            0 if !self.stand_in_primitive && self.full().strands.is_empty() => {
+                self.full().clusters.as_ref()
+            }
             _ => None,
         }
     }

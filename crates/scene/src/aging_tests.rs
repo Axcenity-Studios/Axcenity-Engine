@@ -152,3 +152,62 @@ fn kept_items_follow_their_weathering() {
     let gone = draw(&world, &mut cache);
     assert_eq!(aging_of(&gone, 4.0), None);
 }
+
+#[test]
+fn a_mesh_part_whose_model_names_a_built_in_material_ages_as_that() {
+    use axcenity_assets::{Model, ModelMaterial, Primitive};
+    let assets = Assets::default();
+    // One square, its material named for built-in Brick (as a floor plan's
+    // swept trim and a roof covering's ridge tiles are).
+    let square = Primitive::new(
+        vec![
+            [-1.0, 0.0, -1.0],
+            [1.0, 0.0, -1.0],
+            [1.0, 0.0, 1.0],
+            [-1.0, 0.0, 1.0],
+        ],
+        vec![[0.0, 1.0, 0.0]; 4],
+        vec![[0.0, 0.0]; 4],
+        vec![0, 2, 1, 0, 3, 2],
+        ModelMaterial {
+            name: PartMaterial::Brick.model_material_name(),
+            ..ModelMaterial::default()
+        },
+    );
+    assets.insert(
+        ":runtime/brick-square.glb",
+        Model::from_primitives_with_collision(vec![square], Vec::new()).unwrap(),
+    );
+    let (mut world, _) = house();
+    let workspace = world.workspace();
+    let house = world.get(workspace).unwrap().children()[0];
+    let mesh = child(&mut world, house, ClassName::MeshPart);
+    set(
+        &mut world,
+        mesh,
+        "MeshId",
+        Value::String(":runtime/brick-square.glb".into()),
+    );
+    set(
+        &mut world,
+        mesh,
+        "Size",
+        Value::Vector3(Vector3::new(2.0, 0.2, 2.0)),
+    );
+    set(
+        &mut world,
+        mesh,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 12.0, 0.0)),
+    );
+    let list = build_draw_list_posed(
+        &world,
+        &assets,
+        camera(),
+        &Poses::new(),
+        &mut TerrainCache::for_one_frame(),
+    );
+    let aged = aging_of(&list, 12.0).expect("the model is aged");
+    // As brick: mossy, never rusty (a model of unknown materials rusts).
+    assert_eq!((aged.moss, aged.rust, aged.peel), (1.0, 0.0, 0.0));
+}

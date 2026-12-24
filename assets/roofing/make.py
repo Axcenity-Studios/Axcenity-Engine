@@ -181,9 +181,11 @@ def occlusion(height, reach, depth):
     return np.clip(1.0 - np.maximum(around - height, 0.0) / depth, 0.25, 1.0)
 
 
-def save(name, grey, tint, height, rough, metal, ao_extra=None, strength=1.0, reach=0.01, depth=0.02, folder=HERE):
+def save(name, grey, tint, height, rough, metal, ao_extra=None, strength=1.0, reach=0.01, depth=0.02, folder=HERE, ao_map_only=None):
     """Writes a covering's three maps. `grey` is the brightness pattern
-    (any scale), `tint` per-pixel RGB multipliers about 1 (hue only)."""
+    (any scale), `tint` per-pixel RGB multipliers about 1 (hue only).
+    `ao_map_only` darkens the occlusion map without shading the colour
+    (where rust should start, not a shadow)."""
     ao = occlusion(height, reach, depth)
     if ao_extra is not None:
         ao = ao * ao_extra
@@ -201,6 +203,8 @@ def save(name, grey, tint, height, rough, metal, ao_extra=None, strength=1.0, re
     Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8), "RGB").save(
         folder / f"{name}_normal.jpg", quality=92
     )
+    if ao_map_only is not None:
+        ao = ao * ao_map_only
     packed = np.stack([np.clip(rough, 0, 1), np.clip(ao, 0, 1), np.clip(metal, 0, 1)], axis=-1)
     Image.fromarray((packed * 255 + 0.5).astype(np.uint8), "RGB").save(
         folder / f"{name}_rough_ao.jpg", quality=92
@@ -369,14 +373,16 @@ def concrete_tiles(rng):
     save("concrete_tiles", np.maximum(g, 0.05), tint, h, rough, np.zeros_like(h), 1.0 - 0.4 * under, reach=0.015, depth=0.015)
 
 
-def _slates(rng, name, count, cols, ragged, riven, tone_spread, hue_spread, joint, sheen):
+def _slates(rng, name, count, cols, ragged, riven, tone_spread, hue_spread, joint, sheen, tilt_m=0.0008, warm_cool=0.0):
     """Slates laid broken-bond: `count` courses, `cols` slates across
     (widths vary a little when `ragged`), each a thin step with dressed
-    (chipped) or straight edges, the face riven or moulded."""
+    (chipped) or straight edges, the face riven or moulded. Each slate
+    tilts up to about `tilt_m` metres across and along it (natural slates
+    don't lie flat), and is warmer or cooler by up to `warm_cool`."""
     x, y = grid()
     e = TILE_M / count
     # Butt edges: chipped on natural slate.
-    butt_lines = [ragged * (0.0025 * line_noise(rng, SIZE, 0.004) + 0.003 * line_noise(rng, SIZE, 0.05)) for _ in range(count)]
+    butt_lines = [ragged * (0.0035 * line_noise(rng, SIZE, 0.004) + 0.004 * line_noise(rng, SIZE, 0.05)) for _ in range(count)]
     cols_x = (np.arange(SIZE) + 0.5) * PX
 
     def butt(k):
@@ -408,12 +414,17 @@ def _slates(rng, name, count, cols, ragged, riven, tone_spread, hue_spread, join
     tones = rng.normal(0, 1, ids)
     hues = rng.normal(0, 1, ids)
     tilt = rng.normal(0, 1, ids)
+    tilt_up = rng.normal(0, 1, ids)
+    warmth = np.clip(rng.normal(0, 1, ids), -2.5, 2.5)
+    sheens = rng.normal(0, 1, ids)
     tone, hue = tones[piece], hues[piece]
     # Side joints, wobbling on dressed slate.
-    wobble = ragged * 0.0008 * noise(rng, 0.003, 0.02)
+    wobble = ragged * 0.0014 * noise(rng, 0.003, 0.02)
     gap = (s < joint + wobble) | (s > pw - joint + wobble)
     thick = 0.007
-    h = thick * (1.0 - 0.5 * up / e) + 0.0008 * tilt[piece] * (s / pw - 0.5)
+    # Each slate's own tilt: across it, and its butt kicked up or down.
+    lean = tilt_m * (tilt[piece] * (s / pw - 0.5) + 0.6 * tilt_up[piece] * (0.5 - up / e))
+    h = thick * (1.0 - 0.5 * up / e) + lean
     h = np.where(gap, h - thick * 1.2, h)
     # The face: riven layers (streaky along the grain, which runs up) or
     # a moulded copy of them.
@@ -422,7 +433,7 @@ def _slates(rng, name, count, cols, ragged, riven, tone_spread, hue_spread, join
     face = riven * 0.0012 * (0.6 * steps + 0.4 * layers) + (1 - riven) * 0.0005 * layers
     h = h + face
     # Chipped edges: a bevel along the butt.
-    chip = np.clip(1 - up / (0.004 + ragged * 0.006 * np.abs(noise(rng, 0.006))), 0, 1)
+    chip = np.clip(1 - up / (0.004 + ragged * 0.009 * np.abs(noise(rng, 0.006))), 0, 1)
     h = h - thick * 0.5 * chip
     h = blur(h, 0.0008)
     g = 1.0 + tone_spread * tone + 0.06 * layers + 0.04 * noise(rng, 0.0015)
@@ -434,18 +445,21 @@ def _slates(rng, name, count, cols, ragged, riven, tone_spread, hue_spread, join
     tint = piece_tint(np.clip(hue, -2.5, 2.5), hue_spread, axis)
     if hue_spread > 0:
         tint = tint * piece_tint(np.clip(rng.normal(0, 1, ids)[piece], -2, 2), hue_spread * 0.6, [1.0, 0.4, 1.0])
-    rough = sheen + 0.08 * layers
+    # Warm (rusty brown-grey) or cool (blue-grey) stone, slate by slate.
+    if warm_cool > 0:
+        tint = tint * piece_tint(warmth[piece], warm_cool, [1.0, 0.8, 0.5])
+    rough = sheen + 0.08 * layers + ragged * 0.04 * np.clip(sheens[piece], -2, 2) + 0.06 * chip
     save(name, np.maximum(g, 0.05), tint, h, rough, np.zeros_like(h), 1.0 - 0.45 * under, reach=0.006, depth=0.006)
 
 
 def slate(rng):
     count, cols = LAYOUT["slate"]
-    _slates(rng, "slate", count, cols, ragged=1.0, riven=1.0, tone_spread=0.15, hue_spread=0.05, joint=0.002, sheen=0.62)
+    _slates(rng, "slate", count, cols, ragged=1.0, riven=1.0, tone_spread=0.18, hue_spread=0.05, joint=0.002, sheen=0.62, tilt_m=0.0025, warm_cool=0.05)
 
 
 def synthetic_slate(rng):
     count, cols = LAYOUT["synthetic_slate"]
-    _slates(rng, "synthetic_slate", count, cols, ragged=0.0, riven=0.0, tone_spread=0.05, hue_spread=0.0, joint=0.003, sheen=0.55)
+    _slates(rng, "synthetic_slate", count, cols, ragged=0.0, riven=0.0, tone_spread=0.04, hue_spread=0.0, joint=0.003, sheen=0.55, tilt_m=0.0)
 
 
 def _seamed(rng, name, cols, seam_h, metal, patina):
@@ -527,9 +541,35 @@ def corrugated(rng):
     g = g * (1 - 0.25 * lap) * (1 - 0.4 * near * (near < 0.6))
     # Runs of dulled zinc down the sheet.
     dull = np.clip(noise(rng, 0.03, 0.5), 0, None)
-    rough = 0.32 + 0.12 * dull + 0.05 * spangle
+    rough = 0.38 + 0.08 * dull + 0.04 * spangle
     m = np.full(h.shape, 1.0) - 0.15 * dull
-    save("corrugated", g, flat_tint(), h, rough, m, reach=0.012, depth=0.02)
+    # Where rust starts (the renderer's Weathering rusts what its occlusion
+    # map darkens): the end lap, where water sits between the sheets (and
+    # the eave, which is a copy's foot too), and round each fixing; the
+    # corrugations' own troughs only a little, or it rusts in stripes.
+    held = np.exp(-np.maximum(y - 0.15, 0.0) / 0.05) * (y < 0.16)
+    ring = np.clip(1 - np.abs(np.sqrt(near) - 0.25) / 0.6, 0, 1) * (near > 0)
+    for row in (0.17, 0.17 + TILE_M / 3, 0.17 + 2 * TILE_M / 3):
+        ring = np.maximum(ring, np.exp(-((y - row) / 0.03) ** 2) * np.exp(-(((x - np.round(x / p) * p)) / 0.02) ** 2) * crest)
+    # Faint runs down the slope (towards smaller y) from some of the fixings
+    # and from the troughs at the lap edge, where water leaves them.
+    streak = np.zeros(h.shape)
+    sources = [(k * p, row) for row in (0.17, 0.17 + TILE_M / 3, 0.17 + 2 * TILE_M / 3) for k in range(0, cols, 3)]
+    sources = [s for s in sources if rng.random() < 0.4]
+    sources += [((k + 0.5) * p, 0.15) for k in range(cols) if rng.random() < 0.25]
+    wobble = noise(rng, 0.004, 0.08)
+    breaks = np.clip(0.8 + 0.5 * noise(rng, 0.01, 0.03), 0, 1)
+    for sx, sy in sources:
+        width = rng.uniform(0.008, 0.016)
+        length = rng.uniform(0.25, 0.7)
+        dx = np.mod(x - sx + 0.0015 * wobble + TILE_M / 2, TILE_M) - TILE_M / 2
+        down = np.mod(sy - y, TILE_M)
+        along = np.clip(1 - down / length, 0, 1) ** 0.7 * np.clip(down / 0.01, 0, 1)
+        across = np.exp(-(dx / (width * (1 + 0.5 * down / length))) ** 2)
+        streak = np.maximum(streak, along * across * rng.uniform(0.6, 1.0))
+    streak = streak * breaks
+    extra = (1.0 - 0.4 * held - 0.45 * ring) * (1.0 - 0.75 * streak)
+    save("corrugated", g, flat_tint(), h, rough, m, reach=0.012, depth=0.06, ao_map_only=extra)
 
 
 def cedar_shakes(rng):

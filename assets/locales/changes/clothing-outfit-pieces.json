@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Outfits": "Outfits",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Zieht alle seine Teile anstelle der jetzt getragenen Kleidung an; du kannst es rückgängig machen."
+  },
+  "es": {
+    "Outfits": "Conjuntos",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Pone todas sus prendas en lugar de la ropa que lleva ahora; puedes deshacerlo."
+  },
+  "fr": {
+    "Outfits": "Tenues",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Met toutes ses pièces à la place des vêtements portés ; vous pouvez l’annuler."
+  },
+  "it": {
+    "Outfits": "Completi",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Indossa tutti i suoi capi al posto dei vestiti attuali; puoi annullarlo."
+  },
+  "ja": {
+    "Outfits": "コーディネート",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} 今の服の代わりに、すべてのアイテムを着せます。元に戻せます。"
+  },
+  "ko": {
+    "Outfits": "코디",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} 지금 입은 옷 대신 모든 아이템을 입힙니다. 실행 취소할 수 있습니다."
+  },
+  "pl": {
+    "Outfits": "Stroje",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Zakłada wszystkie jego części zamiast obecnych ubrań; możesz to cofnąć."
+  },
+  "pt-BR": {
+    "Outfits": "Looks",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Veste todas as peças no lugar das roupas atuais; você pode desfazer."
+  },
+  "ru": {
+    "Outfits": "Образы",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Надевает все его вещи вместо нынешней одежды; это можно отменить."
+  },
+  "tr": {
+    "Outfits": "Kombinler",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} Şu anki kıyafetlerin yerine tüm parçalarını giydirir; geri alabilirsiniz."
+  },
+  "zh-Hans": {
+    "Outfits": "套装",
+    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.": "{about} 用它的所有单品替换当前穿着的衣服；可以撤销。"
+  }
+}

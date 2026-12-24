@@ -1,0 +1,626 @@
+"""Makes the human base's expression shapes again, with the ones the build
+left out (Paul, 2026-12-23: "Facial expressions need to be fixed", with
+four pictures of today's faces and four reference sheets of 48 named
+expressions).
+
+The build (`build.py`, `face.py`) made 30 of the 48 standard face
+controls from MakeHuman's expression units and left 13 with no shape at
+all. Those were the ones the faces in Paul's reference sheets lean on
+most: the inner brows drawn up (worry, sadness, fear, pleading), the
+cheeks raised (every real smile, laughing, pain, disgust), the mouth
+pulled to one side, the cheeks puffed and the jaw pushed forward. So a
+"happy" face was a mouth pulled up under still eyes, a "sad" one a frown
+under flat brows, and the squint, the only thing that narrowed the eyes,
+dropped the upper lids: a laugh shut the eyes.
+
+This step, in plain Python and NumPy, gives the body every shape again:
+
+- **From MakeHuman's units**, as the build did (`face.CONTROLS`), and
+  with the five units the build didn't use: the inner brows up
+  (`Brow_Inward_*`), the outer brows up (part of `Brow_Raise_*`, so a
+  raised brow lifts along its length and not only in its middle), the
+  lips pressed (`Mouth_Press`), the lower lip pushed up and out
+  (`Chin_Raise`) and the neck's cords drawn (`Neck_Tense`).
+- **Made here**, for what MakeHuman has no unit for (`SCULPTED`): the
+  lower lid raised along the eyeball (part of `Eye_Squint_*` and
+  `Cheek_Raise_*`, so the eye narrows from below, as it does), the
+  cheek pushed up and out under the eye (`Cheek_Raise_*`), the cheeks
+  puffed (`Cheek_Puff`), the lips and the skin round them turned to one
+  side (`Mouth_Left`, `Mouth_Right`) and the jaw's skin pushed forward
+  with the jaw (`Jaw_Forward`). Each is a smooth falloff round a place
+  read from the body (the eye's joint and ball, the mouth's corner, the
+  jaw's weights), mirrored for the other side.
+
+Only the tongue's three controls stay without a shape (`UNMAPPED`): the
+tongue has no unit and no bones of its own.
+
+MakeHuman's units are read from the MPFB add-on's data folder
+(`--data`, the folder with `3dobjs/base.obj` and `targets`; CC0), as
+`build.py` reads them. Its corners are matched to the body's by place:
+MakeHuman's base mesh at the masculine middle of its macro controls,
+scaled to the build's 1.75 m, lies on the body's own corners to a tenth
+of a millimetre on the head, and the match is checked on the smile the
+build made (the step stops if one corner is more than 0.02 mm off).
+
+The brows' and lashes' cards hang on the body's skin by MakeHuman's clothes
+files; their shapes here are the body's shapes at the skin they hang on,
+by a binding read from the shapes they already carry (`binding`).
+
+It rewrites `HumanParts.glb` in place and puts the controls it made in
+`Human.build.json` (`face.controls`, `face.unmapped`), which
+`default_model.py` keeps in `Humanoid.glb`. The file is marked
+(`extras.axcenity_face_shapes` on the armature):
+
+    python face_shapes.py --data <MPFB data>    (about 20 s)
+    python face_shapes.py --check                (fails when the files don't have this version's shapes)
+
+Run it after `correctives.py` and before `default_model.py`. A second
+run writes the same shapes again.
+"""
+
+import argparse
+import gzip
+import json
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import face  # noqa: E402
+from correctives import corner_normals, smooth  # noqa: E402
+from glb import Glb  # noqa: E402
+from refine import Writer, armature, read  # noqa: E402
+
+PARTS = "HumanParts.glb"
+DATA = "Human.build.json"
+MARK = "axcenity_face_shapes"
+VERSION = 1
+BODY = "Body"
+#: The face parts that carry the face's shapes (the teeth and the tongue
+#: ride the head and jaw bones).
+CARDS = ("Brows", "Lashes")
+
+#: The controls made from MakeHuman's units: control -> [(unit, weight)],
+#: the build's (`face.CONTROLS`) and more. `{side}` is left or right.
+UNIT_CONTROLS = {
+    "Brow_Inward_{Side}": [("eyebrows-{side}-inner-up", 1.3)],
+    "Brow_Lower_{Side}": [("eyebrows-{side}-down", 1.0)],
+    "Brow_Raise_{Side}": [("eyebrows-{side}-up", 0.75), ("eyebrows-{side}-extern-up", 0.55),
+                          ("eyebrows-{side}-inner-up", 0.35)],
+    "Eye_Squint_{Side}": [("eye-{side}-slit", 0.4)],
+    "Mouth_Press": [("mouth-compression", 1.0)],
+    "Chin_Raise": [("mouth-eversion", 1.0)],
+    "Neck_Tense": [("neck-platysma", 1.0)],
+}
+#: What the build made and this step keeps as it was.
+KEPT = [c for c in face.CONTROLS if not any(c == k.format(Side=s) for k in UNIT_CONTROLS for s in ("Left", "Right"))]
+
+#: The controls made here and how much of each sculpted move they take:
+#: control -> [(move, amount)].
+SCULPTED = {
+    "Eye_Squint_{Side}": [("lower_lid", 0.75)],
+    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
+    "Brow_Lower_{Side}": [("brows_together", 1.0)],
+    "Cheek_Puff": [("puff", 1.0)],
+    "Mouth_Left": [("mouth_side", 1.0)],
+    "Mouth_Right": [("mouth_side", -1.0)],
+    "Jaw_Forward": [("jaw_forward", 1.0)],
+}
+#: The standard controls nothing here makes.
+UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
+
+# The sculpted moves' sizes (metres, degrees).
+#: How far the lower lid turns up round the eyeball's middle at 1.
+LID_TURN = 10.0
+#: The lower lid's reach from the eyeball's middle: all of it inside
+#: `LID_NEAR`, none past `LID_FAR`.
+LID_NEAR, LID_FAR = 0.0145, 0.0205
+#: How far the brow's inner end goes toward the nose as it lowers (in,
+#: down), and the spread of that pull round it.
+BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
+#: The cheek's lift (up, forward, out) at its middle, and its spread.
+CHEEK_MOVE = np.array([0.0008, 0.0045, 0.0024])
+CHEEK_SPREAD = 0.013
+#: Where the cheek's middle is from the eye's joint: out, down.
+CHEEK_AT = (0.004, -0.026)
+#: The puffed cheek's push out of the skin and its spread.
+PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
+#: How far the mouth's middle goes sideways, and the spread of the turn
+#: (across, up and down).
+MOUTH_SIDE, MOUTH_ACROSS, MOUTH_UPDOWN = 0.0055, 0.024, 0.016
+#: How far the jaw's skin goes forward.
+JAW_FORWARD = 0.0045
+
+RACES = face.RACES
+SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
+#: The most a corner may be off between this step's reading of the build's
+#: own smile and the smile in the file (metres).
+MATCH = 2e-5
+#: How strongly a card corner's shares are held to sum to 1 (as a move of
+#: this many metres).
+SUM = 0.01
+
+
+# ---------------------------------------------------------------- MakeHuman
+
+
+class MakeHuman:
+    """MakeHuman's base mesh at the build's body and its expression units,
+    in glTF's axes (Y up, +Z front, +X the body's left) and the body's
+    metres, matched to the body's corners."""
+
+    def __init__(self, data, body_points, scale):
+        self.data = data
+        base, skin, group = [], set(), None
+        with open(os.path.join(data, "3dobjs", "base.obj"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("v "):
+                    base.append([float(w) for w in line.split()[1:4]])
+                elif line.startswith("g "):
+                    group = line.split()[1]
+                elif line.startswith("f ") and group == "body":
+                    skin.update(int(w.split("/")[0]) - 1 for w in line.split()[1:])
+        self.base = np.array(base)
+        # The skin's corners only (the base mesh also holds helpers: tights,
+        # a skirt, hair, the joint cubes).
+        self.skin = np.array(sorted(skin))
+        # The masculine middle of the macro controls, as `build.py` makes it
+        # (MPFB's defaults otherwise: the ethnicities in equal thirds).
+        rest = self.base.copy()
+        for race in RACES:
+            rest += self.target(f"macrodetails/{race}-male-young") / len(RACES)
+        rest += self.target("macrodetails/universal-male-young-averagemuscle-averageweight")
+        self.scale = scale * 0.1
+        found = self.match(rest[self.skin] * self.scale, body_points)
+        self.corner = np.where(found >= 0, self.skin[np.maximum(found, 0)], -1)
+        self.units = {}
+
+    def target(self, name):
+        """A target's moves of the base mesh's corners (MakeHuman's
+        decimetres, Y up, +Z front)."""
+        out = np.zeros_like(self.base)
+        with gzip.open(os.path.join(self.data, "targets", name + ".target.gz"), "rt", encoding="utf-8",
+                       errors="replace") as f:
+            for line in f:
+                words = line.split()
+                if len(words) == 4 and not line.startswith("#"):
+                    out[int(words[0])] = [float(w) for w in words[1:]]
+        return out
+
+    @staticmethod
+    def match(theirs, points):
+        """Each body corner's MakeHuman corner (-1 where none is near: the
+        hands' and toes' divided skin, which no face unit moves): the two
+        are put on each other by their heads' middles and spans, then
+        corner by corner."""
+        head = points[:, 1] > points[:, 1].max() - 0.33
+        mine = theirs[theirs[:, 1] > theirs[:, 1].max() - 0.33]
+        offset = np.median(points[head], axis=0) - np.median(mine, axis=0)
+        corner = np.full(len(points), -1)
+        for _ in range(4):
+            near, gap = nearest(theirs + offset, points[head])
+            a, b = theirs[near] + offset, points[head]
+            offset += np.median(b - a, axis=0)
+        near, gap = nearest(theirs + offset, points)
+        corner[gap < 0.002] = near[gap < 0.002]
+        return corner
+
+    def unit(self, name):
+        """A unit's moves of each body corner (the ethnicities' mean)."""
+        if name not in self.units:
+            moves = sum(self.target(f"expression/units/{race}/{name}") for race in RACES) / len(RACES)
+            out = np.zeros((len(self.corner), 3))
+            found = self.corner >= 0
+            out[found] = moves[self.corner[found]] * self.scale
+            self.units[name] = out
+        return self.units[name]
+
+
+def nearest(points, queries, chunk=2048):
+    """(index of the nearest of `points`, distance) for each query."""
+    order = np.argsort(points[:, 1])
+    ys = points[order, 1]
+    index = np.zeros(len(queries), dtype=np.int64)
+    gap = np.full(len(queries), np.inf)
+    for start in range(0, len(queries), chunk):
+        q = queries[start:start + chunk]
+        lo = np.searchsorted(ys, q[:, 1].min() - 0.01)
+        hi = np.searchsorted(ys, q[:, 1].max() + 0.01)
+        cand = points[order[lo:hi]]
+        if not len(cand):
+            continue
+        d = ((q[:, None, :] - cand[None, :, :]) ** 2).sum(axis=2)
+        k = d.argmin(axis=1)
+        index[start:start + chunk] = order[lo:hi][k]
+        gap[start:start + chunk] = np.sqrt(d[np.arange(len(q)), k])
+    return index, gap
+
+
+# ---------------------------------------------------------------- the body
+
+
+class Body:
+    def __init__(self, model, data):
+        self.model = model
+        mesh = next(m for m in model.json["meshes"] if m.get("name") == BODY)
+        self.mesh = mesh
+        primitive = mesh["primitives"][0]
+        attributes = primitive["attributes"]
+        self.rest = read(model, attributes["POSITION"]).astype(np.float64)
+        self.normals = read(model, attributes["NORMAL"]).astype(np.float64)
+        self.triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+        joints = read(model, attributes["JOINTS_0"]).astype(np.int64)
+        weights = read(model, attributes["WEIGHTS_0"]).astype(np.float64)
+        names = model.joint_names()
+        jaw = names.index("Jaw")
+        self.jaw = (weights * (joints == jaw)).sum(axis=1)
+        _, first, welded = np.unique(np.round(self.rest / 1e-6).astype(np.int64), axis=0,
+                                     return_index=True, return_inverse=True)
+        self.welded, self.places = welded.ravel(), len(first)
+        self.shapes = {name: read(model, target["POSITION"]).astype(np.float64)
+                       for name, target in zip(mesh["extras"]["targetNames"], primitive["targets"])}
+        self.joints = data["joints"]
+
+    def joint(self, name):
+        return np.array(self.joints[name][:3] if isinstance(self.joints[name][0], (int, float))
+                        else self.joints[name][0])
+
+    def mirror(self, moves):
+        """`moves` made for the left side, made for the right."""
+        near, gap = nearest(self.rest, self.rest * [-1.0, 1.0, 1.0])
+        out = moves[near] * [-1.0, 1.0, 1.0]
+        out[gap > 1e-4] = 0.0
+        return out
+
+    def turns(self, moves):
+        """The normals' change under `moves`."""
+        before = corner_normals(self.rest, self.triangles, self.welded, self.places)
+        after = corner_normals(self.rest + moves, self.triangles, self.welded, self.places)
+        turns = after - before
+        reached = np.zeros(len(self.rest), dtype=bool)
+        reached[self.triangles[np.any(moves[self.triangles] != 0.0, axis=(1, 2))].ravel()] = True
+        turns[~reached] = 0.0
+        return turns
+
+
+def turn_about(points, centre, axis, degrees):
+    """`points` turned round `axis` through `centre` (each by its own angle
+    in `degrees`), less the points: their moves."""
+    a = np.radians(degrees)[:, None]
+    p = points - centre
+    k = axis / np.linalg.norm(axis)
+    turned = p * np.cos(a) + np.cross(k, p) * np.sin(a) + k * (p @ k)[:, None] * (1 - np.cos(a))
+    return turned - p
+
+
+def eyeball(model, side):
+    """The eyeball's middle and radius on `side` (+1 the left), from the
+    eyes' mesh: the middle of its box and its corners' median reach."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    points = read(model, mesh["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
+    points = points[points[:, 0] * side > 0]
+    middle = (points.max(axis=0) + points.min(axis=0)) / 2
+    return middle, float(np.median(np.linalg.norm(points - middle, axis=1)))
+
+
+def sculpted(body, human, model):
+    """The moves `SCULPTED` uses, each made for the left side (or the
+    whole face): {move: corner moves}."""
+    rest = body.rest
+    out = {}
+    eye, radius = eyeball(model, 1.0)
+    reach = np.linalg.norm(rest - eye, axis=1)
+    # The lower lid: the skin below the eye's middle and in front of it,
+    # turned up round the eyeball's left-right line so it slides over the
+    # ball (a lid moved straight up would sink into it). All of it to
+    # `LID_NEAR`, fading out to `LID_FAR` (into the cheek); none above the
+    # eye's middle or behind its front half; less toward the corners.
+    below = smooth((eye[1] + 0.0005 - rest[:, 1]) / 0.004)
+    front = smooth((rest[:, 2] - eye[2]) / 0.004)
+    inside = smooth((LID_FAR - reach) / (LID_FAR - LID_NEAR))
+    corners = smooth(1.2 - np.abs(rest[:, 0] - eye[0]) / 0.016)
+    left = smooth(rest[:, 0] / 0.006)
+    amount = below * front * inside * corners * left
+    out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
+    # The cheek: up, forward and a little out round its middle below the
+    # outer eye, fading out above the mouth's corner and into the lid.
+    corner = rest[np.linalg.norm(body.shapes["Mouth_Smile_Left"], axis=1).argmax()]
+    middle = np.array([eye[0] + CHEEK_AT[0], eye[1] + CHEEK_AT[1], 0.0])
+    across = np.linalg.norm((rest - middle)[:, :2], axis=1)
+    facing = smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02)
+    lift = np.exp(-(across / CHEEK_SPREAD) ** 2) * facing * left
+    lift *= smooth((rest[:, 1] - (corner[1] + 0.002)) / 0.012)
+    lift *= smooth((reach - radius) / 0.006)
+    out["cheek"] = lift[:, None] * CHEEK_MOVE
+    # The puffed cheek: out of the skin between the mouth's corner and the
+    # jaw's corner, both sides at once.
+    puff_at = np.array([abs(corner[0]) + 0.02, corner[1] + 0.003])
+    side_x = np.abs(rest[:, 0])
+    spread = np.hypot(side_x - puff_at[0], rest[:, 1] - puff_at[1])
+    puff = np.exp(-(spread / PUFF_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.05)) / 0.02)
+    puff *= smooth((side_x - 0.004) / 0.012)
+    out["puff"] = (PUFF_MOVE * puff)[:, None] * body.normals
+    # The mouth to the body's left: the lips and the skin round them turned
+    # round an upright line through the head, so they slide over the face.
+    mouth_y = corner[1]
+    head = np.array([0.0, mouth_y, corner[2] - 0.09])
+    weight = np.exp(-(rest[:, 0] / MOUTH_ACROSS) ** 2 - ((rest[:, 1] - mouth_y) / MOUTH_UPDOWN) ** 2)
+    weight *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02)
+    degrees = np.degrees(MOUTH_SIDE / (corner[2] + 0.005 - head[2])) * weight
+    out["mouth_side"] = turn_about(rest, head, np.array([0.0, 1.0, 0.0]), degrees)
+    # The brows drawn together as they lower (MakeHuman's lowered brow
+    # moves straight down): the inner end and the skin between the brows
+    # toward the nose, fading out to nothing at the middle of the face and
+    # above the eye.
+    inner = rest[np.linalg.norm(human.unit("eyebrows-left-down"), axis=1).argmax()]
+    spread = np.linalg.norm((rest - inner)[:, :2], axis=1)
+    together = np.exp(-(spread / BROWS_SPREAD) ** 2) * smooth(rest[:, 0] / 0.008)
+    together *= smooth((rest[:, 1] - (eye[1] + 0.006)) / 0.006) * front
+    out["brows_together"] = together[:, None] * BROWS_TOGETHER
+    # The jaw's skin forward, as far as the jaw holds it.
+    out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
+    return out
+
+
+def make(body, human, model):
+    """({control: corner moves} for every control this step makes, and
+    {control: the part of it made here})."""
+    shapes, own = {}, {}
+    for control in KEPT:
+        shapes[control] = body.shapes[control]
+    for control, terms in UNIT_CONTROLS.items():
+        sides = SIDES if "{side}" in str(terms) else ((None, None, 1.0),)
+        for side, cap, _ in sides:
+            name = control.format(Side=cap) if cap else control
+            moves = np.zeros_like(body.rest)
+            for unit, weight in terms:
+                moves += weight * human.unit(unit.format(side=side) if side else unit)
+            shapes[name] = moves
+    moves = sculpted(body, human, model)
+    for control, terms in SCULPTED.items():
+        paired = "{Side}" in control
+        made = sum(amount * moves[move] for move, amount in terms)
+        if paired:
+            for side, cap, _ in SIDES:
+                name = control.format(Side=cap)
+                these = made if side == "left" else body.mirror(made)
+                shapes[name] = shapes.get(name, 0.0) + these
+                own[name] = these
+        else:
+            shapes[control] = shapes.get(control, 0.0) + made
+            own[control] = made
+    for name, moves in shapes.items():
+        moves[np.linalg.norm(moves, axis=1) < 1e-6] = 0.0
+    return shapes, own
+
+
+# ---------------------------------------------------------------- the cards
+
+
+def binding(model, part, body, keep=16):
+    """How the face part `part` hangs on the body: for each of its corners,
+    the body corners near it and their shares, read from the shapes the
+    part already carries (each the body's at those corners, by
+    MakeHuman's clothes file). Returns (corners, shares, worst miss)."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == part)
+    primitive = mesh["primitives"][0]
+    points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    names = (mesh.get("extras") or {}).get("targetNames") or []
+    theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
+    # The face's own shapes: MakeHuman scales a clothes file's offsets by
+    # the head's measures, which the identity shapes change and these don't.
+    controls = set(standard_controls())
+    common = [n for n in theirs if n in body.shapes and n in controls]
+    count = len(points)
+    near = np.zeros((count, keep), dtype=np.int64)
+    for k in range(count):
+        d = np.linalg.norm(body.rest - points[k], axis=1)
+        near[k] = np.argsort(d)[:keep]
+    shares = np.zeros((count, keep))
+    worst = 0.0
+    for k in range(count):
+        a = np.stack([np.concatenate([body.shapes[n][j] for n in common]) for j in near[k]], axis=1)
+        b = np.concatenate([theirs[n][k] for n in common])
+        # And shares that sum to 1, as a clothes file's do: so a corner no
+        # face shape moves yet follows its skin.
+        shares[k] = nnls(np.vstack([a, np.full((1, keep), SUM)]), np.append(b, SUM))
+        worst = max(worst, float(np.abs(a @ shares[k] - b).max()))
+    return near, shares, worst
+
+
+def nnls(a, b, rounds=100):
+    """The `x` of no number below 0 that brings `a @ x` nearest `b`
+    (Lawson and Hanson's active set method)."""
+    n = a.shape[1]
+    x = np.zeros(n)
+    free = np.zeros(n, dtype=bool)
+    for _ in range(rounds):
+        gradient = a.T @ (b - a @ x)
+        if free.all() or gradient[~free].max(initial=0.0) <= 1e-12:
+            break
+        free[np.argmax(np.where(free, -np.inf, gradient))] = True
+        while True:
+            z = np.zeros(n)
+            z[free] = np.linalg.lstsq(a[:, free], b, rcond=None)[0]
+            if z[free].min() > 0:
+                x = z
+                break
+            bad = free & (z <= 0)
+            step = np.min(x[bad] / np.maximum(x[bad] - z[bad], 1e-300))
+            x = x + step * (z - x)
+            free &= x > 1e-12
+    return x
+
+
+def card_shapes(model, part, body, near, shares, shapes, own):
+    """The card `part`'s face shapes: those of the build it has kept as
+    they are (`KEPT`), the parts made from
+    MakeHuman's units carried by its binding, and the parts made here by
+    the skin under each corner (a lash rides the lid's edge: the binding,
+    read from shapes that hardly move the lower lid, doesn't know it)."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == part)
+    primitive = mesh["primitives"][0]
+    names = (mesh.get("extras") or {}).get("targetNames") or []
+    points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
+    under, _ = nearest(body.rest, points)
+    out = {}
+    for control, moves in shapes.items():
+        if control in KEPT:
+            if control in theirs:
+                out[control] = theirs[control]
+            continue
+        made_here = own.get(control, np.zeros_like(moves))
+        made = carried(near, shares, moves - made_here) + made_here[under]
+        if np.abs(made).max() > 1e-5:
+            made[np.linalg.norm(made, axis=1) < 1e-6] = 0.0
+            out[control] = made
+    return out
+
+
+def pack(near, shares):
+    """A binding as the record keeps it: each corner's skin corners and
+    shares, those above a millionth."""
+    out = []
+    for corners, weights in zip(near, shares):
+        kept = weights > 1e-6
+        out.append([[int(c), round(float(w), 6)] for c, w in zip(corners[kept], weights[kept])])
+    return out
+
+
+def unpack(rows):
+    width = max(len(r) for r in rows)
+    near = np.zeros((len(rows), width), dtype=np.int64)
+    shares = np.zeros((len(rows), width))
+    for k, row in enumerate(rows):
+        for i, (c, w) in enumerate(row):
+            near[k, i], shares[k, i] = c, w
+    return near, shares
+
+
+def carried(near, shares, moves):
+    return (moves[near] * shares[:, :, None]).sum(axis=1)
+
+
+# ---------------------------------------------------------------- writing
+
+
+def write(model, mesh_name, shapes, turns=None):
+    """Puts `shapes` in the mesh `mesh_name` in place of its face shapes."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == mesh_name)
+    primitive = mesh["primitives"][0]
+    names = (mesh.get("extras") or {}).get("targetNames") or []
+    controls = set(standard_controls())
+    kept = [k for k, n in enumerate(names) if n not in controls]
+    targets = [primitive["targets"][k] for k in kept]
+    names = [names[k] for k in kept]
+    # The face's shapes go first, as the build put them.
+    writer = Writer(model)
+    face_targets, face_names = [], []
+    for name, moves in shapes.items():
+        if not np.any(moves):
+            continue
+        target = {"POSITION": writer.delta(moves, bounds=True)}
+        if turns is not None:
+            target["NORMAL"] = writer.delta(turns[name], least=1e-4)
+        elif "NORMAL" in (primitive.get("targets") or [{}])[0]:
+            target["NORMAL"] = writer.delta(np.zeros_like(moves))
+        face_targets.append(target)
+        face_names.append(name)
+    writer.done()
+    primitive["targets"] = face_targets + targets
+    mesh.setdefault("extras", {})["targetNames"] = face_names + names
+    mesh["weights"] = [0.0] * len(primitive["targets"])
+    return face_names
+
+
+def standard_controls():
+    """The names of the standard face controls, from the engine's list."""
+    path = os.path.join(HERE, "..", "..", "..", "crates", "core", "src", "face.rs")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    start = text.index("pub const FACE_CONTROLS")
+    end = text.index("];", start)
+    import re
+    return re.findall(r'control\(\s*"([A-Za-z_]+)"', text[start:end])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", help="MPFB's data folder (with 3dobjs/base.obj and targets)")
+    parser.add_argument("--folder", default=HERE)
+    parser.add_argument("--check", action="store_true", help="fail if the files don't have this version's shapes")
+    args = parser.parse_args()
+    parts = os.path.join(args.folder, PARTS)
+    data_path = os.path.join(args.folder, DATA)
+    model = Glb(parts)
+    with open(data_path, encoding="utf-8") as f:
+        data = json.load(f)
+    if args.check:
+        problems = []
+        if (armature(model).get("extras") or {}).get(MARK) != VERSION:
+            problems.append(f"{PARTS} doesn't have version {VERSION} of the face's shapes")
+        if data["face"].get("unmapped") != list(UNMAPPED):
+            problems.append(f"{DATA}'s face.unmapped isn't {list(UNMAPPED)}")
+        for problem in problems:
+            print(problem)
+        raise SystemExit(1 if problems else 0)
+    if not args.data:
+        parser.error("--data is needed (MPFB's data folder)")
+    body = Body(model, data)
+    human = MakeHuman(args.data, body.rest, data["scale"])
+    # The build's smile, read again here, must be the file's.
+    if "Mouth_Smile_Left" in body.shapes:
+        mine = face_unit_control(human, "Mouth_Smile_Left", body.rest)
+        miss = float(np.linalg.norm(mine - body.shapes["Mouth_Smile_Left"], axis=1).max())
+        if miss > MATCH:
+            raise SystemExit(f"MakeHuman's corners don't match the body's: the smile is {miss * 1000:.3f} mm off")
+        print(f"matched MakeHuman's corners: the build's smile within {miss * 1e6:.1f} micrometres")
+    shapes, own = make(body, human, model)
+    order = [c for c in standard_controls() + ["Mouth_Press", "Chin_Raise", "Neck_Tense"] if c in shapes]
+    shapes = {c: shapes[c] for c in order}
+    turns = {c: body.turns(m) for c, m in shapes.items()}
+    # The cards' bindings are read from the build's own shapes, so once:
+    # a file this step has written keeps them in its record.
+    marked_before = (armature(model).get("extras") or {}).get(MARK)
+    stored = data["face"].get("cards")
+    bindings = {}
+    for part in CARDS:
+        if stored and part in stored:
+            bindings[part] = unpack(stored[part])
+            continue
+        if marked_before:
+            raise SystemExit(f"{DATA} has no binding for {part}, and {PARTS} has this step's shapes: build again")
+        near, shares, worst = binding(model, part, body)
+        print(f"{part}: bound to the skin within {worst * 1000:.3f} mm")
+        bindings[part] = (near, shares)
+    made = write(model, BODY, shapes, turns)
+    for part, (near, shares) in bindings.items():
+        write(model, part, card_shapes(model, part, body, near, shares, shapes, own))
+    armature(model).setdefault("extras", {})[MARK] = VERSION
+    model.write(parts)
+    data["face"]["controls"] = sorted(made)
+    data["face"]["cards"] = {part: pack(*bindings[part]) for part in CARDS}
+    data["face"]["unmapped"] = list(UNMAPPED)
+    with open(data_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=1)
+    for name in made:
+        print(f"{name}: up to {np.linalg.norm(shapes[name], axis=1).max() * 1000:.1f} mm")
+
+
+def face_unit_control(human, control, rest):
+    """A control as `face.expressions` makes it (a unit split across the
+    face's middle where it says a side)."""
+    left = face.left_weight(rest[:, 0])[:, None]
+    total = np.zeros_like(rest)
+    for name, weight, side in face.CONTROLS[control]:
+        moves = human.unit(name) * weight
+        total += moves * (left if side == "L" else (1 - left) if side == "R" else 1.0)
+    return total
+
+
+if __name__ == "__main__":
+    main()

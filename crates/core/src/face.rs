@@ -23,6 +23,7 @@ pub enum FaceGroup {
     Mouth,
     CheeksAndNose,
     JawAndTongue,
+    Neck,
 }
 
 impl FaceGroup {
@@ -33,6 +34,7 @@ impl FaceGroup {
             FaceGroup::Mouth => "Mouth and lips",
             FaceGroup::CheeksAndNose => "Cheeks and nose",
             FaceGroup::JawAndTongue => "Jaw and tongue",
+            FaceGroup::Neck => "Neck",
         }
     }
 }
@@ -41,7 +43,7 @@ const fn control(name: &'static str, group: FaceGroup, doc: &'static str) -> Fac
     FaceControl { name, group, doc }
 }
 
-use FaceGroup::{CheeksAndNose, Eyebrows, Eyes, JawAndTongue, Mouth};
+use FaceGroup::{CheeksAndNose, Eyebrows, Eyes, JawAndTongue, Mouth, Neck};
 
 /// Every standard control, grouped, in the order the editor lists them.
 /// Left and right are the character's own.
@@ -253,6 +255,24 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         "Tongue_Down",
         JawAndTongue,
         "Curls the tongue's tip down, 0 to 1.",
+    ),
+    // Added 2026-12-23 (after the first 48, so the others keep their
+    // numbers on the wire): what the faces of Paul's reference sheets of
+    // expressions need that none of the 48 gives.
+    control(
+        "Mouth_Press",
+        Mouth,
+        "Presses the lips together and tight, 0 to 1, as in determination or holding something back.",
+    ),
+    control(
+        "Chin_Raise",
+        Mouth,
+        "Pushes the chin up into the lower lip, 0 to 1, so the lower lip pushes up and out, as in a pout or holding back tears.",
+    ),
+    control(
+        "Neck_Tense",
+        Neck,
+        "Draws the neck's cords tight, 0 to 1, as in terror or strain.",
     ),
 ];
 
@@ -512,7 +532,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 48);
+        assert_eq!(FACE_CONTROLS.len(), 51);
         assert_eq!(face_control("Blink"), None);
     }
 

@@ -206,6 +206,70 @@ TerrainPath.FollowGround: boolean
 
 If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 
+#### Barrier
+
+```luau
+TerrainPath.Barrier: any
+```
+
+What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel beam on posts, its ends bent down into the ground) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins.
+
+#### BarrierSides
+
+```luau
+TerrainPath.BarrierSides: any
+```
+
+Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
+
+#### MedianBarrier
+
+```luau
+TerrainPath.MedianBarrier: boolean
+```
+
+If true, a concrete barrier runs down the road's middle, stopping at junctions. False by default.
+
+#### StreetLights
+
+```luau
+TerrainPath.StreetLights: any
+```
+
+The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+
+#### StreetLightSides
+
+```luau
+TerrainPath.StreetLightSides: any
+```
+
+Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
+
+#### StreetLightSpacing
+
+```luau
+TerrainPath.StreetLightSpacing: number
+```
+
+Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
+
+#### StreetLightColor
+
+```luau
+TerrainPath.StreetLightColor: Color
+```
+
+The colour of the streetlights' lamps and the light they shine. A warm white by default.
+
+#### RetainingWalls
+
+```luau
+TerrainPath.RetainingWalls: boolean
+```
+
+If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
+
 ### Functions
 
 #### Apply

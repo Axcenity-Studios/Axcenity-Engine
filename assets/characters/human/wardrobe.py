@@ -107,7 +107,9 @@ def object_name(name):
 
 # Names for people, where the asset's own name is a file name: by the
 # garment's folder name. Written from each garment as drawn on the
-# body (2026-11-25): the files' own names read as file names.
+# body (2026-11-25): the files' own names read as file names. The
+# outfits' names are only the converted library's: `split_outfits.py`
+# splits them into pieces with names of their own.
 LABELS = {
     "male_casualsuit01": "Shirt and jeans",
     "male_casualsuit02": "Long-sleeved top and jeans",

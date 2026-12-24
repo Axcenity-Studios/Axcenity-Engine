@@ -322,6 +322,27 @@ fn lower(hand: &str) -> String {
     hand.to_lowercase()
 }
 
+/// A caption's picture: `text` in one line on a dark rounded card,
+/// `width × height` pixels, cut short with "…" if it doesn't fit. For a
+/// hint shown beside a hand (`vr-play`'s guides).
+pub fn draw_caption(text: &str, width: u32, height: u32) -> Image {
+    let mut canvas = Canvas::new(width.max(8), height.max(8));
+    let (w, h) = (canvas.width(), canvas.height());
+    canvas.rounded_rect(0.0, 0.0, w, h, h * 0.5, BACKGROUND);
+    let size = h * 0.48;
+    let room = w - h;
+    let wide = canvas.measure(size, text).min(room);
+    canvas.text(
+        (w - wide) * 0.5,
+        h * 0.5 + size * 0.36,
+        size,
+        text,
+        TEXT,
+        room,
+    );
+    canvas.image
+}
+
 /// A lock badge's picture: a padlock, shut and ringed when the hand is
 /// locked, with a ring filling round it while a pinch is locking (or
 /// unlocking) it.
@@ -872,6 +893,19 @@ mod tests {
         // The pictures' corners are rounded off.
         let corner = pixel(&image, TEXT_WIDTH as u32 + 10, 20);
         assert_ne!(corner, [200, 40, 40, 255]);
+    }
+
+    #[test]
+    fn a_caption_is_light_text_on_a_dark_card_with_round_ends() {
+        let image = draw_caption("Pinch to click", 400, 80);
+        assert_eq!((image.width, image.height), (400, 80));
+        // The corners are outside the rounding: clear.
+        assert_eq!(pixel(&image, 1, 1)[3], 0);
+        // The card is dark, and some of its middle row is the text's light.
+        let row: Vec<[u8; 4]> = (0..400).map(|x| pixel(&image, x, 40)).collect();
+        assert!(row.iter().any(|p| p[0] > 200), "no text");
+        assert!(row.iter().filter(|p| p[3] > 0).all(|p| p[3] >= 200));
+        assert_eq!(pixel(&image, 30, 40), BACKGROUND);
     }
 
     #[test]

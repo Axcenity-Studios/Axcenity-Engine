@@ -47,7 +47,18 @@ A hairstyle is one **groom item** (`kind: groom`) with up to three tiers: **card
 - Hair cards need cut-out-aware shadows and TAA-friendly alpha (CO7) to avoid slab shadows.
 - Revisit tiers if mesh shaders become broadly available in wgpu, or if the patent review blocks the strand rasterizer.
 
+## Amendment (2026-12-24): the strand tier is drawn as ribbons
+
+Paul asked (2026-12-23) for strand hair whose single strands can be seen up close, with performance first. The strand tier is built, with these changes to the decision above, which otherwise stands (a groom still needs cards or a mesh, and draws without strands):
+
+- **Drawn through the ordinary item pipelines, not a compute rasterizer.** Each strand is a ribbon of two corners a point that the vertex shaders spread to at least a pixel across, its true width becoming its opacity (hashed under TAA, alpha to coverage under MSAA; `docs/rendering/hair.md`, "Strands"). Lighting, shadows, motion vectors and posing are the hair cards' own, so nothing new runs per pixel. A compute rasterizer stays the way to revisit if strand counts must grow past about 30,000 a head.
+- **Grown from the shipped hairstyles, not converted from Blender or USD curves.** `hair_strands.py` grows each style's strands over its own shell. The converter path (ADR-0027) is still the way in for an artist's groom; the file format is §11's version 1, unchanged.
+- **Strands follow the body through anchors.** A strand point borrows the blend shapes of the shell corner nearest it (`Primitive::anchors`), not shapes of its own.
+- **The patent review this decision asks for before strands ship has not been done.** The technique used (camera-facing strips widened to a minimum pixel width, with coverage as alpha) is long published and used in open source (AMD's TressFX, MIT licence). That is no legal opinion: Paul decides whether the review is needed before a release.
+- Shown at distance by levels: all strands, then 30% of them drawn wider, then the hairstyle's own mesh. Movement and hats are follow-up work.
+
 ## Implementation references
 
+- `crates/assets/src/model/groom.rs` (reading the file, `attach`, anchors), `crates/render/src/hair.wgsl` (`strand_spread`), `crates/render/src/posing.wgsl` (anchored jobs), `assets/characters/human/hair_strands.py` (the grower)
 - `crates/avatar/src/item.rs` (`Groom`, `ItemKind::Groom`; the cards-or-mesh rule in `ItemManifest::validate`)
 - Plan: D10, CO11 (cards), CO14 (strands)

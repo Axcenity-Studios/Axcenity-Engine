@@ -100,10 +100,16 @@ fn the_default_humanoid_head_has_the_facial_profile_shapes_at_rest() {
     ] {
         assert!(names.contains(&name), "{name} in {names:?}");
     }
-    // The 30 face control shapes MakeHuman's expression units give (the
-    // jaw opens by its bone), all at rest; the body's identity shapes are
-    // left out of the built-in model, and it hides nothing by mask shapes.
-    assert_eq!(model.morph_targets.len(), 30, "{names:?}");
+    // The 41 face control shapes (`face.py` and `face_shapes.py`: every
+    // standard control but the tongue's, the eyes' looks and the jaw's
+    // turns, which are bones) besides the pose correctives, all at rest;
+    // the body's identity shapes are left out of the built-in model, and it
+    // hides nothing by mask shapes.
+    let face = names
+        .iter()
+        .filter(|name| !name.starts_with("Corrective_"))
+        .count();
+    assert_eq!(face, 41, "{names:?}");
     assert!(model.morph_targets.iter().all(|t| t.default_weight == 0.0));
     assert!(!names.iter().any(|name| name.starts_with("Mask_")));
 }
@@ -285,7 +291,7 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
 /// game character's), as `MeshId`s: parts on the default humanoid's
 /// skeleton.
 const HAIR: &str = "assets/characters/human/hair/short02/HairShort02.glb#AxcenityHuman/HairShort02";
-const SUIT: &str = "assets/characters/human/wardrobe/male_casualsuit01/MaleCasualsuit01.glb#AxcenityHuman/MaleCasualsuit01";
+const SUIT: &str = "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb#AxcenityHuman/MaleCasualsuit01Shirt";
 
 /// A MeshPart named `name` drawing `mesh` inside the skinned MeshPart
 /// `body`: it takes its pose and its place from `body` (`anim`'s

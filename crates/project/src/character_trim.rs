@@ -339,7 +339,7 @@ mod tests {
         }
         // The body type's other underwear isn't worn, so it's left out.
         assert!(library.item("makehuman/sports-bra").is_none());
-        assert!(library.item("makehuman/male-casualsuit01").is_some());
+        assert!(library.item("makehuman/male-casualsuit01-shirt").is_some());
         let skins_folder = game.join(LIBRARY_FOLDER).join("human/skins");
         assert_eq!(fs::read_dir(&skins_folder).unwrap().count(), skins.len());
         assert!(report.unused_character_parts.len() >= 20, "{report:?}");

@@ -136,6 +136,9 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_global_illumination: _,
         ray_traced_reflections: _,
         ray_tracing: _,
+        // Not a setting anyone changes: a headset's renderer sets it, and
+        // it's never saved.
+        headset: _,
     } = &high;
     let edits: [fn(&mut GraphicsSettings); 39] = [
         |s| s.quality = Quality::Low,

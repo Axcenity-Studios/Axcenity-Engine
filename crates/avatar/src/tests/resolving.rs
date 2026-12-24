@@ -542,3 +542,77 @@ fn a_colour_map_fades_toward_its_neighbour_along_its_blend_parameter() {
     assert_eq!(other, "test/skins/light_masculine.jpg");
     close(*amount, 0.2);
 }
+
+/// An item the library no longer has is worn as the items that say they
+/// replace it (the human base's outfits, split into their pieces on
+/// 2026-12-23): in its place, each once, with the old item's material
+/// values for the materials of the same name. An unknown item nothing
+/// replaces stays; a library that still has the item changes nothing.
+#[test]
+fn a_replaced_item_is_worn_as_what_replaces_it() {
+    let mut library = fixtures::rich_library();
+    for id in ["test/tee", "test/skirt"] {
+        let mut piece = library.item(id).expect("in the fixtures").clone();
+        piece.replaces = vec!["test/outfit".to_owned()];
+        library.add_item(format!("test/items/{id}.item.json"), piece);
+    }
+    assert!(
+        library
+            .validate()
+            .iter()
+            .all(|p| !p.at.contains("replaces"))
+    );
+    let mut description = Description::new("Ada", "test/body");
+    description.items.push(WornItem::new("test/hair"));
+    let mut outfit = WornItem::new("test/outfit");
+    outfit
+        .materials
+        .insert("Cloth".to_owned(), Default::default());
+    outfit.variant = Some("navy".to_owned());
+    description.items.push(outfit);
+    description.items.push(WornItem::new("test/gone"));
+    description.items.push(WornItem::new("test/tee"));
+
+    let mut upgraded = description.clone();
+    assert!(library.replace_items(&mut upgraded));
+    let ids: Vec<&str> = upgraded.items.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["test/hair", "test/skirt", "test/tee", "test/gone"]);
+    assert!(upgraded.items[1].materials.contains_key("Cloth"));
+    assert!(upgraded.items[1].variant.is_none());
+    assert!(
+        upgraded.items[2].materials.is_empty(),
+        "the tee has no `Cloth`"
+    );
+    assert!(
+        !library.replace_items(&mut upgraded),
+        "nothing left to replace"
+    );
+
+    let resolved = resolve(&library, &description).expect("it resolves");
+    for id in ["test/tee", "test/skirt"] {
+        assert!(
+            resolved
+                .parts
+                .iter()
+                .any(|part| part.item.as_deref() == Some(id)),
+            "{id}"
+        );
+    }
+
+    // The library still has the old item: it is worn as it was, and the
+    // check says nothing would replace it.
+    library.add_item("test/items/outfit.item.json", {
+        let mut old = fixtures::item(fixtures::DRESS);
+        old.id = "test/outfit".to_owned();
+        old
+    });
+    let mut kept = description.clone();
+    kept.items.retain(|w| w.id != "test/tee");
+    assert!(!library.replace_items(&mut kept));
+    assert!(
+        library
+            .validate()
+            .iter()
+            .any(|p| p.at.contains("replaces") && p.message.contains("test/outfit"))
+    );
+}

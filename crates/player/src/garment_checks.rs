@@ -636,11 +636,19 @@ fn human_cast() -> Vec<Description> {
         .enumerate()
         .map(|(k, mut d)| {
             let outfit = if d.name.contains("-feminine-") {
-                ["makehuman/female-casualsuit01", "makehuman/shoes04"]
+                [
+                    "makehuman/female-casualsuit01-tshirt",
+                    "makehuman/female-casualsuit01-jeans",
+                    "makehuman/shoes04",
+                ]
             } else {
-                ["makehuman/male-casualsuit01", "makehuman/shoes01"]
+                [
+                    "makehuman/male-casualsuit01-shirt",
+                    "makehuman/male-casualsuit01-jeans",
+                    "makehuman/shoes01",
+                ]
             };
-            for id in [outfit[0], outfit[1], hair[k % hair.len()]] {
+            for id in outfit.into_iter().chain([hair[k % hair.len()]]) {
                 if !d.items.iter().any(|worn| worn.id == id) {
                     d.items.push(WornItem::new(id));
                 }

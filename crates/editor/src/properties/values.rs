@@ -55,6 +55,54 @@ fn noted(ui: &egui::Ui, axis: usize, typed: Option<Change>) {
     }
 }
 
+/// A vector's `count` axis boxes in equal columns across the rest of the
+/// row, all on one line so they line up row after row and end where the
+/// other boxes end (inspector overhaul: a wrapped axis overlapped the row
+/// below); stacked one under another where the column is too narrow.
+/// `axis` draws the box for one axis.
+fn axis_columns(ui: &mut egui::Ui, count: usize, mut axis: impl FnMut(&mut egui::Ui, usize)) {
+    let room = numeric::row_room(ui);
+    let each = ((room - AXIS_GAP * (count as f32 - 1.0)) / count as f32).floor();
+    let height = ui.spacing().interact_size.y;
+    // A grid's first frame measures with no room at all: stacking then
+    // would leave the row that tall from then on.
+    if each >= MIN_AXIS_WIDTH || ui.is_sizing_pass() {
+        let each = each.max(MIN_AXIS_WIDTH);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = AXIS_GAP;
+            for index in 0..count {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(each, height),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        // A long number is cut at its column's edge.
+                        let mut clip = ui.clip_rect();
+                        clip.max.x = clip.max.x.min(ui.max_rect().right());
+                        ui.set_clip_rect(clip);
+                        ui.set_max_width(each);
+                        ui.spacing_mut().interact_size.x = each;
+                        ui.spacing_mut().button_padding.x = 3.0;
+                        axis(ui, index);
+                    },
+                );
+            }
+        });
+    } else {
+        ui.vertical(|ui| {
+            ui.spacing_mut().interact_size.x = room;
+            for index in 0..count {
+                axis(ui, index);
+            }
+        });
+    }
+}
+
+/// The space between two axis boxes.
+const AXIS_GAP: f32 = 4.0;
+
+/// The narrowest an axis box gets before the axes stack.
+const MIN_AXIS_WIDTH: f32 = 40.0;
+
 /// Whether `name` is one of a UI element's transparencies, each from 0
 /// (solid) to 1 (invisible).
 pub(super) fn is_ui_transparency(name: &str) -> bool {
@@ -125,6 +173,46 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Lighting, "EnvironmentIntensity") => rule([0.0, 4.0], "", Linear),
         (ClassName::Lighting, "BloomIntensity") => rule([0.0, 2.0], "", Linear),
         (ClassName::Lighting, "BloomThreshold") => rule([0.0, 4.0], "", Linear),
+        // An Atmosphere's height fog.
+        (ClassName::Atmosphere, "FogDensity") => rule([0.0, 100.0], "", Log),
+        (ClassName::Atmosphere, "FogFalloff") => ScrubRule {
+            length: true,
+            ..rule([0.1, 10_000.0], "", Log)
+        },
+        // The height (world Y) it's thickest at and below.
+        (ClassName::Atmosphere, "FogHeight") => ScrubRule {
+            length: true,
+            ..rule([-1_000.0, 1_000.0], "", Linear)
+        },
+        (ClassName::Atmosphere, "FogStart") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100_000.0], "", Log)
+        },
+        // How long the weather takes to change, and how long a footprint
+        // stays, in seconds; shares from 0 to 1.
+        (ClassName::Weather, "TransitionTime") => rule([0.0, 120.0], "s", Log),
+        (ClassName::Weather, "FootprintFadeTime") => rule([0.0, 600.0], "s", Log),
+        (ClassName::Weather, "Lightning" | "OpenSnowShare" | "CanopySnowShare" | "Icicles") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        // A grade's shifts, about none.
+        (ClassName::ColorCorrectionEffect, "Brightness" | "Contrast" | "Saturation") => {
+            rule([-1.0, 1.0], "", Linear)
+        }
+        // Where and how much a lens blurs.
+        (ClassName::DepthOfFieldEffect, "FocusDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 10_000.0], "", Log)
+        },
+        (ClassName::DepthOfFieldEffect, "InFocusRadius") => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::DepthOfFieldEffect, "NearIntensity" | "FarIntensity") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::DepthOfFieldEffect, "BladeRotation") => rule([0.0, 360.0], "°", Linear),
+        (ClassName::Clouds, "Speed") => rule([0.0, 500.0], "units/s", Log),
         _ => return None,
     })
 }
@@ -593,26 +681,21 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 _ => (0.1, f32::NEG_INFINITY),
             };
             let mut changed = false;
-            // Wraps when the value column is too narrow for all three.
-            ui.horizontal_wrapped(|ui| {
-                for (index, (axis, number)) in [
-                    ("X ", &mut vector.x),
-                    ("Y ", &mut vector.y),
-                    ("Z ", &mut vector.z),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let current = f64::from(*number);
-                    let drag = egui::DragValue::new(number)
-                        .prefix(axis)
-                        .speed(speed)
-                        .range(min..=f32::INFINITY)
-                        .clamp_existing_to_range(false)
-                        .max_decimals(MAX_DECIMALS);
-                    // `|=` keeps `changed` true once any axis changes.
-                    changed |= number_box(ui, index, drag, current);
-                }
+            axis_columns(ui, 3, |ui, index| {
+                let (axis, number) = match index {
+                    0 => ("X ", &mut vector.x),
+                    1 => ("Y ", &mut vector.y),
+                    _ => ("Z ", &mut vector.z),
+                };
+                let current = f64::from(*number);
+                let drag = egui::DragValue::new(number)
+                    .prefix(axis)
+                    .speed(speed)
+                    .range(min..=f32::INFINITY)
+                    .clamp_existing_to_range(false)
+                    .max_decimals(MAX_DECIMALS);
+                // `|=` keeps `changed` true once any axis changes.
+                changed |= number_box(ui, index, drag, current);
             });
             changed.then_some(Value::Vector3(vector))
         }
@@ -624,18 +707,18 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             } else {
                 1.0
             };
-            ui.horizontal_wrapped(|ui| {
-                for (index, (axis, number)) in [("X ", &mut vector.x), ("Y ", &mut vector.y)]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let current = f64::from(*number);
-                    let drag = egui::DragValue::new(number)
-                        .prefix(axis)
-                        .speed(speed)
-                        .max_decimals(MAX_DECIMALS);
-                    changed |= number_box(ui, index, drag, current);
-                }
+            axis_columns(ui, 2, |ui, index| {
+                let (axis, number) = if index == 0 {
+                    ("X ", &mut vector.x)
+                } else {
+                    ("Y ", &mut vector.y)
+                };
+                let current = f64::from(*number);
+                let drag = egui::DragValue::new(number)
+                    .prefix(axis)
+                    .speed(speed)
+                    .max_decimals(MAX_DECIMALS);
+                changed |= number_box(ui, index, drag, current);
             });
             changed.then_some(Value::Vector2(vector))
         }

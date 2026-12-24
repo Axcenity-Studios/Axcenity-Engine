@@ -171,7 +171,8 @@ fn face_controls_move_the_face_over_the_expression_and_neutral_resets_them() {
         .controls["Mouth_Smile_Left"];
     assert!(smile > 0.5);
     assert!((workspace.face_value("Mouth_Smile_Left") - smile).abs() < 1e-6);
-    assert_eq!(workspace.face_value("Jaw_Open"), 0.0);
+    // A control the expression leaves alone shows the rest value.
+    assert_eq!(workspace.face_value("Mouth_Pucker"), 0.0);
     workspace.apply(Intent::PreviewFaceControl {
         name: "Mouth_Smile_Left".into(),
         value: Some(0.2),
@@ -357,7 +358,7 @@ fn the_face_controls_are_grouped_by_feature() {
     }
 }
 
-/// The page draws the 15 built-in expressions, Neutral among them, the
+/// The page draws the 49 built-in expressions, Neutral among them, the
 /// controls under their six group names and the face preview's switch.
 #[test]
 fn the_expressions_page_draws_tiles_groups_and_the_face_preview() {
@@ -389,6 +390,11 @@ fn the_expressions_page_draws_tiles_groups_and_the_face_preview() {
             .any(|t| t.to_lowercase().contains(&text.to_lowercase()))
     };
     for name in axcenity_anim::BUILT_IN_EXPRESSIONS {
+        let name = if *name == "EyeRoll" {
+            "Rolling Eyes"
+        } else {
+            name
+        };
         assert!(has(name), "{name} in {texts:?}");
     }
     for group in FaceGroup::ALL {

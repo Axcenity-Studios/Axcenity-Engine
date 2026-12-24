@@ -468,6 +468,8 @@ impl Posed {
             &mut posed.positions,
             &mut posed.normals,
         );
+        // A strand's corners move as their anchors did (`Primitive::anchors`).
+        super::groom::anchor_moves(primitive, &mut posed.positions);
         let count = primitive.joints.len().min(primitive.weights.len());
         for vertex in 0..count.min(posed.positions.len()) {
             let (indices, weights) = (primitive.joints[vertex], primitive.weights[vertex]);

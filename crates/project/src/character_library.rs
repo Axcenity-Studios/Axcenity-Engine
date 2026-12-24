@@ -365,7 +365,7 @@ mod tests {
                 assert!(library.item(item).is_some(), "{item}");
             }
         }
-        assert!(library.item("makehuman/male-casualsuit01").is_none());
+        assert!(library.item("makehuman/male-casualsuit01-shirt").is_none());
         assert!(library.items.len() < whole.items.len() / 4);
         assert!(library.presets.is_empty());
 

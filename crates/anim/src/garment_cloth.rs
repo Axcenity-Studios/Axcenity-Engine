@@ -15,11 +15,22 @@
 //! out of the body's capsules. Gravity, `Damping` and the Workspace's
 //! `GlobalWind` (`WindAffected`) act on the free ones.
 //!
+//! Where the body squeezes the cloth (inside a bent elbow or knee, at the
+//! waist when it bends) it folds (`Folds`, [`Folds`]): each edge's length
+//! now is measured against its length at rest, along the limb the corner
+//! moves with, and the cloth it has to spare is pushed out into ridges
+//! across the limb, as deep as a wave of that length must be to take it
+//! up. The ridges keep their place on the cloth (their phase runs along
+//! the skeleton, worked out once), so they deepen and flatten as the body
+//! moves rather than slide.
+//!
 //! The corners, in the world, go to `World::set_soft_shape(garment)`, one
 //! point per corner of each primitive in turn; the scene draws those in
-//! place of the GPU-skinned garment. A garment with nothing loose writes
-//! nothing and is drawn skinned as before. It needs a humanoid it's worn
-//! on (the body capsules); elsewhere nothing moves.
+//! place of the GPU-skinned garment. A garment with nothing loose and no
+//! folds writes nothing and is drawn skinned as before. It needs a
+//! humanoid it's worn on (the body capsules); elsewhere nothing moves.
+//! Only garments within [`NEAR`] of the viewer are simulated, at most
+//! [`MOST_GARMENTS`] of them, the nearest: the others are drawn skinned.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -52,6 +63,23 @@ const WIND_PULL: f32 = 0.6;
 const JUMP: f32 = 4.0;
 /// The longest update simulated: slower frames take smaller steps.
 const LONGEST_STEP: f32 = 1.0 / 30.0;
+/// Garments this far from the viewer or nearer are simulated; one
+/// already simulated stops past [`FAR`] (so one at the edge doesn't start
+/// and stop every update).
+pub(crate) const NEAR: f32 = 40.0;
+const FAR: f32 = 44.0;
+/// At most this many garments are simulated, the nearest the viewer: a
+/// crowd's far ones are drawn skinned.
+pub(crate) const MOST_GARMENTS: usize = 8;
+/// A fold's wave is at least this many of the garment's edges long (so
+/// it's drawn as a ridge, not a zigzag) and this share of the body's height.
+const WAVE_EDGES: f32 = 3.0;
+const WAVE_OF_HEIGHT: f32 = 0.02;
+/// The most an edge counts as squeezed (a share of its length).
+const MOST_SQUEEZE: f32 = 0.35;
+/// Seconds between remeasuring the rest shape while the garment's own
+/// shapes change.
+const REMEASURE: f32 = 0.5;
 
 static VERSIONS: AtomicU64 = AtomicU64::new(1);
 
@@ -63,6 +91,8 @@ pub struct GarmentSettings {
     pub stiffness: f32,
     pub damping: f32,
     pub wind_affected: bool,
+    /// How deep its folds are, from 0 (none) to 1.
+    pub folds: f32,
 }
 
 impl GarmentSettings {
@@ -88,6 +118,7 @@ impl GarmentSettings {
             stiffness: number("Stiffness", 0.8),
             damping: number("Damping", 0.15),
             wind_affected: flag("WindAffected", true),
+            folds: number("Folds", 1.0),
         }
     }
 }
@@ -96,6 +127,12 @@ impl GarmentSettings {
 #[derive(Default)]
 pub(crate) struct Garments {
     sims: HashMap<InstanceId, Sim>,
+}
+
+/// Whether a garment `distance` from the viewer is simulated, `was` it
+/// last update: within [`NEAR`], or [`FAR`] once it is.
+pub(crate) fn near(distance: f32, was: bool) -> bool {
+    distance <= if was { FAR } else { NEAR }
 }
 
 /// One garment to step: its MeshPart, settings, the body it's worn on.
@@ -112,6 +149,11 @@ pub(crate) struct Worn {
 impl Garments {
     /// The enabled ClothSimulations in the Workspace, as (ClothSimulation,
     /// garment MeshPart, the MeshPart it's worn on).
+    /// Whether `garment` was simulated last update.
+    pub(crate) fn simulates(&self, garment: InstanceId) -> bool {
+        self.sims.contains_key(&garment)
+    }
+
     pub(crate) fn wanted(world: &World) -> Vec<(InstanceId, InstanceId, InstanceId)> {
         world
             .all_of(ClassName::ClothSimulation)
@@ -166,9 +208,13 @@ impl Garments {
                     self.sims.entry(worn.garment).insert_entry(sim).into_mut()
                 }
             };
-            let targets = sim.targets(&worn);
+            let mut targets = sim.targets(&worn);
             if targets.len() != sim.x.len() {
                 continue;
+            }
+            let folding = worn.settings.folds > 0.0;
+            if folding {
+                sim.fold(&mut targets, &worn, dt);
             }
             let wind = if worn.settings.wind_affected {
                 wind
@@ -176,7 +222,7 @@ impl Garments {
                 Vec3::ZERO
             };
             sim.step(&targets, &worn, Vec3::new(0.0, -gravity, 0.0), wind, dt);
-            if !sim.radius.iter().any(|&r| r > 0.0) {
+            if !folding && !sim.radius.iter().any(|&r| r > 0.0) {
                 world.set_soft_shape(worn.garment, None);
                 continue;
             }
@@ -215,6 +261,12 @@ pub(crate) struct Sim {
     corner_of: Vec<(usize, usize)>,
     /// Particles joined by a triangle's side, one of them free to swing.
     edges: Vec<[u32; 2]>,
+    /// Every pair of particles joined by a triangle's side.
+    sides: Vec<[u32; 2]>,
+    /// How it folds, once worked out (`None` without a skeleton).
+    pub(crate) folds: Option<Folds>,
+    /// Seconds since the folds' rest shape was measured.
+    measured: f32,
     /// The particles free to swing (radius above 0).
     free: Vec<u32>,
     pub(crate) x: Vec<Vec3>,
@@ -226,7 +278,7 @@ pub(crate) struct Sim {
 impl Sim {
     /// The garment `worn` as particles at its targets, or `None` if it has
     /// no corners or no body to hang off.
-    fn new(worn: &Worn) -> Option<Self> {
+    pub(crate) fn new(worn: &Worn) -> Option<Self> {
         if worn.body.is_empty() {
             return None;
         }
@@ -265,6 +317,9 @@ impl Sim {
             looseness: worn.settings.looseness,
             particle_of,
             corner_of,
+            sides: edges.clone(),
+            folds: None,
+            measured: 0.0,
             edges,
             free: Vec::new(),
             x: Vec::new(),
@@ -284,11 +339,52 @@ impl Sim {
             .collect();
         sim.x = targets.clone();
         sim.previous = targets;
+        sim.folds = Folds::new(&sim, worn);
         Some(sim)
     }
 
+    /// Moves `targets` out into the folds the body's squeezing makes this
+    /// update, measuring the rest shape again (every [`REMEASURE`]
+    /// seconds at most) when the garment's own shapes have changed.
+    pub(crate) fn fold(&mut self, targets: &mut [Vec3], worn: &Worn, dt: f32) {
+        self.measured += dt;
+        let stale = self.folds.as_ref().is_some_and(|folds| {
+            folds
+                .weights
+                .iter()
+                .zip(worn.posed.morph_weights())
+                .any(|(was, now)| (was - now).abs() > 0.02)
+        });
+        if stale && self.measured >= REMEASURE {
+            self.folds = Folds::new(self, worn);
+            self.measured = 0.0;
+        }
+        let Some(folds) = &mut self.folds else {
+            return;
+        };
+        folds.measure(targets, worn.settings.folds);
+        let posed: Vec<_> = (0..worn.model.primitives.len())
+            .map(|index| worn.posed.primitive(&worn.model, index, 0))
+            .collect();
+        for (particle, target) in targets.iter_mut().enumerate() {
+            let depth = folds.depth[particle];
+            if depth <= 0.0 {
+                continue;
+            }
+            let (index, corner) = self.corner_of[particle];
+            let Some(normal) = posed[index].normals.get(corner) else {
+                continue;
+            };
+            let out = worn
+                .place
+                .transform_vector3(Vec3::from_array(*normal))
+                .normalize_or_zero();
+            *target += out * (depth * (1.0 + folds.phase[particle].sin()));
+        }
+    }
+
     /// Where the body puts each particle this update, in the world.
-    fn targets(&self, worn: &Worn) -> Vec<Vec3> {
+    pub(crate) fn targets(&self, worn: &Worn) -> Vec<Vec3> {
         let posed: Vec<_> = (0..worn.model.primitives.len())
             .map(|index| worn.posed.primitive(&worn.model, index, 0))
             .collect();
@@ -396,6 +492,327 @@ impl Sim {
             }
         }
     }
+}
+
+/// How a garment folds where the body squeezes it ([`Sim::fold`]): its
+/// rest shape and where its ridges run, worked out from the garment at
+/// rest in its rig's rest pose, leaning toward the shapes it wears now.
+pub(crate) struct Folds {
+    /// The shape weights the rest shape was measured with.
+    weights: Vec<f32>,
+    /// Each particle's place along its ridges' wave, in radians: it runs
+    /// along the skeleton, so ridges go across the limb, with a wobble so
+    /// they don't make perfect rings.
+    phase: Vec<f32>,
+    /// Each particle's joint that moves it most (counted from 0 for this
+    /// garment): squeezing is measured
+    /// against the rest of that joint's cloth, so a limb made longer or
+    /// shorter by the character's shape isn't taken for squeezed.
+    joint: Vec<u16>,
+    /// Each of those joints' ratios this update (kept to save
+    /// allocating).
+    ratios: Vec<Vec<f32>>,
+    /// Each side's particles, length at rest, and how much it lies along
+    /// the limb at each end (0 across it, 1 along it).
+    sides: Vec<Side>,
+    /// The wave's length.
+    wave: f32,
+    /// How far each particle was pushed out by the last update's folds,
+    /// halfway up a ridge.
+    pub(crate) depth: Vec<f32>,
+}
+
+struct Side {
+    ends: [u32; 2],
+    rest: f32,
+    along: [f32; 2],
+}
+
+impl Folds {
+    /// `sim`'s folds, or `None` if its model has no skeleton.
+    fn new(sim: &Sim, worn: &Worn) -> Option<Self> {
+        let model = &worn.model;
+        let rig = model.rig.as_ref()?;
+        let mut rest = model.rest_posed();
+        rest.set_morph_weights(worn.posed.morph_weights());
+        let place = worn.place;
+        let at: Vec<Vec3> = sim
+            .corner_of
+            .iter()
+            .map(|&(index, corner)| {
+                let at = rest
+                    .primitive(model, index, 0)
+                    .positions
+                    .get(corner)
+                    .copied()
+                    .unwrap_or_default();
+                place.transform_point3(Vec3::from_array(at))
+            })
+            .collect();
+        let limbs = Limbs::of(rest.bones(), place);
+        let mut lengths: Vec<f32> = sim
+            .sides
+            .iter()
+            .map(|&[a, b]| at[a as usize].distance(at[b as usize]))
+            .collect();
+        let height = body_height(&worn.body);
+        let wave = if lengths.is_empty() {
+            1.0
+        } else {
+            let middle = lengths.len() / 2;
+            let (_, median, _) = lengths.select_nth_unstable_by(middle, f32::total_cmp);
+            (*median * WAVE_EDGES).max(height * WAVE_OF_HEIGHT)
+        };
+        let mut phase = Vec::with_capacity(at.len());
+        let mut joint = Vec::with_capacity(at.len());
+        let mut along_limb = Vec::with_capacity(at.len());
+        for (particle, &(index, corner)) in sim.corner_of.iter().enumerate() {
+            let primitive = &model.primitives[index];
+            let joints = primitive.joints.get(corner).copied().unwrap_or_default();
+            let weights = primitive.weights.get(corner).copied().unwrap_or_default();
+            let point = at[particle];
+            let (mut way, mut run, mut round, mut total) = (Vec3::ZERO, 0.0, 0.0, 0.0);
+            let mut most = (0u16, 0.0);
+            for (&j, &weight) in joints.iter().zip(&weights) {
+                let Some(bone) = rig.joints.get(usize::from(j)).map(|joint| joint.bone) else {
+                    continue;
+                };
+                if weight <= 0.0 || bone >= limbs.axis.len() {
+                    continue;
+                }
+                let from = point - limbs.head[bone];
+                way += limbs.axis[bone] * weight;
+                run += (limbs.run[bone] + from.dot(limbs.axis[bone])) * weight;
+                round += from.dot(limbs.side[bone]) * weight;
+                total += weight;
+                if weight > most.1 {
+                    most = (j, weight);
+                }
+            }
+            let (way, run, round) = if total > 1e-6 {
+                (way.normalize_or(Vec3::Y), run / total, round / total)
+            } else {
+                (Vec3::Y, point.y, point.x)
+            };
+            let tau = std::f32::consts::TAU;
+            phase.push(tau * run / wave + 0.8 * (tau * round / (2.5 * wave)).sin());
+            joint.push(most.0);
+            along_limb.push(way);
+        }
+        let sides = sim
+            .sides
+            .iter()
+            .filter_map(|&[a, b]| {
+                let (pa, pb) = (at[a as usize], at[b as usize]);
+                let rest = pa.distance(pb);
+                (rest > 1e-6).then(|| {
+                    let dir = (pb - pa) / rest;
+                    let along = [a, b].map(|end| dir.dot(along_limb[end as usize]).powi(2));
+                    Side {
+                        ends: [a, b],
+                        rest,
+                        along,
+                    }
+                })
+            })
+            .collect();
+        // The joints counted from 0, in the order they're met.
+        let mut number: HashMap<u16, u16> = HashMap::new();
+        for joint in &mut joint {
+            let next = number.len() as u16;
+            *joint = *number.entry(*joint).or_insert(next);
+        }
+        Some(Self {
+            weights: worn.posed.morph_weights().to_vec(),
+            phase,
+            joint,
+            ratios: vec![Vec::new(); number.len()],
+            sides,
+            wave,
+            depth: vec![0.0; at.len()],
+        })
+    }
+
+    /// Works out [`depth`](Self::depth) for the particles at `targets`,
+    /// `strength` (`Folds`) of the full depth.
+    fn measure(&mut self, targets: &[Vec3], strength: f32) {
+        let count = targets.len().min(self.depth.len());
+        // How long each particle's sides are now, for their rest, along
+        // its limb.
+        let mut weight = vec![0.0f32; count];
+        let mut sum = vec![0.0f32; count];
+        for side in &self.sides {
+            let [a, b] = side.ends.map(|end| end as usize);
+            if a >= count || b >= count {
+                continue;
+            }
+            let ratio = targets[a].distance(targets[b]) / side.rest;
+            for (end, along) in [(a, side.along[0]), (b, side.along[1])] {
+                weight[end] += along;
+                sum[end] += along * ratio;
+            }
+        }
+        let ratio: Vec<Option<f32>> = (0..count)
+            .map(|i| (weight[i] > 1e-3).then(|| sum[i] / weight[i]))
+            .collect();
+        // Against the middle of the joint's own cloth.
+        for ratios in &mut self.ratios {
+            ratios.clear();
+        }
+        for (i, ratio) in ratio.iter().enumerate() {
+            if let Some(ratio) = ratio {
+                self.ratios[usize::from(self.joint[i])].push(*ratio);
+            }
+        }
+        let middle: Vec<f32> = self
+            .ratios
+            .iter_mut()
+            .map(|ratios| {
+                if ratios.is_empty() {
+                    return 0.0;
+                }
+                let half = ratios.len() / 2;
+                *ratios.select_nth_unstable_by(half, f32::total_cmp).1
+            })
+            .collect();
+        let mut squeeze: Vec<f32> = (0..count)
+            .map(
+                |i| match (ratio[i], middle.get(usize::from(self.joint[i]))) {
+                    (Some(ratio), Some(&middle)) if middle > 1e-6 => {
+                        (1.0 - ratio / middle).clamp(0.0, MOST_SQUEEZE)
+                    }
+                    _ => 0.0,
+                },
+            )
+            .collect();
+        // Smoothed twice over neighbours, so a fold fades out.
+        for _ in 0..2 {
+            let mut total = squeeze.clone();
+            let mut neighbours = vec![1.0f32; count];
+            for side in &self.sides {
+                let [a, b] = side.ends.map(|end| end as usize);
+                if a >= count || b >= count {
+                    continue;
+                }
+                total[a] += squeeze[b];
+                total[b] += squeeze[a];
+                neighbours[a] += 1.0;
+                neighbours[b] += 1.0;
+            }
+            for i in 0..count {
+                squeeze[i] = total[i] / neighbours[i];
+            }
+        }
+        // A wave `wave` long and `depth` high is longer than flat cloth by
+        // about (pi depth / wave)^2 of it: as deep as takes up the squeeze.
+        let full = self.wave / std::f32::consts::PI;
+        for (depth, squeeze) in self.depth.iter_mut().zip(&squeeze) {
+            *depth = strength * full * squeeze.sqrt();
+        }
+    }
+}
+
+/// Each bone of a rest pose, in the world: where it starts, the way its
+/// limb runs (toward the child that carries on its parent's way and most
+/// of the skeleton), how far along the skeleton from its root it starts,
+/// and a way across the limb.
+struct Limbs {
+    head: Vec<Vec3>,
+    axis: Vec<Vec3>,
+    run: Vec<f32>,
+    side: Vec<Vec3>,
+}
+
+impl Limbs {
+    fn of(bones: &[axcenity_assets::PosedBone], place: Mat4) -> Self {
+        let head: Vec<Vec3> = bones
+            .iter()
+            .map(|bone| place.transform_point3(bone.position))
+            .collect();
+        let count = bones.len();
+        let mut below = vec![1usize; count];
+        for (index, bone) in bones.iter().enumerate().rev() {
+            if let Some(parent) = bone.parent.filter(|&parent| parent < index) {
+                below[parent] += below[index];
+            }
+        }
+        let mut children = vec![Vec::new(); count];
+        for (index, bone) in bones.iter().enumerate() {
+            if let Some(parent) = bone.parent.filter(|&parent| parent < index) {
+                children[parent].push(index);
+            }
+        }
+        let from_parent = |index: usize| {
+            bones[index]
+                .parent
+                .filter(|&parent| parent < index)
+                .and_then(|parent| (head[index] - head[parent]).try_normalize())
+        };
+        let axis: Vec<Vec3> = (0..count)
+            .map(|index| {
+                let way = |child: usize| (head[child] - head[index]).try_normalize();
+                let incoming = from_parent(index);
+                let carrying_on: Vec<usize> = children[index]
+                    .iter()
+                    .copied()
+                    .filter(|&child| {
+                        incoming.is_none_or(|incoming| {
+                            way(child).is_some_and(|w| w.dot(incoming) > 0.5)
+                        })
+                    })
+                    .collect();
+                let pick = if carrying_on.is_empty() {
+                    &children[index]
+                } else {
+                    &carrying_on
+                };
+                pick.iter()
+                    .copied()
+                    .filter(|&child| way(child).is_some())
+                    .max_by_key(|&child| below[child])
+                    .and_then(way)
+                    .or(incoming)
+                    .unwrap_or(Vec3::Y)
+            })
+            .collect();
+        let mut run = vec![0.0f32; count];
+        for (index, bone) in bones.iter().enumerate() {
+            if let Some(parent) = bone.parent.filter(|&parent| parent < index) {
+                run[index] = run[parent] + head[index].distance(head[parent]);
+            }
+        }
+        let side = axis
+            .iter()
+            .map(|axis| {
+                let other = if axis.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+                axis.cross(other).normalize_or(Vec3::Z)
+            })
+            .collect();
+        Self {
+            head,
+            axis,
+            run,
+            side,
+        }
+    }
+}
+
+/// How tall the body made of `capsules` is.
+fn body_height(capsules: &[Capsule]) -> f32 {
+    let (low, high) = capsules
+        .iter()
+        .flat_map(|capsule| {
+            [
+                capsule.a.y - capsule.radius,
+                capsule.b.y - capsule.radius,
+                capsule.a.y + capsule.radius,
+                capsule.b.y + capsule.radius,
+            ]
+        })
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), y| {
+            (low.min(y), high.max(y))
+        });
+    if high > low { high - low } else { 0.0 }
 }
 
 /// How far a corner at `at` may swing: by how far it hangs off `body`.
