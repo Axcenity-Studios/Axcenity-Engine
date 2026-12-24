@@ -77,12 +77,14 @@ COLOUR = (72, 50, 38)
 #: read as stern in the smiles (the coordinator, beside his Happy, Excited
 #: and Laughing); at 0.62 they read as pencil lines. Version 3.
 THICK_INNER, THICK_TAIL = 0.8, 1.0
-#: The painting softened (a blur this wide, in its texels), made denser
-#: (its opacity to this power) and faded in over this share of the brow at
+#: The painting softened (a blur this wide, in its texels; none: blurred
+#: 1.2 and denser at 0.8 the brows read as smooth smears without hairs,
+#: the coordinator beside the locked faces, 2026-12-24), its opacity to
+#: this power (over 1 the faint hairs fainter, so the hairs show apart) and faded in over this share of the brow at
 #: the inner end: at 0.62 thick the brows read as pencil lines beside the
 #: full, soft brows of Paul's photos, which he had asked for thicker and
 #: less patchy (2026-12-24 04:59Z).
-SOFTEN, DENSER, INNER_FADE_IN = 1.2, 0.8, 0.2
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 1.15, 0.2
 #: The inner end tapered: its thickness there this share of the rest of
 #: the brow's, growing to all of it over `TAPER_OVER` of the brow. Beside
 #: Paul's Happy (2026-12-24) our inner ends were thick, blunt and dark,

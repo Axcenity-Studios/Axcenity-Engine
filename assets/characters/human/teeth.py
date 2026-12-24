@@ -14,7 +14,8 @@ This step, in plain Python with NumPy:
 - **The upper crowns are longer.** Every upper tooth corner below the front
   gum line (`GUM`, read from the teeth's own map: the enamel's last texel)
   is moved down from it by `LONGER` times its distance, and the whole upper
-  set goes up by `DOWN`'s 3.5 mm, so the gum stays under the lifted lip and
+  set goes up by `DOWN`'s 1.5 mm (the canines and beyond less long,
+  `SIDE_LONGER`), so the gum stays under the lifted lip and
   the edge ends lower: a smile that lifts the upper lip as far as
   Paul's shows teeth under it, not a strip of gum. (At 1.75 times the
   front two read as oversized, the coordinator beside his sheet.)
@@ -76,13 +77,18 @@ GUM = 1.5735
 #: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
 #: lengthened alike they hung 1.5 mm below them, larger than Paul's even
 #: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
-LONGER, MIDDLE_LONGER = 1.92, 1.67
+LONGER, MIDDLE_LONGER = 1.5, 1.4
+#: The canines and the teeth past them lengthened less (from how far out
+#: from the middle, over how far): at the front teeth's length the canines
+#: came to points like fangs with the mouth open (the coordinator beside
+#: the locked Excited and Laughing, 2026-12-24).
+SIDE_LONGER, SIDE_FROM, SIDE_OVER = 1.2, 0.011, 0.004
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
 LOWER = 0.0006
 #: How far the whole upper set then goes down (metres).
-DOWN = -0.0035
+DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
@@ -95,11 +101,11 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: The teeth's map times this (sRGB): the enamel `mouth.py` paints read as a
 #: flat, bright white beside Paul's teeth, which are a warmer ivory a little
 #: darker than the lips' highlights.
-ENAMEL_TINT = np.array([0.92, 0.89, 0.84])
+ENAMEL_TINT = np.array([0.96, 0.94, 0.89])
 #: The teeth further back darker (their share of light kept at
 #: `BACK_DEPTH` behind the front teeth, on top of `mouth.py`'s): Paul's
 #: smile darkens toward the corners, ours stayed bright to the last tooth.
-BACK_DARKEST, BACK_DEPTH = 0.45, 0.025
+BACK_DARKEST, BACK_DEPTH = 0.6, 0.025
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
@@ -342,6 +348,8 @@ def main():
     crown = ~lower & (teeth[:, 1] < GUM)
     middle = 1.0 - smooth((np.abs(teeth[:, 0]) - MIDDLE_HALF) / MIDDLE_FADE)
     longer = LONGER + (MIDDLE_LONGER - LONGER) * middle
+    side = smooth((np.abs(teeth[:, 0]) - SIDE_FROM) / SIDE_OVER)
+    longer = longer + (SIDE_LONGER - longer) * side
     moved[crown, 1] = GUM - (GUM - teeth[crown, 1]) * longer[crown]
     moved[~lower, 1] -= DOWN
     narrower(model, teeth, moved, lower)

@@ -240,11 +240,15 @@ MIDDLE_LIFT, MIDDLE_WIDTH = 0.0012, 0.006
 #: the upper lip's under the nose: from the mouth's corner, up, forward),
 #: most at its edge and none at that line, by these degrees, and kept this
 #: far in front of the teeth.
-LOWER_ROLL_AT, LOWER_ROLL = (-0.016, 0.004), 34.0
-UPPER_ROLL_AT, UPPER_ROLL = (0.013, 0.010), 24.0
+LOWER_ROLL_AT, LOWER_ROLL = (-0.016, 0.004), 26.0
+UPPER_ROLL_AT, UPPER_ROLL = (0.013, 0.010), 20.0
 ROLL_CLEAR = 0.0008
-#: The upper lip's edge brought down as it rolls, to keep the lips closed.
-ROLL_SEAL = 0.0007
+#: Rounds of holding the lips off the teeth and averaging them, and the
+#: averaging's rounds each time.
+ROLL_ROUNDS, ROLL_RELAX = 4, 3
+#: With the lower lip rolled in: its edge up, and the upper lip up off the
+#: upper teeth (at its edge, metres).
+ROLL_LOWER_UP, ROLL_UPPER_OFF = 0.0018, 0.0035
 #: The broad smile's fold: the face as Happy makes it at 1 (`SMILE_MIX`)
 #: smoothed round the mouth's corner, where its own shapes together dent
 #: the skin beside the corner with a hard edge (the coordinator,
@@ -601,7 +605,10 @@ def lip_rolls(body, model, corner):
     # the lower teeth's fronts, or the upper ones' over their edge, by how
     # far out from the middle (1 mm steps).
     rolls[0][:, 1] = np.maximum(rolls[0][:, 1], 0.0)
-    rolls[1][:, 1] = np.minimum(rolls[1][:, 1], 0.0) - ROLL_SEAL * upper ** 2
+    rolls[1][:, 1] = np.minimum(rolls[1][:, 1], 0.0)
+    # F and V: the lower lip comes up under the upper teeth's edges, which
+    # it pushes the upper lip off, so they show resting on it.
+    rolls[0][:, 1] += ROLL_LOWER_UP * lower ** 2 + ROLL_UPPER_OFF * upper
     _, teeth = part(model, "Teeth")
     lower_teeth = teeth_jaw(model) > 0.5
     fronts = []
@@ -612,13 +619,19 @@ def lip_rolls(body, model, corner):
         fronts.append(front)
     edge = teeth[~lower_teeth, 1].min()
     out = []
+    at = np.minimum(np.round(np.abs(rest[:, 0]) / 0.001).astype(int), 63)
     for moves, lip in zip(rolls, (lower, upper)):
-        moved = rest + moves
-        at = np.minimum(np.round(np.abs(rest[:, 0]) / 0.001).astype(int), 63)
-        least = np.where(moved[:, 1] < edge, fronts[0][at], fronts[1][at]) + ROLL_CLEAR
-        held = (lip > 0) & (rest[:, 2] > least) & (moved[:, 2] < least)
-        moved[held, 2] = least[held]
-        out.append(moved - rest)
+        # Held off the teeth and averaged with their neighbours by turns:
+        # held corner by corner alone, the lips' inside stood through their
+        # seam in lumps.
+        for _ in range(ROLL_ROUNDS + 1):
+            moved = rest + moves
+            least = np.where(moved[:, 1] < edge, fronts[0][at], fronts[1][at]) + ROLL_CLEAR
+            held = (lip > 0) & (rest[:, 2] > least) & (moved[:, 2] < least)
+            moves[held, 2] = (least - rest[:, 2])[held]
+            if _ < ROLL_ROUNDS:
+                moves = relaxed(body, moves, ROLL_RELAX)
+        out.append(moves)
     return out
 
 
