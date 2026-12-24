@@ -78,14 +78,96 @@ fn a_painted_bike_lane_is_one_and_a_half_metres_behind_a_solid_line() {
     assert!((lay.outer - lip).abs() < 1e-9);
     assert!((lay.inner - (lip - BIKE_LANE)).abs() < 1e-9);
     assert_eq!(lay.travel, lay.inner);
-    // A solid line each side, cut at mouths as edge lines are.
-    let lines = painted_lines(&path);
-    let bike: Vec<_> = lines
+    // Its solid line is the lane's own paint, not the road's: the road's
+    // lines stop at the travel lanes.
+    assert!(
+        painted_lines(&path)
+            .iter()
+            .all(|l| l.0.abs() < lay.inner - LINE_WIDTH)
+    );
+    let run = [DVec3::ZERO, DVec3::new(100.0, 0.0, 0.0)];
+    let body = bikeways::marks(&path, lay, &run, [false, false], false, 0.1);
+    let on_line = |p: &&[f32; 3]| (f64::from(p[2]) - lay.inner).abs() <= LINE_WIDTH / 2.0 + 1e-4;
+    let line: Vec<f64> = body
+        .positions
         .iter()
-        .filter(|l| (l.0.abs() - lay.inner).abs() < 1e-9)
+        .filter(on_line)
+        .map(|p| f64::from(p[0]))
         .collect();
-    assert_eq!(bike.len(), 2);
-    assert!(bike.iter().all(|l| !l.1 && l.3));
+    assert!(line.iter().any(|&x| x < 0.1) && line.iter().any(|&x| x > 99.9));
+    // Flat on the road: every corner at the paint's top.
+    assert!(
+        body.positions
+            .iter()
+            .all(|p| (f64::from(p[1]) - 0.1).abs() < 0.02)
+    );
+}
+
+#[test]
+fn before_a_junction_the_lines_are_dotted_and_the_buffer_bare() {
+    let mut world = World::new();
+    let path = street(&mut world, 60.0, 1.0, "Buffered");
+    let path = settings(&world, path);
+    let lay = bike_layout(&path).unwrap();
+    let run = [DVec3::ZERO, DVec3::new(200.0, 0.0, 0.0)];
+    // The right side's riders go towards the run's end, where a junction
+    // cuts it.
+    let body = bikeways::marks(&path, lay, &run, [false, true], false, 0.1);
+    let approach = 200.0 - 15.0 / 0.35;
+    let near = |x: f64, z: f64| {
+        body.positions.iter().any(|p| {
+            (f64::from(p[0]) - x).abs() < 0.3 && (f64::from(p[2]) - z).abs() < LINE_WIDTH / 2.0
+        })
+    };
+    // The inner line is solid up to the approach, then has gaps.
+    assert!(near(approach - 20.0, lay.inner));
+    let gaps = (0..40)
+        .map(|k| approach + 1.0 + k as f64)
+        .filter(|&x| x < 199.0 && !near(x, lay.inner))
+        .count();
+    assert!(gaps > 10, "{gaps}");
+    // No hatching in the approach: no triangle's middle lies in the
+    // buffer's middle there.
+    let middle = (lay.travel + lay.inner) / 2.0;
+    let hatch: Vec<f64> = body
+        .indices
+        .chunks(3)
+        .map(|t| {
+            let c = |k: usize| body.positions[t[k] as usize];
+            let (a, b, d) = (c(0), c(1), c(2));
+            DVec3::new(
+                f64::from(a[0] + b[0] + d[0]) / 3.0,
+                0.0,
+                f64::from(a[2] + b[2] + d[2]) / 3.0,
+            )
+        })
+        .filter(|m| (m.z - middle).abs() < 0.3)
+        .map(|m| m.x)
+        .collect();
+    assert!(hatch.iter().any(|&x| x < approach));
+    assert!(hatch.iter().all(|&x| x < approach), "{hatch:?}");
+}
+
+#[test]
+fn through_a_junction_the_lane_is_dotted_with_dashes_of_green() {
+    let mut world = World::new();
+    let id = street(&mut world, 30.0, 1.0, "Painted");
+    set(&mut world, id, "BikeLaneGreen", Value::Bool(true));
+    let path = settings(&world, id);
+    assert!(path.bike_lane_junctions);
+    let lay = bike_layout(&path).unwrap();
+    let run = [DVec3::ZERO, DVec3::new(30.0, 0.0, 0.0)];
+    let (white, green) = bikeways::through(&path, lay, &run, false, 0.1);
+    assert!(!white.indices.is_empty() && !green.indices.is_empty());
+    // The green stays inside the lane's lines.
+    assert!(green.positions.iter().all(|p| {
+        let z = f64::from(p[2]);
+        z > lay.inner && z < lay.outer
+    }));
+    set(&mut world, id, "BikeLaneJunctions", Value::Bool(false));
+    let off = settings(&world, id);
+    let (white, green) = bikeways::through(&off, lay, &run, false, 0.1);
+    assert!(white.indices.is_empty() && green.indices.is_empty());
 }
 
 #[test]
@@ -96,13 +178,9 @@ fn travel_lanes_share_out_what_a_buffered_bike_lane_leaves() {
     let lay = bike_layout(&path).unwrap();
     assert!((lay.inner - lay.travel - BUFFER).abs() < 1e-9);
     let lines = painted_lines(&path);
-    // The lane divider is halfway to the buffer's inner line, and both
-    // the buffer's lines are solid.
+    // The lane divider is halfway to the buffer's inner line.
     let divider = lines.iter().find(|l| l.1 && l.0 > 1.0).unwrap().0;
     assert!((divider - lay.travel / 2.0).abs() < 1e-9, "{divider}");
-    for at in [lay.travel, lay.inner] {
-        assert!(lines.iter().any(|l| (l.0 - at).abs() < 1e-9 && !l.1));
-    }
 }
 
 #[test]
@@ -127,14 +205,14 @@ fn symbols_lie_in_the_lane_facing_its_riders() {
     let lay = bike_layout(&path).unwrap();
     let run = [DVec3::ZERO, DVec3::new(300.0, 0.0, 0.0)];
     for left in [false, true] {
-        let body = bikeways::marks(&path, lay, &run, left, 0.1, 0.07);
+        let body = bikeways::marks(&path, lay, &run, [false, false], left, 0.1);
         let out = |p: &[f32; 3]| f64::from(p[2]) * if left { -1.0 } else { 1.0 };
         // Every mark is on its own side, between the travel lanes and the
         // lane's outer edge.
         assert!(
             body.positions
                 .iter()
-                .all(|p| out(p) > lay.travel && out(p) < lay.outer)
+                .all(|p| out(p) > lay.travel - LINE_WIDTH && out(p) < lay.outer)
         );
         // Symbols 4 m past the start (from the rider's side) and 50 m on:
         // two on 105 m. Hatching only in the buffer.
@@ -145,7 +223,7 @@ fn symbols_lie_in_the_lane_facing_its_riders() {
         let symbol: Vec<f64> = body
             .positions
             .iter()
-            .filter(|p| out(p) > lay.inner)
+            .filter(|p| out(p) > lay.inner + LINE_WIDTH)
             .map(along)
             .collect();
         let first = symbol.iter().copied().fold(f64::MAX, f64::min);
@@ -162,7 +240,7 @@ fn symbols_lie_in_the_lane_facing_its_riders() {
         let tip = body
             .positions
             .iter()
-            .filter(|p| out(p) > lay.inner && along(p) < 100.0)
+            .filter(|p| out(p) > lay.inner + LINE_WIDTH && along(p) < 100.0)
             .max_by(|a, b| along(a).total_cmp(&along(b)))
             .unwrap();
         assert!((out(tip) - (lay.inner + lay.outer) / 2.0).abs() < 0.1);
@@ -186,5 +264,46 @@ fn green_bike_lanes_are_their_own_painted_piece() {
         .map(|&id| world.get(id).unwrap().name().to_owned())
         .collect();
     assert!(names.iter().any(|n| n == "BikeLanePaint"), "{names:?}");
-    assert!(names.iter().any(|n| n == "WhiteLines"), "{names:?}");
+    assert!(names.iter().any(|n| n == "BikeLaneMarks"), "{names:?}");
+    // The green and the marks on it are worn paint, flat: the marks'
+    // tops a millimetre or two over the green's.
+    let piece = |name: &str| {
+        let id = *world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .find(|&&id| world.get(id).unwrap().name() == name)
+            .unwrap();
+        let variant = world.get(id).unwrap().property("MaterialVariant").cloned();
+        assert_eq!(
+            variant,
+            Some(Value::String(crate::roads::PAINT_MATERIAL.to_owned())),
+            "{name}"
+        );
+        let Some(Value::String(mesh)) = world.get(id).unwrap().property("MeshId").cloned() else {
+            panic!("{name} has no mesh");
+        };
+        let at = world
+            .get(id)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let size = world
+            .get(id)
+            .unwrap()
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        model
+            .primitives
+            .iter()
+            .flat_map(|p| p.positions.iter())
+            .map(|q| at.y + q[1] * size.y)
+            .fold(f32::MIN, f32::max)
+    };
+    let (green, marks) = (piece("BikeLanePaint"), piece("BikeLaneMarks"));
+    assert!(marks > green && marks - green < 0.012, "{green} {marks}");
 }

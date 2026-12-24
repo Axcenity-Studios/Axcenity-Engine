@@ -443,6 +443,9 @@ impl AssetBrowser {
             ItemMenu::NewVariant { path } => {
                 return Some(BrowserAction::NewVariant { path });
             }
+            ItemMenu::FitsFace { path, fits } => {
+                return Some(BrowserAction::PrefabFits { path, fits });
+            }
             ItemMenu::Duplicate { path } => {
                 return Some(BrowserAction::DuplicatePrefab { path });
             }
@@ -548,6 +551,34 @@ impl AssetBrowser {
             return Some(ItemMenu::Global {
                 path: path.to_owned(),
                 global,
+            });
+        }
+        None
+    }
+
+    /// A prefab tile's **Fits the face it's dropped on** checkbox (tool
+    /// comparison stage 7b; `app/fit_to_face.rs`).
+    fn fits_face_checkbox(&self, ui: &mut egui::Ui, path: &str) -> Option<ItemMenu> {
+        let text = self
+            .folder
+            .as_ref()
+            .and_then(|folder| std::fs::read_to_string(folder.join(path)).ok())?;
+        let mut fits = crate::app::prefab_fits(&text);
+        let response = ui
+            .checkbox(
+                &mut fits,
+                theme::with_icon(icons::FRAME_CORNERS, tr("Fits the face it's dropped on")),
+            )
+            .on_hover_text(tr(
+                "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it \
+                 turns flat against the face and takes its width and height (its Width, \
+                 Height or Depth parameters when it has them), centred on it.",
+            ));
+        if response.changed() {
+            ui.close();
+            return Some(ItemMenu::FitsFace {
+                path: path.to_owned(),
+                fits,
             });
         }
         None
@@ -1636,6 +1667,9 @@ impl AssetBrowser {
                     {
                         menu = Some(ItemMenu::NewVariant { path: path.clone() });
                         ui.close();
+                    }
+                    if let Some(chosen) = self.fits_face_checkbox(ui, &path) {
+                        menu = Some(chosen);
                     }
                 }
                 if let Some(chosen) = delete_button(ui, &name, &deletable) {

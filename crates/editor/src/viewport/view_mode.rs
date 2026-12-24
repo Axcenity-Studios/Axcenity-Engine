@@ -56,6 +56,7 @@ impl ViewMode {
                 DebugView::RayHits => tr("Ray Hits"),
                 DebugView::PathTraced => tr("Path Traced"),
                 DebugView::Illuminance => tr("Illuminance"),
+                DebugView::Sketch => tr("Sketch"),
             },
             ViewMode::CullingBounds => tr("Culling Bounds"),
             ViewMode::Acoustics => tr("Acoustics"),
@@ -100,6 +101,11 @@ impl ViewMode {
                 DebugView::Illuminance => tr(
                     "How much light reaches each surface, in lux, before its own color: from \
                      dark blue (1 lux) through green to dark red (100,000 lux, full sun).",
+                ),
+                DebugView::Sketch => tr(
+                    "An architect's hand sketch: everything white clay on paper, softly \
+                     shaded and darker in corners, with pen lines along outlines and creases \
+                     that run a little past each corner.",
                 ),
             },
             ViewMode::CullingBounds => tr(

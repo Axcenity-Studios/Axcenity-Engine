@@ -101,6 +101,22 @@ pub fn surface_under(
                     host,
                 });
             }
+            // A floor plan wall's face: a sketch on it goes in the wall.
+            Target::PlanWall { wall, .. } => {
+                let corners = loops.first().map(Vec::as_slice).unwrap_or_default();
+                let middle = if corners.is_empty() {
+                    face.anchor
+                } else {
+                    corners.iter().copied().sum::<Vec3>() / corners.len() as f32
+                };
+                return Some(Surface {
+                    origin: middle,
+                    turn: turn_up(face.normal),
+                    sketch: None,
+                    loops,
+                    host: Some(wall),
+                });
+            }
         }
     }
     if let Some(hit) = section::pick_kept(world, ray, cut, |_| false) {
