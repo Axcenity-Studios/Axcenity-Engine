@@ -23,8 +23,14 @@ use crate::asset_browser::{AssetPayload, display_name};
 use crate::prototype;
 use crate::theme::{self, icons};
 
-/// A tile's side, in points.
-pub(crate) const TILE: f32 = 44.0;
+/// A tile's narrowest width, in points: as many tiles as fit side by side
+/// share a row's width evenly.
+pub(crate) const TILE: f32 = 52.0;
+/// The space between tiles, in points.
+const GAP: f32 = 4.0;
+/// The height kept under every picture for its name: two lines, so every
+/// row lines up whether a name takes one line or two.
+const LABEL_HEIGHT: f32 = 28.0;
 /// How many picks Recent keeps.
 const RECENT: usize = 10;
 /// Picture files a material can be made from (Add your own).
@@ -228,13 +234,34 @@ fn matches(tile: &Tile, search: &str) -> bool {
     search.is_empty() || tile.name.to_lowercase().contains(&search)
 }
 
-/// Draws one tile, `chosen` outlined; returns its response.
-fn tile_button(ui: &mut egui::Ui, tile: &Tile, chosen: bool, favorite: bool) -> egui::Response {
-    let size = egui::vec2(TILE, TILE + 28.0);
+/// How wide each tile is in a row `width` points wide: as many as fit at
+/// [`TILE`] or wider, sharing the row evenly.
+pub(crate) fn tile_width(width: f32) -> f32 {
+    let columns = ((width + GAP) / (TILE + GAP)).floor().max(1.0);
+    ((width - GAP * (columns - 1.0)) / columns)
+        .floor()
+        .max(TILE)
+}
+
+/// Draws one tile `width` points wide (its picture square, a little
+/// narrower), `chosen` outlined; returns its response.
+fn tile_button(
+    ui: &mut egui::Ui,
+    tile: &Tile,
+    width: f32,
+    chosen: bool,
+    favorite: bool,
+) -> egui::Response {
+    let side = width - 6.0;
+    let size = egui::vec2(width, side + LABEL_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let palette = theme::palette(ui.ctx());
-    let picture = egui::Rect::from_min_size(rect.min, egui::vec2(TILE, TILE));
-    let painter = ui.painter_at(rect.expand2(egui::vec2(4.0, 0.0)));
+    let picture = egui::Rect::from_min_size(
+        egui::pos2(rect.center().x - side / 2.0, rect.min.y),
+        egui::vec2(side, side),
+    );
+    // The name may reach into half the gap on each side.
+    let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 2.0, 0.0)));
     match tile.picture {
         Some(id) => {
             painter.image(
@@ -265,29 +292,59 @@ fn tile_button(ui: &mut egui::Ui, tile: &Tile, chosen: bool, favorite: bool) -> 
             palette.accent,
         );
     }
-    // The name under the picture, on two lines at most; the hover has it
-    // whole.
-    let mut job = egui::text::LayoutJob::simple(
-        tile.name.clone(),
-        egui::FontId::proportional(theme::type_scale::SMALL),
-        ui.visuals().text_color(),
-        TILE + 8.0,
-    );
-    job.wrap = egui::text::TextWrapping {
-        max_width: TILE + 8.0,
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
-    job.halign = egui::Align::Center;
-    let galley = ui.painter().layout_job(job);
+    // The name under the picture, on two lines at most (the hover has it
+    // whole), a little smaller where one word wouldn't fit the width, so
+    // no word is broken in two.
+    let galley = name_galley(ui, &tile.name, width + GAP, ui.visuals().text_color());
     painter.galley(
-        egui::pos2(picture.center().x, picture.bottom() + 1.0),
+        egui::pos2(rect.center().x, picture.bottom() + 1.0),
         galley,
         ui.visuals().text_color(),
     );
     response
 }
+
+/// `name` laid out centered in two lines `width` points wide, in the small
+/// type size, or smaller (down to [`SMALLEST_NAME`]) until its longest word
+/// fits.
+fn name_galley(
+    ui: &egui::Ui,
+    name: &str,
+    width: f32,
+    color: egui::Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let widest = |size: f32| {
+        name.split_whitespace()
+            .map(|word| {
+                ui.painter()
+                    .layout_no_wrap(word.to_owned(), egui::FontId::proportional(size), color)
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max)
+    };
+    let mut size = theme::type_scale::SMALL;
+    while size > SMALLEST_NAME && widest(size) > width {
+        size -= 0.5;
+    }
+    let mut job = egui::text::LayoutJob::simple(
+        name.to_owned(),
+        egui::FontId::proportional(size),
+        color,
+        width,
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: width,
+        max_rows: 2,
+        break_anywhere: false,
+        overflow_character: Some('…'),
+    };
+    job.halign = egui::Align::Center;
+    ui.painter().layout_job(job)
+}
+
+/// The smallest type a tile's name shrinks to, in points.
+const SMALLEST_NAME: f32 = 9.0;
 
 /// Reads the pictures of `files` (the project's material files) from the
 /// Assets panel, keyed by path.
@@ -477,7 +534,8 @@ impl EditorApp {
         let current_kind = current.cloned().map(TileKind::Ready);
         let row = |ui: &mut egui::Ui, tiles: &[Tile], clicked: &mut Option<Clicked>| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
+                let width = tile_width(ui.available_width());
                 for tile in tiles.iter().filter(|tile| matches(tile, &search)) {
                     let ready = match &tile.kind {
                         TileKind::Ready(pick) => Some(pick.clone()),
@@ -492,7 +550,7 @@ impl EditorApp {
                         .as_ref()
                         .or(current.filter(|_| chosen))
                         .is_some_and(|pick| favorite_picks.contains(pick));
-                    let mut response = tile_button(ui, tile, chosen, favorite);
+                    let mut response = tile_button(ui, tile, width, chosen, favorite);
                     if let Some(entry) = &tile.entry {
                         // Dragged onto a part, the Scene view draws it in it.
                         response.dnd_set_drag_payload(AssetPayload(entry.clone()));
@@ -524,10 +582,18 @@ impl EditorApp {
                 }
             });
         };
+        // A box of its own with a solid scroll bar, so a row cut off at its
+        // bottom reads as more to scroll to, not as clipped.
+        let frame = egui::Frame::new()
+            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+            .inner_margin(egui::Margin::same(4));
+        frame.show(ui, |ui| {
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical()
             .id_salt(("material picker", id_salt))
-            .max_height(max_height)
+            .max_height(max_height - 8.0)
             .auto_shrink([false, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
             .show(ui, |ui| {
                 let searching = !search.trim().is_empty();
                 for (title, tiles) in [(tr("Favorites"), &favorites), (tr("Recent"), &recent)] {
@@ -560,14 +626,16 @@ impl EditorApp {
                         }
                         if *group == Group::Project && tiles.is_empty() {
                             ui.weak(tr(
-                                "No materials of the project's own yet. Add your own makes one from a picture.",
+                                "No custom project materials yet. Click Add your own to import an image.",
                             ));
                         }
                         row(ui, tiles, &mut clicked);
                     });
                 }
             });
+        });
         self.material_shelf.prototype_palette = palette;
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui
                 .button(theme::with_icon(icons::PLUS, tr("Add your own…")))
