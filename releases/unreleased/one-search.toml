@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "One Search in the Edit menu"
+details = "The Edit menu's Search Everything, Command Palette and Quick Open were three names for the same search. Now there is one Search… item (Ctrl+K). Ctrl+Shift+P still opens it on commands only, Ctrl+P still opens it, and typing an old name in the search still finds it."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
