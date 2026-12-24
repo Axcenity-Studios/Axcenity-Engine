@@ -23,12 +23,12 @@ const HEIGHT: f32 = 200.0;
 const SAMPLES: usize = 513;
 
 /// The ground's height at world (`x`, `z`): a valley 36 deep along X
-/// round z = -300, a ridge 45 high along X round z = 280, low wavy ground
-/// between.
+/// round z = -300 with steep sides (so its bridges' abutments stand
+/// tall), a ridge 45 high along X round z = 280, low wavy ground between.
 fn ground(x: f32, z: f32) -> f32 {
     let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
     let across = (z + 300.0).abs();
-    let valley = 36.0 * (1.0 - smooth(((across - 25.0) / 60.0).clamp(0.0, 1.0)))
+    let valley = 36.0 * (1.0 - smooth(((across - 25.0) / 22.0).clamp(0.0, 1.0)))
         + 5.0 * (1.0 - (across / 14.0).min(1.0)).powi(2);
     let ridge = 45.0 * (1.0 - smooth((((z - 280.0).abs() - 50.0) / 70.0).clamp(0.0, 1.0)));
     20.0 - valley + ridge + 0.6 * (x / 17.0).sin() + 0.5 * (z / 13.0).cos()
@@ -72,13 +72,29 @@ fn make_road_structures_project() {
     app.road_draw.elevation = Elevation::Bridge;
     app.road_draw.height = 2.0;
     app.road_draw.ramps = true;
+    // `AXCENITY_STRUCTURES_ONLY` (bridge kinds, comma separated): just
+    // those bridges, a lighter project for a renderer with little memory.
+    let only = std::env::var("AXCENITY_STRUCTURES_ONLY").ok();
+    let wanted = |kind: BridgeKind| {
+        only.as_deref()
+            .is_none_or(|only| only.split(',').any(|k| k.trim() == kind.name()))
+    };
     for (k, kind) in BridgeKind::ALL.into_iter().enumerate() {
+        if !wanted(kind) {
+            continue;
+        }
         app.road_draw.bridge = kind;
         let x = -450.0 + 180.0 * k as f32;
         draw(
             &mut app,
             [Vec3::new(x, 20.0, -500.0), Vec3::new(x, 20.0, -100.0)],
         );
+    }
+    if only.is_some() {
+        app.generate_frame();
+        assert!(app.save(), "saved");
+        eprintln!("made {}", folder.display());
+        return;
     }
     // Both tunnels through the ridge.
     app.road_draw.elevation = Elevation::Tunnel;
