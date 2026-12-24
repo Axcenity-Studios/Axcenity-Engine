@@ -95,6 +95,47 @@ fn drawing_a_road_makes_its_spline_path_and_ground_in_one_undo_step() {
 }
 
 #[test]
+fn laid_as_it_is_drawn_each_leg_extends_one_road_and_is_its_own_undo_step() {
+    use crate::viewport::road::RoadAction;
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    assert!(app.road_draw.lay_as_you_go);
+    let a = Vec3::new(-60.0, 14.0, 0.0);
+    let b = Vec3::new(0.0, 20.0, 0.0);
+    let c = Vec3::new(60.0, 26.0, 10.0);
+    // The first leg is laid as soon as its end is clicked.
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    // The next carries the same road on, as its own step.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 1);
+    // Finishing with nothing new adds no step and lets the road go.
+    app.road_action(RoadAction::Finish(vec![a, b, c]));
+    assert_eq!(app.laying_road, None);
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    // Undo takes back one leg at a time.
+    app.undo();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    app.undo();
+    assert!(app.world.get(path).is_none());
+    // The next road drawn is a new one, laid as it's drawn.
+    app.road_action(RoadAction::Lay(vec![b, c]));
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let laying = app.laying_road.expect("a new road being laid");
+    let spline = app.world.get(laying).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+}
+
+#[test]
 fn a_kind_button_sets_a_path_up_as_another_kind_in_one_step() {
     let (mut app, terrain) = sloped_ground();
     let path = app

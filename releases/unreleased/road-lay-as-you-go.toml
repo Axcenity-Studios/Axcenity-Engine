@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roads are laid as you draw them"
+details = "The Draw Road tool lays each leg as soon as you click its end and carries on from there, with no Enter needed: a click on another road joins it and ends the road, and double-click, Enter or Esc ends it too. Each leg is its own undo step. Lay as you go in the Roads panel turns it off."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,8 +1,12 @@
 //! The Draw Road tool in the Scene View (`docs/architecture/splines.md`,
-//! Drawing roads): click points on the ground and press Enter (or
-//! double-click the last one) for a road, path or trail through them. The
-//! app makes the Spline, its points and the TerrainPath, and shapes the
-//! ground under it, as one undo step (`app/roads.rs`).
+//! Drawing roads): click points on the ground for a road, path or trail
+//! through them. With the Roads panel's Lay as you go (on by default)
+//! each leg is laid as soon as its end is clicked, and drawing carries on
+//! from there until a click on another road joins it, a double-click,
+//! Enter or Escape; with it off, the whole road is laid on Enter (or a
+//! double-click on the last point). The app makes the Spline, its points
+//! and the TerrainPath, and shapes the ground under it, each leg one undo
+//! step (`app/roads.rs`).
 //!
 //! Like the Angular tool, each turn snaps to whole steps of the Rotate
 //! snap (15° unless it's set otherwise; the first leg's heading snaps
@@ -144,8 +148,12 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
 /// What the Draw Road tool did this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoadAction {
-    /// A road through these points (two or more), in the world.
+    /// A road through these points (two or more), in the world: the last
+    /// of it, when it was laid as it was drawn.
     Finish(Vec<Vec3>),
+    /// Laying as it's drawn: the road so far (two or more points), laid
+    /// now, with more to come.
+    Lay(Vec<Vec3>),
     /// A grid of streets: a ring round it and the streets across it.
     Grid(Vec<road_draw::Street>),
     /// A roundabout's ring through these points, round to the first again.
@@ -164,6 +172,9 @@ pub struct RoadDrawing<'a> {
     /// About how far apart a grid's streets are (units).
     pub block: f32,
     pub roads: &'a [NearbyRoad],
+    /// Lay each leg (or curve stretch) as soon as it's clicked, carrying
+    /// on from its end, rather than all of it on Enter.
+    pub lay_as_you_go: bool,
 }
 
 /// Units between the points a curve stretch is laid through.
@@ -345,10 +356,19 @@ impl RoadToolInput {
             if self.points.is_empty() {
                 return Some(RoadAction::Stop);
             }
+            // What's laid stays: Escape only stops drawing more of it.
+            let laid = drawing.lay_as_you_go
+                && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
+                && self.points.len() >= 2;
+            let points = std::mem::take(&mut self.points);
             self.stop();
             self.mode = drawing.mode;
+            if laid {
+                return Some(RoadAction::Finish(points));
+            }
             return None;
         }
+        let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
         }
@@ -486,6 +506,15 @@ impl RoadToolInput {
                 }
                 if response.double_clicked() && !alt {
                     finish = true;
+                }
+                // Laying as it's drawn: each leg goes down when it's
+                // clicked, and one ending on a road joins it and finishes.
+                if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
+                    if matches!(self.snapped, Some(Snapped::End | Snapped::Road)) {
+                        finish = true;
+                    } else {
+                        return Some(RoadAction::Lay(self.points.clone()));
+                    }
                 }
             }
         }
