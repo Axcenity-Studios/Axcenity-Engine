@@ -30,7 +30,7 @@ const SOCKET: &[(f64, f64)] = &[(0.0, 25.0), (150.0, 25.0), (150.0, -80.0)];
 /// How far the ropes come down at each end, and the anchor block they
 /// meet the ground in (along, across, up).
 const END: f64 = 10_500.0;
-const ANCHOR: [f64; 3] = [1200.0, 600.0, 180.0];
+const ANCHOR: [f64; 3] = [1200.0, 600.0, 100.0];
 /// Units between the points a rope's sweep bends at.
 const ROPE_STEP: f64 = 2.0;
 

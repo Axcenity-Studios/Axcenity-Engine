@@ -49,6 +49,10 @@ const LINKS: usize = 3;
 const LINK: [f64; 2] = [70.0, 30.0];
 const WIRE: f64 = 5.0;
 const CHAIN_FROM: f64 = 90.0;
+/// How far over the top the chain's ends are held (by eye bolts), and
+/// how far over it the pin's head stands.
+const CHAIN_UP: f64 = 22.0;
+const PIN_OVER: f64 = 30.0;
 
 const ORANGE: Color3 = Color3::new(0.93, 0.36, 0.06);
 const WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
@@ -157,7 +161,7 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) -> Result<(), String> {
             &mut pins,
             steel::bar(
                 centre + DVec3::Y * (80.0 * MM),
-                centre + DVec3::Y * ((KNUCKLES[3].0 + KNUCKLE[2] / 2.0 + 25.0) * MM),
+                centre + DVec3::Y * ((shape.top() + PIN_OVER) * MM),
                 frame.right,
                 [PIN / 2.0 * MM; 2],
                 [PIN / 2.0 * MM; 2],
@@ -165,8 +169,12 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) -> Result<(), String> {
                 0.0,
             ),
         );
-        let from = frame.at(1.0, middle, shape.top()) - forward * (CHAIN_FROM * MM);
-        let to = next.at(0.0, middle, next.shape.top()) + next.forward() * (CHAIN_FROM * MM);
+        let from = frame.at(1.0, middle, shape.top() + CHAIN_UP) - forward * (CHAIN_FROM * MM);
+        let to =
+            next.at(0.0, middle, next.shape.top() + CHAIN_UP) + next.forward() * (CHAIN_FROM * MM);
+        for (at, way) in [(from, forward), (to, -next.forward())] {
+            add(&mut pins, eye_bolt(at, way, frame.right));
+        }
         add(&mut chains, chain(from, to, frame.right)?);
     }
     let [orange, white] = colours;
@@ -213,7 +221,8 @@ fn chain(from: DVec3, to: DVec3, side: DVec3) -> Result<Body, String> {
         })
         .collect();
     let span = to - from;
-    let sag = (span.length() * 0.18).min(60.0 * MM);
+    // Hung over the joint between eye bolts on the tops, it hardly sags.
+    let sag = (span.length() * 0.05).min(12.0 * MM);
     let point = |t: f64| from + span * t - DVec3::Y * (sag * 4.0 * t * (1.0 - t));
     for k in 0..LINKS {
         let t = (k as f64 + 0.5) / LINKS as f64;
@@ -240,4 +249,31 @@ fn chain(from: DVec3, to: DVec3, side: DVec3) -> Result<Body, String> {
         add(&mut body, profile::sweep(&wire, &ring, &how)?);
     }
     Ok(body)
+}
+
+/// An eye bolt standing on a segment's top, its eye at `eye`, the
+/// eye's ring facing `way` (along the barrier).
+fn eye_bolt(eye: DVec3, way: DVec3, side: DVec3) -> Body {
+    let mut body = steel::bar(
+        eye - DVec3::Y * ((CHAIN_UP + 4.0) * MM),
+        eye - DVec3::Y * (6.0 * MM),
+        side,
+        [5.0 * MM; 2],
+        [5.0 * MM; 2],
+        1.0 * MM,
+        0.0,
+    );
+    add(
+        &mut body,
+        steel::bar(
+            eye - way * (8.0 * MM),
+            eye + way * (8.0 * MM),
+            side,
+            [4.0 * MM, 9.0 * MM],
+            [4.0 * MM, 9.0 * MM],
+            1.0 * MM,
+            0.0,
+        ),
+    );
+    body
 }
