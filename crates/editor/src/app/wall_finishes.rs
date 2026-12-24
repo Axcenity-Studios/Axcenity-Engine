@@ -120,10 +120,9 @@ fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui::TextureHan
             let material = built_in(finish)?;
             let image = image::load_from_memory(material.color.1).ok()?;
             // A third of a map: about a metre of the finish, from the
-            // floor up. The maps are stored upside down (`assets/finishes`'
-            // bake.py), so it's turned upright.
+            // floor up (a map's bottom rows are the wall's foot).
             let (width, height) = (image.width() / 3, image.height() / 3);
-            let crop = image.crop_imm(0, 0, width, height).flipv();
+            let crop = image.crop_imm(0, image.height() - height, width, height);
             let small = crop
                 .resize_exact(48, 48, image::imageops::FilterType::Triangle)
                 .to_rgba8();

@@ -333,9 +333,10 @@ impl HostSocket {
         Ok(())
     }
 
-    /// Sends what renet has for each player.
+    /// Sends what renet has for each of its players (netcode's: Steam's,
+    /// WebSockets' and the loopback's go their own ways).
     pub fn send_packets(&mut self, server: &mut RenetServer) {
-        for id in server.clients_id() {
+        for id in self.netcode.clients_id() {
             let Ok(packets) = server.get_packets_to_send(id) else {
                 continue;
             };

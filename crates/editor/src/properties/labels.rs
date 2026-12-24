@@ -298,6 +298,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Ceiling", tr_key("Ceiling")),
                     ("CeilingColor", tr_key("Ceiling color")),
+                    ("HasRoof", tr_key("Roof over it")),
                 ],
             ),
             (
@@ -510,6 +511,9 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
+                    ("Height", tr_key("Peak height")),
+                    ("LowerPitch", tr_key("Lower pitch")),
+                    ("BreakHeight", tr_key("Break height")),
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
@@ -530,6 +534,8 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
+            // Roofing materials.
+            (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),

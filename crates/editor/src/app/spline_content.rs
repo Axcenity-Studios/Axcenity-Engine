@@ -27,6 +27,7 @@ impl EditorApp {
             return;
         }
         self.install_used_wall_finishes();
+        self.install_used_roof_coverings();
         // Each copy in a Collaborate session makes its own, so they're
         // never sent.
         let generators = &mut self.generators;

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Downloaded / Imported Assets is part of the Depot"
+details = "The Depot and the Downloaded / Imported Assets tab are one tab now. A switch at the Depot's top picks Browse (search ambientCG, Poly Haven and Openverse, or list your library) or Downloaded / Imported (every asset downloaded or imported, by type). Saved layouts with the old tab open the Depot."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = [1293]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

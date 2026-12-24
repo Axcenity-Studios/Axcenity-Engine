@@ -5315,12 +5315,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "Shape",
-        "Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it) or Hip (every wall sloping in), over any outline (`PlanRoofShape`).",
+        "Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it), Hip (every wall sloping in), Gambrel (a barn's gable, its slopes steep below and shallow above), Mansard (a hip roof with steep sides under a shallow top), Saltbox (a gable with its ridge a third of the way back, its long shallow back over the longest wall), DutchGable (a hip roof with a small gable on top at each short end), ClippedGable (a gable whose ends' tops are cut back by small hips) or Pyramid (every wall sloping in to one point over the middle), over any outline (`PlanRoofShape`).",
     ),
     (
         ClassName::PlanRoof,
         "Pitch",
-        "How steeply its slopes rise, in degrees (0 to 75).",
+        "How steeply its slopes rise, in degrees (0 to 75): a gambrel's or mansard's upper slopes. A pyramid's slopes over the walls farthest from its middle; the nearer ones are steeper.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Height",
+        "How high its peak (or a shed's high side) stands over the walls' tops, in units. 0 (the default) lets Pitch set it; above 0 it sets the slopes' pitch (a gambrel's or mansard's upper slopes) so the peak reaches it.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "LowerPitch",
+        "How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 60 for a gambrel, 72 for a mansard.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BreakHeight",
+        "In units over the walls' tops: where a gambrel's or mansard's slopes bend, where a Dutch gable's small gables start or where a clipped gable's hips start. 0 (the default) is a share of the roof's height.",
     ),
     (
         ClassName::PlanRoof,
@@ -5931,6 +5946,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "WallFinishColor",
         "The colour its wall finish is tinted; white (the default) shows it as pictured.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "HasRoof",
+        "If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
@@ -9799,7 +9819,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
-            "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::Sketch => {
             "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."

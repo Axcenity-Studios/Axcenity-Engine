@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Each variation of a scanned plant keeps its own far copies"
+details = "A model whose objects share one material, as a Megascans plant's variations do, gave every object's LOD1 and LOD2 copies to the first object, so that one drew all of them far away and the others had none. Each object's copies now go to the object they're named for."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

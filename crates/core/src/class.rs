@@ -3795,7 +3795,7 @@ impl ClassName {
                 // Every wall's height and thickness, unless it sets its own.
                 ("WallHeight", Value::Number(10.0)),
                 ("WallThickness", Value::Number(1.0)),
-                ("WallMaterial", Value::Material(Material::SmoothPlastic)),
+                ("WallMaterial", Value::Material(Material::Plastic)),
                 // A material file (as a part's MaterialVariant) the walls
                 // are drawn with instead of WallMaterial. "" for none.
                 ("WallMaterialVariant", Value::String(String::new())),
@@ -3974,6 +3974,9 @@ impl ClassName {
                 // WallFinishColor.
                 ("WallFinish", enum_item("PlanWallFinish", "Default")),
                 ("WallFinishColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                // False leaves it open to the sky: no roof covers it (a
+                // courtyard, a walled garden, a yard).
+                ("HasRoof", Value::Bool(true)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4077,7 +4080,7 @@ impl ClassName {
                 ("Shape", enum_item("PlanColumnShape", "Round")),
                 // A base at its foot and a cap at its top.
                 ("Trim", Value::Bool(true)),
-                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Material", Value::Material(Material::Plastic)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
@@ -4146,8 +4149,19 @@ impl ClassName {
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
+                // Degrees its slopes rise (a gambrel's or mansard's upper
+                // slopes).
                 ("Pitch", Value::Number(30.0)),
+                // How high its peak stands over the walls' tops, in units;
+                // 0 lets Pitch set it.
+                ("Height", Value::Number(0.0)),
+                // Degrees a gambrel's or mansard's lower slopes rise; 0 for
+                // the shape's own (60 and 72).
+                ("LowerPitch", Value::Number(0.0)),
+                // Units over the walls' tops where a gambrel's or mansard's
+                // slopes bend, a Dutch gable's small gables start or a
+                // clipped gable's hips start; 0 for the shape's own share.
+                ("BreakHeight", Value::Number(0.0)),
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
@@ -4187,6 +4201,10 @@ impl ClassName {
                 ("GableAccent", Value::String(String::new())),
                 // Its width in units; 0 is a share of the gable's width.
                 ("GableAccentWidth", Value::Number(0.0)),
+                // Roofing materials: what covers it. Plain is its Material
+                // and MaterialVariant; a covering stands in for both, tinted
+                // by Color, with its own ridge caps and eave pieces.
+                ("Covering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

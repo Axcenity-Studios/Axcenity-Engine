@@ -1074,6 +1074,10 @@ struct ProbeLight {
     facing: vec3<f32>,
     toward: vec3<f32>,
     left: f32,
+    // The share the volumes gave up where too few of their probes see the
+    // surface to say what lights it (`PROBES_SEEN_TRUSTED`): not the sky's,
+    // unless the weather field's roofs say it's open (`sky_open`).
+    doubted: f32,
 }
 
 // How far apart a volume's probes stand, along the axis they're closest
@@ -1211,6 +1215,7 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
     var color = vec3<f32>(0.0);
     var toward = vec3<f32>(0.0);
     var left = 1.0;
+    var doubted = 0.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
@@ -1302,13 +1307,16 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             color += weight * trusted * max(light, vec3<f32>(0.0));
             let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
             toward += weight * trusted * max(along, vec3<f32>(0.0));
+            doubted += weight * (1.0 - trusted);
+        } else {
+            doubted += weight;
         }
         left -= weight;
         if left <= 0.001 {
             break;
         }
     }
-    return ProbeLight(color, toward, left);
+    return ProbeLight(color, toward, left, doubted);
 }
 
 // The diffuse light around a surface, and how much of the open sky's
@@ -1355,8 +1363,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     environment: f32) -> Surroundings {
     let toward = dominant(n, r, roughness);
     let parts = surrounding_parts(position, n, toward);
-    // The sky's share, less what a roof over it hides (`sky_open`).
-    let open = parts.left * sky_open(position, n);
+    // The sky's share, less what a roof over it hides, and what the probes
+    // doubted where nothing is over it (`sky_open`).
+    let roofs = sky_open(position, n);
+    let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
     if parts.left >= 0.999 {
@@ -2667,13 +2677,25 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 // that, whatever is over it.
 const SKY_UNDER_ROOF: f32 = 0.15;
 const SKY_OPEN_OUT: f32 = 1.0;
-fn sky_open(position: vec3<f32>, n: vec3<f32>) -> f32 {
+//
+// y is how much of the share the light probes doubted
+// (`ProbeLight::doubted`) is the sky's: as open as the field's roofs say,
+// and none without the field (`SkyOcclusion` off, or no field yet). Too
+// few of a volume's probes see a surface next to a wall thinner than their
+// spacing: in a closed hallway they're outside it, in the sunlit yard, and
+// their light can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open
+// room most of them stand in its walls and outside, and its shaded wall
+// went nearly black under the open sky (Paul, 2026-12-23). One read of the
+// field gives both: WGSL inlines every call, and a second
+// `weather_exposure_at` in the same shader ran lavapipe's compiler out of
+// memory.
+fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
     let strength = frame.ambient.w;
     if strength <= 0.0 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
-        return 1.0;
+        return vec2<f32>(1.0, 0.0);
     }
     let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
-    return mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength);
+    return vec2<f32>(mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength), open * strength);
 }
 
 // How open to the sky `p` is by the near weather field's roofs, blended

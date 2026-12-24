@@ -396,6 +396,21 @@ fn a_roof_is_added_over_the_walls_and_its_shape_changed_in_one_step() {
     assert_eq!(shape(&app), RoofShape::Hip);
     app.generate_frame();
     assert_eq!(pieces(&app, "Gable"), 0);
+    // A mansard takes a nearly flat top in the same step, and gives the
+    // default pitch back after.
+    let pitch = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().roofs[0].pitch;
+    app.change_roof_shape(roof, RoofShape::Mansard);
+    app.history.seal();
+    assert_eq!(pitch(&app), 15f32.to_radians());
+    app.change_roof_shape(roof, RoofShape::Gambrel);
+    app.history.seal();
+    assert_eq!(pitch(&app), 30f32.to_radians());
+    app.undo();
+    app.undo();
+    assert_eq!(
+        (shape(&app), pitch(&app)),
+        (RoofShape::Hip, 30f32.to_radians())
+    );
     app.undo();
     assert_eq!(shape(&app), RoofShape::Gable);
     app.undo();
