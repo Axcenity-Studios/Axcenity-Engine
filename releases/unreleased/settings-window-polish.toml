@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "A tidier Settings window, and the editor in US spelling"
+details = "Numbers in Settings use the same flat scrub bars as Properties. Viewport's overlays sit in two columns, and Shortcuts groups fold to their names. External tools no longer repeats each section's name, and an empty Blender box says Not found. Asset libraries says when you have none, This project's links are a 2×2 grid, and Security's Add buttons look like buttons. Long hints wrap instead of stretching the window past its title bar, in every language. Menu paths in tips show › instead of a missing-glyph box, and the interface now spells color, gray, center, license and favorites the US way."
+features = []
+prs = [1370]

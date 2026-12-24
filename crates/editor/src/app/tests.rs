@@ -1134,7 +1134,7 @@ fn the_animation_tab_says_where_you_are_and_fits_any_shape() {
     let clip = format!("assets/animations/{safe}/{safe}.anim.json");
     assert_eq!(
         app.animation.breadcrumb_text(&app.world),
-        format!("{name} ▸ {safe}")
+        format!("{name} › {safe}")
     );
 
     // A state machine playing the clip, given to its Animator.
@@ -1148,7 +1148,7 @@ fn the_animation_tab_says_where_you_are_and_fits_any_shape() {
         .open_controller(&folder, &app.assets, &machine, None, &mut app.output);
     assert_eq!(
         app.animation.breadcrumb_text(&app.world),
-        format!("{name} ▸ State Machine")
+        format!("{name} › State Machine")
     );
 
     for view in ["state-machine", "clip"] {
@@ -1158,7 +1158,7 @@ fn the_animation_tab_says_where_you_are_and_fits_any_shape() {
                 .open_state(&folder, &app.assets, &safe, &mut app.world, &mut app.output);
             assert_eq!(
                 app.animation.breadcrumb_text(&app.world),
-                format!("{name} ▸ State Machine ▸ {safe}")
+                format!("{name} › State Machine › {safe}")
             );
         }
         for (size, shape) in [
@@ -1193,7 +1193,7 @@ fn the_animation_tab_says_where_you_are_and_fits_any_shape() {
     app.animation.go_to_state_machine();
     assert_eq!(
         app.animation.breadcrumb_text(&app.world),
-        format!("{name} ▸ State Machine")
+        format!("{name} › State Machine")
     );
     let _ = std::fs::remove_dir_all(&folder);
 }

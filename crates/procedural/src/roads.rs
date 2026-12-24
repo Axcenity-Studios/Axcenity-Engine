@@ -1,5 +1,5 @@
-//! What a TerrainPath lays on the ground: its road's surface (asphalt or
-//! concrete), the paint on it (a centre line, lines between lanes, edge
+//! What a TerrainPath lays on the ground: its road's surface (asphalt,
+//! concrete, stone setts, or a boardwalk's boards), the paint on it (a centre line, lines between lanes, edge
 //! lines), a concrete curb and gutter along each edge and a sidewalk
 //! behind each curb. Each is a profile swept along the road's line
 //! ([`road_line`]: its Spline's curve, or the ground beside it smoothed
@@ -11,18 +11,29 @@
 //! lays the ground ([`PathSettings::ground_offset`]), and every piece
 //! reaches [`BURY`] below it, so a road over ground Apply hasn't shaped yet
 //! shows no gap under its edge. A path with no surface, curbs or sidewalk
-//! (a trail or a gravel path, painted on the ground) makes nothing here.
+//! (a trail or a gravel path, painted on the ground) makes nothing here
+//! but its wear.
+//!
+//! With `Wear` above 0 it also lays wear decals (ProjectedDecals named
+//! Wear, from `wear_decals::wear_along`): cracks, patches, tyre marks and
+//! stains on asphalt, gravel and leaves against its curbs, and a worn dirt
+//! trail down an unpaved path that isn't gravel. Their seed comes from the
+//! road's line, so every device lays the same ones.
 
 use axcenity_assets::{Assets, Model, Primitive};
-use axcenity_core::{Color3, InstanceId, Material, Value, World};
+use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
-use crate::paths::{CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line};
+use crate::paths::{
+    CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
+};
 use crate::road_props;
 use crate::sketch::material_look;
-use crate::{NEXT_MODEL, Outcome, add_result, vector3};
+use crate::structures::{self, StructureSettings};
+use crate::wear_decals::{PlacedWear, Wear, wear_along};
+use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
 const BURY: f64 = 0.8;
@@ -39,6 +50,10 @@ const DASH: f64 = 8.6;
 const DASH_GAP: f64 = 25.7;
 /// Units in from the edge of the surface (or the gutter) an edge line runs.
 const EDGE_LINE_IN: f64 = 0.5;
+/// Units out from the middle a road with a median barrier paints its
+/// centre line, each side: clear of the barrier's foot (60 cm across) by
+/// about 50 cm.
+const MEDIAN_LINE: f64 = 2.4;
 /// Units the gutter's outer edge sinks below the surface, so water runs to
 /// the curb.
 const GUTTER_FALL: f64 = 0.06;
@@ -54,9 +69,27 @@ const STOP_WIDTH: f64 = 0.9;
 const SHORTEST_LINE: f64 = 8.0;
 const STRIPE: f64 = 1.4;
 
+/// A boardwalk's boards: how far along the road each is across (about
+/// 14 cm), the gap between two, how thick each is, how far its top stands
+/// above the road's surface and how far below that the dark deck under
+/// the gaps lies (it's what's walked on, so it's close).
+const PLANK_ALONG: f64 = 0.4;
+const PLANK_GAP: f64 = 0.05;
+const PLANK_THICK: f64 = 0.12;
+const PLANK_RISE: f64 = 0.12;
+const PLANK_GAP_DEPTH: f64 = 0.03;
+/// How much longer or shorter than the walk is wide one board may be,
+/// and how far off the middle, so their ends don't line up.
+const PLANK_RAGGED: f64 = 0.08;
+
 /// Colours (sRGB) of what a road is made of.
 const ASPHALT: Color3 = Color3::new(0.27, 0.27, 0.28);
 const CONCRETE: Color3 = Color3::new(0.62, 0.62, 0.6);
+/// Grey stone, as the setts are drawn without their photographs.
+const SETTS: Color3 = Color3::new(0.45, 0.44, 0.42);
+/// Weathered boards, and the dark between them.
+const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
+const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
 const SIDEWALK: Color3 = Color3::new(0.7, 0.69, 0.66);
 const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
@@ -86,7 +119,13 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
     let mut out = Vec::new();
     if path.surface != Surface::None && half - gutter > 0.0 {
         let edge = half - gutter;
-        out.push(("Surface", rectangle(-edge, edge, -BURY, top), false));
+        // Boards stand on it, so it shows only between them.
+        let under = if path.surface == Surface::Planks {
+            top + PLANK_RISE - PLANK_GAP_DEPTH
+        } else {
+            top
+        };
+        out.push(("Surface", rectangle(-edge, edge, -BURY, under), false));
     }
     let curb_top = top + f64::from(path.curb_height);
     if path.curbs {
@@ -135,13 +174,25 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     }
     let mut lines = Vec::new();
     let center = path.center_color;
+    // With a median barrier the centre line is painted each side of it,
+    // where the lanes start.
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let mut middle = |at: f64, dashed: bool| {
+        if inner > 0.0 {
+            lines.push((at - inner, dashed, center, false));
+            lines.push((at + inner, dashed, center, false));
+        } else {
+            lines.push((at, dashed, center, false));
+        }
+    };
     match path.center_line {
         Line::None => {}
-        Line::Dashed => lines.push((0.0, true, center, false)),
-        Line::Solid => lines.push((0.0, false, center, false)),
+        Line::Dashed => middle(0.0, true),
+        Line::Solid => middle(0.0, false),
+        Line::DoubleSolid if inner > 0.0 => middle(0.0, false),
         Line::DoubleSolid => {
-            lines.push((-DOUBLE_GAP / 2.0, false, center, false));
-            lines.push((DOUBLE_GAP / 2.0, false, center, false));
+            middle(-DOUBLE_GAP / 2.0, false);
+            middle(DOUBLE_GAP / 2.0, false);
         }
     }
     // Between lanes going the same way, each side of the middle.
@@ -152,7 +203,7 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
         usable
     };
     for k in 1..lanes {
-        let at = edge * f64::from(k) / f64::from(lanes);
+        let at = inner + (edge - inner) * f64::from(k) / f64::from(lanes);
         lines.push((at, true, WHITE_PAINT, false));
         lines.push((-at, true, WHITE_PAINT, false));
     }
@@ -265,23 +316,91 @@ fn paint_piece(name: &'static str, color: Color3) -> Piece {
 
 /// The look of the solid piece called `name` on `path`.
 fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
-    let (color, variant) = match name {
-        "Surface" | "Corners" if path.surface == Surface::Asphalt => {
-            (ASPHALT, path.surface_variant.clone())
-        }
-        "Surface" | "Corners" => (CONCRETE, path.surface_variant.clone()),
-        "Curbs" => (CURB, String::new()),
-        _ => (SIDEWALK, String::new()),
+    let variant = path.surface_variant.clone();
+    let (material, color, variant) = match (name, path.surface) {
+        ("Surface" | "Corners", Surface::Asphalt) => (Material::Concrete, ASPHALT, variant),
+        // Stone, so it sounds like stone underfoot.
+        ("Surface" | "Corners", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
+        ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
+        ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
+        ("Curbs", _) => (Material::Concrete, CURB, String::new()),
+        _ => (Material::Concrete, SIDEWALK, String::new()),
     };
     Piece {
         name,
         body: Body::default(),
-        material: Material::Concrete,
+        material,
         color,
         variant,
         collides: true,
         shadow: !matches!(name, "Surface" | "Corners"),
     }
+}
+
+/// A boardwalk's boards along `open` (`length` units long), laid across
+/// it, each a little longer or shorter and its grain shifted, where its
+/// surface is (not where `surface_cut` takes it away). They're only seen:
+/// the deck under them is what's walked on.
+fn boards(
+    path: &PathSettings,
+    open: &[DVec3],
+    length: f64,
+    surface_cut: &[(f64, f64)],
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let half = f64::from(path.width) / 2.0;
+    if half <= PLANK_RAGGED * 2.0 {
+        return Ok(());
+    }
+    let top = f64::from(SURFACE_RISE) + PLANK_RISE;
+    let how = Sweep {
+        tile: TILE,
+        ..Sweep::default()
+    };
+    let pitch = PLANK_ALONG + PLANK_GAP;
+    for (a, b) in kept(length, &[surface_cut]) {
+        let count = ((b - a + PLANK_GAP) / pitch).floor() as usize;
+        // Centred in the run, so its ends have the same margin.
+        let start = a + (b - a - (count as f64 * pitch - PLANK_GAP)) / 2.0;
+        for k in 0..count {
+            let from = start + k as f64 * pitch;
+            let run = cut(open, from, from + PLANK_ALONG);
+            if run.len() < 2 {
+                continue;
+            }
+            let at = (from * 7.31).to_bits();
+            let shake = |salt: u64| plank_noise(at ^ salt) * 2.0 - 1.0;
+            let reach = half - PLANK_RAGGED + shake(1) * PLANK_RAGGED * 0.5;
+            let off = shake(2) * PLANK_RAGGED * 0.5;
+            let outline = rectangle(-reach + off, reach + off, top - PLANK_THICK, top);
+            let mut part = profile::sweep(&outline, &run, &how)?;
+            let grain = [plank_noise(at ^ 3) as f32, plank_noise(at ^ 4) as f32 * 4.0];
+            for uv in &mut part.uvs {
+                uv[0] += grain[0];
+                uv[1] += grain[1];
+            }
+            part.pieces.clear();
+            put(pieces, "Boards", part, || Piece {
+                name: "Boards",
+                body: Body::default(),
+                material: Material::Wood,
+                color: BOARDS,
+                variant: String::new(),
+                collides: false,
+                shadow: true,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// 0 to 1, the same for the same `seed`.
+fn plank_noise(seed: u64) -> f64 {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x ^= x >> 31;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 29;
+    (x >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// The pieces `path` lays along `line` (world points), less what `cuts`
@@ -357,6 +476,9 @@ fn pieces(
             let part = profile::sweep(&outline, &run, &how(flip))?;
             put(&mut pieces, name, part, || solid_piece(path, name));
         }
+    }
+    if path.surface == Surface::Planks {
+        boards(path, &open, length, &cuts.surface, &mut pieces)?;
     }
     // Paint: one piece per colour, each line (or dash) its own sweep.
     let top = f64::from(SURFACE_RISE);
@@ -725,19 +847,35 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let Some(path) = PathSettings::of(instance) else {
         return nothing;
     };
-    let props = road_props::PropSettings::of(instance).filter(|props| props.any());
-    if !path.builds() && props.is_none() {
-        return nothing;
-    }
+    let mut props = road_props::PropSettings::of(instance).filter(|props| props.any());
+    let structure = StructureSettings::of(instance).unwrap_or_default();
     let closed = crate::paths::spline_of(world, id)
         .and_then(|spline| world.get(spline))
         .is_some_and(|spline| spline.property("Closed") == Some(&Value::Bool(true)));
-    let Some(line) = road_line(world, id, SPACING) else {
+    let Some((line, held)) = road_line_held(world, id, SPACING) else {
         return nothing;
     };
-    let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
+    // Off the ground, what holds it up is laid even without a surface.
+    let holds = structures::any(&structure, &held);
+    if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds {
+        return nothing;
+    }
     if line.len() < 2 {
         return nothing;
+    }
+    let wear = wear_decals(&path, &line);
+    if !path.builds() && props.is_none() && !holds {
+        // Only its wear (a worn trail).
+        let results = wear
+            .iter()
+            .filter_map(|placed| add_wear(world, id, placed))
+            .collect();
+        return (results, Vec::new(), None);
+    }
+    let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
+    let under = holds.then(|| road_props::ground_reader(world));
+    if let (Some(props), Some(ground)) = (&mut props, &under) {
+        (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
     let (cuts, meetings) = match Paved::of(world, id, SPACING) {
         Some(me) => {
@@ -757,6 +895,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             let ground = road_props::ground_reader(world);
             pieces.extend(road_props::pieces(
                 &path, props, &line, closed, &cuts, ground,
+            )?);
+        }
+        if let Some(ground) = &under {
+            pieces.extend(structures::pieces(
+                &path,
+                &structure,
+                props.as_ref(),
+                &line,
+                &held,
+                ground,
             )?);
         }
         Ok(pieces)
@@ -818,5 +966,69 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, props, &line, closed, &cuts,
         ));
     }
+    if let Some(ground) = &under {
+        results.extend(structures::add_lights(
+            world, id, &path, &structure, &line, &held, ground,
+        ));
+    }
+    results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
+}
+
+/// The wear decals along a road with `path`'s settings through `line`:
+/// none at `Wear` 0. Asphalt wears in its middle (clear of the gutters),
+/// curbs gather gravel and leaves, and an unpaved path that isn't gravel
+/// wears a dirt trail. The seed is the line's first point and length, so
+/// the same road always wears the same way.
+pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear> {
+    if path.wear <= 0.0 || line.len() < 2 {
+        return Vec::new();
+    }
+    let seed = {
+        let mut bytes = Vec::with_capacity(16);
+        for v in [line[0].x, line[0].z] {
+            bytes.extend(v.to_bits().to_le_bytes());
+        }
+        bytes.extend((line.len() as u64).to_le_bytes());
+        crate::terrain_scatter::fnv(&bytes)
+    };
+    let curbs = if path.curbs { GUTTER } else { 0.0 };
+    let mut placed = Vec::new();
+    match path.surface {
+        Surface::Asphalt => placed.extend(wear_along(
+            line,
+            path.width - 2.0 * curbs,
+            Wear::Asphalt,
+            path.wear,
+            seed,
+        )),
+        // Asphalt's cracks and patches would look wrong on concrete, stone
+        // setts or boards.
+        Surface::Concrete | Surface::Cobblestone | Surface::Planks => {}
+        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+            placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
+        }
+        Surface::None => {}
+    }
+    if path.curbs {
+        placed.extend(wear_along(
+            line,
+            path.width,
+            Wear::Gutter,
+            path.wear,
+            seed.rotate_left(17),
+        ));
+    }
+    placed
+}
+
+/// A wear decal in the road `generator`.
+fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Option<InstanceId> {
+    add_instance(
+        world,
+        generator,
+        ClassName::ProjectedDecal,
+        "Wear",
+        placed.properties(),
+    )
 }

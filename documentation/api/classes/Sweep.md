@@ -60,7 +60,7 @@ What the solid is made of.
 Sweep.Color: Color
 ```
 
-The solid's colour.
+The solid's color.
 
 #### MaterialVariant
 

@@ -359,7 +359,7 @@ pub static SPECS: &[NodeSpec] = &[
         "contrast",
         tr_key("Contrast"),
         tr_key("Color"),
-        tr_key("Pushes the color away from mid-grey (above 1) or toward it (below 1)."),
+        tr_key("Pushes the color away from mid-gray (above 1) or toward it (below 1)."),
         &[],
         &[
             PinSpec::required(tr_key("Color"), VECTOR3),
@@ -678,7 +678,7 @@ fn graph_voronoi_noise(p: vec2<f32>) -> f32 {
     (
         "graph_hue_shift",
         &[],
-        "// Turns a color around the grey axis: its hue, by `turns` of the wheel.
+        "// Turns a color around the gray axis: its hue, by `turns` of the wheel.
 fn graph_hue_shift(color: vec3<f32>, turns: f32) -> vec3<f32> {
     let axis = vec3<f32>(0.57735027);
     let angle = turns * 6.2831853;

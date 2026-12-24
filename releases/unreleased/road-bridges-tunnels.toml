@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Bridges, tunnels and stone-sided causeways on roads"
+details = "Where a road's points are set to Bridge, Tunnel or Raised, it builds what holds it up. Bridges get a deck with parapets, abutments at both ends and one of five structures: girders on piers, stone arches, a steel truss, a suspension bridge with towers and cables, or a viaduct on tall columns. Tunnels get a concrete lining (round-topped through a hill, or a square box), walkways, portals where the cutting stops, and a row of lamps with real lights. Raised roads can have rough stone sides. Pick the kind in the Roads panel's Height rows or in the road's Properties."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

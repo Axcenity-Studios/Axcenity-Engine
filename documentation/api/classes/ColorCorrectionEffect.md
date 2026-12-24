@@ -36,7 +36,7 @@ Added to every color channel, from -1 (black) to 1 (white). 0 by default.
 ColorCorrectionEffect.Contrast: number
 ```
 
-Above 0 spreads colors away from mid-grey; below it squeezes them toward it, down to -1 (flat grey). 0 by default.
+Above 0 spreads colors away from mid-gray; below it squeezes them toward it, down to -1 (flat gray). 0 by default.
 
 #### Saturation
 
@@ -44,7 +44,7 @@ Above 0 spreads colors away from mid-grey; below it squeezes them toward it, dow
 ColorCorrectionEffect.Saturation: number
 ```
 
-Above 0 makes colors more vivid; below it greys them, down to -1 (black and white). 0 by default.
+Above 0 makes colors more vivid; below it grays them, down to -1 (black and white). 0 by default.
 
 #### TintColor
 

@@ -1,5 +1,5 @@
 ---
-description: "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by UnionAsync, SubtractAsync or IntersectAsync."
+description: "Parts combined into one solid by Union or Intersect (Shape › Combine), or by UnionAsync, SubtractAsync or IntersectAsync."
 ---
 
 # UnionPart
@@ -8,7 +8,7 @@ description: "Parts combined into one solid by Union or Intersect (Shape ▸ Com
 Instance.new("UnionPart")
 ```
 
-Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
+Parts combined into one solid by Union or Intersect (Shape › Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 
 It also has every member of [Instance](Instance.md).
 
@@ -328,7 +328,7 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 UnionPart:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 #### PivotTo
 

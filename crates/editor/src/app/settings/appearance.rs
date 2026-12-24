@@ -10,7 +10,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     page_title(
         ui,
         tr("Appearance"),
-        tr("The theme, the accent colour and how big everything is."),
+        tr("The theme, the accent color and how big everything is."),
     );
     language_row(ui, appearance);
     let palette = theme::palette(ui.ctx());
@@ -299,11 +299,18 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         }
     });
     ui.add_space(space::XS);
-    ui.add(
-        egui::Slider::new(&mut appearance.code_font_size, Appearance::CODE_FONT_SIZES)
-            .step_by(0.5)
-            .suffix(" pt"),
+    let size = scrub_row(
+        ui,
+        tr("Size"),
+        &mut appearance.code_font_size,
+        Appearance::CODE_FONT_SIZES,
+        "pt",
+        Appearance::default().code_font_size,
     );
+    if size.changed() {
+        // In half points, as the font is drawn.
+        appearance.code_font_size = (appearance.code_font_size * 2.0).round() / 2.0;
+    }
     egui::Frame::new()
         .fill(palette.inset)
         .stroke(egui::Stroke::new(1.0_f32, palette.border))
@@ -550,7 +557,7 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
     ui.label(
         egui::RichText::new(tr(
             "Stronger outlines around buttons and fields, stronger borders and faint text, a \
-             thicker focus ring, and block colours dark enough for their white labels.",
+             thicker focus ring, and block colors dark enough for their white labels.",
         ))
         .color(palette.text_secondary),
     );
@@ -598,7 +605,7 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
     section(ui, tr_key("Readability"));
     ui.label(
         egui::RichText::new(tr(
-            "Text and accent colours meet WCAG AA contrast in both themes. For larger text, \
+            "Text and accent colors meet WCAG AA contrast in both themes. For larger text, \
              raise the interface scale in Appearance, or press Ctrl and + (Cmd and + on macOS).",
         ))
         .color(palette.text_secondary),
@@ -607,7 +614,7 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
     section(ui, tr_key("Keyboard"));
     ui.label(
         egui::RichText::new(tr(
-            "Tab moves between controls and shows a focus ring in the accent colour; Space or \
+            "Tab moves between controls and shows a focus ring in the accent color; Space or \
              Enter presses the focused control.",
         ))
         .color(palette.text_secondary),

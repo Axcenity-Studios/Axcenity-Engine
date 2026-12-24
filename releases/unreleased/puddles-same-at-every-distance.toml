@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rain puddles no longer end in a hard edge that moves with you"
+details = "Puddles and the soaked patches of wet ground used to come from two weather maps, a fine one round the camera and a coarse one past it, which disagreed about where the ground dips. The water ended in a straight band about 30 units out that followed the camera, and the road past it looked dry. Both now come from one map tied to the world, so every spot keeps the same water wherever you stand, and puddle edges are no longer drawn along its grid. Puddles fade out by 150 units away (was 260), before that map ends."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

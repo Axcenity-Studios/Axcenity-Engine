@@ -260,7 +260,7 @@ pub(super) fn stroke_ui(
                 ui.label(tr("Zero level"));
                 ui.add(egui::Slider::new(&mut settings.zero, 0.0..=0.9))
                     .on_hover_text(tr(
-                        "The grey that leaves the surface as it is: lighter moves it the brush's way, darker the other way",
+                        "The gray that leaves the surface as it is: lighter moves it the brush's way, darker the other way",
                     ));
                 ui.end_row();
             }

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Projects get the engine's newer hairstyles, clothes and faces"
+details = "A project keeps its own copy of the character library, made when its character was first added, so a project made before an engine update kept the older hair, clothes and faces, and never drew hair strands. Opening a project in the editor now brings that copy up to date with the engine's, file by file, and says in Output what changed. Only files the engine copied in and you haven't changed are replaced: a file you edited or moved is kept, and Output names it. Every replaced file is saved first in the project's .axcenity/character-updates folder, so you can put it back."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -131,7 +131,7 @@ fn an_item_with_mistakes_reports_each() {
     assert_problem(&problems, &["materials[1]", "Shirt", "twice"]);
     assert_problem(&problems, &["variants[1]", "navy", "twice"]);
     assert_problem(&problems, &["variants[0]", "Lining"]);
-    assert_problem(&problems, &["variants[1]", "tint", "colour"]);
+    assert_problem(&problems, &["variants[1]", "tint", "color"]);
     assert_problem(&problems, &["fit", "data"]);
     assert_problem(&problems, &["fit", "margin"]);
     assert_problem(&problems, &["thumbnail"]);

@@ -3762,6 +3762,11 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // 0 to 1: how worn it is. Above 0 it lays wear decals:
+                // cracks, patches, tyre marks and stains on asphalt,
+                // gravel and leaves against curbs, a worn dirt trail down
+                // an unpaved path.
+                ("Wear", Value::Number(0.0)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
@@ -3788,6 +3793,18 @@ impl ClassName {
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
+                // What holds it up where its points leave the ground
+                // (structures): its bridges (Girder, Arch, Truss,
+                // Suspension or Viaduct), its tunnels (Mountain or Box),
+                // whether its tunnels have lamps and lights, and its
+                // embankments' sides (Earth, or Riprap stone).
+                ("Bridge", enum_item("TerrainPathBridge", "Girder")),
+                ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
+                ("TunnelLights", Value::Bool(true)),
+                (
+                    "EmbankmentSides",
+                    enum_item("TerrainPathEmbankment", "Earth"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

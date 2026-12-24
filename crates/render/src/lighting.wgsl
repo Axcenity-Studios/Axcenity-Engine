@@ -438,25 +438,48 @@ fn cascade_visibility(
     // One texel of depth, as the map stores it.
     let texel_depth = texel / depth_range;
 
+    // Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as Character
+    // Studio's preview, thumbnails and a VR headset draw) the samples'
+    // turn stands still (`shading_noise`), and 16 samples standing still
+    // drew a wide soft edge as 16 faint copies of the caster's outline,
+    // with a sawtooth beside it where the blocker search's samples crossed
+    // the caster's texels one by one (Paul, 2026-12-23: "shadows are
+    // looking strange", beside a character's legs). So there the search
+    // takes how much of each sample is blocked, filtered between four
+    // texels, rather than whether its nearest texel is, and the shadow
+    // fades in as that grows; and the edge is averaged over
+    // `STILL_FILTER_SAMPLES` samples on a spiral, so the copies, a third as
+    // strong, run together. With TAA nothing changes.
+    let still = frame.noise.y < 0.5;
+
     // 1. Blockers: how far, on average, the things shading this point are.
     let search = clamp(sun_size * BLOCKER_SEARCH_STUDS / texel, 1.0, MAX_FILTER_TEXELS);
     let search_bias = texel_depth * (1.0 + slope);
     let last = i32(size) - 1;
+    // How many samples are blocked (with TAA, each 0 or 1), and the
+    // blockers' depths summed by how much they count.
     var blockers = 0.0;
     var blocker_depth = 0.0;
+    var depth_weight = 0.0;
     for (var k = 0; k < 16; k++) {
         let offset = rotation * POISSON[k] * search;
         let coord = clamp(vec2<i32>(uv * size + offset), vec2<i32>(0), vec2<i32>(last));
         let depth = textureLoad(shadow_map, coord, layer, 0);
-        if depth < receiver - search_bias {
-            blockers += 1.0;
-            blocker_depth += depth;
+        let nearest = select(0.0, 1.0, depth < receiver - search_bias);
+        var blocked = nearest;
+        if still {
+            blocked = 1.0 - textureSampleCompareLevel(shadow_map, shadow_sampler,
+                uv + offset / size, layer, receiver - search_bias);
         }
+        blockers += blocked;
+        blocker_depth += depth * nearest * blocked;
+        depth_weight += nearest * blocked;
     }
-    if blockers == 0.0 {
+    if blockers <= 0.0 {
         return vec2<f32>(1.0, edge);
     }
-    blocker_depth /= blockers;
+    // Blocked only between texels: as near as the bias allows.
+    blocker_depth = select(receiver - search_bias, blocker_depth / depth_weight, depth_weight > 0.0);
 
     // 2. The soft edge's width, from how far light travels past the blocker.
     let penumbra = (receiver - blocker_depth) * depth_range * sun_size;
@@ -464,14 +487,37 @@ fn cascade_visibility(
 
     // 3. Averages comparisons over that width. Each comparison is itself
     // filtered between four texels, so even radius 1 has smooth edges.
+    // Without TAA, on a spiral: each sample a golden angle round from the
+    // last (a turn of `golden`), at radius sqrt of its share.
     let bias = texel_depth * (1.0 + 0.5 * radius * slope);
+    let count = select(16u, STILL_FILTER_SAMPLES, still);
+    let golden = mat2x2<f32>(GOLDEN_COS, GOLDEN_SIN, -GOLDEN_SIN, GOLDEN_COS);
+    var way = vec2<f32>(1.0, 0.0);
     var lit = 0.0;
-    for (var k = 0; k < 16; k++) {
-        let offset = rotation * POISSON[k] * (radius / size);
-        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, layer, receiver - bias);
+    for (var k = 0u; k < count; k++) {
+        var disc = rotation * POISSON[k & 15u];
+        if still {
+            disc = way * sqrt((f32(k) + 0.5) / f32(count));
+            way = golden * way;
+        }
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc * (radius / size),
+            layer, receiver - bias);
     }
-    return vec2<f32>(lit / 16.0, edge);
+    lit /= f32(count);
+    if still {
+        lit = mix(1.0, lit, smoothstep(0.0, 1.0, blockers));
+    }
+    return vec2<f32>(lit, edge);
 }
+
+// How many samples a soft sun shadow's edge is averaged over without TAA
+// (`cascade_visibility`).
+const STILL_FILTER_SAMPLES: u32 = 48u;
+// The golden angle's cosine and sine: samples turned by it one after
+// another, at radius sqrt of their share, cover a disc evenly for any
+// count of them (a Vogel spiral).
+const GOLDEN_COS: f32 = -0.73736888;
+const GOLDEN_SIN: f32 = 0.67549029;
 
 // Ray traced sunlight at `pixel` (`frame.ray_shadows`), if the mask was
 // traced from this very surface: from 0 in shadow to 1 in the open, or -1
@@ -681,6 +727,8 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
+// The farthest contact shadows search without TAA, in units.
+const STILL_CONTACT_REACH: f32 = 1.0;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light
@@ -708,12 +756,20 @@ fn contact_visibility(
     let packed = frame.contact.w > 0.5;
     let steps = select(CONTACT_STEPS_CLASSIC, CONTACT_STEPS, packed);
     let jitter = shading_noise(pixel);
+    // Without TAA (`frame.noise.y` 0) every pixel's steps stand at the same
+    // shares of the search (`shading_noise`), so where something on screen
+    // starts and stops blocking them shows: each step far out draws its own
+    // copy of the blocker's outline, and a leg's contact shadow on the floor
+    // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
+    // 2026-12-23). The steps there are kept close, where contact shadows
+    // matter, and the shadow maps draw the rest.
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
         let k = (f32(i) + jitter) / f32(steps);
         let share = select(k, k * k, packed);
-        let p = start + toward * (reach * share);
+        let p = start + toward * (far * share);
         let clip = frame.view_proj * vec4<f32>(p, 1.0);
         if clip.w <= 0.0 {
             break;
@@ -732,9 +788,14 @@ fn contact_visibility(
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
         let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * reach * share, packed);
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            return k;
+            // As dark as the whole search would have it at this distance;
+            // without TAA, fading out toward its nearer end, so that end
+            // doesn't draw an outline of its own.
+            let away = far * share / reach;
+            let dark = select(away, sqrt(away), packed);
+            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
         }
     }
     return 1.0;
@@ -2023,8 +2084,11 @@ const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
 // Puddles thin out from the first distance (units from the camera) and are
 // gone by the second: far off each is smaller than a pixel, and one that
-// mirrors the sky beside one that doesn't only glitters.
-const PUDDLE_REACH: vec2<f32> = vec2<f32>(90.0, 260.0);
+// mirrors the sky beside one that doesn't only glitters. Gone before the
+// far weather field fades out (its edge is at least 176 units off, and it
+// fades over its last 24), so the hollows it knows never hand over to
+// noise patches in a line: until 2026-12-24 they were gone by 260 units.
+const PUDDLE_REACH: vec2<f32> = vec2<f32>(80.0, 150.0);
 // Raindrops ring the water where they land. Rings are drawn out to the
 // first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
@@ -2351,46 +2415,39 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
     return weather_cell_tread(weather_cell(i32(grid.x), i32(grid.y), size));
 }
 
-// How deep the hollows in the ground at `world_position` are, in units (the
-// ground around is that much higher on average): water gathers there
-// first. x is the near field's (below 0 outside it), y the far field's
-// (below 0 outside it or with none), z how much the near field's counts
-// and w the far field's against none (`weather_wet` blends the water each
-// gives): the near field's fades out over its last `WEATHER_NEAR_FADE`
-// cells and the far field's toward its own edge. Until 2026-12-14 the far
-// field's hollows took over at the near field's edge in one step, and the
-// puddles there changed in a line 32 units out that moved with the camera
-// (Paul: "a weird hard cutoff where the water is loading").
-const WEATHER_NEAR_FADE: f32 = 6.0;
-fn weather_hollows(world_position: vec3<f32>) -> vec4<f32> {
-    var out = vec4<f32>(-1.0, -1.0, 0.0, 0.0);
+// How deep the hollow in the ground at `world_position` is, in units (the
+// ground around is that much higher on average), where water gathers
+// first: x the far field's (below 0 outside it or with none), y how much
+// it counts against `puddle_at`'s noise patches (fading toward the far
+// field's edge, past which the puddles are gone: `PUDDLE_REACH`).
+//
+// Only the far field's: its cells are anchored to the world, so a spot
+// has the same hollow wherever the camera stands. Until 2026-12-24 the
+// near field's hollows (1-unit cells averaged over 5 units round the
+// camera) were taken where it reached and blended into the far field's
+// (2-unit cells over 10) over its last 6 cells; the two disagreed by a
+// fifth of the water on Overgrown Street's road, so the puddles and wet
+// patches ended in a straight band 26 to 32 units out that moved with the
+// camera, and the road past it looked plain (Paul, again: "This edge next
+// to the manhole cover moves when I move"). The far field is read a
+// little to one side by noise a few units across (`HOLLOW_WARP`), so a
+// puddle's edge isn't drawn along its 2-unit cells.
+const HOLLOW_WARP: f32 = 0.9;
+fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     if frame.weather.w <= 0.5 {
-        return out;
+        return vec2<f32>(-1.0, 0.0);
     }
-    if frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0 {
-        let size = i32(frame.weather_bounds.w);
-        let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
-        let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
-        if edge >= 0.0 {
-            let x0 = i32(floor(grid.x));
-            let z0 = i32(floor(grid.y));
-            let f = fract(grid);
-            out.x = mix(mix(weather_cell_hollow(weather_cell(x0, z0, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0, size)), f.x),
-                mix(weather_cell_hollow(weather_cell(x0, z0 + 1, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0 + 1, size)), f.x), f.y);
-            out.z = clamp(edge / WEATHER_NEAR_FADE, 0.0, 1.0);
-        }
+    let place = world_position.xz;
+    let aside = vec2<f32>(cloud_noise2(place * 0.37 + 13.0), cloud_noise2(place * 0.37 + 71.0))
+        - 0.5;
+    let at = world_position + vec3<f32>(aside.x, 0.0, aside.y) * (2.0 * HOLLOW_WARP);
+    let c = weather_far_corners(at);
+    if c.fade <= 0.0 {
+        return vec2<f32>(-1.0, 0.0);
     }
-    if out.z < 1.0 {
-        let c = weather_far_corners(world_position);
-        if c.fade > 0.0 {
-            out.y = weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
-                weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11)));
-            out.w = c.fade;
-        }
-    }
-    return out;
+    return vec2<f32>(weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
+        weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11))),
+        c.fade);
 }
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
@@ -3362,18 +3419,14 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let away = distance(frame.camera_position.xyz, world_position);
     let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
-    // On the ground near the camera, water stands in the hollows the field
-    // knows; elsewhere in noise patches.
-    // Each field's hollows give their own water, blended toward each
-    // field's edge (`weather_hollows`); past both, noise patches.
+    // On the ground, water stands in the hollows the far field knows
+    // (`weather_hollows`, the same at every distance); elsewhere, and past
+    // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
     if ground {
         let hollows = weather_hollows(world_position);
-        if hollows.w > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.y, ground), hollows.w);
-        }
-        if hollows.z > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.z);
+        if hollows.y > 0.0 {
+            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.y);
         }
     }
     let shown = exposure * near;
