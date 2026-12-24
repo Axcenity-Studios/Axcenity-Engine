@@ -4447,8 +4447,8 @@ fn rain_gathers_where_a_road_marks_it_low_and_not_on_its_crown() {
     let (marked_low, marked_crown) = halves(&mut renderer, &road(true));
     let (plain_west, plain_east) = halves(&mut renderer, &road(false));
     eprintln!("marked: low {marked_low}, crown {marked_crown}; plain: {plain_west}, {plain_east}");
-    // Measured 2026-12-24 on lavapipe: marked, low 174 and crown 96 (wet,
-    // not under water); without marks, 171 and 171.
+    // Measured 2026-12-24 on lavapipe: marked, low 171 and crown 51 (damp
+    // and as rough as dry, so darker); without marks, 171 and 171.
     assert!(
         plain_west.abs_diff(plain_east) * 10 < plain_east.max(1),
         "without marks both halves puddle alike: {plain_west} against {plain_east}"
@@ -4516,8 +4516,8 @@ fn a_wheel_paths_water_pools_in_stretches_not_one_even_strip() {
     let (least, most) = (*seen.iter().min().unwrap(), *seen.iter().max().unwrap());
     let pooled = seen.iter().filter(|&&b| b * 2 > least + most).count() as f32 / seen.len() as f32;
     eprintln!("brightness {least} to {most}; {pooled} of the sheet under water");
-    // Measured 2026-12-24 on lavapipe: 39 to 204, 0.16 under water (the
-    // deepest stretches; at 0.75 wet 0.11).
+    // Measured 2026-12-24 on lavapipe: 42 to 204, 0.10 under water (the
+    // deepest stretches of a wheel path).
     assert!(
         most > least + 40,
         "pools and damp road look alike: {least} to {most}"
