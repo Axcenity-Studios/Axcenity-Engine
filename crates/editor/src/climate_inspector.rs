@@ -159,11 +159,8 @@ pub fn show(
         let mut preview = day.rem_euclid(year);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Preview Day").color(palette.text_weak));
-            let response = ui.add(
-                egui::Slider::new(&mut preview, 0.0..=year)
-                    .clamping(egui::SliderClamping::Always)
-                    .fixed_decimals(2),
-            );
+            let response =
+                axcenity_editor_kit::numeric::slider(ui, "preview", &mut preview, 0.0..=year, "");
             if response.drag_stopped() || (response.changed() && !response.dragged()) {
                 // Keep the year it's in.
                 let base = day - day.rem_euclid(year);

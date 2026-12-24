@@ -307,7 +307,7 @@ fn put_back_returns_maps_the_world_and_trees_still_look_for_in_their_old_place()
 }
 
 #[test]
-fn put_back_leaves_a_set_whose_maps_are_named_where_they_are() {
+fn put_back_leaves_a_set_whose_maps_are_named_where_they_are_but_not_tree_bark() {
     let (folder, _) = broken("organized-right");
     // The world was pointed at the new places (as Organize does now) and
     // the trees grown again: nothing looks in the old places.
@@ -319,7 +319,15 @@ fn put_back_leaves_a_set_whose_maps_are_named_where_they_are() {
     fs::write(folder.join(crate::WORLD_FILE), text).unwrap();
     fs::remove_file(folder.join(OAK_MODEL)).unwrap();
     fs::remove_file(folder.join(OAK_RECIPE)).unwrap();
-    assert!(plan_put_back(&folder, &World::new()).is_empty());
+    // Only the tree bark goes back: Tree Studio looks for it in the old
+    // place when a tree is grown, and Organize never moves it now.
+    assert_eq!(
+        plan_put_back(&folder, &World::new())
+            .iter()
+            .map(|p| p.set.as_str())
+            .collect::<Vec<_>>(),
+        ["assets/trees/textures/bark_oak/bark_oak.texture.json"]
+    );
     let _ = fs::remove_dir_all(&folder);
 }
 
