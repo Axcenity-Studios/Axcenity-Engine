@@ -186,3 +186,95 @@ fn at_midnight_the_atmospheres_sky_is_dark_and_the_moon_lights_the_world() {
     assert!(night_list.sun.direction.y > 0.5 && night_list.sun.intensity > 0.0);
     assert!(night_list.sky.stars > 0.99);
 }
+
+/// `world` with a Climate (no weather) at `day`, its sun set once.
+fn climate_at(world: &mut World, day: f64) {
+    let climate = axcenity_core::climate::find_climate(world).unwrap_or_else(|| {
+        let climate = world.create(ClassName::Climate).unwrap();
+        world.set_parent(climate, Some(world.lighting())).unwrap();
+        for (name, value) in [
+            ("DrivesWeather", Value::Bool(false)),
+            ("DrivesLeaves", Value::Bool(false)),
+            ("Seed", Value::Number(3.0)),
+        ] {
+            world.set_property(climate, name, value).unwrap();
+        }
+        climate
+    });
+    world
+        .set_property(climate, "Day", Value::Number(day))
+        .unwrap();
+    axcenity_core::climate::ClimateSim::default().step(world, 0.0);
+}
+
+#[test]
+fn a_winter_sun_stands_lower_and_sets_before_a_summer_one() {
+    let Some((device, queue)) = test_gpu() else {
+        return;
+    };
+    let (width, height) = SIZE;
+    let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+    let mut world = pole_world();
+    let above = FlyCamera::looking_at(Vec3::new(0.0, 70.0, 0.5), Vec3::ZERO);
+    let west = FlyCamera::looking_at(Vec3::new(0.0, 2.0, 0.0), Vec3::new(-100.0, 10.0, 0.0));
+    // Midsummer and midwinter of the 28-day year, 40 degrees north.
+    let (summer, winter) = (10.0, 24.0);
+
+    // At noon the summer sun is higher, so the pole's shadow is shorter.
+    climate_at(&mut world, summer + 0.5);
+    let (summer_noon, summer_above) = frame(&mut renderer, &world, &above);
+    climate_at(&mut world, winter + 0.5);
+    let (winter_noon, winter_above) = frame(&mut renderer, &world, &above);
+    let height = |list: &DrawList| list.sun.direction.y.asin().to_degrees();
+    assert!(
+        (height(&summer_noon) - 73.4).abs() < 0.5,
+        "{}",
+        height(&summer_noon)
+    );
+    assert!(
+        (height(&winter_noon) - 26.6).abs() < 0.5,
+        "{}",
+        height(&winter_noon)
+    );
+    let (summer_shadow, winter_shadow) = (
+        shadowed_pixels(&summer_above),
+        shadowed_pixels(&winter_above),
+    );
+    assert!(
+        winter_shadow > summer_shadow,
+        "winter {winter_shadow} vs summer {summer_shadow} pixels"
+    );
+
+    // At half past six in the evening the summer sun is still up in the
+    // west; the winter one set two hours ago and the stars are out.
+    let evening = 18.5 / 24.0;
+    climate_at(&mut world, summer + evening);
+    let (summer_evening, summer_west) = frame(&mut renderer, &world, &west);
+    climate_at(&mut world, winter + evening);
+    let (winter_evening, winter_west) = frame(&mut renderer, &world, &west);
+    let folder = std::env::temp_dir();
+    for (name, pixels) in [
+        ("summer-noon-above", &summer_above),
+        ("winter-noon-above", &winter_above),
+        ("summer-evening-west", &summer_west),
+        ("winter-evening-west", &winter_west),
+    ] {
+        tests::write_png(&folder.join(format!("axcenity-{name}.png")), pixels, SIZE);
+    }
+    assert!(summer_evening.sun.direction.y > 0.05 && summer_evening.sky.stars < 0.01);
+    assert!(
+        winter_evening.sky.stars > 0.99,
+        "{}",
+        winter_evening.sky.stars
+    );
+    let brightness = |pixels: &[u8]| {
+        let sky = sky_color(pixels);
+        sky[0] + sky[1] + sky[2]
+    };
+    assert!(
+        brightness(&winter_west) < 0.3 * brightness(&summer_west),
+        "{} vs {}",
+        brightness(&winter_west),
+        brightness(&summer_west)
+    );
+}
