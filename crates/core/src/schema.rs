@@ -187,7 +187,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathLights",
-        items: &["None", "Arm", "Lantern"],
+        items: &["None", "Arm", "Lantern", "HighMast"],
+    },
+    // What a TerrainPath's cobra-head streetlights stand on.
+    PropertyEnum {
+        name: "TerrainPathLightBases",
+        items: &["Cover", "Plate"],
     },
     // The posts marking a TerrainPath's edges.
     PropertyEnum {

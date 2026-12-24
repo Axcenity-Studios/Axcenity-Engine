@@ -1005,6 +1005,120 @@ fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
 }
 
 #[test]
+fn cobra_heads_and_high_masts_stand_on_footings_at_real_heights() {
+    let mm: f64 = 1.0 / 350.0;
+    // Each kind, its base, its height, lamps a light, and half its base
+    // plate's side.
+    for (kind, base, top, per_light, plate) in [
+        ("Arm", "Cover", 9100.0, 1, 200.0),
+        ("Arm", "Plate", 9100.0, 1, 200.0),
+        ("HighMast", "Cover", 30000.0, 6, 520.0),
+    ] {
+        let mut world = World::new();
+        let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+        country(&mut world, path);
+        set(
+            &mut world,
+            path,
+            "StreetLights",
+            item("TerrainPathLights", kind),
+        );
+        set(
+            &mut world,
+            path,
+            "StreetLightSides",
+            item("TerrainPathSides", "Right"),
+        );
+        set(&mut world, path, "StreetLightSpacing", Value::Number(100.0));
+        set(
+            &mut world,
+            path,
+            "StreetLightBase",
+            item("TerrainPathLightBases", base),
+        );
+        let (path_settings, props) = settings(&world, path);
+        let pieces = road_props::pieces(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap();
+        let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+        let lights = road_props::streetlights(
+            &path_settings,
+            &props,
+            &straight(-100.0, 100.0),
+            false,
+            &Cuts::default(),
+        );
+        assert_eq!(lights.len(), 2, "{kind}");
+        let poles = find("StreetLightPoles");
+        assert!(poles.collides);
+        assert_eq!(poles.variant, road_props::GALVANIZED_MATERIAL);
+        let high = points(poles).iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+        assert!(
+            high > top * mm && high < (top + 700.0) * mm,
+            "{kind} {}",
+            high / mm
+        );
+        // On a concrete foundation standing proud of the ground, with a
+        // base plate and nuts on it.
+        let bases = points(find("StreetLightBases"));
+        let over = bases.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+        assert!(
+            over > 90.0 * mm && over < 160.0 * mm,
+            "{kind} {}",
+            over / mm
+        );
+        assert!(bases.iter().any(|p| p.y < 5.0 - 1.0));
+        // Wide enough to carry the plate's corners, and round.
+        let foot = lights[0].foot;
+        let reach = bases
+            .iter()
+            .filter(|p| p.distance(foot) < 3.0)
+            .map(|p| (p.x - foot.x).hypot(p.z - foot.z))
+            .fold(0.0, f64::max);
+        assert!(
+            reach > (plate * 2f64.sqrt() + 50.0) * mm,
+            "{kind} {}",
+            reach / mm
+        );
+        // A cobra head's cover hides its plate and bolts; else they show.
+        let covered = kind == "Arm" && base == "Cover";
+        let nuts = points(find("StreetLightBolts"))
+            .into_iter()
+            .any(|p| p.distance(foot) < 3.0 && p.y < foot.y + 250.0 * mm);
+        assert_eq!(nuts, !covered, "{kind} {base}");
+        if covered {
+            let low = points(poles)
+                .into_iter()
+                .filter(|p| p.distance(foot) < 3.0 && p.y < foot.y + 600.0 * mm)
+                .map(|p| (p.x - foot.x).abs().max((p.z - foot.z).abs()))
+                .fold(0.0, f64::max);
+            assert!(low > plate * mm, "the cover reaches {}", low / mm);
+        }
+        // Its lamps: one lens a cobra head, six floodlights a mast.
+        let lamps = find("StreetLightLamps");
+        assert_eq!(lamps.body.indices.len() % (lights.len() * per_light), 0);
+        for piece in &pieces {
+            assert_eq!(backwards(piece), 0, "{kind}: {} faces inward", piece.name);
+        }
+        let triangles = |name: &str| find(name).body.indices.len() / 3 / lights.len();
+        eprintln!(
+            "triangles a {kind} on a {base}: pole {}, base {}, bolts {}, head {}, lamps {}",
+            triangles("StreetLightPoles"),
+            triangles("StreetLightBases"),
+            triangles("StreetLightBolts"),
+            triangles("StreetLightHeads"),
+            triangles("StreetLightLamps"),
+        );
+    }
+}
+
+#[test]
 fn streetlights_stand_every_spacing_and_shine_real_lights() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());

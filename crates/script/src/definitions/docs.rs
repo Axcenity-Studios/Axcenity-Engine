@@ -4546,7 +4546,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "StreetLights",
-        "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.",
+        "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetLightBase",
+        "What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.",
     ),
     (
         ClassName::TerrainPath,
