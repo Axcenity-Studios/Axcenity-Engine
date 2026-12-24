@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Darker taiga pines, mossier logs, dead trees across the swamp"
 details = "The Taiga Forest biome grows its own pines with darker, grey-brown bark. Moss on fallen logs and stumps has relief and a fine grain of tufts instead of reading as flat paint. The Swamp's dead trees stand spread across it rather than a few in one corner."
 features = ["terrain.studio"]
-prs = []
+prs = [1436]
