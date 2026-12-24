@@ -62,7 +62,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_brows"
-VERSION = 3
+VERSION = 4
 #: The brows' alpha cut-off: where the painting's faint hairs still count
 #: (0.35 with `eyebrow008`, whose hairs are fainter).
 CUTOFF = 0.5
@@ -73,26 +73,29 @@ PAINTING, CARDS = "eyebrow008", "eyebrow008"
 COLOUR = (72, 50, 38)
 #: The colour's share at a hair's faint edge and at its core.
 HAIR_LIGHT, HAIR_DARK = 1.35, 0.55
-#: How thick the painted brow is kept, at its inner end and at its tail
-#: (a share of the painting's): laid over Paul's faces (2026-12-24) ours
-#: drew nearly twice as thick at the inner end, a heavy, blunt head that
-#: read as stern in the smiles (the coordinator, beside his Happy, Excited
-#: and Laughing); at 0.62 they read as pencil lines. Version 3.
-THICK_INNER, THICK_TAIL = 0.8, 1.0
+#: How thick each brow is drawn along its length, as a share of
+#: `THICK` (the painting's thickness over its inner half, the median):
+#: `THICK_START` at the inner end, all of it from `THICK_FULL` of the way
+#: along to the arch at `THICK_ARCH`, then thinning evenly to
+#: `THICK_END` at the tail. The painting is a heavy, blunt head that drops
+#: to a thin line past the middle; laid over Paul's Happy, Excited and
+#: Laughing (2026-12-24) that read as thin lines with a dark block at the
+#: inner end, the shape that kept the smiles worried, where his brows are
+#: one thickness from the inner end to the arch and thin out gradually.
+#: Version 4.
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.85, 0.75, 0.12, 0.55, 0.4
+#: Each column of the painting stretched or squeezed by at most this
+#: much toward that thickness (stretched further, the tail's hairs read as
+#: smears).
+KEEP_LEAST, KEEP_MOST = 0.6, 1.5
 #: The painting softened (a blur this wide, in its texels; none: blurred
 #: 1.2 and denser at 0.8 the brows read as smooth smears without hairs,
 #: the coordinator beside the locked faces, 2026-12-24), its opacity to
-#: this power (over 1 the faint hairs fainter, so the hairs show apart) and faded in over this share of the brow at
-#: the inner end: at 0.62 thick the brows read as pencil lines beside the
-#: full, soft brows of Paul's photos, which he had asked for thicker and
-#: less patchy (2026-12-24 04:59Z).
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 1.0, 0.25
-#: The inner end tapered: its thickness there this share of the rest of
-#: the brow's, growing to all of it over `TAPER_OVER` of the brow. Beside
-#: Paul's Happy (2026-12-24) our inner ends were thick, blunt and dark,
-#: and the smile read as stern; his taper and are lighter (faded in over
-#: a fifth of the brow, not 8 %).
-INNER_TAPER, TAPER_OVER = 0.85, 0.3
+#: this power (under 1 the faint hairs fill in between the dark ones;
+#: Paul asked for fuller, less patchy brows, 2026-12-24 04:59Z) and faded
+#: in over this share of the brow at the inner end, so the inner end is
+#: soft instead of a blunt dark edge.
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.85, 0.2
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -153,10 +156,9 @@ def layout(path):
 
 
 def thinner(alpha):
-    """The painting with each brow drawn thinner toward its middle line,
-    most at the inner end (`THICK_INNER`), least at the tail
-    (`THICK_TAIL`): every column of texels squeezed up or down toward
-    where the column's hairs are thickest, so the hairs keep their
+    """The painting with each brow drawn to the thickness `THICK_*` give
+    along it: every column of texels squeezed or stretched up or down
+    toward where the column's hairs are thickest, so the hairs keep their
     drawing. The painting holds two brows, one above the other, each
     inner end at its blunter (taller) end."""
     out = np.zeros_like(alpha)
@@ -180,15 +182,24 @@ def thinner(alpha):
         y = rows[top:bottom]
         middle = (part * y[:, None]).sum(axis=0)[columns] / weight[columns]
         line = np.polyval(np.polyfit(columns, middle, 3), np.arange(width))
-        thick = (part > 64).sum(axis=0)
+        thick = (part > 64).sum(axis=0).astype(np.float64)
+        thick = np.convolve(thick, np.ones(15) / 15, mode="same")
         first, last = columns.min(), columns.max()
         span = max(last - first, 1)
         inner_first = thick[first:first + span // 5].mean() > thick[last - span // 5:last + 1].mean()
         along = (np.arange(width) - first) / span
         toward_tail = np.clip(along if inner_first else 1.0 - along, 0.0, 1.0)
-        keep = THICK_INNER + (THICK_TAIL - THICK_INNER) * toward_tail
-        taper = np.clip(toward_tail / TAPER_OVER, 0.0, 1.0)
-        keep = keep * (INNER_TAPER + (1.0 - INNER_TAPER) * taper * taper * (3 - 2 * taper))
+        half = columns[(toward_tail[columns] > THICK_FULL) & (toward_tail[columns] < THICK_ARCH)]
+        full = THICK * np.median(thick[half])
+        start = np.clip(toward_tail / THICK_FULL, 0.0, 1.0)
+        end = np.clip((toward_tail - THICK_ARCH) / (1.0 - THICK_ARCH), 0.0, 1.0)
+        share = THICK_START + (1.0 - THICK_START) * start * start * (3 - 2 * start)
+        share = share - (1.0 - THICK_END) * end
+        # Never stretched at the ends, where the few faint hairs would
+        # stretch into an edge across the brow.
+        ends = np.clip(np.minimum(toward_tail / THICK_FULL, (1.0 - toward_tail) / 0.15), 0.0, 1.0)
+        most = 1.0 + (KEEP_MOST - 1.0) * ends
+        keep = np.clip(full * share / np.maximum(thick, 1.0), KEEP_LEAST, most)
         # Each texel takes the painting's from farther out from the line.
         source = line[None, :] + (y[:, None] - line[None, :]) / keep[None, :]
         inside = (source >= top) & (source <= bottom - 1)

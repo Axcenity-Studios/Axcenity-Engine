@@ -33,7 +33,11 @@ This step, in plain Python with NumPy:
   no dark triangles show between neighbours; the arch bends back toward
   the corners (`ARCH_BEND`); the dark marks painted where MakeHuman's
   teeth touched are lifted (`SPOTS_KEPT`: moved, they showed as a slit
-  behind each canine); and the teeth darken further back (`BACK_DARKEST`).
+  behind each canine) and each tooth's painted shading kept to within
+  `SHADE_KEPT` of its own enamel (the first premolar's map is painted
+  dark down the side its canine hid, which showed as a grey band with an
+  edge once the teeth moved); and the teeth darken further back
+  (`BACK_DARKEST`).
 - **The lower teeth go down a little** (`LOWER`, the corners the jaw
   carries, and the tongue), keep their width (`LOWER_WIDTH_KEPT`) and
   widen toward their top edge (`LOWER_EDGE_WIDER`), so bared they touch.
@@ -128,6 +132,11 @@ LOWER_WIDTH_KEPT = 1.0
 #: The enamel's painted dark marks: each texel kept at least this share of
 #: the enamel round it, blurred over this many texels (of 2048).
 SPOTS_KEPT, SPOTS_BLUR = 0.9, 14
+#: Each tooth's painted shading kept to within this share of its own
+#: enamel (the brightest tenth of its island of the map), so the shading
+#: MakeHuman painted for the teeth where they stood (dark where a
+#: neighbour hid them) doesn't stand on them where they are now.
+SHADE_KEPT = 0.9
 #: The arch bent back from `ARCH_FROM` of the middle: `ARCH_BEND` behind
 #: at 1 cm past it, growing as the square (Paul's Happy shows the laterals
 #: and canines two thirds as wide as the middle teeth, turned away; ours
@@ -312,7 +321,26 @@ def without_spots(rgb):
     around = np.stack([gaussian_filter(rgb[..., k] * enamel, SPOTS_BLUR) for k in range(3)], axis=2)
     around /= np.maximum(weight, 1e-3)[..., None]
     lifted = np.maximum(rgb, SPOTS_KEPT * around)
-    return np.where(enamel[..., None] > 0, lifted, rgb)
+    return np.where(enamel[..., None] > 0, evened(lifted, enamel > 0), rgb)
+
+
+def evened(rgb, enamel):
+    """Each enamel island of the map (one tooth, or a few) kept to within
+    `SHADE_KEPT` of its brightest tenth."""
+    from scipy.ndimage import label
+    islands, count = label(enamel)
+    value = rgb.max(axis=2)
+    out = rgb.copy()
+    for island in range(1, count + 1):
+        inside = islands == island
+        if inside.sum() < 50:
+            continue
+        bright = np.percentile(value[inside], 90)
+        floor = SHADE_KEPT * bright
+        texel = value[inside]
+        scale = np.maximum(floor / np.maximum(texel, 1.0), 1.0)
+        out[inside] = np.minimum(rgb[inside] * scale[:, None], 255.0)
+    return out
 
 
 def back_light(model, size=512):
