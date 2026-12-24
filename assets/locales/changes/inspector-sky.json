@@ -37,6 +37,7 @@
     "Near Blur": "Unschärfe nah",
     "No change to the picture.": "Keine Änderung am Bild.",
     "No color, a little more contrast.": "Keine Farbe, etwas mehr Kontrast.",
+    "None painted": "Nichts gemalt",
     "Nothing falls, but everything is still wet.": "Nichts fällt, aber alles ist noch nass.",
     "Nothing falls; the weather is off.": "Nichts fällt; das Wetter ist aus.",
     "One thick grey layer: soft light and no sun.": "Eine dicke graue Schicht: weiches Licht, keine Sonne.",
@@ -53,7 +54,9 @@
     "Viewer Height": "Betrachterhöhe",
     "Vivid": "Lebendig",
     "Warm": "Warm",
-    "Wet After Rain": "Nass nach Regen"
+    "Wet After Rain": "Nass nach Regen",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Wo Wetter von Hand abgehalten oder hereingelassen wird: mit dem Oberflächenmasken-Malwerkzeug unter den Eigenschaften malen.",
+    "{count} cells painted": "{count} Zellen gemalt"
   },
   "es": {
     "A blue, early-morning tint.": "Un tono azul de primera hora de la mañana.",
@@ -93,6 +96,7 @@
     "Near Blur": "Desenfoque cercano",
     "No change to the picture.": "Sin cambios en la imagen.",
     "No color, a little more contrast.": "Sin color y un poco más de contraste.",
+    "None painted": "Nada pintado",
     "Nothing falls, but everything is still wet.": "No cae nada, pero todo sigue mojado.",
     "Nothing falls; the weather is off.": "No cae nada; el clima está apagado.",
     "One thick grey layer: soft light and no sun.": "Una capa gris espesa: luz suave y sin sol.",
@@ -109,7 +113,9 @@
     "Viewer Height": "Altura del observador",
     "Vivid": "Vívido",
     "Warm": "Cálido",
-    "Wet After Rain": "Mojado tras la lluvia"
+    "Wet After Rain": "Mojado tras la lluvia",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Dónde se deja fuera o se deja entrar el tiempo a mano: píntalo con la herramienta de pintar máscara de superficie, bajo las propiedades.",
+    "{count} cells painted": "{count} celdas pintadas"
   },
   "fr": {
     "A blue, early-morning tint.": "Une teinte bleue de petit matin.",
@@ -149,6 +155,7 @@
     "Near Blur": "Flou proche",
     "No change to the picture.": "Aucun changement à l'image.",
     "No color, a little more contrast.": "Pas de couleur, un peu plus de contraste.",
+    "None painted": "Rien de peint",
     "Nothing falls, but everything is still wet.": "Rien ne tombe, mais tout est encore mouillé.",
     "Nothing falls; the weather is off.": "Rien ne tombe ; la météo est désactivée.",
     "One thick grey layer: soft light and no sun.": "Une épaisse couche grise : lumière douce et pas de soleil.",
@@ -165,7 +172,9 @@
     "Viewer Height": "Hauteur de l'observateur",
     "Vivid": "Éclatant",
     "Warm": "Chaud",
-    "Wet After Rain": "Mouillé après la pluie"
+    "Wet After Rain": "Mouillé après la pluie",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Où la météo est arrêtée ou laissée entrer à la main : peignez-le avec l'outil de peinture du masque de surface, sous les propriétés.",
+    "{count} cells painted": "{count} cellules peintes"
   },
   "it": {
     "A blue, early-morning tint.": "Una tinta blu da primo mattino.",
@@ -205,6 +214,7 @@
     "Near Blur": "Sfocatura vicina",
     "No change to the picture.": "Nessuna modifica all'immagine.",
     "No color, a little more contrast.": "Niente colore, un po' più di contrasto.",
+    "None painted": "Niente dipinto",
     "Nothing falls, but everything is still wet.": "Non cade niente, ma tutto è ancora bagnato.",
     "Nothing falls; the weather is off.": "Non cade niente; il meteo è spento.",
     "One thick grey layer: soft light and no sun.": "Uno strato grigio spesso: luce morbida e niente sole.",
@@ -221,7 +231,9 @@
     "Viewer Height": "Altezza dell'osservatore",
     "Vivid": "Vivace",
     "Warm": "Caldo",
-    "Wet After Rain": "Bagnato dopo la pioggia"
+    "Wet After Rain": "Bagnato dopo la pioggia",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Dove il meteo è tenuto fuori o lasciato entrare a mano: dipingilo con lo strumento di pittura della maschera di superficie, sotto le proprietà.",
+    "{count} cells painted": "{count} celle dipinte"
   },
   "ja": {
     "A blue, early-morning tint.": "早朝の青い色味。",
@@ -261,6 +273,7 @@
     "Near Blur": "手前のボケ",
     "No change to the picture.": "画面は変わりません。",
     "No color, a little more contrast.": "色なしで、コントラストを少し上げます。",
+    "None painted": "未ペイント",
     "Nothing falls, but everything is still wet.": "何も降っていませんが、すべてまだ濡れています。",
     "Nothing falls; the weather is off.": "何も降らず、天気はオフです。",
     "One thick grey layer: soft light and no sun.": "厚い灰色の層：柔らかな光で太陽は見えません。",
@@ -277,7 +290,9 @@
     "Viewer Height": "視点の高さ",
     "Vivid": "鮮やか",
     "Warm": "暖かい",
-    "Wet After Rain": "雨上がり"
+    "Wet After Rain": "雨上がり",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "天候を手動で遮る場所・通す場所：プロパティの下にあるサーフェスマスクペイントツールで塗ります。",
+    "{count} cells painted": "{count} セルをペイント済み"
   },
   "ko": {
     "A blue, early-morning tint.": "이른 아침의 푸른 색조.",
@@ -317,6 +332,7 @@
     "Near Blur": "가까운 흐림",
     "No change to the picture.": "화면을 바꾸지 않습니다.",
     "No color, a little more contrast.": "색 없이 대비를 조금 높입니다.",
+    "None painted": "칠한 곳 없음",
     "Nothing falls, but everything is still wet.": "아무것도 내리지 않지만 모든 것이 아직 젖어 있습니다.",
     "Nothing falls; the weather is off.": "아무것도 내리지 않고 날씨가 꺼져 있습니다.",
     "One thick grey layer: soft light and no sun.": "두꺼운 회색 구름층: 부드러운 빛, 해는 없음.",
@@ -333,7 +349,9 @@
     "Viewer Height": "관찰자 높이",
     "Vivid": "선명하게",
     "Warm": "따뜻하게",
-    "Wet After Rain": "비 온 뒤"
+    "Wet After Rain": "비 온 뒤",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "날씨를 직접 막거나 들이는 곳: 속성 아래의 표면 마스크 칠하기 도구로 칠하세요.",
+    "{count} cells painted": "{count}개 셀 칠함"
   },
   "pl": {
     "A blue, early-morning tint.": "Niebieski odcień wczesnego poranka.",
@@ -373,6 +391,7 @@
     "Near Blur": "Rozmycie bliskie",
     "No change to the picture.": "Bez zmian w obrazie.",
     "No color, a little more contrast.": "Bez koloru, trochę większy kontrast.",
+    "None painted": "Nic nie namalowano",
     "Nothing falls, but everything is still wet.": "Nic nie pada, ale wszystko jest jeszcze mokre.",
     "Nothing falls; the weather is off.": "Nic nie pada; pogoda jest wyłączona.",
     "One thick grey layer: soft light and no sun.": "Jedna gruba szara warstwa: miękkie światło i brak słońca.",
@@ -389,7 +408,9 @@
     "Viewer Height": "Wysokość obserwatora",
     "Vivid": "Żywy",
     "Warm": "Ciepły",
-    "Wet After Rain": "Mokro po deszczu"
+    "Wet After Rain": "Mokro po deszczu",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Gdzie pogoda jest ręcznie zatrzymywana lub wpuszczana: namaluj to narzędziem malowania maski powierzchni pod właściwościami.",
+    "{count} cells painted": "Namalowane komórki: {count}"
   },
   "pt-BR": {
     "A blue, early-morning tint.": "Um tom azul de começo de manhã.",
@@ -429,6 +450,7 @@
     "Near Blur": "Desfoque próximo",
     "No change to the picture.": "Nenhuma mudança na imagem.",
     "No color, a little more contrast.": "Sem cor, um pouco mais de contraste.",
+    "None painted": "Nada pintado",
     "Nothing falls, but everything is still wet.": "Nada cai, mas tudo ainda está molhado.",
     "Nothing falls; the weather is off.": "Nada cai; o clima está desligado.",
     "One thick grey layer: soft light and no sun.": "Uma camada cinza grossa: luz suave e sem sol.",
@@ -445,7 +467,9 @@
     "Viewer Height": "Altura do observador",
     "Vivid": "Vívido",
     "Warm": "Quente",
-    "Wet After Rain": "Molhado após a chuva"
+    "Wet After Rain": "Molhado após a chuva",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Onde o clima é barrado ou deixado entrar à mão: pinte com a ferramenta de pintura de máscara de superfície, abaixo das propriedades.",
+    "{count} cells painted": "{count} células pintadas"
   },
   "ru": {
     "A blue, early-morning tint.": "Синий оттенок раннего утра.",
@@ -485,6 +509,7 @@
     "Near Blur": "Размытие вблизи",
     "No change to the picture.": "Без изменений изображения.",
     "No color, a little more contrast.": "Без цвета, чуть больше контраста.",
+    "None painted": "Ничего не нарисовано",
     "Nothing falls, but everything is still wet.": "Ничего не падает, но всё ещё мокрое.",
     "Nothing falls; the weather is off.": "Ничего не падает; погода выключена.",
     "One thick grey layer: soft light and no sun.": "Один плотный серый слой: мягкий свет и нет солнца.",
@@ -501,7 +526,9 @@
     "Viewer Height": "Высота наблюдателя",
     "Vivid": "Яркий",
     "Warm": "Тёплый",
-    "Wet After Rain": "Мокро после дождя"
+    "Wet After Rain": "Мокро после дождя",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Где погода вручную не пускается или пускается: нарисуйте это инструментом рисования маски поверхности под свойствами.",
+    "{count} cells painted": "Нарисовано ячеек: {count}"
   },
   "tr": {
     "A blue, early-morning tint.": "Sabahın erken saatlerinin mavi tonu.",
@@ -541,6 +568,7 @@
     "Near Blur": "Yakın bulanıklık",
     "No change to the picture.": "Görüntüde değişiklik yok.",
     "No color, a little more contrast.": "Renk yok, biraz daha fazla kontrast.",
+    "None painted": "Boyanmış yok",
     "Nothing falls, but everything is still wet.": "Hiçbir şey yağmıyor ama her şey hâlâ ıslak.",
     "Nothing falls; the weather is off.": "Hiçbir şey yağmıyor; hava durumu kapalı.",
     "One thick grey layer: soft light and no sun.": "Kalın gri bir katman: yumuşak ışık, güneş yok.",
@@ -557,7 +585,9 @@
     "Viewer Height": "Bakan yüksekliği",
     "Vivid": "Canlı",
     "Warm": "Sıcak",
-    "Wet After Rain": "Yağmurdan sonra ıslak"
+    "Wet After Rain": "Yağmurdan sonra ıslak",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "Havanın elle dışarıda tutulduğu ya da içeri alındığı yerler: özelliklerin altındaki Yüzey Maskesi Boyama Aracı ile boyayın.",
+    "{count} cells painted": "{count} hücre boyandı"
   },
   "zh-Hans": {
     "A blue, early-morning tint.": "清晨的蓝色色调。",
@@ -597,6 +627,7 @@
     "Near Blur": "近处模糊",
     "No change to the picture.": "不改变画面。",
     "No color, a little more contrast.": "没有颜色，对比度略高。",
+    "None painted": "未绘制",
     "Nothing falls, but everything is still wet.": "不再降水，但一切仍是湿的。",
     "Nothing falls; the weather is off.": "不降水；天气已关闭。",
     "One thick grey layer: soft light and no sun.": "一层厚厚的灰云：光线柔和，没有太阳。",
@@ -613,6 +644,8 @@
     "Viewer Height": "观察者高度",
     "Vivid": "鲜艳",
     "Warm": "暖色",
-    "Wet After Rain": "雨后潮湿"
+    "Wet After Rain": "雨后潮湿",
+    "Where weather is kept out or let in by hand: paint it with the Surface Mask Paint Tool below the properties.": "手动挡住或放进天气的位置：用属性下方的表面遮罩绘制工具绘制。",
+    "{count} cells painted": "已绘制 {count} 个格"
   }
 }

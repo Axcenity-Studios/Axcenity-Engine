@@ -126,7 +126,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Lighting, "BloomIntensity") => rule([0.0, 2.0], "", Linear),
         (ClassName::Lighting, "BloomThreshold") => rule([0.0, 4.0], "", Linear),
         // An Atmosphere's height fog.
-        (ClassName::Atmosphere, "FogDensity") => rule([0.0, 100.0], "×", Log),
+        (ClassName::Atmosphere, "FogDensity") => rule([0.0, 100.0], "", Log),
         (ClassName::Atmosphere, "FogFalloff") => ScrubRule {
             length: true,
             ..rule([0.1, 10_000.0], "", Log)

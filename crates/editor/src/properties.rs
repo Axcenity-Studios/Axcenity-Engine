@@ -601,6 +601,23 @@ pub fn show(
                             values::scrub_row(ui, name, number, &rule)
                                 .map(|number| Edit::Property(name, Value::Number(number)))
                         }
+                        // The weather's painted indoor and outdoor cells: made
+                        // with the paint tool (Weather tool panel), so only
+                        // counted here, never typed.
+                        Value::String(mask)
+                            if instance.class() == ClassName::Weather && name == "SurfaceMask" =>
+                        {
+                            let cells = axcenity_scene::parse_surface_mask(&mask).len();
+                            let text = match cells {
+                                0 => tr("None painted").to_owned(),
+                                count => tr_args("{count} cells painted", &[("count", &count)]),
+                            };
+                            ui.weak(text).tip(tr(
+                                "Where weather is kept out or let in by hand: paint it with \
+                                 the Surface Mask Paint Tool below the properties.",
+                            ));
+                            None
+                        }
                         // A part's built-in material and its material file, in
                         // one list (its MaterialVariant row isn't shown).
                         Value::Material(material)
