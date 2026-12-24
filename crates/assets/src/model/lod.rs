@@ -102,9 +102,48 @@ pub(super) fn full_path(path: &str) -> Option<&str> {
     }
 }
 
-/// Splits `primitives` into the full model's and their simpler copies, and
-/// gives each full one its copies: the file's own, or simplified ones
-/// (from the mesh cache, for a model `in_project` that has them there).
+/// The object read at `path`, the same for an object and its copies: the
+/// path in lower case without a `_LODn` or `_PROXY` ending (`rock` for
+/// `Rock`, `Rock_LOD0` and `Rock_LOD1`).
+pub(super) fn object_path(path: &str) -> String {
+    let path = path.trim_end();
+    let lower = path.to_ascii_lowercase();
+    let full = match full_path(path) {
+        Some(full) => full,
+        None if lower.ends_with("_lod0") && path.len() > "_lod0".len() => {
+            &path[..path.len() - "_lod0".len()]
+        }
+        None => path,
+    };
+    full.to_ascii_lowercase()
+}
+
+/// Whether a primitive read from `object` is part of the object a copy of
+/// `copy` is of: the same, or inside it (`rock/mesh` in `rock`).
+fn is_part_of(object: &str, copy: &str) -> bool {
+    !copy.is_empty()
+        && object
+            .strip_prefix(copy)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The full primitive a copy is of: one of its own object's (by material,
+/// or the only one), else any with its material, or the model's only one.
+/// Each variation of a scanned plant has its own copies, all with the
+/// plant's one material.
+fn owner_of(full: &[Primitive], copy: &Primitive) -> Option<usize> {
+    let same_material = |index: &usize| full[*index].material.name == copy.material.name;
+    let own: Vec<usize> = (0..full.len())
+        .filter(|&index| is_part_of(&full[index].object, &copy.object))
+        .collect();
+    own.iter()
+        .copied()
+        .find(same_material)
+        .or_else(|| (own.len() == 1).then(|| own[0]))
+        .or_else(|| (full.len() == 1).then_some(0))
+        .or_else(|| (0..full.len()).find(same_material))
+}
+
 /// Whether a copy's material is a billboard's or an impostor's
 /// (`MI_Plant_Billboard`), a card meant to turn to face the camera.
 fn is_billboard(material: &str) -> bool {
@@ -112,6 +151,9 @@ fn is_billboard(material: &str) -> bool {
     name.contains("billboard") || name.contains("impostor")
 }
 
+/// Splits `primitives` into the full model's and their simpler copies, and
+/// gives each full one its copies: the file's own, or simplified ones
+/// (from the mesh cache, for a model `in_project` that has them there).
 /// The primitives must already be fitted, so all of them are placed alike.
 #[cfg(test)]
 pub(super) fn attach(
@@ -138,14 +180,10 @@ pub(super) fn attach_leaving(
         if is_billboard(&copy.material.name) || copy.level > LEVELS {
             continue;
         }
-        // Its full primitive has its material, or is the only one.
-        let only = full.len() == 1;
-        let Some(owner) = full
-            .iter_mut()
-            .find(|primitive| only || primitive.material.name == copy.material.name)
-        else {
+        let Some(owner) = owner_of(&full, &copy) else {
             continue;
         };
+        let owner = &mut full[owner];
         let level = usize::from(copy.level);
         while owner.lods.len() < level {
             owner.lods.push(Primitive::empty_like(owner));
@@ -425,6 +463,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: like.level,
+            object: like.object.clone(),
         }
     }
 
@@ -475,6 +514,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: self.level,
+            object: self.object.clone(),
         }
     }
 
@@ -545,6 +585,7 @@ mod tests {
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         };
         for z in 0..side {
             for x in 0..side {
@@ -737,6 +778,37 @@ mod tests {
         assert!((80..=120).contains(&far), "{far} of 200");
         let one = attach(vec![bush(400, 0), bush(200, 1)], None);
         assert_eq!(one[0].lods.len(), 1);
+    }
+
+    /// A scanned plant's variations share one material, and each has its
+    /// own copies: each goes to its own variation, found by name.
+    #[test]
+    fn each_variation_of_a_plant_gets_its_own_copies() {
+        let named = |count, level, object: &str| {
+            let mut bush = bush(count, level);
+            bush.object = object_path(object);
+            bush
+        };
+        let full = attach(
+            vec![
+                named(400, 0, "SM_Plant_VarA"),
+                named(300, 0, "SM_Plant_VarB"),
+                named(200, 1, "SM_Plant_VarA_LOD1"),
+                named(150, 1, "SM_Plant_VarB_LOD1"),
+                named(140, 2, "SM_Plant_VarB_LOD2"),
+            ],
+            None,
+        );
+        let triangles = |p: &Primitive| p.indices.len() / 3;
+        // Two triangles a card.
+        let copies = |p: &Primitive| p.lods.iter().map(triangles).collect::<Vec<_>>();
+        assert_eq!(copies(&full[0]), [400]);
+        assert_eq!(copies(&full[1])[..2], [300, 280]);
+        // Inside a group, a copy still finds its object's primitive.
+        assert_eq!(object_path("Plant/Rock_LOD0"), "plant/rock");
+        assert!(is_part_of("rock/mesh", &object_path("Rock_LOD1")));
+        assert!(!is_part_of("rocks", &object_path("Rock_LOD1")));
+        assert!(!is_part_of("rock", ""));
     }
 
     #[test]

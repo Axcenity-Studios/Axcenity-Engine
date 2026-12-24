@@ -1,6 +1,6 @@
 //! A roof's edges (world building, the sweep's trims): a fascia board
-//! along its eaves over the slope's cut edge, a half-round gutter hung
-//! on the fascia, and downspouts from the gutters down the walls to the
+//! along its eaves over the slope's cut edge, a K-style gutter hung on the
+//! fascia by hangers across its top, and downspouts from the gutters down the walls to the
 //! ground. Each is a profile swept along the eaves (`sweeps.rs`), mitred
 //! round the corners: one piece round a hip roof, one along each run of
 //! eaves between a gable roof's ends. A flat roof gets a fascia round its
@@ -20,8 +20,14 @@ use super::*;
 const FASCIA: f32 = 0.15;
 /// Units: how far below the fascia's top a gutter's rim is.
 const GUTTER_DROP: f32 = 0.1;
-/// Units across and down: a gutter (`Moulding::Gutter`).
+/// Units across and down: a gutter (`gutter_profile`).
 const GUTTER: (f32, f32) = (0.6, 0.3);
+/// Units: how thick a gutter's sheet is.
+const GUTTER_SHEET: f64 = 0.025;
+/// Units between a gutter's hangers (about 0.8 m, 30 inches), and each
+/// hanger's width along the gutter and thickness.
+const HANGER_SPACING: f32 = 2.4;
+const HANGER: (f32, f32) = (0.1, 0.02);
 /// Units thick a gutter's end cap is.
 const CAP: f32 = 0.03;
 /// Units thick the board closing a boxed eave's end is.
@@ -134,9 +140,10 @@ impl Eaves<'_> {
         if !(roof.fascia || roof.gutters) {
             return;
         }
-        let metal = part(Material::Metal, plan.settings.trim_color, 0.0);
+        // Painted aluminium: a satin paint, not bare shiny metal.
+        let metal = gutter_look(plan);
         let fascia = sweeps::profile_of(Moulding::Fascia);
-        let gutter = sweeps::profile_of(Moulding::Gutter);
+        let gutter = gutter_profile();
         let spout = sweeps::profile_of(Moulding::HandrailRound);
         let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
         let porch_roofs = if self.porch {
@@ -178,6 +185,7 @@ impl Eaves<'_> {
             let hung = offset(&reaching, closed, FASCIA);
             let path: Vec<Vec3> = hung.iter().map(|&p| lift(p, rim)).collect();
             out.extend(sweeps::swept("Gutter", &gutter, &path, &how, &metal));
+            out.extend(hangers(&hung, closed, rim, &metal));
             // Each open end capped.
             if !closed && hung.len() >= 2 {
                 let cap = sweeps::hull(&gutter);
@@ -456,6 +464,94 @@ fn offset(points: &[Vec2], closed: bool, by: f32) -> Vec<Vec2> {
             }
         })
         .collect()
+}
+
+/// How a roof's gutters and downspouts look: painted aluminium (a satin
+/// paint in the trim colour), not bare shiny metal.
+pub(super) fn gutter_look(plan: &Plan) -> Look {
+    part(Material::Plastic, plan.settings.trim_color, 0.0)
+}
+
+/// A K-style gutter's section, drawn at the path's right as the mouldings
+/// are (out from the fascia is +X, the rim at 0): a flat back flange up
+/// against the fascia (a little over the rim), a flat bottom, the front
+/// stepping out in an ogee to its top, and a bead rolled inwards over the
+/// trough there. One sheet [`GUTTER_SHEET`] thick, anticlockwise.
+fn gutter_profile() -> Vec<DVec2> {
+    let (across, down) = (f64::from(GUTTER.0), f64::from(GUTTER.1));
+    let h = GUTTER_SHEET / 2.0;
+    // The sheet's middle line, from the flange's top round to the bead.
+    let line = [
+        (h, 0.06),
+        (h, -down + h),
+        (across * 0.7, -down + h),
+        (across * 0.82, -down * 0.73),
+        (across * 0.82, -down * 0.47),
+        (across * 0.92, -down * 0.33),
+        (across - h, -0.1 * down),
+        (across - h, 0.0),
+        (across - 0.035, 0.03),
+        (across - 0.07, 0.01),
+    ]
+    .map(|(x, y)| DVec2::new(x, y));
+    let ring = thickened(&line, h);
+    let area: f64 = (0..ring.len())
+        .map(|k| ring[k].perp_dot(ring[(k + 1) % ring.len()]))
+        .sum();
+    if area < 0.0 {
+        ring.into_iter().rev().collect()
+    } else {
+        ring
+    }
+}
+
+/// The outline of the open line `line` thickened by `h` each side: its
+/// left side along it and its right side back, mitred at each bend.
+fn thickened(line: &[DVec2], h: f64) -> Vec<DVec2> {
+    let n = line.len();
+    let normal = |k: usize| (line[k + 1] - line[k]).normalize_or_zero().perp();
+    let side = |k: usize| {
+        let (before, after) = (normal(k.saturating_sub(1).min(n - 2)), normal(k.min(n - 2)));
+        let both = (before + after).normalize_or_zero();
+        // Mitred: as far out as it takes to stay `h` off both sides.
+        both * (h / both.dot(after).max(0.3))
+    };
+    let left = (0..n).map(|k| line[k] + side(k));
+    let right: Vec<DVec2> = (0..n).rev().map(|k| line[k] - side(k)).collect();
+    left.chain(right).collect()
+}
+
+/// Hangers holding a gutter (its back on the fascia along `points`, its
+/// rim at `rim`) up: a strap across the trough's top from the fascia to
+/// the front lip, every [`HANGER_SPACING`] or less along each stretch,
+/// none nearer a stretch's end than half that.
+fn hangers(points: &[Vec2], closed: bool, rim: f32, look: &Look) -> Vec<Block> {
+    let n = points.len();
+    let stretches = if closed { n } else { n.saturating_sub(1) };
+    let (wide, thick) = HANGER;
+    let mut out = Vec::new();
+    for k in 0..stretches {
+        let (a, b) = (points[k], points[(k + 1) % n]);
+        let length = a.distance(b);
+        if length < HANGER_SPACING / 2.0 {
+            continue;
+        }
+        let d = (b - a) / length;
+        let outward = -d.perp();
+        let count = (length / HANGER_SPACING).ceil().max(1.0);
+        for i in 0..count as usize {
+            let along = (i as f32 + 0.5) * length / count;
+            let at = a + d * along + outward * (GUTTER.0 / 2.0);
+            out.push(Block {
+                name: "GutterHanger",
+                center: Vec3::new(at.x, rim - thick / 2.0, at.y),
+                rotation: turn(d),
+                size: Vec3::new(wide, thick, GUTTER.0 - 0.02),
+                look: look.clone(),
+            });
+        }
+    }
+    out
 }
 
 /// A concrete splash block under a downspout's outlet, on the ground from
