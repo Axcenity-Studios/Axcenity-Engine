@@ -5,7 +5,7 @@
 //! tool on their ground layer (`docs/terrain.md`).
 
 use super::grass::{
-    ALPINE_GRASS, FOREST_GRASS, GrassPreset, MARSH_REEDS, WILDFLOWERS, WOODLAND_GRASS,
+    ALPINE_GRASS, FOREST_GRASS, GrassPreset, MARSH_GRASS, WILDFLOWERS, WOODLAND_GRASS,
 };
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
 use super::scatter::{
@@ -195,8 +195,10 @@ pub const SWAMP: BiomePreset = BiomePreset {
     ground: Some(ground(
         "Swamp Mud",
         [0.3, 0.25, 0.18],
-        // Wet: shinier than its map, catching the sky.
-        0.42,
+        // Wet, a little shinier than its map: at 0.42 the sun glinted off
+        // every grain, and the bank read as pale gravel (the engine shots,
+        // 2026-12-24).
+        0.62,
         "swamp_mud",
         [0.95, 0.95, 0.9],
     )),
@@ -205,7 +207,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     max_slope: 15.0,
     moisture: (0.6, 1.0),
     rules: &SWAMP_SET,
-    grass: Some(MARSH_REEDS),
+    grass: Some(MARSH_GRASS),
     pools: Some(&SWAMP_POOLS),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.

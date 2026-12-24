@@ -284,15 +284,26 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
     ..LEAF_DRIFTS
 };
 
+/// A taiga's trees: mostly pines, whose tall, thin trunks the target's
+/// wide view looks between, and a spruce for every two of them, a little
+/// further apart than Conifers (the engine shots, 2026-12-24: spruces
+/// close together read as one dark wall).
+pub const TAIGA_TREES: RulePreset = RulePreset {
+    name: "Taiga Trees",
+    models: "assets/trees/Pine.glb; assets/trees/Pine.glb; assets/trees/Spruce.glb",
+    spacing: 15.0,
+    ..CONIFERS
+};
 /// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
 /// spruces coming up between the old ones, bilberry in drifts, fallen
 /// cones, and sticks and stones.
 pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
-    // Many small ones in the wide view (Paul's target, 2026-12-24).
-    spacing: 4.0,
-    density: 7.0,
+    // Many small ones in the wide view (Paul's target, 2026-12-24; more
+    // after the round 5 shots).
+    spacing: 3.0,
+    density: 10.0,
     avoid: 1.5,
     clumping: 0.5,
     clump_size: 30.0,
@@ -323,11 +334,13 @@ pub const PINE_CONES: RulePreset = RulePreset {
     models: "assets/plants/PineCones.glb",
     // Spread over the whole floor, not in clusters with bare floor
     // between (the round 4 engine shots), and cone-sized from above.
+    // Fewer since they're bigger and rounder (the round 5 shots: flat
+    // little ovals beside the target's cones).
     spacing: 2.0,
-    density: 22.0,
+    density: 14.0,
     clumping: 0.25,
     clump_size: 20.0,
-    scale: (0.8, 1.1),
+    scale: (1.0, 1.35),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -341,7 +354,7 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     models: "assets/plants/MossDrift.glb; assets/plants/MossDrift.glb; \
              assets/plants/MossPatch.glb",
     spacing: 3.5,
-    density: 8.0,
+    density: 10.0,
     clumping: 0.5,
     clump_size: 20.0,
     scale: (0.6, 1.5),
@@ -437,7 +450,9 @@ pub const CATTAILS: RulePreset = RulePreset {
     // In clumps along the water's edge, not a bed (the engine shots,
     // 2026-12-24: reeds hid the water).
     spacing: 3.0,
-    density: 6.0,
+    // The swamp's only tall reeds, now that its grass is low (the
+    // engine shots, 2026-12-24).
+    density: 8.0,
     max_slope: 15.0,
     clumping: 0.7,
     clump_size: 30.0,
@@ -482,16 +497,34 @@ pub const DUCKWEED: RulePreset = RulePreset {
     shore: 3.0,
     ..LEAF_DRIFTS
 };
+/// Sticks, branches and the odd stump on the margins and in the water (no
+/// logs: one filled the wide view in the engine shots of 2026-12-24).
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     name: "Fallen Wood",
-    models: "assets/plants/Twigs.glb; assets/debris/ForestBranch.glb; \
-             assets/debris/ForestLog.glb; assets/debris/ForestStump.glb",
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+             assets/debris/ForestBranch.glb; assets/debris/ForestStump.glb",
     spacing: 6.0,
     density: 2.5,
     underwater: true,
     shore: 5.0,
     seed: 149.0,
     ..FOREST_DEBRIS
+};
+
+/// Old, dark leaves blown onto a swamp's muddy banks, thinning out away
+/// from the water (Paul's target: wet mud with old leaves, not bare
+/// grit).
+pub const SWAMP_LEAVES: RulePreset = RulePreset {
+    name: "Old Leaves",
+    models: "assets/plants/LeafLitter.glb",
+    spacing: 2.5,
+    density: 8.0,
+    clumping: 0.4,
+    clump_size: 12.0,
+    scale: (0.7, 1.2),
+    seed: 193.0,
+    shore: 5.0,
+    ..LEAF_DRIFTS
 };
 
 /// Sand dunes (the Desert Dunes biome): dry grass in sparse, scattered
@@ -593,7 +626,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
 pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
-    CONIFERS,
+    TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
     TAIGA_MOSS,
@@ -605,15 +638,16 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
     NEEDLE_CARPET,
 ];
 
-/// A swamp: a few trees, then cattails, sedges, duckweed, moss and
-/// fallen wood.
-pub const SWAMP_SET: [RulePreset; 6] = [
+/// A swamp: a few trees, then cattails, sedges, duckweed, moss, fallen
+/// wood and old leaves on the banks.
+pub const SWAMP_SET: [RulePreset; 7] = [
     SWAMP_TREES,
     CATTAILS,
     SEDGES,
     DUCKWEED,
     MOSS_PATCHES,
     SWAMP_DEBRIS,
+    SWAMP_LEAVES,
 ];
 
 /// Sand dunes: tufts of dry grass and stones, with pebbles at their feet.

@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Rounder pine cones and grassy swamp banks"
+details = "The Taiga Forest biome's pine cones are open and egg-shaped, lying at every angle, with bigger bark slabs, olive moss, more varied ferns, more pines than spruces and more seedlings. The Swamp biome's banks get low marsh grass, with reeds only in clumps at the water's edge, brown cattail heads, old leaves on darker mud, and no logs."
+features = ["terrain.studio"]
+prs = []

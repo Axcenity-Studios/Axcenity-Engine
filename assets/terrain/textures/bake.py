@@ -42,12 +42,18 @@ SETS = {
 # a warm golden tan; Forest Ground 03's needles are greyed, and a pine
 # floor's are warm brown (Paul's notes, 2026-12-24; less red after the
 # engine shots against his target); Mud Forest read
-# near black in a swamp, lifted to a wet olive brown (his next notes).
+# near black in a swamp, lifted to a wet olive brown (his next notes),
+# then a little darker again with its pale grit toned down (the engine
+# shots against his target, 2026-12-24: the bank read as pale gravel).
 GRADES = {
     "dune_sand": (198, 166, 126),
     "needle_litter": (112, 86, 58),
-    "swamp_mud": (84, 68, 46),
+    "swamp_mud": (70, 56, 40),
 }
+# Sets whose colour's fine contrast is kept to this share (in linear
+# light, round each pixel's neighbourhood): Mud Forest's light grit and
+# twigs read as gravel on a swamp bank.
+SOFTEN = {"swamp_mud": 0.7}
 # Sets whose colour is shaded by their own height, darker in the hollows
 # and lighter on the rises, by this much (0 to 1): Aerial Beach 01's wind
 # ripples are all in its height and normal maps, its colour nearly flat, so
@@ -133,6 +139,23 @@ def shaded(image: Image.Image, height: Image.Image, amount: float) -> Image.Imag
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
+def softened(image: Image.Image, keep: float) -> Image.Image:
+    """`image` with its detail finer than about a 48th of the map kept to
+    `keep` of its strength, in linear light. The blur wraps round."""
+    srgb = np.asarray(image, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    f = np.fft.fftfreq(SIZE)
+    sigma = SIZE / 48.0
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    for channel in range(3):
+        values = linear[..., channel]
+        local = np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+        linear[..., channel] = local + (values - local) * keep
+    linear = np.clip(linear, 0.0, 1.0)
+    out = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
 def bake(folder: Path, out: Path, names: list[str]) -> None:
     for name, set_id in SETS.items():
         if names and name not in names:
@@ -140,6 +163,8 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
         color = flattened(load(folder, set_id, "diff", "RGB"))
         if name in TROUGHS:
             color = shaded(color, load(folder, set_id, "disp", "L"), TROUGHS[name])
+        if name in SOFTEN:
+            color = softened(color, SOFTEN[name])
         if name in GRADES:
             color = graded(color, GRADES[name])
         color.save(out / f"{name}_color.jpg", quality=90)

@@ -162,9 +162,10 @@ FROND_RECTS = [
 ]
 
 
-# Linear-light tints of some of FROND_RECTS' pictures, by index: an older,
-# yellowing frond and a deeper green one.
-FROND_LOOKS = {1: (1.35, 1.12, 0.5), 3: (0.8, 0.88, 0.78)}
+# Linear-light tints of FROND_RECTS' pictures, by index: an older,
+# yellowing frond, two deeper green ones and one turning (the engine
+# shots, 2026-12-24: the ferns read as cards of one colour).
+FROND_LOOKS = {1: (1.35, 1.12, 0.5), 2: (0.78, 0.9, 0.72), 3: (0.8, 0.88, 0.78), 4: (1.12, 1.06, 0.7)}
 
 
 def fern_maps(src: Path, out: Path):
@@ -201,6 +202,13 @@ def fern_maps(src: Path, out: Path):
         shade = 0.45 + 0.55 * np.clip(t / 0.3, 0, 1) ** 1.5
         box = linear[y0 : y1 + 1, x0 : x1 + 1]
         box *= shade[:, None, None] * np.asarray(look, np.float32)
+    # Pinnae that differ within a frond, a few centimetres across: some
+    # darker, some yellower, as sun, age and shade leave them.
+    rng = np.random.default_rng(57)
+    patches = noise(1024, 28, rng)[..., None]
+    linear *= (0.75 + 0.5 * patches) * np.concatenate(
+        [0.92 + 0.2 * patches, np.ones_like(patches), 1.1 - 0.3 * patches], axis=2
+    )
     rgb = linear_to_srgb(np.clip(linear, 0, 1))
     rgb = bleed(rgb, alpha)
     save_png(out / "fern_color.png", rgb, alpha)
@@ -306,7 +314,9 @@ def moss_maps(src: Path, out: Path):
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
-    rgb = graded(rgb, (80, 102, 30))
+    # Olive and darker: the brighter grade and its tips read lime in the
+    # engine's sun (the engine shots, 2026-12-24).
+    rgb = graded(rgb, (62, 80, 32))
     # Cushion moss isn't one green: brighter, yellower clumps and darker,
     # browner hollows, in patches a few centimetres across.
     rng = np.random.default_rng(41)
@@ -346,8 +356,9 @@ def moss_maps(src: Path, out: Path):
     grown = grown[::2, ::2]
     tips = rng.random(grown.shape) < 0.42 * np.clip(grown * 1.4, 0, 1)
     fuzz = np.where(tips, 1.0, 0.0)
-    # Olive to yellow-green, so the cushion's top still reads in shade.
-    tip_color = np.clip(atlas[::2, ::2] * np.array([1.55, 1.45, 0.75]), 0, 1)
+    # A little lighter and yellower, so the cushion's top still reads in
+    # shade (not much: brighter tips made the cushions lime).
+    tip_color = np.clip(atlas[::2, ::2] * np.array([1.25, 1.2, 0.85]), 0, 1)
     save_png(out / "mossfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
     save_jpg(out / "mossfuzz_normal.jpg", normal[:512:2, ::2])
     save_jpg(out / "mossfuzz_orm.jpg", orm(np.clip(ao[:512:2, ::2] * 0.5 + 0.5, 0, 1), rough[:512:2, ::2]))
@@ -362,7 +373,7 @@ def moss_drift_maps(src: Path, out: Path):
     folder = src / "Moss002"
     # Olive, not lime: the engine's sun made the brighter grade neon
     # (2026-12-24 shots against Paul's target).
-    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (74, 86, 36))
+    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (62, 74, 34))
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
@@ -405,7 +416,7 @@ def moss_drift_maps(src: Path, out: Path):
     )[::2, ::2] / 255.0
     tips = rng.random(grown.shape) < 0.4 * np.clip(grown * 1.4, 0, 1)
     fuzz = np.where(tips, 1.0, 0.0)
-    tip_color = np.clip(rgb[::2, ::2] * np.array([1.55, 1.45, 0.75]), 0, 1)
+    tip_color = np.clip(rgb[::2, ::2] * np.array([1.25, 1.2, 0.85]), 0, 1)
     save_png(out / "mossdriftfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
     save_jpg(out / "mossdriftfuzz_normal.jpg", normal[:height:2, ::2])
     save_jpg(out / "mossdriftfuzz_orm.jpg", orm(np.clip(ao[:height:2, ::2] * 0.5 + 0.5, 0, 1), rough[:height:2, ::2]))
@@ -565,7 +576,9 @@ def cattail_maps(src: Path, out: Path):
     rgb = np.zeros((256, 256, 3), np.float32)
     rgb[:, :128] = np.array([0.30, 0.36, 0.16]) * (0.85 + 0.3 * noise(256, 16, rng)[:, :128, None])
     velvet = 0.7 + 0.3 * noise(256, 64, rng)[:, 128:, None] + 0.15 * (rng.random((256, 128, 1)) - 0.5)
-    rgb[:, 128:] = np.array([0.30, 0.19, 0.11]) * velvet
+    # A warm, cinnamon brown, so the heads read brown against the reeds
+    # (the target's swamp, 2026-12-24) and not as dark stubs.
+    rgb[:, 128:] = np.array([0.40, 0.24, 0.12]) * velvet
     flat_maps(out, "cattail", np.clip(rgb, 0, 1), roughness=0.9)
 
 
@@ -621,7 +634,8 @@ def bark_chip_maps(src: Path, out: Path):
     trees = HERE.parent / "trees" / "textures"
     bark = load(trees / "bark_pine_color.jpg", size=(512, 512))
     outer = graded(bark, (104, 82, 64))
-    inner = graded(bark * 0.35 + 0.65 * bark.mean(), (138, 94, 66))
+    # Duller than fresh: an orange inner face stood out on the needles.
+    inner = graded(bark * 0.35 + 0.65 * bark.mean(), (116, 84, 62))
     save_png(out / "barkchip_color.png", np.concatenate([outer[:, :256], inner[:, 256:]], axis=1))
     normal = load(trees / "bark_pine_normal.jpg", size=(512, 512))
     flat = np.zeros_like(normal) + [0.5, 0.5, 1.0]
@@ -807,19 +821,20 @@ def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0,
             direction[0] * across[1] - direction[1] * across[0],
         )
         half = width / 2
-        fold = half * 0.25
+        # Arched across, the leaflets falling away from the midrib to
+        # their tips (the engine shots, 2026-12-24: flat cards), so the
+        # light runs across each frond.
         rows.append(
             [
-                add(point, scale(across, -half)),
-                add(point, scale(up, fold)),
-                add(point, scale(across, half)),
+                add(add(point, scale(across, half * x)), scale(up, half * 0.38 * (1 - x * x) - half * 0.08 * abs(x)))
+                for x in (-1.0, -0.5, 0.0, 0.5, 1.0)
             ]
         )
         point = add(point, scale(direction, step))
 
     def uv_of(r, c):
         t = r / segments
-        return (u0 + (u1 - u0) * c / 2, v0 + (v1 - v0) * t)
+        return (u0 + (u1 - u0) * c / 4, v0 + (v1 - v0) * t)
 
     builder.grid(rows, uv_of)
 
@@ -1474,8 +1489,8 @@ def needle_carpet(name, maps, cards, radius, seed):
 
 
 def bark_chips(name, maps, count, radius, seed):
-    """Flakes of pine bark lying where they fell: thick, curled plates 6 to
-    16 cm long, the outer bark up (a few face down, showing the red-brown
+    """Flakes of pine bark lying where they fell: thick, curled plates 8 to
+    26 cm long (slabs as big as the target's, 2026-12-24), the outer bark up (a few face down, showing the red-brown
     inner side), their broken edges the inner bark's colour, each pressed
     a little into the needles."""
     mat = material("BarkChip", maps, "barkchip", {}, cut_out=False)
@@ -1485,14 +1500,14 @@ def bark_chips(name, maps, count, radius, seed):
         rng = random.Random(seed)
         builder = Builder()
         for _ in range(count):
-            length = rng.uniform(0.06, 0.16) * metre
+            length = rng.uniform(0.08, 0.26) * metre
             width = length * rng.uniform(0.35, 0.6)
-            thick = rng.uniform(0.008, 0.016) * metre
+            thick = rng.uniform(0.01, 0.022) * metre
             curl = rng.uniform(0.15, 0.45)
             a, d = rng.uniform(0, math.tau), radius * math.sqrt(rng.random())
             cx, cy = d * math.cos(a), d * math.sin(a)
             turn = rng.uniform(0, math.tau)
-            flipped = rng.random() < 0.2
+            flipped = rng.random() < 0.1
             u0 = rng.uniform(0, 0.25)
             v0 = rng.uniform(0, 0.6)
             # A broken outline: the width wanders along the plate and
@@ -1550,9 +1565,12 @@ def bark_chips(name, maps, count, radius, seed):
 
 
 def pine_cones(name, maps, count, radius, seed):
-    """Fallen pine cones lying on their sides: a tapering core with its
-    woody scales set round it in the cone's spiral (the golden angle),
-    each tipped out from the core, the outer ones opened wider."""
+    """Fallen pine cones, open and egg-shaped (the engine shots of
+    2026-12-24 read as flat ovals beside Paul's target): a tapering core
+    with thick, woody scales set round it in the cone's spiral (the golden
+    angle), each a wedge standing well out from the core and widening to
+    a blunt tip, the middle ones opened widest. Most lie on their sides,
+    some propped up at one end, at every turn."""
     mat = material("PineCone", maps, "cone", {}, cut_out=False)
     metre = UNITS_PER_METRE
     layout = random.Random(seed)
@@ -1564,57 +1582,100 @@ def pine_cones(name, maps, count, radius, seed):
             dict(
                 at=(d * math.cos(a), d * math.sin(a)),
                 yaw=layout.uniform(0, math.tau),
-                length=layout.uniform(0.07, 0.11) * metre,
-                scales=layout.choice([40, 48, 56]),
+                # Propped on a needle or a twig at one end, now and then.
+                pitch=math.radians(layout.choice([0, 0, 8, 15, 25])),
+                length=layout.uniform(0.08, 0.12) * metre,
+                scales=layout.choice([34, 38, 42]),
                 spin=layout.uniform(0, math.tau),
+                open=layout.uniform(0.75, 1.1),
             )
         )
     objects = []
-    for level, (share, sides) in enumerate([(1.0, 8), (0.5, 6), (0.0, 5)]):
+    for level, (share, sides) in enumerate([(1.0, 8), (0.45, 6), (0.0, 5)]):
         builder = Builder()
         for cone in cones:
             length = cone["length"]
-            girth = length * 0.32
-            axis = (math.cos(cone["yaw"]), math.sin(cone["yaw"]), 0.0)
-            across = (-axis[1], axis[0], 0.0)
+            girth = length * 0.29 * cone["open"]
+            axis = (
+                math.cos(cone["yaw"]) * math.cos(cone["pitch"]),
+                math.sin(cone["yaw"]) * math.cos(cone["pitch"]),
+                math.sin(cone["pitch"]),
+            )
+            across = (-math.sin(cone["yaw"]), math.cos(cone["yaw"]), 0.0)
+            # The third axis, square to both.
+            lift_axis = (
+                axis[1] * across[2] - axis[2] * across[1],
+                axis[2] * across[0] - axis[0] * across[2],
+                axis[0] * across[1] - axis[1] * across[0],
+            )
+            # Resting on the ground: the middle as high as the cone is
+            # thick, more where one end is propped up.
+            height = girth * 0.95 + math.sin(cone["pitch"]) * length * 0.5
 
             def place(t, angle, out):
                 # A point `t` along the cone (0 at its stalk), `angle` round
-                # it, `out` from its axis; the cone lies at rest on its side.
+                # it, `out` from its axis.
                 x = (t - 0.5) * length
                 ca, sa = math.cos(angle), math.sin(angle)
                 return (
-                    cone["at"][0] + axis[0] * x + across[0] * ca * out,
-                    cone["at"][1] + axis[1] * x + across[1] * ca * out,
-                    girth * 0.9 + sa * out,
+                    cone["at"][0] + axis[0] * x + (across[0] * ca + lift_axis[0] * sa) * out,
+                    cone["at"][1] + axis[1] * x + (across[1] * ca + lift_axis[1] * sa) * out,
+                    height + axis[2] * x + (across[2] * ca + lift_axis[2] * sa) * out,
                 )
 
-            profile = lambda t: girth * (0.35 + 0.65 * math.sin(math.pi * min(1.0, t * 1.15)) ** 0.7)
-            core = [place(t, 0, 0) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
-            tube(builder, core, [profile(t) * 0.75 for t in (0.0, 0.25, 0.5, 0.75, 1.0)], sides, (0.0, 0.3), 1.0)
+            # Egg-shaped: widest a third of the way from the stalk.
+            profile = lambda t: girth * max(0.2, math.sin(math.pi * min(1.0, t) ** 0.8) ** 0.6)
+            steps = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+            core = [place(t, 0, 0) for t in steps]
+            if share == 0.0:
+                # The farthest level: the cone's outline as a fat tube.
+                tube(builder, core, [profile(t) * 0.95 for t in steps], sides, (0.3, 0.6), 1.0)
+                continue
+            tube(builder, core, [profile(t) * 0.5 for t in steps], sides, (0.0, 0.3), 1.0)
             count = int(cone["scales"] * share)
             for i in range(count):
-                t = 0.06 + 0.9 * (i + 0.5) / count
+                t = 0.04 + 0.92 * (i + 0.5) / count
                 angle = cone["spin"] + i * 2.39996
-                r = profile(t) * 0.7
-                tip = profile(t) * 1.15
-                w = math.tau * profile(t) / 8 * 0.6
-                lift = (t - 0.5) * length * 0.25
-                root = place(t, angle, r)
-                end = place(t + 0.08, angle, tip)
-                end = (end[0], end[1], end[2] + lift * 0.0)
-                side = (-math.sin(angle) * across[0], -math.sin(angle) * across[1], math.cos(angle))
-                corners = [
-                    tuple(root[j] - side[j] * w / 2 for j in range(3)),
-                    tuple(root[j] + side[j] * w / 2 for j in range(3)),
-                    tuple(end[j] + side[j] * w * 0.35 for j in range(3)),
-                    tuple(end[j] - side[j] * w * 0.35 for j in range(3)),
+                body = profile(t)
+                # Standing out from the core, tipped toward the cone's tip,
+                # the middle ones most open.
+                root_r, tip_r = body * 0.45, body * (1.05 + 0.2 * math.sin(math.pi * t))
+                rise = length * (0.05 + 0.04 * (1 - math.sin(math.pi * t)))
+                w_root = math.tau * body * 0.45 / 8 * 0.9
+                w_tip = math.tau * tip_r / 8 * 0.75
+                thick = length * 0.035
+                side = (
+                    -math.sin(angle) * across[0] + math.cos(angle) * lift_axis[0],
+                    -math.sin(angle) * across[1] + math.cos(angle) * lift_axis[1],
+                    -math.sin(angle) * across[2] + math.cos(angle) * lift_axis[2],
+                )
+                root = place(t, angle, root_r)
+                tip = place(t + rise / length, angle, tip_r)
+                # Its back (toward the stalk) a scale's thickness under its
+                # face.
+                back = tuple(-a * thick for a in axis)
+
+                def corner(p, w, sign, under=False):
+                    q = tuple(p[j] + side[j] * w / 2 * sign for j in range(3))
+                    return tuple(q[j] + back[j] for j in range(3)) if under else q
+
+                top = [corner(root, w_root, -1), corner(root, w_root, 1), corner(tip, w_tip, 1), corner(tip, w_tip, -1)]
+                under = [corner(root, w_root, -1, True), corner(root, w_root, 1, True), corner(tip, w_tip, 1, True), corner(tip, w_tip, -1, True)]
+                u = 0.3 + 0.6 * ((i * 0.137) % 1.0)
+                quads = [
+                    (top, [(u, 0.0), (u + 0.08, 0.0), (u + 0.08, 0.12), (u, 0.12)]),
+                    (under[::-1], [(u, 0.2), (u, 0.32), (u + 0.08, 0.32), (u + 0.08, 0.2)]),
+                    # The blunt, weathered tip and the two sides.
+                    ([top[3], top[2], under[2], under[3]], [(u, 0.5), (u + 0.08, 0.5), (u + 0.08, 0.53), (u, 0.53)]),
+                    ([top[2], top[1], under[1], under[2]], [(u, 0.6), (u + 0.08, 0.6), (u + 0.08, 0.63), (u, 0.63)]),
+                    ([top[0], top[3], under[3], under[0]], [(u, 0.7), (u + 0.08, 0.7), (u + 0.08, 0.73), (u, 0.73)]),
                 ]
-                u = 0.3 + 0.7 * ((i * 0.137) % 1.0)
-                base = len(builder.vertices)
-                builder.vertices.extend(corners)
-                builder.faces.append([base, base + 1, base + 2, base + 3])
-                builder.uvs.extend([(u, 0.0), (u + 0.08, 0.0), (u + 0.08, 0.12), (u, 0.12)])
+                # Further off, the sides are too thin to see.
+                for corners, uvs in quads if level == 0 else quads[:3]:
+                    base = len(builder.vertices)
+                    builder.vertices.extend(corners)
+                    builder.faces.append([base, base + 1, base + 2, base + 3])
+                    builder.uvs.extend(uvs)
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
@@ -1728,7 +1789,7 @@ def build(src: Path, names: list[str]) -> None:
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),
-        ("BarkChips", lambda: bark_chips("BarkChips", maps, 9, 0.4 * UNITS_PER_METRE, 73)),
+        ("BarkChips", lambda: bark_chips("BarkChips", maps, 9, 0.55 * UNITS_PER_METRE, 73)),
         ("NeedleCarpet", lambda: needle_carpet("NeedleCarpet", maps, 80, 0.7 * UNITS_PER_METRE, 71)),
         ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
         ("Bilberry", lambda: spray_plant("Bilberry", maps, "bilberry", sprays, 26, 0.38 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),
