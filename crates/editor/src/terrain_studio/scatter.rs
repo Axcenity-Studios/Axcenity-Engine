@@ -313,11 +313,12 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
 /// every three of them, further apart than Conifers so light gets down to
 /// the floor (the engine shots, 2026-12-24: spruces close together, low
 /// branches and all, read as one dark wall). The pines are the taiga's
-/// own, with darker, greyer bark (`TaigaPine`, `built_in::TREE_VARIANTS`).
+/// own, with darker, greyer bark (`TaigaPine`, `built_in::TREE_VARIANTS`),
+/// and so are the spruces (`TaigaSpruce`).
 pub const TAIGA_TREES: RulePreset = RulePreset {
     name: "Taiga Trees",
     models: "assets/trees/TaigaPine.glb; assets/trees/TaigaPine.glb; \
-             assets/trees/TaigaPine.glb; assets/trees/Spruce.glb",
+             assets/trees/TaigaPine.glb; assets/trees/TaigaSpruce.glb",
     // Trunks all through the wide view, not in a few far groves with bare
     // floor between (the round 9 shots).
     spacing: 13.0,
@@ -370,14 +371,15 @@ pub const PINE_CONES: RulePreset = RulePreset {
     // Fewer since they're bigger and rounder (the round 5 shots: flat
     // little ovals beside the target's cones), and a third fewer again,
     // old and new ones of different sizes (the round 9 shots: too many,
-    // all alike).
+    // all alike); then thicker under the crowns, as gathered round the
+    // trees they were half as many as before in the round 10 shots.
     spacing: 2.0,
-    density: 9.5,
+    density: 16.0,
     clumping: 0.25,
     clump_size: 20.0,
     scale: (0.6, 1.4),
     // Fallen from the crowns, so under them, thinning out in the gaps.
-    gather: 7.0,
+    gather: 9.0,
     gather_rule: "Taiga Trees",
     seed: 107.0,
     sink: 0.01,
@@ -477,8 +479,9 @@ pub const BARK_CHIPS: RulePreset = RulePreset {
     models: "assets/plants/BarkChips.glb",
     spacing: 2.5,
     density: 16.0,
-    // Shed by the trunks, so round them.
-    gather: 6.0,
+    // Shed by the trunks, so round them (a little further out since the
+    // round 10 shots, where they were half as many as before).
+    gather: 8.0,
     gather_rule: "Taiga Trees",
     clumping: 0.5,
     clump_size: 18.0,
@@ -572,12 +575,14 @@ pub const DUCKWEED: RulePreset = RulePreset {
     models: "assets/plants/Duckweed.glb",
     spacing: 2.0,
     // Bigger rafts after the round 8 shots, and all along the banks after
-    // the round 9 ones (a few small rafts).
-    density: 32.0,
+    // the round 9 ones (a few small rafts); then smaller and broken up
+    // again after the round 10 ones, where they joined into wide, pale
+    // sheets on the open water.
+    density: 24.0,
     max_slope: 30.0,
-    clumping: 0.3,
-    clump_size: 10.0,
-    scale: (0.9, 1.6),
+    clumping: 0.45,
+    clump_size: 6.0,
+    scale: (0.6, 1.1),
     seed: 139.0,
     floats: true,
     // Drifted against the banks and the reeds, hugging them (Paul's

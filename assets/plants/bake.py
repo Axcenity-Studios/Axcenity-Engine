@@ -635,16 +635,19 @@ def duckweed_maps(src: Path, out: Path):
     edge = np.clip((0.95 - np.hypot(x, y) + (noise(size, 8, rng) - 0.5) * 0.45) / 0.6, 0, 1)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    for _ in range(6000):
+    # Many small fronds with water between, not a sheet (the round 10
+    # shots: broad fronds crowded into pale green mats).
+    for _ in range(9000):
         x, y = rng.uniform(0, size, 2)
         here = int(y) % size, int(x) % size
-        if rng.random() > density[here] ** 1.5 * 1.4 * edge[here] ** 1.5:
+        if rng.random() > density[here] ** 2.0 * 1.1 * edge[here] ** 1.5:
             continue
-        r = rng.uniform(2.5, 6)
-        shade = rng.uniform(0.75, 1.15)
-        # A dull, olive green: brighter read as neon on the dark water in
-        # the engine (2026-12-24 shots).
-        green = (int(84 * shade), int(102 * shade), int(40 * shade), 255)
+        r = rng.uniform(1.4, 3.4)
+        shade = rng.uniform(0.7, 1.1)
+        # A dull, olive green, some fronds yellower: brighter read as neon
+        # on the dark water in the engine (2026-12-24 shots).
+        yellow = rng.uniform(0.0, 0.25)
+        green = (int((70 + 40 * yellow) * shade), int(88 * shade), int(34 * shade), 255)
         draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
     pixels = np.asarray(image, np.float32) / 255.0
     alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)

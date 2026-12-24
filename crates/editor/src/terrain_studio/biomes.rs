@@ -162,21 +162,23 @@ pub const FOREST_MOSS: LayerPreset = ground(
     [0.29, 0.32, 0.17],
     0.95,
     "forest_moss",
-    [0.9, 0.9, 0.88],
+    [0.95, 0.95, 0.9],
 );
 
 /// The taiga's moss through its needles.
-pub const TAIGA_MOSS: BiomePatches = BiomePatches {
+pub const TAIGA_MOSS_PATCHES: BiomePatches = BiomePatches {
     layer: FOREST_MOSS,
-    amount: 0.22,
-    scale: 6.0,
+    amount: 0.3,
+    // Wide enough to read on a terrain sampled 2 units apart: at 6 the
+    // round 10 shots blurred them away.
+    scale: 12.0,
 };
 
 /// The swamp's moss on its banks.
-pub const SWAMP_MOSS: BiomePatches = BiomePatches {
+pub const SWAMP_MOSS_PATCHES: BiomePatches = BiomePatches {
     layer: FOREST_MOSS,
     amount: 0.15,
-    scale: 9.0,
+    scale: 12.0,
 };
 
 pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
@@ -235,9 +237,9 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
         [0.45, 0.3, 0.19],
         0.9,
         "needle_litter",
-        // Nearly neutral: warmer, the floor between the trees read as pale
-        // salmon soil in the round 10 "before" shots.
-        [0.9, 0.88, 0.86],
+        // Neutral: warmer, the floor between the trees read as pale
+        // salmon soil in the round 10 shots.
+        [0.88, 0.88, 0.88],
     )),
     low: 0.2,
     high: 0.75,
@@ -250,10 +252,10 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     pools: None,
     clear_air: true,
     haze: 0.0,
-    // Moss through the needles, patches some 2 m across over a fifth of
-    // the floor, so it reads green and brown from afar as well as close,
+    // Moss through the needles, patches some 4 m across over nearly a
+    // third of the floor, so it reads green and brown from afar as well as close,
     // where the moss plants thin out (Paul's target, 2026-12-24).
-    patches: Some(&TAIGA_MOSS),
+    patches: Some(&TAIGA_MOSS_PATCHES),
 };
 /// The Swamp's open water: over half of it, in wide pools some 8 m
 /// across that run into each other, 35 cm deep at their middles (Paul's
@@ -296,7 +298,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     clear_air: false,
     haze: SWAMP_HAZE,
     // Mossy patches on the banks between the mud.
-    patches: Some(&SWAMP_MOSS),
+    patches: Some(&SWAMP_MOSS_PATCHES),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
