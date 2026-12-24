@@ -693,7 +693,8 @@ mod tests {
     }
 
     /// Standing at ease, the head looks ahead: the Idle holds it within a
-    /// few degrees of level and the Walk not far below. Every take had it
+    /// few degrees of level and the Walk not far below, neither leaning to
+    /// a side nor turned. Every take had it
     /// 9 to 21 degrees down until 2026-12-24 (the library's head rests
     /// tipped back against ours; `mocap.py`'s `HEAD_RAISE`), and the
     /// character looked tired, its eyes under its lids.
@@ -716,6 +717,7 @@ mod tests {
         for (name, lowest, highest) in [("Idle", -6.0, 3.0), ("Walk", -9.0, 3.0)] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
+            let (mut roll, mut yaw) = (0.0, 0.0);
             for step in 0..=20 {
                 let mut pose = rig.rest_pose();
                 take.sample(take.duration * step as f32 / 20.0, &bound, rig, &mut pose);
@@ -728,7 +730,15 @@ mod tests {
                     (lowest..=highest).contains(&pitch),
                     "{name} at {step}/20 looks {pitch:.1} degrees up"
                 );
+                roll += turn.x_axis.truncate().normalize().y.asin().to_degrees() / 21.0;
+                yaw += ahead.x.atan2(ahead.z).to_degrees() / 21.0;
             }
+            // Its eyes level and its face ahead, on average (the Idle's head
+            // leaned 2.9 degrees and turned 2.6 until 2026-12-24).
+            assert!(
+                roll.abs() < 1.0 && yaw.abs() < 1.0,
+                "{name}: tilted {roll:.1} and turned {yaw:.1} degrees on average"
+            );
         }
     }
 
