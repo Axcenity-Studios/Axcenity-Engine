@@ -385,84 +385,90 @@ fn lip_sync_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Fun
     // `Say(text, options)`: a typed line, its mouth shapes, stress and
     // mood worked out from the words, said silently or in time with a
     // Sound (a voice line whose own lip sync isn't made).
-    let say = lua.create_function(|lua, (this, text, options): (LuaInstance, String, Option<Table>)| {
-        const METHOD: &str = "Say";
-        let get = |key: &str| -> mlua::Result<mlua::Value> {
-            match &options {
-                Some(options) => options.get::<mlua::Value>(key),
-                None => Ok(mlua::Value::Nil),
-            }
-        };
-        let number = |key: &str| -> mlua::Result<Option<f64>> {
-            match get(key)? {
-                mlua::Value::Nil => Ok(None),
-                mlua::Value::Number(n) => Ok(Some(n)),
-                mlua::Value::Integer(n) => Ok(Some(n as f64)),
-                other => Err(mlua::Error::runtime(format!(
-                    "{METHOD}'s {key} must be a number, not a {}",
-                    type_name(lua, &other)
-                ))),
-            }
-        };
-        let mood = match get("Mood")? {
-            mlua::Value::Nil => String::new(),
-            mlua::Value::String(mood) => mood.to_str()?.to_string(),
-            other => {
-                return Err(mlua::Error::runtime(format!(
-                    "{METHOD}'s Mood is an expression's name, such as \"Happy\", not a {}",
-                    type_name(lua, &other)
-                )));
-            }
-        };
-        let rate = number_in(number("Rate")?, 1.0, 0.25..=4.0, "Rate", METHOD)?;
-        let weight = number_in(number("Weight")?, 1.0, 0.0..=1.0, "Weight", METHOD)?;
-        let sound = match get("Sound")? {
-            mlua::Value::Nil => None,
-            other => {
-                let sound = LuaInstance::from_lua(other.clone(), lua).map_err(|_| {
-                    mlua::Error::runtime(format!(
-                        "{METHOD}'s Sound must be a Sound, not a {}",
+    let say = lua.create_function(
+        |lua, (this, text, options): (LuaInstance, String, Option<Table>)| {
+            const METHOD: &str = "Say";
+            let get = |key: &str| -> mlua::Result<mlua::Value> {
+                match &options {
+                    Some(options) => options.get::<mlua::Value>(key),
+                    None => Ok(mlua::Value::Nil),
+                }
+            };
+            let number = |key: &str| -> mlua::Result<Option<f64>> {
+                match get(key)? {
+                    mlua::Value::Nil => Ok(None),
+                    mlua::Value::Number(n) => Ok(Some(n)),
+                    mlua::Value::Integer(n) => Ok(Some(n as f64)),
+                    other => Err(mlua::Error::runtime(format!(
+                        "{METHOD}'s {key} must be a number, not a {}",
                         type_name(lua, &other)
-                    ))
-                })?;
-                let is_sound = world(lua)?
-                    .get(sound.0)
-                    .is_some_and(|instance| instance.class() == ClassName::Sound);
-                if !is_sound {
-                    return Err(mlua::Error::runtime(format!("{METHOD}'s Sound must be a Sound")));
+                    ))),
                 }
-                Some(sound.0)
+            };
+            let mood = match get("Mood")? {
+                mlua::Value::Nil => String::new(),
+                mlua::Value::String(mood) => mood.to_str()?.to_string(),
+                other => {
+                    return Err(mlua::Error::runtime(format!(
+                        "{METHOD}'s Mood is an expression's name, such as \"Happy\", not a {}",
+                        type_name(lua, &other)
+                    )));
+                }
+            };
+            let rate = number_in(number("Rate")?, 1.0, 0.25..=4.0, "Rate", METHOD)?;
+            let weight = number_in(number("Weight")?, 1.0, 0.0..=1.0, "Weight", METHOD)?;
+            let sound = match get("Sound")? {
+                mlua::Value::Nil => None,
+                other => {
+                    let sound = LuaInstance::from_lua(other.clone(), lua).map_err(|_| {
+                        mlua::Error::runtime(format!(
+                            "{METHOD}'s Sound must be a Sound, not a {}",
+                            type_name(lua, &other)
+                        ))
+                    })?;
+                    let is_sound = world(lua)?
+                        .get(sound.0)
+                        .is_some_and(|instance| instance.class() == ClassName::Sound);
+                    if !is_sound {
+                        return Err(mlua::Error::runtime(format!(
+                            "{METHOD}'s Sound must be a Sound"
+                        )));
+                    }
+                    Some(sound.0)
+                }
+            };
+            if text.trim().is_empty() {
+                return Ok(0.0);
             }
-        };
-        if text.trim().is_empty() {
-            return Ok(0.0);
-        }
-        let path = axcenity_anim::speech::say_path(&text, &mood, rate);
-        let line = match lua.app_data_ref::<Assets>() {
-            Some(assets) => match assets.lip_sync(&path) {
-                Ok(line) => line,
-                Err(_) => {
-                    let made = axcenity_anim::speech::said_line(&path).unwrap_or_default();
-                    assets.insert_lip_sync(&path, made)
+            let path = axcenity_anim::speech::say_path(&text, &mood, rate);
+            let line = match lua.app_data_ref::<Assets>() {
+                Some(assets) => match assets.lip_sync(&path) {
+                    Ok(line) => line,
+                    Err(_) => {
+                        let made = axcenity_anim::speech::said_line(&path).unwrap_or_default();
+                        assets.insert_lip_sync(&path, made)
+                    }
+                },
+                None => {
+                    std::sync::Arc::new(axcenity_anim::speech::said_line(&path).unwrap_or_default())
                 }
-            },
-            None => std::sync::Arc::new(axcenity_anim::speech::said_line(&path).unwrap_or_default()),
-        };
-        let mut world = world_mut(lua)?;
-        let state = world.face_mut(this.0).ok_or_else(destroyed)?;
-        let from = state.lip_sync.as_ref().map_or(0.0, |play| play.weight);
-        state.lip_sync = Some(LipSyncPlay {
-            path,
-            time: 0.0,
-            speed: 1.0,
-            sound,
-            heard: false,
-            weight: from,
-            target_weight: weight,
-            fade: 0.1,
-        });
-        Ok(line.duration)
-    })?;
+            };
+            let mut world = world_mut(lua)?;
+            let state = world.face_mut(this.0).ok_or_else(destroyed)?;
+            let from = state.lip_sync.as_ref().map_or(0.0, |play| play.weight);
+            state.lip_sync = Some(LipSyncPlay {
+                path,
+                time: 0.0,
+                speed: 1.0,
+                sound,
+                heard: false,
+                weight: from,
+                target_weight: weight,
+                fade: 0.1,
+            });
+            Ok(line.duration)
+        },
+    )?;
     Ok(vec![
         (ClassName::FaceControls, "Say", say),
         (ClassName::FaceControls, "PlayLipSync", play),

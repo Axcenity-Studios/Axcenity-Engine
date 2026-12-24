@@ -8,9 +8,7 @@
 use axcenity_locale::tr;
 use std::path::Path;
 
-use axcenity_anim::{
-    CompiledVisemes, LipStyle, LipTiming, default_viseme_map, find_viseme_map,
-};
+use axcenity_anim::{CompiledVisemes, LipStyle, LipTiming, default_viseme_map, find_viseme_map};
 use axcenity_assets::{Assets, LIP_SYNC_EXTENSION, LipSync, VisemeKey};
 use axcenity_core::face::{FACE_CONTROLS, VISEMES};
 use axcenity_core::{Instance, Value};

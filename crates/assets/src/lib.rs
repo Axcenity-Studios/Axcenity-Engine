@@ -122,9 +122,8 @@ pub use light_probes::{
 };
 pub use lip_sync::{
     CueKind, LIP_SYNC_EXTENSION, LipSync, SpeechCue, VISEMES_EXTENSION, VISEMES_FOLDER, VisemeKey,
-    VisemeMap,
-    VisemeMaps, is_lip_sync, is_viseme_map, read_lip_sync, read_viseme_maps, viseme_map_name,
-    write_lip_sync, write_viseme_map,
+    VisemeMap, VisemeMaps, is_lip_sync, is_viseme_map, read_lip_sync, read_viseme_maps,
+    viseme_map_name, write_lip_sync, write_viseme_map,
 };
 pub use loading::{LoadStatus, LoadTicket, Slot};
 pub use material::{

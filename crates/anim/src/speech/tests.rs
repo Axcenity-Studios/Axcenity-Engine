@@ -10,7 +10,12 @@ fn a_line_is_read_into_phrases_with_marked_words() {
     let ends: Vec<PhraseEnd> = phrases.iter().map(|p| p.end).collect();
     assert_eq!(
         ends,
-        [PhraseEnd::Stop, PhraseEnd::Question, PhraseEnd::Trail, PhraseEnd::None]
+        [
+            PhraseEnd::Stop,
+            PhraseEnd::Question,
+            PhraseEnd::Trail,
+            PhraseEnd::None
+        ]
     );
     let words: Vec<&str> = phrases[1].words.iter().map(|w| w.text.as_str()).collect();
     assert_eq!(words, ["Did", "you", "hear", "that"]);
@@ -18,7 +23,11 @@ fn a_line_is_read_into_phrases_with_marked_words() {
     assert!(phrases[3].words[2].marked, "capitals");
     assert!(phrases[3].words[1].function, "the");
     // An all-capitals line is shouted, not marked word by word.
-    assert!(read_line("GET OUT").iter().all(|p| p.words.iter().all(|w| !w.marked)));
+    assert!(
+        read_line("GET OUT")
+            .iter()
+            .all(|p| p.words.iter().all(|w| !w.marked))
+    );
     assert_eq!(read_line("Really?!")[0].end, PhraseEnd::Question);
     assert_eq!(read_line("  ...  ").len(), 0);
 }
@@ -30,7 +39,7 @@ fn typed_timing_lengthens_stress_and_pauses_at_punctuation() {
     assert!(timed.windows(2).all(|w| w[0].end <= w[1].start + 1e-9));
     assert!(timed.iter().all(|t| t.end > t.start));
     // The comma's pause.
-    let yard_end = timed.iter().filter(|t| t.phrase == 0).last().unwrap().end;
+    let yard_end = timed.iter().rfind(|t| t.phrase == 0).unwrap().end;
     let twice = timed.iter().find(|t| t.phrase == 1).unwrap().start;
     assert!(twice - yard_end > 0.2, "{yard_end} {twice}");
     // "checked" stressed EH is longer than "the"'s unstressed AH.
@@ -52,13 +61,18 @@ fn only_the_strongest_words_become_emphasis() {
     let phrases = read_line("I checked the train yard twice. So you were home all night?");
     let timed = time_line(&phrases, 1.0);
     let cues = speech_cues(&phrases, &timed, None);
-    let emphasis: Vec<&SpeechCue> = cues.iter().filter(|c| c.kind == CueKind::Emphasis).collect();
+    let emphasis: Vec<&SpeechCue> = cues
+        .iter()
+        .filter(|c| c.kind == CueKind::Emphasis)
+        .collect();
     assert!(
         (1..=4).contains(&emphasis.len()),
         "a few accents, not every word: {cues:?}"
     );
     assert_eq!(
-        cues.iter().filter(|c| c.kind == CueKind::PhraseStart).count(),
+        cues.iter()
+            .filter(|c| c.kind == CueKind::PhraseStart)
+            .count(),
         2
     );
     assert_eq!(cues.last().unwrap().kind, CueKind::Question);
@@ -76,9 +90,10 @@ fn only_the_strongest_words_become_emphasis() {
         .find(|t| t.word == 1 && t.phone.stress == Some(1))
         .unwrap();
     let cues = speech_cues(&phrases, &timed, None);
-    assert!(cues
-        .iter()
-        .any(|c| c.kind == CueKind::Emphasis && (c.time - never.start).abs() < 1e-9));
+    assert!(
+        cues.iter()
+            .any(|c| c.kind == CueKind::Emphasis && (c.time - never.start).abs() < 1e-9)
+    );
 }
 
 /// A stand-in recording of `timed`: vowels and voiced sounds hum at
@@ -116,7 +131,11 @@ fn a_recordings_pitch_and_loudness_are_read() {
     let samples: Vec<f32> = (0..rate)
         .map(|i| {
             let t = i as f32 / rate as f32;
-            if t < 0.5 { 0.5 * (t * 200.0 * std::f32::consts::TAU).sin() } else { 0.0 }
+            if t < 0.5 {
+                0.5 * (t * 200.0 * std::f32::consts::TAU).sin()
+            } else {
+                0.0
+            }
         })
         .collect();
     let prosody = Prosody::of(&samples, rate as u32);
@@ -180,7 +199,13 @@ fn a_recording_without_words_still_gets_phrases_and_emphasis() {
     let (samples, rate) = recording(&typed, 0.2, 1.0, 160.0);
     let lip = speak("", Some((&samples, rate)), &SpeakOptions::default());
     assert!(!lip.visemes.is_empty());
-    assert!(lip.cues.iter().filter(|c| c.kind == CueKind::PhraseStart).count() >= 1);
+    assert!(
+        lip.cues
+            .iter()
+            .filter(|c| c.kind == CueKind::PhraseStart)
+            .count()
+            >= 1
+    );
 }
 
 #[test]
@@ -204,9 +229,18 @@ fn accents_mark_stress_by_mood_and_rest_between() {
     let sad = SpeechAccent::at(&cues, "Sad", 1.0, 1.0);
     assert!(sad.brow_inner > 0.3, "{sad:?}");
     let asking = SpeechAccent::at(&cues, "", 3.0, 1.0);
-    assert!(asking.head_roll > 1.5 && asking.brow_raise > 0.1, "{asking:?}");
-    assert_eq!(SpeechAccent::at(&cues, "", 2.0, 1.0), SpeechAccent::default());
-    assert_eq!(SpeechAccent::at(&cues, "", 1.0, 0.0), SpeechAccent::default());
+    assert!(
+        asking.head_roll > 1.5 && asking.brow_raise > 0.1,
+        "{asking:?}"
+    );
+    assert_eq!(
+        SpeechAccent::at(&cues, "", 2.0, 1.0),
+        SpeechAccent::default()
+    );
+    assert_eq!(
+        SpeechAccent::at(&cues, "", 1.0, 0.0),
+        SpeechAccent::default()
+    );
     // Half as expressive is half as much.
     let half = SpeechAccent::at(&cues, "", 1.0, 0.5);
     assert!((half.brow_raise - calm.brow_raise * 0.5).abs() < 1e-6);

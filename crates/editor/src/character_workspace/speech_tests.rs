@@ -22,20 +22,28 @@ fn weights(workspace: &CharacterWorkspace) -> Vec<f32> {
 }
 
 fn largest_difference(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f32::max)
 }
 
 #[test]
 fn a_typed_line_moves_the_mouth_and_stops_by_itself() {
     let folder = test_folder("speech-typed");
     let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.save().unwrap();
     workspace.apply(Intent::PickCategory(Category::Expressions));
     run_for(&mut workspace, 0.3);
     let rest = weights(&workspace);
 
     workspace.apply(Intent::Speak("I *told* you so. Go home.".into()));
     assert!(workspace.speaking());
-    let said = workspace.speech.said.clone().expect("the line is described");
+    let said = workspace
+        .speech
+        .said
+        .clone()
+        .expect("the line is described");
     assert_eq!(said.phrases, 2);
     assert_eq!(said.stressed.first().map(String::as_str), Some("told"));
     let mut moved = 0.0f32;
@@ -57,7 +65,9 @@ fn stop_and_leaving_the_page_end_the_line() {
     let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
     workspace.apply(Intent::PickCategory(Category::Expressions));
     workspace.apply(Intent::SpeechPace(Pace::Slow));
-    workspace.apply(Intent::Speak("This is a long line that keeps on going for a while.".into()));
+    workspace.apply(Intent::Speak(
+        "This is a long line that keeps on going for a while.".into(),
+    ));
     run_for(&mut workspace, 0.2);
     workspace.apply(Intent::StopSpeaking);
     assert!(!workspace.speaking());
@@ -78,7 +88,11 @@ fn a_recording_sets_the_lines_length() {
     let samples: Vec<i16> = (0..rate * 3 / 2)
         .map(|i| {
             let t = f64::from(i) / f64::from(rate);
-            let loud = if (0.2..0.6).contains(&t) || (0.8..1.2).contains(&t) { 0.5 } else { 0.0 };
+            let loud = if (0.2..0.6).contains(&t) || (0.8..1.2).contains(&t) {
+                0.5
+            } else {
+                0.0
+            };
             (loud * (2.0 * std::f64::consts::PI * 180.0 * t).sin() * 32_000.0) as i16
         })
         .collect();
@@ -86,10 +100,17 @@ fn a_recording_sets_the_lines_length() {
     std::fs::write(&path, wav(&samples, rate)).unwrap();
 
     workspace.apply(Intent::SetRecording(Some(path)));
-    assert_eq!(workspace.speech.recording.as_ref().map(|r| r.name.as_str()), Some("line.wav"));
+    assert_eq!(
+        workspace.speech.recording.as_ref().map(|r| r.name.as_str()),
+        Some("line.wav")
+    );
     workspace.apply(Intent::Speak("Hello there, friend.".into()));
     let said = workspace.speech.said.clone().unwrap();
-    assert!((said.seconds - 1.5).abs() < 0.05, "as long as the recording: {}", said.seconds);
+    assert!(
+        (said.seconds - 1.5).abs() < 0.05,
+        "as long as the recording: {}",
+        said.seconds
+    );
     workspace.apply(Intent::SetRecording(None));
     assert!(workspace.speech.recording.is_none());
 }
@@ -114,4 +135,24 @@ fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
         out.extend(sample.to_le_bytes());
     }
     out
+}
+
+/// With `AXCENITY_SNAPSHOTS`: the page with a line being said, its mouth
+/// mid-word in the face preview, as `character-studio-speech.png`.
+#[test]
+fn the_speech_test_is_drawn() {
+    use super::shell_tests::snap;
+    let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
+    let folder = test_folder("speech-snapshots");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::PreviewExpression(Some("Angry".into())));
+    workspace.apply(Intent::FacePreview(true));
+    run_for(&mut workspace, 0.6);
+    workspace.apply(Intent::Speak("I *told* you this would happen.".into()));
+    run_for(&mut workspace, 0.45);
+    snap(&mut workspace, &snapshots, "speech", 1);
 }

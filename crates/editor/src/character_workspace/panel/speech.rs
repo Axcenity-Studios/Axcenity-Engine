@@ -1,7 +1,7 @@
 //! The Expressions page's "Speak a line" section (`speech.rs`): a line to
 //! type, Speak and Stop, the pace, and a recording to time the line to.
 
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::super::CharacterWorkspace;
@@ -102,15 +102,23 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
     });
     let note = match (&workspace.speech.said, &workspace.speech.recording) {
         (Some(said), _) => {
-            let stressed = if said.stressed.is_empty() {
-                tr("no word stressed").to_owned()
+            let seconds = format!("{:.1}", said.seconds);
+            if said.stressed.is_empty() {
+                tr_args(
+                    "{seconds} s long, no word stressed.",
+                    &[("seconds", &seconds)],
+                )
             } else {
-                format!("{} {}", tr("stressed:"), said.stressed.join(", "))
-            };
-            format!("{:.1} s, {} {}; {stressed}.", said.seconds, said.phrases, tr("phrases"))
+                tr_args(
+                    "{seconds} s long, stressing {words}.",
+                    &[("seconds", &seconds), ("words", &said.stressed.join(", "))],
+                )
+            }
         }
-        (None, None) => tr("No voice is built in yet: without a recording the face mouths the line silently.")
-            .to_owned(),
+        (None, None) => {
+            tr("No voice is built in yet: without a recording the face mouths the line silently.")
+                .to_owned()
+        }
         (None, Some(_)) => tr("Speak times the line to the recording and plays it.").to_owned(),
     };
     ui.label(egui::RichText::new(note).small().color(palette.text_weak));

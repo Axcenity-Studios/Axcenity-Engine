@@ -90,7 +90,10 @@ const FUNCTION_WORDS: &[&str] = &[
 /// in CAPITALS (when the line isn't all capitals) are marked for
 /// emphasis; numbers are said as words.
 pub fn read_line(text: &str) -> Vec<Phrase> {
-    let shouting = text.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase());
+    let shouting = text
+        .chars()
+        .filter(|c| c.is_alphabetic())
+        .all(|c| c.is_uppercase());
     let mut phrases = vec![Phrase::default()];
     let mut word = String::new();
     let mut marking = false;
@@ -103,7 +106,10 @@ pub fn read_line(text: &str) -> Vec<Phrase> {
         }
         let capitals = !shouting
             && letters.chars().filter(|c| c.is_alphabetic()).count() >= 2
-            && letters.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase());
+            && letters
+                .chars()
+                .filter(|c| c.is_alphabetic())
+                .all(|c| c.is_uppercase());
         let lower = written.to_lowercase();
         let phones = pronounce(&written);
         if phones.is_empty() {
@@ -120,10 +126,10 @@ pub fn read_line(text: &str) -> Vec<Phrase> {
         let last = phrases.last_mut().expect("one phrase");
         if last.words.is_empty() {
             // Punctuation after punctuation ("?!"): the stronger counts.
-            if let Some(before) = phrases.iter_mut().rev().nth(1) {
-                if end == PhraseEnd::Question || before.end == PhraseEnd::None {
-                    before.end = end;
-                }
+            if let Some(before) = phrases.iter_mut().rev().nth(1)
+                && (end == PhraseEnd::Question || before.end == PhraseEnd::None)
+            {
+                before.end = end;
             }
             return;
         }
@@ -154,7 +160,11 @@ pub fn read_line(text: &str) -> Vec<Phrase> {
                 }
                 end_phrase(
                     &mut phrases,
-                    if dots >= 2 { PhraseEnd::Trail } else { PhraseEnd::Stop },
+                    if dots >= 2 {
+                        PhraseEnd::Trail
+                    } else {
+                        PhraseEnd::Stop
+                    },
                 );
             }
             '?' => {
@@ -299,7 +309,10 @@ pub fn time_line(phrases: &[Phrase], rate: f64) -> Vec<TimedPhone> {
                     }
                 }
                 // The phrase's last syllable is drawn out.
-                if w == last_word && phrase.end != PhraseEnd::None && stressed_vowel.is_some_and(|s| i >= s) {
+                if w == last_word
+                    && phrase.end != PhraseEnd::None
+                    && stressed_vowel.is_some_and(|s| i >= s)
+                {
                     percent *= 1.35;
                 }
                 let length = (least + (inherent - least) * percent) / rate;
@@ -401,8 +414,15 @@ impl Prosody {
     /// times.
     fn peak(&self, from: f64, to: f64) -> (f32, f32) {
         let (a, b) = (self.frame(from), self.frame(to).max(self.frame(from)));
-        let loud = self.loudness[a..=b].iter().copied().fold(-60.0f32, f32::max);
-        let mut pitches: Vec<f32> = self.pitch[a..=b].iter().copied().filter(|p| *p > 0.0).collect();
+        let loud = self.loudness[a..=b]
+            .iter()
+            .copied()
+            .fold(-60.0f32, f32::max);
+        let mut pitches: Vec<f32> = self.pitch[a..=b]
+            .iter()
+            .copied()
+            .filter(|p| *p > 0.0)
+            .collect();
         pitches.sort_by(f32::total_cmp);
         let pitch = pitches.get(pitches.len() / 2).copied().unwrap_or(0.0);
         (loud, pitch)
@@ -428,7 +448,11 @@ fn pitch_at(samples: &[f32], rate: usize, at: usize) -> (f32, f32) {
                 a += x * x;
                 b += y * y;
             }
-            if a > 0.0 && b > 0.0 { cross / (a * b).sqrt() } else { 0.0 }
+            if a > 0.0 && b > 0.0 {
+                cross / (a * b).sqrt()
+            } else {
+                0.0
+            }
         })
         .collect();
     let best = scores.iter().copied().fold(0.0f32, f32::max);
@@ -444,7 +468,10 @@ fn pitch_at(samples: &[f32], rate: usize, at: usize) -> (f32, f32) {
     while at_lag + 1 < scores.len() && scores[at_lag + 1] > scores[at_lag] {
         at_lag += 1;
     }
-    (rate as f32 / (short + at_lag) as f32, scores[at_lag].clamp(0.0, 1.0))
+    (
+        rate as f32 / (short + at_lag) as f32,
+        scores[at_lag].clamp(0.0, 1.0),
+    )
 }
 
 /// The kind of sound a phoneme is, for lining it up with a recording.
@@ -509,7 +536,9 @@ pub fn align(timed: &[TimedPhone], prosody: &Prosody) -> Vec<TimedPhone> {
         frames: f64,
         longest: usize,
     }
-    let spoken: Vec<usize> = (0..frames).filter(|&f| prosody.loudness[f] > -35.0).collect();
+    let spoken: Vec<usize> = (0..frames)
+        .filter(|&f| prosody.loudness[f] > -35.0)
+        .collect();
     let span = match (spoken.first(), spoken.last()) {
         (Some(a), Some(b)) => (b - a + 1) as f64,
         _ => frames as f64,
@@ -654,7 +683,11 @@ pub fn align(timed: &[TimedPhone], prosody: &Prosody) -> Vec<TimedPhone> {
 /// Only a phrase's strongest word, a marked word, and in a long phrase a
 /// second clear peak become emphasis, so the face doesn't nod at every
 /// word.
-pub fn speech_cues(phrases: &[Phrase], timed: &[TimedPhone], prosody: Option<&Prosody>) -> Vec<SpeechCue> {
+pub fn speech_cues(
+    phrases: &[Phrase],
+    timed: &[TimedPhone],
+    prosody: Option<&Prosody>,
+) -> Vec<SpeechCue> {
     let mut cues = Vec::new();
     for (p, phrase) in phrases.iter().enumerate() {
         let mine: Vec<&TimedPhone> = timed.iter().filter(|t| t.phrase == p).collect();
@@ -707,10 +740,7 @@ pub fn speech_cues(phrases: &[Phrase], timed: &[TimedPhone], prosody: Option<&Pr
                 word.3 += louder * 0.5 + higher * 0.5;
             }
         }
-        let strongest = words
-            .iter()
-            .copied()
-            .max_by(|a, b| a.3.total_cmp(&b.3));
+        let strongest = words.iter().copied().max_by(|a, b| a.3.total_cmp(&b.3));
         let mut chosen: Vec<(f64, f32)> = Vec::new();
         if let Some(top) = strongest.filter(|top| top.3 >= 0.5) {
             chosen.push((top.1, top.3));
@@ -735,7 +765,11 @@ pub fn speech_cues(phrases: &[Phrase], timed: &[TimedPhone], prosody: Option<&Pr
             || prosody.is_some_and(|prosody| rises(prosody, last.end));
         cues.push(SpeechCue {
             time: last.end,
-            kind: if question { CueKind::Question } else { CueKind::PhraseEnd },
+            kind: if question {
+                CueKind::Question
+            } else {
+                CueKind::PhraseEnd
+            },
             strength: 1.0,
         });
     }
@@ -885,7 +919,11 @@ pub const SAY_PREFIX: &str = "say:";
 /// The name [`said_line`] reads back.
 pub fn say_path(text: &str, mood: &str, rate: f64) -> String {
     let clean = |part: &str| part.replace('|', " ");
-    format!("{SAY_PREFIX}{}|{rate}|{}", clean(mood.trim()), clean(text.trim()))
+    format!(
+        "{SAY_PREFIX}{}|{rate}|{}",
+        clean(mood.trim()),
+        clean(text.trim())
+    )
 }
 
 /// The lip sync a `say:` name ([`say_path`]) stands for, or `None` for any
@@ -894,7 +932,11 @@ pub fn said_line(path: &str) -> Option<LipSync> {
     let rest = path.strip_prefix(SAY_PREFIX)?;
     let mut parts = rest.splitn(3, '|');
     let mood = parts.next()?.to_owned();
-    let rate = parts.next()?.parse::<f64>().ok().filter(|r| r.is_finite())?;
+    let rate = parts
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|r| r.is_finite())?;
     let text = parts.next()?;
     let options = SpeakOptions {
         mood,
@@ -928,14 +970,32 @@ fn loudness_cues(prosody: &Prosody) -> Vec<SpeechCue> {
             }
             f += 1;
         }
-        let loudest = (start..=end).max_by(|&a, &b| prosody.loudness[a].total_cmp(&prosody.loudness[b])).unwrap_or(start);
+        let loudest = (start..=end)
+            .max_by(|&a, &b| prosody.loudness[a].total_cmp(&prosody.loudness[b]))
+            .unwrap_or(start);
         let time = |f: usize| f as f64 * Prosody::HOP;
-        cues.push(SpeechCue { time: time(start), kind: CueKind::PhraseStart, strength: 1.0 });
+        cues.push(SpeechCue {
+            time: time(start),
+            kind: CueKind::PhraseStart,
+            strength: 1.0,
+        });
         if end - start > 20 {
-            cues.push(SpeechCue { time: time(loudest), kind: CueKind::Emphasis, strength: 0.6 });
+            cues.push(SpeechCue {
+                time: time(loudest),
+                kind: CueKind::Emphasis,
+                strength: 0.6,
+            });
         }
-        let kind = if rises(prosody, time(end)) { CueKind::Question } else { CueKind::PhraseEnd };
-        cues.push(SpeechCue { time: time(end + 1), kind, strength: 1.0 });
+        let kind = if rises(prosody, time(end)) {
+            CueKind::Question
+        } else {
+            CueKind::PhraseEnd
+        };
+        cues.push(SpeechCue {
+            time: time(end + 1),
+            kind,
+            strength: 1.0,
+        });
     }
     cues
 }
@@ -964,7 +1024,12 @@ struct AccentStyle {
 }
 
 fn accent_style(mood: &str) -> AccentStyle {
-    let style = |raise, inner, nod, tilt| AccentStyle { raise, inner, nod, tilt };
+    let style = |raise, inner, nod, tilt| AccentStyle {
+        raise,
+        inner,
+        nod,
+        tilt,
+    };
     match mood.trim().to_ascii_lowercase().as_str() {
         "angry" | "determined" | "menacing" | "frustrated" | "resolute" | "contempt" => {
             style(-0.35, 0.0, 4.0, 0.0)
@@ -1027,7 +1092,8 @@ impl SpeechAccent {
                     let down = envelope(time, cue.time - 0.1, 0.1, 0.03, 0.25);
                     let back = envelope(time, cue.time + 0.2, 0.15, 0.0, 0.35);
                     accent.head_pitch += style.nod * s * (down - 0.3 * back);
-                    accent.head_roll += style.tilt * s * 0.5 * envelope(time, cue.time - 0.2, 0.2, 0.2, 0.6);
+                    accent.head_roll +=
+                        style.tilt * s * 0.5 * envelope(time, cue.time - 0.2, 0.2, 0.2, 0.6);
                 }
                 CueKind::Question => {
                     // Asking: brows up and the head tilts over the last

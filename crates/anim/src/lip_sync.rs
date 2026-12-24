@@ -133,7 +133,13 @@ impl CompiledVisemes {
 
     /// The Dialogue layer for `lip_sync` at `time`, in `timing`'s style,
     /// all of it counting `amount` (0 to 1).
-    pub(crate) fn sample(&self, lip_sync: &LipSync, time: f64, timing: LipTiming, amount: f32) -> LayerValues {
+    pub(crate) fn sample(
+        &self,
+        lip_sync: &LipSync,
+        time: f64,
+        timing: LipTiming,
+        amount: f32,
+    ) -> LayerValues {
         match timing.style {
             LipStyle::Simple => self.layer(&viseme_weights(lip_sync, time, timing), amount),
             LipStyle::Natural => {
@@ -172,7 +178,7 @@ impl CompiledVisemes {
         let end_of_line = lip_sync.duration.max(keys.last().map_or(0.0, |k| k.time));
         let present = (ramp(time - (first.time - early), width.max(0.04))
             - ramp(time - (end_of_line - early), width.max(0.04)))
-            .clamp(0.0, 1.0) as f32;
+        .clamp(0.0, 1.0) as f32;
         if present <= 0.0 {
             return (values, 0.0);
         }
@@ -776,7 +782,10 @@ mod tests {
     #[test]
     fn natural_lips_close_on_a_short_b_between_open_vowels() {
         // "a-b-a", the B only 60 ms long.
-        let lip = line(&[(0.0, "AI"), (0.3, "MBP"), (0.36, "AI"), (0.7, "Silence")], 0.8);
+        let lip = line(
+            &[(0.0, "AI"), (0.3, "MBP"), (0.36, "AI"), (0.7, "Silence")],
+            0.8,
+        );
         let middle = natural_at(&lip, 0.33 - 0.04);
         let open = control(&middle, "Jaw_Open") + control(&middle, "Mouth_Open");
         assert!(open < 0.05, "closed for the B: {open}");
@@ -789,11 +798,17 @@ mod tests {
     #[test]
     fn natural_lips_round_ahead_of_an_oo_and_the_tongue_keeps_to_its_sound() {
         // "a-t-oo": the lips round during the T, before the "oo".
-        let lip = line(&[(0.0, "AI"), (0.3, "TDN"), (0.4, "U"), (0.8, "Silence")], 0.9);
+        let lip = line(
+            &[(0.0, "AI"), (0.3, "TDN"), (0.4, "U"), (0.8, "Silence")],
+            0.9,
+        );
         let during_t = natural_at(&lip, 0.33);
         let pucker = control(&during_t, "Mouth_Pucker");
         let u = natural_at(&lip, 0.6);
-        assert!(pucker > control(&u, "Mouth_Pucker") * 0.3, "rounding early: {pucker}");
+        assert!(
+            pucker > control(&u, "Mouth_Pucker") * 0.3,
+            "rounding early: {pucker}"
+        );
         assert!(control(&during_t, "Tongue_Up") > 0.15);
         assert!(control(&u, "Tongue_Up") < 0.05);
     }

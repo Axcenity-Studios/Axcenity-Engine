@@ -54,8 +54,7 @@ impl Recording {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let bytes =
-            std::fs::read(path).map_err(|err| format!("Could not read {name}: {err}"))?;
+        let bytes = std::fs::read(path).map_err(|err| format!("Could not read {name}: {err}"))?;
         let (samples, rate) = axcenity_audio::decode_mono(&name, bytes.clone())
             .map_err(|err| format!("Could not play {name}: {err}"))?;
         Ok(Recording {

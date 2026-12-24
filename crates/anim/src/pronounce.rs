@@ -166,8 +166,8 @@ fn with_ending(word: &str) -> Option<Vec<Phone>> {
             (back.is_empty() && n >= 3 && bytes[n - 1] == bytes[n - 2])
                 .then(|| stem[..n - 1].to_owned())
         };
-        let found = dictionary_phones(&stem)
-            .or_else(|| undoubled.as_deref().and_then(dictionary_phones));
+        let found =
+            dictionary_phones(&stem).or_else(|| undoubled.as_deref().and_then(dictionary_phones));
         if let Some(mut phones) = found {
             let mut said: Vec<Phone> = said.split_whitespace().map(Phone::parse).collect();
             // -s and -ed sound as the stem ends.
@@ -198,7 +198,10 @@ fn with_ending(word: &str) -> Option<Vec<Phone>> {
 fn compound(word: &str) -> Option<Vec<Phone>> {
     let chars: Vec<char> = word.chars().collect();
     for split in (3..chars.len().saturating_sub(2)).rev() {
-        let (a, b): (String, String) = (chars[..split].iter().collect(), chars[split..].iter().collect());
+        let (a, b): (String, String) = (
+            chars[..split].iter().collect(),
+            chars[split..].iter().collect(),
+        );
         if let (Some(mut first), Some(second)) = (dictionary_phones(&a), dictionary_phones(&b)) {
             // The second word's main stress drops to secondary.
             first.extend(second.into_iter().map(|mut phone| {
@@ -314,8 +317,7 @@ fn spell(word: &str) -> Vec<Phone> {
             continue;
         }
         // c and g go soft before e, i and y.
-        if (letters[at] == 'c' || letters[at] == 'g')
-            && next(1).is_some_and(|c| "eiy".contains(c))
+        if (letters[at] == 'c' || letters[at] == 'g') && next(1).is_some_and(|c| "eiy".contains(c))
         {
             phones.push(Phone::parse(if letters[at] == 'c' { "S" } else { "JH" }));
             at += 1;
@@ -362,7 +364,11 @@ pub fn number_words(digits: &str) -> Vec<String> {
             .flat_map(|d| number_words(&d.to_string()))
             .collect();
     };
-    if digits.len() == 4 && (1100..2100).contains(&number) && number % 100 != 0 && number / 100 != 20 {
+    if digits.len() == 4
+        && (1100..2100).contains(&number)
+        && number % 100 != 0
+        && number / 100 != 20
+    {
         let mut words = below_hundred(number / 100);
         let rest = number % 100;
         if rest < 10 {
@@ -380,7 +386,11 @@ fn say_number(number: u64) -> Vec<String> {
     }
     let mut words = Vec::new();
     let mut rest = number;
-    for (size, name) in [(1_000_000_000, "billion"), (1_000_000, "million"), (1000, "thousand")] {
+    for (size, name) in [
+        (1_000_000_000, "billion"),
+        (1_000_000, "million"),
+        (1000, "thousand"),
+    ] {
         if rest >= size {
             words.extend(say_number(rest / size));
             words.push(name.into());
@@ -400,8 +410,25 @@ fn say_number(number: u64) -> Vec<String> {
 
 fn below_hundred(number: u64) -> Vec<String> {
     const ONES: [&str; 20] = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
         "nineteen",
     ];
     const TENS: [&str; 10] = [
@@ -411,7 +438,7 @@ fn below_hundred(number: u64) -> Vec<String> {
         return vec![ONES[number as usize].into()];
     }
     let mut words = vec![TENS[(number / 10) as usize].to_string()];
-    if number % 10 > 0 {
+    if !number.is_multiple_of(10) {
         words.push(ONES[(number % 10) as usize].into());
     }
     words
