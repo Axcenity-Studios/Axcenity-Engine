@@ -25,6 +25,7 @@ use crate::draw_list::{ChannelMap, TerrainLayers, TerrainSurface, TerrainView, T
 
 use super::gpu::mip_levels;
 use super::lighting::linear_color;
+use super::terrain_grass::{GRASS_LAYERS, GrassCovers, GrassFarRaw, GrassUnder};
 use super::{
     Cached, Counted, GpuBytes, GpuTexture, KEEP_UNDRAWN_FRAMES, TEXTURE_FORMAT, TEXTURE_SRGB_FORMAT,
 };
@@ -73,6 +74,11 @@ struct TerrainUniform {
     /// Where its Weathering is (aging.wgsl's `aged_by` place, x above 0
     /// when it ages; [`TerrainLayers::aging`]), all 0 for none.
     aging_place: [f32; 4],
+    /// Its grass layers as the ground under them reads them
+    /// (renderer/terrain_grass.rs), all 0 for none.
+    grass: [GrassFarRaw; GRASS_LAYERS],
+    /// The world X and Z to the grass texture's coordinates.
+    grass_place: [f32; 4],
 }
 
 /// The layers' textures, one slice per layer.
@@ -170,8 +176,12 @@ pub(super) struct TerrainPass {
     ready: (u64, Vec<(u64, u64)>),
     /// Each terrain's uniform, by [`TerrainLayers::id`], with the
     /// [`TerrainLayers::key`] it holds.
-    uniforms: HashMap<u64, Cached<(u64, wgpu::Buffer)>>,
-    groups: HashMap<TerrainKey, Cached<wgpu::BindGroup>>,
+    uniforms: HashMap<u64, Cached<(Vec<u8>, wgpu::Buffer)>>,
+    /// Each chunk's bind group, with the key of the grass ground it binds
+    /// (0 for none).
+    groups: HashMap<TerrainKey, Cached<(u64, wgpu::BindGroup)>>,
+    /// Each terrain's grass ground (renderer/terrain_grass.rs).
+    pub(super) grass: GrassCovers,
     /// What stands in a terrain, blended into it (renderer/terrain_blend.rs).
     pub(super) blend: super::terrain_blend::TerrainBlendPass,
     /// The scene's texture bytes, which the arrays are counted in.
@@ -183,7 +193,7 @@ pub(super) struct TerrainPass {
 impl TerrainPass {
     /// `samples` per pixel must match the scene's targets.
     pub(super) fn new(
-        device: &wgpu::Device,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
         frame_layout: &wgpu::BindGroupLayout,
         texture_bytes: GpuBytes,
         samples: u32,
@@ -226,6 +236,8 @@ impl TerrainPass {
                     },
                     count: None,
                 },
+                // Where its grass layers grow (renderer/terrain_grass.rs).
+                texture(8, wgpu::TextureViewDimension::D2),
             ],
         });
         let layer_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -270,6 +282,7 @@ impl TerrainPass {
             arrays: HashMap::new(),
             uniforms: HashMap::new(),
             groups: HashMap::new(),
+            grass: GrassCovers::new(device, queue, texture_bytes.clone()),
             blend,
             texture_bytes,
             skipped_levels: 0,
@@ -324,10 +337,18 @@ impl TerrainPass {
             self.ready.1.push((layers.id, layers.key));
             self.prepare_layers(device, queue, layers, arrays_key, frame);
         }
-        if let Some(cached) = self.groups.get_mut(&key) {
+        let grass = self.grass.of(layers.id);
+        let grass_key = grass.map_or(0, |(cover, _)| cover.key);
+        if let Some(cached) = self.groups.get_mut(&key)
+            && cached
+                .gpu
+                .as_ref()
+                .is_some_and(|(held, _)| *held == grass_key)
+        {
             cached.last_drawn = frame;
             return;
         }
+        let grass_view = grass.map_or(&self.grass.none, |(cover, _)| &cover.view);
         let (Some(arrays), Some((_, uniform))) = (
             self.arrays.get(&arrays_key).and_then(|c| c.gpu.as_ref()),
             self.uniforms.get(&layers.id).and_then(|c| c.gpu.as_ref()),
@@ -360,12 +381,13 @@ impl TerrainPass {
                     binding: 7,
                     resource: uniform.as_entire_binding(),
                 },
+                view(8, grass_view),
             ],
         });
         self.groups.insert(
             key,
             Cached {
-                gpu: Some(group),
+                gpu: Some((grass_key, group)),
                 last_drawn: frame,
             },
         );
@@ -396,16 +418,17 @@ impl TerrainPass {
         } else if let Some(cached) = self.arrays.get_mut(&arrays_key) {
             cached.last_drawn = frame;
         }
-        let contents = bytemuck::bytes_of(&uniform(layers)).to_vec();
+        let grass = self.grass.of(layers.id).map(|(_, under)| under);
+        let contents = bytemuck::bytes_of(&uniform(layers, grass)).to_vec();
         match self.uniforms.entry(layers.id) {
             Entry::Occupied(mut cached) => {
                 let cached = cached.get_mut();
                 cached.last_drawn = frame;
                 if let Some((held, buffer)) = &mut cached.gpu
-                    && *held != layers.key
+                    && *held != contents
                 {
                     queue.write_buffer(buffer, 0, &contents);
-                    *held = layers.key;
+                    *held = contents;
                 }
             }
             Entry::Vacant(slot) => {
@@ -417,7 +440,7 @@ impl TerrainPass {
                 });
                 queue.write_buffer(&buffer, 0, &contents);
                 slot.insert(Cached {
-                    gpu: Some((layers.key, buffer)),
+                    gpu: Some((contents, buffer)),
                     last_drawn: frame,
                 });
             }
@@ -425,7 +448,10 @@ impl TerrainPass {
     }
 
     pub(super) fn group(&self, key: &TerrainKey) -> Option<&wgpu::BindGroup> {
-        self.groups.get(key).and_then(|cached| cached.gpu.as_ref())
+        self.groups
+            .get(key)
+            .and_then(|cached| cached.gpu.as_ref())
+            .map(|(_, group)| group)
     }
 
     /// Frees what hasn't been drawn lately.
@@ -437,6 +463,7 @@ impl TerrainPass {
             .retain(|_, cached| within(cached.last_drawn, KEEP_TERRAIN_GROUPS));
         self.arrays
             .retain(|_, cached| within(cached.last_drawn, KEEP_UNDRAWN_FRAMES));
+        self.grass.forget(frame, KEEP_TERRAIN_GROUPS);
         self.blend.forget(frame);
     }
 }
@@ -459,8 +486,9 @@ fn terrain_pipeline(
     )
 }
 
-/// The uniform for `layers`.
-fn uniform(layers: &TerrainLayers) -> TerrainUniform {
+/// The uniform for `layers`, with its terrain's `grass` this frame.
+fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform {
+    let grass = grass.unwrap_or_default();
     let mut raw = [TerrainLayerRaw::default(); TERRAIN_LAYERS];
     for (slot, layer) in raw.iter_mut().zip(&layers.layers) {
         let tint = linear_color(layer.color);
@@ -534,6 +562,8 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
         ],
         place: [f32::from(layers.on_mesh), 0.0, 0.0, 0.0],
         aging_place,
+        grass: grass.layers,
+        grass_place: grass.place,
     }
 }
 
@@ -853,7 +883,7 @@ pub(super) mod tests {
             invert: false,
         });
         layers.layers[0].roughness = 0.6;
-        let raw = uniform(&layers);
+        let raw = uniform(&layers, None);
         assert_eq!(raw.layers[0].surface[1], 0.6);
         assert_eq!(raw.info[0], 1.0);
         assert_eq!(raw.layers[0].tint_tile[3], 3.0);
