@@ -105,8 +105,8 @@ const HAIR_UNDER_GLOSS: f32 = 0.45;
 // darker hair between, not as one lit patch (still one patch with its
 // highlight alone dimmed: PC pictures, 2026-12-24). The locks take a
 // little more, so the hair is no darker for it.
-const HAIR_UNDER_SUN: f32 = 0.6;
-const HAIR_LOCK_SUN: f32 = 1.2;
+const HAIR_UNDER_SUN: f32 = 0.7;
+const HAIR_LOCK_SUN: f32 = 1.1;
 // How wide a lock is drawn where it's seen edge on, against its width
 // facing the camera (`strand_seen_width`): a lock lies on the head as a
 // flat bundle, so at the outline it's seen from its side. Drawn whole,
