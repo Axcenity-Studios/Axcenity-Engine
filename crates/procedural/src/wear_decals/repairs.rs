@@ -379,13 +379,14 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
                 * (1.0 - 0.4 * settle * smooth(0.0, half.y, inside))
                 * smooth(0.0, 0.004, inside);
             canvas.detail[i] = fill.lean;
-            // Its edge chipped in a few places: broken down to the road,
-            // the fresh break a little lighter than the grimy top.
+            // Its edge chipped in a few places: a shadowed break in the
+            // picture, the mesh's lip left whole (a notch cut in it showed
+            // the picture stretched down its side as pale tabs).
             if inside < 0.015 && edge_noise[i] > 0.7 {
                 let chip = smooth(0.7, 0.8, edge_noise[i]);
-                canvas.paint(i, chip, color * 1.35, 0.9);
+                canvas.paint(i, chip, color * 0.75, 0.9);
                 canvas.dig(i, (settle + 0.25) * chip, depth_m);
-                height *= 1.0 - 0.8 * chip;
+                height *= 1.0 - 0.15 * chip;
             }
             lift(canvas, i, height);
             canvas.raise(i, height);
