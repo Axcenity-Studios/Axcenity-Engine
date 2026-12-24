@@ -234,7 +234,7 @@ pub(crate) fn draw(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "Draw walls with the Wall or Room tool,\nand the plan is drawn here.",
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(theme::type_scale::BODY),
             colors.text_weak,
         );
         return None;
@@ -452,7 +452,7 @@ pub(crate) fn draw(
             a - d * 8.0,
             egui::Align2::CENTER_CENTER,
             "UP",
-            egui::FontId::proportional(9.0),
+            egui::FontId::proportional(theme::type_scale::MICRO),
             color,
         );
     }
@@ -498,7 +498,7 @@ pub(crate) fn draw(
             centre - egui::vec2(0.0, 7.0),
             egui::Align2::CENTER_CENTER,
             &room.name,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::type_scale::SMALL),
             colors.text_strong,
         );
         if room.area > 0.0 {
@@ -506,7 +506,7 @@ pub(crate) fn draw(
                 centre + egui::vec2(0.0, 7.0),
                 egui::Align2::CENTER_CENTER,
                 axcenity_editor_kit::lengths::area_text(room.area),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(theme::type_scale::CAPTION),
                 colors.text_secondary,
             );
         }
@@ -611,13 +611,13 @@ fn label_rect(
 ) -> egui::Rect {
     let name = painter.layout_no_wrap(
         room.name.clone(),
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::type_scale::SMALL),
         egui::Color32::WHITE,
     );
     let width = if room.area > 0.0 {
         let area = painter.layout_no_wrap(
             axcenity_editor_kit::lengths::area_text(room.area),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(theme::type_scale::CAPTION),
             egui::Color32::WHITE,
         );
         name.size().x.max(area.size().x)
@@ -706,7 +706,7 @@ fn draw_dimension(
     }
     let length = (sb - sa).length();
     let text = axcenity_editor_kit::lengths::text(f64::from(dimension.length()));
-    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(9.5), color);
+    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(theme::type_scale::MICRO), color);
     if galley.size().x + 6.0 > length {
         return;
     }
@@ -762,7 +762,7 @@ fn scale_bar(painter: &egui::Painter, rect: egui::Rect, scale: f32, color: egui:
         end + egui::vec2(4.0, 0.0),
         egui::Align2::LEFT_CENTER,
         axcenity_core::units::format_length(f64::from(nice * per), unit),
-        egui::FontId::proportional(9.5),
+        egui::FontId::proportional(theme::type_scale::MICRO),
         color,
     );
 }
