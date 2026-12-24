@@ -27,6 +27,20 @@ fn a_fluttering_material_is_a_leaf_unless_it_says_otherwise() {
 }
 
 #[test]
+fn a_material_is_as_retroreflective_as_its_extras_say() {
+    let of = |text: &str| {
+        let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
+        super::retroreflection_of(&Some(raw))
+    };
+    assert_eq!(of(r#"{"axcenity_retroreflection":0.6}"#), 0.6);
+    assert_eq!(of(r#"{"axcenity_retroreflection":4}"#), 1.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":-1}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":"bright"}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_sway":0.1}"#), 0.0);
+    assert_eq!(super::retroreflection_of(&None), 0.0);
+}
+
+#[test]
 fn leaves_are_known_by_their_wind_their_light_or_a_cut_outs_name() {
     let of = |text: &str| {
         let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();

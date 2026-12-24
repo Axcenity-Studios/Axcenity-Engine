@@ -673,6 +673,23 @@ fn hair_shell_of(extras: &gltf::json::Extras) -> bool {
             .unwrap_or(false)
 }
 
+/// How retroreflective a material's `extras` say it is
+/// (`axcenity_retroreflection`, 0 to 1); 0 when they don't say, or say
+/// something that isn't a number. See [`ModelMaterial::retroreflection`].
+fn retroreflection_of(extras: &gltf::json::Extras) -> f32 {
+    #[derive(serde::Deserialize)]
+    struct Retro {
+        axcenity_retroreflection: Option<serde_json::Value>,
+    }
+    extras
+        .as_ref()
+        .and_then(|raw| serde_json::from_str::<Retro>(raw.get()).ok())
+        .and_then(|retro| retro.axcenity_retroreflection?.as_f64())
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite())
+        .map_or(0.0, |v| v.clamp(0.0, 1.0))
+}
+
 /// A material's built-in look and how its coordinates are scaled, from its
 /// `extras` (`axcenity_surface`, `axcenity_uv_scale`; a scale missing or
 /// not above 0 is 1). See [`ModelMaterial::surface`].
@@ -970,6 +987,12 @@ pub struct ModelMaterial {
     /// From glTF `extras`: `axcenity_surface`, with `axcenity_uv_scale`
     /// multiplying its coordinates.
     pub surface: String,
+    /// How brightly it shines straight back at a light near the eye, 0
+    /// (not at all, the default) to 1 (high-grade sign sheeting): road
+    /// signs, lane studs and reflectors light up in headlights at night
+    /// and look ordinary by day (`docs/rendering/retroreflection.md`).
+    /// From glTF `extras`: `axcenity_retroreflection`.
+    pub retroreflection: f32,
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -1057,6 +1080,7 @@ impl Default for ModelMaterial {
             clear_coat: None,
             hair_shell: false,
             surface: String::new(),
+            retroreflection: 0.0,
         }
     }
 }
@@ -2699,6 +2723,7 @@ impl Reader<'_> {
             anisotropy: extensions.anisotropy,
             clear_coat: extensions.clear_coat,
             hair_shell: hair_shell_of(material.extras()),
+            retroreflection: retroreflection_of(material.extras()),
             ..wind_of(material.extras())
         };
         let material = match look {
