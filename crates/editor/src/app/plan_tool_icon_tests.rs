@@ -1,9 +1,7 @@
 //! The Floor Plan panel's tool row as picture cards (`plan_tool_icons.rs`):
 //! every tool gets one that fits a narrow panel, and a click picks it.
 
-use super::plan_tool_icons::{
-    drawing_card, level_button, roof_button, style_button, tool_button, top_button,
-};
+use super::plan_tool_icons::{level_button, roof_button, style_button, tool_button};
 use super::tests::inserted;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -13,12 +11,10 @@ fn every_tool(ui: &mut egui::Ui) {
         for tool in PlanTool::ALL {
             tool_button(ui, tool == PlanTool::Wall, tool);
         }
-        top_button(ui);
         level_button(ui);
         roof_button(ui, false);
         roof_button(ui, true);
         style_button(ui);
-        drawing_card(ui, true);
     });
 }
 
