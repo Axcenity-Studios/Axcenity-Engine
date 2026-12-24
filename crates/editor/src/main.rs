@@ -96,6 +96,7 @@ mod scatter_pane;
 mod script_completion;
 mod scripts;
 mod sequencer;
+mod sheets;
 mod side_warnings;
 mod spawning;
 mod splines;

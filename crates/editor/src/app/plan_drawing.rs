@@ -71,16 +71,17 @@ fn label_menu_id() -> egui::Id {
 /// How near the room's middle (in points) a dragged label snaps to it.
 const MIDDLE_SNAP: f32 = 10.0;
 
-/// The Floor Plan panel's Drawing toggle.
-pub(super) fn drawing_button(ui: &mut egui::Ui) {
+/// The Floor Plan panel's Drawing switch.
+pub(super) fn drawing_toggle(ui: &mut egui::Ui) {
     let mut shown = settings(ui.ctx());
-    if super::plan_tool_icons::drawing_card(ui, shown.open)
-            .tip("Show the plan as a drawing: walls, doors and windows, stairs, each room's name and floor area, and dimensions. Click something in it to select it; double-click a room to name it; drag a room's name to move it.")
-            .clicked()
-        {
-            shown.open = !shown.open;
-            set_settings(ui.ctx(), shown);
-        }
+    if ui
+        .selectable_label(shown.open, theme::with_icon(icons::MAP_TRIFOLD, "Drawing"))
+        .tip("Show the plan as a drawing under the panel: walls, doors and windows, stairs, each room's name and floor area, and dimensions. Click something in it to select it; double-click a room to name it; drag a room's name to move it.")
+        .clicked()
+    {
+        shown.open = !shown.open;
+        set_settings(ui.ctx(), shown);
+    }
 }
 
 impl EditorApp {
@@ -96,6 +97,7 @@ impl EditorApp {
         };
         let levels = self.levels_of(plan);
         let mut pick_level = None;
+        let mut print = false;
         ui.horizontal_wrapped(|ui| {
             if levels.len() > 1 {
                 for &(level, ref name) in &levels {
@@ -117,7 +119,17 @@ impl EditorApp {
             {
                 set_settings(ui.ctx(), shown);
             }
+            if ui
+                .button(theme::with_icon(icons::PRINTER, "Print…"))
+                .tip("Lay every level out on paper at a drawing scale, with a title block, north arrow and the door and window schedule, and save it as PDF or SVG.")
+                .clicked()
+            {
+                print = true;
+            }
         });
+        if print {
+            self.open_print_window(ui.ctx());
+        }
         let width = if docked {
             ui.available_width()
         } else {
@@ -706,7 +718,11 @@ fn draw_dimension(
     }
     let length = (sb - sa).length();
     let text = axcenity_editor_kit::lengths::text(f64::from(dimension.length()));
-    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(theme::type_scale::MICRO), color);
+    let galley = painter.layout_no_wrap(
+        text,
+        egui::FontId::proportional(theme::type_scale::MICRO),
+        color,
+    );
     if galley.size().x + 6.0 > length {
         return;
     }
