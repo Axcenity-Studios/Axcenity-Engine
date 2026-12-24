@@ -239,14 +239,16 @@ impl EditorApp {
             // The road's line about half a sample apart, as the ground
             // under it is.
             let cell = placement.cell_size(data).min_element().max(1e-3);
-            let Some(line) =
-                axcenity_procedural::road_line(&self.world, id, (cell / 2.0).max(0.25))
+            // With what holds each point up, so a bridge leaves the ground
+            // under it and an embankment gets sloped sides.
+            let Some((line, held)) =
+                axcenity_procedural::road_line_held(&self.world, id, (cell / 2.0).max(0.25))
             else {
                 continue;
             };
             let mut data = TerrainData::clone(data);
-            let applied = axcenity_procedural::apply_line(
-                &mut data, &placement, &line, settings, places[0], places[1],
+            let applied = axcenity_procedural::apply_line_held(
+                &mut data, &placement, &line, &held, settings, places[0], places[1],
             );
             if applied.any() {
                 changed.samples += applied.samples;

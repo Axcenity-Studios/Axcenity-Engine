@@ -77,6 +77,9 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
+pub mod elevation;
+#[cfg(test)]
+mod elevation_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
@@ -122,8 +125,8 @@ pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
 pub use paths::{
-    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_path, keep_offs,
-    road_line,
+    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_line_held,
+    apply_path, keep_offs, road_line, road_line_held,
 };
 pub use route::route;
 pub use scatter::{MAX_MODELS, Placed, Settings, layout};
@@ -376,7 +379,7 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         else {
             continue;
         };
-        for name in ["Position", "TangentMode", "InTangent", "OutTangent"] {
+        for name in ["Position", "TangentMode", "InTangent", "OutTangent", "Elevation"] {
             format!("{:?}", point.property(name)).hash(hasher);
         }
     }

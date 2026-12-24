@@ -46,6 +46,67 @@ impl TangentMode {
     }
 }
 
+/// What holds a road up from a `SplinePoint` to the next (its
+/// `Elevation`). Off the ground, a road is at its points' own heights.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Elevation {
+    /// On the ground: with `FollowGround`, at the ground's height.
+    #[default]
+    Ground,
+    /// On raised earth (or a cutting below the ground): Apply fills and
+    /// cuts the ground to it, with sloped sides.
+    Embankment,
+    /// Over the ground, which Apply leaves alone under it.
+    Bridge,
+    /// Under the ground, which Apply leaves alone over it.
+    Tunnel,
+}
+
+impl Elevation {
+    pub const NAMES: [&'static str; 4] = ["Ground", "Embankment", "Bridge", "Tunnel"];
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "Ground" => Some(Self::Ground),
+            "Embankment" => Some(Self::Embankment),
+            "Bridge" => Some(Self::Bridge),
+            "Tunnel" => Some(Self::Tunnel),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+
+    /// The `SplinePoint` `id`'s, Ground for anything else.
+    pub fn of(world: &World, id: InstanceId) -> Self {
+        match world.get(id).and_then(|point| point.property("Elevation")) {
+            Some(Value::EnumItem(item)) => Self::from_name(&item.item).unwrap_or_default(),
+            _ => Self::Ground,
+        }
+    }
+
+    /// Each point's of the `Spline` `id`, in the order its curve passes
+    /// them.
+    pub fn of_points(world: &World, id: InstanceId) -> Vec<Self> {
+        let Some(spline) = world.get(id) else {
+            return Vec::new();
+        };
+        spline
+            .children()
+            .iter()
+            .filter(|&&child| {
+                world
+                    .get(child)
+                    .is_some_and(|c| c.class() == ClassName::SplinePoint)
+                    && ControlPoint::of(world, child).is_some()
+            })
+            .map(|&child| Self::of(world, child))
+            .collect()
+    }
+}
+
 /// One `SplinePoint`, as the curve uses it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ControlPoint {
@@ -213,6 +274,14 @@ impl SplineCurve {
 
     pub fn closed(&self) -> bool {
         self.closed
+    }
+
+    /// How far along the curve each stretch starts, and then where the
+    /// last one ends: one more than it has stretches.
+    pub fn stretch_starts(&self) -> Vec<f32> {
+        let mut starts: Vec<f32> = self.segments.iter().map(|s| s.start).collect();
+        starts.push(self.length);
+        starts
     }
 
     /// `distance` brought onto the curve: wrapped round a closed one,

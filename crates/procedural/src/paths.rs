@@ -23,7 +23,7 @@ use axcenity_terrain::brush::{Operation, PaintMode, paint_sample};
 use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
-use crate::flatten::nearest;
+use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -401,16 +401,34 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 /// height is the ground's beside the road (on both sides, just past its
 /// span and falloff, where Apply doesn't change it), smoothed along the
 /// road over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
-/// it's the curve's. `None` without a curve or when it's off.
+/// it's the curve's. Stretches off the ground (each point's `Elevation`,
+/// [`elevation`](crate::elevation)) are at the curve's height, easing to
+/// it along a ramp from the ground. `None` without a curve or when it's
+/// off.
 pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Vec3>> {
+    road_line_held(world, path, spacing).map(|(line, _)| line)
+}
+
+/// [`road_line`], with what holds each point up.
+pub fn road_line_held(
+    world: &World,
+    path: InstanceId,
+    spacing: f32,
+) -> Option<(Vec<Vec3>, Vec<Held>)> {
     let settings = PathSettings::of(world.get(path)?)?;
-    let curve = SplineCurve::of(world, spline_of(world, path)?)?;
+    let spline = spline_of(world, path)?;
+    let curve = SplineCurve::of(world, spline)?;
     let mut line = curve_points(&curve, spacing);
+    let held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         let read = settings.span() + settings.falloff + GROUND_READ;
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
+                if held[i].lift >= 1.0 {
+                    // At the curve's own height: no need of the ground.
+                    return None;
+                }
                 let here = line[i];
                 let before = line[i.saturating_sub(1)];
                 let after = line[(i + 1).min(line.len() - 1)];
@@ -428,13 +446,17 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
                 }
             })
             .collect();
-        line = smoothed(&line, &heights);
+        let grounded = smoothed(&line, &heights);
+        for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
+            // Off the ground (or part way up a ramp), towards the curve's.
+            point.y = ground.y + (point.y - ground.y) * held.lift;
+        }
     }
     // Where it meets a bigger paved road, it comes to that road's height.
     crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
         road_line(world, major, spacing)
     });
-    Some(line)
+    Some((line, held))
 }
 
 /// `curve`'s points about `spacing` units apart, at most 4000 however long
@@ -594,6 +616,25 @@ pub fn apply_line(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
+    apply_line_held(data, placement, line, &[], path, layer, shoulder)
+}
+
+/// [`apply_line`] with what holds each point of `line` up (as
+/// [`road_line_held`] gives it; empty for all on the ground). On an
+/// embankment, and up the ramps to a bridge or down into a tunnel, the
+/// ground is filled and cut to the road out to its span, then slopes
+/// back to the ground ([`elevation::skirt`](crate::elevation)); under a
+/// bridge or over a tunnel it's left alone and isn't painted.
+pub fn apply_line_held(
+    data: &mut TerrainData,
+    placement: &Placement,
+    line: &[Vec3],
+    held: &[Held],
+    path: &PathSettings,
+    layer: Option<usize>,
+    shoulder: Option<usize>,
+) -> Applied {
+    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -608,11 +649,34 @@ pub fn apply_line(
         return applied;
     }
     let half = path.span();
+    // The ground under each point of the line, and how Apply shapes it
+    // there.
+    let shapes: Vec<Shape> = line
+        .iter()
+        .enumerate()
+        .map(|(i, p)| shape(held_at(i), p.y, placement.ground_y(data, p.x, p.z)))
+        .collect();
+    // Sloped sides reach as far out as the most the road stands off the
+    // ground.
+    let skirts = line
+        .iter()
+        .zip(&shapes)
+        .filter(|(_, shape)| **shape == Shape::Skirted)
+        .filter_map(|(p, _)| Some((p.y - placement.ground_y(data, p.x, p.z)?).abs()))
+        .fold(0.0_f32, f32::max);
+    let skirt_reach =
+        (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
     let level_reach = half + path.falloff;
     let reach = if paints {
         level_reach.max(path.paint_reach())
     } else {
         level_reach
+    };
+    let base_reach = reach;
+    let reach = if skirts > 0.0 {
+        reach.max(half + skirt_reach)
+    } else {
+        reach
     };
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
@@ -629,16 +693,32 @@ pub fn apply_line(
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
-            let Some((away, y)) = nearest(&line, at) else {
+            let Some((away, y, segment, t)) = nearest_on(&line, at) else {
                 continue;
             };
             if away > reach {
                 continue;
             }
+            let shape = shapes[if t < 0.5 {
+                segment
+            } else {
+                (segment + 1).min(line.len() - 1)
+            }];
+            if shape == Shape::Left {
+                continue;
+            }
             let index = z * size_x + x;
             let was = (data.heights()[index], data.paint()[index]);
             let mut height = was.0;
-            if path.flatten && away <= level_reach {
+            if shape == Shape::Skirted {
+                if path.flatten {
+                    let edge = y + path.ground_offset(away.min(half));
+                    let ground = placement.world_y(height);
+                    height = placement.height_of(skirt(edge, away - half, ground));
+                }
+            } else if away > level_reach {
+                // Only paint reaches out here.
+            } else if path.flatten {
                 let amount = if away <= half {
                     1.0
                 } else {
@@ -663,7 +743,8 @@ pub fn apply_line(
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
-            if path.edge_noise <= 0.0 || away <= level_reach || (height, weights) != was {
+            let counts = path.edge_noise <= 0.0 && away <= base_reach;
+            if counts || away <= level_reach || (height, weights) != was {
                 set.push((index, height, weights));
             }
         }
@@ -709,7 +790,7 @@ fn clear_foliage(
             if at.x < min.x || at.y < min.y || at.x > max.x || at.y > max.y {
                 return false;
             }
-            let Some((away, _)) = nearest(line, at) else {
+            let Some((away, ..)) = nearest_on(line, at) else {
                 return false;
             };
             // By its place in the terrain's samples, which a moved or
