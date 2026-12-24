@@ -151,8 +151,10 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
         (size.z - (20.0 - 2.0 * crate::paths::GUTTER)).abs() < 0.05,
         "{size}"
     );
+    // Its crown: 2% (the default Camber) up from the gutters' lips.
     let top = center.y + size.y / 2.0;
-    assert!((top - (5.0 + SURFACE_RISE)).abs() < 1e-3, "{top}");
+    let crown = 0.02 * (10.0 - crate::paths::GUTTER);
+    assert!((top - (5.0 + SURFACE_RISE + crown)).abs() < 1e-3, "{top}");
     // The curbs and sidewalks reach out to the span, standing higher.
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let walks = vector(&world, piece("Sidewalks"), "Size");
@@ -596,8 +598,11 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
             "{along}"
         );
         // Flush with the road: proud by a few millimetres, its frame
-        // sunk into it below.
-        let highest = mine.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        // sunk into it below, all tipped with the road's camber (its
+        // default 2% up from the gutter's lip).
+        let edge = settings.width / 2.0 - crate::paths::GUTTER;
+        let over = |p: &Vec3| p.y - 0.02 * (edge - p.z.abs()).max(0.0);
+        let highest = mine.iter().map(|p| over(p)).fold(f32::MIN, f32::max);
         assert!(highest > top && highest < top + 0.03, "{highest}");
     }
 
@@ -621,6 +626,114 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
             .iter()
             .all(|(name, _)| name != "Manholes")
     );
+}
+
+/// Every corner of `path`'s pieces named `name`, in world units, with its
+/// normal in the world.
+fn corners_named(
+    world: &World,
+    assets: &Assets,
+    path: InstanceId,
+    name: &str,
+) -> Vec<(Vec3, Vec3)> {
+    let mut out = Vec::new();
+    for (piece, id) in made(world, path) {
+        if piece != name {
+            continue;
+        }
+        let mesh = world
+            .get(id)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let (center, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+        for primitive in &model.primitives {
+            // Its model is a unit box scaled by `size`, so its normals are
+            // scaled the other way.
+            for (p, n) in primitive.positions.iter().zip(&primitive.normals) {
+                let normal = (Vec3::from(*n) / size.max(Vec3::splat(1e-6))).normalize();
+                out.push((center + Vec3::from(*p) * size, normal));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_road_falls_from_its_crown_to_its_edges_with_its_paint_on_it() {
+    // Paul's 2026-12-24 brief: configurable camber, so rain runs off.
+    for camber in [2.0_f32, 0.0] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let path = road(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)]);
+        set(&mut world, path, "Width", Value::Number(20.0));
+        set(
+            &mut world,
+            path,
+            "Surface",
+            item("TerrainPathSurface", "Asphalt"),
+        );
+        set(
+            &mut world,
+            path,
+            "CenterLine",
+            item("TerrainPathLine", "Solid"),
+        );
+        set(&mut world, path, "EdgeLines", Value::Bool(true));
+        set(&mut world, path, "Camber", Value::Number(f64::from(camber)));
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        let slope = camber / 100.0;
+        // The surface's top 10 units out each way: up `slope` a unit in.
+        let top = |x: f32| SURFACE_RISE + slope * (10.0 - x.abs());
+        let surface = corners_named(&world, &assets, path, "Surface");
+        let tops: Vec<_> = surface.iter().filter(|(at, _)| at.y > 0.0).collect();
+        assert!(tops.len() > 20, "{}", tops.len());
+        for (at, normal) in &tops {
+            assert!((at.y - top(at.z)).abs() < 1e-3, "camber {camber}: {at}");
+            // Its normal square to the slope, leaning out from the crown.
+            if normal.y > 0.5 && at.z.abs() > 0.5 && at.z.abs() < 9.5 {
+                let lean = normal.z * at.z.signum() / normal.y;
+                assert!(
+                    (lean - slope).abs() < 1e-3,
+                    "camber {camber}: {at} {normal}"
+                );
+            }
+        }
+        assert!(
+            tops.iter().any(|(at, _)| at.z.abs() < 1e-3),
+            "a corner on the crown"
+        );
+        // The edges stay where they were.
+        assert!(
+            tops.iter()
+                .any(|(at, _)| (at.z.abs() - 10.0).abs() < 1e-3
+                    && (at.y - SURFACE_RISE).abs() < 1e-3)
+        );
+        // The paint stands on it: its top as high over the surface under
+        // it as on a flat road, across the crown too.
+        for name in ["CenterLine", "WhiteLines"] {
+            let paint = corners_named(&world, &assets, path, name);
+            let paint_tops: Vec<_> = paint.iter().filter(|(_, n)| n.y > 0.5).collect();
+            assert!(!paint_tops.is_empty(), "{name}");
+            for (at, _) in paint_tops {
+                let over = at.y - top(at.z);
+                assert!(
+                    (over - crate::roads::LINE_RISE as f32).abs() < 1e-3,
+                    "camber {camber}: {name} at {at} is {over} over"
+                );
+            }
+        }
+        // The crown line's paint bends over it.
+        if camber > 0.0 {
+            let centre = corners_named(&world, &assets, path, "CenterLine");
+            assert!(centre.iter().any(|(at, n)| n.y > 0.5 && at.z.abs() < 1e-3));
+        }
+    }
 }
 
 #[test]

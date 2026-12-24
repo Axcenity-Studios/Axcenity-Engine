@@ -8714,6 +8714,8 @@ declare extern type TerrainPath extends Instance with
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
+	--- Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.
+	Camber: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
 	--- Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
