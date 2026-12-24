@@ -258,7 +258,7 @@ impl ScenePipeline {
             }
         }
         if let Some(encoder) = encoder {
-            self.queue.submit([encoder.finish()]);
+            crate::gpu_lock::submit(&self.queue, [encoder.finish()]);
         }
         // Walking the list costs about as much as a look at it, so it's
         // walked only while a texture waits to be restored: with textures
