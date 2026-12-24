@@ -312,6 +312,7 @@ fn painted_curb(text: &str, long: f64, tall: f64) -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 

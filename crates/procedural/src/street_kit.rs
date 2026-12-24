@@ -107,6 +107,21 @@ pub fn put(parts: &mut Vec<Part>, part: Part) {
 pub struct Fixture {
     pub parts: Vec<Part>,
     pub points: Vec<(String, glam::DVec3)>,
+    /// The lights it shines, in its own space.
+    pub lights: Vec<KitLight>,
+}
+
+/// A SpotLight a kit piece shines, as a road's streetlights do: from `at`
+/// along `toward`, `angle` degrees wide, reaching `range` units with
+/// `lumens`, in `color`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KitLight {
+    pub at: glam::DVec3,
+    pub toward: glam::DVec3,
+    pub angle: f64,
+    pub range: f64,
+    pub lumens: f64,
+    pub color: Color3,
 }
 
 /// One row of the kit: a piece's name (the file it's written to and the

@@ -552,6 +552,63 @@ fn a_street_fixture_names_a_piece_the_kit_doesnt_have() {
     assert!(axcenity_core::spline::made_children(&world, id).is_empty());
 }
 
+#[test]
+fn a_lot_light_shines_down_from_both_heads_wherever_it_stands() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let model = street_kit::make("LotLight").unwrap().model().unwrap();
+    let id = standing(
+        &mut world,
+        "LotLight",
+        Vector3::new(40.0, model.center[1], 10.0),
+    );
+    let [w, h, d] = model.size;
+    set(
+        &mut world,
+        id,
+        "Size",
+        Value::Vector3(Vector3::new(w, h, d)),
+    );
+    set(
+        &mut world,
+        id,
+        "Orientation",
+        Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+    );
+    let problems = crate::Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let lights: Vec<_> = axcenity_core::spline::made_children(&world, id)
+        .into_iter()
+        .filter(|&c| world.get(c).unwrap().class() == ClassName::SpotLight)
+        .collect();
+    assert_eq!(lights.len(), 2);
+    let mut spots = Vec::new();
+    for light in lights {
+        let at = vector(&world, light, "Position");
+        let toward = vector(&world, light, "Direction");
+        // Under its head 8 m up, shining down.
+        assert!(
+            (at.y * 0.35 - 8.05).abs() < 0.1,
+            "a light {:.2} m up",
+            at.y * 0.35
+        );
+        assert!(toward.y < -0.9, "shines {toward:?}");
+        spots.push(DVec3::new(at.x.into(), 0.0, at.z.into()));
+    }
+    // Turned a quarter, its arms reach along Z: the heads straddle the
+    // pole there, 2 m apart.
+    let mid = (spots[0] + spots[1]) / 2.0;
+    assert!(
+        (mid - DVec3::new(40.0, 0.0, 10.0)).length() < 0.2,
+        "{mid:?}"
+    );
+    let apart = (spots[0] - spots[1]) * 0.35;
+    assert!(
+        apart.x.abs() < 0.05 && (apart.z.abs() - 2.06).abs() < 0.1,
+        "{apart:?}"
+    );
+}
+
 /// The box round every corner of a fixture's parts, in metres.
 fn metres_box(fixture: &street_kit::Fixture) -> (DVec3, DVec3) {
     let mut low = DVec3::splat(f64::MAX);

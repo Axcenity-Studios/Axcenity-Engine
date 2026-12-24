@@ -511,6 +511,7 @@ pub fn bus_shelter() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -761,6 +762,7 @@ pub fn bus_stop_sign() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -951,6 +953,7 @@ pub fn arrival_sign() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -1005,5 +1008,6 @@ pub fn bus_stop_pad() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }

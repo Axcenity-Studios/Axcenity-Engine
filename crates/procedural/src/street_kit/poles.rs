@@ -841,6 +841,7 @@ pub fn fixture(kind: PoleKind, transformer: bool) -> Fixture {
     Fixture {
         parts: pole.parts,
         points,
+        lights: Vec::new(),
     }
 }
 

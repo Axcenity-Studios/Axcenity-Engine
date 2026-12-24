@@ -11,7 +11,7 @@ use glam::DVec3;
 
 use super::shapes::{self, bevel_box, lathe, mbox, surface, tube};
 use super::stencil::{letters, text_length};
-use super::{Fixture, Part, m, put};
+use super::{Fixture, KitLight, Part, m, put};
 
 /// Precast concrete, a wheel stop's and a light's base.
 const PRECAST: Color3 = Color3::new(0.68, 0.67, 0.64);
@@ -32,8 +32,9 @@ const HOLE: Color3 = Color3::new(0.03, 0.03, 0.03);
 /// A lot light's grey pole and the LED lens under each head.
 const POLE_GREY: Color3 = Color3::new(0.42, 0.43, 0.44);
 const LENS: Color3 = Color3::new(0.95, 0.95, 0.9);
-/// Asphalt, the traffic yellow on it and white paint.
-const ASPHALT: Color3 = Color3::new(0.2, 0.2, 0.21);
+/// Worn asphalt (the roads' lighter mix), the traffic yellow on it and
+/// white paint.
+const ASPHALT: Color3 = Color3::new(0.36, 0.36, 0.35);
 const TRAFFIC_YELLOW: Color3 = Color3::new(0.92, 0.72, 0.08);
 const PAINT_WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
 /// Safety yellow on steel, and black.
@@ -44,6 +45,7 @@ fn fixture(parts: Vec<Part>) -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -493,7 +495,8 @@ pub fn ev_charger() -> Fixture {
 
 /// A parking lot light: a 115 mm square steel pole 7.5 m above a 0.75 m
 /// concrete base, two arms out along X at its top, and an LED shoebox
-/// head on each, its lens lit underneath.
+/// head on each, its lens lit underneath and a SpotLight shining down
+/// from it.
 pub fn lot_light() -> Fixture {
     let mut parts = Vec::new();
     let (base_up, base_down, base_half) = (0.75, 0.3, 0.28);
@@ -535,6 +538,7 @@ pub fn lot_light() -> Fixture {
     );
     let mut heads = Body::default();
     let mut lens = Body::default();
+    let mut lights = Vec::new();
     for side in [-1.0, 1.0] {
         shapes::add(
             &mut pole,
@@ -561,6 +565,16 @@ pub fn lot_light() -> Fixture {
                 false,
             ),
         );
+        // A 4000 K LED head of about 15,000 lumens, shining down and a
+        // little out over the lot.
+        lights.push(KitLight {
+            at: at((x0 + x1) / 2.0, top - 0.2, 0.0),
+            toward: DVec3::new(side * 0.25, -1.0, 0.0).normalize(),
+            angle: 130.0,
+            range: 80.0,
+            lumens: 15_000.0,
+            color: Color3::new(1.0, 0.94, 0.86),
+        });
     }
     shapes::add(&mut pole, plate);
     put(
@@ -579,7 +593,10 @@ pub fn lot_light() -> Fixture {
         &mut parts,
         Part::new("LotLightLenses", lens, Material::Neon, LENS),
     );
-    fixture(parts)
+    Fixture {
+        lights,
+        ..fixture(parts)
+    }
 }
 
 /// `body` lifted `up` metres.

@@ -214,6 +214,7 @@ pub fn hydrant() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -292,6 +293,7 @@ pub fn hydrant_marker() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -353,5 +355,6 @@ pub fn valve_lid() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
