@@ -9004,10 +9004,12 @@ declare extern type PlanRoof extends Instance with
 	Pitch: number
 	--- How high its peak (or a shed's high side) stands over the walls' tops, in units. 0 (the default) lets Pitch set it; above 0 it sets the slopes' pitch (a gambrel's or mansard's upper slopes) so the peak reaches it.
 	Height: number
-	--- How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 60 for a gambrel, 72 for a mansard.
+	--- How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 58 for a gambrel, 70 for a mansard.
 	LowerPitch: number
 	--- In units over the walls' tops: where a gambrel's or mansard's slopes bend, where a Dutch gable's small gables start or where a clipped gable's hips start. 0 (the default) is a share of the roof's height.
 	BreakHeight: number
+	--- How high a flat roof's parapet wall stands over its deck, in units (1.5 by default). The deck sits inside the walls, the parapet rises round it in the walls' outside look under a metal coping, and a scupper at one corner drains into a downspout. 0 lays a slab out over the walls by the Overhang, with a fascia round its edge.
+	Parapet: number
 	--- How far its eaves reach out past the walls, in units.
 	Overhang: number
 	--- How thick its slopes are, in units.
@@ -9042,6 +9044,7 @@ declare extern type PlanRoof extends Instance with
 	GableAccent: string
 	--- How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.
 	GableAccentWidth: number
+	Covering: any
 	[string]: any
 end
 

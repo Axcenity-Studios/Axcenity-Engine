@@ -1002,52 +1002,50 @@ impl EditorApp {
                     .max_decimals(2),
             )
             .tip("Units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
-            if ui
-                .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Top"))
+            if super::plan_tool_icons::top_button(ui)
                 .tip("Look straight down at the plan.")
                 .clicked()
             {
                 top_view = true;
             }
-            if ui
-                .button(theme::with_icon(icons::STACK, "Add Level Above"))
+            if super::plan_tool_icons::level_button(ui)
                 .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
                 .clicked()
             {
                 level_above = true;
             }
-            let (label, tip) = if roof.is_some() {
-                ("Roof", "Select this plan's roof, to change its shape.")
+            let tip = if roof.is_some() {
+                "Select this plan's roof, to change its shape."
             } else {
-                ("Add Roof", "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected.")
+                "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected."
             };
-            if ui
-                .button(theme::with_icon(icons::HOUSE_LINE, label))
+            if super::plan_tool_icons::roof_button(ui, roof.is_some())
                 .tip(tip)
                 .clicked()
             {
                 roof_click = true;
             }
-            ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
+            let style_card = super::plan_tool_icons::style_button(ui);
+            egui::Popup::menu(&style_card).show(|ui| {
                 if let Some(index) = super::style_pictures::style_menu(ui, &styles) {
                     style = Some(index);
                     ui.close();
                 }
-            })
-            .response
-            .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+            });
+            style_card.tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
             super::plan_drawing::drawing_button(ui);
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
                 for shape in StairShape::ALL {
-                    let label = match shape {
-                        StairShape::Straight => "Straight",
-                        StairShape::L => "L (quarter turn)",
-                        StairShape::U => "U (half turn)",
-                        StairShape::Spiral => "Spiral",
+                    let (label, tip) = match shape {
+                        StairShape::Straight => ("Straight", "One straight flight."),
+                        StairShape::L => ("L-Shape", "Two flights at a quarter turn, a landing between them."),
+                        StairShape::U => ("U-Shape", "Two flights side by side, turning back (a half turn) at a landing across both."),
+                        StairShape::Spiral => ("Spiral", "Wedge treads winding round a pole."),
                     };
                     if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
+                        .tip(tip)
                         .clicked()
                     {
                         input.stair_shape = shape;
