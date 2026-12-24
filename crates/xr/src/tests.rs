@@ -595,3 +595,71 @@ fn a_palm_turned_out_turns_the_forearm_not_just_the_wrist() {
     assert!(position(&[a], 0).distance(position(&[b], 0)) < 0.01);
     assert!(degrees(rotation(&a), rotation(&b)) < 2.0);
 }
+
+/// `frame` with everything in it `by` higher.
+fn raised(frame: &TrackedFrame, by: Vec3) -> TrackedFrame {
+    let lift = |pose: &mut Pose| pose.position += by;
+    let mut frame = frame.clone();
+    frame.head.iter_mut().for_each(lift);
+    for hand in frame.hands.iter_mut().flatten() {
+        hand.joints.iter_mut().for_each(lift);
+    }
+    frame.body = None;
+    frame
+}
+
+#[test]
+fn a_wearer_whose_eyes_sit_low_is_sized_by_their_hands() {
+    let solver = solver();
+    let standing = synth::frame(&solver, &solver.rest_pose(), 0.0);
+    let wrist = |frame: &TrackedFrame| frame.hands[0].unwrap().position(HandJoint::Wrist);
+    // Seated, or on a runtime whose floor is 30 cm high: the eyes read
+    // 30 cm low while the hands are the character's size.
+    let low = raised(&standing, Vec3::new(0.0, -0.3, 0.0));
+    let eyes = low.head.unwrap().position.y;
+    let mut calibration = Calibration::standing_at(&low, &solver, eyes).unwrap();
+    assert!(calibration.scale > 1.15, "{}", calibration.scale);
+    let hands = hand_scale(&solver, std::slice::from_ref(&low)).unwrap();
+    calibration.size_by_hands(&solver, hands);
+    assert!(
+        (calibration.scale - 1.0).abs() < 0.02,
+        "{}",
+        calibration.scale
+    );
+    assert_eq!(calibration.hand_scale, hands);
+    // The eyes still land on the character's, and the wrists where the
+    // character's rest: within reach.
+    assert!(
+        calibration
+            .point(low.head.unwrap().position)
+            .distance(solver.eye)
+            < 0.01
+    );
+    let at_rest = Calibration::standing_at(&standing, &solver, eyes + 0.3).unwrap();
+    let rest_wrist = at_rest.point(wrist(&standing));
+    assert!(calibration.point(wrist(&low)).distance(rest_wrist) < 0.02);
+
+    // A wearer whose eyes and hands agree keeps the eye height's size.
+    let eyes = standing.head.unwrap().position.y;
+    let mut agreeing = Calibration::standing_at(&standing, &solver, eyes).unwrap();
+    let scale = agreeing.scale;
+    agreeing.size_by_hands(&solver, 1.05);
+    assert_eq!(agreeing.scale, scale);
+    assert_eq!(agreeing.hand_scale, 1.05);
+
+    // Solving a take does the same, unless the eye height is typed in.
+    let frames: Vec<TrackedFrame> = (0..30)
+        .map(|i| TrackedFrame {
+            time: f64::from(i) / 30.0,
+            ..low.clone()
+        })
+        .collect();
+    let (_, settings) = solve(&solver, "Low", &frames, &SolveOptions::default(), 30.0).unwrap();
+    assert!((settings.calibration.scale - 1.0).abs() < 0.02);
+    let typed = SolveOptions {
+        eye_height: Some(eyes - 0.3),
+        ..SolveOptions::default()
+    };
+    let (_, settings) = solve(&solver, "Low", &frames, &typed, 30.0).unwrap();
+    assert!(settings.calibration.scale > 1.15);
+}

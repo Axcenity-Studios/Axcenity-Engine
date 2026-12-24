@@ -195,7 +195,12 @@ pub fn solve(
     let mut calibration = frames
         .iter()
         .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
-    calibration.hand_scale = hand_scale(solver, &frames).unwrap_or(calibration.scale);
+    match hand_scale(solver, &frames) {
+        // An eye height typed in is the wearer's word for their size.
+        Some(hands) if options.eye_height.is_none() => calibration.size_by_hands(solver, hands),
+        Some(hands) => calibration.hand_scale = hands,
+        None => calibration.hand_scale = calibration.scale,
+    }
     let mut take = solver.take(name, &frames, &calibration, frame_rate);
     let fingers = solver.finger_bone_names();
     let legs = solver.leg_bone_names();
