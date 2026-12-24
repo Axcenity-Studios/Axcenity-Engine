@@ -11,11 +11,13 @@
 //! made again with the road, never saved. Right-hand traffic: a sign
 //! stands at the near right corner, 2 ft behind the curb just before its
 //! curb return begins (and no nearer the junction than the stop line), and
-//! a signal's pole at the far right corner just past where its curb
-//! return ends, its arm reaching back over the lanes coming in. Both stay
-//! clear of the curb ramp in the middle of the return. Where a way in has
-//! no corner on that side (the straight side of a T), it stands just off
-//! the road's edge.
+//! a signal's pole at the far right corner, at the back of the corner
+//! behind the sidewalk on the line through the curb ramp, its arm reaching
+//! back over the lanes coming in and carrying a street name sign for the
+//! street it crosses. Both stay clear of the curb ramp in the middle of
+//! the return and the crosswalks. Where a way in has no corner on that
+//! side (the straight side of a T), a sign stands just off the road's
+//! edge and a pole behind the sidewalk.
 //!
 //! It reads only `junctions`' public API: where the stop lines are
 //! ([`junctions::stop_lines`]) and the mouths and corners
@@ -39,6 +41,9 @@ const ALL_RED: f64 = 1.0;
 /// Units past the end of a curb return a post stands, clear of the
 /// curb ramp in its middle.
 const RAMP_CLEAR: f64 = 1.0;
+/// Units behind the back of a sidewalk a signal's pole stands: its
+/// footing (15 in round) and a foot more.
+const POLE_BEHIND: f64 = 2.2;
 /// How tall a sign stands from its foot to its top (the RoadSign's
 /// default `Size.Y`: a 7 ft bottom over a sidewalk).
 const SIGN_HEIGHT: f32 = 8.3;
@@ -91,6 +96,38 @@ pub struct Approach {
     pub reach: f64,
     /// Lanes coming in.
     pub lanes: u32,
+    /// The street it crosses, for the street name sign on its signal's
+    /// arm (empty for none).
+    pub street: String,
+}
+
+/// The name a road shows on street name signs: its `StreetName`, or its
+/// Spline's name once renamed (not a drawn road's own, such as Street2).
+pub fn street_name(world: &World, id: InstanceId) -> String {
+    let Some(road) = world.get(id) else {
+        return String::new();
+    };
+    if let Some(Value::String(name)) = road.property("StreetName")
+        && !name.trim().is_empty()
+    {
+        return name.trim().to_owned();
+    }
+    let Some(spline) = road.parent().and_then(|p| world.get(p)) else {
+        return String::new();
+    };
+    let name = spline.name().trim();
+    let stem = name
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end();
+    let drawn = stem == "Spline"
+        || crate::paths::PathPreset::ALL
+            .iter()
+            .any(|preset| preset.name() == stem);
+    if drawn {
+        String::new()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// The junctions the road `id` gives way at, each with what controls it
@@ -174,6 +211,7 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
                 control,
                 surface,
                 Some((seen_from_above(stop) - group.center).dot(mouth.out)),
+                street_name(world, group.major.id),
             ));
         }
         let Some(surface) = ground else {
@@ -194,6 +232,7 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
                         f64::from(me.settings.width) / 2.0
                             + junctions::stop_distance(&group.major.settings),
                     ),
+                    street_name(world, id),
                 ));
             }
         }
@@ -270,6 +309,7 @@ fn way(
     control: Control,
     surface: f32,
     stop: Option<f64>,
+    street: String,
 ) -> Approach {
     let side = right(arriving);
     let half = f64::from(road.width) / 2.0;
@@ -287,9 +327,33 @@ fn way(
                 .distance(center)
                 .total_cmp(&b.center.distance(center))
         });
+    // How far behind a road's edge its sidewalk ends, and a signal's pole
+    // (its footing clear) stands behind that.
+    let behind = |path: &PathSettings| {
+        let curb = if path.curbs {
+            f64::from(crate::paths::CURB_WIDTH)
+        } else {
+            0.0
+        };
+        let walk = f64::from(path.sidewalk.max(0.0));
+        let verge = if walk > 0.0 {
+            f64::from(path.verge.max(0.0))
+        } else {
+            0.0
+        };
+        curb + verge + walk + POLE_BEHIND
+    };
     let at = match corner {
-        // Just past the end of the curb return, on this road's own edge:
-        // its middle is where the curb ramp is.
+        // A signal's pole stands in the corner behind the sidewalk, on the
+        // line from the corner's middle through the curb ramp: out of the
+        // ramp, both crosswalks and the walk between them.
+        Some(c) if far => {
+            let back = behind(road).max(behind(crossing));
+            let out = (c.point - c.center).normalize_or_zero();
+            c.center + out * (c.radius - back)
+        }
+        // A sign stands just before the curb return, on this road's own
+        // edge: its middle is where the curb ramp is.
         Some(c) => {
             let end = [c.minor_tangent, c.major_tangent]
                 .into_iter()
@@ -300,10 +364,18 @@ fn way(
                 .unwrap_or(c.point);
             end + arriving * (ahead * RAMP_CLEAR) + side * SET_BACK
         }
-        None => {
-            let along = if far { across + SET_BACK } else { -across };
-            center + arriving * along + side * (half + SET_BACK)
+        // The straight side of a T: a signal's pole stands behind that
+        // side's sidewalk, between its crosswalks, and a sign just off
+        // the road.
+        None if far => {
+            let (along, out) = if major {
+                (across + SET_BACK, half + behind(road))
+            } else {
+                (across + behind(crossing), half + SET_BACK)
+            };
+            center + arriving * along + side * out
         }
+        None => center - arriving * across + side * (half + SET_BACK),
     };
     // A sign stands no nearer the junction than the stop line.
     let at = match stop {
@@ -327,6 +399,7 @@ fn way(
         ground,
         reach,
         lanes: road.lanes_each_way.max(1),
+        street,
     }
 }
 
@@ -373,8 +446,16 @@ fn put_up(
                 vec![
                     ("Position", Value::Vector3(Vector3::new(x, way.ground, z))),
                     ("Orientation", orientation),
-                    ("Reach", Value::Number(way.reach.clamp(4.0, 90.0))),
+                    (
+                        "Reach",
+                        Value::Number(
+                            way.reach
+                                .max(f64::from(crate::signals::street_sign_needs(&way.street)))
+                                .clamp(4.0, 90.0),
+                        ),
+                    ),
                     ("Heads", Value::Number(f64::from(way.lanes.min(4)))),
+                    ("StreetName", Value::String(way.street.clone())),
                     ("GreenTime", Value::Number(GREEN)),
                     ("YellowTime", Value::Number(YELLOW)),
                     ("RedTime", Value::Number(cycle - GREEN - YELLOW)),

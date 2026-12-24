@@ -3866,6 +3866,9 @@ impl ClassName {
                     "JunctionControl",
                     enum_item("TerrainPathJunctionControl", "None"),
                 ),
+                // Its name on the street name signs over the signals where
+                // it's crossed (when empty, its Spline's name, once renamed).
+                ("StreetName", Value::String(String::new())),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
                 // Mulch or Pavers; cast iron tree grates every
@@ -3876,7 +3879,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -4651,6 +4657,9 @@ impl ClassName {
                 ("Backplates", Value::Bool(true)),
                 ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
                 ("PreemptionDetector", Value::Bool(false)),
+                // A street name sign under the mast arm, by the pole, saying
+                // this (none when empty); the heads hang past it.
+                ("StreetName", Value::String(String::new())),
                 // Cycle lights them in turn; the rest flash, go dark or show
                 // Light.
                 ("Mode", enum_item("TrafficSignalMode", "Cycle")),

@@ -102,6 +102,7 @@ fn text(world: &World, id: InstanceId, name: &str) -> String {
     match world.get(id).unwrap().property(name) {
         Some(Value::EnumItem(item)) => item.item.clone(),
         Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(text)) => text.clone(),
         other => format!("{other:?}"),
     }
 }
@@ -249,4 +250,44 @@ fn a_road_into_a_roundabout_yields_whatever_it_asks_for() {
     // On the right of the traffic coming in (down -Z), off the street,
     // outside the ring.
     assert!(at.x > 11.0 && at.y > 49.0, "{at}");
+}
+
+#[test]
+fn signal_poles_stand_behind_the_sidewalks_and_name_the_street_they_cross() {
+    let mut world = World::new();
+    let (major, minor) = tee(&mut world);
+    for (road, name) in [(major, "Oak Avenue"), (minor, "Street2")] {
+        let spline = world.get(road).unwrap().parent().unwrap();
+        world.set_name(spline, name).unwrap();
+    }
+    control(&mut world, minor, "Signals");
+    set(
+        &mut world,
+        minor,
+        "StreetName",
+        Value::String("Elm Street".into()),
+    );
+    update(&mut world);
+    let signals = made(&world, minor, ClassName::TrafficSignal);
+    assert_eq!(signals.len(), 3, "{signals:?}");
+    // Behind the curb (0.45) and the sidewalk (5) of both roads, with a
+    // little room for the footing: clear of the crosswalks and the curb
+    // ramps, which are on the sidewalk and the road.
+    let back = 15.0 + 0.45 + 5.0 + 1.0;
+    for &(at, turn, signal) in &signals {
+        assert!(at.y.abs() > back, "{at}");
+        if at.y > 0.0 {
+            assert!(at.x.abs() > 10.0 + 0.45 + 5.0 + 1.0, "{at}");
+        }
+        // Traffic on the street reads the avenue's name; traffic on the
+        // avenue, the street's own StreetName (not its Spline's, Street2,
+        // a drawn road's name).
+        let on_avenue = (turn.rem_euclid(180.0) - 90.0).abs() < 1.0;
+        let want = if on_avenue {
+            "Elm Street"
+        } else {
+            "Oak Avenue"
+        };
+        assert_eq!(text(&world, signal, "StreetName"), want);
+    }
 }

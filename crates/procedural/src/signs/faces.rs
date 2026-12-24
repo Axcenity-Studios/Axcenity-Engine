@@ -1072,6 +1072,28 @@ fn street_names(spec: &Spec) -> Stack {
     }
 }
 
+/// A street name sign hung over the road on a signal's mast arm (D3-1
+/// overhead): white words 10 in tall on green, 18 in high, as long as its
+/// name needs (4 to 12 ft, in 6 in steps).
+pub(crate) fn overhead_street_name(name: &str) -> Arc<Face> {
+    const H: f32 = 18.0;
+    let name = name.trim().to_owned();
+    kept(format!("overhead street|{name}"), move || {
+        let cap = 10.0;
+        let wide = ((text_width(&name, cap) + 3.0 * cap) / 6.0).ceil() * 6.0;
+        let size = Vec2::new(wide.clamp(48.0, 144.0), H);
+        let (outline, mut c) = panel(size, 1.5, GREEN, WHITE);
+        c.text(
+            &name,
+            Vec2::new(0.0, -cap / 2.0),
+            cap,
+            size.x - 2.0 * cap,
+            WHITE,
+        );
+        Drawn::new(outline, size, c, Vec::new())
+    })
+}
+
 /// R15-1: two white blades, RAILROAD and CROSSING, crossed at a right
 /// angle.
 fn crossbuck() -> Stack {
@@ -1079,8 +1101,9 @@ fn crossbuck() -> Stack {
         kept(format!("crossbuck|{word}"), move || {
             let size = Vec2::new(48.0, 9.0);
             let (outline, mut c) = panel(size, 0.75, WHITE, BLACK);
-            // Each half either side of the crossing, which is left bare.
-            let (first, second) = word.split_at(4);
+            // Each half either side of the crossing, which is left bare:
+            // RAIL ROAD and CROSS ING, as the sign book splits them.
+            let (first, second) = word.split_at(if word == "CROSSING" { 5 } else { 4 });
             for (half, x) in [(first, -12.75), (second, 12.75)] {
                 c.text(half, Vec2::new(x, -2.75), 5.5, 14.0, BLACK);
             }

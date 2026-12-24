@@ -100,6 +100,13 @@ hardware), and a MeshPart for each lamp named for it (`RedLamp`,
 - **Backplates** (black, 5 in past the head, a 2.5 in retroreflective
   yellow border, `Reflectivity`), **HousingColor** (black by default),
   **PreemptionDetector** (an emergency vehicle detector under the arm).
+- **StreetName** (empty: none): on a mast arm, a D3-1 street name sign
+  hung level under the arm by the pole (`signs::faces::
+  overhead_street_name`: 18 in high, white words 10 in tall on green, 4
+  to 12 ft long in 6 in steps, in the shared sheeting), on a channel and
+  two straps round the arm; the heads move out along the arm past it. An
+  arm too short to hold it and a head past it (`signals::
+  street_sign_needs`) hangs none.
 - Heads are 12 in sections (14 by 13 in, 7.5 in deep), each lens a
   domed disc of LEDs in its door ring under a tunnel visor longer at its
   top. A lens is drawn with one of two models every signal shares
@@ -185,10 +192,19 @@ at every road that comes into it.
 - **AllWayStop**: STOP signs with the ALL WAY plaque, on the bigger
   road's two ways in as well.
 - **Signals**: a mast arm TrafficSignal (JunctionSignal) at the far right
-  corner of every way in, a unit past where the curb return ends and 2 ft
-  behind the curb, the bigger road's too, its arm (`Reach`) back
-  to just short of the road's middle and a head for each lane coming in
-  (at most 4). The two roads take turns: 25 s green, 4 s yellow, then red
+  corner of every way in, the bigger road's too. Its pole stands at the
+  back of the corner, on the line from the curb return's middle through
+  the curb ramp, 2.2 units (`POLE_BEHIND`, its footing and a foot) behind
+  the sidewalk (curb, verge and sidewalk of the wider of the two roads'):
+  out of the ramp, both crosswalks and the walk round the corner. On the
+  straight side of a T it stands behind that side's sidewalk, between its
+  crosswalks. Its arm (`Reach`) reaches back to just short of the road's
+  middle, a head for each lane coming in (at most 4), and carries a street
+  name sign naming the street it crosses (made longer if the sign needs
+  it).
+- A road's name on those signs is its **StreetName**, or when that's
+  empty its Spline's name once renamed (not a drawn road's own, such as
+  Street2: `junction_control::street_name`); with neither, no sign. The two roads take turns: 25 s green, 4 s yellow, then red
   for the other road's green and yellow and a second of all red each way
   (`RedTime` 31); the smaller road's `Offset` is half the 60 s cycle.
 - A road crossing a bigger one gives way on both sides: its two mouths
