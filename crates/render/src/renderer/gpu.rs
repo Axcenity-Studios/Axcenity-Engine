@@ -1076,7 +1076,7 @@ pub(super) fn upload_mesh(
         device,
         bytes,
         &mut gpu,
-        &super::snow_caps::ledges(&mesh.vertices, &wide),
+        &super::snow_caps::ledges(&mesh.vertices, &wide, Vec3::ONE),
     );
     gpu
 }
@@ -1133,7 +1133,7 @@ pub(super) fn upload_custom_mesh_with(
             device,
             bytes,
             &mut mesh,
-            &super::snow_caps::ledges(&vertices, indices),
+            &super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size())),
         );
     }
     Some(mesh)

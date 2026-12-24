@@ -453,6 +453,10 @@ fn a_leaf_on_the_outside_of_its_crown_is_brighter_than_one_deep_inside() {
 
 #[test]
 fn a_translucent_leaf_glows_green_with_the_sun_behind_it() {
+    if test_device().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
     let (solid, leaf) = (leaf_lit_from_behind(0.0), leaf_lit_from_behind(0.5));
     assert!(leaf[1] > solid[1] + 20, "{solid:?} against {leaf:?}");
     assert!(

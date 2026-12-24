@@ -177,8 +177,11 @@ PLANT_MODELS = {
     # The needle sprays are drawn by the tree textures' script; the stem
     # is the twigs' bark.
     "SpruceSeedling": ([], ["Bark016"]),
+    "MossDrift": ([], ["Moss002"]),
+    "BarkChips": ([], ["Bark014"]),
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
+    "NeedleCarpet": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
