@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plan skylights get a flashing collar"
 details = "A skylight's curb now has metal flashing in the roof's colour. It lies on the slope round the curb, widest at the head where water runs down onto it, and turns up against the curb's sides, so the curb no longer stands bare on the roofing."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1365]
