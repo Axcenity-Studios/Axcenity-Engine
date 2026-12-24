@@ -135,3 +135,96 @@ fn every_roof_shapes_slabs_are_laid_along_their_slopes_plain_or_covered() {
         }
     }
 }
+
+/// Where the renderer puts the texture (in copies) at `world`, a point on
+/// `slab`'s top face, as `render::mesh` lays out a part's sides (U to the
+/// right seen from outside, V down the picture) and `scene` turns and
+/// slides its maps (as `floor_plan_texture_tests::drawn`).
+fn drawn_on_top(slab: &crate::building::Block, world: glam::Vec3) -> glam::Vec2 {
+    use crate::building::{Look, TILE_SIZE};
+    use glam::{Vec2, Vec3};
+    let Look::Part { wedge, place, .. } = &slab.look else {
+        panic!("a slab that isn't a part");
+    };
+    let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
+        &[
+            (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+            (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+        ]
+    } else {
+        &axcenity_mesh_edit::BLOCK_FACES
+    };
+    let &(normal, u, v) = faces
+        .iter()
+        .max_by(|a, b| (slab.rotation * a.0).y.total_cmp(&(slab.rotation * b.0).y))
+        .unwrap();
+    let half = slab.size / 2.0;
+    let corner = (normal - u - v) * half;
+    let local = slab.rotation.inverse() * (world - slab.center);
+    let uv = Vec2::new((local - corner).dot(u), (local - corner).dot(v)) / TILE_SIZE;
+    let place = place.expect("laid");
+    let r = place.degrees.to_radians();
+    let (sin, cos) = r.sin_cos();
+    let m = Vec2::splat(0.5);
+    let p = -m;
+    let slide =
+        Vec2::new(p.x * cos + p.y * sin, p.y * cos - p.x * sin) + m + place.offset / TILE_SIZE;
+    Vec2::new(uv.x * cos + uv.y * sin, uv.y * cos - uv.x * sin) + slide
+}
+
+#[test]
+fn courses_start_at_the_eave_and_the_picture_stands_up_the_slope_on_every_piece() {
+    use crate::floor_plan::{Layout, Plan, RoofShape, roof_blocks};
+    for shape in [RoofShape::Gable, RoofShape::Hip] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        square(&mut world, plan);
+        let id = roof(&mut world, plan, shape.name(), Covering::AsphaltShingles);
+        let read = Plan::of(&world, plan).unwrap();
+        let layout = Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == id).unwrap();
+        let outlines = layout.roof_outlines(&read, made);
+        let blocks = roof_blocks(&read, &outlines, made);
+        let faces = crate::floor_plan::roof_faces(&read, &outlines, made);
+        let mut checked = 0;
+        for face in faces
+            .iter()
+            .filter(|f| f.kind == crate::floor_plan::FaceKind::Slope)
+        {
+            let n = (face.corners[1] - face.corners[0])
+                .cross(face.corners[2] - face.corners[0])
+                .normalize();
+            let n = if n.y < 0.0 { -n } else { n };
+            // The slab under this face (its middle half its thickness under).
+            let middle = (face.corners[0] + face.corners[1] + face.corners[2]) / 3.0;
+            let Some(slab) = blocks.iter().filter(|b| b.name == "Roof").find(|b| {
+                (b.rotation * glam::Vec3::X).dot(n).abs() > 0.999
+                    && (middle - b.center).dot(n).abs() < 0.5
+                    && (middle - b.center).length() < b.size.max_element()
+            }) else {
+                continue;
+            };
+            let up = (glam::Vec3::Y - n * n.y).normalize();
+            let p = middle;
+            let here = drawn_on_top(slab, p);
+            let higher = drawn_on_top(slab, p + up * 0.5);
+            // Up the slope is up the picture (V falls), straight up it.
+            assert!(
+                higher.y < here.y - 0.01,
+                "{shape:?}: V must fall up the slope"
+            );
+            assert!((higher.x - here.x).abs() < 1e-3, "{shape:?}: courses level");
+            // The eave line sits on a copy's edge (whole courses from it).
+            let eave = face.eave[0];
+            let along_eave = (face.eave[1] - face.eave[0]).normalize();
+            let at_eave = drawn_on_top(slab, eave + along_eave * 0.37);
+            let fraction = at_eave.y.rem_euclid(1.0);
+            assert!(
+                !(1e-3..=1.0 - 1e-3).contains(&fraction),
+                "{shape:?}: the eave is {fraction} into a copy"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 4, "{shape:?}: {checked} slopes checked");
+    }
+}
