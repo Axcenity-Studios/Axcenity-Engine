@@ -48,6 +48,10 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
                 part.name
             );
         }
+        if piece.group != "Utilities" {
+            println!("{}: {tris} triangles", piece.name);
+            continue;
+        }
         // Stands on its foot: nothing above 12 m, nothing more than the
         // bury below the ground, nothing more than 2 m out from the pole.
         let all: Vec<DVec3> = fixture
@@ -546,4 +550,73 @@ fn a_street_fixture_names_a_piece_the_kit_doesnt_have() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("FlyingCar"));
     assert!(axcenity_core::spline::made_children(&world, id).is_empty());
+}
+
+/// The box round every corner of a fixture's parts, in metres.
+fn metres_box(fixture: &street_kit::Fixture) -> (DVec3, DVec3) {
+    let mut low = DVec3::splat(f64::MAX);
+    let mut high = DVec3::splat(f64::MIN);
+    for part in &fixture.parts {
+        for p in corners(&part.body) {
+            low = low.min(p);
+            high = high.max(p);
+        }
+    }
+    (low * 0.35, high * 0.35)
+}
+
+#[test]
+fn utility_boxes_stand_at_their_real_sizes_on_the_ground() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("PadMountTransformer", 2.1, 1.8, 1.45, 0.1),
+        ("TelecomPedestal", 0.32, 0.30, 1.0, 0.15),
+        ("SpliceBox", 0.48, 0.48, 0.3, 0.08),
+        ("FiberHandhole", 0.95, 0.62, 0.02, 0.1),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        // Its body collides, as one or more convex pieces.
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
+    let fixture = street_kit::make("PadMountTransformer").unwrap();
+    let cabinet = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "PadMountCabinets")
+        .unwrap();
+    let c = cabinet.color;
+    assert!(c.g > c.r && c.g > c.b, "{c:?}");
+    let label = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "StreetKitLabels")
+        .unwrap();
+    // On the front (toward -Z): within the lid's overhang of the front.
+    let front = corners(&cabinet.body).map(|p| p.z).fold(f64::MAX, f64::min);
+    assert!(
+        corners(&label.body).all(|p| p.z < 0.0 && p.z > front && p.z < front + m(0.04)),
+        "front {front}"
+    );
 }

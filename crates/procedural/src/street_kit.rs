@@ -10,6 +10,7 @@
 //! be made on its own (the editor's Insert ▸ Street kit), so other road
 //! hardware joins the same list.
 
+pub mod cabinets;
 pub mod poles;
 pub mod shapes;
 pub mod standing;
@@ -141,6 +142,30 @@ pub const KIT: &[KitPiece] = &[
         group: "Utilities",
         about: "The concrete power pole with a transformer and its fused cutout",
         build: || poles::fixture(poles::PoleKind::Concrete, true),
+    },
+    KitPiece {
+        name: "PadMountTransformer",
+        group: "Utility boxes",
+        about: "A green three-phase pad-mounted transformer, 1.7 m wide and 1.35 m tall, with two front doors, a warning label and its number plate, on a concrete pad",
+        build: cabinets::pad_mount,
+    },
+    KitPiece {
+        name: "TelecomPedestal",
+        group: "Utility boxes",
+        about: "A green telecom pedestal 0.95 m tall with a hipped cap, its cover bolted onto a base staked in the ground",
+        build: cabinets::pedestal,
+    },
+    KitPiece {
+        name: "SpliceBox",
+        group: "Utility boxes",
+        about: "A low green splice box, 0.45 m square, with a lipped lid and two lift handles",
+        build: cabinets::splice_box,
+    },
+    KitPiece {
+        name: "FiberHandhole",
+        group: "Utility boxes",
+        about: "A fiber handhole flush in the ground: a chequered polymer concrete lid, 0.76 by 0.43 m, in a concrete frame",
+        build: cabinets::handhole,
     },
 ];
 
