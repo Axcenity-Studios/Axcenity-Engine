@@ -294,7 +294,10 @@ pub const TAIGA_TREES: RulePreset = RulePreset {
     name: "Taiga Trees",
     models: "assets/trees/TaigaPine.glb; assets/trees/TaigaPine.glb; \
              assets/trees/TaigaPine.glb; assets/trees/Spruce.glb",
-    spacing: 17.0,
+    // Trunks all through the wide view, not in a few far groves with bare
+    // floor between (the round 9 shots).
+    spacing: 13.0,
+    clumping: 0.15,
     ..CONIFERS
 };
 /// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
@@ -303,14 +306,15 @@ pub const TAIGA_TREES: RulePreset = RulePreset {
 pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
-    // Many small ones in the wide view (Paul's target, 2026-12-24; more
-    // after the round 5, 7 and 8 shots).
-    spacing: 3.0,
-    density: 22.0,
-    avoid: 1.5,
-    clumping: 0.5,
+    // Many in the wide view (Paul's target, 2026-12-24; more after the
+    // round 5, 7 and 8 shots), knee to waist high (0.5 to 1 m: ankle high
+    // in the round 9 shots), so fewer.
+    spacing: 5.0,
+    density: 3.0,
+    avoid: 2.0,
+    clumping: 0.35,
     clump_size: 30.0,
-    scale: (0.6, 1.8),
+    scale: (1.1, 2.2),
     seed: 101.0,
     lean: 0.1,
     sink: 0.02,
@@ -338,12 +342,14 @@ pub const PINE_CONES: RulePreset = RulePreset {
     // Spread over the whole floor, not in clusters with bare floor
     // between (the round 4 engine shots), and cone-sized from above.
     // Fewer since they're bigger and rounder (the round 5 shots: flat
-    // little ovals beside the target's cones).
+    // little ovals beside the target's cones), and a third fewer again,
+    // old and new ones of different sizes (the round 9 shots: too many,
+    // all alike).
     spacing: 2.0,
-    density: 14.0,
+    density: 9.5,
     clumping: 0.25,
     clump_size: 20.0,
-    scale: (1.0, 1.35),
+    scale: (0.6, 1.4),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -358,9 +364,10 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     // round 8: the olive moss read dark beside the target's pale mounds).
     models: "assets/plants/MossCushion.glb; assets/plants/MossCushion.glb; \
              assets/plants/MossDrift.glb",
+    // Spread over the floor (the round 9 wide view: in a few patches).
     spacing: 3.0,
     density: 14.0,
-    clumping: 0.5,
+    clumping: 0.25,
     clump_size: 16.0,
     scale: (0.5, 1.1),
     seed: 109.0,
@@ -391,12 +398,14 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
 /// their own, so this one's density doesn't multiply them.
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
+    // Twigs and short sticks only: with the long branches in it too, they
+    // crossed in piles all over the wide view (the round 9 shots); those
+    // are [`TAIGA_BRANCHES`], fewer and apart.
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
-             assets/debris/ForestBranch.glb; assets/debris/ForestBranch.glb; \
-             assets/debris/ForestBranch2.glb; assets/debris/ForestStone.glb; \
-             assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb; \
-             assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb",
+             assets/debris/ForestStone.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb; \
+             assets/debris/ForestPebble.glb",
     // Closer spacing than the broadleaf debris', so the density can
     // reach this.
     spacing: 2.0,
@@ -416,6 +425,18 @@ pub const TAIGA_LOGS: RulePreset = RulePreset {
     density: 0.08,
     clumping: 0.0,
     seed: 181.0,
+    ..FOREST_DEBRIS
+};
+
+/// Fallen branches on a taiga floor: one here and there, lying apart (no
+/// clumps, so on a loose grid 8 units apart at most one a cell).
+pub const TAIGA_BRANCHES: RulePreset = RulePreset {
+    name: "Fallen Branches",
+    models: "assets/debris/ForestBranch.glb; assets/debris/ForestBranch2.glb",
+    spacing: 8.0,
+    density: 0.5,
+    clumping: 0.0,
+    seed: 205.0,
     ..FOREST_DEBRIS
 };
 /// Flakes of pine bark under the conifers, the odd one face down.
@@ -514,17 +535,18 @@ pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
     spacing: 2.0,
-    // Bigger rafts after the round 8 shots.
+    // Bigger rafts after the round 8 shots, and all along the banks after
+    // the round 9 ones (a few small rafts).
     density: 32.0,
     max_slope: 30.0,
-    clumping: 0.6,
+    clumping: 0.3,
     clump_size: 10.0,
-    scale: (0.5, 1.1),
+    scale: (0.9, 1.6),
     seed: 139.0,
     floats: true,
     // Drifted against the banks and the reeds, hugging them (Paul's
     // notes, 2026-12-24).
-    shore: 3.0,
+    shore: 4.0,
     ..LEAF_DRIFTS
 };
 /// Sticks and branches on the margins and in the water (logs and stumps
@@ -639,7 +661,9 @@ pub const DESERT_STONES: RulePreset = RulePreset {
              assets/debris/DesertStone.glb",
     spacing: 4.0,
     density: 0.3,
-    clumping: 0.6,
+    // A few here and there, not in a few heaps (the round 9 close view
+    // had none).
+    clumping: 0.2,
     seed: 157.0,
     sink: 0.03,
     ..FOREST_DEBRIS
@@ -716,7 +740,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 11] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 12] = [
     TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
@@ -726,6 +750,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 11] = [
     PINE_CONES,
     BARK_CHIPS,
     TAIGA_STICKS,
+    TAIGA_BRANCHES,
     TAIGA_LOGS,
     NEEDLE_CARPET,
 ];

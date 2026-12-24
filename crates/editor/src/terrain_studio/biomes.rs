@@ -48,10 +48,11 @@ pub struct BiomePreset {
     pub haze: f64,
 }
 
-/// A swamp's Atmosphere `Haze`: damp air that greys the far banks and
-/// pales the sky its still water mirrors (the round 7 shots beside Paul's
-/// target: clear blue air and blue water where his is misty and dark).
-pub const SWAMP_HAZE: f64 = 1.0;
+/// A swamp's Atmosphere `Haze`: damp air that softens the far banks (the
+/// round 7 shots beside Paul's target: clear blue air where his is misty).
+/// Light: at 1 the round 9 shots were grey and foggy even close up, where
+/// the target's air is clear enough for the water to mirror the reeds.
+pub const SWAMP_HAZE: f64 = 0.3;
 
 /// Where a forest biome starts the Atmosphere's fog, in units (about
 /// 20 m): looking toward the sun under a dark canopy, fog from the camera
