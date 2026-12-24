@@ -536,7 +536,7 @@ pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
     let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
-    let wall = plan.wall_look();
+    let wall = super::gables::gable_look(plan);
     let half = s.wall_thickness / 2.0;
     let rise = roof.pitch.tan();
     let top = roof_base(plan, outlines, roof);
