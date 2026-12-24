@@ -438,25 +438,48 @@ fn cascade_visibility(
     // One texel of depth, as the map stores it.
     let texel_depth = texel / depth_range;
 
+    // Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as Character
+    // Studio's preview, thumbnails and a VR headset draw) the samples'
+    // turn stands still (`shading_noise`), and 16 samples standing still
+    // drew a wide soft edge as 16 faint copies of the caster's outline,
+    // with a sawtooth beside it where the blocker search's samples crossed
+    // the caster's texels one by one (Paul, 2026-12-23: "shadows are
+    // looking strange", beside a character's legs). So there the search
+    // takes how much of each sample is blocked, filtered between four
+    // texels, rather than whether its nearest texel is, and the shadow
+    // fades in as that grows; and the edge is averaged over
+    // `STILL_FILTER_SAMPLES` samples on a spiral, so the copies, a third as
+    // strong, run together. With TAA nothing changes.
+    let still = frame.noise.y < 0.5;
+
     // 1. Blockers: how far, on average, the things shading this point are.
     let search = clamp(sun_size * BLOCKER_SEARCH_STUDS / texel, 1.0, MAX_FILTER_TEXELS);
     let search_bias = texel_depth * (1.0 + slope);
     let last = i32(size) - 1;
+    // How many samples are blocked (with TAA, each 0 or 1), and the
+    // blockers' depths summed by how much they count.
     var blockers = 0.0;
     var blocker_depth = 0.0;
+    var depth_weight = 0.0;
     for (var k = 0; k < 16; k++) {
         let offset = rotation * POISSON[k] * search;
         let coord = clamp(vec2<i32>(uv * size + offset), vec2<i32>(0), vec2<i32>(last));
         let depth = textureLoad(shadow_map, coord, layer, 0);
-        if depth < receiver - search_bias {
-            blockers += 1.0;
-            blocker_depth += depth;
+        let nearest = select(0.0, 1.0, depth < receiver - search_bias);
+        var blocked = nearest;
+        if still {
+            blocked = 1.0 - textureSampleCompareLevel(shadow_map, shadow_sampler,
+                uv + offset / size, layer, receiver - search_bias);
         }
+        blockers += blocked;
+        blocker_depth += depth * nearest * blocked;
+        depth_weight += nearest * blocked;
     }
-    if blockers == 0.0 {
+    if blockers <= 0.0 {
         return vec2<f32>(1.0, edge);
     }
-    blocker_depth /= blockers;
+    // Blocked only between texels: as near as the bias allows.
+    blocker_depth = select(receiver - search_bias, blocker_depth / depth_weight, depth_weight > 0.0);
 
     // 2. The soft edge's width, from how far light travels past the blocker.
     let penumbra = (receiver - blocker_depth) * depth_range * sun_size;
@@ -464,14 +487,37 @@ fn cascade_visibility(
 
     // 3. Averages comparisons over that width. Each comparison is itself
     // filtered between four texels, so even radius 1 has smooth edges.
+    // Without TAA, on a spiral: each sample a golden angle round from the
+    // last (a turn of `golden`), at radius sqrt of its share.
     let bias = texel_depth * (1.0 + 0.5 * radius * slope);
+    let count = select(16u, STILL_FILTER_SAMPLES, still);
+    let golden = mat2x2<f32>(GOLDEN_COS, GOLDEN_SIN, -GOLDEN_SIN, GOLDEN_COS);
+    var way = vec2<f32>(1.0, 0.0);
     var lit = 0.0;
-    for (var k = 0; k < 16; k++) {
-        let offset = rotation * POISSON[k] * (radius / size);
-        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, layer, receiver - bias);
+    for (var k = 0u; k < count; k++) {
+        var disc = rotation * POISSON[k & 15u];
+        if still {
+            disc = way * sqrt((f32(k) + 0.5) / f32(count));
+            way = golden * way;
+        }
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc * (radius / size),
+            layer, receiver - bias);
     }
-    return vec2<f32>(lit / 16.0, edge);
+    lit /= f32(count);
+    if still {
+        lit = mix(1.0, lit, smoothstep(0.0, 1.0, blockers));
+    }
+    return vec2<f32>(lit, edge);
 }
+
+// How many samples a soft sun shadow's edge is averaged over without TAA
+// (`cascade_visibility`).
+const STILL_FILTER_SAMPLES: u32 = 48u;
+// The golden angle's cosine and sine: samples turned by it one after
+// another, at radius sqrt of their share, cover a disc evenly for any
+// count of them (a Vogel spiral).
+const GOLDEN_COS: f32 = -0.73736888;
+const GOLDEN_SIN: f32 = 0.67549029;
 
 // Ray traced sunlight at `pixel` (`frame.ray_shadows`), if the mask was
 // traced from this very surface: from 0 in shadow to 1 in the open, or -1
@@ -681,6 +727,8 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
+// The farthest contact shadows search without TAA, in units.
+const STILL_CONTACT_REACH: f32 = 1.0;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light
@@ -708,12 +756,20 @@ fn contact_visibility(
     let packed = frame.contact.w > 0.5;
     let steps = select(CONTACT_STEPS_CLASSIC, CONTACT_STEPS, packed);
     let jitter = shading_noise(pixel);
+    // Without TAA (`frame.noise.y` 0) every pixel's steps stand at the same
+    // shares of the search (`shading_noise`), so where something on screen
+    // starts and stops blocking them shows: each step far out draws its own
+    // copy of the blocker's outline, and a leg's contact shadow on the floor
+    // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
+    // 2026-12-23). The steps there are kept close, where contact shadows
+    // matter, and the shadow maps draw the rest.
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
         let k = (f32(i) + jitter) / f32(steps);
         let share = select(k, k * k, packed);
-        let p = start + toward * (reach * share);
+        let p = start + toward * (far * share);
         let clip = frame.view_proj * vec4<f32>(p, 1.0);
         if clip.w <= 0.0 {
             break;
@@ -732,9 +788,14 @@ fn contact_visibility(
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
         let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * reach * share, packed);
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            return k;
+            // As dark as the whole search would have it at this distance;
+            // without TAA, fading out toward its nearer end, so that end
+            // doesn't draw an outline of its own.
+            let away = far * share / reach;
+            let dark = select(away, sqrt(away), packed);
+            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
         }
     }
     return 1.0;
