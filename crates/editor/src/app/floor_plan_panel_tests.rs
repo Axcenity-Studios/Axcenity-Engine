@@ -53,15 +53,23 @@ fn the_floor_plan_panel_in_each_state() {
     app.select_from_viewport(Some(plan));
     let ctx_steps = [
         (
+            plan,
             super::floor_plan_panel::Step::Finishes,
             "panel-8-finishes.png",
         ),
         (
+            plan,
             super::floor_plan_panel::Step::Structure,
             "panel-9-porch-beams.png",
         ),
+        (
+            room,
+            super::floor_plan_panel::Step::Finishes,
+            "panel-10-room-finishes.png",
+        ),
     ];
-    for (step, name) in ctx_steps {
+    for (selected, step, name) in ctx_steps {
+        app.select_from_viewport(Some(selected));
         if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
             let path = std::path::PathBuf::from(folder).join(name);
             let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);

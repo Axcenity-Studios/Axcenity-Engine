@@ -326,8 +326,9 @@ impl EditorApp {
                 });
             });
         } else {
-            step_chips(ui, step);
             ui.add_space(4.0);
+            step_chips(ui, step);
+            ui.add_space(8.0);
             self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
         }
 
@@ -774,10 +775,21 @@ impl EditorApp {
             ui.label(theme::with_icon(icons::GRID_FOUR, "Grid"))
                 .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
             ui.add(
-                egui::DragValue::new(&mut input.grid)
-                    .range(0.0..=64.0)
-                    .speed(0.05)
-                    .max_decimals(2),
+                axcenity_editor_kit::lengths::drag(
+                    egui::DragValue::new(&mut input.grid)
+                        .range(0.0..=64.0)
+                        .speed(0.05)
+                        .custom_formatter(|v, _| grid_text(v))
+                        .custom_parser(|typed| {
+                            typed
+                                .trim()
+                                .trim_end_matches("units")
+                                .trim_end_matches("unit")
+                                .trim()
+                                .parse()
+                                .ok()
+                        }),
+                ),
             )
             .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
             if ui
@@ -1014,6 +1026,18 @@ fn rooms_name(world: &World, rooms: &[Room]) -> String {
     }
 }
 
+/// The grid's size as its box shows it: "1 unit", "0.5 units", or in the
+/// length unit chosen ("0.35 m").
+fn grid_text(units: f64) -> String {
+    use axcenity_core::units::LengthUnit;
+    let text = axcenity_editor_kit::lengths::text(units);
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units if units == 1.0 => "1 unit".to_owned(),
+        LengthUnit::Units => format!("{text} units"),
+        _ => text,
+    }
+}
+
 /// How wide the list of steps is, beside the step.
 const STEP_LIST_WIDTH: f32 = 172.0;
 
@@ -1028,6 +1052,12 @@ fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
         let painter = ui.painter();
         if on {
             painter.rect_filled(rect, 6.0, colors.accent_soft);
+            painter.rect_stroke(
+                rect,
+                6.0,
+                egui::Stroke::new(1.0, colors.accent),
+                egui::StrokeKind::Inside,
+            );
         } else if response.hovered() {
             painter.rect_filled(rect, 6.0, colors.control_hover);
         }
@@ -1059,7 +1089,11 @@ fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
                 egui::Align2::RIGHT_CENTER,
                 icons::CHECK,
                 egui::FontId::proportional(theme::type_scale::SMALL),
-                colors.text_weak,
+                if on {
+                    colors.text_strong
+                } else {
+                    colors.accent_text
+                },
             );
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1145,11 +1179,48 @@ fn room_toggles(
     ui.horizontal_wrapped(|ui| {
         for &(key, label, tip, on) in toggles {
             let on = rooms.iter().all(on);
-            if ui.selectable_label(on, label).tip(tip).clicked() {
+            if toggle_pill(ui, label, on).tip(tip).clicked() {
                 asks.finish = Some((key, !on));
             }
         }
     });
+}
+
+/// A switch for a room's finish or part, as a boxed button: a tick and
+/// lit while it's on, plain with an outline while it's off, so it reads as
+/// something to click either way.
+fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
+    let colors = theme::palette(ui.ctx());
+    let text = if on {
+        format!("{} {label}", icons::CHECK)
+    } else {
+        label.to_owned()
+    };
+    let galley = ui.painter().layout_no_wrap(
+        text,
+        egui::FontId::proportional(theme::type_scale::BODY),
+        egui::Color32::PLACEHOLDER,
+    );
+    let size = egui::vec2(galley.size().x + 18.0, 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
+    let hovered = response.hovered();
+    let (fill, stroke, ink) = match (on, hovered) {
+        (true, _) => (colors.accent_soft, colors.accent, colors.accent_text),
+        (false, true) => (colors.control_hover, colors.border, colors.text_strong),
+        (false, false) => (colors.control, colors.border, colors.text),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, fill);
+    painter.rect_stroke(
+        rect,
+        6.0,
+        egui::Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(rect.center() - galley.size() / 2.0, galley, ink);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Whether a room's label has been moved off its middle.
