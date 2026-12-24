@@ -4033,6 +4033,89 @@
                               }
                             }
                           ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRHandGuides",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Hand guides",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Show how to use bare hands beside them.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Toggle",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -72,
+                                  0.5,
+                                  -14
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  28
+                                ],
+                                "Class": "gm-toggle"
+                              }
+                            }
+                          ]
                         }
                       ]
                     }

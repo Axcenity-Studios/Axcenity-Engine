@@ -116,6 +116,9 @@ pub(crate) struct Seen {
     pub(crate) pointing: Option<usize>,
     /// Whether a teleport's arc is out, waiting to land or be dropped.
     pub(crate) arc_out: bool,
+    /// The player turned the guides off (`XRHandGuides`, the menu's VR
+    /// page): none shows.
+    pub(crate) turned_off: bool,
 }
 
 /// The guides' state from frame to frame.
@@ -155,7 +158,7 @@ impl Guides {
     }
 
     fn pick(&self, side: usize, seen: Seen) -> Option<Guide> {
-        if !seen.bare[side] {
+        if seen.turned_off || !seen.bare[side] {
             return None;
         }
         let moving = side == seen.move_hand;
@@ -458,6 +461,26 @@ mod tests {
     fn guides_of(guides: &mut Guides, seen: Seen) -> [Option<Guide>; 2] {
         guides.step(seen, 0.016);
         guides.shown().map(|shown| shown.map(|(guide, _)| guide))
+    }
+
+    #[test]
+    fn turned_off_no_hand_shows_a_guide() {
+        let mut guides = Guides::default();
+        let off = Seen {
+            turned_off: true,
+            ..seen()
+        };
+        assert_eq!(guides_of(&mut guides, off), [None, None]);
+        let menu = Seen {
+            menu_open: true,
+            ..off
+        };
+        assert_eq!(guides_of(&mut guides, menu), [None, None]);
+        // Turned on again, they show where they left off.
+        assert_eq!(
+            guides_of(&mut guides, seen()),
+            [Some(Guide::OpenMenu), Some(Guide::Teleport)]
+        );
     }
 
     #[test]

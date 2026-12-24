@@ -911,6 +911,7 @@ mod headset {
                     .filter(|_| self.menu_open)
                     .map(|(hand, _)| hand),
                 arc_out: self.mover.pointed().is_some(),
+                turned_off: !settings.hand_guides,
             };
             self.guides.step(seen, seconds);
         }
