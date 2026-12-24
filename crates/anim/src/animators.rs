@@ -847,12 +847,12 @@ impl Animators {
             }
             // One already simulated keeps its place a little longer.
             let rank = if simulated { distance * 0.9 } else { distance };
-            wanted.push((rank, garment, body, settings, posed, model, place));
+            wanted.push((rank, distance, garment, body, settings, posed, model, place));
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
         wanted.truncate(MOST_GARMENTS);
         let mut worn = Vec::with_capacity(wanted.len());
-        for (_, garment, body, settings, posed, model, place) in wanted {
+        for (_, distance, garment, body, settings, posed, model, place) in wanted {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
@@ -865,6 +865,7 @@ impl Animators {
                 place,
                 body,
                 skin,
+                tie: crate::garment_cloth::tie_for(distance),
             });
         }
         self.garments.step(world, worn, dt);

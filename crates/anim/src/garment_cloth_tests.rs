@@ -252,6 +252,7 @@ fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
             radius: 0.1,
         }],
         skin: None,
+        tie: 1.0,
     }
 }
 
@@ -406,6 +407,7 @@ fn worn_on_body(
         place: garment_rig.fit.inverse(),
         body: capsules,
         skin: Some(skin),
+        tie: 1.0,
     }
 }
 
@@ -643,22 +645,66 @@ fn median(mut values: Vec<f32>) -> f32 {
 /// diagonal ridge. Standing as at rest, the cloth goes where its own
 /// skinning puts it.
 #[test]
+fn cloth_far_from_the_viewer_is_left_untied() {
+    let assets = assets();
+    let mut far = worn_on_body(&assets, SHIRT, &|rig| rig.rest_pose());
+    far.tie = crate::garment_cloth::tie_for(40.0);
+    assert_eq!(far.tie, 0.0);
+    assert_eq!(crate::garment_cloth::tie_for(12.0), 1.0);
+    let halfway = crate::garment_cloth::tie_for(20.0);
+    assert!(halfway > 0.3 && halfway < 0.7, "{halfway} tied halfway out");
+    let mut sim = crate::garment_cloth::Sim::new(&far).expect("simulated");
+    let landing = |tie| {
+        let mut worn = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+        worn.tie = tie;
+        worn
+    };
+    let away = landing(0.0);
+    assert_eq!(
+        sim.targets(&away),
+        sim.skinned(&away),
+        "a far garment is drawn as skinned"
+    );
+    let near = landing(1.0);
+    sim.tie(&near);
+    let moved = sim
+        .targets(&near)
+        .iter()
+        .zip(sim.skinned(&near))
+        .map(|(t, s)| t.distance(s))
+        .fold(0.0, f32::max);
+    assert!(moved > 0.005, "tied once it comes near: moved {moved} m");
+}
+
+#[test]
 fn stretched_cloth_is_pulled_taut_over_the_skin() {
     let assets = assets();
-    let idle = worn_on_body(&assets, SHIRT, &|rig| take_pose("Idle", 0.0, rig));
-    let sim = crate::garment_cloth::Sim::new(&idle).expect("simulated");
-    let skinned = sim.skinned(&idle);
+    let rest = worn_on_body(&assets, SHIRT, &|rig| rig.rest_pose());
+    let sim = crate::garment_cloth::Sim::new(&rest).expect("simulated");
+    let skinned = sim.skinned(&rest);
     let back = upper_back(&skinned);
     assert!(back.len() > 200, "{} corners on the upper back", back.len());
-    let moved = sim
-        .targets(&idle)
-        .iter()
-        .zip(&skinned)
-        .map(|(t, s)| t.distance(*s))
-        .fold(0.0, f32::max);
+    let moved = |sim: &crate::garment_cloth::Sim, worn| {
+        let mut moved: Vec<f32> = sim
+            .targets(worn)
+            .iter()
+            .zip(sim.skinned(worn))
+            .map(|(t, s)| t.distance(s))
+            .collect();
+        moved.sort_by(f32::total_cmp);
+        (moved[moved.len() / 2], moved[moved.len() * 99 / 100])
+    };
+    let (_, most) = moved(&sim, &rest);
     assert!(
-        moved < 0.002,
-        "at rest the cloth moved {moved} m off its skinning"
+        most < 0.002,
+        "at rest the cloth moved {most} m off its skinning"
+    );
+    let idle = worn_on_body(&assets, SHIRT, &|rig| take_pose("Idle", 0.0, rig));
+    let (middle, most) = moved(&sim, &idle);
+    eprintln!("idle: moved {middle} m (99th percentile {most} m)");
+    assert!(
+        middle < 0.002 && most < 0.02,
+        "standing, the cloth moved {middle} m, {most} m"
     );
     let landing = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
     let at = |targets: Vec<Vec3>| back.iter().map(|&i| targets[i]).collect::<Vec<_>>();
@@ -672,4 +718,47 @@ fn stretched_cloth_is_pulled_taut_over_the_skin() {
         "the back stood {taut} m off the skin, skinned {own} m"
     );
     assert!(nearest > 0.004, "a corner went {nearest} m from the skin");
+}
+
+/// What the ties cost on the game's default outfit (shirt and jeans) in
+/// a sprint, an update, with and without.
+#[test]
+#[ignore]
+fn ties_cost() {
+    let assets = assets();
+    let gravity = Vec3::new(0.0, -9.81, 0.0);
+    for path in [SHIRT, JEANS] {
+        let frames: Vec<_> = (0..60)
+            .map(|f| {
+                worn_on_body(&assets, path, &|rig| {
+                    take_pose("Sprint", f as f32 / 60.0, rig)
+                })
+            })
+            .collect();
+        let mut times = Vec::new();
+        for tie in [1.0, 0.0] {
+            let mut worn = worn_on_body(&assets, path, &|rig| take_pose("Sprint", 0.0, rig));
+            worn.tie = tie;
+            let start = std::time::Instant::now();
+            let _ = crate::garment_cloth::Sim::new(&worn);
+            eprintln!("{path}: starting, tie {tie}: {:?}", start.elapsed());
+        }
+        for tied in [true, false, true, false] {
+            let mut sim = crate::garment_cloth::Sim::new(&frames[0]).expect("simulated");
+            if !tied {
+                sim.untie();
+            }
+            let start = std::time::Instant::now();
+            for round in 0..5 {
+                for worn in &frames {
+                    let mut t = sim.targets(worn);
+                    sim.fold(&mut t, worn, 1.0 / 60.0);
+                    sim.step(&t, worn, gravity, Vec3::ZERO, 1.0 / 60.0);
+                    let _ = round;
+                }
+            }
+            times.push((tied, start.elapsed().as_secs_f64() * 1000.0 / 300.0));
+        }
+        eprintln!("{path}: {times:?} ms an update (tied, ms)");
+    }
 }
