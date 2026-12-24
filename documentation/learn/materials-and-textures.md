@@ -15,9 +15,23 @@ A part's look comes from four layers, each optional, from simplest to most flexi
 
 ## Color and built-in materials
 
-Select parts and use the **Paint** tool (**V**) for color, or the **Material** tool (**N**) for a material. The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also sets how a part behaves in physics: Metal is heavy, Ice is slippery and Rubber is bouncy (see [Physics and collisions](physics.md)). **Neon** glows.
+Use the **Paint** tool (**V**) for color, or the **Material** tool (**N**) for a material. The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also sets how a part behaves in physics: Metal is heavy, Ice is slippery and Rubber is bouncy (see [Physics and collisions](physics.md)). **Neon** glows.
 
-The Material tool's **Prototype** section has grid textures in six color families, handy for blocking out a level. Picking one copies its image and material file into your project, so the project stays self-contained.
+### The material dropper
+
+The **Material** tool works like a paint dropper. Its panel shows a picture tile of every material you can use: **This project** (your own material files), **Built-in**, **Wall finishes**, **Roof coverings** and **Prototype grids** (grid textures in six color families, handy for blocking out a level). Type in the search box to find one; right-click a tile to add it to **Favorites**, and the ones you used last are under **Recent**.
+
+1. Click a tile to load the dropper.
+2. Move the mouse over the scene: the part a click would change is outlined, and the words by the mouse say what it would do.
+3. Click a part to give it the material. Each click is one undo step.
+
+- **Whole object** (the default) covers the whole part, or every selected part when you click one of them. **Apply to the selection** does the same without clicking.
+- **One face** covers only the side you click. It's kept as a layer of the part's **Surface Paint** (see below), so it moves with the part. A model (MeshPart) has no separate faces, so One face covers the whole model and says so.
+- On a **floor plan**, Whole object gives the plan the material, as the plan makes its parts again: a floor goes to its room, a wall to the plan's walls, a stair or roof to its own. One face covers one side of one wall, and the plan keeps it when it makes the wall again.
+- **Alt+click** (or **Pick up**, then a click) takes the material under the mouse into the dropper.
+- **Add your own…** brings in pictures or material files from your computer. A picture becomes a material by itself; pictures named like `Brick_Color`, `Brick_Normal` and `Brick_Roughness` become one material with all three maps. **From maps…** makes one from images you choose one by one.
+
+A wall finish, roof covering or prototype grid copies its pictures and material file into your project the first time you use it, so the project stays self-contained. You can drag a tile of your own materials straight onto a part too.
 
 ## Texture maps
 
@@ -28,7 +42,7 @@ Maps are recognised by their file names too (`_BaseColor`, `_Normal`, `_Roughnes
 ## Material files and the Material tab
 
 - **Save as Material** in a part's Explorer menu saves its look as `assets/materials/<name>.material.json`. Drag a material from the Assets panel onto parts to use it.
-- The Material tool's **Custom** section lists your project's materials, makes a **New…** one from color, normal and roughness images, or **Load…**s one from anywhere (its images come too).
+- The Material tool's **This project** tiles are your project's materials; **Add your own…** makes one from pictures or loads a material file from anywhere (its images come too).
 - **Edit material** (a material's right-click menu in Assets) opens the **Material** tab: every value and map, a live preview, presets, and **Builds on**, which makes a material a variant of another so it only stores what differs.
 - The Depot can download free textures from ambientCG and Poly Haven straight into the project, with their license recorded. See [Assets: import and manage](assets.md).
 

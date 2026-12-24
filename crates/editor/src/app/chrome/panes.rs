@@ -1662,6 +1662,7 @@ impl EditorApp {
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence

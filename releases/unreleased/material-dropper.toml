@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Material dropper: pick a texture from picture tiles and click surfaces to give them it"
+details = "The Material tool is now a dropper. Its panel shows picture tiles of the project's own materials, the built-in materials, the wall finishes, the roof coverings and the prototype grids, with a search box, Favorites and Recent. Pick one, then click a part: Whole object covers the part (or the whole selection), One face covers only the side you click, and on a floor plan the plan keeps it (a room's floor, the plan's walls, one side of one wall). The part a click would change is outlined and the words by the mouse say what it does. Alt+click picks up the material under the mouse. Add your own turns a picture into a material by itself, and pictures named like Brick_Color and Brick_Normal into one material. Each click is one undo step."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1442]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
