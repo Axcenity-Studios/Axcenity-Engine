@@ -2284,6 +2284,10 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        // The Assets panel draws its 3D tiles' pictures and live views on it.
+        if self.asset_browser.render_state.is_none() {
+            self.asset_browser.render_state = render_state.cloned();
+        }
         // The window's close button: stop it and ask first if there are
         // unsaved changes. `closing` lets the close through once allowed.
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -2675,6 +2679,9 @@ impl EditorApp {
             }
             self.after_main_dock(ctx);
             self.floating_windows(ctx, render_state, &palette);
+            // Quick Look (`asset_browser/look.rs`), after the panels, so a
+            // 3D tile under the mouse takes Space first.
+            self.asset_browser.quick_look_window(ctx);
             // Play in its own window: the game's viewport is drawn there.
             if let Some(game) = self.game_window_frame(ctx, render_state) {
                 output = game;
@@ -3040,6 +3047,8 @@ mod option_picture_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
+mod panel_gallery;
+#[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
@@ -3085,8 +3094,6 @@ mod terrain_path_tests;
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
-#[cfg(test)]
-mod panel_gallery;
 #[cfg(test)]
 mod welcome_tests;
 

@@ -22,6 +22,8 @@ pub(super) struct Drawer {
     new_collection: String,
     /// Said under the buttons after one is used ("Copied.").
     said: Option<String>,
+    /// A model's file in the library, to look at in 3D at once.
+    look_file: Option<PathBuf>,
 }
 
 /// Bytes as people read them: "640 KB", "12.5 MB", "1.2 GB".
@@ -86,6 +88,7 @@ impl ToolboxPanel {
             in_project: Vec::new(),
             new_collection: String::new(),
             said: None,
+            look_file: None,
         });
         self.shown_for = project.map(Path::to_owned);
         if let Ok((_, db)) = library()
@@ -104,11 +107,17 @@ impl ToolboxPanel {
         let Some(drawer) = &mut self.drawer else {
             return;
         };
-        if let Ok((_, db)) = library() {
+        if let Ok((dir, db)) = library() {
             drawer.favourite = db.is_favourite(&drawer.key).unwrap_or(false);
-            drawer.downloaded = db
-                .downloads_of(&drawer.key)
-                .unwrap_or_default()
+            let downloads = db.downloads_of(&drawer.key).unwrap_or_default();
+            drawer.look_file = if drawer.record.kind == Kind::Model {
+                downloads
+                    .iter()
+                    .find_map(|download| install::model_file(&dir, download).ok())
+            } else {
+                None
+            };
+            drawer.downloaded = downloads
                 .into_iter()
                 .map(|download| (download.variant, download.bytes))
                 .collect();
@@ -187,6 +196,9 @@ impl ToolboxPanel {
             .listing(&key)
             .and_then(|listing| self.package(listing).map(|choice| choice.describe()));
         let can_get = can_edit && project.is_some() && self.download.is_none();
+        // Downloading only to look needs no edit rights (it works in Play).
+        let can_fetch = project.is_some() && self.download.is_none();
+        let mut look = false;
         let source_name = provenance::source_name(&record.provider);
         let mut close = false;
         let mut get = false;
@@ -350,6 +362,29 @@ impl ToolboxPanel {
                         )),
                     };
                     get = button.clicked();
+                    if record.kind == Kind::Model {
+                        let in_library = drawer.look_file.is_some();
+                        let button = ui.add_enabled(
+                            in_library || (can_fetch && (plan.is_some() || record.variants.is_empty())),
+                            widgets::button(
+                                widgets::Role::Secondary,
+                                Some(icons::CUBE),
+                                tr("Look in 3D"),
+                                &palette,
+                            ),
+                        );
+                        let button = if in_library {
+                            button.on_hover_text(tr(
+                                "A live 3D look at it in Quick Look, from your library, without importing it.",
+                            ))
+                        } else {
+                            button.on_hover_text(tr_args(
+                                "Downloads it to your library first ({plan}), then shows it in Quick Look, a live 3D view, without importing it. Get imports it later without downloading it again.",
+                                &[("plan", &plan.clone().unwrap_or_default())],
+                            ))
+                        };
+                        look = button.clicked();
+                    }
                     if record.kind == Kind::Sound {
                         listen = listen::button(
                             ui,
@@ -436,6 +471,23 @@ impl ToolboxPanel {
         }
         if get && let Some(project) = project {
             self.start_download(ui.ctx(), project, &key);
+        }
+        if look {
+            let file = self
+                .drawer
+                .as_ref()
+                .and_then(|drawer| drawer.look_file.clone());
+            match (file, project) {
+                (Some(file), _) => actions.push(ToolboxAction::LookAt {
+                    file,
+                    name: record.name.clone(),
+                }),
+                (None, Some(project)) => {
+                    self.look_after = Some(key.clone());
+                    self.start_download(ui.ctx(), project, &key);
+                }
+                (None, None) => {}
+            }
         }
         let said = (|| {
             if copy {
