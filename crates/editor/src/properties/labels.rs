@@ -796,6 +796,24 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // A signal cabinet: which one, what stands beside it, its finish.
+    Layout {
+        class: ClassName::SignalCabinet,
+        sections: &[
+            (
+                tr_key("Cabinet"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("BatteryBackup", tr_key("Battery backup")),
+                    ("ServiceMeter", tr_key("Service meter")),
+                    ("Painted", tr_key("Painted")),
+                    ("PaintColor", tr_key("Paint color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
     Layout {
         class: ClassName::Guide,
         sections: &[(

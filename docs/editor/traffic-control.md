@@ -2,8 +2,8 @@
 
 Signs, signals and work zone devices for roads (Paul's sheet 3 of
 2026-12-24). This file covers what exists now: the **RoadSign** and the
-**TrafficSignal** and the **PedestrianSignal**. The controller cabinet
-and work zone devices come next.
+**TrafficSignal**, the **PedestrianSignal** and the **SignalCabinet**.
+Work zone devices come next.
 
 ## RoadSign
 
@@ -162,3 +162,35 @@ players and scripts). No Bake.
 - Its lens models are shared like a traffic signal's:
   `:runtime/signal-walk-<over|side>-<walk|hand|dark>.glb` and
   `:runtime/signal-countdown-<n|dark>.glb`, made as they're first shown.
+
+## SignalCabinet
+
+Insert ▸ Gameplay ▸ Signal Cabinet (beside Pedestrian Signal) stands the
+controller's cabinet facing the camera. It's a generator
+(`procedural/src/signals/cabinet.rs`) making one MeshPart, `Cabinet`
+(`:runtime/cabinet<N>.glb`), made again when a setting changes. No Bake
+(its brushed finish is drawn in memory). It doesn't run the signals: each
+signal keeps its own timing.
+
+- **Frame**: `Position` is the ground under its middle (with **Kind**
+  PoleMounted, under the middle of the 12 in pole it's strapped to, which
+  it doesn't draw); the door looks along -Z.
+- **Kind**: BaseMounted (default; 44 × 56 × 26 in, a NEMA "P" size) or
+  Tall (24 × 66 × 30 in) on a concrete pad 4 in up and 3 in into the
+  ground, reaching 4 in round the back and sides and 8 in in front;
+  PoleMounted (24 × 40 × 16 in) 30 in up on two band clamps with
+  channels and bolts.
+- **What's on it**: a roof with a drip edge an inch out and a crown, the
+  vent under its front edge, a base rail, a full-height door standing out
+  an eighth with a dark gap round it, a continuous hinge on the reader's
+  right with knuckles every 4 in, a three-point latch handle and lock on
+  the left, the 9 × 11 in police door in the top left corner with its own
+  lock and hinge, and filtered louvres (slats turned 40° down in a frame)
+  at the door's foot.
+- **BatteryBackup**: a 16 in battery cabinet (as tall as the main one less
+  10 in, at most 44 in, 18 in deep at most) on its left (+X), front flush,
+  on the same pad. **ServiceMeter**: the power company's meter pedestal
+  (a galvanized box 52 in tall, the meter's ring and glass dome, the
+  disconnect handle) on its own pad 16 in to its right (-X).
+- **Painted** (default false) paints it `PaintColor` (dark green by
+  default); otherwise it's mill-finish aluminium.

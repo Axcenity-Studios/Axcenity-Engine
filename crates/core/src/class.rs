@@ -706,6 +706,11 @@ pub enum ClassName {
     /// clamped to a pole, with a push button. It shows WALK with the
     /// TrafficSignal it follows. Its `Position` is its post's foot.
     PedestrianSignal,
+    /// A traffic signal controller cabinet standing where it is: an
+    /// aluminium box on a concrete pad (or strapped to a pole) with its
+    /// door, latch handle, police door and louvres. Its `Position` is the
+    /// ground under its middle; its door looks along -Z.
+    SignalCabinet,
 }
 
 impl ClassName {
@@ -912,6 +917,7 @@ impl ClassName {
         ClassName::RoadSign,
         ClassName::TrafficSignal,
         ClassName::PedestrianSignal,
+        ClassName::SignalCabinet,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1104,6 +1110,7 @@ impl ClassName {
             ClassName::RoadSign => "RoadSign",
             ClassName::TrafficSignal => "TrafficSignal",
             ClassName::PedestrianSignal => "PedestrianSignal",
+            ClassName::SignalCabinet => "SignalCabinet",
         }
     }
 
@@ -4606,6 +4613,23 @@ impl ClassName {
                 ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::SignalCabinet => vec![
+                // The ground under its middle (or under the middle of the
+                // pole it's strapped to).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its door looks along -Z when this is zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Kind", enum_item("SignalCabinetKind", "BaseMounted")),
+                // The battery cabinet beside it, keeping the signals
+                // running in a power cut.
+                ("BatteryBackup", Value::Bool(false)),
+                // The power company's meter pedestal on its other side.
+                ("ServiceMeter", Value::Bool(false)),
+                // Painted in PaintColor, or bare aluminium.
+                ("Painted", Value::Bool(false)),
+                ("PaintColor", Value::Color3(Color3::new(0.29, 0.37, 0.27))),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5602,6 +5626,7 @@ impl ClassName {
             | ClassName::RoadSign
             | ClassName::TrafficSignal
             | ClassName::PedestrianSignal
+            | ClassName::SignalCabinet
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
