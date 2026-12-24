@@ -1,0 +1,534 @@
+//! Gabions: an embankment's sides stepped in welded-wire baskets of stone,
+//! as a road over a stream or soft ground has where its sides need to
+//! stand steeper and stay put.
+//!
+//! Each course is a row of baskets 0.5 m high and 2 m long, set back up
+//! the slope by as much as Apply's sides fall in that height (1 m on its 1
+//! in [`SKIRT_RUN`] sides), so their front corners follow the slope and
+//! each course's top is a 1 m tread. The baskets are 2 m deep, so each
+//! rests half on the one below; the top course is 1 m deep, its top a
+//! little under the road's edge, behind a strip of soil where the
+//! barrier's posts stand. Courses go down until the ground stands over the
+//! slope, as riprap's stone does (see [`super::causeway`]), each course's
+//! baskets shifted half a basket along from the one below's.
+//!
+//! A basket is 76 mm welded mesh of 5 mm galvanized wire (in the roadside
+//! steel's material file, [`GALVANIZED_MATERIAL`]) with heavier wire round
+//! its edges and a diaphragm across its middle, packed with stone: the
+//! debris generator's rocks of 160 to 260 mm laid against its faces, over
+//! a lumpy core, all in riprap's photographed granite
+//! ([`super::causeway::RIPRAP_STONE_MATERIAL`]). The stones and wire come
+//! in sections along the road with simpler copies (fewer wires, simpler
+//! stones), as riprap's stones do.
+
+use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
+use glam::{DVec2, DVec3};
+
+use super::causeway::{
+    Laid, RIPRAP_STONE_MATERIAL, Section, add_stone, roll, slope_reach, stone_shapes,
+};
+use super::shapes::{Frame, add, frame_at, loft, member, rect, resample};
+use super::{piece, put};
+use crate::elevation::SKIRT_RUN;
+use crate::paths::PathSettings;
+use crate::road_props::GALVANIZED_MATERIAL;
+use crate::roads::{Copied, Piece};
+
+/// Metres to units (a unit is 0.35 m).
+const M: f64 = 1.0 / 0.35;
+/// A course's height, and its baskets' length along the road.
+const COURSE: f64 = 0.5 * M;
+const LONG: f64 = 2.0 * M;
+/// Units of soil out from the road's edge before the top course's back.
+const SOIL: f64 = 2.0;
+/// Units the baskets sit into the slope under their front corners.
+const SINK: f64 = 0.1;
+/// The least slope (units out) worth stepping in baskets.
+const SHORTEST: f64 = 2.0;
+/// The mesh: wire this thick this far apart, and its edges' and
+/// diaphragms' heavier wire.
+const WIRE: f64 = 0.005 * M;
+const MESH: f64 = 0.0762 * M;
+const EDGE_WIRE: f64 = 0.009 * M;
+/// The stones against the faces: their longest side, and how far apart
+/// their places are on a face.
+const STONES: (f64, f64) = (0.16 * M, 0.26 * M);
+const STONE_STEP: f64 = 0.2 * M;
+/// The most stones a road lays in baskets.
+const MOST_STONES: usize = 24_000;
+/// Units along the road a section of stones and wire covers (on one
+/// side).
+const SECTION: f64 = 28.0;
+
+/// The core's colour where the project has no photograph for it, and the
+/// wire's tint over its material file.
+const CORE: Color3 = Color3::new(0.42, 0.41, 0.38);
+const WIRE_TINT: Color3 = Color3::new(0.92, 0.93, 0.94);
+/// The soil strip at the top.
+const SOIL_COLOR: Color3 = Color3::new(0.29, 0.22, 0.15);
+
+/// One basket's place: on the side `sign`, from `from` to `to` along the
+/// road, its front `front` units out from the road's edge (over the
+/// slope's start), `deep` back from there, from `bottom` to `top` (units
+/// over the road's line), `top_course` the highest.
+struct Basket {
+    sign: f64,
+    from: f64,
+    to: f64,
+    front: f64,
+    deep: f64,
+    bottom: f64,
+    top: f64,
+    /// Its faces left open to see: its tread's depth from the front (all
+    /// of it in the top course), and whether each end (start, end) shows.
+    tread: f64,
+    ends: [bool; 2],
+}
+
+/// Stone and wire of a section, at each level of detail.
+#[derive(Default)]
+struct Sectioned {
+    stones: Section,
+    wire: Section,
+}
+
+/// Steps baskets down each side of the fill `run` (frames along the road,
+/// in order) into `out` (their cores and the soil) and `copied` (their
+/// stones and wire, in sections with simpler copies), each side from where
+/// it starts sloping past its level `shelf` (units out, right then left).
+pub(super) fn gabions(
+    path: &PathSettings,
+    shelf: [f64; 2],
+    run: &[Frame],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    out: &mut Vec<Piece>,
+    copied: &mut Vec<Copied>,
+) {
+    let span = f64::from(path.span());
+    let edge = f64::from(path.ground_offset(path.span()));
+    let run_per_up = f64::from(SKIRT_RUN);
+    let setback = COURSE * run_per_up;
+    let slope = |out_by: f64| edge - out_by / run_per_up;
+    let mut sections: Vec<((u64, i64), Sectioned)> = Vec::new();
+    let mut stones = 0;
+    for (side, sign) in [1.0, -1.0].into_iter().enumerate() {
+        // From where the side starts sloping, past any level shelf.
+        let span = shelf[side].max(span);
+        let reach = slope_reach(span, edge, run, ground, sign);
+        let mut k = 0;
+        while k < run.len() {
+            if reach[k] < SHORTEST {
+                k += 1;
+                continue;
+            }
+            let start = k;
+            while k < run.len() && reach[k] >= SHORTEST {
+                k += 1;
+            }
+            if k - start < 2 {
+                continue;
+            }
+            let frames = &run[start..k];
+            let reach = &reach[start..k];
+            let (first, last) = (frames[0].along, frames[frames.len() - 1].along);
+            // How many courses step down to the reach at `along`.
+            let courses_at = |along: f64| {
+                let i = frames
+                    .partition_point(|f| f.along < along)
+                    .min(frames.len() - 1);
+                let reach = reach[i];
+                // Each course while its tread starts over the slope.
+                ((reach - SOIL) / setback).ceil().max(1.0) as usize
+            };
+            // The soil strip at the top, from the road's edge to the top
+            // course's back.
+            let soil: Vec<Vec<DVec2>> = frames
+                .iter()
+                .map(|_| {
+                    let (x0, x1) = (sign * (span + 0.2), sign * (span + SOIL + 0.3));
+                    let (l, r) = (x0.min(x1), x0.max(x1));
+                    let (y0, y1) = (slope(0.2), slope(SOIL + 0.3));
+                    // Leaning with the slope, a little under it.
+                    if sign > 0.0 {
+                        vec![
+                            DVec2::new(l, y0 - 0.5),
+                            DVec2::new(r, y1 - 0.5),
+                            DVec2::new(r, y1 - 0.05),
+                            DVec2::new(l, y0 + 0.05),
+                        ]
+                    } else {
+                        vec![
+                            DVec2::new(l, y1 - 0.5),
+                            DVec2::new(r, y0 - 0.5),
+                            DVec2::new(r, y0 + 0.05),
+                            DVec2::new(l, y1 + 0.05),
+                        ]
+                    }
+                })
+                .collect();
+            put(
+                out,
+                piece(
+                    "GabionSoil",
+                    loft(frames, &soil, 0.08),
+                    Material::Sand,
+                    SOIL_COLOR,
+                ),
+            );
+            let most = (0..frames.len())
+                .map(|i| courses_at(frames[i].along))
+                .max()
+                .unwrap_or(1);
+            for course in 0..most {
+                let shift = if course % 2 == 1 { LONG / 2.0 } else { 0.0 };
+                let front = SOIL + setback * (course as f64 + 1.0);
+                let bottom = slope(front) - SINK;
+                let deep = if course == 0 { setback } else { 2.0 * setback };
+                let mut n = ((first - shift) / LONG).floor() as i64;
+                // Whether the basket from `a` to `b` is in this course:
+                // its middle's slope reaches this course, and it's on the
+                // run.
+                let here = |a: f64, b: f64| {
+                    let (a, b) = (a.max(first), b.min(last));
+                    b - a > LONG * 0.3 && courses_at((a + b) / 2.0) > course
+                };
+                while (n as f64) * LONG + shift < last {
+                    let (a, b) = (n as f64 * LONG + shift, (n + 1) as f64 * LONG + shift);
+                    n += 1;
+                    if !here(a, b) {
+                        continue;
+                    }
+                    let (a, b) = (a.max(first), b.min(last));
+                    let basket = Basket {
+                        sign,
+                        from: a,
+                        to: b,
+                        front,
+                        deep,
+                        bottom,
+                        top: bottom + COURSE,
+                        tread: if course == 0 { setback } else { setback + 0.05 },
+                        ends: [!here(a - LONG, a), !here(b, b + LONG)],
+                    };
+                    lay_core(span, frames, &basket, out);
+                    let key = (
+                        u64::from(sign < 0.0),
+                        ((a + b) / 2.0 / SECTION).floor() as i64,
+                    );
+                    let at = match sections.iter().position(|(have, _)| *have == key) {
+                        Some(at) => at,
+                        None => {
+                            sections.push((key, Sectioned::default()));
+                            sections.len() - 1
+                        }
+                    };
+                    let section = &mut sections[at].1;
+                    lay_wire(span, frames, &basket, &mut section.wire);
+                    if stones < MOST_STONES {
+                        stones += lay_stones(span, frames, &basket, course, &mut section.stones);
+                    }
+                }
+            }
+        }
+    }
+    for (_, Sectioned { stones, wire }) in sections {
+        let [near, middle, far] = stones;
+        if !near.indices.is_empty() {
+            copied.push(Copied {
+                piece: Piece {
+                    collides: false,
+                    variant: RIPRAP_STONE_MATERIAL.to_owned(),
+                    ..piece("GabionStones", near, Material::Granite, CORE)
+                },
+                lods: vec![middle, far],
+            });
+        }
+        let [near, middle, far] = wire;
+        if !near.indices.is_empty() {
+            copied.push(Copied {
+                piece: Piece {
+                    collides: false,
+                    variant: GALVANIZED_MATERIAL.to_owned(),
+                    ..piece("GabionWire", near, Material::Metal, WIRE_TINT)
+                },
+                lods: vec![middle, far],
+            });
+        }
+    }
+}
+
+/// The world point `out_by` units out from the road's edge (on
+/// `basket`'s side) and `y` over the road's line, `along` the road.
+fn world(span: f64, frames: &[Frame], sign: f64, along: f64, out_by: f64, y: f64) -> DVec3 {
+    frame_at(frames, along).point(sign * (span + out_by), y)
+}
+
+/// Frames from `a` to `b` along `frames`, about a unit apart.
+fn between(frames: &[Frame], a: f64, b: f64) -> Vec<Frame> {
+    resample(frames, a, b, 1.0, &[])
+}
+
+/// A section across the road from `out0` to `out1` units out (on the side
+/// `sign`) and `bottom` to `top`.
+fn across(span: f64, sign: f64, out0: f64, out1: f64, bottom: f64, top: f64) -> Vec<DVec2> {
+    let (x0, x1) = (sign * (span + out0), sign * (span + out1));
+    rect(x0.min(x1), x0.max(x1), bottom, top)
+}
+
+/// The basket's core of packed stone, a little inside its wire.
+fn lay_core(span: f64, frames: &[Frame], basket: &Basket, out: &mut Vec<Piece>) {
+    let inset = 0.12 * STONES.0;
+    let frames = between(frames, basket.from + 0.02, basket.to - 0.02);
+    let section = across(
+        span,
+        basket.sign,
+        basket.front - basket.deep,
+        basket.front - inset,
+        basket.bottom,
+        basket.top - inset,
+    );
+    let sections = vec![section; frames.len()];
+    put(
+        out,
+        Piece {
+            variant: RIPRAP_STONE_MATERIAL.to_owned(),
+            ..piece(
+                "Gabions",
+                loft(&frames, &sections, 0.06),
+                Material::Granite,
+                CORE,
+            )
+        },
+    );
+}
+
+/// A wire `thick` across along the road from `a` to `b`, `out_by` out and
+/// `y` up.
+#[allow(clippy::too_many_arguments)]
+fn along_wire(
+    span: f64,
+    frames: &[Frame],
+    sign: f64,
+    a: f64,
+    b: f64,
+    out_by: f64,
+    y: f64,
+    thick: f64,
+) -> Body {
+    let frames = between(frames, a, b);
+    let h = thick / 2.0;
+    let section = across(span, sign, out_by - h, out_by + h, y - h, y + h);
+    loft(&frames, &vec![section; frames.len()], 0.0)
+}
+
+/// The basket's welded mesh on its open faces (front, tread and open
+/// ends), its heavier edges and diaphragm, into `wire` at each level:
+/// every wire near, every other wire in the middle copy, and only the
+/// heavier wire far away.
+fn lay_wire(span: f64, frames: &[Frame], basket: &Basket, wire: &mut Section) {
+    let Basket {
+        sign,
+        from,
+        to,
+        front,
+        deep,
+        bottom,
+        top,
+        tread,
+        ends,
+    } = *basket;
+    let at = |along: f64, out_by: f64, y: f64| world(span, frames, sign, along, out_by, y);
+    let back = front - deep;
+    let tread_back = front - tread.min(deep);
+    // Along the road: rows up the front, then back over the tread.
+    let rows_up = (COURSE / MESH).round() as usize;
+    for k in 1..rows_up {
+        let y = bottom + COURSE * k as f64 / rows_up as f64;
+        let body = along_wire(span, frames, sign, from, to, front, y, WIRE);
+        put_level(wire, body, k % 2 == 0, false);
+    }
+    let rows_back = ((front - tread_back) / MESH).round().max(1.0) as usize;
+    for k in 1..rows_back {
+        let out_by = front - (front - tread_back) * k as f64 / rows_back as f64;
+        let body = along_wire(span, frames, sign, from, to, out_by, top, WIRE);
+        put_level(wire, body, k % 2 == 0, false);
+    }
+    // Across: up the front and back over the tread, every mesh along.
+    let columns = ((to - from) / MESH).round().max(1.0) as usize;
+    for k in 1..columns {
+        let along = from + (to - from) * k as f64 / columns as f64;
+        let (foot, lip, heel) = (
+            at(along, front, bottom),
+            at(along, front, top),
+            at(along, tread_back, top),
+        );
+        let mut body = member(foot, lip, WIRE, WIRE);
+        add(&mut body, member(lip, heel, WIRE, WIRE));
+        put_level(wire, body, k % 2 == 0, false);
+    }
+    // The open ends' mesh, out from the back to the front.
+    for (end, along) in [(ends[0], from), (ends[1], to)] {
+        if !end {
+            continue;
+        }
+        let reach = front - back;
+        let columns = (reach / MESH).round().max(1.0) as usize;
+        for k in 1..columns {
+            let out_by = back + reach * k as f64 / columns as f64;
+            let body = member(
+                at(along, out_by, bottom),
+                at(along, out_by, top),
+                WIRE,
+                WIRE,
+            );
+            put_level(wire, body, k % 2 == 0, false);
+        }
+        for k in 1..rows_up {
+            let y = bottom + COURSE * k as f64 / rows_up as f64;
+            let body = member(at(along, back, y), at(along, front, y), WIRE, WIRE);
+            put_level(wire, body, k % 2 == 0, false);
+        }
+    }
+    // The heavier wire round its open faces' edges and across its middle.
+    let mut edges = along_wire(span, frames, sign, from, to, front, top, EDGE_WIRE);
+    add(
+        &mut edges,
+        along_wire(span, frames, sign, from, to, front, bottom, EDGE_WIRE),
+    );
+    add(
+        &mut edges,
+        along_wire(span, frames, sign, from, to, back, top, EDGE_WIRE),
+    );
+    let middle = (from + to) / 2.0;
+    for along in [from, middle, to] {
+        let (foot, lip, heel) = (
+            at(along, front, bottom),
+            at(along, front, top),
+            at(along, back, top),
+        );
+        add(&mut edges, member(foot, lip, EDGE_WIRE, EDGE_WIRE));
+        add(&mut edges, member(lip, heel, EDGE_WIRE, EDGE_WIRE));
+    }
+    put_level(wire, edges, true, true);
+}
+
+/// Adds `body` to the near copy, to the middle one when `middle`, and to
+/// the far one when `far`.
+fn put_level(levels: &mut Section, body: Body, middle: bool, far: bool) {
+    if far {
+        add(&mut levels[2], body.clone());
+    }
+    if middle {
+        add(&mut levels[1], body.clone());
+    }
+    add(&mut levels[0], body);
+}
+
+/// Lays stones against the basket's open faces (`course` down), each at
+/// its levels, into `stones`. Returns how many.
+fn lay_stones(
+    span: f64,
+    frames: &[Frame],
+    basket: &Basket,
+    course: usize,
+    stones: &mut Section,
+) -> usize {
+    let shapes = stone_shapes();
+    if shapes.is_empty() {
+        return 0;
+    }
+    let Basket {
+        sign,
+        from,
+        to,
+        front,
+        deep,
+        bottom,
+        top,
+        tread,
+        ends,
+    } = *basket;
+    let tread_back = front - tread.min(deep);
+    let side = u64::from(sign < 0.0);
+    let mut laid = 0;
+    // Each face: where its (u, v) corner is, how it runs, which way it
+    // faces, and its size.
+    enum Face {
+        Front,
+        Tread,
+        End(f64, f64),
+    }
+    let mut faces = vec![Face::Front, Face::Tread];
+    if ends[0] {
+        faces.push(Face::End(from, -1.0));
+    }
+    if ends[1] {
+        faces.push(Face::End(to, 1.0));
+    }
+    for (index, face) in faces.iter().enumerate() {
+        // Its size (u, v) and the point and axes (u, v, out of it) at
+        // each place on it.
+        let (width, height) = match face {
+            Face::Front => (to - from, COURSE),
+            Face::Tread => (to - from, front - tread_back),
+            Face::End(..) => (deep, COURSE),
+        };
+        let place = |u: f64, v: f64| -> (DVec3, [DVec3; 3]) {
+            match *face {
+                Face::Front => {
+                    let f = frame_at(frames, from + u);
+                    let p = f.point(sign * (span + front), bottom + v);
+                    (p, [f.way, DVec3::Y, f.right * sign])
+                }
+                Face::Tread => {
+                    let f = frame_at(frames, from + u);
+                    let p = f.point(sign * (span + front - v), top);
+                    (p, [f.way, -f.right * sign, DVec3::Y])
+                }
+                Face::End(along, way) => {
+                    let f = frame_at(frames, along);
+                    let p = f.point(sign * (span + front - deep + u), bottom + v);
+                    (p, [f.right * sign, DVec3::Y, f.way * way])
+                }
+            }
+        };
+        let columns = (width / STONE_STEP).round().max(1.0) as i64;
+        let rows = (height / STONE_STEP).round().max(1.0) as i64;
+        let (du, dv) = (width / columns as f64, height / rows as f64);
+        for i in 0..columns {
+            for j in 0..rows {
+                // A number for this place, the same every time.
+                let i_key = (from / STONE_STEP).round() as i64 * 64 + i;
+                let j_key = (course as i64 * 8 + index as i64) * 64 + j;
+                let r = |k: u64| roll(side, i_key, j_key, k);
+                let grade = (r(1) + r(6)) / 2.0;
+                let size = STONES.0 + (STONES.1 - STONES.0) * grade;
+                let stagger = if j % 2 == 1 { 0.5 } else { 0.0 };
+                let u = ((i as f64 + 0.5 + stagger) * du + (r(2) - 0.5) * 0.3 * du)
+                    .clamp(0.4 * size, width - 0.4 * size);
+                let v = ((j as f64 + 0.5) * dv + (r(3) - 0.5) * 0.3 * dv)
+                    .clamp(0.4 * size, height - 0.4 * size);
+                let (p, [u_axis, v_axis, outward]) = place(u, v);
+                // Flat side to the mesh: its thin way out of the face, its
+                // outside just behind the wire.
+                let stretch = DVec3::new(1.0, 0.55 + 0.2 * r(9), 0.7 + 0.3 * r(10));
+                let half = 0.5 * size * stretch.y;
+                let shape = &shapes[(r(4) * shapes.len() as f64) as usize % shapes.len()];
+                let stone = Laid {
+                    size,
+                    stretch,
+                    turn: r(5) * std::f64::consts::TAU,
+                    at: p - outward * (half + WIRE),
+                    axes: [u_axis, outward, v_axis],
+                    shift: [r(7), r(8)],
+                };
+                for (body, level) in stones.iter_mut().zip(shape) {
+                    add_stone(body, level, &stone);
+                }
+                laid += 1;
+            }
+        }
+    }
+    laid
+}

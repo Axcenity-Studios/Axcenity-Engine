@@ -3924,7 +3924,8 @@ impl ClassName {
                 // (structures): its bridges (Girder, Arch, Truss,
                 // Suspension or Viaduct), its tunnels (Mountain or Box),
                 // whether its tunnels have lamps and lights, and its
-                // embankments' sides (Earth, or Riprap stone).
+                // embankments' sides (Earth, Riprap stone or stepped
+                // Gabions).
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),

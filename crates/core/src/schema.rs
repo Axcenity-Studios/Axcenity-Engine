@@ -215,7 +215,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathEmbankment",
-        items: &["Earth", "Riprap"],
+        items: &["Earth", "Riprap", "Gabions"],
     },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {

@@ -357,19 +357,26 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
-    let span = f64::from(path.span());
     let Some(props) = PropSettings::of(instance) else {
-        return [span as f32; 2];
+        return [path.span(); 2];
     };
+    shelf_of(&path, &props).map(|out| out as f32)
+}
+
+/// Each side's (right, then left) units from the line `path`'s road keeps
+/// the ground level for what `props` stand beside it, as
+/// [`shelf_sides`] says: where its raised or sunk sides start sloping.
+pub(crate) fn shelf_of(path: &PathSettings, props: &PropSettings) -> [f64; 2] {
+    let span = f64::from(path.span());
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
-            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+            out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + SHELF_MARGIN);
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
-            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
-        out as f32
+        out
     })
 }
 

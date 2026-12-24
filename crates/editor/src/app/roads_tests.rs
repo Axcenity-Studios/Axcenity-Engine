@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use axcenity_core::{ClassName, TerrainData, Value, Vector3};
+use axcenity_procedural::structures::EmbankmentSides;
 use axcenity_procedural::{PathPreset, PathSettings};
 use axcenity_render::glam::Vec3;
 
@@ -459,7 +460,7 @@ fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     app.road_draw.elevation = Elevation::Bridge;
     app.road_draw.height = 10.0;
     app.road_draw.bridge = BridgeKind::Truss;
-    app.road_draw.riprap = true;
+    app.road_draw.sides = EmbankmentSides::Riprap;
     let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
     let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
     assert_eq!(item(&app, bridge, "Bridge"), "Truss");
@@ -553,7 +554,7 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
     assert!(!folder.join(RIPRAP_STONE_MATERIAL).exists());
     app.road_draw.elevation = Elevation::Embankment;
     app.road_draw.height = 8.0;
-    app.road_draw.riprap = true;
+    app.road_draw.sides = EmbankmentSides::Riprap;
     let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
     let road = app.draw_road(PathPreset::Road, &points).unwrap();
     app.generate_frame();

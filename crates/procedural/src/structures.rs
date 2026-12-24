@@ -27,6 +27,7 @@
 
 mod bridges;
 mod causeway;
+mod gabions;
 mod shapes;
 mod tunnels;
 
@@ -125,6 +126,26 @@ pub enum EmbankmentSides {
     /// Rough stone laid on them (riprap), as a causeway over wetland or
     /// water has.
     Riprap,
+    /// Stepped in welded-wire baskets of stone, as a road over a stream
+    /// or soft ground has where its sides must stand steeper.
+    Gabions,
+}
+
+impl EmbankmentSides {
+    pub const ALL: [EmbankmentSides; 3] = [
+        EmbankmentSides::Earth,
+        EmbankmentSides::Riprap,
+        EmbankmentSides::Gabions,
+    ];
+
+    /// Its `Enum.TerrainPathEmbankment` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            EmbankmentSides::Earth => "Earth",
+            EmbankmentSides::Riprap => "Riprap",
+            EmbankmentSides::Gabions => "Gabions",
+        }
+    }
 }
 
 /// A TerrainPath's structure settings.
@@ -163,6 +184,7 @@ impl StructureSettings {
             tunnel_lights: instance.property("TunnelLights") != Some(&Value::Bool(false)),
             embankment: match item("EmbankmentSides") {
                 "Riprap" => EmbankmentSides::Riprap,
+                "Gabions" => EmbankmentSides::Gabions,
                 _ => EmbankmentSides::Earth,
             },
         })
@@ -266,7 +288,7 @@ pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
     held.iter().any(|h| {
         !h.on_ground()
             && (h.elevation != Elevation::Embankment
-                || settings.embankment == EmbankmentSides::Riprap)
+                || settings.embankment != EmbankmentSides::Earth)
     })
 }
 
@@ -343,13 +365,20 @@ pub(crate) fn pieces(
         return Ok(out);
     }
     let frames = shapes::frames(line);
+    // Where each side's slope starts: past the level shelf Apply keeps
+    // for what stands beside the road.
+    let span = f64::from(path.span());
+    let shelf = props.map_or([span; 2], |props| crate::road_props::shelf_of(path, props));
     for stretch in stretches(line, held, ground) {
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
             Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, run, ground, &mut out, copied);
+                causeway::riprap(path, shelf, run, ground, &mut out, copied);
+            }
+            Part::Fill if settings.embankment == EmbankmentSides::Gabions => {
+                gabions::gabions(path, shelf, run, ground, &mut out, copied);
             }
             Part::Fill => {}
         }
