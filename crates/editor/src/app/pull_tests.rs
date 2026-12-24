@@ -156,6 +156,7 @@ fn sketch_with_plate(app: &mut EditorApp) -> (InstanceId, InstanceId, InstanceId
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {
@@ -256,6 +257,7 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
             origin: Vec3::new(4.0, 1.0, 2.0),
             turn: Quat::IDENTITY,
             reach: 8.0,
+            host: None,
         });
         let sketch = app.selected.unwrap();
         app.sketch_action(SketchAction::AddProfile {
@@ -343,6 +345,7 @@ fn a_shape_drawn_anywhere_is_a_flat_sketch_on_that_face_in_one_step_ready_to_pul
             rotation: 0.0,
         },
         name: None,
+        host: None,
     });
     assert_eq!(app.history.step_numbers().0.len(), steps + 1);
     let sketch = app
@@ -366,6 +369,7 @@ fn a_shape_drawn_anywhere_is_a_flat_sketch_on_that_face_in_one_step_ready_to_pul
             radius: 0.5,
         },
         name: None,
+        host: None,
     });
     assert_eq!(children_of(&app, sketch, ClassName::SketchProfile).len(), 2);
     // Picking Pull puts drawing anywhere away; the flat face pulls up.
@@ -419,6 +423,7 @@ fn dragging_the_arrow_down_through_its_sketch_into_a_part_makes_it_a_cut() {
         origin: Vec3::new(4.0, 1.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 3.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {

@@ -24,7 +24,7 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::bikeways::BikeLane;
-use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
+use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
 use crate::terrain_scatter::fnv;
 use crate::v3;
@@ -855,7 +855,6 @@ pub fn apply_line_held(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
-    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -872,11 +871,11 @@ pub fn apply_line_held(
     let half = path.span();
     // The ground under each point of the line, and how Apply shapes it
     // there.
-    let shapes: Vec<Shape> = line
+    let under: Vec<Option<f32>> = line
         .iter()
-        .enumerate()
-        .map(|(i, p)| shape(held_at(i), p.y, solid_ground_y(placement, data, p.x, p.z)))
+        .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
+    let shapes = crate::elevation::shapes(&line, held, &under);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line

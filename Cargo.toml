@@ -130,6 +130,8 @@ glyphon = "0.12"
 # `import` feature reads buffers and decodes PNG and JPEG textures with the
 # `image` crate (MIT OR Apache-2.0), which eframe already uses.
 # `KHR_texture_transform` reads textures' tiling, offset and rotation.
+# DXF floor plans read as underlays to trace over (convert crate; MIT, IxMilia).
+dxf = { version = "0.6.2", default-features = false }
 gltf = { version = "1.4", features = ["KHR_texture_transform", "extras"] }
 # Decodes FBX models' textures. The same release `gltf` uses; the decoders are
 # pure Rust (MIT OR Apache-2.0). FBX files often use TGA or BMP textures.

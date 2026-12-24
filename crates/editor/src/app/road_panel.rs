@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Ends, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
@@ -65,11 +65,15 @@ pub(crate) struct RoadOptions {
     pub barrier: Barrier,
     pub barrier_sides: Sides,
     pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends facing traffic.
+    pub cushions: Cushions,
     pub median: bool,
     pub lights: Lights,
     pub light_sides: Sides,
     /// Units between one streetlight and the next on a side.
     pub light_spacing: f64,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
     /// The posts marking its edges, on which sides, and units apart on
     /// the straight.
     pub delineators: Delineators,
@@ -133,6 +137,11 @@ impl RoadOptions {
                 "Rounded" => Ends::Rounded,
                 _ => Ends::TurnedDown,
             },
+            cushions: match item("BarrierCushions").as_str() {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             median: on("MedianBarrier"),
             lights: LIGHTS
                 .into_iter()
@@ -142,6 +151,10 @@ impl RoadOptions {
             light_spacing: get("StreetLightSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(90.0),
+            light_base: match item("StreetLightBase").as_str() {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
             delineators: DELINEATORS
                 .into_iter()
                 .find(|d| delineators_name(*d) == item("Delineators"))
@@ -192,6 +205,10 @@ impl RoadOptions {
                 "BarrierEnds",
                 enum_value("TerrainPathBarrierEnds", ends_name(self.barrier_ends)),
             ),
+            (
+                "BarrierCushions",
+                enum_value("TerrainPathCushions", cushions_name(self.cushions)),
+            ),
             ("MedianBarrier", Value::Bool(self.median)),
             (
                 "StreetLights",
@@ -202,6 +219,16 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.light_sides)),
             ),
             ("StreetLightSpacing", Value::Number(self.light_spacing)),
+            (
+                "StreetLightBase",
+                enum_value(
+                    "TerrainPathLightBases",
+                    match self.light_base {
+                        LightBase::Cover => "Cover",
+                        LightBase::Plate => "Plate",
+                    },
+                ),
+            ),
             (
                 "Delineators",
                 enum_value("TerrainPathDelineators", delineators_name(self.delineators)),
@@ -991,13 +1018,17 @@ fn bike_options(
     options.width = options.width.max(f64::from(least));
 }
 
-const BARRIERS: [Barrier; 4] = [
+const BARRIERS: [Barrier; 8] = [
     Barrier::None,
     Barrier::Guardrail,
     Barrier::ThrieBeam,
     Barrier::ConcreteBarrier,
+    Barrier::FShape,
+    Barrier::ConstantSlope,
+    Barrier::Cable,
+    Barrier::WaterFilled,
 ];
-const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+const LIGHTS: [Lights; 4] = [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast];
 const DELINEATORS: [Delineators; 4] = [
     Delineators::None,
     Delineators::WhitePosts,
@@ -1013,6 +1044,10 @@ fn barrier_name(barrier: Barrier) -> &'static str {
         Barrier::Guardrail => "Guardrail",
         Barrier::ConcreteBarrier => "ConcreteBarrier",
         Barrier::ThrieBeam => "ThrieBeam",
+        Barrier::FShape => "FShape",
+        Barrier::ConstantSlope => "ConstantSlope",
+        Barrier::Cable => "Cable",
+        Barrier::WaterFilled => "WaterFilled",
     }
 }
 
@@ -1024,11 +1059,20 @@ fn ends_name(ends: Ends) -> &'static str {
     }
 }
 
+fn cushions_name(cushions: Cushions) -> &'static str {
+    match cushions {
+        Cushions::None => "None",
+        Cushions::SandBarrels => "SandBarrels",
+        Cushions::CrashCushion => "CrashCushion",
+    }
+}
+
 fn lights_name(lights: Lights) -> &'static str {
     match lights {
         Lights::None => "None",
         Lights::Arm => "Arm",
         Lights::Lantern => "Lantern",
+        Lights::HighMast => "HighMast",
     }
 }
 
@@ -1084,6 +1128,34 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             tr("Concrete"),
             tr(
                 "Precast concrete Jersey segments pinned together, their ends flaring away from the road, as on a highway (ConcreteBarrier in scripts).",
+            ),
+        ),
+        (
+            Barrier::FShape,
+            tr("Tall F-shape"),
+            tr(
+                "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).",
+            ),
+        ),
+        (
+            Barrier::ConstantSlope,
+            tr("Single slope"),
+            tr(
+                "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).",
+            ),
+        ),
+        (
+            Barrier::Cable,
+            tr("Cable"),
+            tr(
+                "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).",
+            ),
+        ),
+        (
+            Barrier::WaterFilled,
+            tr("Water-filled"),
+            tr(
+                "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).",
             ),
         ),
     ];
@@ -1147,13 +1219,20 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             Lights::Arm,
             tr("Tall pole"),
             tr(
-                "A tall pole with an arm reaching over the road, as on a main road (Arm in scripts).",
+                "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).",
             ),
         ),
         (
             Lights::Lantern,
             tr("Lantern"),
             tr("A short post with a lantern on top, as on a town street or in a park."),
+        ),
+        (
+            Lights::HighMast,
+            tr("High mast"),
+            tr(
+                "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
@@ -1166,11 +1245,44 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             .clicked()
             {
                 options.lights = light;
+                // High masts light far more road each: stand them further
+                // apart than streetlights.
+                if light == Lights::HighMast {
+                    options.light_spacing = options.light_spacing.max(HIGH_MAST_SPACING);
+                }
             }
         }
     });
     if options.lights != Lights::None {
         sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
+    }
+    if options.lights == Lights::Arm {
+        let bases = [
+            (
+                LightBase::Cover,
+                tr("Base cover"),
+                tr(
+                    "A tapered square cover hides the pole's base plate and its anchor bolts (Cover in scripts).",
+                ),
+            ),
+            (
+                LightBase::Plate,
+                tr("Bolted plate"),
+                tr(
+                    "The pole's square base plate shows, bolted down to the concrete with four anchor bolts (Plate in scripts).",
+                ),
+            ),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Pole base")).on_hover_text(scripted(
+                tr("What each streetlight pole stands on."),
+                "StreetLightBase",
+            ));
+            for (choice, name, tip) in bases {
+                ui.selectable_value(&mut options.light_base, choice, name)
+                    .tip(scripted(tip, "StreetLightBase"));
+            }
+        });
     }
     ui.add_space(4.0);
     delineator_options(ui, options);
@@ -1202,6 +1314,16 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 crate::widgets::toggle(ui, &mut options.median);
                 ui.end_row();
             }
+            if options.barrier.is_concrete() || (options.paved() && options.median) {
+                row(
+                    ui,
+                    tr("Barrier ends"),
+                    "BarrierCushions",
+                    tr("What shields a concrete barrier's end where traffic comes towards it."),
+                );
+                cushion_choices(ui, &mut options.cushions);
+                ui.end_row();
+            }
             row(
                 ui,
                 tr("Retaining walls"),
@@ -1211,6 +1333,39 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             crate::widgets::toggle(ui, &mut options.walls);
             ui.end_row();
         });
+}
+
+/// The crash cushions a concrete barrier's ends can have.
+fn cushion_choices(ui: &mut egui::Ui, cushions: &mut Cushions) {
+    let choices = [
+        (
+            Cushions::None,
+            tr("Flared"),
+            tr(
+                "The barrier's end turns away from the road, with nothing before it (None in scripts).",
+            ),
+        ),
+        (
+            Cushions::SandBarrels,
+            tr("Sand barrels"),
+            tr(
+                "Rows of yellow sand-filled barrels before the end, each 0.9 m across (SandBarrels in scripts).",
+            ),
+        ),
+        (
+            Cushions::CrashCushion,
+            tr("Crash cushion"),
+            tr(
+                "A steel crash cushion 5.5 m long with a yellow and black striped nose (CrashCushion in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (choice, name, tip) in choices {
+            ui.selectable_value(cushions, choice, name)
+                .tip(scripted(tip, "BarrierCushions"));
+        }
+    });
 }
 
 /// Which edges a prop stands on. Right and left are as seen going from
@@ -1366,20 +1521,92 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
                 Stroke::new(1.0, Color32::from_rgb(96, 102, 110)),
             );
         }
-        Barrier::ConcreteBarrier => {
+        Barrier::Cable => {
+            let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
+            for k in 0..4 {
+                let x = left + 4.0 + (right - left - 8.0) * k as f32 / 3.0;
+                painter.line_segment(
+                    [Pos2::new(x, ground), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, STEEL.gamma_multiply(0.8)),
+                );
+                painter.line_segment(
+                    [Pos2::new(x, ground - 17.0), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, Color32::WHITE),
+                );
+            }
+            // Four ropes, coming down to the anchor at the near end.
+            for k in 0..4 {
+                let high = 9.0 + 3.0 * k as f32;
+                painter.add(egui::Shape::line(
+                    vec![
+                        Pos2::new(left - 2.0, ground - 1.0),
+                        Pos2::new(left + 10.0, ground - high),
+                        Pos2::new(right + 2.0, ground - high),
+                    ],
+                    Stroke::new(1.0, Color32::from_rgb(150, 156, 164)),
+                ));
+            }
+            painter.rect_filled(
+                Rect::from_x_y_ranges(left - 5.0..=left + 1.0, ground - 2.0..=ground),
+                0.0,
+                BARRIER_CONCRETE,
+            );
+        }
+        Barrier::WaterFilled => {
+            let (left, right) = (rect.min.x + 2.0, rect.max.x - 2.0);
+            let each = (right - left) / 3.0;
+            for k in 0..3 {
+                let a = left + each * k as f32 + 1.0;
+                let b = a + each - 2.0;
+                let colour = if k % 2 == 0 {
+                    Color32::from_rgb(238, 98, 24)
+                } else {
+                    Color32::from_rgb(232, 232, 226)
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(a, ground),
+                        Pos2::new(b, ground),
+                        Pos2::new(b, ground - 18.0),
+                        Pos2::new(b - 2.0, ground - 20.0),
+                        Pos2::new(a + 2.0, ground - 20.0),
+                        Pos2::new(a, ground - 18.0),
+                    ],
+                    colour,
+                    Stroke::new(1.0, colour.gamma_multiply(0.75)),
+                ));
+                // Its two fork pockets.
+                for share in [0.27, 0.73] {
+                    let x = a + (b - a) * share;
+                    painter.rect_filled(
+                        Rect::from_x_y_ranges(x - 3.0..=x + 3.0, ground - 4.0..=ground - 1.0),
+                        0.0,
+                        Color32::from_black_alpha(110),
+                    );
+                }
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
             let x = rect.center().x;
-            let profile = [
-                Pos2::new(x - 13.0, ground),
-                Pos2::new(x - 13.0, ground - 3.0),
-                Pos2::new(x - 7.0, ground - 9.0),
-                Pos2::new(x - 4.0, ground - 24.0),
-                Pos2::new(x + 4.0, ground - 24.0),
-                Pos2::new(x + 7.0, ground - 9.0),
-                Pos2::new(x + 13.0, ground - 3.0),
-                Pos2::new(x + 13.0, ground),
-            ];
+            // Half the profile across, (out from the middle, up), as the
+            // shapes really are: the Jersey's high slope break, the
+            // F-shape's lower one and taller face, one straight slope.
+            let half: &[(f32, f32)] = match barrier {
+                Barrier::ConcreteBarrier => &[(13.0, 0.0), (13.0, 3.0), (7.0, 9.0), (4.0, 24.0)],
+                Barrier::FShape => &[(14.0, 0.0), (14.0, 3.0), (9.0, 7.0), (5.0, 31.0)],
+                _ => &[(12.0, 0.0), (4.0, 31.0)],
+            };
+            let profile: Vec<Pos2> = half
+                .iter()
+                .map(|&(out, up)| Pos2::new(x - out, ground - up))
+                .chain(
+                    half.iter()
+                        .rev()
+                        .map(|&(out, up)| Pos2::new(x + out, ground - up)),
+                )
+                .collect();
             painter.add(egui::Shape::convex_polygon(
-                profile.to_vec(),
+                profile,
                 BARRIER_CONCRETE,
                 Stroke::new(1.0, Color32::from_rgb(150, 146, 138)),
             ));
@@ -1387,8 +1614,12 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
     }
 }
 
+/// The least spacing the panel gives high masts, units (150 m).
+const HIGH_MAST_SPACING: f64 = 430.0;
+
 /// `lights` from the road: a tall pole with its arm reaching left over
-/// the road, or a short post with a lantern.
+/// the road, a short post with a lantern, or a high mast crowned with
+/// floodlights.
 fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
     let ground = paint_roadside(painter, rect);
     let x = rect.min.x + rect.width() * 0.68;
@@ -1413,6 +1644,30 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
                 STEEL,
             );
             painter.circle_filled(Pos2::new(reach - 1.0, top + 4.0), 2.5, LAMP);
+        }
+        Lights::HighMast => {
+            let top = rect.min.y + 6.0;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 2.5, ground),
+                    Pos2::new(x + 2.5, ground),
+                    Pos2::new(x + 1.0, top),
+                    Pos2::new(x - 1.0, top),
+                ],
+                STEEL,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(x - 7.0, top + 1.0), Pos2::new(x + 7.0, top + 1.0)],
+                Stroke::new(1.5, STEEL),
+            );
+            for dx in [-7.0, -3.5, 3.5, 7.0] {
+                painter.rect_filled(
+                    Rect::from_center_size(Pos2::new(x + dx, top + 3.0), vec2(3.0, 2.5)),
+                    0.5,
+                    LAMP,
+                );
+            }
         }
         Lights::Lantern => {
             let black = Color32::from_rgb(34, 34, 36);
