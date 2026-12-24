@@ -345,6 +345,7 @@ impl EditorApp {
         let mut dialog =
             ImportDialog::new(file.to_owned(), objects, materials).with_animation(animation);
         dialog.source = self.converted.get(file).cloned();
+        dialog.maps_found = model.maps_found.clone();
         self.start_with_preset(&mut dialog);
         if dialog.worth_asking() {
             // The model already loaded is what the dialog's preview draws.
