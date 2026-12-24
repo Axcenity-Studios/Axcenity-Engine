@@ -3063,6 +3063,8 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_sketch_tests;
+#[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]
 mod play_tests;

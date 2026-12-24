@@ -230,7 +230,8 @@ impl EditorApp {
                 origin,
                 turn,
                 reach,
-            } => self.place_sketch(origin, turn, reach),
+                host,
+            } => self.place_sketch(origin, turn, reach, host),
             SketchAction::Pick(id) => self.select_from_viewport(Some(id)),
             SketchAction::AddProfile { sketch, shape } => self.add_sketch_profile(sketch, &shape),
             SketchAction::DrawOn {
@@ -239,7 +240,8 @@ impl EditorApp {
                 turn,
                 shape,
                 name,
-            } => self.draw_on_surface(into, (origin, turn), &shape, name),
+                host,
+            } => self.draw_on_surface(into, (origin, turn), &shape, name, host),
             SketchAction::MoveProfile { profile, center } => {
                 self.set_sketch_property(profile, "Center", vector2(center));
             }
@@ -329,23 +331,47 @@ impl EditorApp {
     /// A new Sketch at `origin`, turned by `turn`, selected, with the
     /// Rectangle tool picked so the first drag draws, and the camera turned
     /// to look straight at it, framing a face reaching `reach` (Finish
-    /// turns it back).
-    pub(super) fn place_sketch(&mut self, origin: Vec3, turn: Quat, reach: f32) {
+    /// turns it back). On a floor plan's wall or floor (`host`), it goes
+    /// in that item, to cut it and follow it before Bake.
+    pub(super) fn place_sketch(
+        &mut self,
+        origin: Vec3,
+        turn: Quat,
+        reach: f32,
+        host: Option<InstanceId>,
+    ) {
         let orientation = axcenity_procedural::orientation_from_rotation(turn);
         let at = Vector3::new(
             tidy(origin.x.into()),
             tidy(origin.y.into()),
             tidy(origin.z.into()),
         );
-        self.insert_named(
-            Insertable::Sketch,
-            None,
-            "Sketch",
-            vec![
-                ("Position", Value::Vector3(at)),
-                ("Orientation", Value::Vector3(orientation)),
-            ],
-        );
+        let properties = vec![
+            ("Position", Value::Vector3(at)),
+            ("Orientation", Value::Vector3(orientation)),
+        ];
+        match host.filter(|&host| self.world.get(host).is_some()) {
+            Some(host) => {
+                let sketch = self
+                    .world
+                    .create(ClassName::Sketch)
+                    .expect("sketches can be made");
+                for (property, value) in properties {
+                    let _ = self.world.set_property(sketch, property, value);
+                }
+                let name = tree::unique_name(&self.world, host, "Sketch");
+                self.world.set_name(sketch, &name).expect("just made");
+                let end = self.world.get(host).map_or(0, |h| h.children().len());
+                let place = Place {
+                    parent: host,
+                    index: end,
+                };
+                if self.place(sketch, Some(place), format!("Insert {name}")) {
+                    self.select_from_viewport(Some(sketch));
+                }
+            }
+            None => self.insert_named(Insertable::Sketch, None, "Sketch", properties),
+        }
         self.viewport.sketch.stop();
         self.viewport.sketch.placing = false;
         self.viewport.sketch.tool = SketchTool::Rectangle;
@@ -391,6 +417,7 @@ impl EditorApp {
         (origin, turn): (Vec3, Quat),
         shape: &Shape,
         name: Option<&'static str>,
+        host: Option<InstanceId>,
     ) {
         let before = self.world.clone();
         let into = into.filter(|&sketch| {
@@ -400,7 +427,17 @@ impl EditorApp {
         });
         let sketch = match into {
             Some(sketch) => sketch,
-            None => self.flat_sketch(origin, turn),
+            None => {
+                let sketch = self.flat_sketch(origin, turn);
+                // On a floor plan's wall or floor: in it, to cut it and
+                // follow it before Bake.
+                if let Some(host) = host.filter(|&host| self.world.get(host).is_some()) {
+                    let name = tree::unique_name(&self.world, host, "Sketch");
+                    let _ = self.world.set_parent(sketch, Some(host));
+                    let _ = self.world.set_name(sketch, &name);
+                }
+                sketch
+            }
         };
         let (kind, _, _) = profile_properties(shape);
         let profile = self.add_flat_shape(sketch, shape, name.unwrap_or(kind));
