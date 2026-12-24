@@ -3268,7 +3268,7 @@ impl ScenePipeline {
         let commands = encoder.finish();
         counts.command_buffers = commands.len() as u32;
         cpu.lap(CpuSection::Encode);
-        let submitted = self.queue.submit(commands);
+        let submitted = crate::gpu_lock::submit(&self.queue, commands);
         if let Some(latency) = &mut self.latency {
             latency.submitted(&self.queue);
         }

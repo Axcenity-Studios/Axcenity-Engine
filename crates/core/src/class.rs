@@ -3774,7 +3774,7 @@ impl ClassName {
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
                 // What stands along its edges (road_props): a Barrier
-                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
                 // point), and a concrete barrier down the middle.
                 ("Barrier", enum_item("TerrainPathBarrier", "None")),
@@ -3804,6 +3804,12 @@ impl ClassName {
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
+                ),
+                // How a guardrail's (or thrie-beam's) runs end: TurnedDown
+                // into the ground, or in an ExtruderHead crash terminal.
+                (
+                    "BarrierEnds",
+                    enum_item("TerrainPathBarrierEnds", "TurnedDown"),
                 ),
             ],
             ClassName::BuildingGenerator => vec![
@@ -4033,6 +4039,9 @@ impl ClassName {
                 // False leaves it open to the sky: no roof covers it (a
                 // courtyard, a walled garden, a yard).
                 ("HasRoof", Value::Bool(true)),
+                // Room labels: where its name and area sit in the plan
+                // drawing, from the room's middle (0, 0 is the middle).
+                ("LabelOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.

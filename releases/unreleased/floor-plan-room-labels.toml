@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Move room labels in the floor plan drawing"
+details = "Drag a room's name and area to put its label where you like in the Floor Plan panel's drawing; drop it near the room's middle and it snaps back. Right-click a room for Rename and Put Label in the Middle. The spot is saved with the plan and undoes in one step."
+features = ["editor.floor-plans"]
+prs = []
