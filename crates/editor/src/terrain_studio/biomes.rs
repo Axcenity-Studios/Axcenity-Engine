@@ -302,10 +302,9 @@ pub const SWAMP: BiomePreset = BiomePreset {
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
     name: "Desert Dunes",
     ground: Some(LayerPreset {
-        // Aerial Beach 01's sand (graded to a desert's pale tan), its own
-        // baked ripples flattened to grain: the wind ripples are drawn
-        // over it, square to the landscape generator's dunes.
-        tile: 20.0,
+        // Sand 02's plain grain (graded to a desert's pale tan) on its own
+        // 6-unit tile: the wind ripples are drawn over it, square to the
+        // landscape generator's dunes.
         ripples: Some(super::presets::DUNE_RIPPLES),
         ..ground(
             "Dune Sand",

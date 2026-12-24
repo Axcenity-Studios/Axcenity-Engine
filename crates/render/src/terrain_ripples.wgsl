@@ -29,7 +29,13 @@ const RIPPLE_STOSS: f32 = 0.68;
 // How sharp a ripple's crest is, 0 (rounded) to 1 (an edge).
 const RIPPLE_SHARP: f32 = 0.6;
 // A crest's height above its trough at strength 1, in its own widths.
-const RIPPLE_HEIGHT: f32 = 0.125;
+const RIPPLE_HEIGHT: f32 = 0.2;
+// How much lighter a crest is than its trough at strength 1, either way
+// of the ground's own colour: wind sorts the grains, the coarser and
+// paler ones left on the crests and the finer, darker ones in the
+// troughs, so ripples show even with the sun high, where their slopes
+// barely shade (the round 10 shots at noon read as flat sand).
+const RIPPLE_TINT: f32 = 0.24;
 // How many crest widths the phase climbs per crest width of the ground's
 // rise: how far crests swing round a slope.
 const RIPPLE_FOLLOW: f32 = 1.0;

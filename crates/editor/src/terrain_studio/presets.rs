@@ -65,7 +65,7 @@ pub const DUNE_WIND: f64 = 30.0;
 
 /// Dry dune sand's ripples: shallow, about 14 cm apart, broken up.
 pub const DUNE_RIPPLES: RippleLook = RippleLook {
-    strength: 0.4,
+    strength: 0.5,
     scale: 0.4,
     direction: DUNE_WIND,
     breakup: 0.6,

@@ -270,7 +270,7 @@ fn taiga_swamp_and_dunes_files() {
             .property("RippleStrength")
             .and_then(Value::as_number);
         if preset.name == DESERT_DUNES.name {
-            assert_eq!(ripples, Some(0.4));
+            assert_eq!(ripples, Some(0.5));
             assert_eq!(
                 app.world
                     .get(ground_layer)

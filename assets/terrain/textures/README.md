@@ -26,5 +26,5 @@ Each set has three 1024 × 1024 JPEG maps:
 | `leaf_litter_*` | Dry Decay Leaves (https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar |
 | `needle_litter_*` | Forest Ground 03 (https://polyhaven.com/a/forrest_ground_03): pine needles over soil | Rob Tuytel |
 | `swamp_mud_*` | Mud Forest (https://polyhaven.com/a/mud_forest): dark wet mud with sprouts | eye-candy.xyz |
-| `dune_sand_*` | Aerial Beach 02 (https://polyhaven.com/a/aerial_beach_02): flat sand, drawn 20 units a tile by the Desert Dunes biome, which draws its wind ripples over it | Rob Tuytel |
+| `dune_sand_*` | Sand 02 (https://polyhaven.com/a/sand_02): plain sand, its colour graded to a desert tan and its relief made from the colour's grain (its own relief maps are pressed with footprints); the Desert Dunes biome draws its wind ripples over it | Charlotte Baglioni |
 | `forest_moss_*` | Forest Ground 01 (https://polyhaven.com/a/forrest_ground_01): grass and needles, graded to a muted moss olive for the moss patches through the Taiga Forest's and the Swamp's ground | Rob Tuytel |

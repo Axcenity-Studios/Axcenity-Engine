@@ -514,6 +514,7 @@ fn rippled_sample(sample: LayerSample, rippled: Rippled, n: vec3<f32>) -> LayerS
     // Their slope as a surface gradient, along the ground.
     let slope = vec3<f32>(rippled.slope.x, 0.0, rippled.slope.y);
     out.normal = normalize(sample.normal - (slope - n * dot(n, slope)));
+    out.albedo = sample.albedo * (1.0 + RIPPLE_TINT * rippled.height);
     out.surface.a = clamp(sample.surface.a + rippled.height * 0.35, 0.0, 1.0);
     out.surface.r = sample.surface.r + rippled.roughen;
     return out;
