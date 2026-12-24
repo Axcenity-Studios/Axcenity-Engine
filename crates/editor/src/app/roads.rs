@@ -27,7 +27,7 @@ type KnownLooks = (std::path::PathBuf, Vec<(WearDecal, u32)>);
 
 /// The asphalt photographs (`assets/roads/textures/README.md`), by the
 /// path they're written to in a project.
-const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
+pub(in crate::app) const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
     (
         "assets/roads/textures/asphalt_color.jpg",
         include_bytes!("../../../../assets/roads/textures/asphalt_color.jpg"),
@@ -112,10 +112,10 @@ fn asphalt_material() -> axcenity_assets::MaterialFile {
 /// Units one copy of the asphalt photograph covers.
 pub(in crate::app) const ASPHALT_COVERS: f32 = 1.2 / 0.35;
 
-/// The asphalt older engines wrote into a project (a smoother photo,
-/// "Clean Asphalt", 2.1 m a copy): each map's file, length and FNV-1a
-/// hash, so an unchanged copy is replaced by today's.
-const OLD_ASPHALT_MAPS: [(&str, usize, u64); 3] = [
+/// The asphalt maps older engines wrote into a project: each one's file,
+/// length and FNV-1a hash, so an unchanged copy is replaced by today's.
+pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 5] = [
+    // The smoother Clean Asphalt photo, before 2026-12-24.
     (
         "assets/roads/textures/asphalt_color.jpg",
         311_310,
@@ -131,6 +131,18 @@ const OLD_ASPHALT_MAPS: [(&str, usize, u64); 3] = [
         244_493,
         0xf0f4_fcdc_4a4c_db82,
     ),
+    // Asphalt 015 at its stones' full contrast (its normal map is
+    // unchanged since).
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        478_751,
+        0x4a7e_f239_85ef_7403,
+    ),
+    (
+        "assets/roads/textures/asphalt_rough_ao.jpg",
+        404_208,
+        0x2412_9fbd_895f_4602,
+    ),
 ];
 
 /// The asphalt's material file as older engines wrote it: the smoother
@@ -139,7 +151,7 @@ pub(in crate::app) fn old_asphalt_json() -> String {
     axcenity_assets::material_json(&photographed_material(&ASPHALT_MAPS, 6.0, None))
 }
 
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -151,12 +163,24 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 /// the project paths it replaced (they need reading again).
 pub(in crate::app) fn refresh_old_asphalt(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
-    for ((file, length, hash), (_, bytes)) in OLD_ASPHALT_MAPS.iter().zip(ASPHALT_MAPS) {
+    for (file, bytes) in ASPHALT_MAPS {
         let path = folder.join(file);
-        let old = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == *length as u64)
-            && std::fs::read(&path).is_ok_and(|read| fnv1a(&read) == *hash);
-        if old && std::fs::write(&path, bytes).is_ok() {
-            replaced.push((*file).to_owned());
+        let Ok(length) = std::fs::metadata(&path).map(|meta| meta.len()) else {
+            continue;
+        };
+        let mut versions = OLD_ASPHALT_MAPS
+            .iter()
+            .filter(|(old, old_length, _)| *old == file && *old_length as u64 == length)
+            .peekable();
+        if versions.peek().is_none() {
+            continue;
+        }
+        let Ok(read) = std::fs::read(&path) else {
+            continue;
+        };
+        let hash = fnv1a(&read);
+        if versions.any(|(_, _, old)| *old == hash) && std::fs::write(&path, bytes).is_ok() {
+            replaced.push(file.to_owned());
         }
     }
     let path = folder.join(ASPHALT_MATERIAL);

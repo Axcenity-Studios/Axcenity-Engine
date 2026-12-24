@@ -361,6 +361,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             ..rule([0.0, 1_000.0], "", Log)
         },
         (ClassName::BallSocketConstraint, "UpperAngle") => rule([0.0, 180.0], "°", Linear),
+        // How far from the joint its two parts start to collide (0 never).
+        (ClassName::BallSocketConstraint, "CollideBeyond") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Linear)
+        },
         (
             ClassName::BallSocketConstraint,
             "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",

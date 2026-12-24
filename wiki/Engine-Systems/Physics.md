@@ -88,7 +88,8 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 
 - Setting `Position` stops a part (decided in Phase 6).
 - A MeshPart whose model has no `_COL` pieces collides as its convex hull by default: hollows are filled unless it's set to `PreciseConvexDecomposition` (decomposed when first needed, slow for big models) or the model gets pieces (R15.2; the Model Studio's Collision fold makes them as a box, a hull or convex pieces, R15.2b).
-- Ragdolls can push a joint past its limit for a few frames on a hard landing.
+- Ragdolls can push a joint past its limit for a few frames on a hard landing (a light hand landed on bends back furthest: the solver can't fully hold the body's weight on it). Since 2026-12-24 a limit is pushed back at up to 30 radians a second (vendored rapier patch; rapier's 3 left fallen ragdolls' hips, wrists and elbows stuck tens of degrees past), so across 36 hard falls it's under 1% of frames and none is left past.
+- Joined parts don't collide; a BallSocketConstraint's `CollideBeyond` makes them collide away from the joint (2026-12-24, `joints::Apart`, for a ragdoll's arm and chest). For two capsules the hook replaces rapier's contact with its own between the first and the far part of the second; while the pair barely moves rapier reuses that contact without asking again.
 - A thin body twisted about an axis well off its length (a ball socket's frame turned away from the moved part) slides past its twist limit while it's swung against a swing limit: the swing rows' push spins it about its light long axis faster than the solver's iterations undo. Keep a twisting joint's X along the moved part, as the humanoid ragdoll does. A limb pressed under the body can also be pushed past its twist limit while lying.
 - Lag compensation (Phase 81) not built.
 - One friction coefficient (no separate static friction); acceleration isn't a property (CP6).
