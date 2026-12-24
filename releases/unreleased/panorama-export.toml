@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Export a 360° panorama of the scene"
+details = "File > Export > Export 360° Panorama saves everything round the editor's camera as one 360° picture (JPEG with photo sphere tags, or PNG) that photo sphere viewers, websites and VR headsets show as a sphere to look round."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

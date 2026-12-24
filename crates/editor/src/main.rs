@@ -79,6 +79,7 @@ mod mixer;
 mod movie;
 mod new_project;
 mod output;
+mod panorama;
 mod people_history;
 mod physics_drop;
 mod placing;
