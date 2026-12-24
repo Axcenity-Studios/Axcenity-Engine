@@ -1,0 +1,238 @@
+//! What the rain round the listener falls on (Paul, 2026-12-24: rain on
+//! metal, glass or other materials should sound different). Rays come
+//! down through the rain at [`SAMPLES`] spots round the listener, a few a
+//! frame, and each finds the first thing a drop would strike: a plant's
+//! leaves, a part (its `FootstepSurface`, material variant or `Material`,
+//! with glass and ice apart from stone), the ground (a Terrain's layers),
+//! or water lying over it. Nearer spots count more, and a roof right over
+//! the listener's head most of all (rain drumming on a tin roof is what's
+//! heard under it). The audio crate's weather synth plays each surface's
+//! own drops (`core::sound::rain`).
+
+use axcenity_assets::Assets;
+use axcenity_core::sound::rain::{RainMix, RainSurface};
+use axcenity_core::water::WaterCache;
+use axcenity_core::{ClassName, Material, Value, Vector3, World};
+use axcenity_physics::QueryParams;
+
+use crate::occlusion::in_a_character;
+
+/// The spots the rays come down at: one over the listener, the rest in a
+/// spiral out to [`REACH`].
+pub const SAMPLES: usize = 24;
+/// How many are cast a frame, in turn.
+pub const RAYS_PER_FRAME: usize = 4;
+/// How far round the listener the rain is listened to, in units (about
+/// 5 m): past it, drops blur into the hiss.
+const REACH: f32 = 14.0;
+/// A spot this far off (units) counts half as much as one underfoot.
+const NEAR: f32 = 5.0;
+/// How high over the listener a ray starts, and how far it looks down.
+const ABOVE: f32 = 40.0;
+const DOWN: f32 = 80.0;
+/// A roof over the listener's head counts as this many spots underfoot.
+const ROOF: f32 = 6.0;
+/// What's this much over the listener's ears is a roof, not the ground.
+const OVERHEAD: f32 = 0.5;
+/// The most things a ray passes (characters) before giving up.
+const MOST_PASSED: usize = 4;
+/// Under a roof, rays out level from the listener's ears find windows
+/// the rain beats on (Paul, 2026-12-24: rain on glass "could work on
+/// interior windows"): this many, all round, so far (units), a couple a
+/// frame.
+pub const WINDOWS: usize = 8;
+const WINDOW_REACH: f32 = 10.0;
+const WINDOWS_PER_FRAME: usize = 2;
+/// A window near the listener counts as this many spots underfoot.
+const WINDOW: f32 = 2.0;
+
+/// What each spot's ray last found, as how much it counts and on what.
+#[derive(Debug, Default)]
+pub struct RainSurfaces {
+    found: [Option<(RainSurface, f32)>; SAMPLES],
+    seen: [bool; SAMPLES],
+    next: usize,
+    /// Each window ray's last find: how much a wet pane it met counts.
+    windows: [f32; WINDOWS],
+    next_window: usize,
+    water: WaterCache,
+    /// Rays cast in the last [`step`](Self::step).
+    rays: usize,
+}
+
+impl RainSurfaces {
+    /// Casts the next few rays round `listener` and gives the mix of
+    /// surfaces the rain is heard on.
+    pub fn step(&mut self, world: &World, assets: &Assets, listener: Vector3) -> RainMix {
+        self.rays = 0;
+        // At first, every spot at once; then a few a frame.
+        let count = if self.seen.iter().all(|&seen| seen) {
+            RAYS_PER_FRAME
+        } else {
+            SAMPLES
+        };
+        for _ in 0..count {
+            let spot = self.next % SAMPLES;
+            self.next = (spot + 1) % SAMPLES;
+            self.found[spot] = self.look(world, assets, listener, spot);
+            self.seen[spot] = true;
+            self.rays += 1;
+        }
+        // Under a roof, the windows round about too.
+        let sheltered = matches!(self.found[0], Some((_, weight)) if weight > 1.0);
+        if sheltered {
+            for _ in 0..WINDOWS_PER_FRAME {
+                let ray = self.next_window;
+                self.next_window = (ray + 1) % WINDOWS;
+                self.windows[ray] = window(world, assets, listener, ray);
+                self.rays += 2;
+            }
+        } else {
+            self.windows = [0.0; WINDOWS];
+        }
+        let mut weights = [0.0f32; 7];
+        for (surface, weight) in self.found.iter().flatten() {
+            weights[surface.index()] += weight;
+        }
+        weights[RainSurface::Glass.index()] += self.windows.iter().sum::<f32>();
+        RainMix::from_weights(weights)
+    }
+
+    /// Rays cast in the last [`step`](Self::step).
+    pub fn rays(&self) -> usize {
+        self.rays
+    }
+
+    /// What a drop falling at `spot` strikes first, and how much it counts.
+    fn look(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        listener: Vector3,
+        spot: usize,
+    ) -> Option<(RainSurface, f32)> {
+        let [x, z] = spot_offset(spot);
+        let from = Vector3::new(listener.x + x, listener.y + ABOVE, listener.z + z);
+        let mut params = QueryParams {
+            respect_can_collide: true,
+            crowns: true,
+            ..QueryParams::default()
+        };
+        for _ in 0..MOST_PASSED {
+            let hit = axcenity_physics::raycast(
+                world,
+                assets,
+                from,
+                Vector3::new(0.0, -DOWN, 0.0),
+                &params,
+            )?;
+            // Rain on the player's own head isn't what's heard round it.
+            if in_a_character(world, hit.instance) {
+                params.filter.push(hit.instance);
+                continue;
+            }
+            let surface = if hit.plant.is_some() {
+                RainSurface::Leaves
+            } else {
+                self.surface_at(world, hit.instance, hit.position)
+            };
+            let away = (x * x + z * z).sqrt();
+            let mut weight = 1.0 / (1.0 + (away / NEAR).powi(2));
+            if spot == 0 && hit.position.y > listener.y + OVERHEAD {
+                weight *= ROOF;
+            }
+            return Some((surface, weight));
+        }
+        None
+    }
+
+    /// What rain sounds like on `instance` at `point`: water lying there,
+    /// else the part's or the ground's own surface.
+    fn surface_at(
+        &mut self,
+        world: &World,
+        instance: axcenity_core::InstanceId,
+        point: Vector3,
+    ) -> RainSurface {
+        // Just over the point, so a pool's surface counts, not its floor.
+        let lifted = Vector3::new(point.x, point.y + 0.05, point.z);
+        let (water, _) = self.water.update(world);
+        if water.at(lifted).is_some() {
+            return RainSurface::Water;
+        }
+        let Some(part) = world.get(instance) else {
+            return RainSurface::Hard;
+        };
+        if part.class() == ClassName::Terrain {
+            // The layer with the largest share where it lands.
+            return axcenity_terrain::surfaces::ground_surfaces(world, instance, point)
+                .into_iter()
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map_or(RainSurface::Soft, |(surface, _)| {
+                    RainSurface::of_footstep(surface)
+                });
+        }
+        if let Some(Value::Material(material @ (Material::Glass | Material::Ice))) =
+            part.property("Material")
+        {
+            return RainSurface::of_material(*material);
+        }
+        RainSurface::of_footstep(axcenity_terrain::surfaces::part_surface(world, part))
+    }
+}
+
+/// How much the window ray `index` (level from the listener's ears, one
+/// of [`WINDOWS`] all round) counts: a glass pane within [`WINDOW_REACH`]
+/// with open sky over its far side, so the rain beats on it, by how near
+/// it is; else 0.
+fn window(world: &World, assets: &Assets, listener: Vector3, index: usize) -> f32 {
+    let angle = std::f32::consts::TAU * index as f32 / WINDOWS as f32;
+    let way = Vector3::new(angle.cos(), 0.0, angle.sin());
+    let params = QueryParams {
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    let Some(hit) = axcenity_physics::raycast(
+        world,
+        assets,
+        listener,
+        Vector3::new(way.x * WINDOW_REACH, 0.0, way.z * WINDOW_REACH),
+        &params,
+    ) else {
+        return 0.0;
+    };
+    let glass = world.get(hit.instance).is_some_and(|part| {
+        matches!(
+            part.property("Material"),
+            Some(Value::Material(Material::Glass | Material::Ice))
+        )
+    });
+    if !glass {
+        return 0.0;
+    }
+    // Just past the pane, out in the rain: nothing over it.
+    let beyond = Vector3::new(
+        hit.position.x + way.x * 0.5,
+        hit.position.y,
+        hit.position.z + way.z * 0.5,
+    );
+    let up = Vector3::new(0.0, ABOVE, 0.0);
+    if axcenity_physics::raycast(world, assets, beyond, up, &params).is_some() {
+        return 0.0;
+    }
+    let [dx, dz] = [hit.position.x - listener.x, hit.position.z - listener.z];
+    let away = (dx * dx + dz * dz).sqrt();
+    WINDOW / (1.0 + (away / NEAR).powi(2))
+}
+
+/// Where spot `index` is from the listener, along the ground (X and Z): 0
+/// right over it, the rest on a sunflower spiral evenly out to [`REACH`].
+fn spot_offset(index: usize) -> [f32; 2] {
+    if index == 0 {
+        return [0.0, 0.0];
+    }
+    let turn = std::f32::consts::PI * (3.0 - 5f32.sqrt());
+    let radius = REACH * (index as f32 / (SAMPLES - 1) as f32).sqrt();
+    let angle = turn * index as f32;
+    [radius * angle.cos(), radius * angle.sin()]
+}

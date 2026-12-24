@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use axcenity_core::weather::WEATHER_PRESETS;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
+use axcenity_editor_kit::numeric;
 use axcenity_render::DEFAULT_SNOW_THICKNESS;
 use axcenity_render::glam::{Vec2, Vec3};
 use axcenity_scene::{
@@ -339,11 +340,7 @@ pub fn show(
                 let mut int_val = intensity;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr("Intensity")).color(palette.text_weak));
-                    if ui
-                        .add(
-                            egui::Slider::new(&mut int_val, 0.0..=1.0)
-                                .clamping(egui::SliderClamping::Always),
-                        )
+                    if numeric::slider(ui, "int_val", &mut int_val, 0.0..=1.0, "")
                         .changed()
                     {
                         action = Some(WeatherInspectorAction::SetNumber(tr("Intensity"), int_val));
@@ -352,12 +349,7 @@ pub fn show(
                 let mut thick_val = snow_thickness;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
-                    if ui
-                        .add(
-                            egui::Slider::new(&mut thick_val, 0.0..=2.0)
-                                .clamping(egui::SliderClamping::Always)
-                                .suffix(" st"),
-                        )
+                    if numeric::slider(ui, "thick_val", &mut thick_val, 0.0..=2.0, "st")
                         .changed()
                     {
                         action = Some(WeatherInspectorAction::SetNumber("SnowThickness", thick_val));
@@ -454,11 +446,8 @@ pub fn show(
         if state.brush.is_active() || mask_count > 0 {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr("Brush")).color(palette.text_weak));
-                ui.add(
-                    egui::Slider::new(&mut state.brush.radius, 1.0..=16.0)
-                        .suffix(" st")
-                        .max_decimals(1),
-                );
+                let radius = &mut state.brush.radius;
+                numeric::slider(ui, "brush radius", radius, 1.0..=16.0, "st");
             });
             ui.horizontal(|ui| {
                 ui.checkbox(&mut state.brush.show_overlay, tr("Show Mask"));

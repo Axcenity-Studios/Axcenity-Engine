@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 pub mod acoustic_presets;
 pub mod footsteps;
+pub mod rain;
 mod spatial;
 
 pub use acoustic_presets::{ACOUSTIC_PRESETS, AcousticPreset};

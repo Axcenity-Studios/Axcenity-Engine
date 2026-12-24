@@ -29,6 +29,7 @@
 use axcenity_core::{
     CFrame, ClassName, Color3, InstanceId, Material, ParticleType, Value, Vector3, World,
 };
+use axcenity_editor_kit::numeric;
 use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_render::glam::Quat;
 use axcenity_scene::{orientation_from_rotation, rotation_from_orientation};
@@ -988,10 +989,7 @@ fn material(
                     continue;
                 };
                 ui.label(label);
-                if ui
-                    .add(egui::Slider::new(&mut value, 0.0..=1.0).max_decimals(2))
-                    .changed()
-                {
+                if numeric::slider(ui, property, &mut value, 0.0..=1.0, "").changed() {
                     actions.push(ToolAction::Set {
                         property,
                         value: Value::Number(value),
@@ -1113,7 +1111,7 @@ fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut 
                     continue;
                 };
                 ui.label(property);
-                if ui.add(egui::Slider::new(&mut value, range)).changed() {
+                if numeric::slider(ui, property, &mut value, range, "").changed() {
                     set(property, Value::Number(value));
                 }
                 ui.end_row();
@@ -1194,8 +1192,7 @@ fn glow(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>) {
             }
             ui.end_row();
             ui.label(tr("Strength"));
-            if ui
-                .add(egui::Slider::new(&mut strength, 0.0..=10.0).max_decimals(2))
+            if numeric::slider(ui, "strength", &mut strength, 0.0..=10.0, "")
                 .on_hover_text(tr(
                     "0 is no glow. Above 1 it blooms (with bloom on in Lighting).",
                 ))
