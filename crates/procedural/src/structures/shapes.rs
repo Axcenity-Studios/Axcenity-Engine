@@ -202,17 +202,34 @@ pub(crate) fn loft(frames: &[Frame], sections: &[Vec<DVec2>], rough: f64) -> Bod
         .iter()
         .map(|ring| ring.iter().copied().sum::<DVec3>() / m as f64)
         .collect();
-    // Round each section, U along the road and V round the outline.
+    // Round each section, U along the road and V round the outline (as
+    // the first section measures it). Each side's V is pinned at its
+    // higher end and runs its own length down from there at each frame,
+    // so where a section changes (a wall whose foot steps down onto a
+    // pier) its texture neither slides nor stretches.
+    let mut starts = Vec::with_capacity(m);
+    let mut v = 0.0;
+    for j in 0..m {
+        let side = sections[0][j].distance(sections[0][(j + 1) % m]);
+        starts.push((v, side, sections[0][j].y >= sections[0][(j + 1) % m].y));
+        v += side;
+    }
+    let side_v = |k: usize, j: usize| {
+        let (start, first, high_first) = starts[j];
+        let side = sections[k][j].distance(sections[k][(j + 1) % m]);
+        if high_first {
+            (start / TILE, (start + side) / TILE)
+        } else {
+            ((start + first - side) / TILE, (start + first) / TILE)
+        }
+    };
     for k in 0..n - 1 {
         let inside = (middles[k] + middles[k + 1]) / 2.0;
-        let mut v = 0.0;
         for j in 0..m {
             let j2 = (j + 1) % m;
             let quad = [world[k][j], world[k][j2], world[k + 1][j2], world[k + 1][j]];
-            let side = sections[k][j].distance(sections[k][j2]);
             let (u0, u1) = (frames[k].along / TILE, frames[k + 1].along / TILE);
-            let (v0, v1) = (v / TILE, (v + side) / TILE);
-            v += side;
+            let ((v0, v1), (w0, w1)) = (side_v(k, j), side_v(k + 1, j));
             let mut normal = (quad[1] - quad[0]).cross(quad[2] - quad[0])
                 + (quad[2] - quad[0]).cross(quad[3] - quad[0]);
             if normal.length_squared() < 1e-14 {
@@ -225,7 +242,7 @@ pub(crate) fn loft(frames: &[Frame], sections: &[Vec<DVec2>], rough: f64) -> Bod
             }
             let normal = normal.normalize();
             let base = body.positions.len() as u32;
-            for (p, uv) in quad.iter().zip([[u0, v0], [u0, v1], [u1, v1], [u1, v0]]) {
+            for (p, uv) in quad.iter().zip([[u0, v0], [u0, v1], [u1, w1], [u1, w0]]) {
                 push(&mut body, *p, normal, uv);
             }
             let tris = if flip {
@@ -454,5 +471,41 @@ mod tests {
             assert!(facing.dot((a + b + c) / 3.0 - middle) > 0.0);
         }
         assert_eq!(body.pieces.len(), 1);
+    }
+
+    #[test]
+    fn a_wall_whose_foot_steps_down_keeps_its_texture_still_and_unstretched() {
+        // A wall along X whose foot drops from 5 under its top to 30 under
+        // it in one step, as an arch's spandrel meets a pier.
+        let frames = frames(&[DVec3::ZERO, DVec3::new(2.0, 0.0, 0.0)]);
+        let sections = [rect(-1.0, 1.0, -5.0, 0.0), rect(-1.0, 1.0, -30.0, 0.0)];
+        let body = loft(&frames, &sections, 0.0);
+        // Each side face's corners: (height, V) at the near and far frame.
+        let mut sides = Vec::new();
+        for quad in body.positions.chunks(4).zip(body.uvs.chunks(4)) {
+            let (p, uv) = quad;
+            if p.len() < 4 || (p[0][2] - p[1][2]).abs() > 1e-4 {
+                continue;
+            }
+            sides.push((p.to_vec(), uv.to_vec()));
+        }
+        assert!(!sides.is_empty());
+        for (p, uv) in sides {
+            // V spans each edge's own height at each frame, and the top's V
+            // is the same at both frames.
+            for (a, b) in [(0, 1), (3, 2)] {
+                let dv = (uv[a][1] - uv[b][1]).abs() * TILE as f32;
+                let dy = (p[a][1] - p[b][1]).abs();
+                assert!((dv - dy).abs() < 1e-3, "{dv} {dy}");
+            }
+            let top = |a: usize, b: usize| {
+                if p[a][1] > p[b][1] {
+                    uv[a][1]
+                } else {
+                    uv[b][1]
+                }
+            };
+            assert!((top(0, 1) - top(3, 2)).abs() < 1e-4, "{uv:?}");
+        }
     }
 }
