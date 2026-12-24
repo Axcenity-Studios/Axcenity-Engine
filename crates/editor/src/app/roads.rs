@@ -969,7 +969,15 @@ impl EditorApp {
                 if known.contains(&look) || looks.contains(&look) {
                     continue;
                 }
-                if project.join(texture).is_file() {
+                // Its mesh too: a look written before patches had one
+                // (2026-12-24) is written again, for the road's RaisedPatch.
+                let files = look.0.files(look.1);
+                let there = files
+                    .all()
+                    .into_iter()
+                    .chain(files.bank.as_deref())
+                    .all(|file| project.join(file).is_file());
+                if there {
                     known.push(look);
                 } else {
                     looks.push(look);

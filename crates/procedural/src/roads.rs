@@ -1550,7 +1550,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // Only its wear (a worn trail).
         let results = wear
             .iter()
-            .filter_map(|placed| add_wear(world, id, placed))
+            .flat_map(|placed| add_wear(world, id, placed))
             .collect();
         return (results, Vec::new(), None);
     }
@@ -1677,7 +1677,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         ));
     }
     results.extend(crate::junction_control::add(world, id, &path));
-    results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
+    results.extend(wear.iter().flat_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
 }
 
@@ -2276,12 +2276,36 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
 }
 
 /// A wear decal in the road `generator`.
-fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Option<InstanceId> {
-    add_instance(
+/// A wear decal and what comes with it: its look's own mesh standing up
+/// off the road (a curb's silt bank, a patch's raised fill,
+/// [`PlacedWear::road_parts`]) and the damp band up a curb's foot.
+fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Vec<InstanceId> {
+    let mut added: Vec<InstanceId> = add_instance(
         world,
         generator,
         ClassName::ProjectedDecal,
         "Wear",
         placed.properties(),
     )
+    .into_iter()
+    .collect();
+    for (name, properties) in placed.road_parts() {
+        added.extend(add_instance(
+            world,
+            generator,
+            ClassName::MeshPart,
+            name,
+            properties,
+        ));
+    }
+    if let Some(properties) = placed.curb_foot() {
+        added.extend(add_instance(
+            world,
+            generator,
+            ClassName::ProjectedDecal,
+            "CurbFoot",
+            properties,
+        ));
+    }
+    added
 }

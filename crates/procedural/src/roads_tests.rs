@@ -489,6 +489,62 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
         worn.iter()
             .all(|(_, at)| at.z.abs() <= 10.0 && at.x.abs() <= 61.0)
     );
+    // Patches stand proud on their own raised mesh, and the leaves against
+    // a curb lie on a bank of silt with the curb's damp foot behind: each
+    // at its decal, its box the look's own size, needing no file read.
+    let pieces = made(&world, street_path);
+    let named = |name: &str| -> Vec<InstanceId> {
+        pieces
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, id)| *id)
+            .collect()
+    };
+    let raised_decals = worn.iter().filter(|(d, _)| {
+        matches!(
+            d,
+            WearDecal::SealedPatch
+                | WearDecal::ColdPatch
+                | WearDecal::TrenchPatch
+                | WearDecal::SealedCracks
+        )
+    });
+    let raised = named("RaisedPatch");
+    assert_eq!(raised.len(), raised_decals.clone().count(), "{worn:?}");
+    let banks = named("DirtBank");
+    let leaves = worn
+        .iter()
+        .filter(|(d, _)| *d == WearDecal::CurbLeaves)
+        .count();
+    assert_eq!(banks.len(), leaves);
+    assert_eq!(named("CurbFoot").len(), leaves);
+    for &part in raised.iter().chain(&banks) {
+        let instance = world.get(part).unwrap();
+        assert_eq!(instance.class(), ClassName::MeshPart);
+        let mesh = instance.property("MeshId").and_then(Value::as_str).unwrap();
+        assert!(mesh.starts_with("assets/decals/"), "{mesh}");
+        assert_eq!(instance.property("CanCollide"), Some(&Value::Bool(false)));
+        let at = vector(&world, part, "Position");
+        assert!(
+            worn.iter()
+                .any(|(_, decal_at)| (at.x - decal_at.x).abs() < 6.0
+                    && (at.z - decal_at.z).abs() < 3.0),
+            "{at} by no decal"
+        );
+    }
+    // Each its kind's box at its decal's scale (roads lay them at 80% to
+    // 120% of their real size).
+    for (decal, _) in raised_decals {
+        let size = Vec3::from_array(decal.mesh_size(1.0).unwrap());
+        assert!(
+            raised.iter().any(|&part| {
+                let got = vector(&world, part, "Size");
+                let scale = got.x / size.x;
+                (0.79..=1.21).contains(&scale) && (got - size * scale).abs().max_element() < 1e-3
+            }),
+            "no RaisedPatch the size of {decal:?}'s"
+        );
+    }
     // The same road wears the same way again.
     let again = {
         let mut other = World::new();
