@@ -881,9 +881,11 @@ pub(super) fn casters_in_views(
                 .cut_out
                 .filter(|cut_out| stand_in || near || cut_out.every_cascade)
                 .map(|cut_out| cut_out.material);
+            // Through its holes too (CA3): a cut-out's clusters keep each
+            // leaf's outline.
             let full = caster
                 .clusters
-                .filter(|_| !stand_in && material.is_none())
+                .filter(|_| !stand_in)
                 .and_then(|full| clustered.and_then(|clustered| clustered(full)));
             Some((full.unwrap_or(mesh), material))
         };
