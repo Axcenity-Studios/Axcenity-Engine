@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Wide roads get a solid double centre line"
+details = "A road drawn with two or more lanes each way is marked down the middle with a solid double yellow line instead of a dashed one."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
