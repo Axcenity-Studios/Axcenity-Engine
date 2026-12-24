@@ -55,6 +55,7 @@ TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
+FINISHES = ASSETS / "finishes"
 WEAR_DECALS = ASSETS / "decals"
 ROADS = ASSETS / "roads" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
@@ -541,6 +542,67 @@ def debris(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+# The floor plan's wall finishes (assets/finishes/bake.py): each one's
+# ambientCG set, or None for the ones the script draws itself.
+FINISH_MAPS = {
+    "brick": "Bricks059",
+    "lap_siding": "WoodSiding009",
+    "board_and_batten": "WoodSiding005",
+    "fieldstone": "Bricks102",
+    "stucco": "Plaster003",
+    "concrete": "Concrete017",
+    "metal_cladding": "CorrugatedSteel007A",
+    "drywall": "PaintedPlaster017",
+    "old_brick": "Bricks090",
+    "wood_paneling": "WoodFloor040",
+    "venetian_plaster": "Plaster005",
+    "wood_shingles": None,
+    "subway_tile": None,
+    "floral_wallpaper": None,
+    "geometric_wallpaper": None,
+    "wainscoting": None,
+}
+
+
+def finishes(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Wall finishes")
+    out.append(
+        fill(
+            "assets/finishes/ (built into the editor and written into a project "
+            "when a floor plan uses one) are baked by bake.py: eleven from "
+            "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
+            "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
+            "ambient occlusion maps; the wood shingles, subway tile, both "
+            "wallpapers and the wainscoting drawn by the script itself, and the "
+            "concrete's form joints and tie holes drawn over its photo. Licence "
+            f"of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(FINISHES):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next(
+            (p for p in sorted(FINISH_MAPS, key=len, reverse=True) if name.startswith(p + "_")),
+            None,
+        )
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to FINISH_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, set_id in FINISH_MAPS.items():
+        if prefix not in used:
+            continue
+        source = (
+            f"{set_id} by Lennart Demes (https://ambientcg.com/a/{set_id})"
+            if set_id
+            else "Drawn by assets/finishes/bake.py (Axcenity Engine's own)"
+        )
+        out.append(item(f"{source}: {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
 def wear_decals(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Wear decals")
     out.append(
@@ -823,6 +885,7 @@ def generate() -> tuple[str, Problems]:
         ground(credited, problems),
         surfaces(credited, problems),
         debris(credited, problems),
+        finishes(credited, problems),
         wear_decals(credited, problems),
         roads(credited, problems),
         footsteps(credited, problems),

@@ -214,6 +214,38 @@ FloorPlan.Breakable: boolean
 
 If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 
+#### OutsideFinish
+
+```luau
+FloorPlan.OutsideFinish: any
+```
+
+The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
+
+#### OutsideFinishColor
+
+```luau
+FloorPlan.OutsideFinishColor: Color
+```
+
+The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
+
+#### InsideFinish
+
+```luau
+FloorPlan.InsideFinish: any
+```
+
+The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.
+
+#### InsideFinishColor
+
+```luau
+FloorPlan.InsideFinishColor: Color
+```
+
+The colour the inside finish is tinted; white (the default) shows it as pictured.
+
 ### Functions
 
 #### AddWalls
