@@ -316,10 +316,16 @@ fn a_cutting_down_to_a_tunnel_stays_put_and_out_of_the_ground_once_applied() {
         .filter(|p| hill(p.x) > p.y + 1.0 && hill(p.x) - p.y < crate::elevation::TUNNEL_COVER - 1.0)
         .collect();
     assert!(cutting.len() > 10, "{}", cutting.len());
+    // (but for the cells opened under each portal's face)
+    let mut drawn = 0;
     for point in cutting {
-        let ground = placement.ground_y(data, point.x, point.z).unwrap();
+        let Some(ground) = placement.ground_y(data, point.x, point.z) else {
+            continue;
+        };
+        drawn += 1;
         assert!(ground < point.y + 0.2, "buried at {point}: ground {ground}");
     }
+    assert!(drawn > 10, "{drawn}");
 }
 
 #[test]
