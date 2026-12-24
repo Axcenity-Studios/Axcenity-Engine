@@ -424,18 +424,20 @@ def needle_maps(src: Path, out: Path):
     size = 1024
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    # Near the needle ground's own colours, so a carpet deepens the floor
-    # rather than lying on it as a lighter patch.
+    # Lighter than the needle ground, each outlined darker, so the needles
+    # read one by one over its shaded gaps (the engine shots of 2026-12-24
+    # showed the carpet as smooth soil beside Paul's target).
     looks = [
-        ((128, 78, 44), 0.40),  # russet
-        ((146, 100, 56), 0.28),  # ochre
-        ((96, 72, 52), 0.24),  # old grey-brown
-        ((104, 96, 52), 0.08),  # fresh, still greenish
+        ((150, 96, 56), 0.34),  # russet
+        ((172, 128, 80), 0.28),  # ochre tan
+        ((128, 108, 86), 0.22),  # old grey-brown
+        ((184, 158, 118), 0.10),  # bleached
+        ((112, 104, 58), 0.06),  # fresh, still greenish
     ]
     colours = [c for c, _ in looks]
     weights = np.array([w for _, w in looks])
     middle = size / 2
-    for _ in range(240):
+    for _ in range(320):
         base = colours[rng.choice(len(colours), p=weights / weights.sum())]
         shade = rng.uniform(0.8, 1.15)
         # Inside a round card, thinning out to its rim, so no straight
@@ -456,7 +458,12 @@ def needle_maps(src: Path, out: Path):
                 a = angle + spread + bend * t
                 points.append((x + math.cos(a) * length * t, y + math.sin(a) * length * t))
             colour = tuple(int(min(255, c * shade * rng.uniform(0.92, 1.08))) for c in base) + (255,)
-            draw.line(points, fill=colour, width=int(rng.uniform(5, 8)), joint="curve")
+            width = int(rng.uniform(5, 8))
+            # Its shaded side and the gap it lies over: a darker, wider line
+            # under it, a little off to one side.
+            dark = tuple(int(c * 0.45) for c in colour[:3]) + (255,)
+            draw.line([(px + 1.5, py + 2.5) for px, py in points], fill=dark, width=width + 3, joint="curve")
+            draw.line(points, fill=colour, width=width, joint="curve")
         # The sheath where a pair meets: a darker dot.
         draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(70, 48, 32, 255))
     pixels = np.asarray(image, np.float32) / 255.0
@@ -1715,7 +1722,9 @@ def build(src: Path, names: list[str]) -> None:
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
-        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 34, 0.42 * UNITS_PER_METRE, 41, (50, 84), (30, 80), 0.05 * UNITS_PER_METRE, grass_keys, 0.7)),
+        # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
+        # fountaining out every way, the outer ones arching to the sand.
+        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

@@ -44,8 +44,8 @@ SETS = {
 # engine shots against his target); Mud Forest read
 # near black in a swamp, lifted to a wet olive brown (his next notes).
 GRADES = {
-    "dune_sand": (206, 170, 112),
-    "needle_litter": (134, 104, 68),
+    "dune_sand": (198, 166, 126),
+    "needle_litter": (112, 86, 58),
     "swamp_mud": (84, 68, 46),
 }
 # Sets whose colour is shaded by their own height, darker in the hollows

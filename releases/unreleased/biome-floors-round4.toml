@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Richer taiga floor, an open swamp and softer desert tufts"
+details = "The Taiga Forest biome's floor is covered: fallen needles you can see one by one, and far more cones, bark, twigs, stones, saplings and moss mounds. The Swamp has a few thin dead trees in place of big willows, and muted duckweed along its reeds. Desert Dunes have soft, round dry-grass tufts and no dark sticks, on paler sand."
+features = ["terrain.studio"]
+prs = []
