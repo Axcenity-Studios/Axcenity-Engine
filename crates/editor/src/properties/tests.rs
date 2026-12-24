@@ -1358,7 +1358,7 @@ mod number_rule_tests {
         for _ in 0..3 {
             frame(Vec::new(), &world);
         }
-        let range = axcenity_editor_kit::numeric::slider_track(&ctx, "EV Range")
+        let range = axcenity_editor_kit::numeric::slider_track(&ctx, "MinExposure")
             .expect("EV Range is a range row");
         // -2 of -8 to 8: three eighths of the way along.
         let start = egui::pos2(egui::lerp(range.x_range(), 0.375), range.center().y);
@@ -1426,6 +1426,121 @@ mod number_rule_tests {
         for hidden in ["Compensation", "EV Range"] {
             assert!(!has(&shown, hidden), "{hidden}: {shown:?}");
         }
+        // In stops, as Compensation is: a multiplier of 1 is 0 EV.
+        assert!(has(&shown, "0.00"), "{shown:?}");
+        assert!(has(&shown, "EV"), "{shown:?}");
         snap(&world, "properties-exposure-fixed.png");
+    }
+
+    /// Paul's polish (2026-12-24): every number in Lighting is a scrub box
+    /// with its unit inside, the fog's start and end are one Distance
+    /// range spread by orders of size, settings that do nothing are hidden
+    /// (the sun's lux in artistic units, the shadows' distance and
+    /// softness with shadows off), and the header names Lighting once.
+    #[test]
+    fn lighting_numbers_are_scrub_boxes_and_the_fog_is_one_range() {
+        let mut world = World::new();
+        let lighting = world.lighting();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        let shown = shown_with_filter(&world, lighting, "");
+        assert!(has(&shown, "Distance"), "{shown:?}");
+        assert!(
+            has(&shown, "units"),
+            "fog and shadow distances say their unit: {shown:?}"
+        );
+        for gone in ["End", "Fog End", "Sun Illuminance", "lux"] {
+            assert!(!has(&shown, gone), "{gone}: {shown:?}");
+        }
+        assert_eq!(
+            shown.iter().filter(|text| *text == "Lighting").count(),
+            2,
+            "the header names it once, its Name box once: {shown:?}"
+        );
+        world
+            .set_property(
+                lighting,
+                "LightUnits",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "LightUnits".to_owned(),
+                    item: "Physical".to_owned(),
+                }),
+            )
+            .unwrap();
+        world
+            .set_property(lighting, "ShadowsEnabled", Value::Bool(false))
+            .unwrap();
+        let shown = shown_with_filter(&world, lighting, "");
+        assert!(
+            has(&shown, "Sun Illuminance") && has(&shown, "lux"),
+            "{shown:?}"
+        );
+        assert!(!has(&shown, "Softness"), "{shown:?}");
+
+        // The far end, dragged a tenth of the box to the left: by orders of
+        // size, from 100,000 to about 40,000 units; the start stays.
+        let ctx = theme::test_context();
+        let mut edits = Vec::new();
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(300.0, 1400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if let Some(edit) = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        false,
+                        &[],
+                        |_| {},
+                    ) {
+                        edits.push(edit);
+                    }
+                });
+            });
+        };
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        let range = axcenity_editor_kit::numeric::slider_track(&ctx, "FogStart")
+            .expect("the fog's distance is a range row");
+        let start = egui::pos2(range.right() - 2.0, range.center().y);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(start), button(true)]);
+        for step in [-5.0, -11.0] {
+            frame(vec![egui::Event::PointerMoved(
+                start + egui::vec2(step, 0.0),
+            )]);
+        }
+        frame(vec![button(false)]);
+        let values = edits
+            .iter()
+            .rev()
+            .find_map(|edit| match edit {
+                Edit::Properties { values, .. } => Some(values.clone()),
+                _ => None,
+            })
+            .expect("the range row sent an edit");
+        match values[..] {
+            [
+                ("FogStart", Value::Number(near)),
+                ("FogEnd", Value::Number(far)),
+            ] => {
+                assert_eq!(near, 0.0);
+                assert!((30_000.0..50_000.0).contains(&far), "{far}");
+            }
+            ref other => panic!("{other:?}"),
+        }
     }
 }
