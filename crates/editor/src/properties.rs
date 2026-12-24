@@ -278,14 +278,7 @@ pub fn show(
                     ui.label(egui::RichText::new(summary).color(palette.text_weak));
                 }
             }
-            let plan = matches!(
-                instance.class(),
-                ClassName::FloorPlan
-                    | ClassName::PlanWall
-                    | ClassName::PlanOpening
-                    | ClassName::PlanRoom
-            );
-            let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
+            let generator = axcenity_core::spline::is_generator(instance.class());
             if !playing
                 && generator
                 && ui
@@ -298,7 +291,7 @@ pub fn show(
                 edit = Some(Edit::BakeSpline);
             }
             if !playing
-                && ((generator && instance.class() != ClassName::BuildingGenerator && !plan)
+                && ((generator && instance.class() != ClassName::BuildingGenerator)
                     || instance.class() == ClassName::Spline)
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, tr("Flatten Terrain Along")))

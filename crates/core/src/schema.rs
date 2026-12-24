@@ -132,11 +132,6 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "BuildingRoofStyle",
         items: &["Flat", "Gable"],
     },
-    // What a FloorPlan's PlanOpening is (world building).
-    PropertyEnum {
-        name: "PlanOpeningKind",
-        items: &["Door", "Window", "Opening"],
-    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

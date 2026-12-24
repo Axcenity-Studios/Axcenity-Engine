@@ -23,7 +23,6 @@ Map only. Open the one file that matches the change.
 - Code tabs and file watching: [editor/scripts.md](editor/scripts.md)
 - Import and the Animation panel: [editor/import.md](editor/import.md)
 - Build tools: [editor/building.md](editor/building.md)
-- Floor plans (walls, openings, rooms): [editor/floor-plans.md](editor/floor-plans.md)
 - Physics Drop (parts fall and settle in edit mode): [editor/physics-drop.md](editor/physics-drop.md)
 - Assets panel: [editor/assets.md](editor/assets.md)
 - Server, client, and modules in the editor: [editor/sides.md](editor/sides.md)

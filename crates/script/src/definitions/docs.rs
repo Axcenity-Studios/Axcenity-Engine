@@ -4083,119 +4083,6 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its parts are solid.",
     ),
     (
-        ClassName::FloorPlan,
-        "Position",
-        "Where the plan's ground is, in units: the top of its room floors, and the foot of its walls. Its walls, openings and rooms are placed from here.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "Orientation",
-        "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "WallHeight",
-        "How tall its walls are, in units, unless a wall sets its own Height. 10 by default.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "WallThickness",
-        "How thick its walls are, in units, unless a wall sets its own Thickness. 1 by default.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "WallMaterial",
-        "What its walls are made of.",
-    ),
-    (ClassName::FloorPlan, "WallColor", "Its walls' color."),
-    (
-        ClassName::FloorPlan,
-        "TrimColor",
-        "The color of its door and window frames.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "FloorThickness",
-        "How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "CanCollide",
-        "If true (the default), its walls, frames and floors are solid.",
-    ),
-    (
-        ClassName::PlanWall,
-        "Start",
-        "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
-    ),
-    (
-        ClassName::PlanWall,
-        "End",
-        "The other end of the wall on its FloorPlan, in units.",
-    ),
-    (
-        ClassName::PlanWall,
-        "Height",
-        "How tall it is, in units. 0 (the default) takes its FloorPlan's WallHeight.",
-    ),
-    (
-        ClassName::PlanWall,
-        "Thickness",
-        "How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Wall",
-        "The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Kind",
-        "Door, Window (with a frame, sill and glass) or Opening (a plain hole).",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Offset",
-        "How far along its wall its middle is, in units from the wall's Start. Kept inside the wall.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Width",
-        "How wide its hole is, in units.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Height",
-        "How tall its hole is, in units, up to the top of its wall.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Sill",
-        "How far above the floor its hole starts, in units. A door's is 0.",
-    ),
-    (
-        ClassName::PlanRoom,
-        "Point",
-        "A point inside the room on its FloorPlan, in units: the room is the smallest space the walls close round it. Where no walls close round it, it makes nothing.",
-    ),
-    (
-        ClassName::PlanRoom,
-        "Floor",
-        "If true (the default), it lays a floor over the room, under the plan's ground.",
-    ),
-    (
-        ClassName::PlanRoom,
-        "FloorMaterial",
-        "What its floor is made of.",
-    ),
-    (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
-    (
-        ClassName::PlanRoom,
-        "Ceiling",
-        "If true, it lays a ceiling under the top of its walls.",
-    ),
-    (ClassName::PlanRoom, "CeilingColor", "Its ceiling's color."),
-    (
         ClassName::ThirdPersonController,
         "Movement",
         "\"Walk\", \"Run\" or \"Crouch\", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set \"\" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.",
@@ -7567,18 +7454,6 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::BuildingGenerator => {
             "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
-        }
-        ClassName::FloorPlan => {
-            "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings and PlanRooms in it; it stands on its own flat ground at Position, turned round Y by Orientation. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."
-        }
-        ClassName::PlanWall => {
-            "Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved."
-        }
-        ClassName::PlanOpening => {
-            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame, a window a frame, a sill and glass. Its parts are made again on every device whenever the plan changes and are never saved."
-        }
-        ClassName::PlanRoom => {
-            "Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."

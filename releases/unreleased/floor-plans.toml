@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: draw walls, doors, windows and rooms from above"
-details = "Insert a Floor Plan and draw a building's walls from above: click corner after corner with the Wall tool, or drag a Room. Walls join cleanly at corners, T-joins and crossings, and every closed space gets a floor. The Door, Window and Opening tools cut a wall where you click, with frames and glass. Drag a corner, a wall or an opening to change it, each one undo step, and Bake turns the plan into ordinary parts. Try the Hello Floor Plans sample."
-features = ["editor.floor-plans"]
-prs = [1012]

@@ -190,12 +190,7 @@ impl EditorApp {
                 return;
             }
             Edit::BakeSpline => {
-                // A floor plan bakes whole: one wall alone would leave
-                // its neighbours' corners open.
-                match axcenity_procedural::floor_plan::plan_of(&self.world, id) {
-                    Some(plan) => self.bake_floor_plan(plan),
-                    None => self.bake_spline(id),
-                }
+                self.bake_spline(id);
                 return;
             }
             Edit::FlattenTerrainAlong => {
