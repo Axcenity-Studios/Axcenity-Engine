@@ -245,6 +245,12 @@ pub(crate) struct Worn {
 pub(crate) struct Skin {
     pub(crate) model: Arc<Model>,
     pub(crate) posed: Arc<Posed>,
+    /// The body with every triangle, where `model` (as drawn) leaves out
+    /// the skin under the clothes (`Assets::hide_regions`: the same
+    /// corners, fewer triangles). Ties need the skin under the cloth: tied
+    /// to the drawn body alone, a garment found almost none of it and was
+    /// left as its skinning put it (the engine film of 2026-12-24).
+    pub(crate) whole: Option<Arc<Model>>,
     /// From the body model's fitted space into the world.
     pub(crate) place: Mat4,
 }
@@ -392,8 +398,20 @@ impl Tied {
                 cells.entry(cell(at)).or_default().push((index, corner));
             }
         }
-        // Each skin corner's triangles.
-        let around: Vec<Vec<Vec<u32>>> = model
+        // Each skin corner's triangles, the ones under the clothes too.
+        let triangles = skin
+            .whole
+            .as_deref()
+            .filter(|whole| {
+                whole.primitives.len() == model.primitives.len()
+                    && whole
+                        .primitives
+                        .iter()
+                        .zip(&model.primitives)
+                        .all(|(whole, drawn)| whole.positions.len() == drawn.positions.len())
+            })
+            .unwrap_or(model);
+        let around: Vec<Vec<Vec<u32>>> = triangles
             .primitives
             .iter()
             .zip(&world)
@@ -496,7 +514,7 @@ impl Tied {
             if best.sqrt() > loose + search * 0.5 {
                 continue;
             }
-            let indices = &model.primitives[index].indices;
+            let indices = &triangles.primitives[index].indices;
             let mut found = None;
             let mut gap = f32::INFINITY;
             for &t in &around[index][corner] {

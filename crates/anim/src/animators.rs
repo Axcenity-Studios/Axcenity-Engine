@@ -555,10 +555,23 @@ impl Animators {
             return None;
         }
         let place = ragdoll::placement_with(world, part, glam::Mat4::IDENTITY)?;
+        // A body hiding the skin under its clothes: the same body whole,
+        // for the ties to find the skin under the cloth.
+        let whole = world
+            .get(part)
+            .and_then(|instance| instance.property("MeshId").and_then(Value::as_str))
+            .and_then(|mesh_id| match axcenity_assets::split_hidden(mesh_id) {
+                (base, Some(_)) => match assets.model_slot(base) {
+                    Slot::Ready(whole) => Some(whole),
+                    _ => None,
+                },
+                _ => None,
+            });
         Some(crate::garment_cloth::Skin {
             model,
             posed,
             place,
+            whole,
         })
     }
 

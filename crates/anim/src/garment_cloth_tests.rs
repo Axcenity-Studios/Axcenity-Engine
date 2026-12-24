@@ -391,6 +391,7 @@ fn worn_on_body(
         model: body.clone(),
         posed: std::sync::Arc::new(body_posed),
         place: body_rig.fit.inverse(),
+        whole: None,
     };
     crate::garment_cloth::Worn {
         garment: InstanceId::from_bits(1),
@@ -761,4 +762,65 @@ fn ties_cost() {
         }
         eprintln!("{path}: {times:?} ms an update (tied, ms)");
     }
+}
+
+/// The engine draws the body without the skin its clothes cover
+/// (`Assets::hide_regions`), so the ties find the skin under the cloth on
+/// the same body whole (`Skin::whole`). Tied to the drawn body alone, the
+/// shirt found almost none of the skin under it and was left as its
+/// skinning put it (the engine film of 2026-12-24 showed no change).
+#[test]
+fn cloth_is_tied_to_the_skin_its_body_hides_under_it() {
+    let assets = assets();
+    // The body as a game's character wears it (the human base's own).
+    const PARTS_BODY: &str = "assets/characters/human/HumanParts.glb#AxcenityHuman/Body";
+    let body = assets.model_blocking(PARTS_BODY).expect("the body loads");
+    let rig = body.rig.clone().expect("a skeleton");
+    let mut hiding = axcenity_assets::RegionHiding::regions(String::new(), Vec::new());
+    hiding.covers = [SHIRT, JEANS]
+        .map(|path| path.replace(".glb", ".cover.png"))
+        .to_vec();
+    let id = assets.hide_regions(PARTS_BODY, &std::sync::Arc::new(hiding));
+    let hidden = assets.model_blocking(&id).expect("the covered body loads");
+    let drawn = |a: usize| hidden.primitives[a].indices.len();
+    assert!(
+        drawn(0) < body.primitives[0].indices.len() * 9 / 10,
+        "the clothes hide the skin under them: {} of {} left",
+        drawn(0),
+        body.primitives[0].indices.len()
+    );
+    let on_drawn_body =
+        |pose: &dyn Fn(&axcenity_assets::Rig) -> Vec<axcenity_assets::BoneTransform>,
+         whole: bool| {
+            let mut worn = worn_on_body(&assets, SHIRT, pose);
+            worn.skin = Some(crate::garment_cloth::Skin {
+                model: hidden.clone(),
+                posed: std::sync::Arc::new(hidden.pose(&pose(&rig)).expect("posed")),
+                place: rig.fit.inverse(),
+                whole: whole.then(|| body.clone()),
+            });
+            worn
+        };
+    let landing_on = |whole: bool| {
+        let rest = on_drawn_body(&|rig| rig.rest_pose(), whole);
+        let sim = crate::garment_cloth::Sim::new(&rest).expect("simulated");
+        let back = upper_back(&sim.skinned(&rest));
+        let landing = on_drawn_body(&|rig| take_pose("Land", 0.35, rig), whole);
+        let at = |targets: Vec<Vec3>| back.iter().map(|&i| targets[i]).collect::<Vec<_>>();
+        let own = median(off_skin(&landing, &at(sim.skinned(&landing))));
+        let taut = median(off_skin(&landing, &at(sim.targets(&landing))));
+        (own, taut)
+    };
+    let (own, taut) = landing_on(true);
+    eprintln!("hidden body, tied whole: the back {own} m off the skin skinned, {taut} m taut");
+    assert!(
+        taut < own * 0.85,
+        "the back stood {taut} m off the skin, skinned {own} m"
+    );
+    let (own, untied) = landing_on(false);
+    eprintln!("hidden body, tied to what's drawn: {own} m skinned, {untied} m");
+    assert!(
+        untied > taut,
+        "the drawn body alone ties less: {untied} m against {taut} m"
+    );
 }
