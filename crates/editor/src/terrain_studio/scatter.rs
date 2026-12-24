@@ -38,6 +38,12 @@ pub struct RulePreset {
     pub underwater: bool,
     /// Whether it floats on water, and only there (`Floats`).
     pub floats: bool,
+    /// Units from a water's edge it keeps within (`ShoreWidth`), 0 for
+    /// anywhere.
+    pub shore: f64,
+    /// Units round what the rules before it placed that it keeps within
+    /// (`GatherRadius`), 0 for anywhere.
+    pub gather: f64,
 }
 
 impl RulePreset {
@@ -64,6 +70,8 @@ impl RulePreset {
             ("SinkDepth", Value::Number(self.sink)),
             ("Underwater", Value::Bool(self.underwater)),
             ("Floats", Value::Bool(self.floats)),
+            ("ShoreWidth", Value::Number(self.shore)),
+            ("GatherRadius", Value::Number(self.gather)),
         ];
         if let Some(below) = self.below {
             properties.push((
@@ -101,6 +109,8 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     sink: 0.6,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 /// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
 /// tall, about 20 across), for mountains and the north.
@@ -132,6 +142,8 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     sink: 0.2,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -155,6 +167,8 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     sink: 2.5,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 /// Boulders on gentle and middling slopes, in groups, leaning with them.
 pub const BOULDERS: RulePreset = RulePreset {
@@ -176,6 +190,8 @@ pub const BOULDERS: RulePreset = RulePreset {
     sink: 0.6,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 /// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
 /// fallen oak leaves lying to the ground, cushions of moss, ferns in
@@ -203,6 +219,8 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     sink: 0.0,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 pub const MOSS_PATCHES: RulePreset = RulePreset {
     name: "Moss Patches",
@@ -273,7 +291,7 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
     spacing: 5.0,
-    density: 2.0,
+    density: 4.0,
     avoid: 1.5,
     clumping: 0.5,
     clump_size: 30.0,
@@ -329,22 +347,37 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
 pub const NEEDLE_CARPET: RulePreset = RulePreset {
     name: "Needle Carpet",
     models: "assets/plants/NeedleCarpet.glb",
-    spacing: 3.0,
-    density: 11.0,
+    spacing: 2.5,
+    density: 16.0,
     clumping: 0.1,
     clump_size: 30.0,
-    scale: (0.8, 1.3),
+    scale: (1.1, 1.6),
     seed: 167.0,
     lean: 0.9,
     sink: 0.0,
     ..LEAF_DRIFTS
+};
+/// A pine floor's fallen wood: twigs and sticks twice as thick on the
+/// ground as under broadleaves, in patches (Paul's target image,
+/// 2026-12-24), with fewer stones.
+pub const TAIGA_STICKS: RulePreset = RulePreset {
+    name: "Fallen Sticks",
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+             assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
+             assets/debris/ForestBranch.glb; assets/debris/ForestLog.glb; \
+             assets/debris/ForestPebble.glb",
+    density: 7.0,
+    clumping: 0.5,
+    clump_size: 18.0,
+    seed: 173.0,
+    ..FOREST_DEBRIS
 };
 /// Flakes of pine bark under the conifers, the odd one face down.
 pub const BARK_CHIPS: RulePreset = RulePreset {
     name: "Bark Chips",
     models: "assets/plants/BarkChips.glb",
     spacing: 3.5,
-    density: 3.0,
+    density: 5.0,
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -376,42 +409,48 @@ pub const CATTAILS: RulePreset = RulePreset {
     name: "Cattails",
     models: "assets/plants/Cattails.glb",
     spacing: 3.0,
-    density: 7.0,
+    density: 14.0,
     max_slope: 15.0,
-    clumping: 0.75,
+    clumping: 0.5,
     clump_size: 30.0,
     scale: (0.8, 1.2),
     seed: 131.0,
     lean: 0.0,
     sink: 0.05,
     underwater: true,
+    // In the shallows and on the bank, round the water's edge.
+    shore: 3.0,
     ..LEAF_DRIFTS
 };
 pub const SEDGES: RulePreset = RulePreset {
     name: "Sedges",
     models: "assets/plants/SedgeTuft.glb",
     spacing: 2.5,
-    density: 11.0,
+    density: 24.0,
     max_slope: 25.0,
-    clumping: 0.45,
-    clump_size: 15.0,
+    clumping: 0.3,
+    clump_size: 12.0,
     scale: (0.8, 1.6),
     seed: 137.0,
     lean: 0.2,
     sink: 0.03,
+    // Thick beds along the banks, thinning a couple of metres back.
+    shore: 6.0,
     ..LEAF_DRIFTS
 };
 pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
-    spacing: 3.0,
-    density: 6.0,
+    spacing: 2.0,
+    density: 14.0,
     max_slope: 30.0,
-    clumping: 0.4,
-    clump_size: 10.0,
-    scale: (0.8, 1.6),
+    clumping: 0.6,
+    clump_size: 6.0,
+    scale: (0.5, 1.1),
     seed: 139.0,
     floats: true,
+    // Drifted against the banks and the reeds.
+    shore: 5.0,
     ..LEAF_DRIFTS
 };
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
@@ -419,8 +458,9 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     models: "assets/plants/Twigs.glb; assets/debris/ForestBranch.glb; \
              assets/debris/ForestLog.glb; assets/debris/ForestStump.glb",
     spacing: 6.0,
-    density: 1.6,
+    density: 2.5,
     underwater: true,
+    shore: 5.0,
     seed: 149.0,
     ..FOREST_DEBRIS
 };
@@ -452,6 +492,22 @@ pub const DESERT_STONES: RulePreset = RulePreset {
     sink: 0.03,
     ..FOREST_DEBRIS
 };
+/// Tiny pebbles and bits of dry twig at the foot of the dune grass and
+/// stones (Paul's notes, 2026-12-24: anchor the scrub in the sand), none
+/// out on the open sand.
+pub const DESERT_LITTER: RulePreset = RulePreset {
+    name: "Pebbles round the Scrub",
+    models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
+             assets/debris/DesertPebble3.glb; assets/debris/DesertStick2.glb",
+    spacing: 1.0,
+    density: 40.0,
+    clumping: 0.0,
+    scale: (0.3, 0.6),
+    seed: 179.0,
+    avoid: 0.5,
+    gather: 1.8,
+    ..DESERT_STONES
+};
 
 /// No models yet: select it and click models or props in Assets.
 pub const YOUR_MODELS: RulePreset = RulePreset {
@@ -473,6 +529,8 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     sink: 0.0,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 
 /// The single rules the Add menu offers.
@@ -503,7 +561,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 ];
 
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
-/// ferns, cones, bark chips, sticks and stones, and last the needle carpet
+/// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
 pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     CONIFERS,
@@ -513,7 +571,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     TAIGA_FERNS,
     PINE_CONES,
     BARK_CHIPS,
-    FOREST_DEBRIS,
+    TAIGA_STICKS,
     NEEDLE_CARPET,
 ];
 
@@ -528,8 +586,8 @@ pub const SWAMP_SET: [RulePreset; 6] = [
     SWAMP_DEBRIS,
 ];
 
-/// Sand dunes: tufts of dry grass and stones.
-pub const DUNE_SET: [RulePreset; 2] = [DUNE_GRASS, DESERT_STONES];
+/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet.
+pub const DUNE_SET: [RulePreset; 3] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.

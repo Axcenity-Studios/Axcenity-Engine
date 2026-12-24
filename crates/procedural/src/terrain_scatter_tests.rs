@@ -584,3 +584,100 @@ fn randomness_one_leaves_no_rows_and_the_default_keeps_the_old_layout() {
     let loose = rows(&world, land, 8.0);
     assert!(even > 0.15 && loose < 0.08, "rows {even} -> {loose}");
 }
+
+#[test]
+fn a_rule_with_a_gather_radius_places_only_round_what_came_before() {
+    let mut world = World::new();
+    let land = terrain(&mut world, |_, _| 0.2);
+    let tufts = rule(&mut world, land, "plant:Tree", 10.0);
+    set(&mut world, tufts, "Density", Value::Number(0.6));
+    let pebbles = rule(&mut world, land, "plant:Bush", 1.0);
+    set(&mut world, pebbles, "Density", Value::Number(40.0));
+    set(&mut world, pebbles, "GatherRadius", Value::Number(2.0));
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let placed = generated(&world, land);
+    let tree = FoliageSource::Plant(FoliagePlant::Tree);
+    let (tufts, pebbles): (Vec<_>, Vec<_>) = placed.iter().partition(|i| i.source == tree);
+    let tufts: Vec<_> = tufts.iter().map(|i| xz(&world, land, i)).collect();
+    assert!(tufts.len() > 100);
+    // About 40% of the 1-unit cells within 2 units of each tuft.
+    assert!(pebbles.len() > tufts.len() * 2, "{} pebbles", pebbles.len());
+    for pebble in &pebbles {
+        let at = xz(&world, land, pebble);
+        let nearest = tufts
+            .iter()
+            .map(|t| t.distance(at))
+            .fold(f32::MAX, f32::min);
+        assert!(nearest < 2.0, "a pebble {nearest} units from any tuft");
+    }
+}
+
+/// The shortest distance from `at` to the edge of the square from `low`
+/// to `high`, and whether it's inside.
+fn to_square_edge(at: glam::Vec2, low: f32, high: f32) -> (f32, bool) {
+    let inside = at.x > low && at.x < high && at.y > low && at.y < high;
+    let distance = if inside {
+        (at.x - low)
+            .min(high - at.x)
+            .min(at.y - low)
+            .min(high - at.y)
+    } else {
+        let d = glam::Vec2::new(
+            (low - at.x).max(at.x - high).max(0.0),
+            (low - at.y).max(at.y - high).max(0.0),
+        );
+        d.length()
+    };
+    (distance, inside)
+}
+
+#[test]
+fn a_rule_with_a_shore_width_keeps_round_the_waters_edge() {
+    let mut world = World::new();
+    let land = terrain(&mut world, |_, _| 0.2);
+    // A pond over cells 40 to 79 (units 80 to 160 from the corner, -48 to
+    // 32 in the world), 5 units deep, across chunk edges.
+    {
+        let mut data = (**world.terrain(land).unwrap()).clone();
+        let rect = data.bounds();
+        let water = data.water_mut_in(rect);
+        for z in 40..80 {
+            for x in 40..80 {
+                water[z * 129 + x] = 0.25;
+            }
+        }
+        world.set_terrain(land, Arc::new(data));
+    }
+    let reeds = rule(&mut world, land, "plant:Bush", 2.0);
+    set(&mut world, reeds, "ShoreWidth", Value::Number(6.0));
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let (low, high) = (-48.0, 32.0);
+    let dry = generated(&world, land);
+    assert!(dry.len() > 150, "{} on the bank", dry.len());
+    let mut near = 0;
+    for reed in &dry {
+        let (distance, inside) = to_square_edge(xz(&world, land, reed), low, high);
+        assert!(
+            !inside || distance < 1.0,
+            "in the pond, {distance} from its edge"
+        );
+        // Within the width, give or take a sample (2 units) where the
+        // edge is found.
+        assert!(distance < 8.0, "{distance} units from the water");
+        near += usize::from(distance < 3.0);
+    }
+    assert!(near > dry.len() / 3, "thickest by the water");
+    // Allowed in the water too, it keeps to the shallows round its edge.
+    set(&mut world, reeds, "Underwater", Value::Bool(true));
+    scatter.update(&mut world);
+    let both = generated(&world, land);
+    let wet: Vec<_> = both
+        .iter()
+        .map(|i| to_square_edge(xz(&world, land, i), low, high))
+        .filter(|&(distance, inside)| inside && distance > 1.0)
+        .collect();
+    assert!(wet.len() > 100, "{} in the shallows", wet.len());
+    assert!(wet.iter().all(|&(distance, _)| distance < 8.0));
+}

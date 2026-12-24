@@ -53,6 +53,8 @@ const DESERT_SCRUB: RulePreset = RulePreset {
     sink: 0.1,
     underwater: false,
     floats: false,
+    shore: 0.0,
+    gather: 0.0,
 };
 /// The valley's forest: pines and spruces, with their undergrowth and grass.
 /// The Desert Dunes biome over every dune, wet or dry: a desert world is
