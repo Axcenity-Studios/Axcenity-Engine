@@ -88,13 +88,67 @@ const HAIR_HASH_BAND: f32 = 0.6;
 const HAIR_WITHIN: f32 = 0.7;
 // A hair shell's terminator (`hair_shell`): its light is gone where the
 // surface faces this far away from the light (as n·l), and whole where it
-// faces it by this much.
+// faces it by this much. Whole only well toward the light: from a little
+// past the terminator to n·l 0.1 (until 2026-12-24) the lit crown ended on
+// a line, and read as a cap over the dark hair below it (Paul: "a glossy
+// cap"); real hair carries its light round past where it faces the sun.
 const HAIR_SHELL_WRAP: f32 = 0.05;
 // How far toward the sun a hair pixel's shadow is looked up
 // (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
 // scalp and its strands' lift, well inside the head's own width.
 const HAIR_SHADOW_REACH: f32 = 0.04;
-const HAIR_SHELL_FULL: f32 = 0.1;
+const HAIR_SHELL_FULL: f32 = 0.3;
+
+// How much of the white highlight off the cuticle (`hair_scatter`'s R) the
+// hairstyle's mesh under its strands keeps: it stands for hair deep under
+// the locks, shaded by the strands over it. Its colour alone was darkened
+// (`under_layer`), so it kept one broad glossy sheen over the crown that
+// the locks over it couldn't break up (Paul, 2026-12-24: "slightly
+// plastic-looking sheen... like a glossy cap"); the locks keep theirs.
+const HAIR_UNDER_GLOSS: f32 = 0.45;
+// How much of the sun and lamps the mesh under the strands takes, and a
+// lock wider than a pixel: the deep hair the mesh stands for is shaded by
+// the strands over it, so in sunlight the crown is lit lock by lock with
+// darker hair between, not as one lit patch (still one patch with its
+// highlight alone dimmed: PC pictures, 2026-12-24). The locks take a
+// little more, so the hair is no darker for it.
+const HAIR_UNDER_SUN: f32 = 0.8;
+const HAIR_LOCK_SUN: f32 = 1.1;
+// How wide a lock is drawn where it's seen edge on, against its width
+// facing the camera (`strand_seen_width`): a lock lies on the head as a
+// flat bundle, so at the outline it's seen from its side. Drawn whole,
+// turned to the camera there, it stood half its width out past the
+// outline, a pale bump on the crown against the sky. Only strands wider
+// than about `LOCK_FLAT_WIDTH` (a lock; a hair is a tenth of a millimetre)
+// narrow: units, 1.5 mm.
+const LOCK_EDGE_ON: f32 = 0.3;
+const LOCK_FLAT_WIDTH: f32 = 0.0043;
+
+// The R lobe's share for this pixel (`HAIR_UNDER_GLOSS` on the mesh under
+// the strands), as the surface found it, for `hair_scatter`.
+var<private> hair_gloss: f32 = 1.0;
+// How much rougher this pixel's strand is (`LOCK_ROUGHER` on a lock), as
+// the surface found it, for `hair_surface`.
+var<private> hair_rough: f32 = 1.0;
+// The share of the sun and lamps this pixel takes (`HAIR_UNDER_SUN`,
+// `HAIR_LOCK_SUN`), as the surface found it, for `hair_surface`.
+var<private> hair_sun: f32 = 1.0;
+
+// The width a strand `width` wide (units) is drawn at where its normal
+// (outward, from the shell under it) is `normal` and the camera is
+// `to_eye` away: narrower when it's a lock seen edge on. Every pass that
+// draws strands to the camera must place them with this, from the same
+// values, so their depths agree.
+fn strand_seen_width(width: f32, normal: vec3<f32>, to_eye: vec3<f32>) -> f32 {
+    let sizes = length(normal) * length(to_eye);
+    if sizes < 1e-8 {
+        return width;
+    }
+    let facing = abs(dot(normal, to_eye)) / sizes;
+    let flat_lock = smoothstep(0.5 * LOCK_FLAT_WIDTH, LOCK_FLAT_WIDTH, width);
+    let seen = mix(LOCK_EDGE_ON, 1.0, smoothstep(0.0, 0.5, facing));
+    return width * mix(1.0, seen, flat_lock);
+}
 
 fn hair_has_data() -> bool {
     return (u32(maps.shading.y + 0.5) & 1u) != 0u;
@@ -291,7 +345,7 @@ fn hair_scatter(
         + sa * sin_v);
     let r = hair_gaussian(b * 1.4142136 * cos_half_phi, sin_l + sin_v - offset)
         * 0.25 * cos_half_phi * hair_fresnel(sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)));
-    s += vec3<f32>(r);
+    s += vec3<f32>(r * hair_gloss);
 
     // TT: through the fibre, for light from behind.
     let a = 1.0 / refracted;
@@ -353,8 +407,8 @@ fn hair_surface(
     let v = normalize(frame.camera_position.xyz - world_position);
     let tilt = HAIR_TILT * maps.shading.z * (1.0 + HAIR_SHIFT_SPREAD * (2.0 * data.g - 1.0));
     let secondary = maps.shading.w;
-    let rough = select(roughness * (1.0 + HAIR_ROUGH_SPREAD * (2.0 * data.g - 1.0)), roughness,
-        is_strand_pixel(in));
+    let rough = select(roughness * (1.0 + HAIR_ROUGH_SPREAD * (2.0 * data.g - 1.0)),
+        roughness * hair_rough, is_strand_pixel(in));
 
     let sun_parts = sun_arrival_parts(hair_shadow_point(world_position), geometric, pixel,
         solid);
@@ -401,7 +455,7 @@ fn hair_surface(
             pixel, solid, lit_around) * reflectance);
     // A lock's strand lines darken or lighten all its light, its highlight
     // too.
-    return (lit + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
+    return (lit * hair_sun + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
     // PHONE END
 }
 
@@ -480,6 +534,19 @@ const LOCK_FIBRE_SPREAD: f32 = 0.5;
 // the dark gaps between the strands of a lock.
 const LOCK_FIBRE_GAP: f32 = 0.5;
 const LOCK_FIBRE_PIXELS: f32 = 1.5;
+// A lock fades out over the end of its length, from this share of the way
+// along (x) to its tip, where this much of it is gone (y): a lock seen from
+// behind ended in a lit dab of a few pixels where it stopped over the
+// darker hair under it, which read as specks over a sunlit crown (PC
+// pictures, 2026-12-24: 168 against 108 without the locks' own light).
+// How much rougher a lock is than a strand: its highlight wider and less
+// bright, as a bundle of strands lying a little apart is. Where a lit
+// lock's strands turned just so toward the sun (the crown's upper right,
+// where they fan out from the whorl), its highlight peaked as a small
+// bright dot (Paul, 2026-12-24: "a few small, bright dotted highlights...
+// almost like faint stippling"). A wider lobe carries the same light.
+const LOCK_ROUGHER: f32 = 1.3;
+const LOCK_TIP_FADE: vec2<f32> = vec2<f32>(0.55, 0.85);
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -643,7 +710,8 @@ var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
 // and its tip frays (`lock_frayed`).
 fn strand_opacity(in: VertexOut) -> f32 {
     let across = abs(-in.rise - 2.0);
-    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in);
+    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in)
+        * (1.0 - LOCK_TIP_FADE.y * smoothstep(LOCK_TIP_FADE.x, 1.0, in.slab.x));
     return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 

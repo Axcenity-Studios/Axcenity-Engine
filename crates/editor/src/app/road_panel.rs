@@ -21,6 +21,7 @@ use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
+use axcenity_procedural::strip_furniture::StreetTree;
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Rect, vec2};
 
@@ -47,13 +48,16 @@ pub(crate) struct RoadOptions {
     pub lanes: u32,
     pub curbs: bool,
     pub sidewalk: f64,
-    /// Its planting strip between curb and sidewalk, what it is, the
-    /// tree grates' spacing in a paver strip (0 none) and its corners'
-    /// curb ramps (`procedural::streetscape`).
+    /// Its planting strip between curb and sidewalk, what it is, its
+    /// street trees' spacing (0 none), their grates' shape in a paver
+    /// strip and their kind, whether a paver strip holds benches, and its
+    /// corners' curb ramps (`procedural::streetscape`, `strip_furniture`).
     pub verge: f64,
     pub verge_surface: VergeSurface,
     pub tree_grates: f64,
     pub grate_shape: GrateShape,
+    pub street_tree: StreetTree,
+    pub strip_benches: bool,
     pub curb_ramps: bool,
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
@@ -140,6 +144,8 @@ impl RoadOptions {
             verge_surface: VergeSurface::from_name(&item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing"),
             grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
+            street_tree: StreetTree::from_name(&item("StreetTree")),
+            strip_benches: get("StripBenches") != Some(Value::Bool(false)),
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
@@ -237,6 +243,11 @@ impl RoadOptions {
                 "TreeGrateShape",
                 enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
             ),
+            (
+                "StreetTree",
+                enum_value("TerrainPathStreetTree", self.street_tree.name()),
+            ),
+            ("StripBenches", Value::Bool(self.strip_benches)),
             ("CurbRamps", Value::Bool(self.curb_ramps)),
             (
                 "BikeLanes",
@@ -1083,15 +1094,33 @@ fn walk_options(
             }
         });
         ui.end_row();
-        if options.verge_surface == VergeSurface::Pavers {
+        row(
+            ui,
+            tr("Trees"),
+            "TreeGrateSpacing",
+            tr(
+                "Street trees in the planting strip, this far apart (9 to 12 m is usual), \
+                kept clear of corners, curb ramps and street lights; in a paver strip each \
+                stands in a cast iron grate. 0 for none.",
+            ),
+        );
+        length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+        ui.end_row();
+        if options.tree_grates > 0.0 {
             row(
                 ui,
-                tr("Tree grates"),
-                "TreeGrateSpacing",
-                tr("Cast iron tree grates in the paver strip, this far apart. 0 for none."),
+                tr("Tree kind"),
+                "StreetTree",
+                tr("The kind of street tree, grown young and limbed up over the sidewalk."),
             );
-            length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+            ui.horizontal_wrapped(|ui| {
+                for kind in StreetTree::ALL {
+                    ui.selectable_value(&mut options.street_tree, kind, tr(kind.name()));
+                }
+            });
             ui.end_row();
+        }
+        if options.verge_surface == VergeSurface::Pavers {
             if options.tree_grates > 0.0 {
                 row(
                     ui,
@@ -1118,6 +1147,17 @@ fn walk_options(
                 });
                 ui.end_row();
             }
+            row(
+                ui,
+                tr("Benches"),
+                "StripBenches",
+                tr(
+                    "Benches in the paver strip, facing the sidewalk, between every few trees \
+                    (a strip 1.2 m or wider).",
+                ),
+            );
+            crate::widgets::toggle(ui, &mut options.strip_benches);
+            ui.end_row();
         }
     }
     if options.curbs {

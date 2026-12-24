@@ -30,12 +30,14 @@ const TILE_METRES: f32 = (8.0 * METRES_PER_UNIT) as f32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Shelf {
     Floors,
+    Trim,
 }
 
 impl Shelf {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Shelf::Floors => axcenity_locale::tr("Floors"),
+            Shelf::Trim => axcenity_locale::tr("Trim & doors"),
         }
     }
 }
@@ -52,11 +54,13 @@ pub(crate) struct Entry {
     pub tip: &'static str,
     /// Metres across (and down) one copy of its maps covers.
     pub size_m: f32,
+    /// Below 1, see-through (glass).
+    pub opacity: f32,
     maps: [&'static [u8]; 3],
 }
 
 macro_rules! library {
-    ($(($shelf:ident, $stem:literal, $name:literal, $size:literal, $tip:literal)),* $(,)?) => {
+    ($(($shelf:ident, $stem:literal, $name:literal, $size:literal, $tip:literal $(, opacity $opacity:literal)?)),* $(,)?) => {
         [$(
             Entry {
                 shelf: Shelf::$shelf,
@@ -64,6 +68,8 @@ macro_rules! library {
                 name: $name,
                 tip: $tip,
                 size_m: $size,
+                // The opacity given, else solid.
+                opacity: [$($opacity,)? 1.0][0],
                 maps: [
                     include_bytes!(concat!("../../../../assets/architecture/", $stem, "_color.jpg")).as_slice(),
                     include_bytes!(concat!("../../../../assets/architecture/", $stem, "_normal.jpg")).as_slice(),
@@ -76,7 +82,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 13] = library![
+pub(crate) static LIBRARY: [Entry; 21] = library![
     (
         Floors,
         "light_oak_planks",
@@ -168,6 +174,64 @@ pub(crate) static LIBRARY: [Entry; 13] = library![
         2.0,
         "Seamless sheet vinyl. Tint it with the floor's color."
     ),
+    (
+        Trim,
+        "painted_satin_wood",
+        "Painted wood",
+        1.0,
+        "Wood under satin paint, its grain just showing. Tint it with the part's color."
+    ),
+    (
+        Trim,
+        "stained_oak",
+        "Stained oak",
+        1.83,
+        "Oak with a clear honey stain, its grain along the part."
+    ),
+    (
+        Trim,
+        "dark_walnut",
+        "Dark walnut",
+        1.0,
+        "Fine-grained walnut with an oiled finish."
+    ),
+    (
+        Trim,
+        "matte_black_metal",
+        "Matte black metal",
+        0.5,
+        "Black powder-coated steel, as on window frames and railings."
+    ),
+    (
+        Trim,
+        "brushed_brass",
+        "Brushed brass",
+        0.5,
+        "Brass brushed to a soft satin shine, as on handles and fixtures."
+    ),
+    (
+        Trim,
+        "brushed_stainless",
+        "Brushed stainless",
+        0.5,
+        "Brushed stainless steel, as on hardware and appliances."
+    ),
+    (
+        Trim,
+        "clear_glass",
+        "Clear glass",
+        1.0,
+        "Clear window glass. Tint it with the part's color.",
+        opacity 0.15
+    ),
+    (
+        Trim,
+        "frosted_glass",
+        "Frosted glass",
+        1.0,
+        "Acid-etched glass: light comes through, but what's behind only shows as a faint shadow.",
+        opacity 0.85
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -184,6 +248,21 @@ impl Entry {
     /// Its material file's project path.
     pub(crate) fn material_file(&self) -> String {
         format!("{MATERIAL_FOLDER}/{}.material.json", self.name)
+    }
+
+    /// Whether its grain or brushing runs one way, across its maps, so a
+    /// part it's put on is turned to run it along its length
+    /// ([`turn_grain`]).
+    pub(crate) fn runs_along(&self) -> bool {
+        self.shelf == Shelf::Trim
+            && matches!(
+                self.stem,
+                "painted_satin_wood"
+                    | "stained_oak"
+                    | "dark_walnut"
+                    | "brushed_brass"
+                    | "brushed_stainless"
+            )
     }
 
     /// How often its maps repeat over a part's `TileSize`.
@@ -207,8 +286,52 @@ impl Entry {
     fn file(&self) -> axcenity_assets::MaterialFile {
         let mut file = self.built_in().file();
         file.tiling = Some([self.tiling(); 2]);
+        file.opacity = (self.opacity < 1.0).then_some(self.opacity);
         file
     }
+}
+
+/// Turns `id`'s textures so a material whose grain or brushing runs across
+/// its maps (wood, brushed metal) runs along the part: upright (90°) on a
+/// part taller than it is wide and deep, such as a door, a casing's leg or
+/// a post, and across (0°) on one lying down, such as a baseboard or a
+/// rail. A part's faces take their coordinates from its own sides, so this
+/// is the one turn that puts the grain along the length of each long face.
+/// A part already turned (by hand, or by an earlier wood) keeps its turn,
+/// and every other material leaves it alone.
+pub(crate) fn turn_grain(
+    world: &mut axcenity_core::World,
+    id: axcenity_core::InstanceId,
+    path: &str,
+) {
+    use axcenity_core::Value;
+    let runs_along = LIBRARY
+        .iter()
+        .any(|entry| entry.runs_along() && entry.material_file() == path);
+    if !runs_along {
+        return;
+    }
+    let Some(size) = world
+        .get(id)
+        .and_then(|part| part.property("Size"))
+        .and_then(Value::as_vector3)
+    else {
+        return;
+    };
+    let turned = world
+        .get(id)
+        .and_then(|part| part.property("TextureRotation"))
+        .and_then(Value::as_number)
+        .is_some_and(|degrees| degrees != 0.0);
+    if turned {
+        return;
+    }
+    let upright = size.y > size.x && size.y > size.z;
+    let _ = world.set_property(
+        id,
+        "TextureRotation",
+        Value::Number(if upright { 90.0 } else { 0.0 }),
+    );
 }
 
 /// Whether `path` is one of these materials' files (the picker shows them
@@ -310,6 +433,66 @@ mod tests {
             let rest: String = entry.name.chars().skip(1).collect();
             assert_eq!(rest, rest.to_lowercase(), "{}", entry.name);
         }
+    }
+
+    #[test]
+    fn glass_is_see_through_and_only_the_bare_metals_are_metal() {
+        for entry in &LIBRARY {
+            let glass = entry.stem.ends_with("_glass");
+            assert_eq!(entry.file().opacity.is_some(), glass, "{}", entry.stem);
+            // Metalness is the packed map's blue.
+            let packed = image::load_from_memory(entry.maps[2]).unwrap().to_rgb8();
+            let blue = packed.pixels().map(|p| u32::from(p[2])).sum::<u32>() / (1024 * 1024);
+            let metal = entry.stem.starts_with("brushed_");
+            assert_eq!(blue > 200, metal, "{}: {blue}", entry.stem);
+            assert!(metal || blue < 20, "{}: {blue}", entry.stem);
+        }
+        assert_eq!(on(Shelf::Trim).count(), 8);
+    }
+
+    #[test]
+    fn wood_trim_runs_its_grain_along_a_door_and_a_baseboard() {
+        use axcenity_core::{ClassName, Value, Vector3, World};
+        let oak = entry("stained_oak").unwrap().material_file();
+        let mut world = World::new();
+        let part = |world: &mut World, size: Vector3| {
+            let id = world.create(ClassName::Part).unwrap();
+            world
+                .set_property(id, "Size", Value::Vector3(size))
+                .unwrap();
+            id
+        };
+        let door = part(&mut world, Vector3::new(2.6, 6.0, 0.1));
+        let baseboard = part(&mut world, Vector3::new(12.0, 0.35, 0.1));
+        // Turned by hand: another wood keeps the user's turn.
+        let turned = part(&mut world, Vector3::new(2.6, 6.0, 0.1));
+        world
+            .set_property(turned, "TextureRotation", Value::Number(30.0))
+            .unwrap();
+        let tile = part(&mut world, Vector3::new(1.0, 3.0, 1.0));
+        world
+            .set_property(tile, "TextureRotation", Value::Number(45.0))
+            .unwrap();
+        turn_grain(&mut world, door, &oak);
+        turn_grain(&mut world, baseboard, &oak);
+        turn_grain(&mut world, turned, &oak);
+        // Not a material with a grain: its turn is the user's.
+        turn_grain(
+            &mut world,
+            tile,
+            &entry("checkerboard_tile").unwrap().material_file(),
+        );
+        let turn = |id| {
+            world
+                .get(id)
+                .unwrap()
+                .property("TextureRotation")
+                .and_then(Value::as_number)
+        };
+        assert_eq!(turn(door), Some(90.0));
+        assert_eq!(turn(baseboard), Some(0.0));
+        assert_eq!(turn(turned), Some(30.0));
+        assert_eq!(turn(tile), Some(45.0));
     }
 
     #[test]
