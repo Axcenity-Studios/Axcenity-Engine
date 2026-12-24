@@ -1191,17 +1191,64 @@ fn cut_corners(corners: &[[f32; 3]], at: DVec2, ahead: DVec2) -> Option<[Vec<[f3
             sides[1].push(*p);
         }
     }
+    // Where the plane cuts the piece is the outline round where it cuts
+    // every two corners either side (those on its edges are on it, the
+    // rest inside): only that outline's corners are kept, so a piece cut
+    // again and again doesn't gather corners.
+    let mut crossings = Vec::new();
     for (i, (p, &dp)) in corners.iter().zip(&d).enumerate() {
         for (q, &dq) in corners[i + 1..].iter().zip(&d[i + 1..]) {
             if (dp < -ON && dq > ON) || (dp > ON && dq < -ON) {
                 let t = (dp / (dp - dq)) as f32;
-                let crossing = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * t);
-                sides[0].push(crossing);
-                sides[1].push(crossing);
+                crossings.push([0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * t));
             }
         }
     }
+    let across = right(ahead);
+    let on_plane = |p: &[f32; 3]| {
+        DVec2::new(
+            (DVec2::new(f64::from(p[0]), f64::from(p[2])) - at).dot(across),
+            f64::from(p[1]),
+        )
+    };
+    for crossing in outline_round(crossings, on_plane) {
+        sides[0].push(crossing);
+        sides[1].push(crossing);
+    }
     Some(sides)
+}
+
+/// The corners of the outline round `points` (convex, seen as `flat`
+/// shows them), by Andrew's monotone chain.
+fn outline_round(mut points: Vec<[f32; 3]>, flat: impl Fn(&[f32; 3]) -> DVec2) -> Vec<[f32; 3]> {
+    if points.len() < 3 {
+        return points;
+    }
+    points.sort_by(|a, b| {
+        let (a, b) = (flat(a), flat(b));
+        a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y))
+    });
+    let turn =
+        |o: &[f32; 3], a: &[f32; 3], b: &[f32; 3]| (flat(a) - flat(o)).perp_dot(flat(b) - flat(o));
+    let mut hull: Vec<[f32; 3]> = Vec::with_capacity(points.len() + 1);
+    for pass in 0..2 {
+        let start = hull.len();
+        let ordered: Box<dyn Iterator<Item = &[f32; 3]>> = if pass == 0 {
+            Box::new(points.iter())
+        } else {
+            Box::new(points.iter().rev())
+        };
+        for p in ordered {
+            while hull.len() >= start + 2
+                && turn(&hull[hull.len() - 2], &hull[hull.len() - 1], p) <= 1e-9
+            {
+                hull.pop();
+            }
+            hull.push(*p);
+        }
+        hull.pop();
+    }
+    hull
 }
 
 /// `piece` cut into stretches (of the same name and look) along `line`,
@@ -1273,7 +1320,10 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
                 alongs.iter().copied().fold(f64::MAX, f64::min),
                 alongs.iter().copied().fold(f64::MIN, f64::max),
             );
-            let Some(k) = end_between(low, high).filter(|&k| k > last) else {
+            // (The part ahead of an end starts on it, by a hair either
+            // side, so the next end is looked for past it.)
+            let past = (last as f64 + 0.5) * step;
+            let Some(k) = end_between(low.max(past), high).filter(|&k| k > last) else {
                 solids.push(rest);
                 break;
             };
