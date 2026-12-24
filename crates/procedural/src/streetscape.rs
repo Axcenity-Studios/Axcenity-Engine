@@ -206,7 +206,7 @@ pub(crate) fn slabs(
     let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
     let how = Sweep {
         closed: false,
-        ..how.clone()
+        ..*how
     };
     let mut body = Body::default();
     if length <= JOINT * 2.0 {
@@ -241,10 +241,10 @@ pub(crate) fn slabs(
                             way(part[m - 2], part[m - 1])
                         },
                     ]),
-                    ..how.clone()
+                    ..how
                 }
             }
-            _ => how.clone(),
+            _ => how,
         };
         add(&mut body, profile::sweep(&slab, &part, &how)?);
     }
@@ -389,6 +389,7 @@ pub(crate) fn ramp_stretch(length: f64) -> Option<(f64, f64)> {
 /// sidewalk behind it, `walk` units deep with its top at `curb_top`,
 /// sloping down to the dropped curb at 1:12, its sides flared. Returns
 /// the curb, the sidewalk and the tactile pad, as pieces of `path`'s.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn corner_ramp(
     round: &[DVec3],
     (from, to): (f64, f64),
@@ -568,6 +569,7 @@ fn dome(foot: DVec3) -> Body {
 /// along each of `runs` (the stretches the strip is laid), from `inner`
 /// to `outer` units out at `top`, each over a pit of mulch. Returns the
 /// grates and pits, and the stretches the strip must leave open for them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn tree_grates(
     open: &[DVec3],
     runs: &[(f64, f64)],

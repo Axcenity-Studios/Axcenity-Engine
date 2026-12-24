@@ -705,10 +705,7 @@ fn junction_pieces(
                     Some((_, b)) => [streetscape::at_along(&round, b).1, circle_way(last)],
                 };
                 let ends = Some(ends);
-                let how = Sweep {
-                    ends,
-                    ..how.clone()
-                };
+                let how = Sweep { ends, ..how };
                 let part = profile::sweep(&curb, arc, &how)?;
                 put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
                 if walked {
