@@ -67,10 +67,10 @@ pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
 pub use roof_shapes::{Profile, is_upright};
+pub use roofing::Covering as RoofCovering;
 pub use roofs::{
     Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
 };
-pub use roofing::Covering as RoofCovering;
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
