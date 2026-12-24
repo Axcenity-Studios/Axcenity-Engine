@@ -327,6 +327,56 @@ pub(crate) fn prism(outline: &[DVec2], bottom: f64, top: f64) -> Body {
     body
 }
 
+/// An upright round column of `radius` round `center` (world X, Z) from
+/// `bottom` up to `top`: its side shaded smooth (each edge's normal points
+/// straight out from the middle), so it reads round rather than as facets,
+/// with flat caps. It collides as a 16-sided prism.
+pub(crate) fn cylinder(center: DVec2, radius: f64, bottom: f64, top: f64) -> Body {
+    const SIDES: usize = 32;
+    let mut body = Body::default();
+    if top <= bottom || radius <= 0.0 {
+        return body;
+    }
+    let at = |p: DVec2, y: f64| DVec3::new(p.x, y, p.y);
+    let ring = |k: usize| {
+        let a = std::f64::consts::TAU * k as f64 / SIDES as f64;
+        DVec2::new(a.cos(), a.sin())
+    };
+    let base = body.positions.len() as u32;
+    for k in 0..=SIDES {
+        let out = ring(k);
+        let p = center + out * radius;
+        let u = std::f64::consts::TAU * radius * k as f64 / SIDES as f64 / TILE;
+        let normal = DVec3::new(out.x, 0.0, out.y);
+        push(&mut body, at(p, bottom), normal, [u, bottom / TILE]);
+        push(&mut body, at(p, top), normal, [u, top / TILE]);
+    }
+    for k in 0..SIDES as u32 {
+        let (b0, t0, b1, t1) = (
+            base + 2 * k,
+            base + 2 * k + 1,
+            base + 2 * k + 2,
+            base + 2 * k + 3,
+        );
+        // Outward-facing, counter-clockwise seen from outside.
+        body.indices.extend([b0, t0, b1, b1, t0, t1]);
+    }
+    let outline: Vec<DVec2> = (0..SIDES).map(|k| center + ring(k) * radius).collect();
+    let inside = at(center, (bottom + top) / 2.0);
+    let bottoms: Vec<DVec3> = outline.iter().map(|&p| at(p, bottom)).collect();
+    let tops: Vec<DVec3> = outline.iter().map(|&p| at(p, top)).collect();
+    face(&mut body, &bottoms, inside, |w| [w.x / TILE, w.z / TILE]);
+    face(&mut body, &tops, inside, |w| [w.x / TILE, w.z / TILE]);
+    let hull = round(center, radius, 16);
+    body.pieces.push(
+        hull.iter()
+            .flat_map(|&p| [at(p, bottom), at(p, top)])
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect(),
+    );
+    body
+}
+
 /// A regular `sides`-gon of `radius` round `center` (world X, Z).
 pub(crate) fn round(center: DVec2, radius: f64, sides: usize) -> Vec<DVec2> {
     (0..sides)
@@ -366,4 +416,43 @@ pub(crate) fn add(into: &mut Body, part: Body) {
     into.indices
         .extend(part.indices.into_iter().map(|i| i + base));
     into.pieces.extend(part.pieces);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cylinder_is_shaded_round_and_faces_out() {
+        let center = DVec2::new(3.0, -2.0);
+        let body = cylinder(center, 1.5, 0.0, 10.0);
+        let mut side_normals = Vec::new();
+        for (p, n) in body.positions.iter().zip(&body.normals) {
+            if n[1].abs() > 0.5 {
+                continue;
+            }
+            // Each side normal points straight out from the axis.
+            let out =
+                DVec2::new(f64::from(p[0]) - center.x, f64::from(p[2]) - center.y).normalize();
+            let n = DVec2::new(f64::from(n[0]), f64::from(n[2]));
+            assert!(out.dot(n) > 0.999, "{out} {n}");
+            side_normals.push(n);
+        }
+        // Far more directions than a 16-gon's flat faces would give.
+        side_normals.sort_by(|a, b| a.x.total_cmp(&b.x));
+        side_normals.dedup_by(|a, b| a.distance(*b) < 1e-4);
+        assert!(side_normals.len() >= 32, "{}", side_normals.len());
+        // Every triangle winds to face away from the axis or the caps' middle.
+        let at = |i: u32| {
+            let p = body.positions[i as usize];
+            DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+        };
+        let middle = DVec3::new(center.x, 5.0, center.y);
+        for tri in body.indices.chunks(3) {
+            let (a, b, c) = (at(tri[0]), at(tri[1]), at(tri[2]));
+            let facing = (b - a).cross(c - a);
+            assert!(facing.dot((a + b + c) / 3.0 - middle) > 0.0);
+        }
+        assert_eq!(body.pieces.len(), 1);
+    }
 }

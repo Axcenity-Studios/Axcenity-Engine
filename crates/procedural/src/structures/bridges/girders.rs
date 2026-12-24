@@ -8,9 +8,10 @@
 //! Sizes are given in metres and turned into units ([`M`] units a metre).
 
 use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::super::shapes::{Frame, block, loft, member, prism, resample, round};
+use super::super::shapes::{Frame, block, cylinder, loft, member, prism, resample};
 use super::super::{ground_beside, piece, put};
 use super::{PIER_BURY, PIER_CONCRETE, SHORTEST_PIER, SLAB, Span, along, supports};
 use crate::roads::Piece;
@@ -366,12 +367,12 @@ fn bent(
     for k in 0..count {
         let x = left + (right - left) * k as f64 / (count - 1) as f64;
         let c = f.point(x, 0.0);
-        let column = round(DVec2::new(c.x, c.z), COLUMN / 2.0, 16);
+        let middle = DVec2::new(c.x, c.z);
         let half = COLUMN / 2.0 + PEDESTAL_PAST;
         column_on_pedestal(
             f,
             x,
-            &column,
+            |bottom, top| cylinder(middle, COLUMN / 2.0, bottom, top),
             [half, half],
             f.at.y + bottom + 0.05,
             ground,
@@ -456,7 +457,7 @@ fn hammerhead(
     column_on_pedestal(
         f,
         middle,
-        &column,
+        |bottom, top| prism(&column, bottom, top),
         [across + PEDESTAL_PAST, long + PEDESTAL_PAST],
         f.at.y + root + 0.05,
         ground,
@@ -464,14 +465,14 @@ fn hammerhead(
     );
 }
 
-/// A column of `outline` (world X, Z) `x` units right of `f`'s point, up
+/// A column (made by `column` from its bottom to its top) `x` units right of `f`'s point, up
 /// to `top` (world height), on a pedestal `half` across and along over a
 /// footing just over the ground: none where the ground is too near the
 /// top or missing.
 fn column_on_pedestal(
     f: &Frame,
     x: f64,
-    outline: &[DVec2],
+    column: impl Fn(f64, f64) -> Body,
     half: [f64; 2],
     top: f64,
     ground: &impl Fn(DVec2) -> Option<f64>,
@@ -519,5 +520,5 @@ fn column_on_pedestal(
         out,
         concrete(prism(&plan(half), footing_top - 0.05, pedestal_top)),
     );
-    put(out, concrete(prism(outline, pedestal_top - 0.05, top)));
+    put(out, concrete(column(pedestal_top - 0.05, top)));
 }
