@@ -488,3 +488,39 @@ fn a_flat_roof_has_a_parapet_with_coping_and_a_scupper_or_with_none_a_slab_and_f
     assert!(blocks(&world, plan, roof, "Parapet").is_empty());
     assert!(!blocks(&world, plan, roof, "Fascia").is_empty());
 }
+
+#[test]
+fn a_shed_roofs_walls_close_round_their_outside_corners_up_to_the_roof() {
+    // The walls filled up to the roof (Gable) used to stop at the walls'
+    // middles, leaving a notch half a wall square up each high corner.
+    let mut world = World::new();
+    let (plan, roof) = house(&mut world, "Shed", &[]);
+    let gables = blocks(&world, plan, roof, "Gable");
+    // A wedge holds a point inside its box and under its slope, which
+    // runs from the top back edge to the bottom front one.
+    let filled = |p: Vec3| {
+        gables.iter().any(|b| {
+            let l = b.rotation.inverse() * (p - b.center) / b.size;
+            l.abs().max_element() <= 0.5 && l.y <= l.z
+        })
+    };
+    // Walls 1 thick round 0..30 by 0..20, 10 high; the high side is the
+    // back (z 20), its roof's underside some 11 over the walls' tops.
+    for x in [-0.25, 30.25] {
+        for y in [10.5, 15.0, 20.0] {
+            let corner = Vec3::new(x, y, 20.25);
+            assert!(filled(corner), "nothing fills {corner}");
+        }
+    }
+    // The high wall's top meets the roof's underside right out to its
+    // outside face (the roof climbs 30 degrees from the low wall's
+    // outside face, z -0.5), and stops there.
+    let under = |z: f32| 10.0 + (z + 0.5) * 30f32.to_radians().tan();
+    for x in [0.0, 15.0, 30.0] {
+        let z = 20.45;
+        let below = Vec3::new(x, under(z) - 0.03, z);
+        assert!(filled(below), "nothing fills {below}");
+        let above = Vec3::new(x, under(z) + 0.03, z);
+        assert!(!filled(above), "a wall pokes through at {above}");
+    }
+}
