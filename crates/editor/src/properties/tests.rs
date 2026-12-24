@@ -381,7 +381,7 @@ mod decal_section_tests {
         assert_eq!(titles(world.get(decal).unwrap()), ["Appearance", "Decal"]);
         assert_eq!(
             titles(world.get(projected).unwrap()),
-            ["Appearance", "Decal", "Box"]
+            ["Appearance", "Decal", "Decal Surface", "Box"]
         );
     }
 
@@ -432,7 +432,7 @@ mod decal_section_tests {
 
     /// Text drawn by the Properties panel for `id` with `filter` typed in
     /// its filter box.
-    fn shown_with_filter(world: &World, id: InstanceId, filter: &str) -> Vec<String> {
+    pub(super) fn shown_with_filter(world: &World, id: InstanceId, filter: &str) -> Vec<String> {
         fn walk(shape: &egui::Shape, found: &mut Vec<String>) {
             match shape {
                 egui::Shape::Text(text) => found.push(text.galley.text().to_owned()),
@@ -612,23 +612,22 @@ mod decal_section_tests {
         );
     }
 
-    /// Rare settings start folded under Advanced, whose header counts the
-    /// ones changed; the filter finds them and opens it.
+    /// Rare settings start folded under each section's own "Advanced (N)",
+    /// whose header counts the ones changed; the filter finds them and
+    /// opens it.
     #[test]
     fn rare_settings_fold_under_advanced_and_say_how_many_changed() {
         let mut world = World::new();
         let part = world.create(ClassName::Part).unwrap();
         let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
-        // A section's header has its icon in front.
-        let header =
-            |shown: &[String], text: &str| shown.iter().any(|t| t.ends_with(&format!("  {text}")));
 
         let shown = shown_with_filter(&world, part, "");
-        assert!(header(&shown, "Advanced"), "{shown:?}");
-        for rare in ["Massless", "CollisionGroup", "MaterialVariant"] {
+        let fold = |shown: &[String]| shown.iter().any(|t| t.starts_with("Advanced ("));
+        assert!(fold(&shown), "{shown:?}");
+        for rare in ["Massless", "Collision Group", "Material Variant"] {
             assert!(!has(&shown, rare), "{rare} is folded: {shown:?}");
         }
-        for common in ["Color", "Anchored", "CanCollide", "Size"] {
+        for common in ["Color", "Anchored", "Can Collide", "Size"] {
             assert!(has(&shown, common), "{common} stays: {shown:?}");
         }
 
@@ -636,7 +635,12 @@ mod decal_section_tests {
             .set_property(part, "Massless", Value::Bool(true))
             .unwrap();
         let shown = shown_with_filter(&world, part, "");
-        assert!(header(&shown, "Advanced · 1 changed"), "{shown:?}");
+        assert!(
+            shown
+                .iter()
+                .any(|t| t.starts_with("Advanced (") && t.ends_with(" · 1 changed")),
+            "{shown:?}"
+        );
 
         let shown = shown_with_filter(&world, part, "mass");
         assert!(has(&shown, "Massless"), "{shown:?}");
@@ -690,16 +694,16 @@ mod decal_section_tests {
         let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
 
         let all = shown_with_filter(&world, part, "");
-        for name in ["Name", "Color", "Anchored", "CanCollide", "Size", "Health"] {
+        for name in ["Name", "Color", "Anchored", "Can Collide", "Size", "Health"] {
             assert!(has(&all, name), "{name} shows unfiltered: {all:?}");
         }
 
         // The header says the class; its own row is only for the filter.
-        assert!(!has(&all, "ClassName"), "{all:?}");
-        assert!(has(&shown_with_filter(&world, part, "class"), "ClassName"));
+        assert!(!has(&all, "Class Name"), "{all:?}");
+        assert!(has(&shown_with_filter(&world, part, "class"), "Class Name"));
 
         let shown = shown_with_filter(&world, part, "can coll");
-        assert!(has(&shown, "CanCollide"), "{shown:?}");
+        assert!(has(&shown, "Can Collide"), "{shown:?}");
         for hidden in ["Name", "Color", "Anchored", "Size", "Health"] {
             assert!(!has(&shown, hidden), "{hidden} is filtered out: {shown:?}");
         }
@@ -1193,4 +1197,235 @@ fn a_sequence_shows_its_settings_in_its_own_section() {
         names,
         ["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"]
     );
+}
+
+mod number_rule_tests {
+    use axcenity_editor_kit::numeric;
+
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    /// Lighting's sliders follow the editor's one number rule (`numeric`,
+    /// ease-of-use M9): each is a track and a value, and a drag of 110
+    /// points crosses ShadowSoftness's whole 0 to 1. With
+    /// `AXCENITY_SNAPSHOTS` set it's saved as `properties-lighting-sliders.png`.
+    #[test]
+    fn lighting_sliders_take_their_whole_range_in_110_points() {
+        let world = World::new();
+        let lighting = world.lighting();
+        let size = egui::vec2(300.0, 1400.0);
+        let mut edits = Vec::new();
+        let ctx = theme::test_context();
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if let Some(edit) = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        false,
+                        &[],
+                        |_| {},
+                    ) {
+                        edits.push(edit);
+                    }
+                });
+            });
+        };
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        let softness =
+            numeric::slider_track(&ctx, "ShadowSoftness").expect("ShadowSoftness is a slider");
+        let start = softness.left_center() + egui::vec2(1.0, 0.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(start), button(true)]);
+        for step in [10.0, 40.0, 120.0] {
+            frame(vec![egui::Event::PointerMoved(
+                start + egui::vec2(step, 0.0),
+            )]);
+        }
+        frame(vec![button(false)]);
+        let last = edits.iter().rev().find_map(|edit| match edit {
+            Edit::Property("ShadowSoftness", Value::Number(number)) => Some(*number),
+            _ => None,
+        });
+        // 0.5 to start, and it stops at 1 while the pointer goes on.
+        assert_eq!(last, Some(1.0), "{edits:?}");
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            crate::snapshot::snapshot(
+                &std::path::PathBuf::from(folder).join("properties-lighting-sliders.png"),
+                size,
+                vec![Vec::new(); 3],
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ = show(
+                            ui,
+                            &world,
+                            &Assets::default(),
+                            Some(lighting),
+                            false,
+                            &[],
+                            |_| {},
+                        );
+                    });
+                },
+            );
+        }
+    }
+
+    /// Lighting's Exposure, the inspector overhaul's reference section: a
+    /// preset in its header, Auto Exposure as a switch, Compensation, the
+    /// EV Range as one row and the fine-tuning folded under Advanced (4);
+    /// with Auto Exposure off only Fixed Exposure shows. Dragging the range
+    /// row's low end changes MinExposure alone, as one edit of both ends.
+    /// With `AXCENITY_SNAPSHOTS`: `properties-exposure.png` and
+    /// `properties-exposure-fixed.png`.
+    #[test]
+    fn exposure_shows_its_preset_main_rows_and_folds_the_rest() {
+        let mut world = World::new();
+        let lighting = world.lighting();
+        let (values, _) = match super::presets::pick(super::presets::EXPOSURE, "Natural") {
+            Some(Edit::Properties { values, whole, .. }) => (values, whole),
+            other => panic!("{other:?}"),
+        };
+        for (name, value) in values {
+            world.set_property(lighting, name, value).unwrap();
+        }
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        let shown = shown_with_filter(&world, lighting, "");
+        for row in [
+            "Auto Exposure",
+            "Compensation",
+            "EV Range",
+            "Advanced (4) · 2 changed",
+            "Natural",
+            "Tone Mapping",
+            "Bloom",
+        ] {
+            assert!(has(&shown, row), "{row}: {shown:?}");
+        }
+        for folded in [
+            "Adaptation Speed",
+            "Dark Keep",
+            "Fixed Exposure",
+            "Max Exposure",
+        ] {
+            assert!(!has(&shown, folded), "{folded}: {shown:?}");
+        }
+        // The filter still finds what's folded or hidden.
+        assert!(has(
+            &shown_with_filter(&world, lighting, "dark keep"),
+            "Dark Keep"
+        ));
+
+        let size = egui::vec2(300.0, 1400.0);
+        let mut edits = Vec::new();
+        let ctx = theme::test_context();
+        let mut frame = |events: Vec<egui::Event>, world: &World| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if let Some(edit) = show(
+                        ui,
+                        world,
+                        &Assets::default(),
+                        Some(lighting),
+                        false,
+                        &[],
+                        |_| {},
+                    ) {
+                        edits.push(edit);
+                    }
+                });
+            });
+        };
+        for _ in 0..3 {
+            frame(Vec::new(), &world);
+        }
+        let range = axcenity_editor_kit::numeric::slider_track(&ctx, "EV Range")
+            .expect("EV Range is a range row");
+        // -2 of -8 to 8: three eighths of the way along.
+        let start = egui::pos2(egui::lerp(range.x_range(), 0.375), range.center().y);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(start), button(true)], &world);
+        for step in [-5.0, -15.0, -13.75] {
+            frame(
+                vec![egui::Event::PointerMoved(start + egui::vec2(step, 0.0))],
+                &world,
+            );
+        }
+        frame(vec![button(false)], &world);
+        let last = edits.iter().rev().find_map(|edit| match edit {
+            Edit::Properties { values, .. } => Some(values.clone()),
+            _ => None,
+        });
+        // 13.75 points of 110 for 16 stops: two stops lower.
+        let values = last.expect("the range row sent an edit");
+        let low = values.iter().find(|(name, _)| *name == "MinExposure");
+        let high = values.iter().find(|(name, _)| *name == "MaxExposure");
+        match (low, high) {
+            (Some((_, Value::Number(low))), Some((_, Value::Number(high)))) => {
+                assert!((low + 4.0).abs() < 0.01, "{low}");
+                assert_eq!(*high, 2.0);
+            }
+            other => panic!("{other:?}"),
+        }
+
+        let snap = |world: &World, file: &str| {
+            if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(folder).join(file),
+                    egui::vec2(300.0, 1400.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ = show(
+                                ui,
+                                world,
+                                &Assets::default(),
+                                Some(lighting),
+                                false,
+                                &[],
+                                |_| {},
+                            );
+                        });
+                    },
+                );
+            }
+        };
+        snap(&world, "properties-exposure.png");
+
+        // Off: only the fixed exposure.
+        world
+            .set_property(lighting, "AutoExposure", Value::Bool(false))
+            .unwrap();
+        let shown = shown_with_filter(&world, lighting, "");
+        assert!(has(&shown, "Fixed Exposure"), "{shown:?}");
+        assert!(has(&shown, "Fixed"), "the preset says Fixed: {shown:?}");
+        for hidden in ["Compensation", "EV Range"] {
+            assert!(!has(&shown, hidden), "{hidden}: {shown:?}");
+        }
+        snap(&world, "properties-exposure-fixed.png");
+    }
 }

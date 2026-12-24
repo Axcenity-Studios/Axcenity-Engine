@@ -251,6 +251,8 @@ impl EditorApp {
                 }
                 let (length, start) = math::pulled_cap(symmetric, (length, start), end, shift)
                     .ok_or_else(too_thin)?;
+                // Pushed through its sketch into the solid under it: a Cut.
+                let cuts = crate::viewport::pull::turns_into_cut(&self.world, extrude, length);
                 set_by_hand(&mut self.world, extrude, "Distance", Value::Number(length));
                 set_by_hand(
                     &mut self.world,
@@ -258,6 +260,18 @@ impl EditorApp {
                     "StartOffset",
                     Value::Number(start),
                 );
+                if cuts {
+                    let cut = Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "ExtrudeOperation".into(),
+                        item: "Cut".into(),
+                    });
+                    set_by_hand(&mut self.world, extrude, "Operation", cut);
+                    return Ok(Pulled {
+                        label: format!("Cut {name} into what's under it"),
+                        select: Some(extrude),
+                        cut: Some(sketch),
+                    });
+                }
                 Ok(Pulled::label(format!("Pull {name}")))
             }
             Target::Side {

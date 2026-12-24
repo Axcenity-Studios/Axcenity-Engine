@@ -2,9 +2,12 @@
 //! terrain's height sampled on a grid round the plan's walls, on the
 //! plan (heights from the plan's floor), so what reaches down to the
 //! ground (the foundation, downspouts, porches) reaches the real ground on a slope
-//! instead of the plan's own flat ground. Where no terrain is under it,
-//! the plan's own ground stands. Only terrain counts: a part laid as
-//! ground isn't sampled.
+//! instead of the plan's own flat ground. Terrain counts, and so does an
+//! anchored part laid as ground (a baseplate, a slab: `Obstacles::grounds`,
+//! never a generator's own pieces) under the plan's floor, so a house the
+//! editor set a step up off a baseplate (its floors lifted 0.25) reaches
+//! down to the baseplate. Where neither is under it, the plan's own
+//! ground stands.
 //!
 //! `Generators::update` samples each plan once a call (`lib.rs`
 //! `plan_entry`, which hashes [`Grade::key`] with the plan's inputs, so
@@ -12,6 +15,7 @@
 //! hands the grade to what it makes ([`Plan::grade`]).
 
 use super::*;
+use crate::obstacles::Obstacle;
 
 /// Units round the walls the ground is sampled (past the eaves, where
 /// downspouts come down).
@@ -58,6 +62,14 @@ impl Grade {
     /// The `terrains` under `plan`'s walls, or `None` if there are no
     /// walls or no terrain under any of the samples.
     pub fn sample(plan: &Plan, terrains: &Terrains) -> Option<Grade> {
+        Self::sample_on(plan, terrains, &[])
+    }
+
+    /// The ground under `plan`'s walls: the higher of the `terrains` and
+    /// the tops of the ground `parts` (`Obstacles::grounds`) under the
+    /// plan's floor at each sample, or `None` if there are no walls or
+    /// neither is under any of the samples.
+    pub fn sample_on(plan: &Plan, terrains: &Terrains, parts: &[Obstacle]) -> Option<Grade> {
         // Round the porches too, out past their steps.
         let porches = plan.porches.iter().flat_map(|porch| {
             let reach = Vec2::splat(porch.depth + PORCH_STEPS);
@@ -74,6 +86,25 @@ impl Grade {
             Some(span.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
         })?;
         let floor = plan.settings.origin.y;
+        // Only the parts under the sampled span (seen from above).
+        let corners = [
+            span.0 - Vec2::splat(REACH),
+            span.1 + Vec2::splat(REACH),
+            Vec2::new(span.0.x - REACH, span.1.y + REACH),
+            Vec2::new(span.1.x + REACH, span.0.y - REACH),
+        ]
+        .map(|p| plan.to_world(p, 0.0));
+        let (low, high) = corners.iter().fold(
+            (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+            |(low, high), c| (low.min(Vec2::new(c.x, c.z)), high.max(Vec2::new(c.x, c.z))),
+        );
+        let near: Vec<&Obstacle> = parts
+            .iter()
+            .filter(|part| part.overlaps(low, high, 0.0))
+            .collect();
+        // Just over the floor, so a part the floor stands on counts but
+        // nothing standing on it does.
+        let above = floor + 0.01;
         Self::sample_with(
             span,
             |p| plan.to_world(p, 0.0),
@@ -81,6 +112,10 @@ impl Grade {
                 terrains
                     .iter()
                     .filter_map(|(placement, data)| placement.ground_y(data, x, z))
+                    .chain(
+                        near.iter()
+                            .filter_map(|part| part.top_under(Vec2::new(x, z), above)),
+                    )
                     .reduce(f32::max)
                     .map(|y| y - floor)
             },

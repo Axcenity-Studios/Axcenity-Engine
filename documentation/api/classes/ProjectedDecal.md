@@ -86,3 +86,51 @@ ProjectedDecal.OnlyOnSnow: boolean
 
 On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.
 
+#### NormalMap
+
+```luau
+ProjectedDecal.NormalMap: string
+```
+
+An OpenGL normal map (green up the picture) for its bumps: cracks, grit and tread show their edges in the light. Empty (the default), it takes the surface's own shape.
+
+#### RoughnessMap
+
+```luau
+ProjectedDecal.RoughnessMap: string
+```
+
+A picture of how matte it is in each place (its red: black glossy, white matte), in place of Roughness.
+
+#### HeightMap
+
+```luau
+ProjectedDecal.HeightMap: string
+```
+
+A picture of how deep each place is (its red: white at the surface, black the deepest). Its hollows are shaded, and with Depth up close they sink in.
+
+#### Roughness
+
+```luau
+ProjectedDecal.Roughness: number
+```
+
+How matte it is, 0 (a mirror, like fresh oil) to 1 (dry dust), where there is no RoughnessMap. 0.8 by default.
+
+#### NormalStrength
+
+```luau
+ProjectedDecal.NormalStrength: number
+```
+
+How strongly NormalMap tips the light: 0 flat, 1 (the default) as painted, up to 4.
+
+#### Depth
+
+```luau
+ProjectedDecal.Depth: number
+```
+
+How far below the surface its HeightMap's black lies, in units: up close (within about 40 units) the picture sinks in by parallax, so a crack or a trail looks dug in. 0 (the default) keeps it flat.
+

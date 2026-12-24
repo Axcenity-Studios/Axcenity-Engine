@@ -76,6 +76,9 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// Zebra crossings across it where it meets a bigger road
+    /// ([`junctions`](crate::junctions)).
+    pub crosswalks: bool,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
@@ -179,6 +182,7 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            crosswalks: on("Crosswalks"),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
         })
@@ -401,9 +405,7 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Vec3>> {
     let settings = PathSettings::of(world.get(path)?)?;
     let curve = SplineCurve::of(world, spline_of(world, path)?)?;
-    // At most 4000 points, however long the road.
-    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
-    let mut line: Vec<Vec3> = curve.polyline(spacing).into_iter().map(v3).collect();
+    let mut line = curve_points(&curve, spacing);
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         let read = settings.span() + settings.falloff + GROUND_READ;
@@ -428,7 +430,18 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
             .collect();
         line = smoothed(&line, &heights);
     }
+    // Where it meets a bigger paved road, it comes to that road's height.
+    crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
+        road_line(world, major, spacing)
+    });
     Some(line)
+}
+
+/// `curve`'s points about `spacing` units apart, at most 4000 however long
+/// it is: a road's line, before its heights follow the ground.
+pub(crate) fn curve_points(curve: &SplineCurve, spacing: f32) -> Vec<Vec3> {
+    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
+    curve.polyline(spacing).into_iter().map(v3).collect()
 }
 
 /// The Workspace's terrains, with where they are.
@@ -759,6 +772,12 @@ pub enum PathPreset {
     /// A town street: asphalt, a double centre line, curbs and gutters, and
     /// a sidewalk each side.
     Street,
+    /// An unpaved gravel road wide enough for a car, with no markings: a
+    /// back road, a drive or an alley, painted on the ground.
+    GravelRoad,
+    /// An unpaved dirt road wide enough for a car, with no markings, worn
+    /// a little lower in the middle: a farm track or a lane.
+    DirtRoad,
     /// A concrete path in a park or a yard.
     ConcretePath,
     /// A gravel footpath, painted on the ground.
@@ -769,9 +788,11 @@ pub enum PathPreset {
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 5] = [
+    pub const ALL: [PathPreset; 7] = [
         PathPreset::Road,
         PathPreset::Street,
+        PathPreset::GravelRoad,
+        PathPreset::DirtRoad,
         PathPreset::ConcretePath,
         PathPreset::Footpath,
         PathPreset::Trail,
@@ -782,6 +803,8 @@ impl PathPreset {
         match self {
             PathPreset::Road => "Road",
             PathPreset::Street => "Street",
+            PathPreset::GravelRoad => "Gravel Road",
+            PathPreset::DirtRoad => "Dirt Road",
             PathPreset::ConcretePath => "Concrete Path",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
@@ -792,9 +815,8 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road => &["Gravel"],
-            PathPreset::Footpath => &["Gravel"],
-            PathPreset::Trail => &["Dirt"],
+            PathPreset::Road | PathPreset::GravelRoad | PathPreset::Footpath => &["Gravel"],
+            PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
             PathPreset::Street | PathPreset::ConcretePath => &[],
         }
     }
@@ -803,6 +825,15 @@ impl PathPreset {
     /// into the project for it).
     pub fn asphalt(self) -> bool {
         matches!(self, PathPreset::Road | PathPreset::Street)
+    }
+
+    /// Whether it lays a surface (asphalt or concrete) rather than being
+    /// painted into the ground.
+    pub fn paved(self) -> bool {
+        matches!(
+            self,
+            PathPreset::Road | PathPreset::Street | PathPreset::ConcretePath
+        )
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -817,6 +848,8 @@ impl PathPreset {
         let (width, falloff, layer, shoulder, noise, scale) = match self {
             PathPreset::Road => (20.0, 6.0, "", "Gravel", 0.5, 10.0),
             PathPreset::Street => (22.0, 3.0, "", "", 0.0, 10.0),
+            PathPreset::GravelRoad => (16.0, 3.0, "Gravel", "", 0.4, 8.0),
+            PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
@@ -825,6 +858,8 @@ impl PathPreset {
         let (paved, center, edges, curbs, sidewalk, dip) = match self {
             PathPreset::Road => ("Asphalt", "Dashed", true, false, 0.0, 0.0),
             PathPreset::Street => ("Asphalt", "DoubleSolid", false, true, 5.0, 0.0),
+            PathPreset::GravelRoad => ("None", "None", false, false, 0.0, 0.04),
+            PathPreset::DirtRoad => ("None", "None", false, false, 0.0, 0.12),
             PathPreset::ConcretePath => ("Concrete", "None", false, false, 0.0, 0.0),
             PathPreset::Footpath => ("None", "None", false, false, 0.0, 0.05),
             PathPreset::Trail => ("None", "None", false, false, 0.0, 0.25),
@@ -833,6 +868,7 @@ impl PathPreset {
         let (margin, clear_falloff) = match self {
             PathPreset::Road => (1.0, 4.0),
             PathPreset::Street => (0.5, 2.0),
+            PathPreset::GravelRoad | PathPreset::DirtRoad => (0.5, 3.0),
             PathPreset::ConcretePath | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
         };
@@ -858,6 +894,7 @@ impl PathPreset {
             ("Curbs", Value::Bool(curbs)),
             ("CurbHeight", Value::Number(0.45)),
             ("SidewalkWidth", Value::Number(sidewalk)),
+            ("Crosswalks", Value::Bool(self == PathPreset::Street)),
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
         ]

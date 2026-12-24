@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood: fungi on logs, thick olive moss, knobbly broken sticks, and wood that no longer renders dark"
+details = "Logs and stumps from Rocks and wood grow bracket fungi and small mushrooms in forest, mountain and snow worlds. Moss on rocks stands up in thick olive cushions and rock shows fine chipped detail. Sticks and branches bend at their nodes, carry knots, snapped ends and broken twig stubs, have paler weathered bark with a damp underside, and settle slightly into the ground. Every generated stick, branch, log and stump was built inside out, which made them look dark and flat; they now face out. Pieces made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

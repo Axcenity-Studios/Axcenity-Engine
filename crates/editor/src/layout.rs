@@ -96,6 +96,10 @@ pub enum Pane {
     /// place of the panel over the Scene view. Starts closed; that
     /// panel's Dock button opens it.
     FloorPlan,
+    /// The Roads panel (`app/road_panel.rs`): the kinds of road to draw,
+    /// as pictures, and the next road's options. Starts closed; the Draw
+    /// Road tool opens it.
+    Roads,
     /// How much the world's floor plans and parts are made of
     /// (`app/quantities.rs`): wall and room areas, the door and window
     /// schedule, stairs, trims and parts. Starts closed.
@@ -133,14 +137,15 @@ pub enum Pane {
     Effect,
     /// Character Studio: a character's face (facial animation F6).
     CharacterStudio,
-    /// The Toolbox: assets from ambientCG, Poly Haven and Openverse, and
-    /// the asset library (`toolbox_panel.rs`). Starts closed; the Assets
-    /// panel's Toolbox button opens it beside Assets.
+    /// The Depot: **Browse** finds assets from ambientCG, Poly Haven and
+    /// Openverse and lists the asset library (`toolbox_panel.rs`);
+    /// **Downloaded / Imported** lists every asset downloaded into the
+    /// library or imported into the project, by type (`asset_inventory.rs`).
+    /// Starts closed; the Assets panel's Depot button and Source menu open
+    /// it beside Assets. Saved layouts from before ease-of-use M10 had the
+    /// second list as a tab of its own, `Inventory`, which becomes this one.
+    #[serde(alias = "Inventory")]
     Toolbox,
-    /// Every asset downloaded into the asset library or imported into the
-    /// project, by type (`asset_inventory.rs`). Starts closed; the Toolbox's
-    /// view menu and the Assets panel's Source menu open it beside Assets.
-    Inventory,
     /// The engine's versions: this build, its releases, features, known
     /// issues and what changed between two versions (`version_explorer.rs`).
     /// Starts closed; Help > Version Explorer opens it.
@@ -196,6 +201,7 @@ impl Pane {
                 Pane::Layers,
                 Pane::Tags,
                 Pane::FloorPlan,
+                Pane::Roads,
                 Pane::Quantities,
             ],
         },
@@ -209,7 +215,6 @@ impl Pane {
                 Pane::Material,
                 Pane::ObjectViewer,
                 Pane::Toolbox,
-                Pane::Inventory,
             ],
         },
         PaneGroup {
@@ -273,6 +278,7 @@ impl Pane {
         Pane::Material,
         Pane::Tags,
         Pane::FloorPlan,
+        Pane::Roads,
         Pane::Quantities,
         Pane::Layers,
         Pane::Levels,
@@ -286,7 +292,6 @@ impl Pane {
         Pane::Effect,
         Pane::CharacterStudio,
         Pane::Toolbox,
-        Pane::Inventory,
         Pane::VersionExplorer,
         Pane::TeamCreate,
         Pane::TeamBoard,
@@ -316,6 +321,7 @@ impl Pane {
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
             Pane::FloorPlan => tr("Floor Plan"),
+            Pane::Roads => tr("Roads"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
@@ -330,7 +336,6 @@ impl Pane {
             // The face tab; Character Studio is the body workspace.
             Pane::CharacterStudio => tr("Face Studio"),
             Pane::Toolbox => tr("Depot"),
-            Pane::Inventory => tr("Downloaded / Imported Assets"),
             Pane::VersionExplorer => tr("Version Explorer"),
             Pane::TeamCreate => tr("Collaborate"),
             Pane::TeamBoard => tr("Team Board"),
@@ -363,6 +368,7 @@ impl Pane {
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
             Pane::FloorPlan => icons::BLUEPRINT,
+            Pane::Roads => icons::PATH,
             Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
@@ -376,7 +382,6 @@ impl Pane {
             Pane::Effect => icons::SPARKLE,
             Pane::CharacterStudio => icons::USER_FOCUS,
             Pane::Toolbox => icons::TOOLBOX,
-            Pane::Inventory => icons::TRAY_ARROW_DOWN,
             Pane::VersionExplorer => icons::GIT_BRANCH,
             Pane::TeamCreate => icons::USERS_THREE,
             Pane::TeamBoard => icons::KANBAN,
@@ -571,7 +576,7 @@ impl Layout {
             Pane::Scene | Pane::Welcome => Some(Pane::Scene),
             Pane::Explorer => Some(Pane::Properties),
             Pane::Properties => Some(Pane::Explorer),
-            Pane::Console | Pane::Toolbox | Pane::Inventory => Some(Pane::Assets),
+            Pane::Console | Pane::Toolbox => Some(Pane::Assets),
             Pane::Assets
             | Pane::Profiler
             | Pane::PerformanceAdvisor
@@ -598,6 +603,7 @@ impl Layout {
             | Pane::Scatter
             | Pane::Tags
             | Pane::FloorPlan
+            | Pane::Roads
             | Pane::Quantities
             | Pane::Layers
             | Pane::Levels
@@ -642,6 +648,7 @@ impl Layout {
                 | Pane::Scatter
                 | Pane::Tags
                 | Pane::FloorPlan
+                | Pane::Roads
                 | Pane::Quantities
                 | Pane::Layers
                 | Pane::Levels
@@ -880,15 +887,18 @@ impl Layout {
             })
             .map(|mut saved| {
                 // The Animation and Animator tabs of older layouts both
-                // load as Animation; keep the first.
-                let mut seen = false;
+                // load as Animation, and the Depot and Downloaded / Imported
+                // Assets tabs both as the Depot; keep the first of each.
+                let mut seen = Vec::new();
                 saved.dock.retain_tabs(|pane| {
-                    if *pane != Pane::Animation {
+                    if !matches!(pane, Pane::Animation | Pane::Toolbox) {
                         return true;
                     }
-                    let first = !seen;
-                    seen = true;
-                    first
+                    if seen.contains(pane) {
+                        return false;
+                    }
+                    seen.push(*pane);
+                    true
                 });
                 saved
             });
@@ -1096,6 +1106,7 @@ mod tests {
                     | Pane::Material
                     | Pane::Tags
                     | Pane::FloorPlan
+                    | Pane::Roads
                     | Pane::Quantities
                     | Pane::Layers
                     | Pane::Levels
@@ -1110,7 +1121,6 @@ mod tests {
                     | Pane::Effect
                     | Pane::CharacterStudio
                     | Pane::Toolbox
-                    | Pane::Inventory
                     | Pane::VersionExplorer
                     | Pane::TeamCreate
                     | Pane::TeamBoard

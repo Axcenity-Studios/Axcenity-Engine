@@ -1,5 +1,6 @@
-//! The studio's one numeric-drag helper (RA1; Paul's drag rule of
-//! 2026-11-18). Every numeric customization control uses it: the body's
+//! The editor's one rule for dragging and typing numbers (Character Studio
+//! RA1, Paul's drag rule of 2026-11-18; shared by the whole editor since
+//! ease-of-use M9). Character Studio's controls use it: the body's
 //! and the face's slider rows, the Skin page's values, makeup and
 //! markings (`panel/row.rs`), and the handles on the character
 //! (`direct.rs`). Paul's rule is **consistency**: the same drag does the
@@ -34,14 +35,29 @@
 //! panel's slider row, which uses them), and a drag elsewhere goes through
 //! [`NumberDrag`] or [`Travel`] and [`points_per_unit`].
 //!
-//! [`Intent::CancelEdit`]: super::intent::Intent::CancelEdit
+//! Elsewhere in the editor, [`slider`] is the same rule as one widget, in
+//! place of a bare `egui::Slider`.
+//!
+//! [`Intent::CancelEdit`]: Character Studio's `Intent::CancelEdit`
 
 use std::ops::{Add, Mul};
 
 use eframe::egui;
 
-use super::intent::Gesture;
+use axcenity_locale::tr_args;
+
 use crate::theme;
+
+/// What a change of a number is part of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    /// Part of a drag that goes on: the drag's first change opens one undo
+    /// step, and the preview may lag a little (each apply bakes).
+    Drag,
+    /// The last change of a drag, or a change on its own (a click, a typed
+    /// number): closes the step and shows it at once.
+    Commit,
+}
 
 /// Points of drag for a whole range, at normal speed.
 pub const FULL_RANGE: f32 = 110.0;
@@ -349,10 +365,11 @@ pub fn track(
     let shown = out.map_or(value, |(value, _)| value);
     response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(shown), about));
     paint_track(ui, &response, rect, shown, range);
-    #[cfg(test)]
+    // Where it was drawn, for tests that drag it.
+    #[cfg(any(test, feature = "test-support"))]
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::new(("numeric track", row)), rect));
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = row;
     (response, out)
 }
@@ -467,10 +484,9 @@ pub fn field(ui: &mut egui::Ui, row: &str, value: f32, range: [f32; 2]) -> Optio
                     egui::Sense::click_and_drag(),
                 )
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-                .on_hover_text(format!(
-                    "Click to type a value ({} to {}), or drag. Shift: finer; Ctrl: coarser",
-                    shown(low, range),
-                    shown(high, range)
+                .on_hover_text(tr_args(
+                    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser",
+                    &[("low", &shown(low, range)), ("high", &shown(high, range))],
                 ));
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &text)
@@ -499,10 +515,10 @@ pub fn field(ui: &mut egui::Ui, row: &str, value: f32, range: [f32; 2]) -> Optio
             }
         }
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::new(("numeric field", row)), rect));
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = rect;
     out
 }
@@ -536,19 +552,22 @@ fn typed(
         Typed::Value { value, clamped } => (
             Some((value, Gesture::Commit)),
             clamped.then(|| {
-                format!(
-                    "{} is outside {low} to {high}: set to {}",
-                    text.trim(),
-                    shown(value, range)
+                tr_args(
+                    "{typed} is outside {low} to {high}: set to {value}",
+                    &[
+                        ("typed", &text.trim()),
+                        ("low", &low),
+                        ("high", &high),
+                        ("value", &shown(value, range)),
+                    ],
                 )
             }),
         ),
         Typed::NotANumber => (
             None,
-            Some(format!(
-                "\"{}\" isn't a number: kept {}",
-                text.trim(),
-                shown(value, range)
+            Some(tr_args(
+                "\"{typed}\" isn't a number: kept {value}",
+                &[("typed", &text.trim()), ("value", &shown(value, range))],
             )),
         ),
     };
@@ -584,14 +603,551 @@ pub fn note(ui: &mut egui::Ui, row: &str) {
     );
 }
 
+/// A number in `range` as one widget by this module's rule, for anywhere a
+/// bare `egui::Slider` would go (ease-of-use M9): a [`scrub`] box as wide
+/// as the room left on the row, with `suffix` (" stops", "°") inside it at
+/// the right. A whole range takes [`FULL_RANGE`] points of drag however
+/// wide the box is, Shift is finer and Ctrl coarser, a press doesn't jump
+/// the value to the pointer, and a click types one, kept to the range (a
+/// note under it says so). The response is `changed()` when the value
+/// changes. `id_salt` tells it from the other sliders in the same `Ui` (a
+/// property's name).
+pub fn slider<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    suffix: &str,
+) -> egui::Response {
+    scrub(ui, id_salt, value, range, suffix, None)
+}
+
+/// [`slider`] that knows its `default`: while the value differs from it, a
+/// hover shows ↺ inside the box, which sets it back (inspector overhaul,
+/// Paul 2026-12-24).
+pub fn scrub<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    unit: &str,
+    default: Option<N>,
+) -> egui::Response {
+    let row = format!("{:?}", ui.id().with(&id_salt));
+    let ends = [range.start().to_f64() as f32, range.end().to_f64() as f32];
+    let current = value.to_f64() as f32;
+    let spec = Scrub {
+        range: ends,
+        unit: unit.trim(),
+        default: default.map(|default| default.to_f64() as f32),
+    };
+    ui.vertical(|ui| {
+        let width = row_room(ui);
+        let (mut response, asked) = scrub_box(ui, &row, current, &spec, width);
+        #[cfg(any(test, feature = "test-support"))]
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new(("numeric slider", format!("{id_salt:?}"))),
+                response.rect,
+            )
+        });
+        note(ui, &row);
+        if let Some((asked, _)) = asked {
+            let asked = N::from_f64(f64::from(asked));
+            if asked.to_f64() != value.to_f64() {
+                *value = asked;
+                response.mark_changed();
+            }
+        }
+        response
+    })
+    .inner
+}
+
+/// How wide a box filling the rest of the row is: to the column's edge as
+/// far as it can be seen (in a grid the available width can run past the
+/// panel), so every box in an inspector ends on one line.
+pub fn row_room(ui: &egui::Ui) -> f32 {
+    let visible = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width());
+    (visible - 2.0).max(MIN_BOX_WIDTH)
+}
+
+/// The narrowest a [`scrub_box`] gets.
+pub const MIN_BOX_WIDTH: f32 = 56.0;
+
+/// What a [`scrub_box`] shows and allows.
+#[derive(Clone, Copy, Debug)]
+pub struct Scrub<'a> {
+    /// What a drag covers in [`FULL_RANGE`] points, and what a typed value
+    /// is kept to.
+    pub range: [f32; 2],
+    /// Drawn muted inside the box at its right ("stops", "°").
+    pub unit: &'a str,
+    /// Set back to by ↺, shown on hover while the value differs.
+    pub default: Option<f32>,
+}
+
+/// One number as a dark rounded box `width` wide (the inspector overhaul's
+/// scrub bar, Paul 2026-12-24): a fill behind the value shows where it is
+/// in its range, the value reads at the left and the unit, muted, at the
+/// right. A horizontal drag scrubs it by this module's rule, a click opens
+/// it for typing, and while the value differs from the spec's default a
+/// hover shows ↺ at the right, which sets it back. Returns the box's
+/// response and the value asked for.
+pub fn scrub_box(
+    ui: &mut egui::Ui,
+    row: &str,
+    value: f32,
+    spec: &Scrub<'_>,
+    width: f32,
+) -> (egui::Response, Option<(f32, Gesture)>) {
+    let range = spec.range;
+    let height = ui.spacing().interact_size.y;
+    if let Some(draft) = ui.data(|data| data.get_temp::<Draft>(draft_id(row))) {
+        let (response, out) = type_in(ui, row, draft, value, range, width);
+        return (response, out);
+    }
+    let (_, rect) = ui.allocate_space(egui::vec2(width, height));
+    // Its ID is its row's, not egui's next automatic one, as the track's.
+    let id = egui::Id::new(("numeric scrub", row));
+    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+    let changed = spec
+        .default
+        .is_some_and(|default| (default - value).abs() > 1.0e-6);
+    // ↺ sits in the box's right end while hovered and changed.
+    let reset_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - height, rect.top()),
+        egui::vec2(height, height),
+    );
+    let over_reset = changed
+        && response.hovered()
+        && ui
+            .input(|input| input.pointer.hover_pos())
+            .is_some_and(|at| reset_rect.contains(at));
+    let response = if over_reset {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+    };
+    let [low, high] = ends(range);
+    let response = response.on_hover_text(match spec.default {
+        Some(default) if changed => tr_args(
+            "Drag, or click to type a value ({low} to {high}). Shift: finer; Ctrl: coarser. ↺ sets it back to {default}.",
+            &[
+                ("low", &shown(low, range)),
+                ("high", &shown(high, range)),
+                ("default", &shown(default, range)),
+            ],
+        ),
+        _ => tr_args(
+            "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser",
+            &[("low", &shown(low, range)), ("high", &shown(high, range))],
+        ),
+    });
+    let mut out = drag(ui, &response, id, value, range);
+    if response.clicked() {
+        match spec.default {
+            Some(default) if over_reset => out = Some((default, Gesture::Commit)),
+            _ => begin_typing(ui.ctx(), row, value, range),
+        }
+    }
+    let shown_value = out.map_or(value, |(value, _)| value);
+    response.widget_info(|| {
+        egui::WidgetInfo::slider(ui.is_enabled(), f64::from(shown_value), spec.unit)
+    });
+    if ui.is_rect_visible(rect) {
+        paint_box(
+            ui,
+            &response,
+            rect,
+            &shown(shown_value, range),
+            spec.unit,
+            [share(shown_value, range)],
+            changed && response.hovered(),
+        );
+    }
+    // Where it was drawn, for tests that drag it (as a track's).
+    #[cfg(any(test, feature = "test-support"))]
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(egui::Id::new(("numeric track", row)), rect));
+    (response, out)
+}
+
+/// Where `value` is in `range`, 0 to 1.
+fn share(value: f32, range: [f32; 2]) -> f32 {
+    let [low, high] = range;
+    if (high - low).abs() > 1.0e-9 {
+        ((value - low) / (high - low)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Paints a scrub box: its rounded inset, the fill from the left to the
+/// first share (or between two shares, for a range), `text` at the left,
+/// `unit` muted at the right, and ↺ there instead while `reset` is shown.
+fn paint_box(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    rect: egui::Rect,
+    text: &str,
+    unit: &str,
+    shares: impl IntoIterator<Item = f32>,
+    reset: bool,
+) {
+    let palette = theme::palette(ui.ctx());
+    let corner = egui::CornerRadius::same(theme::radius::CONTROL);
+    let hovered = response.hovered() || response.dragged() || response.has_focus();
+    let stroke = if hovered {
+        egui::Stroke::new(1.0, palette.border_strong)
+    } else {
+        egui::Stroke::new(1.0, palette.border)
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, corner, palette.inset);
+    let shares: Vec<f32> = shares.into_iter().collect();
+    let (from, to) = match shares[..] {
+        [one] => (0.0, one),
+        [low, high, ..] => (low, high),
+        [] => (0.0, 0.0),
+    };
+    if to > from {
+        let fill = egui::Rect::from_min_max(
+            egui::pos2(egui::lerp(rect.x_range(), from), rect.top()),
+            egui::pos2(egui::lerp(rect.x_range(), to), rect.bottom()),
+        );
+        let alpha = if hovered { 0.34 } else { 0.24 };
+        painter
+            .with_clip_rect(rect.intersect(ui.clip_rect()))
+            .rect_filled(fill, corner, palette.accent.gamma_multiply(alpha));
+    }
+    // A range's two ends: thin marks a drag takes hold of.
+    if shares.len() == 2 {
+        for share in &shares {
+            let x = egui::lerp(rect.x_range(), *share).clamp(rect.left() + 1.0, rect.right() - 1.0);
+            painter.line_segment(
+                [
+                    egui::pos2(x, rect.top() + 3.0),
+                    egui::pos2(x, rect.bottom() - 3.0),
+                ],
+                egui::Stroke::new(2.0, palette.accent),
+            );
+        }
+    }
+    painter.rect_stroke(rect, corner, stroke, egui::StrokeKind::Inside);
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let pad = 6.0;
+    let right = if reset {
+        painter.text(
+            egui::pos2(rect.right() - pad, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            crate::theme::icons::ARROW_COUNTER_CLOCKWISE,
+            font.clone(),
+            palette.text_secondary,
+        );
+        rect.right() - pad - rect.height()
+    } else {
+        rect.right() - pad
+    };
+    if !unit.is_empty() {
+        painter.text(
+            egui::pos2(right, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            unit,
+            font.clone(),
+            palette.text_weak,
+        );
+    }
+    painter.text(
+        egui::pos2(rect.left() + pad, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        font,
+        palette.text,
+    );
+}
+
+/// A value being typed in, over its box `width` wide: Enter (or clicking
+/// away) sets it, Esc leaves it.
+fn type_in(
+    ui: &mut egui::Ui,
+    row: &str,
+    mut draft: Draft,
+    value: f32,
+    range: [f32; 2],
+    width: f32,
+) -> (egui::Response, Option<(f32, Gesture)>) {
+    let id = draft_id(row);
+    let text_id = id.with("text");
+    let margin = egui::Margin::symmetric(6, 2);
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut draft.text)
+            .id(text_id)
+            .desired_width(width - f32::from(margin.left + margin.right))
+            .margin(margin)
+            .font(egui::TextStyle::Small),
+    );
+    let mut out = None;
+    if std::mem::take(&mut draft.opened) {
+        response.request_focus();
+        // Selected, so what's typed replaces it.
+        let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::default(),
+                egui::text::CCursor::new(draft.text.chars().count()),
+            )));
+        state.store(ui.ctx(), text_id);
+        ui.data_mut(|data| data.insert_temp(id, draft));
+    } else if response.lost_focus() || !response.has_focus() {
+        ui.data_mut(|data| data.remove::<Draft>(id));
+        if !ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && draft.text.trim() != draft.shown
+        {
+            out = typed(ui.ctx(), row, &draft.text, value, range);
+        }
+    } else {
+        ui.data_mut(|data| data.insert_temp(id, draft));
+    }
+    (response, out)
+}
+
+/// A pair of numbers in `bounds` as one box (the inspector overhaul's range
+/// row: `MinExposure` and `MaxExposure`, a fog's start and end): the fill
+/// runs between them, `low` reads at the left and `high` with `unit` at the
+/// right. A drag takes hold of the nearer end (between them, the whole
+/// span moves), by this module's rule; a click on the left half types
+/// `low`, on the right half `high`; the two never cross. The response is
+/// `changed()` when either changes.
+pub fn range<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    low: &mut N,
+    high: &mut N,
+    bounds: std::ops::RangeInclusive<N>,
+    unit: &str,
+) -> egui::Response {
+    let row = format!("{:?}", ui.id().with(&id_salt));
+    let ends = [bounds.start().to_f64() as f32, bounds.end().to_f64() as f32];
+    let pair = [low.to_f64() as f32, high.to_f64() as f32];
+    ui.vertical(|ui| {
+        let width = row_room(ui);
+        let (mut response, asked) = range_box(ui, &row, pair, ends, unit.trim(), width);
+        #[cfg(any(test, feature = "test-support"))]
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new(("numeric slider", format!("{id_salt:?}"))),
+                response.rect,
+            )
+        });
+        note(ui, &format!("{row} low"));
+        note(ui, &format!("{row} high"));
+        if let Some([asked_low, asked_high]) = asked {
+            let (asked_low, asked_high) = (
+                N::from_f64(f64::from(asked_low)),
+                N::from_f64(f64::from(asked_high)),
+            );
+            if asked_low.to_f64() != low.to_f64() || asked_high.to_f64() != high.to_f64() {
+                *low = asked_low;
+                *high = asked_high;
+                response.mark_changed();
+            }
+        }
+        response
+    })
+    .inner
+}
+
+/// Which part of a [`range`] box a drag holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grip {
+    Low,
+    High,
+    Both,
+}
+
+/// A [`range`] drag going on.
+#[derive(Clone, Copy, Debug)]
+struct RangeHeld {
+    grip: Grip,
+    start: [f32; 2],
+    travel: Travel<f32>,
+    x: f32,
+}
+
+/// The [`range`] box itself; returns the pair asked for.
+fn range_box(
+    ui: &mut egui::Ui,
+    row: &str,
+    pair: [f32; 2],
+    bounds: [f32; 2],
+    unit: &str,
+    width: f32,
+) -> (egui::Response, Option<[f32; 2]>) {
+    let low_row = format!("{row} low");
+    let high_row = format!("{row} high");
+    let [lowest, highest] = ends(bounds);
+    // Typing one end: that half of the box is a text field.
+    for (end, name) in [(0, &low_row), (1, &high_row)] {
+        if let Some(draft) = ui.data(|data| data.get_temp::<Draft>(draft_id(name))) {
+            let kept = if end == 0 {
+                [lowest, pair[1]]
+            } else {
+                [pair[0], highest]
+            };
+            let (response, out) = type_in(ui, name, draft, pair[end], kept, width);
+            let asked = out.map(|(value, _)| {
+                let mut asked = pair;
+                asked[end] = value;
+                asked
+            });
+            return (response, asked);
+        }
+    }
+    let height = ui.spacing().interact_size.y;
+    let (_, rect) = ui.allocate_space(egui::vec2(width, height));
+    let id = egui::Id::new(("numeric range", row));
+    let response = ui
+        .interact(rect, id, egui::Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+        .on_hover_text(tr_args(
+            "Drag an end, or between them to move both ({low} to {high}). Click a number to type it. Shift: finer; Ctrl: coarser",
+            &[("low", &shown(lowest, bounds)), ("high", &shown(highest, bounds))],
+        ));
+    let x_of = |value: f32| egui::lerp(rect.x_range(), share(value, bounds));
+    let (origin, at, modifiers, escape) = ui.input(|input| {
+        (
+            input.pointer.press_origin(),
+            input.pointer.interact_pos(),
+            input.modifiers,
+            input.key_pressed(egui::Key::Escape),
+        )
+    });
+    let ctx = ui.ctx().clone();
+    if response.drag_started_by(egui::PointerButton::Primary) {
+        let x = origin.or(at).map_or(0.0, |point| point.x);
+        let (to_low, to_high) = ((x - x_of(pair[0])).abs(), (x - x_of(pair[1])).abs());
+        let grip = if to_low.min(to_high) <= 8.0 {
+            if to_low <= to_high {
+                Grip::Low
+            } else {
+                Grip::High
+            }
+        } else if x > x_of(pair[0]) && x < x_of(pair[1]) {
+            Grip::Both
+        } else if x <= x_of(pair[0]) {
+            Grip::Low
+        } else {
+            Grip::High
+        };
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                id,
+                RangeHeld {
+                    grip,
+                    start: pair,
+                    travel: Travel::default(),
+                    x,
+                },
+            )
+        });
+    }
+    let mut asked = None;
+    if let Some(mut held) = ctx.data(|data| data.get_temp::<RangeHeld>(id)) {
+        if escape {
+            ctx.data_mut(|data| data.remove::<RangeHeld>(id));
+            asked = (pair != held.start).then_some(held.start);
+        } else {
+            if let Some(at) = at {
+                held.travel.add(at.x - held.x, modifiers);
+                held.x = at.x;
+            }
+            let moved = held.travel.scaled / points_per_unit(bounds);
+            let [start_low, start_high] = held.start;
+            let next = match held.grip {
+                Grip::Low => [(start_low + moved).clamp(lowest, start_high), start_high],
+                Grip::High => [start_low, (start_high + moved).clamp(start_low, highest)],
+                Grip::Both => {
+                    let moved = moved.clamp(lowest - start_low, highest - start_high);
+                    [start_low + moved, start_high + moved]
+                }
+            };
+            if next != pair {
+                asked = Some(next);
+            }
+            if response.drag_stopped() || !ui.input(|input| input.pointer.primary_down()) {
+                ctx.data_mut(|data| data.remove::<RangeHeld>(id));
+            } else {
+                ctx.data_mut(|data| data.insert_temp(id, held));
+            }
+        }
+    }
+    if response.clicked()
+        && let Some(at) = ui.input(|input| input.pointer.interact_pos())
+    {
+        if at.x < rect.center().x {
+            begin_typing(&ctx, &low_row, pair[0], bounds);
+        } else {
+            begin_typing(&ctx, &high_row, pair[1], bounds);
+        }
+    }
+    let now = asked.unwrap_or(pair);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Slider,
+            ui.is_enabled(),
+            format!(
+                "{} to {} {unit}",
+                shown(now[0], bounds),
+                shown(now[1], bounds)
+            ),
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let high_text = if unit.is_empty() {
+            shown(now[1], bounds)
+        } else {
+            format!("{}  {unit}", shown(now[1], bounds))
+        };
+        paint_box(
+            ui,
+            &response,
+            rect,
+            &shown(now[0], bounds),
+            "",
+            [share(now[0], bounds), share(now[1], bounds)],
+            false,
+        );
+        let palette = theme::palette(ui.ctx());
+        ui.painter().text(
+            egui::pos2(rect.right() - 6.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            high_text,
+            egui::TextStyle::Small.resolve(ui.style()),
+            palette.text,
+        );
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(egui::Id::new(("numeric track", row)), rect));
+    (response, asked)
+}
+
+/// Where the [`slider`] named `id_salt` drew its track last.
+#[cfg(any(test, feature = "test-support"))]
+pub fn slider_track(ctx: &egui::Context, id_salt: impl std::fmt::Debug) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(egui::Id::new(("numeric slider", format!("{id_salt:?}")))))
+}
+
 /// Where row `row`'s track was drawn last.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn track_rect(ctx: &egui::Context, row: &str) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp(egui::Id::new(("numeric track", row))))
 }
 
 /// Where row `row`'s value was drawn last.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn field_rect(ctx: &egui::Context, row: &str) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp(egui::Id::new(("numeric field", row))))
 }
@@ -731,6 +1287,68 @@ mod tests {
         assert_eq!(parse_typed("", WAIST), Typed::NotANumber);
         assert_eq!(parse_typed("NaN", WAIST), Typed::NotANumber);
         assert_eq!(parse_typed("inf", WAIST), Typed::NotANumber);
+    }
+
+    /// The [`slider`] widget, used where a bare egui slider was: a whole
+    /// range in 110 points however wide its track, Shift a quarter of that.
+    #[test]
+    fn the_slider_widget_takes_a_whole_range_in_110_points_however_wide() {
+        for (width, shift, expected) in [
+            (80.0, false, 0.5),
+            (400.0, false, 0.5),
+            (400.0, true, 0.125),
+        ] {
+            let ctx = theme::test_context();
+            let mut value = 0.0_f64;
+            let mut row = String::new();
+            let modifiers = egui::Modifiers {
+                shift,
+                ..egui::Modifiers::NONE
+            };
+            let frame = |events: Vec<egui::Event>, value: &mut f64, row: &mut String| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(800.0, 200.0),
+                    )),
+                    events: std::iter::once(egui::Event::ModifiersChanged(modifiers))
+                        .chain(events)
+                        .collect(),
+                    ..Default::default()
+                };
+                theme::run(&ctx, input, |ui| {
+                    ui.spacing_mut().slider_width = width;
+                    *row = format!("{:?}", ui.id().with("Softness"));
+                    slider(ui, "Softness", value, 0.0..=1.0, "");
+                });
+            };
+            frame(Vec::new(), &mut value, &mut row);
+            let track = track_rect(&ctx, &row).expect("the track is drawn");
+            let start = track.left_center() + vec2(2.0, 0.0);
+            let button = |pressed| egui::Event::PointerButton {
+                pos: start,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            };
+            frame(
+                vec![egui::Event::PointerMoved(start), button(true)],
+                &mut value,
+                &mut row,
+            );
+            for step in [10.0, 30.0, 55.0] {
+                frame(
+                    vec![egui::Event::PointerMoved(start + vec2(step, 0.0))],
+                    &mut value,
+                    &mut row,
+                );
+            }
+            frame(vec![button(false)], &mut value, &mut row);
+            assert!(
+                (value - expected).abs() < 1.0e-3,
+                "{width} points wide, Shift {shift}: {value}"
+            );
+        }
     }
 
     /// Two decimals, or three where the range's ends need them.
