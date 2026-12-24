@@ -251,18 +251,27 @@ pub(super) fn twig(canvas: &mut Canvas, rng: &mut Rng, start: Vec2, length: f32,
     );
 }
 
+/// `color` faded by sun, dust and rain: litter and broken bits that have
+/// lain in the road a while, not freshly dropped.
+pub(super) fn weathered(color: Vec3) -> Vec3 {
+    let grey = Vec3::splat(color.dot(Vec3::new(0.2126, 0.7152, 0.0722)));
+    color.lerp(grey, 0.5) * 0.85 + srgb(60, 54, 46) * 0.08
+}
+
 /// A drink can lying on its side (plain painted metal, no label).
 pub(super) fn can(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2) {
     let angle = rng.range(0.0, TAU);
     let (length, radius) = (0.122, 0.033);
     let crushed = rng.unit() < 0.5;
-    let paint = [
-        srgb(180, 30, 30),
-        srgb(30, 70, 160),
-        srgb(200, 200, 205),
-        srgb(40, 130, 60),
-        srgb(220, 180, 40),
-    ][rng.below(5)];
+    let paint = weathered(
+        [
+            srgb(180, 30, 30),
+            srgb(30, 70, 160),
+            srgb(200, 200, 205),
+            srgb(40, 130, 60),
+            srgb(220, 180, 40),
+        ][rng.below(5)],
+    );
     let dents = rng.next();
     let mut cells = Vec::new();
     around(canvas, centre, angle, length, |i, local| {
@@ -309,7 +318,7 @@ pub(super) fn scrap(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2, size: f32)
         srgb(60, 90, 150),
         srgb(230, 230, 230),
     ];
-    let color = colors[rng.below(colors.len())];
+    let color = weathered(colors[rng.below(colors.len())]);
     let crumple = rng.next();
     let lift = size * rng.range(0.02, 0.08);
     let outline = Outline::new(rng, 0.12);
