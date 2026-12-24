@@ -44,6 +44,12 @@ pub struct RulePreset {
     /// Units round what the rules before it placed that it keeps within
     /// (`GatherRadius`), 0 for anywhere.
     pub gather: f64,
+    /// The rule before it (by name) `avoid` keeps clear of (`AvoidRule`),
+    /// empty for all of them.
+    pub avoid_rule: &'static str,
+    /// The rule before it (by name) `gather` keeps round (`GatherRule`),
+    /// empty for all of them.
+    pub gather_rule: &'static str,
 }
 
 impl RulePreset {
@@ -73,6 +79,14 @@ impl RulePreset {
             ("ShoreWidth", Value::Number(self.shore)),
             ("GatherRadius", Value::Number(self.gather)),
         ];
+        for (name, rule) in [
+            ("AvoidRule", self.avoid_rule),
+            ("GatherRule", self.gather_rule),
+        ] {
+            if !rule.is_empty() {
+                properties.push((name, Value::String(rule.to_owned())));
+            }
+        }
         if let Some(below) = self.below {
             properties.push((
                 "MaxHeight",
@@ -111,6 +125,8 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
 /// tall, about 20 across), for mountains and the north.
@@ -144,6 +160,8 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -169,6 +187,8 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Boulders on gentle and middling slopes, in groups, leaning with them.
 pub const BOULDERS: RulePreset = RulePreset {
@@ -192,6 +212,8 @@ pub const BOULDERS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
 /// fallen oak leaves lying to the ground, cushions of moss, ferns in
@@ -221,6 +243,8 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 pub const MOSS_PATCHES: RulePreset = RulePreset {
     name: "Moss Patches",
@@ -311,7 +335,9 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     // in the round 9 shots), so fewer.
     spacing: 5.0,
     density: 3.0,
-    avoid: 2.0,
+    // In the gaps between the trees, where light reaches the floor.
+    avoid: 4.0,
+    avoid_rule: "Taiga Trees",
     clumping: 0.35,
     clump_size: 30.0,
     scale: (1.1, 2.2),
@@ -350,6 +376,9 @@ pub const PINE_CONES: RulePreset = RulePreset {
     clumping: 0.25,
     clump_size: 20.0,
     scale: (0.6, 1.4),
+    // Fallen from the crowns, so under them, thinning out in the gaps.
+    gather: 7.0,
+    gather_rule: "Taiga Trees",
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -424,6 +453,9 @@ pub const TAIGA_LOGS: RulePreset = RulePreset {
     spacing: 10.0,
     density: 0.08,
     clumping: 0.0,
+    // Not through a standing trunk.
+    avoid: 3.0,
+    avoid_rule: "Taiga Trees",
     seed: 181.0,
     ..FOREST_DEBRIS
 };
@@ -445,6 +477,9 @@ pub const BARK_CHIPS: RulePreset = RulePreset {
     models: "assets/plants/BarkChips.glb",
     spacing: 2.5,
     density: 16.0,
+    // Shed by the trunks, so round them.
+    gather: 6.0,
+    gather_rule: "Taiga Trees",
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -464,6 +499,7 @@ pub const MOSS_STONES: RulePreset = RulePreset {
     seed: 201.0,
     sink: 0.08,
     gather: 0.6,
+    gather_rule: "Moss Carpet",
     ..FOREST_DEBRIS
 };
 pub const TAIGA_FERNS: RulePreset = RulePreset {
@@ -708,6 +744,8 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 
 /// The single rules the Add menu offers.
@@ -1125,6 +1163,60 @@ fn rule_settings(
             .response
             .on_hover_text(tr("Only where this material layer covers the ground"));
         ui.end_row();
+        // The rules above it, which its Keep clear and Gather round can
+        // name one of (`AvoidRule`, `GatherRule`).
+        let above: Vec<String> = scatter_rules(world, terrain)
+            .into_iter()
+            .take_while(|&other| other != rule)
+            .filter_map(|other| world.get(other).map(|i| i.name().to_owned()))
+            .collect();
+        for (property, label, salt, tip) in [
+            (
+                "AvoidRule",
+                tr("Keeps clear of"),
+                "scatter avoid rule",
+                tr(
+                    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss",
+                ),
+            ),
+            (
+                "GatherRule",
+                tr("Gathers round"),
+                "scatter gather rule",
+                tr(
+                    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss",
+                ),
+            ),
+        ] {
+            field(ui, label);
+            let current = instance
+                .property(property)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            egui::ComboBox::from_id_salt((salt, rule))
+                .selected_text(if current.is_empty() {
+                    tr("Every rule above")
+                } else {
+                    current.as_str()
+                })
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(current.is_empty(), tr("Every rule above"))
+                        .clicked()
+                    {
+                        set(property, Value::String(String::new()));
+                    }
+                    for name in &above {
+                        if ui.selectable_label(*name == current, name).clicked() {
+                            set(property, Value::String(name.clone()));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tip);
+            ui.end_row();
+        }
         field(ui, tr("Seed"));
         ui.horizontal(|ui| {
             let mut seed = number("Seed", 1.0);
