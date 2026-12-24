@@ -54,7 +54,7 @@ const EDGE_LINE_IN: f64 = 0.5;
 /// Units out from the middle a road with a median barrier paints its
 /// centre line, each side: clear of the barrier's foot (60 cm across) by
 /// about 50 cm.
-const MEDIAN_LINE: f64 = 2.4;
+pub(crate) const MEDIAN_LINE: f64 = 2.4;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
@@ -535,7 +535,7 @@ fn pieces(
 }
 
 /// The height of `line` (open) `along` units along it, seen from above.
-fn height_along(line: &[DVec3], along: f64) -> f64 {
+pub(crate) fn height_along(line: &[DVec3], along: f64) -> f64 {
     let mut walked = 0.0;
     for pair in line.windows(2) {
         let length = flat(pair[0], pair[1]);
@@ -809,7 +809,7 @@ fn crossing_ends(
 
 /// Where `line` (open) is `along` units along it seen from above, and its
 /// way there.
-fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
+pub(crate) fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
     let mut walked = 0.0;
     for pair in line.windows(2) {
         let length = flat(pair[0], pair[1]);
@@ -1088,6 +1088,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 &path, props, &line, closed, &cuts, ground,
             )?);
         }
+        // As laid: a ring as a line from its first point round to it again.
+        let mut round = line.clone();
+        if closed && let Some(&first) = round.first() {
+            round.push(first);
+        }
+        pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
         if let Some(ground) = &under {
             pieces.extend(structures::pieces(
                 &path,

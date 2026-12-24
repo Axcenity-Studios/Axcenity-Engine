@@ -4360,6 +4360,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Manholes",
+        "Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "CenterLine",
         "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
     ),

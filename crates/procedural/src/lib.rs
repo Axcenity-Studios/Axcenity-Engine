@@ -85,6 +85,7 @@ mod footprint;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;

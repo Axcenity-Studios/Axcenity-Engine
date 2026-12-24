@@ -87,6 +87,10 @@ Procedural worlds PW4 (plan: [../research/procedural-worlds.md](../research/proc
 - **Bake** keeps the pieces as ordinary MeshParts in a Model, their models saved as `<name>.road.glb` (like a SplineMesh's).
 - Tests (`procedural/src/roads_tests.rs`): `a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces`, `a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines`, `following_the_ground_reads_it_beside_the_road_so_apply_doesnt_move_the_line`, `a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further`, `every_preset_sets_real_properties_and_is_told_apart`.
 
+### Manhole covers
+
+`procedural/src/manholes.rs` (`places`, `pieces`; laid by `make_road`). A paved road with curbs and `Manholes` on (the default; not Planks) gets a cast-iron cover about every 285 units (100 m), spread evenly along it (none on a road under about half that), in the middle of the lane nearest the line (between the wheel paths), taking turns right and left. A cover too near a junction (within 8 units of any of its cuts), an open end or a stretch off the ground is left out. Each is a lid 650 mm across with a raised rim and a diamond grid of bars at 45° to the road, in a frame 850 mm across, its top 0.012 over the surface (the lid 0.006, the grid 0.024) and its outside sunk into the road; about 550 triangles. They're one piece, "Manholes" (Metal, weathered iron), that doesn't collide (the road under it does). Test: `a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none`.
+
 ### Wear
 
 `roads.rs` `wear_decals` (laid with the pieces) on the decals' catalogue (`procedural/src/wear_decals.rs` `wear_along`, [../rendering/decals.md](../rendering/decals.md)). A TerrainPath's `Wear` (0 to 1, 0 by default, so roads saved before it are unchanged) is the share of places along it that get a wear decal, a ProjectedDecal child named Wear facing up off the line's slope:

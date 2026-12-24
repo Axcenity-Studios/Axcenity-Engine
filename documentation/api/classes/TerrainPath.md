@@ -134,6 +134,14 @@ TerrainPath.Roundabout: boolean
 
 Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).
 
+#### Manholes
+
+```luau
+TerrainPath.Manholes: boolean
+```
+
+Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
+
 #### CenterLine
 
 ```luau

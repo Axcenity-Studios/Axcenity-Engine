@@ -79,6 +79,9 @@ pub struct PathSettings {
     /// A roundabout's ring (`Roundabout`): every road meeting it gives
     /// way to it ([`junctions`](crate::junctions)) at a dashed line.
     pub roundabout: bool,
+    /// Manhole covers down its lanes, on a paved road with curbs
+    /// (`Manholes`, [`manholes`](crate::manholes)).
+    pub manholes: bool,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -268,6 +271,7 @@ impl PathSettings {
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
             roundabout: on("Roundabout"),
+            manholes: on("Manholes"),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
