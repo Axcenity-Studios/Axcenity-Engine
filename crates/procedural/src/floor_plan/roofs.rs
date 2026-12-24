@@ -698,6 +698,8 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
     }
+    // Painted boards under it, so its covering never shows from below.
+    super::roof_edges::line_undersides(&mut out, plan);
     out.truncate(MAX_BLOCKS);
     out
 }
