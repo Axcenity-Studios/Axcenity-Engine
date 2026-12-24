@@ -53,6 +53,9 @@ const LID: &[(f64, f64)] = &[
     (0.0, 1005.0),
 ];
 const LID_RIBS: usize = 8;
+/// Sides round a barrel, so its outline stays round up close (simpler
+/// copies stand in further off).
+const BARREL_SIDES: usize = 32;
 /// Barrels' spacing, centre to centre, and the gap left before the
 /// barrier's end.
 const BARREL_PITCH: f64 = 965.0;
@@ -80,6 +83,8 @@ const DIAPHRAGM: [f64; 2] = [295.0, 6.0];
 const NOSE_OVER: f64 = 40.0;
 const NOSE_FACETS: usize = 16;
 const NOSE_BAND: f64 = 230.0;
+/// The nose plate's thickness.
+const NOSE_PLATE: f64 = 12.0;
 
 const BARREL_YELLOW: Color3 = Color3::new(0.96, 0.74, 0.06);
 const LID_BLACK: Color3 = Color3::new(0.09, 0.09, 0.1);
@@ -156,7 +161,7 @@ fn barrels(spot: &Spot, out: &mut Vec<Piece>) {
                 spot.toe + BARREL[3].0 * MM + k as f64 * pitch
             };
             let foot = spot.at(ahead, out_x);
-            let mut drum = lathe(foot, BARREL, 20);
+            let mut drum = lathe(foot, BARREL, BARREL_SIDES);
             // To collide: an upright octagonal prism round it.
             let ring = |y: f64| {
                 (0..8).map(move |i| {
@@ -171,7 +176,7 @@ fn barrels(spot: &Spot, out: &mut Vec<Piece>) {
                     .collect(),
             );
             add(&mut drums, drum);
-            add(&mut lids, lathe(foot, LID, 20));
+            add(&mut lids, lathe(foot, LID, BARREL_SIDES));
             for k in 0..LID_RIBS {
                 let turn = std::f64::consts::TAU * (k as f64 + 0.5) / LID_RIBS as f64;
                 let round = DVec3::new(turn.cos(), 0.0, turn.sin());
@@ -310,8 +315,8 @@ fn crash_cushion(spot: &Spot, out: &mut Vec<Piece>) -> Result<(), String> {
 }
 
 /// A half-round nose cover of `radius` (mm) round `base`, reaching
-/// `toward`, from `low` to `high` mm up: its curved face in diagonal
-/// bands of yellow and black, capped yellow on top, below and behind.
+/// `toward`, from `low` to `high` mm up: a bent plate open on top, its
+/// outside in diagonal bands of yellow and black, its inside yellow.
 /// Gives the yellow and the black.
 fn nose(
     base: DVec3,
@@ -370,24 +375,71 @@ fn nose(
         }
     }
     let [mut yellow, black] = colours;
+    // A bent plate open on top: its inside yellow, its thickness showing
+    // round its top and bottom edges and at its two ends.
+    let inner = radius - NOSE_PLATE;
+    let inside = |turn: f64, up: f64| base + (round(turn) * inner + DVec3::Y * up) * MM;
+    for k in 0..NOSE_FACETS {
+        let (t0, t1) = (step * k as f64, step * (k + 1) as f64);
+        let (n0, n1) = (-round(t0), -round(t1));
+        quad(
+            &mut yellow,
+            [
+                inside(t0, low),
+                inside(t1, low),
+                inside(t1, high),
+                inside(t0, high),
+            ],
+            [n0, n1, n1, n0],
+        );
+        for (up, n) in [(high, DVec3::Y), (low, -DVec3::Y)] {
+            quad(
+                &mut yellow,
+                [at(t0, up), at(t1, up), inside(t1, up), inside(t0, up)],
+                [n; 4],
+            );
+        }
+    }
+    for turn in [0.0, std::f64::consts::PI] {
+        quad(
+            &mut yellow,
+            [
+                at(turn, low),
+                inside(turn, low),
+                inside(turn, high),
+                at(turn, high),
+            ],
+            [-toward; 4],
+        );
+    }
     let arc =
         |up: f64| -> Vec<DVec3> { (0..=NOSE_FACETS).map(|k| at(step * k as f64, up)).collect() };
-    let flat = |n: usize| vec![[0.0, 0.0]; n];
-    let (top, bottom) = (arc(high), arc(low));
-    steel::face(&mut yellow, &top, DVec3::Y, &flat(top.len()));
-    steel::face(&mut yellow, &bottom, -DVec3::Y, &flat(bottom.len()));
-    let back = [
-        at(0.0, low),
-        at(0.0, high),
-        at(std::f64::consts::PI, high),
-        at(std::f64::consts::PI, low),
-    ];
-    steel::face(&mut yellow, &back, -toward, &flat(4));
     yellow.pieces.push(
-        top.iter()
-            .chain(&bottom)
+        arc(high)
+            .iter()
+            .chain(&arc(low))
             .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect(),
     );
     [yellow, black]
+}
+
+/// A flat quad `points` with a normal at each corner, wound anticlockwise
+/// seen from the side its normals face.
+fn quad(body: &mut Body, points: [DVec3; 4], normals: [DVec3; 4]) {
+    let first = body.positions.len() as u32;
+    for (p, n) in points.iter().zip(&normals) {
+        body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+        body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
+        body.uvs.push([0.0, 0.0]);
+    }
+    let facing = normals.iter().copied().sum::<DVec3>();
+    let wound = (points[1] - points[0]).cross(points[2] - points[0]);
+    if wound.dot(facing) >= 0.0 {
+        body.indices
+            .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+    } else {
+        body.indices
+            .extend([first, first + 2, first + 1, first, first + 3, first + 2]);
+    }
 }
