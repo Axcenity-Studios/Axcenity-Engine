@@ -183,7 +183,7 @@ fn highest_seen_above(list: &axcenity_render::DrawList, eyes: Vec3) -> f32 {
                     let weights = mesh.skin_weights()[corner];
                     let (mut sum, mut total) = (Vec3::ZERO, 0.0);
                     for (&joint, &weight) in on.iter().zip(&weights) {
-                        let Some(matrix) = matrices.get(usize::from(joint & 0xffff)) else {
+                        let Some(matrix) = matrices.get(usize::from(joint)) else {
                             continue;
                         };
                         if weight > 0.0 {

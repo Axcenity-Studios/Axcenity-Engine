@@ -5,8 +5,8 @@ use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use glam::Vec3;
 
-use crate::floor_plan_tests::{assets, floor_plan, parts, square};
 use crate::Generators;
+use crate::floor_plan_tests::{assets, floor_plan, parts, square};
 
 const MODEL: &str = "assets/models/corbel.glb";
 
@@ -237,11 +237,7 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
                 } else {
                     (c.x, s.x)
                 };
-                if out < 10.0 {
-                    c - s / 2.0
-                } else {
-                    c + s / 2.0
-                }
+                if out < 10.0 { c - s / 2.0 } else { c + s / 2.0 }
             })
             .min_by(|a, b| (a - front).abs().total_cmp(&(b - front).abs()))
             .unwrap();
