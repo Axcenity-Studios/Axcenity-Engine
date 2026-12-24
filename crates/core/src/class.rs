@@ -3793,6 +3793,18 @@ impl ClassName {
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
+                // What holds it up where its points leave the ground
+                // (structures): its bridges (Girder, Arch, Truss,
+                // Suspension or Viaduct), its tunnels (Mountain or Box),
+                // whether its tunnels have lamps and lights, and its
+                // embankments' sides (Earth, or Riprap stone).
+                ("Bridge", enum_item("TerrainPathBridge", "Girder")),
+                ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
+                ("TunnelLights", Value::Bool(true)),
+                (
+                    "EmbankmentSides",
+                    enum_item("TerrainPathEmbankment", "Earth"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
