@@ -313,7 +313,13 @@ impl WearDecal {
             normal: path("normal.jpg"),
             roughness: path("roughness.jpg"),
             height: path("height.jpg"),
-            bank: self.has_bank().then(|| path("bank.glb")),
+            bank: self.bank_field().map(|field| {
+                path(if field == bank::PATCH {
+                    "raised.glb"
+                } else {
+                    "bank.glb"
+                })
+            }),
         }
     }
 
@@ -400,9 +406,28 @@ impl WearDecal {
         )
     }
 
-    /// Whether it heaps a real bank of dirt against the curb, a mesh
-    /// under its 3D pieces ([`WearMaps::bank`]).
+    /// Whether it heaps a real mesh up off the ground under its 3D pieces
+    /// ([`WearMaps::bank`]): a bank of dirt against the curb, or a repair
+    /// standing proud of the road.
     pub fn has_bank(self) -> bool {
+        self.bank_field().is_some()
+    }
+
+    /// The kind of mesh it heaps, if any.
+    fn bank_field(self) -> Option<bank::Field> {
+        match self {
+            WearDecal::CurbLeaves => Some(bank::CURB_BANK),
+            WearDecal::SealedCracks
+            | WearDecal::SealedPatch
+            | WearDecal::ColdPatch
+            | WearDecal::TrenchPatch => Some(bank::PATCH),
+            _ => None,
+        }
+    }
+
+    /// Whether curled 3D leaves lie on its bank, cut out of one shared
+    /// picture ([`leaf_card_maps`]).
+    pub fn has_leaf_cards(self) -> bool {
         self == WearDecal::CurbLeaves
     }
 
@@ -444,25 +469,25 @@ impl WearDecal {
     /// does the stain and the flat leaves, these the height. Empty for
     /// most kinds. The same `seed` and `scale` give the same pieces.
     pub fn props(self, seed: u32, scale: f32) -> Vec<WearProp> {
-        if self != WearDecal::CurbLeaves {
-            return Vec::new();
-        }
-        let mut rng = Rng::new(u64::from(seed) ^ 0x1eaf, 0);
         let [length, depth] = self.size().map(|side| side * scale);
         let mut props = Vec::new();
-        if let Some(bank) = self.files(seed).bank {
-            // Its box: the picture's width, out from the curb (the top
-            // edge), from under the ground to its highest point.
-            let reach = depth * bank::REACH;
+        if let (Some(bank), Some(field)) = (self.files(seed).bank, self.bank_field()) {
+            // Its box: the picture's width, out from the top edge (the
+            // curb's), from under the ground to its highest point.
+            let reach = depth * field.reach;
             props.push(WearProp {
                 model: bank,
                 along: 0.0,
                 toward_top: depth / 2.0 - reach / 2.0,
                 turn: 0.0,
                 scale,
-                rise: (bank::BOX_TOP - bank::SINK) / 2.0 / (bank::BOX_TOP + bank::SINK),
+                rise: (field.top - field.sink) / 2.0 / (field.top + field.sink),
             });
         }
+        if self != WearDecal::CurbLeaves {
+            return props;
+        }
+        let mut rng = Rng::new(u64::from(seed) ^ 0x1eaf, 0);
         // Drifts at their own size (real leaves, 5 to 12 cm), overlapping
         // into a heap along the curb (the top edge): each drift's far side
         // tucks in under the curb, its near side spills onto the road.
@@ -555,13 +580,17 @@ impl WearDecal {
             WearDecal::CurbLitter => litter::curb_litter(&mut canvas, grounds),
             WearDecal::DirtTrail => litter::dirt_trail(&mut canvas, grounds, depth),
         }
-        let bank = if self.has_bank() {
+        let bank = if self.has_leaf_cards() {
             // Curled 3D leaves on the bank, the ground shaded under them.
             let reach = canvas.height_m() * bank::REACH;
             let cards = leaf_cards::place(&canvas, reach, u64::from(seed) ^ 0x1eaf_ca5d);
             leaf_cards::shade_under(&mut canvas, &cards);
             canvas.fade_border(0.04, canvas.mpp * 3.0);
-            bank::levels(&canvas, &cards)
+            bank::levels(&canvas, &cards, bank::CURB_BANK)
+        } else if let Some(field) = self.bank_field() {
+            // A repair standing proud of the road.
+            canvas.fade_border(0.04, 0.04);
+            bank::levels(&canvas, &[], field)
         } else {
             // One against a curb reaches right to it.
             let top = if self.against_curb() {
@@ -621,10 +650,14 @@ pub struct WearProp {
 }
 
 impl WearProp {
-    /// What its part is called: `DirtBank`, or its model's name.
+    /// What its part is called: `DirtBank`, `RaisedPatch`, or its
+    /// model's name.
     pub fn name(&self) -> &str {
         if self.model.ends_with("_bank.glb") {
             return "DirtBank";
+        }
+        if self.model.ends_with("_raised.glb") {
+            return "RaisedPatch";
         }
         let file = self.model.rsplit('/').next().unwrap_or(&self.model);
         file.strip_suffix(".glb").unwrap_or(file)
@@ -1144,9 +1177,16 @@ mod tests {
         // Twice as big, twice the size.
         let bigger = decal.props(5, 2.0);
         assert!((bigger[1].scale - props[1].scale * 2.0).abs() < 1e-4);
+        // Others bring none but a repair's own raised mesh.
         for other in WearDecal::ALL {
             if other != decal {
-                assert!(other.props(5, 1.0).is_empty(), "{other:?}");
+                assert!(
+                    other
+                        .props(5, 1.0)
+                        .iter()
+                        .all(|prop| prop.name() == "RaisedPatch"),
+                    "{other:?}"
+                );
             }
         }
     }
@@ -1275,6 +1315,112 @@ mod tests {
         let gravel = WearDecal::CurbGravel;
         assert!(gravel.generate(11, &grounds).bank.is_empty());
         assert_eq!(gravel.files(11).bank, None);
+    }
+
+    #[test]
+    fn patches_stand_a_few_millimetres_proud_of_the_road_with_a_real_edge() {
+        let grounds = Grounds::new(|_| None);
+        let (sink, top) = (
+            bank::PATCH_SINK * UNITS_A_METRE,
+            bank::PATCH_TOP * UNITS_A_METRE,
+        );
+        let mm = UNITS_A_METRE / 1000.0;
+        for decal in [
+            WearDecal::SealedPatch,
+            WearDecal::ColdPatch,
+            WearDecal::TrenchPatch,
+        ] {
+            for seed in [3, 8] {
+                let maps = decal.generate(seed, &grounds);
+                assert_eq!(maps.bank.len(), 3, "{decal:?}");
+                let [w, h] = decal.size();
+                // The same box for every look: the whole picture, from
+                // under the road to the box's top.
+                let finest = &maps.bank[0].silt;
+                let (min, max) = finest.positions.iter().fold(
+                    (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                    |(lo, hi), p| (lo.min(Vec3::from(*p)), hi.max(Vec3::from(*p))),
+                );
+                assert!(
+                    min.abs_diff_eq(Vec3::new(-w / 2.0, -sink, -h / 2.0), 1e-3),
+                    "{min}"
+                );
+                assert!(
+                    max.abs_diff_eq(Vec3::new(w / 2.0, top, h / 2.0), 1e-3),
+                    "{max}"
+                );
+                assert_eq!(maps.bank[0].surface, "Patch");
+                assert!(maps.bank[0].leaves.indices.is_empty());
+                // Only the corners triangles use (a few kept for its box).
+                let used: std::collections::HashSet<u32> = finest.indices.iter().copied().collect();
+                assert_eq!(used.len(), finest.positions.len());
+                // Mostly a few millimetres up (a cold patch's lumps more),
+                // its edge going down under the road: a step, not a ramp.
+                let up: Vec<f32> = finest
+                    .positions
+                    .iter()
+                    .map(|p| p[1])
+                    .filter(|&y| y > 0.0 && y < top - 1e-3)
+                    .collect();
+                assert!(up.len() > 2000, "{decal:?} {}", up.len());
+                let mean = up.iter().sum::<f32>() / up.len() as f32;
+                let (low, high) = match decal {
+                    WearDecal::ColdPatch => (3.0, 15.0),
+                    _ => (2.0, 8.0),
+                };
+                assert!(
+                    mean > low * mm && mean < high * mm,
+                    "{decal:?} {} mm",
+                    mean / mm
+                );
+                let under = finest.positions.iter().filter(|p| p[1] < 0.0).count();
+                assert!(under > 100, "{decal:?}: its edge goes under the road");
+                // The silt's level ladder: each coarser one lighter.
+                let triangles: Vec<usize> = maps
+                    .bank
+                    .iter()
+                    .map(|level| level.silt.indices.len())
+                    .collect();
+                assert!(triangles[0] > triangles[1] * 3, "{triangles:?}");
+                // It comes as a RaisedPatch at the decal's middle.
+                let props = decal.props(seed, 1.0);
+                assert_eq!(props.len(), 1);
+                assert_eq!(props[0].name(), "RaisedPatch");
+                assert_eq!(Some(&props[0].model), decal.files(seed).bank.as_ref());
+                assert!(props[0].model.ends_with("_raised.glb"));
+                assert_eq!((props[0].along, props[0].toward_top), (0.0, 0.0));
+                let glb = maps.bank_glb(&decal.files(seed)).unwrap();
+                assert_eq!(&glb[..4], b"glTF");
+            }
+        }
+        // Tar-sealed cracks: bands of tar a millimetre or two proud, a thin
+        // mesh only where the tar is.
+        let maps = WearDecal::SealedCracks.generate(3, &grounds);
+        let finest = &maps.bank[0].silt;
+        let up: Vec<f32> = finest
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .filter(|&y| y > 0.0 && y < top - 1e-3)
+            .collect();
+        let mean = up.iter().sum::<f32>() / up.len() as f32;
+        assert!(mean > 0.5 * mm && mean < 3.5 * mm, "{} mm", mean / mm);
+        let [w, h] = WearDecal::SealedCracks.size();
+        let cells = (w / (0.01 * UNITS_A_METRE)) * (h / (0.01 * UNITS_A_METRE));
+        let triangles = finest.indices.len() as f32 / 3.0;
+        assert!(
+            triangles < cells * 0.6,
+            "{triangles} triangles of {cells} cells"
+        );
+        // A pothole's hole, cracks and lines stay flat pictures.
+        for decal in [
+            WearDecal::OpenPothole,
+            WearDecal::AsphaltCracks,
+            WearDecal::WhiteLine,
+        ] {
+            assert_eq!(decal.files(3).bank, None);
+            assert!(decal.props(3, 1.0).is_empty());
+        }
     }
 
     #[test]
