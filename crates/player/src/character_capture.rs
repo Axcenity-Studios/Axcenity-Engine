@@ -48,7 +48,7 @@
 //!
 //! - `AXCENITY_CAPTURE_LIGHTS` and `AXCENITY_CAPTURE_VIEWS`: which presets
 //!   and cameras, by name, separated by `,` (from [`LIGHTS`] and
-//!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
+//!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`, `studio-front`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
 //!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`, `play`, `play-front` (a game's third
 //!   person camera, from behind and from in front), `play-close` (over the shoulder), `play-near` (closer, the head
@@ -400,6 +400,8 @@ pub(crate) struct Light {
     /// The backdrop's top, horizon and ground colours (sRGB).
     backdrop: [[f32; 3]; 3],
     floor: [f32; 3],
+    /// Character Studio's soft front light ([`front_light`]).
+    front: bool,
 }
 
 /// The presets: Character Studio's Studio stage (its default lighting on
@@ -412,6 +414,7 @@ pub(crate) const LIGHTS: [Light; 2] = [
         ambient: 0.5,
         backdrop: [[0.42, 0.44, 0.47], [0.55, 0.56, 0.58], [0.30, 0.30, 0.31]],
         floor: [0.46, 0.47, 0.49],
+        front: false,
     },
     Light {
         name: "hard",
@@ -419,6 +422,7 @@ pub(crate) const LIGHTS: [Light; 2] = [
         ambient: 0.1,
         backdrop: [[0.08, 0.09, 0.10], [0.15, 0.16, 0.17], [0.06, 0.06, 0.07]],
         floor: [0.16, 0.16, 0.17],
+        front: false,
     },
 ];
 
@@ -434,10 +438,10 @@ pub(crate) struct Tint {
     ambient: [f32; 3],
 }
 
-/// A preset beside [`LIGHTS`]: a [`Light`] and its [`Tint`].
+/// A preset beside [`LIGHTS`]: a [`Light`] and its [`Tint`], if any.
 pub(crate) struct MoreLight {
     pub light: Light,
-    tint: Tint,
+    tint: Option<Tint>,
 }
 
 /// Presets beside [`LIGHTS`] (refinement R1, brief §17.2's rendering
@@ -446,7 +450,7 @@ pub(crate) struct MoreLight {
 /// soft and bluish; and midday outdoors, a high white sun under a blue sky
 /// that lights the character from above. Each sun stands on the camera's
 /// side, so the face is lit.
-pub(crate) const MORE_LIGHTS: [MoreLight; 3] = [
+pub(crate) const MORE_LIGHTS: [MoreLight; 4] = [
     MoreLight {
         light: Light {
             name: "warm",
@@ -454,13 +458,14 @@ pub(crate) const MORE_LIGHTS: [MoreLight; 3] = [
             ambient: 0.3,
             backdrop: [[0.30, 0.22, 0.18], [0.62, 0.42, 0.28], [0.22, 0.16, 0.12]],
             floor: [0.40, 0.33, 0.27],
+            front: false,
         },
-        tint: Tint {
+        tint: Some(Tint {
             sun_direction: [-0.75, 0.3, -0.6],
             sun_color: [1.0, 0.7, 0.42],
             sun_intensity: 2.6,
             ambient: [1.0, 0.82, 0.65],
-        },
+        }),
     },
     MoreLight {
         light: Light {
@@ -469,13 +474,14 @@ pub(crate) const MORE_LIGHTS: [MoreLight; 3] = [
             ambient: 0.6,
             backdrop: [[0.42, 0.48, 0.56], [0.58, 0.63, 0.70], [0.28, 0.31, 0.35]],
             floor: [0.42, 0.45, 0.50],
+            front: false,
         },
-        tint: Tint {
+        tint: Some(Tint {
             sun_direction: [0.3, 0.85, -0.45],
             sun_color: [0.8, 0.88, 1.0],
             sun_intensity: 1.4,
             ambient: [0.78, 0.88, 1.05],
-        },
+        }),
     },
     MoreLight {
         light: Light {
@@ -484,13 +490,27 @@ pub(crate) const MORE_LIGHTS: [MoreLight; 3] = [
             ambient: 0.35,
             backdrop: [[0.25, 0.5, 0.9], [0.63, 0.8, 0.95], [0.35, 0.33, 0.3]],
             floor: [0.48, 0.47, 0.44],
+            front: false,
         },
-        tint: Tint {
+        tint: Some(Tint {
             sun_direction: [-0.35, 0.85, -0.4],
             sun_color: [1.0, 0.97, 0.92],
             sun_intensity: 3.0,
             ambient: [0.72, 0.83, 1.0],
+        }),
+    },
+    // Character Studio's Studio stage since its soft front light
+    // (2026-12-24): the studio preset with the softbox.
+    MoreLight {
+        light: Light {
+            name: "studio-front",
+            clock_time: 14.5,
+            ambient: 0.5,
+            backdrop: [[0.42, 0.44, 0.47], [0.55, 0.56, 0.58], [0.30, 0.30, 0.31]],
+            floor: [0.46, 0.47, 0.49],
+            front: true,
         },
+        tint: None,
     },
 ];
 
@@ -499,6 +519,33 @@ pub(crate) const MORE_LIGHTS: [MoreLight; 3] = [
 pub(crate) struct Lit {
     pub light: &'static Light,
     tint: Option<&'static Tint>,
+}
+
+/// Character Studio's soft front light (editor `character_workspace/stage.rs`
+/// `front_light`, kept the same): a 2.5-unit softbox 9 units from the
+/// face, 25 degrees up and 30 round to the side away from the sun (`sun`,
+/// toward it), brightness 1.2, with the exposure 0.88 times, for the eyes'
+/// catchlights and the shade under the brows. The character stands facing -Z.
+fn front_light(sun: Vec3) -> axcenity_render::Light {
+    let face = Vec3::new(0.0, 4.6, 0.0);
+    let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
+    let (round, up) = ((side * 30.0f32).to_radians(), 25.0f32.to_radians());
+    let out = Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos());
+    axcenity_render::Light {
+        position: face + out * 9.0,
+        color: [1.0, 0.98, 0.95],
+        brightness: 1.2,
+        range: 27.0,
+        cone: None,
+        rect: Some(axcenity_render::RectArea {
+            direction: -out,
+            right: Vec3::Y.cross(-out),
+            width: 2.5,
+            height: 2.5,
+        }),
+        radius: 0.0,
+        point_shadows: None,
+    }
 }
 
 /// Every one of [`LIGHTS`], in order: what a run draws unless told.
@@ -523,7 +570,7 @@ pub(crate) fn lights_named(names: &str) -> Result<Vec<Lit>, String> {
                 .find(|more| more.light.name == name)
                 .map(|more| Lit {
                     light: &more.light,
-                    tint: Some(&more.tint),
+                    tint: more.tint.as_ref(),
                 });
             fixed.or(more).ok_or_else(|| {
                 let known: Vec<&str> = LIGHTS
@@ -1315,6 +1362,10 @@ pub(crate) fn draw_staged(
                     list.sun.direction = Vec3::from(tint.sun_direction).normalize();
                     list.sun.color = tint.sun_color;
                     list.sun.intensity = tint.sun_intensity;
+                }
+                if light.front {
+                    list.lights.push(front_light(list.sun.direction));
+                    list.post.exposure *= 0.88;
                 }
                 renderer.render(&list).map_err(|err| err.to_string())?;
                 device
@@ -2175,6 +2226,8 @@ fn light_view_and_pose_names_are_read_and_unknown_ones_refused() {
         .collect();
     assert_eq!(lights, ["studio", "warm", "cool", "outdoor"]);
     assert!(lights_named("warm").unwrap()[0].tint.is_some());
+    let front = lights_named("studio-front").unwrap();
+    assert!(front[0].light.front && front[0].tint.is_none());
     assert!(lights_named("sunset").is_err());
     let views: Vec<&str> = views_named("skin-close,front,face-side,face-three-quarter")
         .unwrap()
