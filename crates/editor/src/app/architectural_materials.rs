@@ -30,12 +30,14 @@ const TILE_METRES: f32 = (8.0 * METRES_PER_UNIT) as f32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Shelf {
     Floors,
+    Trim,
 }
 
 impl Shelf {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Shelf::Floors => axcenity_locale::tr("Floors"),
+            Shelf::Trim => axcenity_locale::tr("Trim & doors"),
         }
     }
 }
@@ -52,11 +54,13 @@ pub(crate) struct Entry {
     pub tip: &'static str,
     /// Metres across (and down) one copy of its maps covers.
     pub size_m: f32,
+    /// Below 1, see-through (glass).
+    pub opacity: f32,
     maps: [&'static [u8]; 3],
 }
 
 macro_rules! library {
-    ($(($shelf:ident, $stem:literal, $name:literal, $size:literal, $tip:literal)),* $(,)?) => {
+    ($(($shelf:ident, $stem:literal, $name:literal, $size:literal, $tip:literal $(, opacity $opacity:literal)?)),* $(,)?) => {
         [$(
             Entry {
                 shelf: Shelf::$shelf,
@@ -64,6 +68,8 @@ macro_rules! library {
                 name: $name,
                 tip: $tip,
                 size_m: $size,
+                // The opacity given, else solid.
+                opacity: [$($opacity,)? 1.0][0],
                 maps: [
                     include_bytes!(concat!("../../../../assets/architecture/", $stem, "_color.jpg")).as_slice(),
                     include_bytes!(concat!("../../../../assets/architecture/", $stem, "_normal.jpg")).as_slice(),
@@ -76,7 +82,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 13] = library![
+pub(crate) static LIBRARY: [Entry; 21] = library![
     (
         Floors,
         "light_oak_planks",
@@ -168,6 +174,64 @@ pub(crate) static LIBRARY: [Entry; 13] = library![
         2.0,
         "Seamless sheet vinyl. Tint it with the floor's color."
     ),
+    (
+        Trim,
+        "painted_satin_wood",
+        "Painted wood",
+        1.0,
+        "Wood under satin paint, its grain just showing. Tint it with the part's color."
+    ),
+    (
+        Trim,
+        "stained_oak",
+        "Stained oak",
+        1.83,
+        "Oak with a clear honey stain, its grain along the part."
+    ),
+    (
+        Trim,
+        "dark_walnut",
+        "Dark walnut",
+        1.0,
+        "Fine-grained walnut with an oiled finish."
+    ),
+    (
+        Trim,
+        "matte_black_metal",
+        "Matte black metal",
+        0.5,
+        "Black powder-coated steel, as on window frames and railings."
+    ),
+    (
+        Trim,
+        "brushed_brass",
+        "Brushed brass",
+        0.5,
+        "Brass brushed to a soft satin shine, as on handles and fixtures."
+    ),
+    (
+        Trim,
+        "brushed_stainless",
+        "Brushed stainless",
+        0.5,
+        "Brushed stainless steel, as on hardware and appliances."
+    ),
+    (
+        Trim,
+        "clear_glass",
+        "Clear glass",
+        1.0,
+        "Clear window glass. Tint it with the part's color.",
+        opacity 0.15
+    ),
+    (
+        Trim,
+        "frosted_glass",
+        "Frosted glass",
+        1.0,
+        "Acid-etched glass that lets light through but blurs what's behind it.",
+        opacity 0.6
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -207,6 +271,7 @@ impl Entry {
     fn file(&self) -> axcenity_assets::MaterialFile {
         let mut file = self.built_in().file();
         file.tiling = Some([self.tiling(); 2]);
+        file.opacity = (self.opacity < 1.0).then_some(self.opacity);
         file
     }
 }
@@ -310,6 +375,21 @@ mod tests {
             let rest: String = entry.name.chars().skip(1).collect();
             assert_eq!(rest, rest.to_lowercase(), "{}", entry.name);
         }
+    }
+
+    #[test]
+    fn glass_is_see_through_and_only_the_bare_metals_are_metal() {
+        for entry in &LIBRARY {
+            let glass = entry.stem.ends_with("_glass");
+            assert_eq!(entry.file().opacity.is_some(), glass, "{}", entry.stem);
+            // Metalness is the packed map's blue.
+            let packed = image::load_from_memory(entry.maps[2]).unwrap().to_rgb8();
+            let blue = packed.pixels().map(|p| u32::from(p[2])).sum::<u32>() / (1024 * 1024);
+            let metal = entry.stem.starts_with("brushed_");
+            assert_eq!(blue > 200, metal, "{}: {blue}", entry.stem);
+            assert!(metal || blue < 20, "{}: {blue}", entry.stem);
+        }
+        assert_eq!(on(Shelf::Trim).count(), 8);
     }
 
     #[test]
