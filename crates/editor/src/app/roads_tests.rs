@@ -357,6 +357,33 @@ fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it
     }
 }
 
+/// A low bridge with ramps has its ramp points a few units in from each
+/// end of a long road; the curve through them used to swing back on
+/// itself there, and the road refused to build.
+#[test]
+fn a_low_bridge_with_ramps_on_a_long_road_builds() {
+    use axcenity_core::spline::Elevation;
+    let (mut app, _) = sloped_ground();
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 2.0;
+    assert!(app.road_draw.ramps);
+    let points = [Vec3::new(-110.0, 9.0, 0.0), Vec3::new(110.0, 31.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let refused: Vec<&str> = app
+        .output
+        .lines()
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("can't be made"))
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+    assert!(
+        !app.world.get(road).unwrap().children().is_empty(),
+        "the road was laid"
+    );
+}
+
 #[test]
 fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     use axcenity_core::spline::Elevation;
