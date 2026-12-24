@@ -90,7 +90,8 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The Model Studio tab, editable meshes (`EditMesh`, `ModelDoc`), modeling operations (`MeshOp`), modifiers and the `.meshedit.json` sidecar, Generate LODs, saving `.glb` | [editor/model-studio.md](editor/model-studio.md) |
 | Paint, materials, lights, or the angular tool | [editor/building.md](editor/building.md) |
 | Road signs (RoadSign: MUTCD faces, posts, plaques, street names), later signals and work zone devices | [editor/traffic-control.md](editor/traffic-control.md) |
-| Floor plans: walls, doors, windows and rooms drawn from above (FloorPlan, PlanWall, PlanOpening, PlanRoom) | [editor/floor-plans.md](editor/floor-plans.md) |
+| Floor plans: walls, doors, windows and rooms drawn from above (FloorPlan, PlanWall, PlanOpening, PlanRoom), DXF drawings traced over (PlanUnderlay) | [editor/floor-plans.md](editor/floor-plans.md) |
+| Export as Model: the selection or a building as .glb or .obj at real size, with materials, textures, Explorer names and the licences of the assets it uses | [editor/export-model.md](editor/export-model.md) |
 | Sketches: 2D shapes (lines, Bezier curves, rectangles, circles, polygons, slots, holes) on a face or the ground, extruded into solids (Sketch, SketchProfile, SketchPoint, Extrude) | [editor/sketches.md](editor/sketches.md) |
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |

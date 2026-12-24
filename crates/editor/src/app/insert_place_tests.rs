@@ -97,6 +97,7 @@ fn what_a_rows_insert_menu_offers_lands_inside_that_row() {
                     origin: axcenity_render::glam::Vec3::ZERO,
                     turn: axcenity_render::glam::Quat::IDENTITY,
                     reach: 8.0,
+                    host: None,
                 });
             }
             let new = app.selected.filter(|&id| id != row);

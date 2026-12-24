@@ -178,6 +178,9 @@ pub(super) enum Command {
     Input,
     CloseProject,
     Import,
+    /// File > Export as Model…: the selection (or the world) as a .glb or
+    /// .obj for other programs (`app/export_model.rs`).
+    ExportModel,
     /// File > Export Quantities as CSV… / JSON…: the Quantities panel's
     /// takeoff written to a file.
     ExportQuantities(QuantitiesFormat),
@@ -615,6 +618,21 @@ impl EditorApp {
             tr_key("Import…"),
             tr_key("File"),
             &[],
+            None,
+            when(editing, not_editing),
+        );
+        add(
+            Command::ExportModel,
+            tr_key("Export as Model…"),
+            tr_key("File"),
+            &[
+                "glb",
+                "gltf",
+                "obj",
+                "blender",
+                "sketchup",
+                "export building",
+            ],
             None,
             when(editing, not_editing),
         );
@@ -1916,6 +1934,8 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
+            crate::viewport::floor_plan::PlanTool::Gutter,
+            crate::viewport::floor_plan::PlanTool::Downspout,
         ] {
             let label = tool.label();
             add(
@@ -2063,6 +2083,7 @@ impl EditorApp {
             Command::Input => self.input_settings.open = true,
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
+            Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
             Command::PrintFloorPlan => self.open_print_window(ctx),
             Command::BuildGame(None) => self.export_game_with_dialog(),

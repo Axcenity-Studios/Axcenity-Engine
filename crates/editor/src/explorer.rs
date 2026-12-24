@@ -279,6 +279,9 @@ pub enum Action {
     Animate(InstanceId),
     /// Save `id` as a prefab, with every asset it uses, in an asset package.
     ExportPackage(InstanceId),
+    /// Write `id` (with the rest of the selection) as a model file for
+    /// other programs (`app/export_model.rs`).
+    ExportModel(InstanceId),
     /// Save the Part `id`'s look as a material file.
     SaveMaterial(InstanceId),
     /// Give the script inside an object `id` a copy of its file of its own
@@ -1289,6 +1292,8 @@ enum RowCommand {
     Animate,
     /// Export it as a prefab in an asset package.
     ExportPackage,
+    /// Export as Model, for other programs.
+    ExportModel,
     /// Save a Part's look as a material file.
     SaveMaterial,
     /// From the Prefab ▸ submenu of a placed copy.
@@ -1328,6 +1333,7 @@ impl RowCommand {
             RowCommand::Open | RowCommand::View | RowCommand::Rename => None,
             RowCommand::Animate => Some(Action::Animate(id)),
             RowCommand::ExportPackage => Some(Action::ExportPackage(id)),
+            RowCommand::ExportModel => Some(Action::ExportModel(id)),
             RowCommand::SaveMaterial => Some(Action::SaveMaterial(id)),
             RowCommand::ReportBug => Some(Action::ReportBug(id)),
             RowCommand::GroupAsMesh => Some(Action::GroupAsMesh(id)),
@@ -1544,6 +1550,20 @@ fn row_menu(
         .clicked()
     {
         chosen = Some(RowCommand::ExportPackage);
+    }
+    if ui
+        .button(theme::menu_item(
+            ui.ctx(),
+            icons::FILE_ARROW_UP,
+            tr("Export as Model…"),
+        ))
+        .on_hover_text(tr(
+            "Write it, with the rest of the selection, as a .glb or .obj file for Blender, \
+             SketchUp and other programs, at its real size.",
+        ))
+        .clicked()
+    {
+        chosen = Some(RowCommand::ExportModel);
     }
     let is_part = world
         .get(id)

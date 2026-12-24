@@ -94,6 +94,9 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_tops;
+#[cfg(test)]
+mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod people_history;
@@ -134,7 +137,13 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+mod export_model;
+#[cfg(test)]
+mod export_model_tests;
 mod floor_plan_panel;
+mod floor_plan_underlay;
+#[cfg(test)]
+mod floor_plan_underlay_tests;
 mod floor_plans;
 mod plan_gutters;
 mod group_mesh;
@@ -142,8 +151,9 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
-mod plan_sheet;
+mod plan_presets;
 mod plan_print;
+mod plan_sheet;
 mod road_panel;
 mod roads;
 mod sketches;
@@ -535,6 +545,9 @@ pub struct EditorApp {
     confirm_sky: Option<String>,
     /// The Levels panel's typing and the level it acts on (`app/levels.rs`).
     levels_panel: crate::levels::LevelsPanel,
+    /// Your own floor plan presets and the tools' picks of them
+    /// (`app/plan_presets.rs`).
+    plan_presets: plan_presets::PlanPresets,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -552,6 +565,10 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// File ▸ Export as Model's window (`app/export_model.rs`).
+    export_model: export_model::ExportModelWindow,
+    /// Drawings laid under floor plans, read once (`floor_plan_underlay.rs`).
+    underlays: floor_plan_underlay::UnderlayState,
     /// The Play menu's Play in Browser: its build, then the page it serves
     /// (`app/files/play_in_browser.rs`).
     browser_play: files::BrowserPlay,
@@ -1452,6 +1469,7 @@ impl EditorApp {
             confirm_attach: None,
             confirm_sky: None,
             levels_panel: Default::default(),
+            plan_presets: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1459,6 +1477,8 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            export_model: export_model::ExportModelWindow::default(),
+            underlays: Default::default(),
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
@@ -2959,6 +2979,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
+        self.export_model_frame(ctx);
+        self.underlay_frame();
         let building = self.build_game_frame(ctx);
         let browser = self.browser_play_frame(ctx);
         let busy = building
@@ -3094,7 +3116,11 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_presets_tests;
+#[cfg(test)]
 mod plan_print_tests;
+#[cfg(test)]
+mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]

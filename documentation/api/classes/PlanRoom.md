@@ -140,3 +140,5 @@ If false, no roof covers it: a courtyard, a walled yard or a garden open to the 
 PlanRoom.LabelOffset: Vector2
 ```
 
+Where its name and area sit in the Floor Plan panel's drawing, from the room's middle: (0, 0) is the middle. Dragging the label in the drawing sets it.
+

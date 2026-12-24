@@ -177,6 +177,21 @@ fn update(world: &mut World) {
 }
 
 #[test]
+fn a_bridge_over_gently_rolling_ground_stays_on_its_fill() {
+    // The road held 3.5 to 5 units over waves of ground: never high enough
+    // anywhere to need a span, so no deck, only its ramps' fill.
+    let mut world = World::new();
+    terrain(&mut world, |x| 25.75 - 0.75 * (x / 6.0).cos());
+    let path = bridge(&mut world);
+    let pieces = structure(&world, path);
+    assert!(
+        pieces.iter().all(|p| !p.name.starts_with("Bridge")),
+        "{:?}",
+        names_of(&pieces)
+    );
+}
+
+#[test]
 fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
     let mut world = World::new();
     terrain(&mut world, valley);

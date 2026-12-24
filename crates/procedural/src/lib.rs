@@ -56,6 +56,8 @@ mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_gutter_layout_tests;
 #[cfg(test)]
+mod floor_plan_free_shape_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -67,6 +69,8 @@ mod floor_plan_roof_shape_tests;
 mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_roofing_tests;
+#[cfg(test)]
+mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -90,6 +94,7 @@ mod junctions_tests;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
+mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -97,6 +102,9 @@ pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod plan_sketches;
+#[cfg(test)]
+mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
 pub mod road_props;
@@ -179,6 +187,8 @@ pub struct Generators {
     signals: signals::Signals,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
+    /// Sketches drawn on floor plan items, kept where they are on them.
+    plan_sketches: plan_sketches::Follow,
 }
 
 struct Made {
@@ -237,6 +247,7 @@ impl Generators {
             .to_vec();
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
+        self.plan_sketches.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
@@ -253,6 +264,8 @@ impl Generators {
                         .get(id)
                         .map(axcenity_core::breakable::broken_pieces)
                         .hash(&mut hasher);
+                    // The cuts of the sketches drawn on it.
+                    plan_sketches::inputs(world, id, &mut hasher);
                 }
                 None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
                 None if class == ClassName::Sweep => sketch::sweep_inputs(world, id, &mut hasher),
@@ -539,6 +552,10 @@ fn plan_entry(
                     let Some(item) = world.get(child) else {
                         continue;
                     };
+                    // A drawing to trace over makes nothing.
+                    if item.class() == ClassName::PlanUnderlay {
+                        continue;
+                    }
                     child.hash(&mut hasher);
                     item.class().hash(&mut hasher);
                     let opening = item.class() == ClassName::PlanOpening;
@@ -709,9 +726,11 @@ fn make_plan_item(
         doors.forget(item);
         return (Vec::new(), Vec::new(), None);
     };
+    // The cuts of the sketches drawn on it, taken out of its pieces.
+    let cuts = plan_sketches::cut(world, assets, item, &mut blocks);
     // Trims drawn with the plan's trim sheet: a model of its own each.
-    let mut models = Vec::new();
-    let mut problem = None;
+    let mut models = cuts.models();
+    let mut problem = cuts.problem.clone();
     if let Some(path) = sheet
         && blocks.iter().any(|b| floor_plan::role_of(b.name).is_some())
     {
@@ -772,6 +791,7 @@ fn make_plan_item(
     // after its pieces are cut, so a player who joins later can load them.
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    plan_sketches::finish(world, &results, &cuts);
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
         let mesh = world
@@ -843,11 +863,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        base_color: [r, g, b, preset.opacity],
+        // As a part's Transparency takes from its material's opacity.
+        base_color: [
+            r,
+            g,
+            b,
+            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+        ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,
         emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
-        alpha_mode: if preset.opacity < 1.0 {
+        alpha_mode: if preset.opacity < 1.0 || swept.transparency > 0.0 {
             AlphaMode::Blend
         } else {
             AlphaMode::Opaque
