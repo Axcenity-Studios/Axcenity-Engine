@@ -65,7 +65,37 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Climate,
         "DayLength",
-        "How many real seconds a game day takes (1200, twenty minutes, by default).",
+        "How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.",
+    ),
+    (
+        ClassName::Climate,
+        "DaysPerYear",
+        "Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.",
+    ),
+    (
+        ClassName::Climate,
+        "DaytimeScale",
+        "How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.",
+    ),
+    (
+        ClassName::Climate,
+        "NightScale",
+        "How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.",
+    ),
+    (
+        ClassName::Climate,
+        "EndlessDay",
+        "If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.",
+    ),
+    (
+        ClassName::Climate,
+        "EndlessNight",
+        "If true, the clock runs on to midnight and stops there, so the night never ends (false by default).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonalDaylight",
+        "If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.",
     ),
     (
         ClassName::Climate,
@@ -116,6 +146,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "DrivesClock",
         "Whether it sets Lighting's ClockTime from the time of day in Day (true by default).",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesWeather",
+        "Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.",
     ),
     (
         ClassName::Climate,
@@ -211,6 +246,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "Storming",
         "Read-only: whether rain, sleet or snow is falling now.",
+    ),
+    (
+        ClassName::Climate,
+        "Year",
+        "Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfYear",
+        "Read-only: the day of the year, from 1 to DaysPerYear.",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfSeason",
+        "Read-only: the day of the season, from 1.",
+    ),
+    (
+        ClassName::Climate,
+        "IsDaytime",
+        "Read-only: whether the sun is up now.",
+    ),
+    (
+        ClassName::Climate,
+        "SunriseTime",
+        "Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.",
+    ),
+    (
+        ClassName::Climate,
+        "SunsetTime",
+        "Read-only: the clock hour the sun sets today (18 on an equinox day).",
+    ),
+    (
+        ClassName::Climate,
+        "DaylightHours",
+        "Read-only: how many hours the sun is up today, from 0 to 24.",
     ),
     (
         ClassName::Climate,
@@ -2278,6 +2348,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Lighting,
         "NorthOffset",
         "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "SunDeclination",
+        "How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.",
     ),
     (
         ClassName::Lighting,

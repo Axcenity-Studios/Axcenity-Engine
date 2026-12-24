@@ -2820,6 +2820,8 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.
+	SunDeclination: number
 	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
 	LightUnits: EnumLightUnits | "Artistic" | "Physical"
 	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
@@ -5383,10 +5385,22 @@ declare extern type Climate extends Instance with
 	Biome: EnumClimateBiome | "TemperateForest" | "Boreal" | "Alpine" | "Arid"
 	--- Game days since the first spring began; the fraction is the time of day (0.25 is 06:00, the default, 0.5 noon). It moves on by itself during Play while ClockRunning is on. Set it to jump to another day.
 	Day: number
-	--- How many real seconds a game day takes (1200, twenty minutes, by default).
+	--- How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.
 	DayLength: number
 	--- Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.
 	ClockRunning: boolean
+	--- Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.
+	DaysPerYear: number
+	--- How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.
+	DaytimeScale: number
+	--- How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.
+	NightScale: number
+	--- If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.
+	EndlessDay: boolean
+	--- If true, the clock runs on to midnight and stops there, so the night never ends (false by default).
+	EndlessNight: boolean
+	--- If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.
+	SeasonalDaylight: boolean
 	--- How a ClimateSeason's Length reads (`Enum.ClimateLengthUnit`): GameDays (the default) or RealMinutes.
 	LengthUnit: EnumClimateLengthUnit | "GameDays" | "RealMinutes"
 	--- Every random draw (fronts, storms) starts from it, so the same Seed gives the same year every time. 0 (the default) picks a new seed each Play and writes it here, so a run can be replayed.
@@ -5405,6 +5419,8 @@ declare extern type Climate extends Instance with
 	LapseRate: number
 	--- Whether it sets Lighting's ClockTime from the time of day in Day (true by default).
 	DrivesClock: boolean
+	--- Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.
+	DrivesWeather: boolean
 	--- Whether it sets the Clouds' Cover and Density from the storms: overcast through a storm, clearing after (true by default). Needs Clouds in Lighting.
 	DrivesClouds: boolean
 	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
@@ -5443,6 +5459,20 @@ declare extern type Climate extends Instance with
 	SeasonProgress: number
 	--- Read-only: whether rain, sleet or snow is falling now.
 	Storming: boolean
+	--- Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).
+	Year: number
+	--- Read-only: the day of the year, from 1 to DaysPerYear.
+	DayOfYear: number
+	--- Read-only: the day of the season, from 1.
+	DayOfSeason: number
+	--- Read-only: whether the sun is up now.
+	IsDaytime: boolean
+	--- Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.
+	SunriseTime: number
+	--- Read-only: the clock hour the sun sets today (18 on an equinox day).
+	SunsetTime: number
+	--- Read-only: how many hours the sun is up today, from 0 to 24.
+	DaylightHours: number
 	--- Read-only: how deep the snow lies now in the open, in studs.
 	SnowDepth: number
 	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
