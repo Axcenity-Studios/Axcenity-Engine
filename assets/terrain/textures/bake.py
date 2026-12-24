@@ -50,11 +50,13 @@ SETS = {
 # Forest Ground 01's grass and needles are graded to a muted moss olive,
 # the moss patches through a taiga's needles (Paul's target, 2026-12-24),
 # and the needles darker and less red again after the round 10 "before"
-# shots, where the floor between the trees read as pale salmon soil.
+# shots, where the floor between the trees read as pale salmon soil, then
+# cooler still after the "after" ones (salmon in the sun), with the moss a
+# little greener so its patches show against them.
 GRADES = {
     "dune_sand": (198, 166, 126),
-    "needle_litter": (86, 71, 55),
-    "forest_moss": (74, 82, 42),
+    "needle_litter": (80, 69, 58),
+    "forest_moss": (78, 94, 40),
     "swamp_mud": (70, 56, 40),
 }
 # Sets whose colour's fine contrast is kept to this share (in linear

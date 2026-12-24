@@ -33,7 +33,7 @@ pub(in crate::app) struct TreeVariant {
 }
 
 /// The variants the presets name.
-pub(in crate::app) const TREE_VARIANTS: [TreeVariant; 1] = [
+pub(in crate::app) const TREE_VARIANTS: [TreeVariant; 2] = [
     // The taiga's pines: dark grey-brown bark low on the trunk, as in Paul's
     // target, where the Pine's own read orange-brown in the low sun (the
     // round 8 shots). Tree Studio's own pine bark is being reworked
@@ -41,6 +41,14 @@ pub(in crate::app) const TREE_VARIANTS: [TreeVariant; 1] = [
     TreeVariant {
         stem: "TaigaPine",
         species: Species::Pine,
+        bark_color: [0.55, 0.75, 0.95],
+    },
+    // Its spruces too: the Spruce shares the Pine's plated bark, whose
+    // orange-red trunk and boughs showed through its needles as bright
+    // patches in the round 10 shots.
+    TreeVariant {
+        stem: "TaigaSpruce",
+        species: Species::Spruce,
         bark_color: [0.55, 0.75, 0.95],
     },
 ];
