@@ -1135,6 +1135,191 @@ fn sign_gantries_span_the_road_on_frames_with_mounts_over_each_lane() {
 }
 
 #[test]
+fn mileposts_stand_every_tenth_of_a_mile_reading_mile_over_stacked_digits() {
+    let mm: f64 = 1.0 / 350.0;
+    let mile = 1609.344 / 0.35;
+    // Posts (by their x along the road) and each one's triangles of face.
+    let posts_of = |pieces: &[crate::roads::Piece], faces: &str| {
+        let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+        let mut xs: Vec<f64> = points(find("MilepostPosts")).iter().map(|p| p.x).collect();
+        xs.sort_by(f64::total_cmp);
+        let mut posts: Vec<f64> = Vec::new();
+        for x in xs {
+            if posts.last().is_none_or(|&last| x - last > 5.0) {
+                posts.push(x);
+            }
+        }
+        let face = find(faces);
+        let p = points(face);
+        let counts: Vec<usize> = posts
+            .iter()
+            .map(|&x| {
+                face.body
+                    .indices
+                    .chunks(3)
+                    .filter(|t| (p[t[0] as usize].x - x).abs() < 1.0)
+                    .count()
+            })
+            .collect();
+        (posts, counts)
+    };
+    let mut world = World::new();
+    let path = road(&mut world, &[(0.0, 5.0, 0.0), (3000.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Mileposts",
+        item("TerrainPathMileposts", "Tenths"),
+    );
+    set(&mut world, path, "MilepostStart", Value::Number(9.8));
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Left"),
+    );
+    let (path_settings, mut props) = settings(&world, path);
+    // Mileposts alone are enough for the road to lay its props.
+    let only = PropSettings {
+        barrier: road_props::Barrier::None,
+        ..props.clone()
+    };
+    assert!(only.any());
+    let line = straight(0.0, 3000.0);
+    let lay = |props: &PropSettings| {
+        road_props::pieces(
+            &path_settings,
+            props,
+            &line,
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap()
+    };
+    let pieces = lay(&props);
+    let (posts, faces) = posts_of(&pieces, "MilepostFaces");
+    // 9.8 at the start (moved a unit in), then every tenth to 10.4.
+    assert_eq!(posts.len(), 7, "{posts:?}");
+    for (k, x) in posts.iter().enumerate() {
+        let want = (k as f64 * 0.1 * mile).max(1.0);
+        assert!((x - want).abs() < 1.5, "post {k} at {x}, not {want}");
+    }
+    // MILE, 9, .8: a rounded top and foot and a line between, on both
+    // sides of a two-way road's post; 10.0 has a line more.
+    assert_eq!(faces[0], 2 * (10 + 2 + 10));
+    assert_eq!(faces[2], 2 * (10 + 2 + 2 + 10));
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let face = find("MilepostFaces");
+    assert!(face.retroreflection > 0.5);
+    assert!(
+        face.body
+            .uvs
+            .iter()
+            .flatten()
+            .all(|&t| (0.0..=1.0).contains(&t))
+    );
+    let p = points(face);
+    // On the right of the road (+Z going +X), its foot 4 feet over the
+    // road's edge, 9 inches a line.
+    assert!(
+        p.iter().all(|p| p.z > 10.0 && p.z < 16.0),
+        "faces off the edge"
+    );
+    let foot = 5.0 + f64::from(crate::paths::SURFACE_RISE) + 1219.0 * mm;
+    let low = p.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!((low - foot).abs() < 0.02, "plate foot at {low}, not {foot}");
+    let first: Vec<&DVec3> = p.iter().filter(|p| p.x < 5.0).collect();
+    let top = first.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(
+        (top - low - 27.0 * 25.4 * mm).abs() < 0.02,
+        "plate {}",
+        top - low
+    );
+    // Back to back: read both ways.
+    let normals = &face.body.normals;
+    assert!(normals.iter().any(|n| n[0] < -0.99) && normals.iter().any(|n| n[0] > 0.99));
+    for name in ["MilepostPosts", "MilepostPlates", "MilepostBolts"] {
+        assert_eq!(find(name).variant, road_props::GALVANIZED_MATERIAL);
+        assert!(!find(name).collides);
+    }
+    assert_eq!(backwards(face), 0);
+    let triangles = |pieces: &[crate::roads::Piece]| {
+        pieces
+            .iter()
+            .filter(|p| p.name.starts_with("Milepost"))
+            .map(|p| p.body.indices.len() / 3)
+            .sum::<usize>()
+    };
+    eprintln!(
+        "mileposts: {} triangles each",
+        triangles(&pieces) / posts.len()
+    );
+
+    // A bridge where one stands moves it up to 50 feet off, or leaves it
+    // out.
+    props.light_gaps = vec![
+        (mile * 0.1 - 10.0, mile * 0.1 + 10.0),
+        (mile * 0.3 - 60.0, mile * 0.3 + 60.0),
+    ];
+    let (moved, _) = posts_of(&lay(&props), "MilepostFaces");
+    assert_eq!(moved.len(), 6, "{moved:?}");
+    assert!(
+        (moved[1] - (mile * 0.1 + 11.0)).abs() < 1.5
+            || (moved[1] - (mile * 0.1 - 11.0)).abs() < 1.5
+    );
+
+    // Whole miles only, on a divided road: bigger plates on each side,
+    // across from one another.
+    set(
+        &mut world,
+        path,
+        "Mileposts",
+        item("TerrainPathMileposts", "Miles"),
+    );
+    set(&mut world, path, "MilepostStart", Value::Number(0.5));
+    set(&mut world, path, "MedianBarrier", Value::Bool(true));
+    set(&mut world, path, "Width", Value::Number(50.0));
+    let (path_settings, props) = settings(&world, path);
+    let line = straight(0.0, 5000.0);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &line,
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let large = pieces
+        .iter()
+        .find(|p| p.name == "MilepostFacesLarge")
+        .unwrap();
+    let p = points(large);
+    // Mile 1, half a mile in: MILE over 1, 12 inches a line.
+    assert!(p.iter().all(|p| (p.x - 0.5 * mile).abs() < 1.0));
+    assert!(p.iter().any(|p| p.z > 0.0) && p.iter().any(|p| p.z < 0.0));
+    let right: Vec<&DVec3> = p.iter().filter(|p| p.z > 0.0).collect();
+    let (low, top) = (
+        right.iter().map(|p| p.y).fold(f64::MAX, f64::min),
+        right.iter().map(|p| p.y).fold(f64::MIN, f64::max),
+    );
+    assert!((top - low - 24.0 * 25.4 * mm).abs() < 0.02);
+    // Each faces its own side's traffic: the right one back along +X.
+    let n = &large.body.normals;
+    for (q, n) in p.iter().zip(n) {
+        assert!(if q.z > 0.0 { n[0] < -0.99 } else { n[0] > 0.99 });
+    }
+}
+
+#[test]
 fn cobra_heads_and_high_masts_stand_on_footings_at_real_heights() {
     let mm: f64 = 1.0 / 350.0;
     // Each kind, its base, its height, lamps a light, and half its base

@@ -18,7 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
 use axcenity_procedural::road_props::{
-    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Poles, Sides,
+    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
@@ -87,6 +87,9 @@ pub(crate) struct RoadOptions {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// The mileposts along its right edge, and the mile it starts at.
+    pub mileposts: Mileposts,
+    pub milepost_start: f64,
     pub walls: bool,
     /// Utility poles strung with their lines (`procedural::street_kit`),
     /// on which edges and how far apart (units).
@@ -186,6 +189,14 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(400.0),
             gantry_catwalk: on("GantryCatwalk"),
+            mileposts: match item("Mileposts").as_str() {
+                "Miles" => Mileposts::Miles,
+                "Tenths" => Mileposts::Tenths,
+                _ => Mileposts::None,
+            },
+            milepost_start: get("MilepostStart")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0),
             walls: on("RetainingWalls"),
             poles: POLES
                 .into_iter()
@@ -279,6 +290,11 @@ impl RoadOptions {
             ),
             ("GantrySpacing", Value::Number(self.gantry_spacing)),
             ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
+            (
+                "Mileposts",
+                enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
+            ),
+            ("MilepostStart", Value::Number(self.milepost_start)),
             ("RetainingWalls", Value::Bool(self.walls)),
             (
                 "UtilityPoles",
@@ -1368,6 +1384,8 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if options.paved() {
         ui.add_space(4.0);
         gantry_options(ui, options);
+        ui.add_space(4.0);
+        milepost_options(ui, options);
     }
     ui.add_space(4.0);
     let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
@@ -1943,6 +1961,102 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ));
             crate::widgets::toggle(ui, &mut options.gantry_catwalk);
         });
+    }
+}
+
+fn mileposts_name(mileposts: Mileposts) -> &'static str {
+    match mileposts {
+        Mileposts::None => "None",
+        Mileposts::Miles => "Miles",
+        Mileposts::Tenths => "Tenths",
+    }
+}
+
+/// The milepost tiles, and with mileposts the mile the road starts at.
+fn milepost_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Mileposts")).on_hover_text(scripted(
+        tr("Small green signs along the right edge that count the miles, so a place on the road can be found."),
+        "Mileposts",
+    ));
+    let kinds = [
+        (Mileposts::None, tr("None"), tr("No mileposts.")),
+        (
+            Mileposts::Miles,
+            tr("Every mile"),
+            tr("A milepost at each whole mile, 1.6 km apart (Miles in scripts)."),
+        ),
+        (
+            Mileposts::Tenths,
+            tr("Every tenth"),
+            tr(
+                "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.mileposts == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_milepost(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.mileposts = kind;
+            }
+        }
+    });
+    if options.mileposts != Mileposts::None {
+        ui.horizontal(|ui| {
+            ui.label(tr("Starts at mile")).on_hover_text(scripted(
+                tr("The mile the road starts at: its mileposts count on from it."),
+                "MilepostStart",
+            ));
+            ui.add(
+                egui::DragValue::new(&mut options.milepost_start)
+                    .range(0.0..=999.0)
+                    .speed(0.1)
+                    .max_decimals(1),
+            );
+        });
+    }
+}
+
+/// `kind` beside the road: a green plate on a post, its stacked digits.
+fn paint_milepost(painter: &egui::Painter, rect: Rect, kind: Mileposts) {
+    painter.rect_filled(rect, 3.0, SKY);
+    let ground = rect.max.y - 8.0;
+    painter.rect_filled(
+        Rect::from_x_y_ranges(rect.x_range(), ground..=rect.max.y),
+        0.0,
+        VERGE,
+    );
+    if kind == Mileposts::None {
+        return;
+    }
+    let x = rect.center().x;
+    let lines = if kind == Mileposts::Tenths { 4.0 } else { 3.0 };
+    let plate = Rect::from_x_y_ranges(
+        x - 5.0..=x + 5.0,
+        rect.min.y + 6.0..=rect.min.y + 6.0 + lines * 6.0,
+    );
+    painter.line_segment(
+        [Pos2::new(x, ground), Pos2::new(x, plate.max.y)],
+        Stroke::new(2.0, STEEL),
+    );
+    painter.rect_filled(plate, 1.5, Color32::from_rgb(0, 106, 64));
+    painter.rect_stroke(
+        plate.shrink(1.0),
+        1.0,
+        Stroke::new(0.8, Color32::WHITE),
+        egui::StrokeKind::Inside,
+    );
+    for k in 1..lines as usize {
+        let y = plate.min.y + 6.0 * k as f32 + 3.0;
+        painter.line_segment(
+            [Pos2::new(x - 1.5, y), Pos2::new(x + 1.5, y)],
+            Stroke::new(1.2, Color32::WHITE),
+        );
     }
 }
 

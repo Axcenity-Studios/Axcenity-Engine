@@ -1470,6 +1470,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         look.retroreflection = piece.retroreflection;
         // A street kit's wires stay smooth far away.
         look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
+        // A milepost's faces show their plates' picture.
+        road_props::dress(piece.name, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
