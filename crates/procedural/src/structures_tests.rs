@@ -456,23 +456,38 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         .fold((f64::MIN, f64::MAX), |(r, l), p| (r.max(p.z), l.min(p.z)));
     assert!(right > 28.0 && right < 35.0, "{right}");
     assert!(left < -28.0 && left > -35.0, "{left}");
-    // Rough: its corners don't all lie on one slope.
-    let tops: Vec<f64> = points(riprap)
-        .filter(|p| p.x.abs() < 5.0 && p.z > 14.0 && p.z < 16.0)
-        .map(|p| p.y)
+    // Rough: its corners and stones don't all lie on one slope (it
+    // falls 1 in 2 out from the road).
+    let off_slope: Vec<f64> = points(riprap)
+        .chain(points(named(&pieces, "RiprapStones")))
+        .filter(|p| p.x.abs() < 5.0 && p.z > 14.0 && p.z < 24.0)
+        .map(|p| p.y + p.z / 2.0)
         .collect();
-    let spread =
-        tops.iter().fold(f64::MIN, |a, &b| a.max(b)) - tops.iter().fold(f64::MAX, |a, &b| a.min(b));
-    assert!(spread > 0.3, "{spread}");
+    let spread = off_slope.iter().fold(f64::MIN, |a, &b| a.max(b))
+        - off_slope.iter().fold(f64::MAX, |a, &b| a.min(b));
+    assert!(spread > 1.0, "{spread}");
     // Loose stones from the debris generator lie down both sides, out to
     // the foot, and don't collide.
     let stones = named(&pieces, "RiprapStones");
     assert!(!stones.collides);
     let (near, far) = points(stones)
         .filter(|p| p.x.abs() < 40.0)
-        .fold((f64::MAX, 0.0_f64), |(a, b), p| (a.min(p.z.abs()), b.max(p.z.abs())));
+        .fold((f64::MAX, 0.0_f64), |(a, b), p| {
+            (a.min(p.z.abs()), b.max(p.z.abs()))
+        });
     assert!(near > 9.0 && far > 26.0 && far < 38.0, "{near} {far}");
     assert!(points(stones).any(|p| p.z < 0.0) && points(stones).any(|p| p.z > 0.0));
+    // Packed: no spot of the slope is far from a stone.
+    let near_stone: Vec<DVec2> = points(stones).map(|p| DVec2::new(p.x, p.z)).collect();
+    for z in 12..26 {
+        for x in -20..20 {
+            let spot = DVec2::new(f64::from(x), f64::from(z));
+            assert!(
+                near_stone.iter().any(|p| p.distance(spot) < 1.5),
+                "bare slope at {spot}"
+            );
+        }
+    }
 
     // Once Apply has filled the embankment, the same stone lies on it.
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];

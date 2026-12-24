@@ -25,8 +25,9 @@ use crate::elevation::{LONGEST_SKIRT, SKIRT_RUN};
 use crate::paths::PathSettings;
 use crate::roads::Piece;
 
-/// Strips the stone is laid in down the slope, so it can be rough.
-const STRIPS: usize = 12;
+/// Strips the bedding is laid in down the slope, so it can be rough
+/// (the stones over it hide most of it).
+const STRIPS: usize = 4;
 /// Units the stone stands above the slope and reaches under it.
 const ABOVE: f64 = 0.5;
 const UNDER: f64 = 0.5;
@@ -37,21 +38,23 @@ const SHORTEST: f64 = 1.0;
 /// Units the ground may stand above the slope and still be on it.
 const ON_SLOPE: f64 = 0.2;
 
-/// How many different stones there are, and how far apart (units) they
-/// lie along the road and down the slope; a share of the places on the
-/// slope gets one.
+/// How many different stones there are, and how far apart (units) their
+/// places are along the road and out down the slope (each other row
+/// shifted half a place along): close enough for neighbours to touch
+/// and overlap, so no slope shows between them.
 const STONE_LOOKS: u64 = 6;
-const STONE_STEP: f64 = 2.4;
-const STONE_SHARE: f64 = 0.7;
+const ALONG_STEP: f64 = 2.4;
+const OUT_STEP: f64 = 1.9;
 /// Stones' sizes (their longest side) on the slope and along its foot.
-const SLOPE_STONES: (f64, f64) = (1.6, 3.0);
-const FOOT_STONES: (f64, f64) = (2.4, 3.8);
+const SLOPE_STONES: (f64, f64) = (2.6, 3.4);
+const FOOT_STONES: (f64, f64) = (3.0, 4.0);
 /// The share of a stone's height sunk into the slope.
 const SUNK: f64 = 0.35;
-/// The most stones a road lays.
-const MOST_STONES: usize = 2400;
+/// The most stones a road lays (each about a hundred triangles).
+const MOST_STONES: usize = 6000;
 
-const RIPRAP: Color3 = Color3::new(0.5, 0.49, 0.46);
+/// The bedding under the stones, dark as the gaps between them are.
+const RIPRAP: Color3 = Color3::new(0.34, 0.33, 0.31);
 const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 
 /// The debris generator's rocks, each its simplest copy fitted into a unit
@@ -267,9 +270,9 @@ fn stones(
     let fall = (run_per_up * run_per_up + 1.0).sqrt();
     let side = u64::from(sign < 0.0);
     let (first, last) = (frames[0].along, frames[frames.len() - 1].along);
-    let mut i = (first / STONE_STEP).ceil() as i64;
-    while (i as f64) * STONE_STEP < last && *laid < MOST_STONES {
-        let along = i as f64 * STONE_STEP;
+    let mut i = (first / ALONG_STEP).ceil() as i64;
+    while (i as f64) * ALONG_STEP < last && *laid < MOST_STONES {
+        let along = i as f64 * ALONG_STEP;
         let f = frame_at(frames, along);
         // The reach here, between the frames either side.
         let k = frames
@@ -283,20 +286,18 @@ fn stones(
             (outward + DVec3::Y * run_per_up) / fall,
             f.way,
         ];
-        let rows = (reach / STONE_STEP).floor() as i64;
+        let rows = (reach / OUT_STEP).floor() as i64;
         for j in 0..=rows {
             let foot = j == rows;
-            if !foot && roll(side, i, j, 0) > STONE_SHARE {
-                continue;
-            }
             let (least, most) = if foot { FOOT_STONES } else { SLOPE_STONES };
             let size = least + (most - least) * roll(side, i, j, 1);
             let out_by = if foot {
                 reach - 0.2 * size
             } else {
-                (j as f64 + roll(side, i, j, 2)) * STONE_STEP
+                (j as f64 + 0.5 + (roll(side, i, j, 2) - 0.5) * 0.4) * OUT_STEP
             };
-            let shift = (roll(side, i, j, 3) - 0.5) * STONE_STEP * 0.6;
+            let stagger = if j % 2 == 1 { 0.5 } else { 0.0 };
+            let shift = (stagger + (roll(side, i, j, 3) - 0.5) * 0.3) * ALONG_STEP;
             let surface = f.moved(shift).point(
                 sign * (span + out_by.max(0.6)),
                 edge - out_by.max(0.6) / run_per_up,
