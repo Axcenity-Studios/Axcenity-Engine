@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Rocks and wood: forest sticks, branches and logs are a warm weathered brown"
+details = "Forest sticks, branches, logs and stumps from Rocks and wood were a cool grey-brown that read as charcoal on a dark forest floor. They are now a warm weathered brown, and thin sticks weather to a warm grey-brown. Pieces made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

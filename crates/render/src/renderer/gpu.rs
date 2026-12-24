@@ -826,7 +826,8 @@ pub(super) fn create_shadow_pipeline(
         immediate_size: 0,
     });
     // Only the position, the model matrix, the skin and the sway matter
-    // here; a cut-out's texture coordinates, opacity and cutoff too.
+    // here; a cut-out's texture coordinates, tangent (a hair strand's
+    // width), opacity and cutoff too.
     let vertex_attributes = [
         wgpu::VertexAttribute {
             format: wgpu::VertexFormat::Float32x3,
@@ -837,6 +838,12 @@ pub(super) fn create_shadow_pipeline(
             format: wgpu::VertexFormat::Float32x2,
             offset: std::mem::offset_of!(Vertex, uv) as u64,
             shader_location: 12,
+        },
+        // A hair strand's corner is spread across the strand (hair.wgsl).
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: std::mem::offset_of!(Vertex, tangent) as u64,
+            shader_location: 13,
         },
     ];
     let vertex_layout = wgpu::VertexBufferLayout {
@@ -1076,7 +1083,7 @@ pub(super) fn upload_mesh(
         device,
         bytes,
         &mut gpu,
-        &super::snow_caps::ledges(&mesh.vertices, &wide),
+        &super::snow_caps::ledges(&mesh.vertices, &wide, Vec3::ONE),
     );
     gpu
 }
@@ -1133,7 +1140,7 @@ pub(super) fn upload_custom_mesh_with(
             device,
             bytes,
             &mut mesh,
-            &super::snow_caps::ledges(&vertices, indices),
+            &super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size())),
         );
     }
     Some(mesh)

@@ -251,8 +251,8 @@ impl Covering {
                 step: 0.38,
             },
             Covering::Corrugated => Cap::Barrel {
-                width: 0.14,
-                rise: 0.05,
+                width: 0.2,
+                rise: 0.07,
                 step: 0.0,
             },
         })
@@ -561,7 +561,7 @@ pub fn blocks(plan: &Plan, roof: &Roof, faces: &[RoofFace], lines: &[RoofLine]) 
             .iter()
             .filter(|l| matches!(l.kind, LineKind::Ridge | LineKind::Hip))
         {
-            ridge_cap(&mut pieces, &slopes, line, cap);
+            ridge_cap(&mut pieces, &slopes, lines, line, cap);
         }
     }
     pieces.block(&look(roof)).into_iter().collect()
@@ -748,8 +748,17 @@ fn sides(slopes: &[&RoofFace], line: &RoofLine) -> Option<[(Vec3, Vec3); 2]> {
     (found.len() == 2).then(|| [found[0], found[1]])
 }
 
-/// One cap along a ridge or hip `line`.
-fn ridge_cap(pieces: &mut Pieces, slopes: &[&RoofFace], line: &RoofLine, cap: Cap) {
+/// One cap along a ridge or hip `line` (one of `lines`): its section
+/// tucked into both slopes by a skirt, run on under the next cap where it
+/// meets another ridge or hip, and its sides turned up enough for snow to
+/// lie on it as on the slopes.
+fn ridge_cap(
+    pieces: &mut Pieces,
+    slopes: &[&RoofFace],
+    lines: &[RoofLine],
+    line: &RoofLine,
+    cap: Cap,
+) {
     let Some([(na, da), (nb, db)]) = sides(slopes, line) else {
         return;
     };
@@ -765,17 +774,36 @@ fn ridge_cap(pieces: &mut Pieces, slopes: &[&RoofFace], line: &RoofLine, cap: Ca
     }
     let along = (end - start) / length;
     let up = (na + nb).normalize_or_zero();
+    let width = match cap {
+        Cap::Saddle { width, .. } | Cap::Barrel { width, .. } => width * UNITS,
+    };
+    // Where it meets another ridge or hip, it runs on under that one's cap
+    // (a hip's top end under the ridge's), so no slit shows at the joint.
+    let meets = |p: Vec3| {
+        lines.iter().any(|other| {
+            !std::ptr::eq(other, line)
+                && matches!(other.kind, LineKind::Ridge | LineKind::Hip)
+                && (other.a.distance(p) < 0.05 || other.b.distance(p) < 0.05)
+        })
+    };
+    let run_on = width * 0.6;
+    let (before, after) = (
+        if meets(start) { run_on } else { 0.0 },
+        if meets(end) { run_on } else { 0.0 },
+    );
+    let start = start - along * before;
+    let length = length + before + after;
     // Its cross-section: points round from side A to side B, each with how
     // far off the slopes it stands at the butt of a piece.
     let section: Vec<Vec3> = match cap {
-        Cap::Saddle { width, thick, .. } => {
-            let (w, t) = (width * UNITS, thick * UNITS);
+        Cap::Saddle { thick, .. } => {
+            let (w, t) = (width, thick * UNITS);
             // Raised so its middle clears the crease.
             let crown = up * t / up.dot(na).max(0.2);
             vec![da * w, da * w + na * t, crown, db * w + nb * t, db * w]
         }
-        Cap::Barrel { width, rise, .. } => {
-            let (w, h) = (width * UNITS, rise * UNITS);
+        Cap::Barrel { rise, .. } => {
+            let (w, h) = (width, rise * UNITS);
             let (ea, eb) = (da * w, db * w);
             let peak = up * h;
             let control = peak * 2.0 - (ea + eb) / 2.0;
@@ -787,6 +815,10 @@ fn ridge_cap(pieces: &mut Pieces, slopes: &[&RoofFace], line: &RoofLine, cap: Ca
                 .collect()
         }
     };
+    // Each side's skirt: from the cap's edge down into the slope, so its
+    // edge never stands off the tiles with light under it.
+    let skirt = SKIRT * UNITS;
+    let tucked = |p: Vec3, n: Vec3| p - n * skirt;
     let step = match cap {
         Cap::Saddle { step, .. } | Cap::Barrel { step, .. } => step * UNITS,
     };
@@ -807,32 +839,92 @@ fn ridge_cap(pieces: &mut Pieces, slopes: &[&RoofFace], line: &RoofLine, cap: Ca
         let d = p - start;
         Vec2::new(d.dot(along), d.dot(up.cross(along))) / TILE_SIZE
     };
+    // Round ridge tiles are bedded a little into the slopes (in mortar, or
+    // over the sheet's crests), so their steep foot is under the snow;
+    // a saddle lies on them.
+    let lift = match cap {
+        Cap::Saddle { .. } => 0.004 * UNITS,
+        Cap::Barrel { .. } => -BEDDED * UNITS,
+    };
     for (s0, s1) in pieces_along {
         // A piece's butt flares out a touch over the one below it.
         let flare = if step > 0.0 { 1.06 } else { 1.0 };
         let row = |s: f32, scale: f32| -> Vec<Vec3> {
             section
                 .iter()
-                .map(|&p| start + along * s + p * scale + up * 0.004 * UNITS)
+                .map(|&p| start + along * s + p * scale + up * lift)
                 .collect()
         };
         let butt = row(s0, flare);
         let tail = row(s1, 1.0);
-        let outward = up;
-        pieces.sheet(&[butt.clone(), tail.clone()], outward, &uv_of);
-        // The butt's end: filled down to the slopes (bedded, as ridge tiles
-        // are), facing back down the line.
-        let base = start + along * s0 + up * 0.004 * UNITS;
+        let first = pieces.body.positions.len();
+        pieces.sheet(&[butt.clone(), tail.clone()], up, &uv_of);
+        // No more than the slopes beside it do: snow slides off a steep
+        // mansard's hips as off its slopes.
+        snow_lies_on(pieces, first, up, CAP_FACES_UP.min(na.y).min(nb.y));
         let n = butt.len();
-        for i in 0..n - 1 {
-            pieces.triangle_facing([base, butt[i], butt[i + 1]], -along, &uv_of);
+        // The skirts, each side's edge down into its slope.
+        for (k, normal, outward) in [(0, na, da), (n - 1, nb, db)] {
+            let (a, b) = (butt[k], tail[k]);
+            pieces.strip(
+                &[tucked(a, normal), tucked(b, normal)],
+                &[a, b],
+                outward,
+                &uv_of,
+            );
+        }
+        // The butt's end: filled down into the slopes (bedded, as ridge
+        // tiles are), facing back down the line.
+        let base = start + along * s0 - up * skirt;
+        let mut end_row = vec![tucked(butt[0], na)];
+        end_row.extend(butt.iter().copied());
+        end_row.push(tucked(butt[n - 1], nb));
+        for i in 0..end_row.len() - 1 {
+            pieces.triangle_facing([base, end_row[i], end_row[i + 1]], -along, &uv_of);
         }
         if s1 >= length - 1e-3 {
-            let base = start + along * s1 + up * 0.004 * UNITS;
-            for i in 0..n - 1 {
-                pieces.triangle_facing([base, tail[i], tail[i + 1]], along, &uv_of);
+            let base = start + along * s1 - up * skirt;
+            let mut end_row = vec![tucked(tail[0], na)];
+            end_row.extend(tail.iter().copied());
+            end_row.push(tucked(tail[n - 1], nb));
+            for i in 0..end_row.len() - 1 {
+                pieces.triangle_facing([base, end_row[i], end_row[i + 1]], along, &uv_of);
             }
         }
+    }
+}
+
+/// How far (metres) a cap's skirts reach down into the slopes under it.
+const SKIRT: f32 = 0.03;
+
+/// How far (metres) round ridge tiles are bedded into the slopes.
+const BEDDED: f32 = 0.02;
+
+/// The least a cap's corners face up (their normals' height), so the snow
+/// lies on its sides as on the slopes (shader.wgsl's `snow_cap` lifts
+/// only what faces up past 0.45; a round ridge tile's foot faces out
+/// nearly level and stood bare out of the snow).
+const CAP_FACES_UP: f32 = 0.65;
+
+/// Turns the normals of `pieces`' corners from `first` on toward `up`,
+/// each only as far as brings it to face up by `least`.
+fn snow_lies_on(pieces: &mut Pieces, first: usize, up: Vec3, least: f32) {
+    for normal in &mut pieces.body.normals[first..] {
+        let n = Vec3::from(*normal);
+        if n.y >= least || up.y <= least {
+            continue;
+        }
+        // The least turn toward `up` that faces it up enough.
+        let (mut low, mut high) = (0.0f32, 1.0f32);
+        for _ in 0..16 {
+            let t = (low + high) / 2.0;
+            if n.lerp(up, t).normalize_or_zero().y >= least {
+                high = t;
+            } else {
+                low = t;
+            }
+        }
+        *normal = n.lerp(up, high).normalize_or_zero().into();
     }
 }
 

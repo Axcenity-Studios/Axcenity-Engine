@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Hairstyles show real strands up close"
+details = "Each of the ten hairstyles now has 22,000 to 26,000 single strands that are drawn when the camera is close, with fewer strands at middle distance and the hairstyle's cards or mesh further away. Strands stay at least a pixel wide and fade by how much of the pixel they really cover, so thin hair looks soft instead of breaking up. They follow the face and body sliders like the rest of the hairstyle. They don't move on their own yet, and nothing presses them under a hat."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

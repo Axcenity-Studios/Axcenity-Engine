@@ -26,6 +26,7 @@ pub mod job;
 pub mod materials;
 pub mod mesh;
 pub mod noise;
+pub mod pools;
 pub mod raycast;
 pub mod surfaces;
 pub mod tiles;

@@ -270,6 +270,18 @@ pub const ROWS: &[Row] = &[
         },
     ),
     row(
+        Mouth,
+        tr_key("Press lips"),
+        tr_key("Presses the lips together and tight, as in determination"),
+        One("Mouth_Press"),
+    ),
+    row(
+        Mouth,
+        tr_key("Chin up"),
+        tr_key("Pushes the chin up into the lower lip, as in a pout"),
+        One("Chin_Raise"),
+    ),
+    row(
         Jaw,
         tr_key("Open"),
         tr_key("Drops the jaw: the mouth opens"),
@@ -295,6 +307,12 @@ pub const ROWS: &[Row] = &[
         tr_key("Tongue out"),
         tr_key("Puts the tongue out over the lower lip"),
         One("Tongue_Out"),
+    ),
+    row(
+        Jaw,
+        tr_key("Tense neck"),
+        tr_key("Draws the neck's cords tight, as in terror or strain"),
+        One("Neck_Tense"),
     ),
 ];
 
