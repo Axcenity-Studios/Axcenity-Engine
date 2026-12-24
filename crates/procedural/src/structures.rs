@@ -8,8 +8,10 @@
 //! ([`elevation::shape`](crate::elevation)):
 //!
 //! - a **span**, where a bridge stands more than
-//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground,
-//!   which Apply leaves alone: the deck and what holds it up, with an
+//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground
+//!   along a run that reaches [`BRIDGE_RISE`](crate::elevation::BRIDGE_RISE)
+//!   somewhere and is [`SHORTEST_SPAN`](crate::elevation::SHORTEST_SPAN)
+//!   long, which Apply leaves alone: the deck and what holds it up, with an
 //!   abutment at each end where the ramp's fill stops;
 //! - a **bore**, where a tunnel is more than
 //!   [`TUNNEL_COVER`](crate::elevation::TUNNEL_COVER) under it: the
@@ -213,14 +215,31 @@ pub(crate) fn stretches(
     if held.iter().all(Held::on_ground) {
         return Vec::new();
     }
-    let parts: Vec<Option<Part>> = line
+    let under: Vec<Option<f64>> = line.iter().map(|p| ground(DVec2::new(p.x, p.z))).collect();
+    let mut parts: Vec<Option<Part>> = line
         .iter()
         .enumerate()
         .map(|(i, &p)| {
             let held = held.get(i).copied().unwrap_or_default();
-            part_of(held, p, ground(DVec2::new(p.x, p.z)))
+            part_of(held, p, under[i])
         })
         .collect();
+    // Only a run high and long enough is a span, as Apply leaves it
+    // (`elevation::spans`); the rest stands on the fill Apply lays.
+    let bridged: Vec<bool> = parts.iter().map(|&p| p == Some(Part::Span)).collect();
+    let kept = crate::elevation::spans(
+        &line.iter().map(|p| p.as_vec3()).collect::<Vec<_>>(),
+        &under
+            .iter()
+            .map(|g| g.map(|g| g as f32))
+            .collect::<Vec<_>>(),
+        &bridged,
+    );
+    for (i, part) in parts.iter_mut().enumerate() {
+        if bridged[i] && !kept[i] {
+            *part = Some(Part::Fill);
+        }
+    }
     let mut out = Vec::new();
     let mut i = 0;
     while i < parts.len() {

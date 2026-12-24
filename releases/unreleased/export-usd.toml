@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Export as Model writes USD (.usdz or .usda)"
+details = "Export as Model has a third format: USD, as one .usdz with its textures inside, or a .usda with its textures in a folder beside it. It opens in Blender, Omniverse, Houdini, Apple's Reality Composer and other USD tools at its real size, with the Explorer's names and tree, a UsdPreviewSurface material for each look with its textures, and the faces of a part with several looks in their own subsets."
+features = ["editor.floor-plans", "assets.model-import"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
