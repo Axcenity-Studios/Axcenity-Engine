@@ -27,7 +27,6 @@ use axcenity_assets::Assets;
 use axcenity_core::{
     Instance, InstanceId, MAX_TERRAIN_LAYERS, TerrainData, TextureChannel, Value, World,
 };
-use axcenity_render::ShoreField;
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
     Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Shape,
@@ -201,7 +200,7 @@ struct Entry {
     water: crate::terrain_water::WaterCache,
     /// How its samples lie against its water, for wet shores, with the
     /// key it was made for ([`shore_field`]).
-    shore: Option<Arc<ShoreField>>,
+    shore: Option<Arc<axcenity_render::ShoreField>>,
 }
 
 #[derive(Default)]
@@ -862,17 +861,18 @@ fn layers_of(
 const SHORE_REACH: [f32; 2] = [8.0, 48.0];
 const SHORE_REACH_PER_WIDTH: f32 = 16.0;
 
-/// A terrain's [`ShoreField`] while one of its `layers` has a wet shore or
-/// a submerged colour and it has water (`flood`: its flood's surface,
-/// world Y, while its `Water` is on); `kept`, the last one, while its
-/// heights, its water and the reach are as they were.
+/// A terrain's [`ShoreField`](axcenity_render::ShoreField) while one of
+/// its `layers` has a wet shore or a submerged colour and it has water
+/// (`flood`: its flood's surface, world Y, while its `Water` is on);
+/// `kept`, the last one, while its heights, its water and the reach are
+/// as they were.
 fn shore_field(
-    kept: Option<Arc<ShoreField>>,
+    kept: Option<Arc<axcenity_render::ShoreField>>,
     layers: &TerrainLayers,
     data: &TerrainData,
     placement: &Placement,
     flood: Option<f32>,
-) -> Option<Arc<ShoreField>> {
+) -> Option<Arc<axcenity_render::ShoreField>> {
     let widest = layers
         .layers
         .iter()
@@ -913,7 +913,7 @@ fn shore_field(
     let (size_x, size_z) = data.size();
     let cell = placement.cell_size(data);
     let corner = placement.position - placement.size / 2.0;
-    Some(Arc::new(ShoreField {
+    Some(Arc::new(axcenity_render::ShoreField {
         key,
         samples_x: size_x as u32,
         samples_z: size_z as u32,
