@@ -1,0 +1,486 @@
+//! The Draw Road tool in the Scene View (`docs/architecture/splines.md`,
+//! Drawing roads): click points on the ground and press Enter (or
+//! double-click the last one) for a road, path or trail through them. The
+//! app makes the Spline, its points and the TerrainPath, and shapes the
+//! ground under it, as one undo step (`app/roads.rs`).
+//!
+//! Like the Angular tool, each turn snaps to whole steps of the Rotate
+//! snap (15° unless it's set otherwise; the first leg's heading snaps
+//! too), and Shift draws freely. While drawing, the leg's length and its
+//! angle to the leg before show at the mouse, and a typed length places
+//! the next point that far along the snapped heading on Enter (`12<90`
+//! at an angle to the leg before), as a floor plan wall's does
+//! (`typed_line.rs`: it starts only with a digit, so the camera's W, A, S
+//! and D keys still fly). Backspace takes the last point
+//! back; Escape forgets the road, or puts the tool away when there's
+//! none. Alt-drag still orbits.
+//!
+//! The card at the mouse shows the next leg's length (in the unit chosen
+//! in Settings), its slope and its turn. A leg steeper than the kind of
+//! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
+//! red with the reason on the card, and a click there puts no point.
+
+use axcenity_core::World;
+use axcenity_render::glam::{Vec2, Vec3};
+use eframe::egui::{self, Color32, Stroke};
+
+use super::typed_line::{self, TypedLine};
+use crate::screen::Screen;
+
+/// The road being drawn: its line and its strip's edges.
+const LINE_COLOR: Color32 = Color32::from_rgb(255, 196, 64);
+const EDGE_COLOR: Color32 = Color32::from_rgba_premultiplied(160, 120, 40, 160);
+/// The road being drawn where its next leg can't go.
+const BLOCKED_COLOR: Color32 = Color32::from_rgb(235, 70, 60);
+const BLOCKED_EDGE: Color32 = Color32::from_rgba_premultiplied(170, 40, 34, 170);
+/// Turns snap to this many degrees when the Rotate snap is off.
+const TURN_STEP: f32 = 15.0;
+/// The sharpest turn a road may make at a point, in degrees: sharper, its
+/// strip folds over itself.
+pub const SHARPEST_TURN: f32 = 90.0;
+
+/// What the kind of road being drawn allows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoadLimits {
+    /// How wide its strip is drawn (units): the road, curbs and sidewalks.
+    pub width: f32,
+    /// The steepest a leg may climb, rise over run (0.1 is 10%).
+    pub steepest: f32,
+}
+
+/// Why the next leg can't go where the mouse is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Blocked {
+    /// Climbing `slope` (rise over run), more than `most`.
+    Steep { slope: f32, most: f32 },
+    /// Turning `turn` degrees from the leg before, more than `most`.
+    Sharp { turn: f32, most: f32 },
+}
+
+impl Blocked {
+    /// What the card says, in the editor's language.
+    pub fn text(self) -> String {
+        match self {
+            Blocked::Steep { slope, most } => axcenity_locale::tr_args(
+                "Too steep: {slope}, the most is {most}",
+                &[("slope", &percent(slope)), ("most", &percent(most))],
+            ),
+            Blocked::Sharp { turn, most } => axcenity_locale::tr_args(
+                "Too sharp: a {turn} turn, the most is {most}",
+                &[
+                    ("turn", &format!("{turn:.0}°")),
+                    ("most", &format!("{most:.0}°")),
+                ],
+            ),
+        }
+    }
+}
+
+/// A slope (rise over run) as a whole percent: `8%`.
+fn percent(slope: f32) -> String {
+    format!("{:.0}%", slope.abs() * 100.0)
+}
+
+/// A slope (rise over run, up positive) as the card shows it: `8% up
+/// (1:12)`, or `Level`.
+pub fn slope_text(slope: f32) -> String {
+    if slope.abs() < 0.005 {
+        return axcenity_locale::tr("Level").to_owned();
+    }
+    let ratio = format!("1:{:.0}", (1.0 / slope.abs()).max(1.0));
+    let much = percent(slope);
+    let fill: [(&str, &dyn std::fmt::Display); 2] = [("percent", &much), ("ratio", &ratio)];
+    if slope > 0.0 {
+        axcenity_locale::tr_args("Slope {percent} up ({ratio})", &fill)
+    } else {
+        axcenity_locale::tr_args("Slope {percent} down ({ratio})", &fill)
+    }
+}
+
+/// The climb from `a` to `b`, rise over run (up positive).
+pub fn slope(a: Vec3, b: Vec3) -> f32 {
+    let run = Vec2::new(b.x - a.x, b.z - a.z).length();
+    if run < 1e-3 { 0.0 } else { (b.y - a.y) / run }
+}
+
+/// Why a leg from the last of `points` to `next` can't be drawn, if it
+/// can't.
+pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocked> {
+    let &last = points.last()?;
+    if Vec2::new(next.x - last.x, next.z - last.z).length() < 1e-3 {
+        return None;
+    }
+    let climb = slope(last, next);
+    if climb.abs() > limits.steepest + 1e-4 {
+        return Some(Blocked::Steep {
+            slope: climb,
+            most: limits.steepest,
+        });
+    }
+    if let [.., a, b] = points {
+        let before = Vec2::new(b.x - a.x, b.z - a.z);
+        let after = Vec2::new(next.x - b.x, next.z - b.z);
+        if before.length() > 1e-3 {
+            let turn = before.angle_to(after).to_degrees().abs();
+            if turn > SHARPEST_TURN + 0.01 {
+                return Some(Blocked::Sharp {
+                    turn,
+                    most: SHARPEST_TURN,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// What the Draw Road tool did this frame.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoadAction {
+    /// A road through these points (two or more), in the world.
+    Finish(Vec<Vec3>),
+    /// Escape with nothing drawn: put the tool away.
+    Stop,
+}
+
+/// The road being drawn and where the next point would go.
+#[derive(Default)]
+pub struct RoadToolInput {
+    pub points: Vec<Vec3>,
+    /// Where a click would put the next point (snapped), if over anything.
+    pub hover: Option<Vec3>,
+    /// A length being typed for the next leg.
+    pub typed: String,
+    /// Why the leg to `hover` can't be drawn, if it can't.
+    pub blocked: Option<Blocked>,
+}
+
+impl RoadToolInput {
+    /// Forgets the road being drawn.
+    pub fn stop(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The Draw Road tool's input: hover, clicks and keys. `step` is the
+    /// Rotate snap in degrees (0 when it's off); `limits` are the road's.
+    pub fn input(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        screen: &Screen,
+        world: &World,
+        step: f32,
+        limits: RoadLimits,
+    ) -> Option<RoadAction> {
+        let step = if step > 0.0 { step } else { TURN_STEP };
+        let (pointer, free) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers.shift));
+        self.hover = pointer
+            .filter(|_| response.contains_pointer())
+            .and_then(|pointer| surface_point(world, screen.ray(pointer)))
+            .map(|at| {
+                if free {
+                    at
+                } else {
+                    snapped(world, &self.points, at, step)
+                }
+            });
+        self.blocked = self
+            .hover
+            .and_then(|hover| blocked(&self.points, hover, limits));
+        // A length (and an angle) typed for the next leg, as the floor
+        // plan's walls take one: only once a road is started, and only
+        // from a digit, so the camera's keys still fly.
+        if !self.points.is_empty() {
+            typed_line::take_typing(ui, &mut self.typed);
+        }
+        let mut typed = None;
+        let mut finish = false;
+        let mut escape = false;
+        let mut back = false;
+        ui.input(|input| {
+            for event in &input.events {
+                if let egui::Event::Key {
+                    key, pressed: true, ..
+                } = event
+                {
+                    match key {
+                        egui::Key::Enter if self.typed.is_empty() => finish = true,
+                        egui::Key::Enter => {
+                            typed = TypedLine::of(&self.typed);
+                            self.typed.clear();
+                        }
+                        egui::Key::Escape => escape = true,
+                        // Typing takes Backspace while there's text.
+                        egui::Key::Backspace => back = true,
+                        _ => {}
+                    }
+                }
+            }
+        });
+        if escape {
+            if !self.typed.is_empty() {
+                self.typed.clear();
+                return None;
+            }
+            if self.points.is_empty() {
+                return Some(RoadAction::Stop);
+            }
+            self.stop();
+            return None;
+        }
+        if back {
+            self.points.pop();
+        }
+        if let (Some(line), Some(&last)) = (typed, self.points.last()) {
+            let toward = self
+                .hover
+                .map(|hover| Vec2::new(hover.x - last.x, hover.z - last.z));
+            let way = line.direction(reference(&self.points), toward);
+            let at = Vec2::new(last.x, last.z) + way * line.length;
+            let next = on_ground(world, at, last.y);
+            if blocked(&self.points, next, limits).is_none() {
+                self.points.push(next);
+            }
+        }
+        let alt = ui.input(|input| input.modifiers.alt);
+        if response.clicked()
+            && !alt
+            && let Some(at) = self.hover
+        {
+            // A click on the last point again (a double-click's second
+            // click) finishes instead of doubling it.
+            let again = self
+                .points
+                .last()
+                .is_some_and(|last| last.distance(at) < 0.5);
+            if !again && self.blocked.is_none() {
+                self.points.push(at);
+            }
+        }
+        if response.double_clicked() && !alt {
+            finish = true;
+        }
+        if finish && self.points.len() >= 2 {
+            let points = std::mem::take(&mut self.points);
+            self.stop();
+            return Some(RoadAction::Finish(points));
+        }
+        None
+    }
+}
+
+/// Where `ray` first meets a part or the ground, or the plane at height 0.
+fn surface_point(world: &World, ray: axcenity_scene::Ray) -> Option<Vec3> {
+    if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
+        return Some(ray.at(hit.distance));
+    }
+    (ray.direction.y.abs() > 1e-4)
+        .then(|| -ray.origin.y / ray.direction.y)
+        .filter(|&t| t > 0.0)
+        .map(|t| ray.origin + ray.direction * t)
+}
+
+/// The surface straight under `at` (X, Z), or `at` at height `y`.
+fn on_ground(world: &World, at: Vec2, y: f32) -> Vec3 {
+    let from = Vec3::new(at.x, y + 500.0, at.y);
+    let ray = axcenity_scene::Ray {
+        origin: from,
+        direction: Vec3::NEG_Y,
+    };
+    axcenity_scene::pick_hit(world, ray, None)
+        .map_or(Vec3::new(at.x, y, at.y), |hit| ray.at(hit.distance))
+}
+
+/// `at` moved so the leg from the last of `points` turns by a whole number
+/// of `step` degrees from the leg before (heads that way, for the first
+/// leg), keeping its length, and put on the surface there.
+pub fn snapped(world: &World, points: &[Vec3], at: Vec3, step: f32) -> Vec3 {
+    let Some(&last) = points.last() else {
+        return at;
+    };
+    let way = Vec2::new(at.x - last.x, at.z - last.z);
+    let length = way.length();
+    if length < 1e-3 {
+        return at;
+    }
+    let before = points
+        .len()
+        .checked_sub(2)
+        .map(|i| Vec2::new(last.x - points[i].x, last.z - points[i].z))
+        .filter(|v| v.length() > 1e-3)
+        .map_or(0.0, |v| v.y.atan2(v.x));
+    let turn = way.y.atan2(way.x) - before;
+    let step = step.to_radians();
+    let heading = before + (turn / step).round() * step;
+    let to = Vec2::new(last.x, last.z) + Vec2::new(heading.cos(), heading.sin()) * length;
+    on_ground(world, to, at.y)
+}
+
+/// What a typed angle and the label's angle are measured from: the last
+/// leg, or the X axis before there is one.
+fn reference(points: &[Vec3]) -> Vec2 {
+    match points {
+        [.., a, b] => Vec2::new(b.x - a.x, b.z - a.z)
+            .try_normalize()
+            .unwrap_or(Vec2::X),
+        _ => Vec2::X,
+    }
+}
+
+/// Draws the road being drawn: its points, its line (on to the mouse) and
+/// its strip `width` units wide, and the card with the next leg's length,
+/// slope and turn (red, with the reason, where it can't go).
+pub fn paint(painter: &egui::Painter, screen: &Screen, input: &RoadToolInput, width: f32) {
+    let mut line: Vec<Vec3> = input.points.clone();
+    if let Some(hover) = input.hover {
+        line.push(hover);
+    }
+    let legs = line.len().saturating_sub(1);
+    for (i, pair) in line.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let red = input.blocked.is_some() && i + 1 == legs && input.hover.is_some();
+        let (line_color, edge_color) = if red {
+            (BLOCKED_COLOR, BLOCKED_EDGE)
+        } else {
+            (LINE_COLOR, EDGE_COLOR)
+        };
+        let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
+        let side = Vec3::new(-along.y, 0.0, along.x) * (width / 2.0);
+        for offset in [side, -side] {
+            if let (Some(p), Some(q)) = (screen.point(a + offset), screen.point(b + offset)) {
+                painter.line_segment([p, q], Stroke::new(1.5, edge_color));
+            }
+        }
+        if let (Some(p), Some(q)) = (screen.point(a), screen.point(b)) {
+            painter.line_segment([p, q], Stroke::new(3.0, line_color));
+        }
+    }
+    for &point in &input.points {
+        if let Some(at) = screen.point(point) {
+            painter.circle_filled(at, 5.0, LINE_COLOR);
+            painter.circle_stroke(at, 5.0, Stroke::new(1.5, Color32::BLACK));
+        }
+    }
+    let (Some(hover), Some(&last)) = (input.hover, input.points.last()) else {
+        if let Some(at) = input.hover.and_then(|h| screen.point(h)) {
+            painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
+        }
+        return;
+    };
+    let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
+        return;
+    };
+    let text = card_text(input, last, hover);
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
+    let rect = egui::Rect::from_center_size(
+        at - egui::vec2(0.0, 14.0 + galley.size().y / 2.0),
+        galley.size() + egui::vec2(10.0, 6.0),
+    );
+    let fill = if input.blocked.is_some() {
+        Color32::from_rgba_unmultiplied(120, 20, 16, 220)
+    } else {
+        Color32::from_black_alpha(170)
+    };
+    painter.rect_filled(rect, 3.0, fill);
+    painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
+}
+
+/// The card's lines for the leg from `last` to `hover`: what's typed, or
+/// the leg's length and its angle to the leg before (as a floor plan
+/// wall's label), then its slope, then why it can't go there.
+pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
+    let mut text = typed_line::label(
+        &input.typed,
+        (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z)),
+        reference(&input.points),
+    );
+    if input.typed.is_empty() {
+        text.push('\n');
+        text.push_str(&slope_text(slope(last, hover)));
+    }
+    if let Some(blocked) = input.blocked {
+        text.push('\n');
+        text.push_str(&blocked.text());
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The turn at the end of the last leg towards `next`, in degrees (left
+    /// positive, seen from above), if there's a leg before it.
+    fn turn_degrees(points: &[Vec3], next: Vec3) -> Option<f32> {
+        let [.., a, b] = points else {
+            return None;
+        };
+        let before = Vec2::new(b.x - a.x, b.z - a.z);
+        let after = Vec2::new(next.x - b.x, next.z - b.z);
+        if before.length() < 1e-3 || after.length() < 1e-3 {
+            return None;
+        }
+        // Seen from above with Z towards the viewer, a left turn is clockwise
+        // in X and Z, so it's the negative of the plane's angle.
+        Some(-before.angle_to(after).to_degrees())
+    }
+
+    #[test]
+    fn turns_snap_to_whole_steps_from_the_leg_before_and_keep_their_length() {
+        let world = World::new();
+        let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0)];
+        // About 20 degrees off straight on: 15.
+        let at = Vec3::new(10.0 + 9.4, 0.0, 3.4);
+        let snapped = snapped(&world, &points, at, 15.0);
+        let way = Vec2::new(snapped.x - 10.0, snapped.z);
+        assert!((way.length() - Vec2::new(9.4, 3.4).length()).abs() < 1e-3);
+        assert!(
+            (way.y.atan2(way.x).to_degrees() - 15.0).abs() < 1e-3,
+            "{way}"
+        );
+        // The turn is shown as a left or right turn of 15.
+        assert!((turn_degrees(&points, snapped).unwrap().abs() - 15.0).abs() < 1e-3);
+        // The first leg's heading snaps too.
+        let first = super::snapped(&world, &points[..1], Vec3::new(10.0, 0.0, 1.0), 15.0);
+        assert!(first.z.abs() < 1e-3, "{first}");
+    }
+
+    #[test]
+    fn a_leg_too_steep_or_too_sharp_is_blocked_and_the_card_says_why() {
+        let limits = RoadLimits {
+            width: 20.0,
+            steepest: 0.1,
+        };
+        let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 0.0)];
+        // 1 up in 20 is 5%: fine.
+        assert_eq!(blocked(&points, Vec3::new(40.0, 1.0, 0.0), limits), None);
+        // 3 up in 20 is 15%.
+        let steep = blocked(&points, Vec3::new(40.0, 3.0, 0.0), limits).unwrap();
+        assert!(matches!(steep, Blocked::Steep { .. }));
+        // (Tests run in English.)
+        {
+            assert_eq!(steep.text(), "Too steep: 15%, the most is 10%");
+            // A right-angle turn is allowed; a hairpin isn't.
+            assert_eq!(blocked(&points, Vec3::new(20.0, 0.0, 20.0), limits), None);
+            let sharp = blocked(&points, Vec3::new(10.0, 0.0, 10.0), limits).unwrap();
+            assert_eq!(sharp.text(), "Too sharp: a 135° turn, the most is 90°");
+            // The card: length and turn, slope, and the reason.
+            let input = RoadToolInput {
+                points: points.to_vec(),
+                hover: Some(Vec3::new(40.0, 3.0, 0.0)),
+                typed: String::new(),
+                blocked: Some(steep),
+            };
+            let card = axcenity_editor_kit::lengths::showing(
+                axcenity_core::units::LengthUnit::Units,
+                || card_text(&input, points[1], Vec3::new(40.0, 3.0, 0.0)),
+            );
+            let lines: Vec<&str> = card.lines().collect();
+            assert_eq!(lines.len(), 3, "{card}");
+            assert!(lines[0].starts_with("20"), "{card}");
+            assert_eq!(lines[1], "Slope 15% up (1:7)");
+            assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
+        }
+        assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+}

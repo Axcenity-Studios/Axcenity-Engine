@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Fügt ein Prüfpanel für Play und fertige Spiele hinzu: Es listet die Markierungen (ein Klick geht zu ihr) und wechselt die Entwurfsvarianten, für alle, wenn das Spiel gehostet wird.",
+    "Insert Review Panel": "Prüfpanel einfügen",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Prüfpanel eingefügt: In Play oder einem fertigen Spiel listet Review oben rechts die Markierungen (ein Klick geht zu ihr) und wechselt die Entwurfsvarianten. Hoste das Spiel für eine gemeinsame Prüfung.",
+    "Review Panel": "Prüfpanel",
+    "Save the world as a project first: the review panel is files in it.": "Speichere die Welt zuerst als Projekt: Das Prüfpanel besteht aus Dateien darin.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "Die Welt hat schon ein Prüfpanel. Öffne es im UI Designer, um es zu ändern, oder seine Farben in review.css."
+  },
+  "es": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Añade un panel de revisión para Play y los juegos compilados: lista las marcas (haz clic en una para ir hasta ella) y cambia las opciones de diseño, para todos cuando el juego se aloja.",
+    "Insert Review Panel": "Insertar panel de revisión",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Panel de revisión insertado: en Play o en un juego compilado, Review arriba a la derecha lista las marcas (haz clic en una para ir hasta ella) y cambia las opciones de diseño. Aloja el juego para una revisión en grupo.",
+    "Review Panel": "Panel de revisión",
+    "Save the world as a project first: the review panel is files in it.": "Guarda primero el mundo como proyecto: el panel de revisión son archivos dentro de él.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "El mundo ya tiene un panel de revisión. Ábrelo en el UI Designer para cambiarlo, o sus colores en review.css."
+  },
+  "fr": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Ajoute un panneau de revue pour Play et les jeux construits : il liste les repères (cliquez sur l’un pour y aller) et change les options de conception, pour tous quand le jeu est hébergé.",
+    "Insert Review Panel": "Insérer le panneau de revue",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Panneau de revue inséré : dans Play ou un jeu construit, Review en haut à droite liste les repères (cliquez sur l’un pour y aller) et change les options de conception. Hébergez le jeu pour une revue en groupe.",
+    "Review Panel": "Panneau de revue",
+    "Save the world as a project first: the review panel is files in it.": "Enregistrez d’abord le monde comme projet : le panneau de revue est fait de fichiers qu’il contient.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "Le monde a déjà un panneau de revue. Ouvrez-le dans l’UI Designer pour le modifier, ou ses couleurs dans review.css."
+  },
+  "it": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Aggiunge un pannello di revisione per Play e i giochi compilati: elenca i segnaposto (clicca su uno per raggiungerlo) e cambia le opzioni di progetto, per tutti quando il gioco è ospitato.",
+    "Insert Review Panel": "Inserisci pannello di revisione",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Pannello di revisione inserito: in Play o in un gioco compilato, Review in alto a destra elenca i segnaposto (clicca su uno per raggiungerlo) e cambia le opzioni di progetto. Ospita il gioco per una revisione di gruppo.",
+    "Review Panel": "Pannello di revisione",
+    "Save the world as a project first: the review panel is files in it.": "Salva prima il mondo come progetto: il pannello di revisione è fatto di file al suo interno.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "Il mondo ha già un pannello di revisione. Aprilo nell’UI Designer per modificarlo, o i suoi colori in review.css."
+  },
+  "ja": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Play とビルドしたゲームにレビューパネルを追加します。ピンを一覧にし（クリックでその場所へ歩いて行けます）、設計案を切り替えます。ゲームをホストすると全員に反映されます。",
+    "Insert Review Panel": "レビューパネルを挿入",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "レビューパネルを挿入しました。Play またはビルドしたゲームで、右上の Review がピンを一覧にし（クリックでその場所へ行けます）、設計案を切り替えます。グループでレビューするにはゲームをホストしてください。",
+    "Review Panel": "レビューパネル",
+    "Save the world as a project first: the review panel is files in it.": "先にワールドをプロジェクトとして保存してください。レビューパネルはその中のファイルです。",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "このワールドにはすでにレビューパネルがあります。変更するには UI Designer で開くか、色を review.css で変更してください。"
+  },
+  "ko": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Play와 빌드한 게임에 검토 패널을 추가합니다. 핀을 나열하고(클릭하면 그곳으로 걸어갑니다) 설계안을 바꿉니다. 게임을 호스트하면 모두에게 적용됩니다.",
+    "Insert Review Panel": "검토 패널 삽입",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "검토 패널을 삽입했습니다. Play나 빌드한 게임에서 오른쪽 위의 Review가 핀을 나열하고(클릭하면 그곳으로 갑니다) 설계안을 바꿉니다. 함께 검토하려면 게임을 호스트하세요.",
+    "Review Panel": "검토 패널",
+    "Save the world as a project first: the review panel is files in it.": "먼저 월드를 프로젝트로 저장하세요. 검토 패널은 그 안의 파일입니다.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "이 월드에는 이미 검토 패널이 있습니다. 바꾸려면 UI Designer에서 열거나 색은 review.css에서 바꾸세요."
+  },
+  "pl": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Dodaje panel przeglądu do Play i zbudowanych gier: wyświetla pinezki (kliknij jedną, aby do niej przejść) i przełącza warianty projektu, dla wszystkich, gdy gra jest hostowana.",
+    "Insert Review Panel": "Wstaw panel przeglądu",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Wstawiono panel przeglądu: w Play lub zbudowanej grze Review w prawym górnym rogu wyświetla pinezki (kliknij jedną, aby do niej przejść) i przełącza warianty projektu. Hostuj grę, aby przeglądać w grupie.",
+    "Review Panel": "Panel przeglądu",
+    "Save the world as a project first: the review panel is files in it.": "Najpierw zapisz świat jako projekt: panel przeglądu to pliki w nim.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "Świat ma już panel przeglądu. Otwórz go w UI Designer, aby go zmienić, albo jego kolory w review.css."
+  },
+  "pt-BR": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Adiciona um painel de revisão ao Play e aos jogos compilados: lista os marcadores (clique em um para ir até ele) e troca as opções de projeto, para todos quando o jogo é hospedado.",
+    "Insert Review Panel": "Inserir painel de revisão",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Painel de revisão inserido: no Play ou em um jogo compilado, Review no canto superior direito lista os marcadores (clique em um para ir até ele) e troca as opções de projeto. Hospede o jogo para uma revisão em grupo.",
+    "Review Panel": "Painel de revisão",
+    "Save the world as a project first: the review panel is files in it.": "Salve o mundo como projeto primeiro: o painel de revisão é feito de arquivos dentro dele.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "O mundo já tem um painel de revisão. Abra-o no UI Designer para mudá-lo, ou as cores dele em review.css."
+  },
+  "ru": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Добавляет панель обзора в Play и собранные игры: она показывает метки (щёлкните по одной, чтобы дойти до неё) и переключает варианты проекта, для всех, когда игра запущена на хосте.",
+    "Insert Review Panel": "Вставить панель обзора",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "Панель обзора вставлена: в Play или собранной игре кнопка Review справа вверху показывает метки (щёлкните по одной, чтобы перейти к ней) и переключает варианты проекта. Запустите игру на хосте для совместного обзора.",
+    "Review Panel": "Панель обзора",
+    "Save the world as a project first: the review panel is files in it.": "Сначала сохраните мир как проект: панель обзора — это файлы в нём.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "В мире уже есть панель обзора. Откройте её в UI Designer, чтобы изменить, или её цвета в review.css."
+  },
+  "tr": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "Play ve derlenmiş oyunlar için bir inceleme paneli ekler: işaretleri listeler (birine tıklayınca oraya yürürsünüz) ve tasarım seçeneklerini değiştirir; oyun barındırıldığında herkes için.",
+    "Insert Review Panel": "İnceleme paneli ekle",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "İnceleme paneli eklendi: Play’de veya derlenmiş bir oyunda sağ üstteki Review işaretleri listeler (birine tıklayınca oraya gidersiniz) ve tasarım seçeneklerini değiştirir. Grupça incelemek için oyunu barındırın.",
+    "Review Panel": "İnceleme paneli",
+    "Save the world as a project first: the review panel is files in it.": "Önce dünyayı proje olarak kaydedin: inceleme paneli onun içindeki dosyalardır.",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "Dünyada zaten bir inceleme paneli var. Değiştirmek için UI Designer’da açın ya da renklerini review.css’te değiştirin."
+  },
+  "zh-Hans": {
+    "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.": "为 Play 和构建的游戏添加评审面板：列出图钉（点击一个即可走到那里）并切换设计方案；游戏托管时对所有人生效。",
+    "Insert Review Panel": "插入评审面板",
+    "Inserted the review panel: in Play or a built game, Review at the top right lists the pins (click one to go to it) and switches the design options. Host the game for a group review.": "已插入评审面板：在 Play 或构建的游戏中，右上角的 Review 会列出图钉（点击一个即可前往）并切换设计方案。托管游戏即可进行小组评审。",
+    "Review Panel": "评审面板",
+    "Save the world as a project first: the review panel is files in it.": "请先将世界另存为项目：评审面板是其中的文件。",
+    "The World has a Review panel already. Open it in the UI Designer to change it, or its colours in review.css.": "这个世界已有评审面板。在 UI Designer 中打开它进行修改，或在 review.css 中修改其颜色。"
+  }
+}

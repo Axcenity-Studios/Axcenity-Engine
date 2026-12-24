@@ -1,12 +1,60 @@
-//! What the Downloaded / Imported Assets tab's actions do in the editor.
+//! The Depot's two lists, and what its Downloaded / Imported list's
+//! actions do in the editor.
 
 use super::*;
+use axcenity_locale::tr;
 use crate::asset_inventory::InventoryAction;
 
+/// Which of the Depot tab's lists shows (ease-of-use M10: they were two
+/// tabs, the Depot and Downloaded / Imported Assets).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DepotList {
+    /// Search a source, or list what's in the asset library.
+    #[default]
+    Browse,
+    /// Every asset downloaded or imported, by type.
+    Owned,
+}
+
 impl EditorApp {
-    /// The Downloaded / Imported Assets tab, read again when the project's
+    /// The Depot tab: its two lists' switch, then the list picked.
+    pub(in crate::app) fn depot_pane(&mut self, ui: &mut egui::Ui) {
+        let was = self.depot_list;
+        ui.horizontal(|ui| {
+            crate::widgets::segmented_tips(
+                ui,
+                &mut self.depot_list,
+                &[
+                    (
+                        DepotList::Browse,
+                        Some(icons::MAGNIFYING_GLASS),
+                        tr("Browse"),
+                    ),
+                    (
+                        DepotList::Owned,
+                        Some(icons::TRAY_ARROW_DOWN),
+                        tr("Downloaded / Imported"),
+                    ),
+                ],
+                &[
+                    tr("Search ambientCG, Poly Haven and Openverse, or list your library."),
+                    tr("Every asset downloaded to this computer or imported into this project."),
+                ],
+            );
+        });
+        if was != self.depot_list && self.depot_list == DepotList::Owned {
+            self.inventory.refresh();
+        }
+        ui.separator();
+        match self.depot_list {
+            DepotList::Browse => self.toolbox_pane(ui),
+            DepotList::Owned => self.inventory_pane(ui),
+        }
+    }
+
+    /// The Depot's Downloaded / Imported list, read again when the project's
     /// files change and every few seconds while shown.
-    pub(in crate::app) fn inventory_pane(&mut self, ui: &mut egui::Ui) {
+    fn inventory_pane(&mut self, ui: &mut egui::Ui) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         let generation = self.asset_browser.generation();
         if self.inventory.wants_reading(folder.as_deref(), generation) {
@@ -26,9 +74,10 @@ impl EditorApp {
         }
     }
 
-    /// Shows the Downloaded / Imported Assets tab.
+    /// Shows the Depot's Downloaded / Imported list.
     pub(in crate::app) fn open_inventory(&mut self) {
-        self.layout.open(Pane::Inventory);
+        self.layout.open(Pane::Toolbox);
+        self.depot_list = DepotList::Owned;
         self.inventory.refresh();
     }
 

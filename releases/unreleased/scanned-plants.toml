@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Scanned plants import with their leaves cut out and lit through"
+details = "A Megascans plant's packed ORT map (opacity, roughness, translucency) and its B-O and N-T maps are now read by their names, even where the plant's glTF links them as something else. Its leaves are cut out instead of blending, are no longer read as metal, and let as much light through as the map says. The plant's camera-facing billboard copy (its LOD3) was drawn as an extra flat card over the plant. It's now left out, and the engine's own far leaf cards take its place."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

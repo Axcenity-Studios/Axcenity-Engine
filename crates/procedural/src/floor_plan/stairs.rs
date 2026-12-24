@@ -489,7 +489,9 @@ fn flight(
     let going = length / treads as f32;
     for k in 0..treads {
         let top = lift + (k + 1) as f32 * riser;
-        let bottom = if solid { 0.0 } else { top - TREAD };
+        // Solid down to the floor, or to the ground a foot below it
+        // stands on.
+        let bottom = if solid { lift.min(0.0) } else { top - TREAD };
         let front = going * k as f32;
         // An open tread reaches out over the riser itself; a solid step
         // has a lip there.

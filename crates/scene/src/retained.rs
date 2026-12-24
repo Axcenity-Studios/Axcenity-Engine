@@ -16,8 +16,9 @@
 //!   without rebuilding the rest.
 //! - **Everything at once**: another World (copies keep their revisions),
 //!   another or changed [`Assets`] (loads, reloads, material edits, the
-//!   blueprint image), a change in how glowing parts are boosted, or in
-//!   what any Weathering does (`aging.rs`).
+//!   blueprint image), a change in how glowing parts are boosted, in
+//!   what any Weathering does (`aging.rs`), or a built-in file arriving in
+//!   a web page (`axcenity_platform::streamed`).
 //!
 //! Nothing here reads an ancestor's properties except that Inventory, so an
 //! edit to a Model or Folder doesn't invalidate what's inside it. Only the
@@ -91,6 +92,9 @@ struct Key {
     glow: u32,
     /// What the Weatherings do (`aging::AgingScopes::signature`).
     aging: u64,
+    /// Built-in files that arrived (a web page fetches the photographed
+    /// materials' maps after the start: `axcenity_platform::streamed`).
+    streamed: u64,
 }
 
 impl Key {
@@ -100,6 +104,7 @@ impl Key {
             && self.assets_generation == other.assets_generation
             && self.glow == other.glow
             && self.aging == other.aging
+            && self.streamed == other.streamed
     }
 }
 
@@ -263,6 +268,7 @@ impl DrawCache {
             assets_generation: frame.assets.generation(),
             glow: frame.glow.to_bits(),
             aging: frame.aging.signature(),
+            streamed: axcenity_platform::streamed::generation(),
         };
         let same_key = self.key.as_ref().is_some_and(|kept| kept.matches(&key));
         let another_world = self.key.as_ref().is_none_or(|kept| kept.world != key.world);

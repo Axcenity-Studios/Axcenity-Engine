@@ -172,7 +172,7 @@ pub fn mount_of(world: &World, instance: &Instance) -> Option<Mount> {
     let parent = world.get(parent_id)?;
     // A Camera's Position is in the world wherever it is: that's where
     // camera cuts and `workspace.CurrentCamera` look from.
-    if instance.class() != ClassName::Camera
+    if !matches!(instance.class(), ClassName::Camera | ClassName::Annotation)
         && let Some((_, transform)) = part_placement(parent)
     {
         return Some(Mount::Part {
@@ -353,6 +353,8 @@ pub enum MarkerKind {
     Emitter,
     /// A Camera viewpoint.
     Camera,
+    /// A review pin (an Annotation).
+    Pin,
 }
 
 /// Where a light, ParticleEmitter or Camera in the Workspace is, for the
@@ -399,6 +401,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
             ClassName::RectLight => MarkerKind::Rect,
             ClassName::ParticleEmitter => MarkerKind::Emitter,
             ClassName::Camera => MarkerKind::Camera,
+            ClassName::Annotation => MarkerKind::Pin,
             _ => continue,
         };
         let Some(mount) = mount_of(world, instance) else {
@@ -427,6 +430,21 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 cone: None,
                 rect: None,
                 view: Some((rotation, axcenity_core::optics::field_of_view_of(instance))),
+            });
+            continue;
+        }
+        if let (MarkerKind::Pin, Mount::Free { position, .. }) = (kind, mount) {
+            markers.push(LightMarker {
+                id,
+                kind,
+                part: None,
+                enabled: true,
+                position,
+                color,
+                range: 0.0,
+                cone: None,
+                rect: None,
+                view: None,
             });
             continue;
         }

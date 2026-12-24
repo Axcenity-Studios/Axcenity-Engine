@@ -40,6 +40,7 @@ mod disk;
 mod grass;
 mod jobs;
 mod layers;
+mod plants;
 mod scatter;
 mod strokes;
 mod tiles;
@@ -50,7 +51,7 @@ pub(super) use world_presets::WorldPresets;
 pub(super) use disk::terrain_revisions;
 use disk::*;
 use layers::*;
-pub(super) use layers::{ground_texture_bytes, refresh_old_ground_textures};
+pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_textures};
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 

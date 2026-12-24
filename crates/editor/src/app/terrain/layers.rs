@@ -14,8 +14,16 @@ macro_rules! ground_textures {
         )*]
     };
 }
-const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 21] =
-    ground_textures!("grass", "dirt", "rock", "sand", "snow", "mud", "gravel");
+const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 24] = ground_textures!(
+    "grass",
+    "dirt",
+    "rock",
+    "sand",
+    "snow",
+    "mud",
+    "gravel",
+    "leaf_litter"
+);
 
 /// The built-in colour maps an older engine wrote into projects, by name,
 /// byte length and FNV-1a hash: before 2026-12-23 their broad light and
@@ -106,7 +114,7 @@ pub(super) fn write_ground_texture(folder: &Path, file: &str) -> std::io::Result
 /// of `terrain` has its name. Its built-in textures are written into the
 /// project in `folder` first; without a project, or if they can't be
 /// written, it's the preset's plain colour.
-pub(super) fn new_layer(
+pub(in crate::app) fn new_layer(
     world: &mut World,
     folder: Option<&Path>,
     terrain: InstanceId,

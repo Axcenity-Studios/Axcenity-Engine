@@ -10,6 +10,9 @@
 //! devices or kept in save slots (`core::spline::is_generator`). Bake (in
 //! the editor) turns them into ordinary Instances.
 //!
+//! A **TerrainPath** lays its road on the ground ([`roads`]): a surface,
+//! lane paint, curbs and sidewalks swept along its Spline.
+//!
 //! A **BuildingGenerator** makes a building from a footprint
 //! ([`building`], procedural worlds PW6): parts, made and never saved the
 //! same way. A FloorPlan's PlanWalls, PlanOpenings and PlanRooms make its
@@ -42,9 +45,15 @@ mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
+mod floor_plan_fitting_tests;
+#[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
+#[cfg(test)]
+mod floor_plan_porch_tests;
+#[cfg(test)]
+mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
@@ -61,7 +70,12 @@ mod floor_plan_tests;
 mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
+#[cfg(test)]
+mod floor_plan_wall_sides_tests;
 mod footprint;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -71,6 +85,9 @@ pub mod paths;
 mod paths_tests;
 pub mod quantities;
 mod rng;
+mod roads;
+#[cfg(test)]
+mod roads_tests;
 pub mod route;
 mod scatter;
 pub mod sketch;
@@ -83,6 +100,7 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod wear_decals;
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -99,14 +117,17 @@ pub use building::{Block, BuildingSettings, Footprint, Look, Roof, TexturePlace,
 pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
-pub use paths::{Applied, KeepOff, PathSettings, apply_path, keep_offs};
+pub use paths::{
+    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_path, keep_offs,
+    road_line,
+};
 pub use route::route;
 pub use scatter::{MAX_MODELS, Placed, Settings, layout};
 pub use surface::Surfaces;
 
 /// The made-up model ids of bent pieces: `:runtime/spline<N>.glb`, never
 /// a file. Shared by every world, so two never use one id.
-static NEXT_MODEL: AtomicU64 = AtomicU64::new(1);
+pub(crate) static NEXT_MODEL: AtomicU64 = AtomicU64::new(1);
 
 /// What each SplineMesh, SplineScatter and BuildingGenerator in one world
 /// last made.
@@ -163,6 +184,9 @@ impl Generators {
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
         let terrains = terrain_signature(world);
+        // Every paved road's inputs (and whether one follows the ground),
+        // worked out the first time a road needs them.
+        let mut roads: Option<(u64, bool)> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -197,6 +221,21 @@ impl Generators {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
             }
+            // A road is made again when a paved road it may meet changes
+            // (junctions), and with one that follows the ground, when the
+            // ground does.
+            if class == ClassName::TerrainPath {
+                let (roads, roads_follow_ground) =
+                    *roads.get_or_insert_with(|| roads_signature(world, assets));
+                roads.hash(&mut hasher);
+                if roads_follow_ground
+                    || world
+                        .get(id)
+                        .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
+                {
+                    terrains.hash(&mut hasher);
+                }
+            }
             let signature = hasher.finish();
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
@@ -221,6 +260,7 @@ impl Generators {
                     make_pieces(world, assets, id)
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
+                ClassName::TerrainPath => roads::make_road(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -284,6 +324,24 @@ fn forget(assets: &Assets, models: &[String]) {
 
 /// Feeds what `generator` makes its results from into `hasher`: its
 /// properties, its Spline's `Closed` and points, and its models' loads.
+/// A hash of every paved TerrainPath's settings and Spline (what a road's
+/// junctions are made from), and whether any of them follows the ground.
+fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
+    let mut hasher = DefaultHasher::new();
+    let mut follows = false;
+    for id in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(id).and_then(PathSettings::of) else {
+            continue;
+        };
+        if settings.surface == paths::Surface::None {
+            continue;
+        }
+        follows |= settings.follow_ground;
+        inputs(world, assets, id, &mut hasher);
+    }
+    (hasher.finish(), follows)
+}
+
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
     let Some(instance) = world.get(generator) else {
         return;
@@ -358,6 +416,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanPorch
     )
 }
 
@@ -440,8 +499,13 @@ fn plan_entry(
         .clone()
 }
 
+/// The attribute that tints a shutter model's `Paint` material (a
+/// MeshPart's `Mat_<material>_tint`, as `scene` draws it).
+pub const SHUTTER_TINT: &str = "Mat_Paint_tint";
+
 /// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
-/// PlanRamp, PlanColumn, PlanBeam or PlanSkylight makes from its plan.
+/// PlanRamp, PlanColumn, PlanBeam, PlanSkylight or PlanPorch makes from its
+/// plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
@@ -450,6 +514,7 @@ fn make_plan_item(
     doors: &mut doors::Doors,
 ) -> Outcome {
     let mut door = None;
+    let mut shutter_tint = None;
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -464,6 +529,25 @@ fn make_plan_item(
         let blocks = match world.get(item)?.class() {
             ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
             ClassName::PlanOpening => {
+                // Its shutter, handle, deadbolt and kickplate models' boxes.
+                if let Some(opening) = plan.openings.iter_mut().find(|o| o.id == item) {
+                    let fittings = &mut opening.fittings;
+                    fittings.pieces = fittings
+                        .mesh_ids()
+                        .into_iter()
+                        .filter_map(|id| {
+                            let model = assets.model_blocking(&id)?;
+                            let piece = floor_plan::GablePiece {
+                                size: Vec3::from_array(model.size),
+                                center: Vec3::from_array(model.center),
+                            };
+                            Some((id, piece))
+                        })
+                        .collect();
+                    if fittings.shutters.is_some() {
+                        shutter_tint = Some(fittings.shutter_color);
+                    }
+                }
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
@@ -514,6 +598,9 @@ fn make_plan_item(
             }
             ClassName::PlanBeam => {
                 floor_plan::beam_blocks(&plan, plan.beams.iter().find(|b| b.id == item)?)
+            }
+            ClassName::PlanPorch => {
+                floor_plan::porch_blocks(&plan, layout, plan.porches.iter().find(|p| p.id == item)?)
             }
             ClassName::PlanSkylight => floor_plan::skylight_blocks(
                 &plan,
@@ -601,6 +688,15 @@ fn make_plan_item(
             let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
         }
     }
+    // Shutters are painted their opening's ShutterColor: it tints their
+    // model's `Paint` material and keeps its grain.
+    if let Some(tint) = shutter_tint {
+        for &id in &results {
+            if world.get(id).is_some_and(|part| part.name() == "Shutter") {
+                let _ = world.set_attribute(id, SHUTTER_TINT, Some(Value::Color3(tint)));
+            }
+        }
+    }
     if ramped {
         for &id in &results {
             let name = world.get(id).map(|part| part.name().to_owned());
@@ -675,7 +771,7 @@ fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
     SplineCurve::of(world, world.get(generator)?.parent()?)
 }
 
-type Outcome = (Vec<InstanceId>, Vec<String>, Option<String>);
+pub(crate) type Outcome = (Vec<InstanceId>, Vec<String>, Option<String>);
 
 /// A SplineMesh's pieces: MeshParts named Piece1, Piece2, … along the
 /// curve, each with its own bent model.
@@ -903,7 +999,7 @@ fn add_blocks(
 }
 
 /// A new MeshPart named `name` with `properties`, in `generator`.
-fn add_result(
+pub(crate) fn add_result(
     world: &mut World,
     generator: InstanceId,
     name: &str,
@@ -944,7 +1040,7 @@ pub(crate) fn v3(v: Vector3) -> Vec3 {
     Vec3::new(v.x, v.y, v.z)
 }
 
-fn vector3(v: Vec3) -> Vector3 {
+pub(crate) fn vector3(v: Vec3) -> Vector3 {
     Vector3::new(v.x, v.y, v.z)
 }
 

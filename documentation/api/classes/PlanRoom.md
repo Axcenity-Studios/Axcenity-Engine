@@ -110,3 +110,19 @@ PlanRoom.Roof: Instance?
 
 The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
 
+#### WallFinish
+
+```luau
+PlanRoom.WallFinish: any
+```
+
+The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.
+
+#### WallFinishColor
+
+```luau
+PlanRoom.WallFinishColor: Color
+```
+
+The colour its wall finish is tinted; white (the default) shows it as pictured.
+

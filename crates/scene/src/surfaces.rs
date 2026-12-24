@@ -13,7 +13,9 @@
 //!
 //! Wood, Wood Planks, Marble, Concrete, Brick, Fabric and Sand are
 //! photographed (Poly Haven's CC0 sets, `assets/surfaces/README.md`),
-//! embedded in the engine as JPEGs; Granite, Slate, Metal, Ice and Rubber
+//! embedded in the engine as JPEGs (in a web page fetched after the engine
+//! starts, `axcenity_platform::streamed`: a part of one draws plain until
+//! its maps arrive); Granite, Slate, Metal, Ice and Rubber
 //! are worked out here, so neither the engine nor a project carries
 //! image files for them.
 //!
@@ -25,6 +27,7 @@
 use std::sync::{Arc, OnceLock};
 
 use axcenity_core::Material as Kind;
+use axcenity_platform::streamed::Embedded;
 use axcenity_render::{Channel, ChannelMap, Material, NormalMap, TextureSource, Variety};
 
 /// How many pixels wide and tall each worked-out map is.
@@ -114,7 +117,23 @@ pub(crate) fn of(kind: Kind) -> Option<&'static Surface> {
     static MADE: [OnceLock<Option<Surface>>; Kind::ALL.len()] =
         [const { OnceLock::new() }; Kind::ALL.len()];
     let index = Kind::ALL.iter().position(|&item| item == kind)?;
-    MADE[index].get_or_init(|| make(kind, index)).as_ref()
+    let made = &MADE[index];
+    // In a web page a photographed material's maps may not be here yet:
+    // drawn plain this frame, made once they are.
+    if made.get().is_none() && photo_of(kind).is_some_and(|photo| !photo.arrived()) {
+        return None;
+    }
+    made.get_or_init(|| make(kind, index)).as_ref()
+}
+
+/// The photographed materials' maps a web page fetches after the engine
+/// starts, by their path under `assets/` (a web build's `engine/`).
+pub fn streamed_files() -> impl Iterator<Item = &'static str> {
+    Kind::ALL
+        .into_iter()
+        .filter_map(photo_of)
+        .flat_map(|photo| [photo.color, photo.normal, photo.rough_ao])
+        .map(|file| file.path())
 }
 
 /// A map held in memory.
@@ -139,19 +158,42 @@ impl TextureSource for Map {
 /// A photographed material's three maps, as `assets/surfaces/bake.py`
 /// writes them.
 struct Photo {
-    color: &'static [u8],
-    normal: &'static [u8],
-    rough_ao: &'static [u8],
+    color: Embedded,
+    normal: Embedded,
+    rough_ao: Embedded,
+}
+
+impl Photo {
+    /// Whether all three maps are here (always, but in a web page).
+    fn arrived(&self) -> bool {
+        [self.color, self.normal, self.rough_ao]
+            .iter()
+            .all(|file| file.bytes().is_some())
+    }
 }
 
 macro_rules! photo {
     ($name:literal) => {
         Photo {
-            color: include_bytes!(concat!("../../../assets/surfaces/", $name, "_color.jpg")),
-            normal: include_bytes!(concat!("../../../assets/surfaces/", $name, "_normal.jpg")),
-            rough_ao: include_bytes!(concat!("../../../assets/surfaces/", $name, "_rough_ao.jpg")),
+            color: axcenity_platform::embedded!(concat!("surfaces/", $name, "_color.jpg")),
+            normal: axcenity_platform::embedded!(concat!("surfaces/", $name, "_normal.jpg")),
+            rough_ao: axcenity_platform::embedded!(concat!("surfaces/", $name, "_rough_ao.jpg")),
         }
     };
+}
+
+/// `kind`'s photographs, for the photographed materials.
+fn photo_of(kind: Kind) -> Option<Photo> {
+    Some(match kind {
+        Kind::Wood => photo!("wood"),
+        Kind::WoodPlanks => photo!("wood_planks"),
+        Kind::Marble => photo!("marble"),
+        Kind::Concrete => photo!("concrete"),
+        Kind::Brick => photo!("brick"),
+        Kind::Fabric => photo!("fabric"),
+        Kind::Sand => photo!("sand"),
+        _ => return None,
+    })
 }
 
 /// How each built-in material is made.
@@ -175,14 +217,11 @@ fn look_of(kind: Kind) -> Option<(Look, f32, Variety)> {
         patches: 0.5,
     };
     let worked = |shade: Box<dyn Fn(f32, f32) -> Texel>| Look::Worked(shade, SIZE);
+    let photo = || Look::Photo(photo_of(kind).expect("a photographed material"));
     Some(match kind {
-        Kind::Wood => (Look::Photo(photo!("wood")), 1.0, shuffled),
-        Kind::WoodPlanks => (Look::Photo(photo!("wood_planks")), 1.0, lined_up),
-        Kind::Marble => (Look::Photo(photo!("marble")), 0.8, shuffled),
-        Kind::Concrete => (Look::Photo(photo!("concrete")), 1.0, shuffled),
-        Kind::Brick => (Look::Photo(photo!("brick")), 1.0, lined_up),
-        Kind::Fabric => (Look::Photo(photo!("fabric")), 1.0, lined_up),
-        Kind::Sand => (Look::Photo(photo!("sand")), 1.0, shuffled),
+        Kind::Wood | Kind::Concrete | Kind::Sand => (photo(), 1.0, shuffled),
+        Kind::Marble => (photo(), 0.8, shuffled),
+        Kind::WoodPlanks | Kind::Brick | Kind::Fabric => (photo(), 1.0, lined_up),
         Kind::Granite => (Look::Worked(Box::new(granite()), FINE_SIZE), 1.0, shuffled),
         Kind::Slate => (worked(Box::new(slate())), 1.0, lined_up),
         Kind::Metal => (worked(Box::new(metal())), 1.0, shuffled),
@@ -231,7 +270,8 @@ fn make(kind: Kind, index: usize) -> Option<Surface> {
 /// A photographed material's maps as RGBA: its size, grey, normal map and
 /// roughness and occlusion.
 fn photographed(photo: &Photo) -> (usize, Vec<u8>, Vec<u8>, Vec<u8>) {
-    let decode = |bytes: &[u8]| {
+    let decode = |file: Embedded| {
+        let bytes = file.bytes().expect("made only once the maps are here");
         image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
             .expect("the built-in surface maps are JPEGs")
             .to_rgba8()

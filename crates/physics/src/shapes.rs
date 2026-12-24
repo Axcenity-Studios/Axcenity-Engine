@@ -15,7 +15,7 @@ use axcenity_core::{
 use rapier3d::geometry::Array2;
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
-use rapier3d::parry::shape::{HeightField, HeightFieldCellStatus};
+use rapier3d::parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags};
 use rapier3d::parry::transformation::vhacd::VHACDParameters;
 use rapier3d::parry::transformation::voxelization::FillMode;
 use rapier3d::prelude::{Collider, ColliderBuilder, SharedShape};
@@ -492,7 +492,50 @@ fn build_hull(model: &Model, half: Vec3) -> ColliderBuilder {
         .iter()
         .map(|&corner| Vec3::from(corner) * half * 2.0)
         .collect();
-    ColliderBuilder::convex_hull(&corners).unwrap_or_else(|| cuboid(half))
+    let Some(whole) = ColliderBuilder::convex_hull(&corners) else {
+        return cuboid(half);
+    };
+    match whole.shape.as_convex_polyhedron() {
+        Some(hull) if hull.points().len() > HULL_CORNERS => {
+            ColliderBuilder::convex_hull(&fewer_corners(hull.points(), HULL_CORNERS))
+                .unwrap_or(whole)
+        }
+        _ => whole,
+    }
+}
+
+/// The most corners a model's hull keeps. Every contact and ray against a
+/// hull walks all its corners, again and again: a scanned rock of 250,000
+/// triangles has a hull of 1,842, and the weather's sky-visibility rays
+/// against 16 of them took about 55 ms every 8th frame (2026-12-23). Other
+/// engines cap a convex collider likewise (at 255 triangles, about as many
+/// as 128 corners make).
+pub(crate) const HULL_CORNERS: usize = 128;
+
+/// At most `count` of a hull's `corners`: the farthest out along each of
+/// `count` directions spread evenly round a ball (a Fibonacci spiral). Their
+/// hull lies inside the whole one, within a few hundredths of its size
+/// for a rounded shape, and keeps its farthest points each way.
+pub(crate) fn fewer_corners(corners: &[Vec3], count: usize) -> Vec<Vec3> {
+    let middle = corners.iter().copied().sum::<Vec3>() / corners.len().max(1) as f32;
+    let mut kept: Vec<usize> = (0..count)
+        .map(|index| {
+            // Heights evenly spaced, each turned by the golden angle.
+            let height = 1.0 - (2.0 * index as f32 + 1.0) / count as f32;
+            let around = (1.0 - height * height).max(0.0).sqrt();
+            let turn = index as f32 * TAU * 0.381_966;
+            let toward = Vec3::new(around * turn.cos(), height, around * turn.sin());
+            (0..corners.len())
+                .max_by(|&a, &b| {
+                    let reach = |i: usize| (corners[i] - middle).dot(toward);
+                    reach(a).total_cmp(&reach(b))
+                })
+                .unwrap_or(0)
+        })
+        .collect();
+    kept.sort_unstable();
+    kept.dedup();
+    kept.into_iter().map(|index| corners[index]).collect()
 }
 
 /// parry's convex decomposition, tighter than its defaults: with them, a
@@ -737,12 +780,20 @@ fn heightfield(data: &TerrainData, size: Vec3) -> ColliderBuilder {
         }
     }
     let scale = size.abs().max(Vec3::splat(MIN_SIZE));
+    // Contacts against a triangle's inside edges take the triangle's own
+    // normal: without it, a thin part landing corner first could be pushed
+    // down along an edge and end up rested half inside the ground.
+    let flags = HeightFieldFlags::FIX_INTERNAL_EDGES;
     if !data.has_holes() {
-        return ColliderBuilder::heightfield(Array2::new(size_z, size_x, heights), scale);
+        return ColliderBuilder::heightfield_with_flags(
+            Array2::new(size_z, size_x, heights),
+            scale,
+            flags,
+        );
     }
     // Holes (procedural worlds PW7): their cells are taken out, so things
     // fall and walk through them.
-    let mut field = HeightField::new(Array2::new(size_z, size_x, heights), scale);
+    let mut field = HeightField::with_flags(Array2::new(size_z, size_x, heights), scale, flags);
     for z in 0..size_z.saturating_sub(1) {
         for x in 0..size_x.saturating_sub(1) {
             if data.is_hole(x, z) {
@@ -1000,4 +1051,82 @@ pub fn triangle_mesh(positions: &[[f32; 3]], indices: &[u32]) -> Option<Collider
         .map(|t| [t[0], t[1], t[2]])
         .collect();
     ColliderBuilder::trimesh(vertices, triangles).ok()
+}
+
+#[cfg(test)]
+mod hull_corner_tests {
+    use rapier3d::glamx::Vec3;
+    use rapier3d::math::Pose;
+    use rapier3d::prelude::{ColliderBuilder, Ray};
+
+    use super::{HULL_CORNERS, fewer_corners};
+
+    /// A number from 0 to 1, the same each run.
+    fn next(seed: &mut u64) -> f32 {
+        *seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (*seed >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// A lumpy ball of 4,000 corners, 4 wide and 3.2 tall, like a scanned rock.
+    fn rock() -> Vec<Vec3> {
+        let mut seed = 7;
+        (0..4000)
+            .map(|_| {
+                let way = (Vec3::new(next(&mut seed), next(&mut seed), next(&mut seed)) * 2.0
+                    - Vec3::ONE)
+                    .normalize_or(Vec3::X);
+                let lumps = 1.0 + 0.15 * (way.x * 5.0).sin() * (way.z * 3.0).cos();
+                way * lumps * Vec3::new(2.0, 1.6, 2.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_scanned_rocks_hull_keeps_128_corners_and_its_shape_within_a_few_hundredths() {
+        let whole = ColliderBuilder::convex_hull(&rock()).unwrap().shape;
+        let corners = whole.as_convex_polyhedron().unwrap().points().to_vec();
+        assert!(corners.len() > 4 * HULL_CORNERS, "{}", corners.len());
+        let fewer = fewer_corners(&corners, HULL_CORNERS);
+        assert!(
+            fewer.len() <= HULL_CORNERS && fewer.len() > HULL_CORNERS / 2,
+            "{}",
+            fewer.len()
+        );
+        let kept = ColliderBuilder::convex_hull(&fewer).unwrap().shape;
+        // Every corner of the whole hull is within 4% of the rock's width
+        // (4 units) of the kept one, which lies inside it.
+        let worst = corners
+            .iter()
+            .map(|&corner| kept.distance_to_point(&Pose::IDENTITY, corner, true))
+            .fold(0.0f32, f32::max);
+        assert!(worst < 0.16, "{worst}");
+        for &corner in &fewer {
+            assert!(whole.distance_to_point(&Pose::IDENTITY, corner * 0.999, true) == 0.0);
+        }
+        // And a ray costs a fraction of what it did.
+        let time = |shape: &rapier3d::prelude::SharedShape| {
+            let start = std::time::Instant::now();
+            for index in 0..768 {
+                let x = (index % 32) as f32 / 8.0 - 2.0;
+                let z = (index / 32) as f32 / 6.0 - 2.0;
+                let ray = Ray::new(Vec3::new(x, 128.0, z), Vec3::NEG_Y);
+                std::hint::black_box(shape.cast_ray_and_get_normal(
+                    &Pose::IDENTITY,
+                    &ray,
+                    192.0,
+                    true,
+                ));
+            }
+            start.elapsed()
+        };
+        println!(
+            "768 rays: {:?} whole ({} corners), {:?} kept ({}), farthest corner left out {worst}",
+            time(&whole),
+            corners.len(),
+            time(&kept),
+            fewer.len()
+        );
+    }
 }

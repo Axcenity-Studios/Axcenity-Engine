@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Rocks and wood closer to the reference sheets** (`procedural` `debris/`, generator 2): more and deeper fracture planes, sedimentary ledges with parting lines, thin crack grooves and lighter occlusion in the baked colour (the black side smears in Paul's rock picture); procedural moss cushions on upward faces (`moss_at`); splintered broken wood ends, peeled bark (`Look::peeled`), a new `Kind::Stump` with arching roots; wood written with `Debris_COL` collision pieces round each limb. Inserted rocks blend an eighth of their height into the terrain (0.05 to 0.3, was a third up to 0.75). Recipes record their generator (`made_with`), and an opened project remakes pieces from an older one in the background. **Decision:** stale-by-generator rather than a recipe format bump, so old recipes keep reading and only their models change. `docs/editor/debris.md`.

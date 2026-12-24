@@ -60,7 +60,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
-                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
@@ -87,6 +86,15 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("OutsideFinish", tr_key("Outside finish")),
+                    ("OutsideFinishColor", tr_key("Outside tint")),
+                    ("InsideFinish", tr_key("Inside finish")),
+                    ("InsideFinishColor", tr_key("Inside tint")),
+                ],
+            ),
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
@@ -187,14 +195,25 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanWall,
-        sections: &[(
-            tr_key("Wall"),
-            &[
-                ("Height", tr_key("Height")),
-                ("Thickness", tr_key("Thickness")),
-                ("Rise", tr_key("Top rises by")),
-            ],
-        )],
+        sections: &[
+            (
+                tr_key("Wall"),
+                &[
+                    ("Height", tr_key("Height")),
+                    ("Thickness", tr_key("Thickness")),
+                    ("Rise", tr_key("Top rises by")),
+                ],
+            ),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("OutsideFinish", tr_key("Outside finish")),
+                    ("OutsideFinishColor", tr_key("Outside tint")),
+                    ("InsideFinish", tr_key("Inside finish")),
+                    ("InsideFinishColor", tr_key("Inside tint")),
+                ],
+            ),
+        ],
         advanced: &[
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
@@ -226,6 +245,14 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Door hardware"),
+                &[
+                    ("HandleModel", tr_key("Handle model")),
+                    ("DeadboltModel", tr_key("Deadbolt model")),
+                    ("KickplateModel", tr_key("Kickplate model")),
+                ],
+            ),
+            (
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
@@ -239,6 +266,8 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("WindowType", tr_key("Window type")),
                     ("Stool", tr_key("Inside sill and apron")),
+                    ("Shutters", tr_key("Shutter model")),
+                    ("ShutterColor", tr_key("Shutter color")),
                 ],
             ),
             (
@@ -278,6 +307,13 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallPaint", tr_key("Wall paint")),
                     ("Baseboard", tr_key("Baseboards")),
                     ("Crown", tr_key("Crown moulding")),
+                ],
+            ),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("WallFinish", tr_key("Wall finish")),
+                    ("WallFinishColor", tr_key("Wall finish tint")),
                 ],
             ),
         ],
@@ -426,6 +462,47 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanPorch,
+        sections: &[
+            (
+                tr_key("Porch"),
+                &[
+                    ("Depth", tr_key("Depth")),
+                    ("Steps", tr_key("Steps down to the ground")),
+                ],
+            ),
+            (
+                tr_key("Deck"),
+                &[
+                    ("Deck", tr_key("Deck")),
+                    ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("DeckMaterial", tr_key("Material")),
+                    ("DeckColor", tr_key("Color")),
+                ],
+            ),
+            (
+                tr_key("Posts"),
+                &[
+                    ("PostShape", tr_key("Shape")),
+                    ("PostWidth", tr_key("Width")),
+                    ("PostSpacing", tr_key("Most apart")),
+                    ("PostMaterial", tr_key("Material")),
+                    ("PostColor", tr_key("Color")),
+                ],
+            ),
+            (
+                tr_key("Roof"),
+                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+            ),
+        ],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            ("DeckMaterialVariant", tr_key("Deck material file")),
+            ("PostMaterialVariant", tr_key("Post material file")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (
@@ -433,6 +510,9 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
+                    ("Height", tr_key("Peak height")),
+                    ("LowerPitch", tr_key("Lower pitch")),
+                    ("BreakHeight", tr_key("Break height")),
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
@@ -666,6 +746,44 @@ pub const LAYOUTS: &[Layout] = &[
             ("SensorHeight", tr_key("Sensor height")),
             ("ShakeSeed", tr_key("Shake seed")),
         ],
+    },
+    Layout {
+        class: ClassName::Annotation,
+        sections: &[
+            (
+                tr_key("Note"),
+                &[
+                    ("Label", tr_key("Label")),
+                    ("Text", tr_key("Note")),
+                    ("Status", tr_key("Status")),
+                    ("Adornee", tr_key("About")),
+                    ("Color", tr_key("Pin colour")),
+                ],
+            ),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
+        ],
+        advanced: &[
+            ("Author", tr_key("Author")),
+            ("Created", tr_key("Created")),
+            ("Metadata", tr_key("Extra data")),
+        ],
+    },
+    Layout {
+        class: ClassName::Dimension,
+        sections: &[(
+            tr_key("Dimension"),
+            &[
+                ("Start", tr_key("Start")),
+                ("End", tr_key("End")),
+                ("Offset", tr_key("Offset")),
+                ("Text", tr_key("Text instead of the length")),
+                ("Color", tr_key("Colour")),
+            ],
+        )],
+        advanced: &[],
     },
 ];
 

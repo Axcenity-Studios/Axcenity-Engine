@@ -26,6 +26,7 @@ impl EditorApp {
         if self.play.is_some() {
             return;
         }
+        self.install_used_wall_finishes();
         // Each copy in a Collaborate session makes its own, so they're
         // never sent.
         let generators = &mut self.generators;
@@ -159,7 +160,9 @@ impl EditorApp {
             return;
         }
         let mut pieces_file = None;
-        if class == ClassName::SplineMesh {
+        // A SplineMesh's bent pieces and a TerrainPath's road are made at
+        // run time: saved in the project as a model file of their own.
+        if matches!(class, ClassName::SplineMesh | ClassName::TerrainPath) {
             let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
                 self.output
                     .warning("Open or save a project first: the bent pieces are saved in it.");
@@ -177,7 +180,12 @@ impl EditorApp {
                 return;
             }
             let models: Vec<&axcenity_assets::Model> = models.iter().map(Arc::as_ref).collect();
-            match axcenity_mesh_edit::save_pieces(&folder, &self.assets, &name, "spline", &models) {
+            let kind = if class == ClassName::TerrainPath {
+                "road"
+            } else {
+                "spline"
+            };
+            match axcenity_mesh_edit::save_pieces(&folder, &self.assets, &name, kind, &models) {
                 Ok(path) => pieces_file = Some(path),
                 Err(problem) => {
                     self.output.warning(problem);

@@ -321,36 +321,144 @@ fn phone_version(source: &str) -> String {
     out
 }
 
-/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
-/// The scene's pipelines are eight builds of one big shader (each took
+/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS,
+/// and in a web page, which has no threads to start (`std::thread::scope`
+/// panics there: a web game's start crashed when this was lost in a merge,
+/// 2026-12-23). The scene's pipelines are eight builds of one big shader (each took
 /// about 65 s on lavapipe), and a phone's driver building them all at once
 /// grew a Pixel 10 Pro XL's game by 2.3 GB in 3 s and then lost the device
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-/// A web page (wasm32) has one thread, so it builds them in turn too.
 pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
 
-/// Runs each of `jobs` on a thread of its own and gives back their results
-/// in the same order. For GPU objects that take long to make, such as
-/// pipelines (wgpu's `Device` can be used from any thread). A panic in a
-/// job carries on in the caller.
-///
-/// On a phone ([`ONE_AT_A_TIME`]) the jobs run one after another instead.
+// A web build that would start threads doesn't compile.
+const _: () = assert!(!cfg!(target_arch = "wasm32") || ONE_AT_A_TIME);
+
+/// Picks how many of [`in_parallel`]'s jobs run at once instead of
+/// [`builds_at_once`]'s choice: a number, 1 or more.
+pub const BUILDS_ENV: &str = "AXCENITY_PIPELINE_BUILDS";
+
+/// The computer's memory a driver may take for each pipeline building at
+/// once, and what's left for the game and everything else. With nothing
+/// cached (the first start of every new version: its shaders' fingerprint
+/// is new) Desert Homestead's start peaked at 3.4 GB building one at a
+/// time, 4.3 GB two, 5.5 GB four and 7.6 to 8.2 GB eight, about 0.65 GB a
+/// build, and its pipelines took 31, 26, 24 and 19 to 21 s (the PC, RADV,
+/// 1440p Ultra, 2026-12-23). Warm, 0.2 s and 2.9 GB.
+const BUILD_MEMORY: u64 = 1 << 30;
+const MEMORY_KEPT: u64 = 4 << 30;
+
+/// How many of `jobs` pipelines to build at once: [`BUILDS_ENV`] if set,
+/// else one for each [`BUILD_MEMORY`] of the computer's memory past
+/// [`MEMORY_KEPT`] (all eight from 12 GB; 4 at 8 GB), 2 when the memory
+/// can't be read, and always 1 on a phone.
+pub(super) fn builds_at_once(jobs: usize) -> usize {
+    if ONE_AT_A_TIME {
+        return 1;
+    }
+    let asked = std::env::var(BUILDS_ENV)
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok());
+    at_once(asked, total_memory(), jobs)
+}
+
+/// [`builds_at_once`] from what was `asked` and the computer's `memory`.
+fn at_once(asked: Option<usize>, memory: Option<u64>, jobs: usize) -> usize {
+    let chosen = asked.filter(|&asked| asked > 0).unwrap_or_else(|| {
+        memory.map_or(2, |memory| {
+            (memory.saturating_sub(MEMORY_KEPT) / BUILD_MEMORY) as usize
+        })
+    });
+    chosen.clamp(1, jobs.max(1))
+}
+
+/// The computer's memory, in bytes, where it can be read.
+fn total_memory() -> Option<u64> {
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
+    {
+        let mut system = sysinfo::System::new().ok()?;
+        system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
+        Some(system.total_memory()).filter(|&bytes| bytes > 0)
+    }
+    #[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// Runs each of `jobs` and gives back their results in the same order, on
+/// [`builds_at_once`] threads of their own taking the next job as each
+/// finishes. For GPU objects that take long to make, such as pipelines
+/// (wgpu's `Device` can be used from any thread). A panic in a job carries
+/// on in the caller.
 ///
 /// `std::thread::scope` lets the jobs borrow from the caller, since every
 /// thread it starts has finished before it returns.
 pub(super) fn in_parallel<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Sync); N]) -> [T; N] {
-    if ONE_AT_A_TIME {
+    let threads = builds_at_once(N);
+    if threads <= 1 {
         return jobs.map(|job| job());
     }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done: Vec<std::sync::Mutex<Option<T>>> =
+        (0..N).map(|_| std::sync::Mutex::new(None)).collect();
     std::thread::scope(|scope| {
-        jobs.map(|job| scope.spawn(job)).map(|thread| {
-            thread
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        })
-    })
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    loop {
+                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(job) = jobs.get(index) else {
+                            break;
+                        };
+                        let result = job();
+                        *done[index]
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner()) = Some(result);
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            if let Err(panic) = worker.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    });
+    let mut done = done.into_iter().map(|slot| {
+        slot.into_inner()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .expect("every job ran")
+    });
+    std::array::from_fn(|_| done.next().expect("one result a job"))
+}
+
+#[cfg(test)]
+mod builds_at_once_tests {
+    use super::{at_once, in_parallel};
+
+    const GIB: u64 = 1 << 30;
+
+    #[test]
+    fn pipelines_build_one_a_gigabyte_past_four_and_as_asked() {
+        // All eight from 12 GB; fewer on a smaller computer, never none.
+        assert_eq!(at_once(None, Some(32 * GIB), 8), 8);
+        assert_eq!(at_once(None, Some(12 * GIB), 8), 8);
+        assert_eq!(at_once(None, Some(8 * GIB), 8), 4);
+        assert_eq!(at_once(None, Some(4 * GIB), 8), 1);
+        assert_eq!(at_once(None, None, 8), 2);
+        // Asked for: as many as asked, at most one a job; 0 is ignored.
+        assert_eq!(at_once(Some(3), Some(32 * GIB), 8), 3);
+        assert_eq!(at_once(Some(20), None, 8), 8);
+        assert_eq!(at_once(Some(0), Some(8 * GIB), 8), 4);
+    }
+
+    #[test]
+    fn jobs_give_their_results_in_order_however_many_run_at_once() {
+        let jobs: [&(dyn Fn() -> usize + Sync); 5] = [&|| 10, &|| 11, &|| 12, &|| 13, &|| 14];
+        assert_eq!(in_parallel(jobs), [10, 11, 12, 13, 14]);
+    }
 }
 
 /// A pipeline that draws meshes with their instances into the HDR scene:

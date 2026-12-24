@@ -21,12 +21,26 @@ mod host_io;
 mod icon;
 mod input;
 mod logs;
+pub use logs::GAME_OUTPUT;
 mod perf_log;
 mod preload;
 mod replay_view;
 mod splash;
 mod steam;
 mod touch;
+pub use touch::set_touch_screen;
+
+/// The built-in files a web page fetches after the engine starts (the fonts
+/// but the default, and the photographed materials' maps), by their path
+/// under the repository's `assets/`, which is also their path under a web
+/// build's `engine/` folder. The page hands each over with
+/// `axcenity_platform::streamed::arrive`; until then the game draws
+/// without it. The same list on every system, for the editor's Build Game.
+pub fn streamed_files() -> Vec<&'static str> {
+    axcenity_render::streamed_font_files()
+        .chain(axcenity_scene::streamed_surface_files())
+        .collect()
+}
 mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
@@ -110,7 +124,7 @@ const REGION_WAIT_SECONDS: f64 = 5.0;
 /// Touchpads scroll in pixels; this many is one mouse wheel notch.
 const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
-pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
+pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] [--websocket port] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
                      [--replay file] [--vr | --no-vr] [--touch] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
@@ -119,6 +133,7 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      --dev turns on the F9 Game Console in a built game\n\
                      --host hosts the game (port 47800 unless given), secured with connect \
                      tokens unless --lan, and asks the router to forward the port unless --no-port-map; \
+                     --websocket also takes players in web pages on that TCP port (they join ws://address:port); \
                      --join joins one, by address, join link or code, or on Steam steam:<id> or \
                      steam-lobby:<id> (Steam starts an invited game with +connect_lobby <id>)\n\
                      --relay gets a hosted game a join code from an axcenity-relay, or looks a code up on it\n\
@@ -306,7 +321,7 @@ pub fn run(launch: Launch) -> Result<()> {
         arguments.bench.is_some() || arguments.replay.is_some(),
         vr::HEADSETS_HERE,
     );
-    let touch_screen = touch::TOUCH_DEVICE || touch::mouse_as_touch(arguments.touch);
+    let touch_screen = touch::touch_screen() || touch::mouse_as_touch(arguments.touch);
     let built_in_menu = give_built_in_menu(&mut project, vr_start, touch_screen);
     // Saves and logs go in the player's data for this game, never the
     // game's folder.
@@ -485,8 +500,8 @@ pub fn run(launch: Launch) -> Result<()> {
     // And what the device has (`InputService.TouchEnabled`...).
     scripts.set_input_devices(axcenity_script::InputDevices {
         touch: touch_screen,
-        keyboard: !touch::TOUCH_DEVICE,
-        mouse: !touch::TOUCH_DEVICE,
+        keyboard: !touch::touch_screen(),
+        mouse: !touch::touch_screen(),
     });
     // Scripts inside objects in levels LevelService loads later, and in
     // the StarterCharacter each player spawns as (G2).
@@ -545,6 +560,8 @@ pub fn run(launch: Launch) -> Result<()> {
     );
     // Hosting secured asks the router to forward the port (MP5b).
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
+    // Players in web pages join over WebSockets (browser plan W6).
+    network.set_websocket_port(arguments.websocket);
     // Hosted under Steam, players join through Steam (SH3), and also by
     // address if the project says so.
     network.set_steam_direct(
@@ -615,7 +632,7 @@ pub fn run(launch: Launch) -> Result<()> {
     app.data_folder = data_folder;
     // The touch controls: the game's, with this player's own edits.
     app.mouse_as_touch = touch::mouse_as_touch(arguments.touch);
-    app.touch_screen = touch::TOUCH_DEVICE || app.mouse_as_touch;
+    app.touch_screen = touch::touch_screen() || app.mouse_as_touch;
     app.safe_area = safe_area;
     app.touch_layout = project.touch_controls.clone();
     app.input.touch = axcenity_ui::TouchControls::new(
@@ -1356,7 +1373,7 @@ impl App {
             ui_mouse_events: Vec::new(),
             touches: Vec::new(),
             gui_finger: None,
-            touch_screen: touch::TOUCH_DEVICE,
+            touch_screen: touch::touch_screen(),
             mouse_as_touch: false,
             touch_mouse_down: false,
             fingers: Default::default(),
@@ -1928,8 +1945,8 @@ impl App {
             .scripts
             .set_input_devices(axcenity_script::InputDevices {
                 touch: self.touch_screen,
-                keyboard: !touch::TOUCH_DEVICE,
-                mouse: !touch::TOUCH_DEVICE,
+                keyboard: !touch::touch_screen(),
+                mouse: !touch::touch_screen(),
             });
         let names: BTreeSet<String> = buttons.into_iter().map(|(name, _)| name).collect();
         let (look, presses) = self.input.press_touch_controls(&names);
@@ -2564,6 +2581,8 @@ mod console_tests;
 
 #[cfg(test)]
 mod volume_tests;
+#[cfg(test)]
+mod wall_marks_tests;
 #[cfg(test)]
 mod weather_tests;
 

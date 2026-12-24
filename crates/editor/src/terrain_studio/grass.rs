@@ -163,6 +163,27 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
     colors: &[],
 };
 
+/// A deciduous wood's floor (the Deciduous Forest biome): under a closed
+/// canopy little grass grows, so only scattered tufts and a few weeds
+/// stand out of the leaf litter.
+pub const WOODLAND_GRASS: GrassPreset = GrassPreset {
+    name: "Woodland Grass",
+    hint: tr_key("A few shaded tufts and weeds standing out of the leaf litter"),
+    numbers: &[
+        ("BladeHeight", 0.9),
+        ("Density", 2.5),
+        ("Clumping", 0.85),
+        ("ClumpSize", 4.0),
+        ("Dryness", 0.3),
+        ("ColorVariation", 0.6),
+        ("Weeds", 0.2),
+        ("Flowers", 0.0),
+        ("SeedHeads", 0.04),
+        ("DeadBrush", 0.1),
+    ],
+    colors: &[],
+};
+
 /// Short, wiry turf above the trees (the Alpine biome).
 pub const ALPINE_GRASS: GrassPreset = GrassPreset {
     name: "Alpine Grass",

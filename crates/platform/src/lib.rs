@@ -27,6 +27,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub mod fs;
+pub mod streamed;
 
 /// The clock a web page's host sets with [`set_clock`].
 static CLOCK: OnceLock<fn() -> std::time::Duration> = OnceLock::new();

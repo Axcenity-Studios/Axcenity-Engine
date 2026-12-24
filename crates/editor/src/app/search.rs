@@ -330,6 +330,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
+        | Command::Road(_)
         | Command::PlanTool(_)
         | Command::AddPlanRoof
         | Command::Constraint(_)
@@ -357,6 +358,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::Roads,
     Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
@@ -369,7 +371,6 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Effect,
     Pane::CharacterStudio,
     Pane::Toolbox,
-    Pane::Inventory,
     Pane::VersionExplorer,
     Pane::TeamCreate,
     Pane::TeamBoard,
@@ -653,6 +654,7 @@ fn command_description(command: &Command) -> String {
             "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
         ),
         Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
+        Command::Road(preset) => super::roads::preset_hint(*preset),
         Command::Flip(_) => tr_key(
             "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
         ),
@@ -661,6 +663,15 @@ fn command_description(command: &Command) -> String {
         ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
+        ),
+        Command::AddPin => tr_key(
+            "Leave a review note: a pin above the selected object, about it, or where the view is centred. Pins are saved with the world and shown only while editing.",
+        ),
+        Command::KeepDimensions => tr_key(
+            "Keep the Measure tool's path as dimension lines that stay in the scene, each labelled with its length.",
+        ),
+        Command::InsertReviewKit => tr_key(
+            "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
         ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
@@ -684,6 +695,11 @@ fn command_description(command: &Command) -> String {
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
+        Command::InsertWearDecal(decal) => return tr(decal.description()).to_owned(),
+        Command::RoadWearPalette => tr_key(
+            "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+             the Scatter panel: paint them onto the terrain with Paint decals.",
+        ),
         Command::SwitchDebris(_) => tr_key(
             "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
         ),
@@ -698,8 +714,7 @@ fn command_description(command: &Command) -> String {
         ),
         Command::PluginButton { .. } => tr_key("A button a plugin added."),
         Command::PluginAction { .. } => tr_key("A command a plugin added."),
-        Command::Palette => tr_key("Run any menu or ribbon command by typing part of its name."),
-        Command::QuickOpen | Command::Search => {
+        Command::Search => {
             tr_key("Find anything: commands, tools, objects, assets, scripts, levels and settings.")
         }
         Command::FindInScripts => tr_key("Search every script for some text, and replace it."),

@@ -23,6 +23,8 @@ struct Scene {
     input: SketchInput,
     ctx: egui::Context,
     time: f64,
+    /// The sketch being edited, if one is.
+    editing: Option<axcenity_core::InstanceId>,
 }
 
 impl Scene {
@@ -58,6 +60,7 @@ impl Scene {
             input,
             ctx: crate::theme::test_context(),
             time: 0.0,
+            editing: None,
         }
     }
 
@@ -75,11 +78,12 @@ impl Scene {
             ..Default::default()
         };
         let mut action = None;
-        let (input, screen, world) = (&mut self.input, &self.screen, &self.world);
+        let (input, screen, world, editing) =
+            (&mut self.input, &self.screen, &self.world, self.editing);
         crate::theme::run(&self.ctx, raw, |ui| {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-            action = input.input(ui, &response, screen, world, None, None).0;
+            action = input.input(ui, &response, screen, world, editing, None).0;
         });
         action
     }
@@ -247,4 +251,109 @@ fn escape_drops_a_shape_then_puts_drawing_anywhere_away() {
     assert!(scene.input.anywhere);
     scene.frame(vec![escape()]);
     assert!(!scene.input.anywhere);
+}
+
+/// A sketch on the block's top holding an 8 × 6 rectangle, edited with
+/// the Rectangle tool and the rectangle picked.
+fn rectangle_picked() -> (Scene, axcenity_core::InstanceId) {
+    let mut scene = Scene::new(SketchTool::Rectangle);
+    scene.input.anywhere = false;
+    let world = &mut scene.world;
+    let sketch = world.create(ClassName::Sketch).unwrap();
+    world
+        .set_property(
+            sketch,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 1.0, 0.0)),
+        )
+        .unwrap();
+    world.set_parent(sketch, Some(world.workspace())).unwrap();
+    let profile = world.create(ClassName::SketchProfile).unwrap();
+    world.set_parent(profile, Some(sketch)).unwrap();
+    world
+        .set_property(
+            profile,
+            "Size",
+            Value::Vector2(axcenity_core::Vector2::new(8.0, 6.0)),
+        )
+        .unwrap();
+    scene.editing = Some(sketch);
+    scene.input.sized = Some(profile);
+    (scene, profile)
+}
+
+/// Where the rectangle's width label is on the screen.
+fn width_label(scene: &Scene, sketch: axcenity_core::InstanceId) -> egui::Pos2 {
+    let profile = scene.input.sized.unwrap();
+    let width = super::sizes::dimensions(&scene.world, profile).remove(0);
+    super::sizes::label_center(
+        &scene.screen,
+        super::Plane::of(&scene.world, sketch),
+        &width,
+    )
+    .unwrap()
+}
+
+fn press_at(scene: &mut Scene, at: egui::Pos2, pressed: bool) -> Option<SketchAction> {
+    scene.frame(vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ])
+}
+
+#[test]
+fn clicking_a_size_on_the_sketch_and_typing_sets_it_without_drawing() {
+    let (mut scene, profile) = rectangle_picked();
+    let sketch = scene.editing.unwrap();
+    let label = width_label(&scene, sketch);
+    scene.frame(vec![egui::Event::PointerMoved(label)]);
+    scene.frame(vec![egui::Event::PointerMoved(label)]);
+    assert_eq!(press_at(&mut scene, label, true), None);
+    assert_eq!(press_at(&mut scene, label, false), None);
+    // The press went to the size, not to the Rectangle tool.
+    assert!(!scene.input.drawing());
+    assert!(scene.input.typing(), "typing into the width");
+    let action = scene.typed("10");
+    assert_eq!(
+        action,
+        Some(SketchAction::SetSize {
+            target: profile,
+            property: "Size",
+            value: Value::Vector2(axcenity_core::Vector2::new(10.0, 6.0)),
+        })
+    );
+    assert!(!scene.input.typing());
+}
+
+#[test]
+fn escape_or_a_press_elsewhere_leaves_a_size_unchanged() {
+    let (mut scene, _) = rectangle_picked();
+    let sketch = scene.editing.unwrap();
+    let label = width_label(&scene, sketch);
+    scene.frame(vec![egui::Event::PointerMoved(label)]);
+    scene.frame(vec![egui::Event::PointerMoved(label)]);
+    press_at(&mut scene, label, true);
+    press_at(&mut scene, label, false);
+    scene.frame(vec![egui::Event::Text("3".into())]);
+    let escape = scene.frame(vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(escape, None);
+    assert!(!scene.input.typing());
+    // Again, then a press away from it: that press draws as usual.
+    press_at(&mut scene, label, true);
+    press_at(&mut scene, label, false);
+    assert!(scene.input.typing());
+    let away = scene.at(-3.5, -3.5);
+    press_at(&mut scene, away, true);
+    assert!(!scene.input.typing());
 }

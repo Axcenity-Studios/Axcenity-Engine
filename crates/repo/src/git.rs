@@ -777,6 +777,55 @@ impl Git {
         Ok(())
     }
 
+    /// Clones only the newest commit of `url`'s default branch into `dest`
+    /// (a new folder), without the history: a read-only copy, such as an
+    /// asset library's.
+    pub fn clone_latest(&self, url: &str, dest: &Path) -> Result<(), GitError> {
+        not_an_option("an address", url)?;
+        let dest = dest.to_string_lossy();
+        self.net(
+            None,
+            &[
+                "clone",
+                "--quiet",
+                "--depth",
+                "1",
+                "--single-branch",
+                "--",
+                url,
+                &dest,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Brings a copy made by [`Git::clone_latest`] to the newest commit of
+    /// its branch on `origin`, again without the history. Changes made to
+    /// its files by hand are replaced; files it doesn't track stay.
+    pub fn update_latest(&self, dir: &Path) -> Result<(), GitError> {
+        let branch = self
+            .branch(dir)
+            .ok_or_else(|| GitError::Failed("the copy isn't on a branch".to_owned()))?;
+        not_an_option("a branch", &branch)?;
+        let tracking = format!("refs/remotes/origin/{branch}");
+        let spec = format!("+refs/heads/{branch}:{tracking}");
+        self.net(
+            Some(dir),
+            &[
+                "fetch",
+                "--quiet",
+                "--depth",
+                "1",
+                "--no-tags",
+                "--",
+                "origin",
+                &spec,
+            ],
+        )?;
+        self.ok(Some(dir), &["reset", "--quiet", "--hard", &tracking])?;
+        Ok(())
+    }
+
     /// The file at `path` as it is in `rev`, or `None` if it isn't there.
     /// Byte for byte: a model or an image comes back exactly.
     pub fn show(&self, dir: &Path, rev: &str, path: &str) -> Option<Vec<u8>> {
@@ -1101,5 +1150,36 @@ mod tests {
         assert_eq!(commit.trailer("Axcenity-Checkpoint"), Some("auto"));
         assert_eq!(commit.trailer("axcenity-participants"), Some("Paul, Sam"));
         assert_eq!(commit.trailer("Missing"), None);
+    }
+
+    #[test]
+    fn a_latest_copy_follows_its_remote_without_history() {
+        use crate::testing::{author, bare_remote, git, temp, write};
+        let git = git();
+        let (_remote, url) = bare_remote(&git);
+        let work = temp("work");
+        git.init(&work, "main").unwrap();
+        git.set_remote(&work, "origin", &url).unwrap();
+        write(&work, "assets/models/a.glb", "one");
+        git.commit_all(&work, "first", &author("Paul")).unwrap();
+        write(&work, "assets/models/a.glb", "two");
+        git.commit_all(&work, "second", &author("Paul")).unwrap();
+        git.push(&work, "origin", "main").unwrap();
+
+        let copy = temp("copy").join("Library");
+        git.clone_latest(&url, &copy).unwrap();
+        let read = |path: &str| std::fs::read_to_string(copy.join(path)).unwrap();
+        assert_eq!(read("assets/models/a.glb"), "two");
+        assert_eq!(git.log(&copy, "HEAD", 10).unwrap().len(), 1, "no history");
+
+        // A newer commit, and a file changed by hand in the copy.
+        write(&work, "assets/models/b.glb", "new");
+        git.commit_all(&work, "third", &author("Paul")).unwrap();
+        git.push(&work, "origin", "main").unwrap();
+        write(&copy, "assets/models/a.glb", "edited");
+        git.update_latest(&copy).unwrap();
+        assert_eq!(read("assets/models/a.glb"), "two");
+        assert_eq!(read("assets/models/b.glb"), "new");
+        assert_eq!(git.head(&copy), git.head(&work));
     }
 }

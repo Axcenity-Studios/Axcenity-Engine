@@ -4,9 +4,9 @@
 //! layer and rules), edited here or in Properties, painted with the Paint
 //! tool on their ground layer (`docs/terrain.md`).
 
-use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, WILDFLOWERS};
+use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, WILDFLOWERS, WOODLAND_GRASS};
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
-use super::scatter::{FOREST_SET, RulePreset};
+use super::scatter::{DECIDUOUS_FLOOR_SET, FOREST_SET, RulePreset};
 use super::*;
 use axcenity_locale::{tr, tr_args};
 
@@ -90,6 +90,28 @@ pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     rules: &FOREST_SET,
     grass: Some(FOREST_GRASS),
 };
+/// Paul's reference sheet's deciduous forest floor (2026-12-23): oak,
+/// maple and birch over a floor of brown leaf litter, with drifts of
+/// fallen leaves, moss, ferns, wood sorrel, seedlings, sticks and stones,
+/// and only a few tufts of grass.
+pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
+    name: "Deciduous Forest",
+    ground: Some(ground(
+        "Leaf Litter",
+        [0.36, 0.26, 0.17],
+        0.9,
+        "leaf_litter",
+        // Darker and less red than the scan: damp soil between the leaves,
+        // so the drifts' fallen leaves read lighter than the ground.
+        [0.8, 0.76, 0.72],
+    )),
+    low: 0.1,
+    high: 0.55,
+    max_slope: 40.0,
+    moisture: (0.4, 1.0),
+    rules: &DECIDUOUS_FLOOR_SET,
+    grass: Some(WOODLAND_GRASS),
+};
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
     ground: Some(ground(
@@ -149,7 +171,14 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
 };
 
 /// The biomes the Add menu offers.
-pub const BIOME_PRESETS: [BiomePreset; 5] = [LOWLAND_FOREST, MEADOW, ALPINE, BEACH, EMPTY_BIOME];
+pub const BIOME_PRESETS: [BiomePreset; 6] = [
+    DECIDUOUS_FOREST,
+    LOWLAND_FOREST,
+    MEADOW,
+    ALPINE,
+    BEACH,
+    EMPTY_BIOME,
+];
 
 /// The Biome children of `terrain`, in order (switched off ones too).
 pub fn biomes(world: &World, terrain: InstanceId) -> Vec<InstanceId> {

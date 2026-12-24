@@ -46,13 +46,26 @@ use eframe::egui;
 
 use crate::screen::Screen;
 
+mod arrow;
 mod draw;
+mod edge_handles;
+mod facing;
+mod sizes;
 mod surface;
 #[cfg(test)]
 mod tests;
 
 use draw::{Guides, arc_points, bulge, infer, typed_lengths};
 pub use draw::{Hint, Snap};
+pub use facing::facing;
+
+/// How many taper and rounding handles Extrude `id` has on its top `cap`
+/// (tests).
+#[cfg(test)]
+pub fn edge_handles_of(world: &World, id: InstanceId, cap: &pull::Face) -> usize {
+    edge_handles::handles(world, id, cap).len()
+}
+pub use sizes::sized_profile;
 pub use surface::{Surface, surface_under};
 
 use super::pull;
@@ -150,7 +163,12 @@ impl SketchTool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SketchAction {
     /// A new Sketch here, turned so its up is the surface's normal.
-    Place { origin: Vec3, turn: Quat },
+    Place {
+        origin: Vec3,
+        turn: Quat,
+        /// How far the face it's on reaches from `origin`, to frame it.
+        reach: f32,
+    },
     /// Select this profile (or point).
     Pick(InstanceId),
     /// A shape drawn on the sketch.
@@ -179,6 +197,22 @@ pub enum SketchAction {
     AddHole { sketch: InstanceId, at: DVec2 },
     /// A hole dragged here.
     MoveHole { hole: InstanceId, position: DVec2 },
+    /// The extrude arrow let go: pull the Extrude's cap `face` this far
+    /// (in when less than 0).
+    PullCap { face: pull::Face, distance: f32 },
+    /// The taper ring or rounding arrow let go: set these settings of the
+    /// Extrude, one undo step.
+    SetExtrude {
+        extrude: InstanceId,
+        edits: Vec<(&'static str, axcenity_core::Value)>,
+    },
+    /// A size typed on the sketch: set `property` of `target` (a profile,
+    /// or a path's point) to `value`.
+    SetSize {
+        target: InstanceId,
+        property: &'static str,
+        value: axcenity_core::Value,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -215,6 +249,11 @@ pub struct SketchInput {
     pub anywhere: bool,
     /// A size being typed while a shape is drawn.
     pub typed: String,
+    /// The Extrude the Sketch panel shows, whose cap carries the extrude
+    /// arrow (set by the viewport each frame).
+    pub extrude: Option<InstanceId>,
+    arrow: arrow::ArrowInput,
+    edge_handles: edge_handles::EdgeHandles,
     /// The sketch a Line is being drawn on (none: on `surface`), and its
     /// points so far.
     path: Option<(Option<InstanceId>, Vec<PathPoint>)>,
@@ -236,7 +275,17 @@ pub struct SketchInput {
     /// The mouse on the plane, snapped, for drawing.
     hover: Option<DVec2>,
     /// The surface the mouse is over while placing a sketch.
-    place_hover: Option<(Vec3, Quat)>,
+    place_hover: Option<PlaceHover>,
+    /// Where the camera was before it turned to face a new sketch, to
+    /// turn back to on Finish.
+    pub camera_before: Option<axcenity_scene::FlyCamera>,
+    /// The picked shape whose sizes show on the sketch (set by the
+    /// viewport each frame, [`sized_profile`]).
+    pub sized: Option<InstanceId>,
+    /// The size on the sketch being typed into.
+    sizing: Option<sizes::Sizing>,
+    /// The Sketch panel's More options are open (they stay open).
+    pub more: bool,
     pressed: bool,
     released: bool,
 }
@@ -256,6 +305,9 @@ impl Default for SketchInput {
             formulas: None,
             anywhere: false,
             typed: String::new(),
+            extrude: None,
+            arrow: arrow::ArrowInput::default(),
+            edge_handles: edge_handles::EdgeHandles::default(),
             path: None,
             from: None,
             press_at: None,
@@ -267,10 +319,25 @@ impl Default for SketchInput {
             drag: None,
             hover: None,
             place_hover: None,
+            camera_before: None,
+            sized: None,
+            sizing: None,
+            more: false,
             pressed: false,
             released: false,
         }
     }
+}
+
+/// Where a new sketch would go, under the mouse while placing one.
+#[derive(Clone, Debug, PartialEq)]
+struct PlaceHover {
+    origin: Vec3,
+    turn: Quat,
+    /// How far the face reaches from `origin`, to frame it.
+    reach: f32,
+    /// The face's edges in the world, lit while hovered.
+    loops: Vec<Vec<Vec3>>,
 }
 
 /// A sketch's plane, for turning between the plane and the world.
@@ -401,12 +468,21 @@ impl SketchInput {
         self.snapped = None;
         self.typed.clear();
         self.drag = None;
+        self.arrow.stop();
+        self.edge_handles.stop();
+        self.sizing = None;
     }
 
     /// Whether a size is being typed, so Enter and Backspace are the
     /// sketch's.
     pub fn typing(&self) -> bool {
-        !self.typed.is_empty()
+        !self.typed.is_empty() || !self.arrow.typed.is_empty() || self.sizing.is_some()
+    }
+
+    /// Whether the extrude arrow is being dragged, so number keys, Enter
+    /// and Escape are its.
+    pub fn arrow_busy(&self) -> bool {
+        self.arrow.busy() || self.edge_handles.busy() || self.sizing.is_some()
     }
 
     /// Whether the drawing tools draw on any surface now.
@@ -793,6 +869,48 @@ impl SketchInput {
         {
             return (done, true);
         }
+        // Sizes on the sketch, then the extrude arrow, come before the
+        // sketch's own handles and tools, until a shape is being drawn.
+        if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
+            if let Some(done) = self.size_input(ui, screen, world, editing, (pressed, over)) {
+                return (done, true);
+            }
+        } else {
+            self.sizing = None;
+        }
+        if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
+            // The taper ring and rounding arrow on the top, unless the
+            // extrude arrow is being dragged.
+            let cap = self.extrude.and_then(|id| pull::far_cap(world, id));
+            if !self.arrow.busy()
+                && let Some(done) = self.edge_handles.input(
+                    ui,
+                    response,
+                    screen,
+                    world,
+                    self.extrude,
+                    cap.as_ref(),
+                    self.grid,
+                )
+            {
+                return (done, true);
+            }
+            if let Some(pulled) = self.arrow.input(
+                ui,
+                response,
+                screen,
+                world,
+                self.extrude,
+                self.grid,
+                self.tool == SketchTool::Select,
+            ) {
+                let action =
+                    pulled.map(|(face, distance)| SketchAction::PullCap { face, distance });
+                return (action, true);
+            }
+        } else {
+            self.arrow.stop();
+        }
         // Alt+left-drag orbits the camera, whatever the tool.
         if modifiers.alt && self.drag.is_none() && !self.drawing() {
             return (None, false);
@@ -933,6 +1051,49 @@ impl SketchInput {
         self.finish(on, Shape::Path(points), None)
     }
 
+    /// A size on the sketch: a press on one's label starts typing it, and
+    /// while one is typed, keys go to it and a press elsewhere leaves it.
+    /// `None` when the sizes don't take this frame's input.
+    fn size_input(
+        &mut self,
+        ui: &egui::Ui,
+        screen: &Screen,
+        world: &World,
+        editing: Option<InstanceId>,
+        (pressed, over): (bool, Option<egui::Pos2>),
+    ) -> Option<Option<SketchAction>> {
+        let (Some(sketch), Some(profile)) = (editing, self.sized) else {
+            self.sizing = None;
+            return None;
+        };
+        let plane = Plane::of(world, sketch);
+        let dimensions = sizes::dimensions(world, profile);
+        let clicked = (pressed && !ui.input(|input| input.modifiers.alt))
+            .then_some(over)
+            .flatten()
+            .and_then(|at| sizes::under(ui.painter(), screen, plane, &dimensions, at));
+        if let Some(dimension) = clicked {
+            self.sizing = Some(sizes::Sizing {
+                dimension,
+                typed: String::new(),
+            });
+            return Some(None);
+        }
+        let sizing = self.sizing.as_mut()?;
+        if pressed
+            || !dimensions
+                .iter()
+                .any(|d| d.target == sizing.dimension.target)
+        {
+            // A press elsewhere, or the shape's gone: leave it.
+            self.sizing = None;
+            return None;
+        }
+        let done = sizes::keys(ui, world, sizing)?;
+        self.sizing = None;
+        Some(done)
+    }
+
     /// Placing a new sketch: the surface under the mouse, and the action
     /// once it's clicked.
     fn place_input(
@@ -971,7 +1132,15 @@ impl SketchInput {
                             Some(center + up * (point - center).dot(up))
                         })
                         .unwrap_or(point);
-                    Some((origin, turn))
+                    let loops = pull::face_under(world, ray, None)
+                        .map(|face| face.loops)
+                        .unwrap_or_default();
+                    Some(PlaceHover {
+                        origin,
+                        turn,
+                        reach: facing::reach_of(world, part, turn),
+                        loops,
+                    })
                 }
                 None => {
                     // The ground, at Y = 0.
@@ -983,17 +1152,28 @@ impl SketchInput {
                         let at = ray.at(distance);
                         let step = self.grid.max(0.0);
                         let snap = |v: f32| round_to(v.into(), step) as f32;
-                        (Vec3::new(snap(at.x), 0.0, snap(at.z)), Quat::IDENTITY)
+                        PlaceHover {
+                            origin: Vec3::new(snap(at.x), 0.0, snap(at.z)),
+                            turn: Quat::IDENTITY,
+                            reach: facing::GROUND_REACH,
+                            loops: Vec::new(),
+                        }
                     })
                 }
             }
         });
         if response.clicked_by(egui::PointerButton::Primary)
-            && let Some((origin, turn)) = self.place_hover
+            && let Some(hover) = self.place_hover.take()
         {
             self.placing = false;
-            self.place_hover = None;
-            return (Some(SketchAction::Place { origin, turn }), true);
+            return (
+                Some(SketchAction::Place {
+                    origin: hover.origin,
+                    turn: hover.turn,
+                    reach: hover.reach,
+                }),
+                true,
+            );
         }
         (None, pointer.is_some())
     }
@@ -1282,25 +1462,54 @@ pub fn paint(
     input: &SketchInput,
 ) {
     if input.placing {
-        if let Some((origin, turn)) = input.place_hover {
-            let plane = Plane { origin, turn };
-            let square =
-                [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)].map(|(x, y)| DVec2::new(x, y));
-            for i in 0..4 {
-                if let Some(segment) = screen.line(
-                    plane.to_world(square[i]),
-                    plane.to_world(square[(i + 1) % 4]),
-                ) {
-                    painter.line_segment(segment, egui::Stroke::new(2.0, GHOST_COLOR));
+        if let Some(hover) = &input.place_hover {
+            let plane = Plane {
+                origin: hover.origin,
+                turn: hover.turn,
+            };
+            // The face lit, and a patch of grid where the sketch would lie.
+            let edge = egui::Stroke::new(2.5, GHOST_COLOR);
+            for points in &hover.loops {
+                let n = points.len();
+                for i in 0..n {
+                    if let Some(segment) = screen.line(points[i], points[(i + 1) % n]) {
+                        painter.line_segment(segment, edge);
+                    }
                 }
             }
+            let reach = f64::from(hover.reach.min(4.0));
+            facing::paint_grid(
+                painter,
+                screen,
+                plane,
+                (DVec2::splat(-reach), DVec2::splat(reach)),
+                1.0,
+            );
             axes(painter, screen, &plane);
         }
         return;
     }
     flat_sketches(painter, screen, world, editing);
     if let Some(sketch) = editing {
-        paint_sketch(painter, screen, world, sketch, selection);
+        paint_sketch(painter, screen, world, sketch, selection, input.grid.into());
+        if !input.draws_anywhere() && !input.drawing() {
+            if let Some(profile) = input.sized {
+                sizes::paint(
+                    painter,
+                    screen,
+                    Plane::of(world, sketch),
+                    &sizes::dimensions(world, profile),
+                    input.sizing.as_ref(),
+                );
+            }
+            if let Some(extrude) = input.extrude
+                && !input.arrow.busy()
+                && let Some(cap) = pull::far_cap(world, extrude)
+            {
+                edge_handles::paint(painter, screen, world, extrude, &cap, &input.edge_handles);
+            }
+            arrow::paint(painter, screen, world, &input.arrow);
+        }
     }
     let Some(plane) = input.drawing_plane(world, editing) else {
         return;
@@ -1496,6 +1705,30 @@ fn add_guide_lines(world: &World, plane: &Plane, guides: &mut Guides) {
     }
 }
 
+/// The Extrude in `sketch` the panel shows: the selected one, else its
+/// first.
+pub fn shown_extrude(
+    world: &World,
+    sketch: InstanceId,
+    selected: Option<InstanceId>,
+) -> Option<InstanceId> {
+    let extrudes: Vec<InstanceId> = world
+        .get(sketch)?
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Extrude)
+        })
+        .collect();
+    let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
+    picked
+        .filter(|id| extrudes.contains(id))
+        .or_else(|| extrudes.first().copied())
+}
+
 /// What the point under the mouse snapped to: a mark (green for an
 /// endpoint, cyan for a middle, magenta on an edge, a line in the axis's
 /// colour along X or Z) and its name, and any size being typed.
@@ -1580,11 +1813,20 @@ fn paint_sketch(
     world: &World,
     sketch: InstanceId,
     selection: &[InstanceId],
+    grid: f64,
 ) {
     let plane = Plane::of(world, sketch);
+    let shapes = outlines(world, sketch);
+    facing::paint_grid(
+        painter,
+        screen,
+        plane,
+        facing::grid_bounds(shapes.iter().map(|(_, o)| &o[..])),
+        grid,
+    );
     axes(painter, screen, &plane);
     let line = |a: DVec2, b: DVec2| screen.line(plane.to_world(a), plane.to_world(b));
-    for (profile, outline) in outlines(world, sketch) {
+    for (profile, outline) in shapes {
         let picked = selection.contains(&profile)
             || world
                 .get(profile)
@@ -1604,9 +1846,6 @@ fn paint_sketch(
             && let Some(at) = screen.point(plane.to_world(center))
         {
             painter.circle_filled(at, 4.0, stroke.color);
-            if picked && let Some(text) = size_text(world, profile) {
-                label(painter, at, text);
-            }
         }
         // A path's held stretches: a mark at each one's middle (H, V, its
         // length), so the constraints show where they are.
@@ -1712,15 +1951,4 @@ fn axes(painter: &egui::Painter, screen: &Screen, plane: &Plane) {
             painter.line_segment(segment, egui::Stroke::new(2.0, color));
         }
     }
-}
-
-/// A picked profile's sizes, shown by its middle.
-fn size_text(world: &World, profile: InstanceId) -> Option<String> {
-    Some(match shape_of(world, profile)? {
-        Shape::Rectangle { size, .. } => format!("{} × {}", units(size.x), units(size.y)),
-        Shape::Circle { radius, .. } => format!("R {}", units(radius)),
-        Shape::Polygon { radius, sides, .. } => format!("{sides} sides, R {}", units(radius)),
-        Shape::Slot { length, width, .. } => format!("{} × {}", units(length), units(width)),
-        Shape::Path(_) => return None,
-    })
 }
