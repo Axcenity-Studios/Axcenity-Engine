@@ -65,7 +65,37 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Climate,
         "DayLength",
-        "How many real seconds a game day takes (1200, twenty minutes, by default).",
+        "How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.",
+    ),
+    (
+        ClassName::Climate,
+        "DaysPerYear",
+        "Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.",
+    ),
+    (
+        ClassName::Climate,
+        "DaytimeScale",
+        "How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.",
+    ),
+    (
+        ClassName::Climate,
+        "NightScale",
+        "How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.",
+    ),
+    (
+        ClassName::Climate,
+        "EndlessDay",
+        "If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.",
+    ),
+    (
+        ClassName::Climate,
+        "EndlessNight",
+        "If true, the clock runs on to midnight and stops there, so the night never ends (false by default).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonalDaylight",
+        "If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.",
     ),
     (
         ClassName::Climate,
@@ -116,6 +146,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "DrivesClock",
         "Whether it sets Lighting's ClockTime from the time of day in Day (true by default).",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesWeather",
+        "Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.",
     ),
     (
         ClassName::Climate,
@@ -211,6 +246,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "Storming",
         "Read-only: whether rain, sleet or snow is falling now.",
+    ),
+    (
+        ClassName::Climate,
+        "Year",
+        "Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfYear",
+        "Read-only: the day of the year, from 1 to DaysPerYear.",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfSeason",
+        "Read-only: the day of the season, from 1.",
+    ),
+    (
+        ClassName::Climate,
+        "IsDaytime",
+        "Read-only: whether the sun is up now.",
+    ),
+    (
+        ClassName::Climate,
+        "SunriseTime",
+        "Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.",
+    ),
+    (
+        ClassName::Climate,
+        "SunsetTime",
+        "Read-only: the clock hour the sun sets today (18 on an equinox day).",
+    ),
+    (
+        ClassName::Climate,
+        "DaylightHours",
+        "Read-only: how many hours the sun is up today, from 0 to 24.",
     ),
     (
         ClassName::Climate,
@@ -2278,6 +2348,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Lighting,
         "NorthOffset",
         "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "SunDeclination",
+        "How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.",
     ),
     (
         ClassName::Lighting,
@@ -4386,12 +4461,37 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "SidewalkWidth",
-        "Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.",
+        "Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Verge",
+        "Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "VergeSurface",
+        "What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TreeGrateSpacing",
+        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TreeGrateShape",
+        "The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "CurbRamps",
+        "Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.",
     ),
     (
         ClassName::TerrainPath,
         "Crosswalks",
-        "Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).",
+        "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
     ),
     (
         ClassName::TerrainPath,
@@ -5612,6 +5712,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "BellyBand",
         "If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GutterLayout",
+        "How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof.",
     ),
     (
         ClassName::Sketch,
@@ -9828,6 +9933,31 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::NavigationAgent,
         "DestinationReached",
         "Fires when the agent reaches its Destination. The handler gets no arguments.",
+    ),
+    (
+        ClassName::Climate,
+        "DayStarted",
+        "Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).",
+    ),
+    (
+        ClassName::Climate,
+        "Sunrise",
+        "Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.",
+    ),
+    (
+        ClassName::Climate,
+        "Sunset",
+        "Fires when the clock passes today's sunset (SunsetTime).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonChanged",
+        "Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).",
+    ),
+    (
+        ClassName::Climate,
+        "YearStarted",
+        "Fires when a new year starts (the first day of spring). The handler gets the new Year.",
     ),
     (
         ClassName::Sequence,

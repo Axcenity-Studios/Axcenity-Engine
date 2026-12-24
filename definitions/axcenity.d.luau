@@ -2820,6 +2820,8 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.
+	SunDeclination: number
 	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
 	LightUnits: EnumLightUnits | "Artistic" | "Physical"
 	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
@@ -5383,10 +5385,22 @@ declare extern type Climate extends Instance with
 	Biome: EnumClimateBiome | "TemperateForest" | "Boreal" | "Alpine" | "Arid"
 	--- Game days since the first spring began; the fraction is the time of day (0.25 is 06:00, the default, 0.5 noon). It moves on by itself during Play while ClockRunning is on. Set it to jump to another day.
 	Day: number
-	--- How many real seconds a game day takes (1200, twenty minutes, by default).
+	--- How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.
 	DayLength: number
 	--- Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.
 	ClockRunning: boolean
+	--- Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.
+	DaysPerYear: number
+	--- How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.
+	DaytimeScale: number
+	--- How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.
+	NightScale: number
+	--- If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.
+	EndlessDay: boolean
+	--- If true, the clock runs on to midnight and stops there, so the night never ends (false by default).
+	EndlessNight: boolean
+	--- If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.
+	SeasonalDaylight: boolean
 	--- How a ClimateSeason's Length reads (`Enum.ClimateLengthUnit`): GameDays (the default) or RealMinutes.
 	LengthUnit: EnumClimateLengthUnit | "GameDays" | "RealMinutes"
 	--- Every random draw (fronts, storms) starts from it, so the same Seed gives the same year every time. 0 (the default) picks a new seed each Play and writes it here, so a run can be replayed.
@@ -5405,6 +5419,8 @@ declare extern type Climate extends Instance with
 	LapseRate: number
 	--- Whether it sets Lighting's ClockTime from the time of day in Day (true by default).
 	DrivesClock: boolean
+	--- Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.
+	DrivesWeather: boolean
 	--- Whether it sets the Clouds' Cover and Density from the storms: overcast through a storm, clearing after (true by default). Needs Clouds in Lighting.
 	DrivesClouds: boolean
 	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
@@ -5443,6 +5459,20 @@ declare extern type Climate extends Instance with
 	SeasonProgress: number
 	--- Read-only: whether rain, sleet or snow is falling now.
 	Storming: boolean
+	--- Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).
+	Year: number
+	--- Read-only: the day of the year, from 1 to DaysPerYear.
+	DayOfYear: number
+	--- Read-only: the day of the season, from 1.
+	DayOfSeason: number
+	--- Read-only: whether the sun is up now.
+	IsDaytime: boolean
+	--- Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.
+	SunriseTime: number
+	--- Read-only: the clock hour the sun sets today (18 on an equinox day).
+	SunsetTime: number
+	--- Read-only: how many hours the sun is up today, from 0 to 24.
+	DaylightHours: number
 	--- Read-only: how deep the snow lies now in the open, in studs.
 	SnowDepth: number
 	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
@@ -5453,6 +5483,16 @@ declare extern type Climate extends Instance with
 	LeafFall: number
 	--- Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
 	LeafLitter: number
+	--- Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).
+	DayStarted: Signal
+	--- Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.
+	Sunrise: Signal
+	--- Fires when the clock passes today's sunset (SunsetTime).
+	Sunset: Signal
+	--- Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).
+	SeasonChanged: Signal
+	--- Fires when a new year starts (the first day of spring). The handler gets the new Year.
+	YearStarted: Signal
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -5466,6 +5506,16 @@ declare extern type Climate extends Instance with
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
 	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
 	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
+	--- The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as "Spring 3, Year 1, 06:30", ready to show players.
+	function GetDate(self, day: number?): { Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }
+	--- When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.
+	function GetSunTimes(self, day: number?): (number, number, number)
+	--- Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.
+	function SetTime(self, hour: number): ()
+	--- A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.
+	function GetTimeSignal(self, hour: number): Signal
+	--- Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).
+	function AtTime(self, hour: number, handler: (hour: number) -> ()): Connection
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
@@ -8636,10 +8686,20 @@ declare extern type TerrainPath extends Instance with
 	Curbs: boolean
 	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
 	CurbHeight: number
-	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 	SidewalkWidth: number
-	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
+	Verge: number
+	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).
+	VergeSurface: any
+	--- Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+	TreeGrateSpacing: number
+	--- The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
+	TreeGrateShape: any
+	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
+	CurbRamps: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
@@ -9107,6 +9167,8 @@ declare extern type PlanRoof extends Instance with
 	Covering: any
 	--- If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 	BellyBand: boolean
+	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof.
+	GutterLayout: any
 	[string]: any
 end
 

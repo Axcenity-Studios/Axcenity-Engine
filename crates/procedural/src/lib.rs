@@ -54,6 +54,8 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_gutter_layout_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -108,6 +110,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod streetscape;
+#[cfg(test)]
+mod streetscape_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;

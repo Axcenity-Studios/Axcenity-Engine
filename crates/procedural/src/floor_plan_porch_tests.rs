@@ -31,6 +31,9 @@ fn house(world: &mut World) -> (InstanceId, InstanceId) {
         )
         .unwrap();
     world.set_parent(roof, Some(plan)).unwrap();
+    // Its porches' gutters too, as the house's roof has them: a gutter
+    // on every eave with a downspout at each end.
+    crate::floor_plan_roof_tests::at_every_end(world, roof);
     (plan, roof)
 }
 
