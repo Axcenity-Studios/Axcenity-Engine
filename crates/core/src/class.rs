@@ -3583,11 +3583,17 @@ impl ClassName {
                 ("Randomness", Value::Number(0.8)),
                 // Units it keeps from what the rules before it placed.
                 ("AvoidRadius", Value::Number(0.0)),
+                // Units round what the rules before it placed that it
+                // keeps within (pebbles round a tuft); 0 for anywhere.
+                ("GatherRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
                 // Whether it floats: it places only on water (the
                 // terrain's or painted), on the surface, such as duckweed.
                 ("Floats", Value::Bool(false)),
+                // Units from a water's edge, either side, that it keeps
+                // within (reeds round a pond); 0 for anywhere.
+                ("ShoreWidth", Value::Number(0.0)),
                 // Each is turned round its up a random number of degrees
                 // between these and scaled between these.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),

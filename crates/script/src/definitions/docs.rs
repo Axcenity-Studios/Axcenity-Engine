@@ -4145,6 +4145,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "GatherRadius",
+        "Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4152,6 +4157,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ScatterRule,
         "Floats",
         "If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "ShoreWidth",
+        "Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.",
     ),
     (
         ClassName::ScatterRule,

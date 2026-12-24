@@ -169,14 +169,15 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     grass: Some(WOODLAND_GRASS),
     pools: None,
 };
-/// The Swamp's open water: about a third of it, in pools some 5 m across
-/// and 35 cm deep at their middles (Paul's notes, 2026-12-24: open water
-/// that catches the sky between the reeds).
+/// The Swamp's open water: about half of it, in wide pools some 8 m
+/// across that run into each other, 35 cm deep at their middles (Paul's
+/// notes, 2026-12-24: open water that catches the sky between the reeds,
+/// then wide, joined-up pools rather than small, separate ones).
 pub const SWAMP_POOLS: BiomePools = BiomePools {
     pools: Pools {
-        share: 0.35,
+        share: 0.5,
         depth: 1.0,
-        size: 14.0,
+        size: 22.0,
         seed: 163,
     },
     look: SWAMP_WATER,
@@ -188,10 +189,11 @@ pub const SWAMP: BiomePreset = BiomePreset {
     name: "Swamp",
     ground: Some(ground(
         "Swamp Mud",
-        [0.2, 0.17, 0.12],
-        0.6,
+        [0.3, 0.25, 0.18],
+        // Wet: shinier than its map, catching the sky.
+        0.42,
         "swamp_mud",
-        [0.85, 0.85, 0.8],
+        [0.95, 0.95, 0.9],
     )),
     low: 0.0,
     high: 0.25,

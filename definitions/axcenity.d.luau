@@ -8518,10 +8518,14 @@ declare extern type ScatterRule extends Instance with
 	Randomness: number
 	--- Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 	AvoidRadius: number
+	--- Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
+	GatherRadius: number
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
 	--- If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
 	Floats: boolean
+	--- Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
+	ShoreWidth: number
 	--- Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each is its own size times a random number between X and Y. (0.85, 1.15) by default.
@@ -9062,6 +9066,7 @@ declare extern type PlanRoof extends Instance with
 	GableAccent: string
 	--- How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.
 	GableAccentWidth: number
+	--- What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.
 	Covering: any
 	[string]: any
 end

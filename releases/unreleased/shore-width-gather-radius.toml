@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Scatter rules can gather along water's edges and round other plants"
+details = "Scatter rules have two new settings: Shore Width keeps what they place near the edge of water, on the bank or in the shallows, and Gather Radius keeps it near what earlier rules placed. The Swamp biome uses them to crowd its banks with sedges, cattails, duckweed and fallen wood round wider, joined-up pools, on lighter, wetter mud. The Desert Dunes biome puts tiny pebbles and twigs round its grass tufts, and the Taiga Forest gets a thicker needle carpet, softer moss edges, more saplings and a few logs."
+features = ["terrain.studio"]
+prs = [1348]
