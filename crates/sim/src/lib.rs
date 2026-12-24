@@ -15,6 +15,7 @@ mod host;
 pub mod occlusion;
 pub mod one_shots;
 pub mod portals;
+pub mod rain_surfaces;
 pub mod rooms;
 mod schedule;
 mod steps;
@@ -47,6 +48,8 @@ mod outside_track_tests;
 #[cfg(test)]
 mod portals_tests;
 #[cfg(test)]
+mod rain_surfaces_tests;
+#[cfg(test)]
 mod rooms_tests;
 #[cfg(test)]
 mod socket_event_tests;
@@ -72,6 +75,7 @@ pub use host::{FrameCtx, HostIo};
 pub use occlusion::Occlusion;
 pub use one_shots::hear_one_shots;
 pub use portals::{Heard, Portal, Portals, SOUND_PORTAL};
+pub use rain_surfaces::RainSurfaces;
 pub use rooms::{PlanRoomSound, PlanRooms};
 pub use schedule::{Hosts, Schedule, Stage, Step};
 pub use weather_sounds::{Thunder, WeatherHeard, WeatherSounds};
