@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "Character Studio's Studio light has a soft front light, so eyes and faces read better"
-details = "The Studio stage's sun is high, so the eyes sat in the shadow of the brows. Studio and the Expressions page's face preview now add a soft light from in front of the face, a little above and to the side, and lower the exposure to match, so the face is no brighter overall but its shade is lifted."
+details = "The Studio stage's sun is high, so the eyes sat in the shadow of the brows and one side of the face was in shade. Studio and the Expressions page's face preview now light the face as a portrait is lit: a soft key light in front of the face, a little above and to the side, with the sun at half strength, so the face is brighter and evenly lit and still keeps its shape."
 features = []
 fixes = []
 introduces_issues = []

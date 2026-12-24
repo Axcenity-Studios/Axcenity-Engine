@@ -288,27 +288,32 @@ pub(super) fn apply(world: &mut World, lighting: Lighting, backdrop: Backdrop) {
 
 /// How high over level the Studio and Neutral stages' front light stands,
 /// seen from the face, in degrees, and how far round to the side away from
-/// the sun.
-const FRONT_LIGHT_UP: f32 = 25.0;
+/// the sun: a portrait's key light, 30 degrees round and a little up.
+const FRONT_LIGHT_UP: f32 = 15.0;
 const FRONT_LIGHT_ROUND: f32 = 30.0;
 /// How far the front light is from the face, and its size, in units (about
-/// 3 m off, a 1.4 m square: a softbox).
-const FRONT_LIGHT_DISTANCE: f32 = 9.0;
+/// 2 m off, a 0.9 m square: a softbox). Near and large, so its light wraps
+/// round the nose and cheeks and it is big enough to see in the eyes.
+const FRONT_LIGHT_DISTANCE: f32 = 5.5;
 const FRONT_LIGHT_SIZE: f32 = 2.5;
-/// How bright the front light is: lamps fall off with the square of the
-/// distance (plus 1), so at 8 units off this lights the face about a fifth
-/// as strongly as the sun (3) does.
-const FRONT_LIGHT_BRIGHTNESS: f32 = 1.2;
+/// How bright the front light is: with the sun at half
+/// (`FRONT_LIGHT_SUN`), it is the face's main light, so the sun's side no
+/// longer outweighs the other.
+const FRONT_LIGHT_BRIGHTNESS: f32 = 2.4;
+/// The share of the sun the Studio and Neutral stages keep beside the
+/// front light: enough to shape the head from above and light the body,
+/// not so much that one side of the face is in shade.
+const FRONT_LIGHT_SUN: f32 = 0.5;
 
 /// The soft front light of the Studio and Neutral stages: a softbox ahead
-/// of the face, 25 degrees up and a little to the side away from the sun
+/// of the face, 15 degrees up and 30 round to the side away from the sun
 /// (`sun`, toward it). The sun stands high, so without it both eyes sat in
-/// the brows' shadow and nothing in front put a light in them: the iris
-/// and pupil read as one dark disc (the faces work, 2026-12-24). Its
-/// light fills the eye sockets and under the nose and puts a catchlight in
-/// each eye; the exposure is lowered to match, so the skin isn't brighter
-/// overall. The character capture's `studio-front` light is the
-/// same (`player` `character_capture.rs`).
+/// the brows' shadow and nothing in front lit them: the iris and pupil
+/// read as one dark disc and the face was dim, its sun side outweighing
+/// the other (the faces work, 2026-12-24). A first, weaker version (1.2
+/// at 9 units, 25 degrees up, the exposure lowered to 0.88) only softened
+/// the shade. The character capture's `studio-front` light is the same
+/// (`player` `character_capture.rs`).
 pub fn front_light(sun: Vec3) -> axcenity_render::Light {
     let face = Vec3::new(0.0, HEIGHT * 0.92, 0.0);
     // The character faces -Z; round toward the side the sun isn't on.
@@ -335,11 +340,6 @@ pub fn front_light(sun: Vec3) -> axcenity_render::Light {
     }
 }
 
-/// The exposure under the front light, so the skin is no brighter overall
-/// for it: the light lifts the shade (the eye sockets, under the nose) and
-/// the lit side gives back as much.
-const FRONT_LIGHT_EXPOSURE: f32 = 0.88;
-
 /// Whether `lighting` has the front light: the Studio and Neutral stages
 /// (the others are outdoors, or night).
 fn has_front_light(lighting: Lighting) -> bool {
@@ -347,11 +347,12 @@ fn has_front_light(lighting: Lighting) -> bool {
 }
 
 /// Adds the stage's own lights to `list`: the front light under the
-/// Studio and Neutral lighting ([`front_light`]).
+/// Studio and Neutral lighting ([`front_light`]), with the sun at
+/// `FRONT_LIGHT_SUN` of its strength.
 pub(super) fn stage_lights(list: &mut axcenity_render::DrawList, lighting: Lighting) {
     if has_front_light(lighting) {
         list.lights.push(front_light(list.sun.direction));
-        list.post.exposure *= FRONT_LIGHT_EXPOSURE;
+        list.sun.intensity *= FRONT_LIGHT_SUN;
     }
 }
 
@@ -388,5 +389,28 @@ mod tests {
         }
         assert!(has_front_light(Lighting::Studio) && has_front_light(Lighting::Neutral));
         assert!(!has_front_light(Lighting::Sunset) && !has_front_light(Lighting::Daylight));
+    }
+
+    /// Under the Studio lighting the front light is the face's key: it is
+    /// added and the sun kept at half; outdoors nothing changes.
+    #[test]
+    fn the_studio_keeps_half_the_sun_beside_its_front_light() {
+        let empty = || {
+            let mut list = axcenity_scene::build_draw_list(
+                &World::new(),
+                &axcenity_assets::Assets::default(),
+                ViewPreset::Face.orbit().camera(),
+            );
+            list.sun.intensity = 3.0;
+            list
+        };
+        let mut studio = empty();
+        stage_lights(&mut studio, Lighting::Studio);
+        assert_eq!(studio.lights.len(), 1);
+        assert_eq!(studio.sun.intensity, 3.0 * FRONT_LIGHT_SUN);
+        let mut outdoors = empty();
+        stage_lights(&mut outdoors, Lighting::Daylight);
+        assert!(outdoors.lights.is_empty());
+        assert_eq!(outdoors.sun.intensity, 3.0);
     }
 }

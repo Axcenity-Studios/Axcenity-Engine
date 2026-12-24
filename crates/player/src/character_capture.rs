@@ -522,20 +522,21 @@ pub(crate) struct Lit {
 }
 
 /// Character Studio's soft front light (editor `character_workspace/stage.rs`
-/// `front_light`, kept the same): a 2.5-unit softbox 9 units from the
-/// face, 25 degrees up and 30 round to the side away from the sun (`sun`,
-/// toward it), brightness 1.2, with the exposure 0.88 times, for the eyes'
-/// catchlights and the shade under the brows. The character stands facing -Z.
+/// `front_light`, kept the same): a 2.5-unit softbox 5.5 units from the
+/// face, 15 degrees up and 30 round to the side away from the sun (`sun`,
+/// toward it), brightness 2.4, with the sun at half its strength: a
+/// portrait's key light, for the eyes and the shade under the brows. The
+/// character stands facing -Z.
 fn front_light(sun: Vec3) -> axcenity_render::Light {
     let face = Vec3::new(0.0, 4.6, 0.0);
     let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
-    let (round, up) = ((side * 30.0f32).to_radians(), 25.0f32.to_radians());
+    let (round, up) = ((side * 30.0f32).to_radians(), 15.0f32.to_radians());
     let out = Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos());
     axcenity_render::Light {
-        position: face + out * 9.0,
+        position: face + out * 5.5,
         color: [1.0, 0.98, 0.95],
-        brightness: 1.2,
-        range: 27.0,
+        brightness: 2.4,
+        range: 16.5,
         cone: None,
         rect: Some(axcenity_render::RectArea {
             direction: -out,
@@ -1365,7 +1366,7 @@ pub(crate) fn draw_staged(
                 }
                 if light.front {
                     list.lights.push(front_light(list.sun.direction));
-                    list.post.exposure *= 0.88;
+                    list.sun.intensity *= 0.5;
                 }
                 renderer.render(&list).map_err(|err| err.to_string())?;
                 device
