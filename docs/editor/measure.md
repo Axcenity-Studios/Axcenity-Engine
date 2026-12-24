@@ -45,6 +45,15 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 - **Stairs** (straight ones; L, U and spiral aren't checked yet) are measured from what they built, not from their settings. Rays go down onto the stair's own parts every 0.05 units along its line to find each riser and tread, from the floor at its foot to the top of its last riser. A "tread" longer than 2.5 units is a landing and isn't checked. Rays then go up from just past each nosing, past the stair's own parts, to whatever is overhead: the floor above, a beam or a part placed by hand. The note gives how many risers there are, the tallest riser, the shallowest tread and the least headroom. A line marks where the headroom is least.
 - The limits are residential ones, and a project can't change them yet. Ramps come with the building tools thread's PlanRamp, whose MaxGrade (1:12 by default) the overlay will read.
 
+## Overlaps
+
+**Shape > Measure > Overlaps** (or search "overlaps", "interference", "clash") is the interference check (tool comparison stage 9; Fusion's Interference, Revit's clash checks). It lists the parts that go into each other, deepest first, in a window. With something selected it checks only those objects and what's inside them; with nothing selected, the whole Workspace. Each row names both parts and how far one goes into the other (in the length unit chosen in Settings, or "overlap" when two triangle-mesh shapes can't say how far). Clicking a row picks both and frames them in the Scene View, and **Check Again** checks the same objects as they are now. Nothing in the world changes.
+
+- The shapes are the colliders physics uses (`axcenity_physics::overlaps`, `physics/src/overlaps.rs`), whether or not `CanCollide` is on, so a MeshPart counts by its collision shape (its hull, or its pieces with a precise fidelity). Terrains aren't checked.
+- Parts that only touch (stacked bricks, a wall standing on a floor) don't count: an overlap has to be deeper than 1 mm.
+- The pieces one generator makes (all of a floor plan's walls, floors and roofs; a road's pieces) aren't checked against each other, since they're meant to meet. A part placed through a wall is.
+- Code: the window and button are `editor/src/app/overlaps.rs`. Tests: `physics` `overlaps::tests`, the editor's `app::overlaps::tests`.
+
 ## Section views
 
 **Model > Measure > Section** (search "section", "cutaway" or "plan view") cuts the Scene View open. It starts as a plan view: everything more than 1.2 m (4 ft, about 3.4 units) above the bottom of the selection, or above the ground with nothing selected, is cut away. The **Section** panel at the bottom left sets how:

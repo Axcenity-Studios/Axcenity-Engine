@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Check which parts overlap"
+details = "Shape > Measure > Overlaps lists the parts that go into each other, in the selection or the whole Workspace, deepest first, with how far one goes into the other. Click a pair to pick and look at both. Parts that only touch don't count, and a floor plan's own walls and floors aren't checked against each other."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
