@@ -10,8 +10,9 @@
 //!   top, so it reads as slabs rather than one long ribbon ([`slabs`]).
 //! - **Planting strip** (`Verge`): a strip between the curb and the
 //!   sidewalk, of grass (the ground itself, which Apply lifts to the
-//!   curb's top), bark mulch or brick pavers. A paver strip can hold cast
-//!   iron tree grates ([`tree_grates`]) every `TreeGrateSpacing` units.
+//!   curb's top), bark mulch or brick pavers, holding street trees and
+//!   benches ([`strip_furniture`](crate::strip_furniture)); in a paver
+//!   strip each tree stands in a cast iron grate ([`tree_grates`]).
 //! - **Curb ramps** (`CurbRamps`): where two curbed roads meet, each
 //!   corner's curb drops flush with the gutter at the middle of its arc
 //!   and the sidewalk slopes down to it at about 1:12, its sides flared,
@@ -87,6 +88,8 @@ const GRATE_RIB: f64 = 0.05;
 /// The width of the steel angle frame a grate sits in (50 mm), flush with
 /// the pavers round it.
 const GRATE_ANGLE: f64 = 0.05 / 0.35;
+/// Units the paver strip leaves open each way along it for a grate.
+pub(crate) const GRATE_HOLE: f64 = GRATE / 2.0 + GRATE_ANGLE;
 /// Units the mulch in a tree pit lies below the grate's top: just above
 /// the ground Apply lays behind a curb, so no grass shows through.
 const PIT_DEPTH: f64 = 0.035;
@@ -457,7 +460,7 @@ pub(crate) fn lay_pavers(part: &mut Body, line: &[DVec3], run: &[DVec3], from: f
 }
 
 /// How far along `run` (seen from above) the point nearest `p` is.
-fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
+pub(crate) fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
     let flat2 = |v: DVec3| DVec2::new(v.x, v.z);
     let q = flat2(p);
     let (mut best, mut best_along, mut walked) = (f64::MAX, 0.0, 0.0);
@@ -479,7 +482,7 @@ fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
 }
 
 /// A hash of where `at` is seen from above, to a tenth of a unit.
-fn place_hash(at: DVec3) -> u64 {
+pub(crate) fn place_hash(at: DVec3) -> u64 {
     let key = [(at.x * 10.0).round() as i64, (at.z * 10.0).round() as i64];
     let bytes: Vec<u8> = key.iter().flat_map(|v| v.to_le_bytes()).collect();
     crate::terrain_scatter::fnv(&bytes)
@@ -896,7 +899,13 @@ impl Seat {
 
     /// A bar from (x0, z0) to (x1, z1), `depth` deep from `from` below
     /// the top.
-    pub(crate) fn bar(&self, (x0, x1): (f64, f64), (z0, z1): (f64, f64), from: f64, depth: f64) -> Body {
+    pub(crate) fn bar(
+        &self,
+        (x0, x1): (f64, f64),
+        (z0, z1): (f64, f64),
+        from: f64,
+        depth: f64,
+    ) -> Body {
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hz) = ((x1 - x0).abs() / 2.0, (z1 - z0).abs() / 2.0);
         if hx < 1e-3 || hz < 1e-3 || depth < 1e-3 {
@@ -940,7 +949,13 @@ fn face(body: &mut Body, points: [DVec3; 3], facing: DVec3, smooth: Option<[DVec
 /// down to `bottom` (below the grate's top): its top, the wall along the
 /// rim facing away from the apex, smoothly shaded where `smooth`, and the
 /// two straight walls from the apex. One convex piece per fan triangle.
-pub(crate) fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smooth: bool) -> Body {
+pub(crate) fn fan(
+    seat: &Seat,
+    apex: DVec2,
+    rim: &[DVec2],
+    (top, bottom): (f64, f64),
+    smooth: bool,
+) -> Body {
     let mut body = Body::default();
     let up = |p: DVec2| seat.at(p.x, -top, p.y);
     let down = |p: DVec2| seat.at(p.x, -bottom, p.y);
@@ -1047,16 +1062,16 @@ pub(crate) fn ring_band(
 }
 
 /// Cast iron tree grates in a paver strip along `open` (the line on its
-/// `left` or right), one every `spacing` units along each of `runs` (the
-/// stretches the strip is laid), from `inner` to `outer` units out at
-/// `top`, each of `shape`, seated in a steel angle frame flush with the
-/// pavers and over a pit of mulch, pavers laid round it to the strip's
-/// edges. Returns the stretches the strip must leave open for them.
+/// `left` or right), one under each street tree, at `alongs` (planned by
+/// [`strip_furniture::plan`](crate::strip_furniture::plan)), from `inner`
+/// to `outer` units out at `top`, each of `shape`, seated in a steel angle
+/// frame flush with the pavers and over a pit of mulch, pavers laid round
+/// it to the strip's edges. Returns the stretches the strip must leave
+/// open for them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tree_grates(
     open: &[DVec3],
-    runs: &[(f64, f64)],
-    spacing: f64,
+    alongs: &[f64],
     (inner, outer): (f64, f64),
     top: f64,
     bottom: f64,
@@ -1067,7 +1082,7 @@ pub(crate) fn tree_grates(
     let mut holes = Vec::new();
     let width = outer - inner;
     let size = GRATE.min(width - 2.0 * GRATE_ANGLE - 0.1);
-    if spacing <= size + 1.0 || size < 1.5 {
+    if size < 1.5 {
         return holes;
     }
     let middle = (inner + outer) / 2.0 * if left { -1.0 } else { 1.0 };
@@ -1077,66 +1092,56 @@ pub(crate) fn tree_grates(
     let (pavers, paver_color) =
         verge_look(VergeSurface::Pavers).unwrap_or((Material::Brick, PAVERS));
     let depth = top - bottom;
-    for &(a, b) in runs {
-        // Spots centred in the run, a whole spacing apart, each with room.
-        let room = b - a - 2.0 * hole - 2.0;
-        if room < 0.0 {
-            continue;
+    for &along in alongs {
+        let (at, way) = at_along(open, along);
+        let right = right_of(way);
+        let center = DVec3::new(at.x, at.y + top, at.z) + right * middle;
+        let seat = Seat {
+            top: center,
+            right,
+            way,
+        };
+        let (grate, frame, pit, fill) = match shape {
+            GrateShape::Square => square_grate(&seat, half, hole, depth),
+            GrateShape::Round => round_grate(&seat, half, hole, depth),
+        };
+        put(
+            pieces,
+            "TreeGrates",
+            grate,
+            Material::Metal,
+            CAST_IRON,
+            true,
+        );
+        put(
+            pieces,
+            "TreeGrateFrames",
+            frame,
+            Material::Metal,
+            STEEL,
+            true,
+        );
+        put(pieces, "TreePits", pit, Material::Wood, MULCH, true);
+        // Pavers between the frame and the strip's edges.
+        let mut fill = fill;
+        for (from, to) in [(-width / 2.0, -hole), (hole, width / 2.0)] {
+            add(&mut fill, seat.bar((from, to), (-hole, hole), 0.0, depth));
         }
-        let count = (room / spacing).floor() as usize + 1;
-        let start = a + (b - a - (count - 1) as f64 * spacing) / 2.0;
-        for k in 0..count {
-            let along = start + k as f64 * spacing;
-            let (at, way) = at_along(open, along);
-            let right = right_of(way);
-            let center = DVec3::new(at.x, at.y + top, at.z) + right * middle;
-            let seat = Seat {
-                top: center,
-                right,
-                way,
-            };
-            let (grate, frame, pit, fill) = match shape {
-                GrateShape::Square => square_grate(&seat, half, hole, depth),
-                GrateShape::Round => round_grate(&seat, half, hole, depth),
-            };
-            put(
-                pieces,
-                "TreeGrates",
-                grate,
-                Material::Metal,
-                CAST_IRON,
-                true,
-            );
-            put(
-                pieces,
-                "TreeGrateFrames",
-                frame,
-                Material::Metal,
-                STEEL,
-                true,
-            );
-            put(pieces, "TreePits", pit, Material::Wood, MULCH, true);
-            // Pavers between the frame and the strip's edges.
-            let mut fill = fill;
-            for (from, to) in [(-width / 2.0, -hole), (hole, width / 2.0)] {
-                add(&mut fill, seat.bar((from, to), (-hole, hole), 0.0, depth));
-            }
-            // Laid as the strip's are ([`paver_uv`]), so their courses run
-            // straight on through and the frame cuts them.
-            fill.uvs = fill
-                .positions
-                .iter()
-                .map(|p| {
-                    let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
-                    paver_uv(open, along + (p - seat.top).dot(way), p, left)
-                })
-                .collect();
-            put(pieces, "Verge", fill, pavers, paver_color, true);
-            if let Some(strip) = pieces.iter_mut().find(|p| p.name == "Verge") {
-                strip.variant = PAVER_MATERIAL.to_owned();
-            }
-            holes.push((along - hole, along + hole));
+        // Laid as the strip's are ([`paver_uv`]), so their courses run
+        // straight on through and the frame cuts them.
+        fill.uvs = fill
+            .positions
+            .iter()
+            .map(|p| {
+                let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+                paver_uv(open, along + (p - seat.top).dot(way), p, left)
+            })
+            .collect();
+        put(pieces, "Verge", fill, pavers, paver_color, true);
+        if let Some(strip) = pieces.iter_mut().find(|p| p.name == "Verge") {
+            strip.variant = PAVER_MATERIAL.to_owned();
         }
+        holes.push((along - hole, along + hole));
     }
     holes
 }

@@ -758,6 +758,66 @@ impl EditorApp {
         }
     }
 
+    /// Writes into the project the recipe and model of each kind of street
+    /// tree a road's planting strip stands (`StreetTree`), the first time
+    /// one is used and it isn't there (a recipe edited in the Tree Studio
+    /// is kept, and its model grown again when it's newer). Run after the
+    /// generators, so the trees are drawn as soon as they're written.
+    pub(super) fn install_used_street_trees(&mut self) {
+        use axcenity_procedural::strip_furniture::StreetTree;
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // The kinds already looked for in a project, so each is looked
+        // for once.
+        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<StreetTree>)>> =
+            std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
+            *there = Some((project.clone(), Vec::new()));
+        }
+        let Some((_, known)) = there.as_mut() else {
+            return;
+        };
+        if known.len() == StreetTree::ALL.len() {
+            return;
+        }
+        let mut used = Vec::new();
+        for path in self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        }) {
+            let Some(path) = self.world.get(path) else {
+                continue;
+            };
+            for &child in path.children() {
+                let mesh = self
+                    .world
+                    .get(child)
+                    .and_then(|part| part.property("MeshId"))
+                    .and_then(Value::as_str);
+                if let Some(kind) = StreetTree::ALL
+                    .into_iter()
+                    .find(|kind| Some(kind.mesh_id().as_str()) == mesh)
+                    && !known.contains(&kind)
+                    && !used.contains(&kind)
+                {
+                    used.push(kind);
+                }
+            }
+        }
+        for kind in used {
+            // Not tried again, whether it's written or not.
+            known.push(kind);
+            match super::trees::tree_files_named(&project, &kind.file_stem(), || kind.recipe()) {
+                Ok(files) => self.assets.forget(&files.mesh_id),
+                Err(error) => self.output.warning(format!(
+                    "The street trees' model {} couldn't be written: {error}.",
+                    kind.mesh_id()
+                )),
+            }
+        }
+    }
+
     /// Writes into the project the pictures of the wear decals roads have
     /// laid (`Wear` above 0) that aren't there yet: each road uses a few
     /// looks of each kind (`wear_decals::LOOKS_A_ROAD`), made once and

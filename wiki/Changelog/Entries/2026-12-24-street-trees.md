@@ -1,0 +1,8 @@
+---
+date: 2026-12-24
+history: Splines and procedural: street trees and benches in a planting strip
+pages: Engine-Systems/Splines-and-Procedural
+by: Claude
+---
+
+- **Street trees and benches** (procedural `strip_furniture.rs`, from Paul's review of the sidewalk pictures, where empty tree grates read as manholes): a planting strip's trees are the engine's own (TerrainPath `StreetTree`, presets grown young by `StreetTree::recipe`, StreetTree MeshParts over "TreeTrunks" colliders; the editor's `install_used_street_trees` writes `assets/trees/Street<Species>`), every `TreeGrateSpacing` units, clear of junctions (7.5 m) and street lights (3 m); a paver strip's grates lie only under trees (`tree_grates` takes the planned spots), and `StripBenches` sets benches between them. `docs/architecture/splines.md`, Sidewalks, planting strips.

@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "terrain"
+title = "Street trees and benches in a planting strip"
+details = "A street's planting strip now holds real street trees (the engine's own Maple, Oak, Birch or Poplar, grown young and limbed up over the sidewalk) every TreeGrateSpacing units, kept clear of corners, curb ramps and street lights. In a paver strip each tree stands in a cast iron grate, and a grate is laid only where a tree stands, so a strip without trees has no empty grates. A paver strip also gets benches facing the sidewalk between every few trees (StripBenches). The trees' trunks are solid, their crowns aren't. The editor writes each kind's recipe and model into the project the first time, so it can be opened in the Tree Studio. Set them in the Roads panel (Trees, Tree kind, Benches) or on the road's properties (TreeGrateSpacing, StreetTree, StripBenches)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []

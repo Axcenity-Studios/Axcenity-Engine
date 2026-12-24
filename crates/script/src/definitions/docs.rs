@@ -4486,7 +4486,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "TreeGrateSpacing",
-        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+        "Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetTree",
+        "The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StripBenches",
+        "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),
     (
         ClassName::TerrainPath,

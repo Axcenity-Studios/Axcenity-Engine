@@ -124,8 +124,11 @@ pub mod sketch;
 mod sketch_tests;
 pub mod bikeways;
 pub mod streetscape;
+pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+#[cfg(test)]
+mod strip_furniture_tests;
 #[cfg(test)]
 mod bikeways_tests;
 pub mod structures;

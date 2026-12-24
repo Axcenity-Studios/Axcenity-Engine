@@ -26,6 +26,7 @@ use glam::{Vec2, Vec3};
 use crate::bikeways::BikeLane;
 use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
+use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -89,10 +90,14 @@ pub struct PathSettings {
     /// only with a sidewalk.
     pub verge: f32,
     pub verge_surface: VergeSurface,
-    /// Units between tree grates in a paver strip, 0 for none, and their
-    /// shape.
+    /// Units between the street trees in the planting strip, 0 for none
+    /// ([`strip_furniture`](crate::strip_furniture)), the shape of their
+    /// grates in a paver strip, their kind, and whether a paver strip
+    /// holds benches.
     pub tree_grates: f32,
     pub grate_shape: GrateShape,
+    pub street_tree: StreetTree,
+    pub strip_benches: bool,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
@@ -296,6 +301,8 @@ impl PathSettings {
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
             grate_shape: GrateShape::from_name(item("TreeGrateShape")),
+            street_tree: StreetTree::from_name(item("StreetTree")),
+            strip_benches: instance.property("StripBenches") != Some(&Value::Bool(false)),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
