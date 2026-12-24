@@ -908,9 +908,9 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     assert_eq!(app.history.undo_label(), Some("Add Skylight"));
     let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
     assert_eq!(app.selected, Some(light));
-    // A curb of four sides, its flashing collar (on each side a sheet
-    // lying on the slope and one turned up against the curb) and its glass.
-    assert_eq!(app.world.get(light).unwrap().children().len(), 4 + 8 + 1);
+    // A curb of four sides, its glass and the eight flashing sheets
+    // round it.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
     app.plan_action(PlanAction::SetStairPoints(vec![(
         (light, true),
         Vec2::new(10.0, 16.0),
@@ -921,7 +921,7 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         app.world.get(light).unwrap().property("Point"),
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
-    assert_eq!(app.world.get(light).unwrap().children().len(), 4 + 8 + 1);
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
 }
 
 #[test]
