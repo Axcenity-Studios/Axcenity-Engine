@@ -185,16 +185,17 @@ def fern_maps(src: Path, out: Path):
 
 def litter_maps(src: Path, out: Path):
     """Leaf Set 012's eight dry oak leaves, each half size in a 4 x 8 grid
-    of 256 x 128 cells, three times over: fresh tan, orange-brown and an
-    older, damp brown, as a forest floor's are (lighter than the soil they
-    lie on, which is what makes them read as leaves)."""
+    of 256 x 128 cells, four times over: dry pale tan-ochre, orange-brown,
+    an older brown and dark, damp leaves, as a forest floor's are (the dry ones
+    lighter than the soil they lie on, which is what makes them read as
+    leaves; the damp ones lie beneath and at the rim)."""
     folder = src / "LeafSet012"
     rgb = load(folder / "LeafSet012_1K-JPG_Color.jpg", size=(1024, 1024))
     alpha = load(folder / "LeafSet012_1K-JPG_Opacity.jpg", "L", (1024, 1024))
     normal = load(folder / "LeafSet012_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     rough = load(folder / "LeafSet012_1K-JPG_Roughness.jpg", "L", (1024, 1024))
     solid = alpha > 0.5
-    looks = [(156, 112, 64), (138, 84, 42), (104, 72, 46)]
+    looks = [(184, 144, 84), (150, 100, 52), (112, 76, 46), (70, 50, 34)]
     atlas = np.zeros((1024, 1024, 3), np.float32)
     atlas_alpha = np.zeros((1024, 1024), np.float32)
     atlas_normal = np.zeros((1024, 1024, 3), np.float32) + [0.5, 0.5, 1.0]
@@ -279,7 +280,7 @@ def moss_maps(src: Path, out: Path):
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
-    rgb = graded(rgb, (74, 94, 32))
+    rgb = graded(rgb, (80, 102, 30))
     # Cushion moss isn't one green: brighter, yellower clumps and darker,
     # browner hollows, in patches a few centimetres across.
     rng = np.random.default_rng(41)
@@ -305,6 +306,25 @@ def moss_maps(src: Path, out: Path):
     save_png(out / "moss_color.png", atlas, alpha)
     save_jpg(out / "moss_normal.jpg", normal[:512])
     save_jpg(out / "moss_orm.jpg", orm(ao[:512], rough[:512]))
+    # The velvet: a shell a few millimetres above the cushion showing only
+    # scattered moss tips, brighter and yellower where they catch the light.
+    # It reaches a little past the cushion's rim, thinning out, so the edge
+    # is soft instead of cut.
+    grown = np.asarray(
+        Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15)).filter(
+            ImageFilter.GaussianBlur(6)
+        ),
+        np.float32,
+    ) / 255.0
+    # At half size: the tips are specks, and noise doesn't compress.
+    grown = grown[::2, ::2]
+    tips = rng.random(grown.shape) < 0.42 * np.clip(grown * 1.4, 0, 1)
+    fuzz = np.where(tips, 1.0, 0.0)
+    # Olive to yellow-green, so the cushion's top still reads in shade.
+    tip_color = np.clip(atlas[::2, ::2] * np.array([1.55, 1.45, 0.75]), 0, 1)
+    save_png(out / "mossfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
+    save_jpg(out / "mossfuzz_normal.jpg", normal[:512:2, ::2])
+    save_jpg(out / "mossfuzz_orm.jpg", orm(np.clip(ao[:512:2, ::2] * 0.5 + 0.5, 0, 1), rough[:512:2, ::2]))
     return [(0.0, 0.5, 0.0, 1.0), (0.5, 1.0, 0.0, 1.0)]
 
 
@@ -408,6 +428,16 @@ def mesh_object(name: str, vertices, faces, uvs, mat, smooth=True):
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+def joined(target, other):
+    """Joins `other` into `target` (one object, both materials)."""
+    bpy = blender()
+    for o in bpy.context.scene.objects:
+        o.select_set(o in (target, other))
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.join()
+    return target
 
 
 class Builder:
@@ -521,55 +551,87 @@ def fern(name, maps, rects, size, fronds, seed):
     return objects
 
 
-def leaf_card(builder, rect, centre, length, yaw, curl, tilt, lift):
-    """A leaf lying on the ground: a 2 x 2 card folded along its midrib,
-    its ends curled up a little, `lift` above the ground."""
+def leaf_card(builder, rect, centre, length, yaw, curl, tilt, lift, cup=0.0, roll=0.0):
+    """A leaf lying on the ground: a card folded along its midrib, its ends
+    curled up by `curl`, its sides rolled up by `cup` (a dry leaf's edges
+    curl in), tipped sideways by `roll`, `lift` above the ground. A cupped
+    leaf gets five columns across so its rolled edges stay round."""
     u0, u1, v0, v1 = rect
     width = length * (v1 - v0) / (u1 - u0)
     along = (math.cos(yaw), math.sin(yaw), 0.0)
     across = (-math.sin(yaw), math.cos(yaw), 0.0)
+    columns = 5 if cup > 0.5 else 3
     rows = []
     for r in range(3):
-        a = (r - 1) / 1.0  # -1, 0, 1 along the leaf
+        a = r - 1.0  # -1, 0, 1 along the leaf
         row = []
-        for c in range(3):
-            b = (c - 1) / 1.0
+        for c in range(columns):
+            b = c / (columns - 1) * 2 - 1
             height = lift + curl * (a * a) * length * 0.25 + curl * 0.35 * abs(b) * width * 0.3
-            height += tilt * a * length * 0.5
+            height += cup * b * b * width * 0.45
+            height += tilt * a * length * 0.5 + roll * b * width * 0.5
+            # Rolled edges draw in towards the midrib.
+            inward = 1 - 0.18 * cup * b * b
             point = add(
                 add(centre, scale(along, a * length / 2)),
-                scale(across, b * width / 2),
+                scale(across, b * inward * width / 2),
             )
             row.append(add(point, (0.0, 0.0, height)))
         rows.append(row)
 
     def uv_of(r, c):
-        return (u0 + (u1 - u0) * r / 2, v0 + (v1 - v0) * c / 2)
+        return (u0 + (u1 - u0) * r / 2, v0 + (v1 - v0) * c / (columns - 1))
 
     builder.grid(rows, uv_of)
 
 
-def litter(name, maps, cells, leaves, radius, seed):
-    """A drift of fallen leaves, thickest in its middle, the ones on top
-    lying a little higher, in three levels of detail."""
+def litter(name, maps, cells, leaves, radius, seed, spread=1.3):
+    """A blanket of fallen leaves, overlapping, thickest in its middle
+    (`spread` above 1 gathers them there). The leaves laid first, at the
+    bottom, are the older, damp dark ones; those on top are drier and
+    paler. A quarter lie flat, the rest curl at their ends and roll up at
+    their edges, so they catch the light at different angles. Near the rim
+    they lie lower and flatter, so the drift fades into the ground instead
+    of ending in a step. Three levels of detail, the far ones keeping the
+    top leaves."""
     mat = material("Litter", maps, "litter", {})
     rng = random.Random(seed)
+    looks = len(cells) // 8
     placed = []
     for i in range(leaves):
-        distance = radius * math.sqrt(rng.random()) ** 1.3
+        layer = i / leaves
+        reach = math.sqrt(rng.random()) ** spread
+        distance = radius * reach
         angle = rng.uniform(0, math.tau)
         centre = (distance * math.cos(angle), distance * math.sin(angle), 0.0)
-        # Dry oak leaves 7 to 12 cm long.
-        length = rng.uniform(0.1, 0.16) * UNITS_PER_METRE
+        # Old, damp leaves below; fresher, paler ones above.
+        if layer < 0.4:
+            look = rng.choice([looks - 1, looks - 1, looks - 2])
+        else:
+            # A quarter of the top leaves (about 15% of them all) are the
+            # dry pale ones, which break up the brown from a distance.
+            look = rng.choices([0, 1, 2, looks - 1], [25, 35, 25, 15])[0]
+        shape = rng.random()
+        if shape < 0.25:
+            curl, cup = rng.uniform(0.05, 0.2), 0.0
+        elif shape < 0.7:
+            curl, cup = rng.uniform(0.3, 0.7), rng.uniform(0.1, 0.5)
+        else:
+            curl, cup = rng.uniform(0.6, 1.2), rng.uniform(0.6, 1.3)
+        rim = max(0.0, (reach - 0.6) / 0.4)
+        # Leaves 6 to 16 cm long, most of them oak-sized.
+        length = rng.triangular(0.06, 0.16, 0.11) * UNITS_PER_METRE
         placed.append(
             dict(
-                rect=cells[rng.randrange(len(cells))],
+                rect=cells[look * 8 + rng.randrange(8)],
                 centre=centre,
                 length=length,
                 yaw=rng.uniform(0, math.tau),
-                curl=rng.uniform(0.1, 0.6),
+                curl=curl * (1 - 0.6 * rim),
                 tilt=rng.uniform(-0.12, 0.12),
-                lift=(0.002 + 0.015 * i / leaves) * UNITS_PER_METRE,
+                lift=(0.002 + 0.02 * layer * (1 - 0.8 * rim)) * UNITS_PER_METRE,
+                cup=cup * (1 - 0.6 * rim),
+                roll=rng.uniform(-0.15, 0.15),
             )
         )
     objects = []
@@ -587,8 +649,11 @@ def litter(name, maps, cells, leaves, radius, seed):
 def moss(name, maps, rect, size, seed):
     """A cushion of moss: a disc lifted into hummocks (clumps a few
     centimetres high, the way cushion moss grows), its rim cut out by the
-    map, sunk a little at the edge so it meets the ground."""
+    map, sunk a little at the edge so it meets the ground. Up close a
+    second shell just above it shows scattered moss tips, which gives the
+    cushion its velvet and softens its rim."""
     mat = material("Moss", maps, "moss", {})
+    velvet = material("MossTips", maps, "mossfuzz", {})
     u0, u1, v0, v1 = rect
     rng = random.Random(seed)
     half = size / 2
@@ -598,14 +663,14 @@ def moss(name, maps, rect, size, seed):
             rng.uniform(-0.8, 0.8) * half,
             rng.uniform(-0.8, 0.8) * half,
             rng.uniform(0.04, 0.10) * metre,
-            rng.uniform(0.012, 0.035) * metre,
+            rng.uniform(0.02, 0.055) * metre,
         )
         for _ in range(int(14 * size / metre / 0.7) + 6)
     ]
 
     def height(x, y):
         d = math.hypot(x, y) / half
-        lift = max(0.0, 1 - d * d) * 0.02 * metre
+        lift = max(0.0, 1 - d * d) * 0.03 * metre
         for cx, cy, radius, top in clumps:
             r = math.hypot(x - cx, y - cy) / radius
             if r < 1:
@@ -630,50 +695,88 @@ def moss(name, maps, rect, size, seed):
 
         builder.grid(rows, uv_of)
         suffix = "" if level == 0 else f"_LOD{level}"
-        objects.append(builder.add_object(f"{name}{suffix}", mat))
+        cushion = builder.add_object(f"{name}{suffix}", mat)
+        # The tips' shell is part of the same object at every level, so
+        # each copy has both materials (copies match the full one by
+        # material).
+        shell = Builder()
+        shell.grid([[(x, y, z + 0.006 * metre) for x, y, z in row] for row in rows], uv_of)
+        joined(cushion, shell.add_object(f"{name}Tips{suffix}", velvet))
+        objects.append(cushion)
     return objects
 
 
 def twig_maps(src: Path, out: Path):
     """Bark for the twigs: the tree textures' mossy Bark 016 set, made
     small (a twig is a centimetre across) and graded to the weathered
-    grey-brown of dead wood that has lain a winter."""
+    grey-brown of dead wood that has lain a winter. A twig's faces take
+    the first quarter of the map across (`twig`), round its girth, so that
+    quarter is shaded by where the face looks: soil-dark and damp under
+    the twig, a green film of moss along its top."""
     trees = HERE.parent / "trees" / "textures"
-    color = load(trees / "bark_mossy_color.jpg", size=(512, 512))
-    save_png(out / "twig_color.png", graded(color, (112, 98, 80)))
+    color = graded(load(trees / "bark_mossy_color.jpg", size=(512, 512)), (112, 98, 80))
+    x = np.arange(512)
+    angle = (x % 128) / 128 * math.tau
+    under = np.clip(-np.sin(angle), 0, 1)[None, :, None] ** 1.5
+    top = np.clip(np.sin(angle), 0, 1)[None, :, None] ** 3
+    soil = np.array([0.18, 0.13, 0.09])
+    moss = np.array([0.36, 0.42, 0.16])
+    color = color * (1 - 0.6 * under) + soil * 0.6 * under
+    color = color * (1 - 0.3 * top) + moss * 0.3 * top
+    save_png(out / "twig_color.png", np.clip(color, 0, 1))
     for kind in ("normal", "orm"):
         image = Image.open(trees / f"bark_mossy_{kind}.jpg").convert("RGB").resize((512, 512), Image.LANCZOS)
         image.save(out / f"twig_{kind}.jpg", quality=90)
 
 
-def twig(builder, start, yaw, length, radius, sides, segments, rng, bend):
-    """One twig lying on the ground: a tapering tube along a gently bent
-    line, resting on its own thickness; returns points along it for forks."""
+FINE = 8  # a twig's path is laid out in this many steps at every level
+
+
+def twig(builder, start, yaw, length, radius, sides, segments, seed, bend, sink=True):
+    """One twig lying on the ground: a tapering, knobbly tube along a
+    crooked line, resting on its own thickness and lifted a little in the
+    middle, its ends pressed into the soil (`sink`) so it lies in the
+    litter rather than on it. Its path and knobs come from `seed` in
+    `FINE` steps whatever `segments` (which divides it) is, so the levels
+    of detail lie in the same place. Returns points along it for forks."""
+    rng = random.Random(seed)
+    path = [(start[0], start[1], yaw)]
+    heading = yaw
+    for _ in range(FINE):
+        x, y, _ = path[-1]
+        x += math.cos(heading) * length / FINE
+        y += math.sin(heading) * length / FINE
+        heading += rng.uniform(-bend, bend)
+        path.append((x, y, heading))
+    knobs = {rng.randrange(1, FINE) for _ in range(3)}
     rows = []
     points = []
-    x, y = start
-    heading = yaw
     for i in range(segments + 1):
         t = i / segments
+        fine = i * FINE // segments
+        x, y, heading = path[fine]
         r = radius * (1 - 0.7 * t)
-        # Lifted a little in the middle, as a twig rests on the litter.
+        if fine in knobs:
+            r *= 1.3
         z = r + math.sin(t * math.pi) * length * 0.04
+        if sink:
+            z -= r * 1.2 * (1 - math.sin(t * math.pi)) ** 4
         ring = []
         for k in range(sides + 1):
             a = k / sides * math.tau
+            # A little out of round, as dry wood is.
+            wobble = 1 + 0.08 * math.sin(3 * a + fine)
             ring.append(
                 (
-                    x - math.sin(heading) * math.cos(a) * r,
-                    y + math.cos(heading) * math.cos(a) * r,
-                    z + math.sin(a) * r,
+                    x - math.sin(heading) * math.cos(a) * r * wobble,
+                    y + math.cos(heading) * math.cos(a) * r * wobble,
+                    z + math.sin(a) * r * wobble,
                 )
             )
         rows.append(ring)
-        points.append((x, y, heading, r))
-        step = length / segments
-        heading += rng.uniform(-bend, bend)
-        x += math.cos(heading) * step
-        y += math.sin(heading) * step
+    for fine in range(1, FINE):
+        x, y, heading = path[fine]
+        points.append((x, y, heading, radius * (1 - 0.7 * fine / FINE)))
 
     def uv_of(row, column):
         return (column / sides * 0.25, row / segments * length / (0.3 * UNITS_PER_METRE))
@@ -683,27 +786,65 @@ def twig(builder, start, yaw, length, radius, sides, segments, rng, bend):
 
 
 def twigs(name, maps, count, radius, seed):
-    """Fallen twigs: thin, crooked, forked once or twice, the size of what
-    a broadleaf wood drops every winter (sticks and branches are the Rocks
-    and wood pieces')."""
+    """Fallen twigs: thin, crooked and knobbly, forked once or twice, with
+    a short snapped stub or two, the size of what a broadleaf wood drops
+    every winter (sticks and branches are the Rocks and wood pieces')."""
     mat = material("Twig", maps, "twig", {}, cut_out=False)
     metre = UNITS_PER_METRE
+    layout = random.Random(seed)
+    laid = []
+    for j in range(count):
+        d = radius * math.sqrt(layout.random())
+        a = layout.uniform(0, math.tau)
+        length = layout.uniform(0.2, 0.5) * metre
+        branches = []
+        for b in range(layout.choice([1, 1, 2])):
+            branches.append(
+                (
+                    layout.randrange(len(range(1, FINE))),
+                    layout.choice([-1, 1]) * layout.uniform(0.4, 0.8),
+                    length * layout.uniform(0.25, 0.5),
+                    False,
+                )
+            )
+        for b in range(layout.choice([1, 2])):
+            # A snapped side shoot: short, pointing up and out of the litter.
+            branches.append(
+                (
+                    layout.randrange(len(range(1, FINE))),
+                    layout.choice([-1, 1]) * layout.uniform(0.6, 1.2),
+                    layout.uniform(0.02, 0.05) * metre,
+                    True,
+                )
+            )
+        laid.append(
+            dict(
+                start=(math.cos(a) * d, math.sin(a) * d),
+                yaw=layout.uniform(0, math.tau),
+                length=length,
+                thick=layout.uniform(0.004, 0.009) * metre,
+                seed=seed * 100 + j,
+                branches=branches,
+            )
+        )
     objects = []
-    for level, (sides, segments, forks) in enumerate([(6, 6, True), (4, 3, True), (3, 2, False)]):
-        rng = random.Random(seed)
+    for level, (sides, segments, forks) in enumerate([(6, 8, True), (4, 4, True), (3, 2, False)]):
         builder = Builder()
-        for _ in range(count):
-            d = radius * math.sqrt(rng.random())
-            a = rng.uniform(0, math.tau)
-            length = rng.uniform(0.2, 0.5) * metre
-            thick = rng.uniform(0.004, 0.009) * metre
-            points = twig(builder, (math.cos(a) * d, math.sin(a) * d), rng.uniform(0, math.tau), length, thick, sides, segments, rng, 0.25)
-            for _ in range(rng.choice([1, 1, 2])):
-                x, y, heading, r = points[rng.randrange(1, segments)]
-                side = rng.choice([-1, 1]) * rng.uniform(0.4, 0.8)
-                fork_length = length * rng.uniform(0.25, 0.5)
-                if forks:
-                    twig(builder, (x, y), heading + side, fork_length, r * 0.8, sides, max(2, segments // 2), rng, 0.3)
+        for twig_of in laid:
+            points = twig(
+                builder, twig_of["start"], twig_of["yaw"], twig_of["length"], twig_of["thick"],
+                sides, segments, twig_of["seed"], 0.25,
+            )
+            if not forks:
+                continue
+            for n, (at, side, fork_length, stub) in enumerate(twig_of["branches"]):
+                if stub and level > 0:
+                    continue
+                x, y, heading, r = points[at]
+                twig(
+                    builder, (x, y), heading + side, fork_length, r * (0.6 if stub else 0.8),
+                    sides, 2 if stub else segments // 2, twig_of["seed"] * 10 + n, 0.3, sink=not stub,
+                )
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
@@ -853,8 +994,8 @@ def build(src: Path) -> None:
     models = [
         ("Fern", lambda: fern("Fern", maps, fronds, 0.8 * UNITS_PER_METRE, 24, 3)),
         ("FernSmall", lambda: fern("FernSmall", maps, fronds, 0.45 * UNITS_PER_METRE, 16, 5)),
-        ("LeafLitter", lambda: litter("LeafLitter", maps, cells, 130, 0.4 * UNITS_PER_METRE, 11)),
-        ("LeafLitterWide", lambda: litter("LeafLitterWide", maps, cells, 260, 0.75 * UNITS_PER_METRE, 13)),
+        ("LeafLitter", lambda: litter("LeafLitter", maps, cells, 220, 0.45 * UNITS_PER_METRE, 11)),
+        ("LeafLitterWide", lambda: litter("LeafLitterWide", maps, cells, 420, 0.9 * UNITS_PER_METRE, 13, 1.0)),
         ("MossPatch", lambda: moss("MossPatch", maps, patches[0], 0.7 * UNITS_PER_METRE, 17)),
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),

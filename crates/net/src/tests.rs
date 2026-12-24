@@ -173,6 +173,53 @@ fn two_players_on_one_computer_join_over_udp_and_see_each_other_in_players() {
 }
 
 #[test]
+fn a_player_joins_over_a_websocket_as_a_web_page_does() {
+    let mut host = Game::new("1.0");
+    host.network.set_websocket_port(Some(0));
+    host.host_udp();
+    let port = host
+        .network
+        .hosted_websocket_port()
+        .expect("a WebSocket port");
+    let mut joiner = Game::new("1.0");
+    joiner
+        .network
+        .join(
+            &mut joiner.world,
+            &mut joiner.scripts,
+            &format!("ws://127.0.0.1:{port}"),
+            None,
+        )
+        .unwrap();
+
+    run_until(&mut host, &mut joiner, "both rosters", |a, b| {
+        a.players().len() == 2 && b.players().len() == 2
+    });
+    assert!(joiner.network.is_joined());
+    assert!(host.said("Player2 joined."), "{:?}", host.output);
+
+    joiner
+        .network
+        .disconnect(&mut joiner.world, &mut joiner.scripts);
+    run_until(&mut host, &mut joiner, "the leave", |a, _| {
+        a.players().len() == 1
+    });
+}
+
+#[test]
+fn a_password_isnt_sent_over_ws_to_the_internet() {
+    let mut joiner = Game::new("1.0");
+    let joined = joiner.network.join(
+        &mut joiner.world,
+        &mut joiner.scripts,
+        "ws://203.0.113.7:47801",
+        Some("secret".to_owned()),
+    );
+    let said = format!("{joined:?} {:?}", joiner.output);
+    assert!(said.contains("wss://"), "{said}");
+}
+
+#[test]
 fn a_version_mismatch_is_refused_with_a_clear_reason_on_both_sides() {
     let mut host = Game::new("1.0");
     let port = host.host_udp();

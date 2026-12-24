@@ -378,24 +378,24 @@ fn the_materials_tab_says_which_maps_beside_a_scanned_asset_it_used_and_why_not_
     let found = MapsFound {
         material: "MatID_1".to_owned(),
         pack: "Scan_Rock_ab12cd_High".to_owned(),
-        used: ["BaseColor", "Normal", "Roughness", "AO"]
+        used: ["BaseColor", "Normal", "Roughness", "AO", "Displacement"]
             .map(file)
             .to_vec(),
         left_out: vec![
             (file("Gloss"), MapLeftOut::SameAs),
             (file("Specular"), MapLeftOut::SpecularWorkflow),
-            (file("Bump"), MapLeftOut::SameAs),
             (file("Cavity"), MapLeftOut::Cavity),
-            (file("Displacement"), MapLeftOut::Height),
+            (file("Bump"), MapLeftOut::Bump),
         ],
     };
     assert_eq!(
         super::tabs::found_lines(&found),
         [
-            "Found beside the file for MatID_1, by their names: BaseColor, Normal, Roughness, AO.",
-            "Left out: Gloss, Bump (another map says the same); Specular (the specular \
-             workflow's; the roughness map is used); Cavity (the occlusion map does its work); \
-             Displacement (models don't draw height maps yet).",
+            "Found beside the file for MatID_1, by their names: BaseColor, Normal, Roughness, AO, \
+             Displacement.",
+            "Left out: Gloss (another map says the same); Specular (the specular workflow's; the \
+             roughness map is used); Cavity (the occlusion map does its work); Bump (the normal \
+             map gives the same bumps).",
         ]
     );
 }

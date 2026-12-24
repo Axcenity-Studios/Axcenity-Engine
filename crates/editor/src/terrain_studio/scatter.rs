@@ -172,12 +172,14 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     name: "Leaf Drifts",
     models: "assets/plants/LeafLitter.glb; assets/plants/LeafLitterWide.glb",
     spacing: 3.0,
-    density: 6.0,
+    // Nearly every cell gets a drift, and they overlap: a blanket over
+    // the litter texture rather than heaps with bare ground between.
+    density: 9.0,
     min_slope: 0.0,
     max_slope: 40.0,
     below: None,
     avoid: 0.0,
-    clumping: 0.3,
+    clumping: 0.1,
     clump_size: 20.0,
     randomness: 1.0,
     scale: (0.8, 1.3),

@@ -24,7 +24,7 @@ fn drop_target(spot: Spot) -> DropTarget {
 }
 
 impl EditorApp {
-    /// The Toolbox tab.
+    /// The Depot tab's Browse list.
     pub(in crate::app) fn toolbox_pane(&mut self, ui: &mut egui::Ui) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         // A preview that ended (or a player that's gone: Play started, no
@@ -55,6 +55,7 @@ impl EditorApp {
     /// Shows the Toolbox tab; with a target, the next texture got fills it.
     pub(in crate::app) fn open_toolbox(&mut self, target: Option<Target>) {
         self.layout.open(Pane::Toolbox);
+        self.depot_list = super::inventory::DepotList::Browse;
         self.toolbox.opened();
         if let Some(target) = target {
             self.toolbox.aim(target);

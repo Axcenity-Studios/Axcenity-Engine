@@ -772,6 +772,12 @@ pub enum PathPreset {
     /// A town street: asphalt, a double centre line, curbs and gutters, and
     /// a sidewalk each side.
     Street,
+    /// An unpaved gravel road wide enough for a car, with no markings: a
+    /// back road, a drive or an alley, painted on the ground.
+    GravelRoad,
+    /// An unpaved dirt road wide enough for a car, with no markings, worn
+    /// a little lower in the middle: a farm track or a lane.
+    DirtRoad,
     /// A concrete path in a park or a yard.
     ConcretePath,
     /// A gravel footpath, painted on the ground.
@@ -782,9 +788,11 @@ pub enum PathPreset {
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 5] = [
+    pub const ALL: [PathPreset; 7] = [
         PathPreset::Road,
         PathPreset::Street,
+        PathPreset::GravelRoad,
+        PathPreset::DirtRoad,
         PathPreset::ConcretePath,
         PathPreset::Footpath,
         PathPreset::Trail,
@@ -795,6 +803,8 @@ impl PathPreset {
         match self {
             PathPreset::Road => "Road",
             PathPreset::Street => "Street",
+            PathPreset::GravelRoad => "Gravel Road",
+            PathPreset::DirtRoad => "Dirt Road",
             PathPreset::ConcretePath => "Concrete Path",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
@@ -805,9 +815,8 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road => &["Gravel"],
-            PathPreset::Footpath => &["Gravel"],
-            PathPreset::Trail => &["Dirt"],
+            PathPreset::Road | PathPreset::GravelRoad | PathPreset::Footpath => &["Gravel"],
+            PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
             PathPreset::Street | PathPreset::ConcretePath => &[],
         }
     }
@@ -816,6 +825,15 @@ impl PathPreset {
     /// into the project for it).
     pub fn asphalt(self) -> bool {
         matches!(self, PathPreset::Road | PathPreset::Street)
+    }
+
+    /// Whether it lays a surface (asphalt or concrete) rather than being
+    /// painted into the ground.
+    pub fn paved(self) -> bool {
+        matches!(
+            self,
+            PathPreset::Road | PathPreset::Street | PathPreset::ConcretePath
+        )
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -830,6 +848,8 @@ impl PathPreset {
         let (width, falloff, layer, shoulder, noise, scale) = match self {
             PathPreset::Road => (20.0, 6.0, "", "Gravel", 0.5, 10.0),
             PathPreset::Street => (22.0, 3.0, "", "", 0.0, 10.0),
+            PathPreset::GravelRoad => (16.0, 3.0, "Gravel", "", 0.4, 8.0),
+            PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
@@ -838,6 +858,8 @@ impl PathPreset {
         let (paved, center, edges, curbs, sidewalk, dip) = match self {
             PathPreset::Road => ("Asphalt", "Dashed", true, false, 0.0, 0.0),
             PathPreset::Street => ("Asphalt", "DoubleSolid", false, true, 5.0, 0.0),
+            PathPreset::GravelRoad => ("None", "None", false, false, 0.0, 0.04),
+            PathPreset::DirtRoad => ("None", "None", false, false, 0.0, 0.12),
             PathPreset::ConcretePath => ("Concrete", "None", false, false, 0.0, 0.0),
             PathPreset::Footpath => ("None", "None", false, false, 0.0, 0.05),
             PathPreset::Trail => ("None", "None", false, false, 0.0, 0.25),
@@ -846,6 +868,7 @@ impl PathPreset {
         let (margin, clear_falloff) = match self {
             PathPreset::Road => (1.0, 4.0),
             PathPreset::Street => (0.5, 2.0),
+            PathPreset::GravelRoad | PathPreset::DirtRoad => (0.5, 3.0),
             PathPreset::ConcretePath | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
         };

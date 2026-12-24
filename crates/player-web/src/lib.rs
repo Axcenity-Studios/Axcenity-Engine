@@ -145,10 +145,17 @@ mod web {
     }
 
     /// Plays the packed game `bytes` in the page, with the data folder's
-    /// files the page kept from last time (`kept`, `[path, bytes]` pairs).
+    /// files the page kept from last time (`kept`, `[path, bytes]` pairs)
+    /// and the player's launch options (`arguments`, such as `--join
+    /// ws://host:port` from the page's `?join=`).
     /// Doesn't return while the game plays (the browser runs its frames).
     #[wasm_bindgen]
-    pub fn start(bytes: Vec<u8>, verbose: bool, kept: js_sys::Array) -> Result<(), JsValue> {
+    pub fn start(
+        bytes: Vec<u8>,
+        verbose: bool,
+        kept: js_sys::Array,
+        arguments: Vec<String>,
+    ) -> Result<(), JsValue> {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&JsValue::from_str(&format!("panic: {info}")));
         }));
@@ -173,7 +180,7 @@ mod web {
         }
         axcenity_player::set_touch_screen(touch_screen());
         axcenity_player::run(axcenity_player::Launch {
-            arguments: Vec::new(),
+            arguments: arguments.into_iter().map(Into::into).collect(),
             game: Some(axcenity_player::Game::Bytes(bytes)),
             event_loop: None,
             safe_area: None,

@@ -471,17 +471,21 @@ fn rebuild(
 }
 
 /// Gives `face`'s points new vertices in `mesh`, with uvs from 0 to 1
-/// across the face's box, the way a Part's face has them: along X and Z
-/// on a face looking up or down, and across and up on one standing.
+/// across the face's box, the way a Part's face has them
+/// ([`crate::BLOCK_FACES`]): along X and Z on a face looking up, X and -Z
+/// on one looking down, and right and down (seen from outside) on one
+/// standing.
 fn spread_uvs(mesh: &mut Mesh, face: &Face, vertex_at: &mut HashMap<u32, u32>) {
     let normal = face.normal.as_vec3().normalize_or(Vec3::Y);
-    let (across, up) = if normal.y.abs() > 0.5 {
+    let (across, down) = if normal.y > 0.5 {
         (Vec3::X, Vec3::Z)
+    } else if normal.y < -0.5 {
+        (Vec3::X, Vec3::NEG_Z)
     } else {
         let across = Vec3::Y.cross(normal).normalize_or(Vec3::X);
-        (across, normal.cross(across))
+        (across, across.cross(normal))
     };
-    let flat = |position: Vec3| glam::Vec2::new(position.dot(across), position.dot(up));
+    let flat = |position: Vec3| glam::Vec2::new(position.dot(across), position.dot(down));
     // Sorted, so the new vertices come out in the same order every time.
     let mut points: Vec<(u32, u32)> = vertex_at.iter().map(|(&p, &v)| (p, v)).collect();
     points.sort_unstable();

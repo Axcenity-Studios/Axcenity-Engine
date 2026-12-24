@@ -93,6 +93,8 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
     match preset {
         PathPreset::Road => tr("Road"),
         PathPreset::Street => tr("Street"),
+        PathPreset::GravelRoad => tr("Gravel Road"),
+        PathPreset::DirtRoad => tr("Dirt Road"),
         PathPreset::ConcretePath => tr("Concrete Path"),
         PathPreset::Footpath => tr("Footpath"),
         PathPreset::Trail => tr("Trail"),
@@ -110,6 +112,14 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
         PathPreset::Street => tr_key(
             "A town street: asphalt with a double centre line, curbs with gutters and a \
              sidewalk on each side.",
+        ),
+        PathPreset::GravelRoad => tr_key(
+            "An unpaved gravel road wide enough for a car, with no markings: a back road, a \
+             drive or an alley.",
+        ),
+        PathPreset::DirtRoad => tr_key(
+            "An unpaved dirt road wide enough for a car, with no markings and worn a little in \
+             the middle: a farm track or a lane.",
         ),
         PathPreset::ConcretePath => tr_key("A concrete path, for parks and yards."),
         PathPreset::Footpath => tr_key("A gravel footpath painted into the ground."),
@@ -224,6 +234,12 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
+        if self.road_options.kind != preset {
+            self.road_options = super::road_panel::RoadOptions::of(preset);
+        }
+        if !self.layout.is_open(Pane::Roads) {
+            self.layout.open(Pane::Roads);
+        }
         self.output.info(tr_args(
             "Draw {kind}: click points on the ground, then press Enter or double-click the last \
              one. Turns snap to whole angles (Shift draws freely); type a length for an exact \
@@ -270,6 +286,12 @@ impl EditorApp {
         let _ = self.world.set_parent(path, Some(spline));
         let _ = self.world.set_parent(spline, Some(workspace));
         self.set_up_path(path, preset);
+        // The Roads panel's options, where they're this kind's.
+        if self.road_options.kind == preset {
+            for (name, value) in self.road_options.properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
         let shaped = PathSettings::of(self.world.get(path)?)
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name));
         self.history

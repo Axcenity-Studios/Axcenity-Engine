@@ -233,6 +233,7 @@ impl Model {
                     // The same triangles, so the same clusters.
                     clusters: primitive.clusters.clone(),
                     level: primitive.level,
+                    object: primitive.object.clone(),
                 }
             })
             .collect();
@@ -337,6 +338,9 @@ pub struct Primitive {
     pub clusters: Option<Arc<ClusterMesh>>,
     /// While reading: 0 for the full model, or which simpler copy this is.
     level: u8,
+    /// While reading: the object it was read from, for finding a copy's
+    /// full primitive ([`lod::object_path`]); empty when unknown.
+    object: String,
 }
 
 impl Primitive {
@@ -420,6 +424,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         }
     }
 
@@ -448,6 +453,7 @@ impl Primitive {
             lods: self.lods.iter().map(Primitive::shared).collect(),
             clusters: self.clusters.clone(),
             level: self.level,
+            object: self.object.clone(),
         }
     }
 }
@@ -771,6 +777,10 @@ fn skin_masks_of(extras: &gltf::json::Extras) -> Vec<usize> {
 /// channels are listed in `docs/rendering/skin.md`).
 pub const SKIN_MASKS: usize = 3;
 
+/// How deep a model's height map is drawn, in units, unless it says: as
+/// a SurfaceAppearance's `ParallaxDepth` default.
+pub const PARALLAX_DEPTH: f32 = 0.05;
+
 /// A glTF metallic-roughness material. Colors are linear, as in the file.
 /// The textures all use the primitive's one set of texture coordinates.
 #[derive(Clone, Debug)]
@@ -808,6 +818,15 @@ pub struct ModelMaterial {
     /// How strongly the non-metal parts reflect, for older (Phong)
     /// materials: 0.5 is the usual amount, 0 none, 1 twice that.
     pub specular_texture: Option<Arc<Image>>,
+    /// Light is high: drawn as depth by parallax occlusion mapping near the
+    /// camera, [`parallax_depth`](Self::parallax_depth) units deep (a
+    /// scanned asset's displacement map beside it, `model/beside.rs`; an
+    /// FBX's linked height map). Not drawn with an opacity map, whose place
+    /// it takes in the shader.
+    pub height_texture: Option<ChannelTexture>,
+    /// How deep [`height_texture`](Self::height_texture)'s darkest is below
+    /// its lightest, in units, as a SurfaceAppearance's `ParallaxDepth`.
+    pub parallax_depth: f32,
     /// Multiplies the texture coordinates: 2 repeats the textures twice
     /// as often.
     pub uv_scale: [f32; 2],
@@ -961,6 +980,8 @@ impl Default for ModelMaterial {
             emissive_texture: None,
             opacity_texture: None,
             specular_texture: None,
+            height_texture: None,
+            parallax_depth: PARALLAX_DEPTH,
             uv_scale: [1.0, 1.0],
             uv_rotation: 0.0,
             uv_offset: [0.0, 0.0],
@@ -1763,6 +1784,7 @@ fn read(
         wanted: None,
         found: HashSet::new(),
         level: 0,
+        object: String::new(),
         pieces: collision::Pieces::default(),
         joints: Vec::new(),
         skins: HashMap::new(),
@@ -2125,6 +2147,8 @@ struct Reader<'a> {
     found: HashSet<String>,
     /// The level of detail of the objects being read (see [`lod::level_of`]).
     level: u8,
+    /// The object being read, its copies' too ([`lod::object_path`]).
+    object: String,
     /// The collision pieces read (see [`collision`]).
     pieces: collision::Pieces,
     /// The skins' joints so far, each a node and its inverse bind matrix,
@@ -2195,6 +2219,10 @@ impl Reader<'_> {
         // Everything inside a `_LOD1` node is part of that copy.
         let outer = self.level;
         self.level = self.level.max(lod::level_of(&node_name(node)));
+        // Outside a copy, each object is its own; inside one, the object
+        // the copy is of.
+        let outer_object =
+            (outer == 0).then(|| std::mem::replace(&mut self.object, lod::object_path(path)));
         // And everything inside a `_COL` node is part of that piece.
         let outer_piece = self.pieces.enter(&node_name(node));
         if let Some(mesh) = node.mesh()
@@ -2214,6 +2242,9 @@ impl Reader<'_> {
             self.node(&child, transform, depth + 1, &child_path)?;
         }
         self.level = outer;
+        if let Some(object) = outer_object {
+            self.object = object;
+        }
         self.pieces.leave(outer_piece);
         Ok(())
     }
@@ -2408,6 +2439,7 @@ impl Reader<'_> {
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,
+                object: self.object.clone(),
             });
         }
         Ok(())
@@ -2627,6 +2659,7 @@ impl Reader<'_> {
             None => material,
         };
         let mut material = material;
+        material.names_win();
         self.beside_maps(index, &mut material);
         Ok((material, uv_set))
     }

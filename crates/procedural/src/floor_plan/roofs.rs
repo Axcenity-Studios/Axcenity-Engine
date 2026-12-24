@@ -616,7 +616,6 @@ fn lift(p: Vec2, up: f32) -> Vec3 {
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
     let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
-    let wall = plan.wall_look();
     let half = s.wall_thickness / 2.0;
     let top = roof_base(plan, outlines, roof);
     let thickness = roof.thickness.max(0.05);
@@ -679,6 +678,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
+                    let wall = super::gables::gable_look(plan, (a, b));
                     triangle(
                         &mut out,
                         "Gable",
@@ -695,9 +695,11 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     );
                 }
             }
-            _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look, &wall),
+            _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
     }
+    // Painted boards under it, so its covering never shows from below.
+    super::roof_edges::line_undersides(&mut out, plan);
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -705,7 +707,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
 /// A pitched roof (gable, hip and the shapes built like them,
 /// `roof_shapes.rs`) over `outline`, its slopes' underside starting at
 /// `top` over the walls' outer faces; its covering `look`, its gable ends
-/// `wall`.
+/// in the finish of the wall under each (`gables.rs`).
 fn pitched_blocks(
     out: &mut Vec<Block>,
     plan: &Plan,
@@ -713,7 +715,6 @@ fn pitched_blocks(
     roof: &Roof,
     top: f32,
     look: &Look,
-    wall: &Look,
 ) {
     let s = &plan.settings;
     let n = outline.len();
@@ -756,7 +757,8 @@ fn pitched_blocks(
                 * back;
             let at = |(p, t): (Vec2, f32)| lift(p + pull, height(t) - lift_off);
             let [a, b, c] = corners.map(at);
-            triangle(out, "Gable", [a, b, c], s.wall_thickness, wall);
+            let wall = super::gables::gable_look(plan, (outline[edge], outline[(edge + 1) % n]));
+            triangle(out, "Gable", [a, b, c], s.wall_thickness, &wall);
             continue;
         }
         let at = |(p, t): (Vec2, f32)| lift(p, height(t));
