@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan options show what they make"
+details = "The Floor Plan panel's door, window and opening choices now each show a small drawing of what they make (panels or glass, panes, and how it opens), and the stair and roof shape choices show the stairs from above and the roof on a little house."
+features = ["editor.floor-plans"]
+prs = []

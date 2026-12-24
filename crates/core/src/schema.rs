@@ -133,6 +133,15 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // What a TerrainPath lays on the ground, and the paint down its middle.
+    PropertyEnum {
+        name: "TerrainPathSurface",
+        items: &["None", "Asphalt", "Concrete"],
+    },
+    PropertyEnum {
+        name: "TerrainPathLine",
+        items: &["None", "Dashed", "Solid", "DoubleSolid"],
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",
@@ -306,6 +315,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
+    },
+    // Where a review pin stands (engineering toolkit M9, `annotations.rs`).
+    PropertyEnum {
+        name: "AnnotationStatus",
+        items: &crate::annotations::Status::NAMES,
     },
     // How Lighting's lights are set (engineering toolkit M7, `photometry.rs`).
     PropertyEnum {

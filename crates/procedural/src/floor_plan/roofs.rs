@@ -878,6 +878,7 @@ fn pitched_blocks(
             top: low + lift_off,
             base: top,
             pitch: (foot_rise / reach.max(1e-3)).atan(),
+            porch: false,
         };
         eaves.blocks(out, plan, roof);
     }

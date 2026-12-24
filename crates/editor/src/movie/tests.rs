@@ -88,6 +88,9 @@ fn the_range_is_used_only_when_it_is_one() {
     assert_eq!(cut_warm_up(48), 12);
     assert_eq!(cut_warm_up(400), 16);
     assert_eq!(cut_warm_up(0), 0);
+    assert_eq!(cut_warm_up(2), 2, "a short warm-up still settles a cut");
+    assert_eq!(cut_warm_up(1), 1);
+    assert_eq!(cut_warm_up(12), 3);
 }
 
 #[test]
@@ -355,7 +358,7 @@ fn the_command_line_sets_what_the_window_does() {
     let options = cli::parse(args(
         "games/Desert --sequence Intro --out out/Intro.mp4 --size 3840x1608 --fps 24 \
          --quality ultra --format av1 --range 1.5:4 --warm-up 20 --motion-blur 0.4 \
-         --no-letterbox --no-ui --no-ray-tracing",
+         --no-letterbox --no-ui --no-ray-tracing --passes depth,ids",
     ))
     .unwrap();
     assert_eq!(options.project, PathBuf::from("games/Desert"));
@@ -369,6 +372,7 @@ fn the_command_line_sets_what_the_window_does() {
     assert_eq!(settings.warm_up, 20);
     assert_eq!(settings.motion_blur, Some(0.4));
     assert!(!settings.letterbox && !settings.game_ui && !settings.ray_tracing);
+    assert!(settings.passes.depth && settings.passes.ids && !settings.passes.normals);
 
     // The least: the format comes from the file's name, the rest are the
     // window's own defaults.
@@ -408,6 +412,10 @@ fn the_command_line_sets_what_the_window_does() {
         (
             "games/Desert --sequence Intro --out a.mp4 --loud yes",
             "unknown option --loud",
+        ),
+        (
+            "games/Desert --sequence Intro --out a.mp4 --passes depth,colour",
+            "unknown pass \"colour\"",
         ),
     ] {
         let error = cli::parse(args(wrong)).unwrap_err();
@@ -575,6 +583,65 @@ fn mean(frame: &[u8]) -> [f32; 3] {
 /// The biggest difference between two frames' bytes.
 fn most_different(a: &[u8], b: &[u8]) -> u8 {
     a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap()
+}
+
+#[test]
+fn a_movie_writes_each_frames_depth_labels_and_camera_beside_it() {
+    let Some(gpu) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let folder = scratch("passes").join("Short");
+    let mut asked = settings(&folder);
+    asked.passes = super::ground_truth::Passes::parse("depth,normals,ids").unwrap();
+    let finished = render(&gpu, two_shots(Transition::Cut), &asked, None);
+    assert_eq!(finished.frames, 10);
+    for pass in ["_depth.png", "_normals.png", "_ids.png", ".json"] {
+        assert!(folder.join(format!("frame_0001{pass}")).is_file(), "{pass}");
+        assert!(folder.join(format!("frame_0010{pass}")).is_file(), "{pass}");
+    }
+    // Frame 1 looks from Left, 12 units in front of the red block's middle:
+    // its face is 9 units (3.15 m) ahead in the middle of the picture.
+    let depth = image::open(folder.join("frame_0001_depth.png"))
+        .unwrap()
+        .into_luma16();
+    let middle = depth.get_pixel(80, 45).0[0];
+    assert!((3100..=3200).contains(&middle), "{middle} mm");
+    // The middle pixel's label is the red block's, named in the JSON with
+    // its box round the middle.
+    let ids = image::open(folder.join("frame_0001_ids.png"))
+        .unwrap()
+        .into_luma16();
+    let label = ids.get_pixel(80, 45).0[0];
+    assert_ne!(label, 0);
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(folder.join("frame_0001.json")).unwrap())
+            .unwrap();
+    let objects = json["objects"].as_array().unwrap();
+    let red = objects
+        .iter()
+        .find(|object| object["label"] == u64::from(label))
+        .unwrap();
+    assert!(
+        red["path"].as_str().unwrap().ends_with(".Red"),
+        "{}",
+        red["path"]
+    );
+    let [left, top, right, bottom] = [0, 1, 2, 3].map(|i| red["box_2d"][i].as_u64().unwrap());
+    assert!(
+        left < 80 && right > 80 && top < 45 && bottom > 45,
+        "{:?}",
+        red["box_2d"]
+    );
+    assert!(objects.iter().any(|object| {
+        object["path"]
+            .as_str()
+            .is_some_and(|path| path.ends_with(".Floor"))
+    }));
+    assert!((json["camera"]["cx"].as_f64().unwrap() - 80.0).abs() < 1e-9);
+    // The camera's position, the matrix's last column.
+    let pose = &json["camera"]["camera_to_world"];
+    assert!((pose[12].as_f64().unwrap() + 40.0).abs() < 1e-3);
 }
 
 #[test]

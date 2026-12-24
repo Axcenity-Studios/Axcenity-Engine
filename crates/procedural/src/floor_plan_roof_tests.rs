@@ -462,6 +462,18 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         assert!((foot.y - 0.25).abs() < 1e-3 && (outlet.y - foot.y).abs() < 1e-4);
         let above = path[path.len() - 3];
         assert!((above.x - foot.x).abs() < 1e-4 && (above.z - foot.z).abs() < 1e-4);
+        // The pipe is its full width (round, 0.3 across) where it bends
+        // out at its foot, never pinched to a point there.
+        let out = (outlet - foot).normalize();
+        let along_wall = glam::Vec3::Y.cross(out);
+        let elbow: Vec<f32> = points
+            .iter()
+            .filter(|p| (p.y - foot.y).abs() < 0.3 && (**p - foot).length() < 0.5)
+            .map(|p| (*p - foot).dot(along_wall))
+            .collect();
+        let across = elbow.iter().copied().fold(f32::MIN, f32::max)
+            - elbow.iter().copied().fold(f32::MAX, f32::min);
+        assert!((across - 0.3).abs() < 0.02, "{across}");
     }
     // A splash block under each, on the ground out from the wall.
     let read = crate::floor_plan::Plan::of(&world, plan).unwrap();

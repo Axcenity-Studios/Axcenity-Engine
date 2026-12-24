@@ -25,7 +25,7 @@
 //! tile places it at the camera's focus point.
 
 use axcenity_locale::{tr, tr_args};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -421,6 +421,14 @@ enum AssetDialog {
     },
 }
 
+/// A downloaded asset library: what it's called, where its files are, and
+/// its pictures' thumbnails.
+struct LibraryFolder {
+    name: String,
+    folder: PathBuf,
+    thumbnails: Thumbnails,
+}
+
 #[derive(Default)]
 pub struct AssetBrowser {
     category: Category,
@@ -447,6 +455,12 @@ pub struct AssetBrowser {
     local_paths: HashSet<String>,
     global_paths: HashSet<String>,
     global_thumbnails: Thumbnails,
+    /// The downloaded asset libraries (`asset_libraries.rs`), listed after
+    /// the global assets.
+    libraries: Vec<LibraryFolder>,
+    /// Which of `libraries` each of `shared` came from, by its path in
+    /// lower case (a global asset's isn't here).
+    shared_from: HashMap<String, usize>,
     /// The Unused chip: only assets nothing uses.
     unused_only: bool,
     /// The project files nothing uses, as the app last worked out; `None`
@@ -511,6 +525,40 @@ impl AssetBrowser {
         self.global_thumbnails.open(library.as_deref());
         self.library = library;
         self.scanned_at = None;
+    }
+
+    /// Lists the assets of these downloaded asset libraries (each a name
+    /// and its folder, laid out like a project) in every project.
+    pub fn set_asset_libraries(&mut self, libraries: Vec<(String, PathBuf)>) {
+        self.libraries = libraries
+            .into_iter()
+            .map(|(name, folder)| {
+                let mut thumbnails = Thumbnails::default();
+                thumbnails.open(Some(&folder));
+                LibraryFolder {
+                    name,
+                    folder,
+                    thumbnails,
+                }
+            })
+            .collect();
+        self.scanned_at = None;
+    }
+
+    /// The name of the asset library the asset at `path` would be copied
+    /// from, if it's one of a library's the project hasn't got.
+    pub fn library_of(&self, path: &str) -> Option<&str> {
+        let index = self.shared_from.get(&path.to_lowercase())?;
+        self.libraries
+            .get(*index)
+            .map(|library| library.name.as_str())
+    }
+
+    /// The downloaded asset libraries' folders, each with its name.
+    pub fn library_folders(&self) -> impl Iterator<Item = (&str, &Path)> {
+        self.libraries
+            .iter()
+            .map(|library| (library.name.as_str(), library.folder.as_path()))
     }
 
     /// Where the asset at `path` came from and its licence, for its
@@ -682,8 +730,21 @@ impl AssetBrowser {
     /// project if it's missing there, before it's used. Returns how many
     /// files were copied (0 for an asset the project already has).
     pub fn use_here(&mut self, path: &str) -> Result<usize, String> {
-        let (Some(project), Some(library)) = (&self.folder, &self.library) else {
+        let Some(project) = &self.folder else {
             return Ok(0);
+        };
+        // A global asset first, then the asset library it's listed from.
+        let from_library = self
+            .shared_from
+            .get(&path.to_lowercase())
+            .and_then(|index| self.libraries.get(*index))
+            .map(|library| &library.folder);
+        let library = match &self.library {
+            Some(global) if global_assets::is_global(global, path) => global,
+            _ => match from_library {
+                Some(folder) => folder,
+                None => return Ok(0),
+            },
         };
         let copied = global_assets::use_in(library, project, path)?;
         if copied > 0 {
@@ -706,6 +767,10 @@ impl AssetBrowser {
         };
         if self.is_local(&entry.path) {
             self.thumbnails.get(ctx, &entry.path, kind)
+        } else if let Some(&index) = self.shared_from.get(&entry.path.to_lowercase())
+            && let Some(library) = self.libraries.get_mut(index)
+        {
+            library.thumbnails.get(ctx, &entry.path, kind)
         } else {
             self.global_thumbnails.get(ctx, &entry.path, kind)
         }
@@ -799,6 +864,24 @@ impl AssetBrowser {
             .into_iter()
             .filter(|entry| !self.local_paths.contains(&entry.path.to_lowercase()))
             .collect();
+        // Then each asset library's, each asset once: the project's own
+        // copy, else the global one, else the first library's.
+        self.shared_from.clear();
+        if self.folder.is_some() {
+            for (index, library) in self.libraries.iter().enumerate() {
+                for entry in scan(&library.folder) {
+                    let lower = entry.path.to_lowercase();
+                    if self.local_paths.contains(&lower)
+                        || self.global_paths.contains(&lower)
+                        || self.shared_from.contains_key(&lower)
+                    {
+                        continue;
+                    }
+                    self.shared_from.insert(lower, index);
+                    self.shared.push(entry);
+                }
+            }
+        }
         if files_changed || old_shared != self.shared {
             self.generation += 1;
         }
@@ -813,10 +896,17 @@ impl AssetBrowser {
         if files_changed || sources_changed || old_shared != self.shared || self.origins_stale {
             self.origins_stale = false;
             let packages = packages::packages(&self.files_and_shared());
+            let libraries = &self.libraries;
+            let shared_from = &self.shared_from;
+            let shared_origin = |path: &str| match shared_from.get(&path.to_lowercase()) {
+                Some(&index) => Origin::Library(libraries[index].name.clone()),
+                None => Origin::Global,
+            };
             self.origins = Origins::work_out(
                 self.folder.as_deref(),
                 &self.files,
                 &self.shared,
+                &shared_origin,
                 &packages,
                 &self.sources,
             );
@@ -828,6 +918,9 @@ impl AssetBrowser {
             .unwrap_or_default();
         self.thumbnails.forget_missing();
         self.global_thumbnails.forget_missing();
+        for library in &mut self.libraries {
+            library.thumbnails.forget_missing();
+        }
     }
 }
 

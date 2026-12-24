@@ -30,7 +30,9 @@ use axcenity_render::{
 
 pub mod cli;
 pub mod encode;
+pub mod ground_truth;
 pub mod job;
+pub mod synthetic;
 pub mod window;
 
 pub use encode::Format;
@@ -172,6 +174,9 @@ pub struct MovieSettings {
     /// stills take TAA, so ray traced noise settles); `None` from the
     /// window.
     pub anti_aliasing: Option<AntiAliasing>,
+    /// Ground-truth passes written beside each frame: depth, normals and
+    /// item labels, with a JSON of the camera and what it sees.
+    pub passes: ground_truth::Passes,
 }
 
 impl Default for MovieSettings {
@@ -191,6 +196,7 @@ impl Default for MovieSettings {
             format: Format::Png,
             output: PathBuf::new(),
             anti_aliasing: None,
+            passes: ground_truth::Passes::default(),
         }
     }
 }
@@ -275,9 +281,12 @@ pub fn frame_time(start: f64, fps: u32, index: u32) -> f64 {
 
 /// Frames drawn and thrown away after a camera cut (and when a dissolve's
 /// second view starts), for a movie that warms up `warm_up` frames at its
-/// start: a quarter as many, at most 16.
+/// start: a quarter as many, at most 16, but never fewer than the start's
+/// own up to 2. A short warm-up still settles a cut: with none, the first
+/// frame after it is drawn with no history (TAA's picture, the fog grid)
+/// and was 14 levels off the settled shot at a warm-up of 2.
 pub fn cut_warm_up(warm_up: u32) -> u32 {
-    (warm_up / 4).min(16)
+    (warm_up / 4).max(warm_up.min(2)).min(16)
 }
 
 /// Where the movie of the sequence called `name` goes unless another place

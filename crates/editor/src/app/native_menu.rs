@@ -323,27 +323,30 @@ impl EditorApp {
         let undo_busy = self.undo_busy();
         let undo = steps.undo.first();
         let redo = steps.redo.first();
-        edit.command(
-            undo.map_or(tr("Undo").to_owned(), |label| {
-                tr_args("Undo {label}", &[("label", &label)])
-            }),
-            Command::Undo,
-            when(undo.is_some() && !undo_busy),
-        )
-        .keys(shortcuts::Action::Undo)
-        .command(
-            redo.map_or(tr("Redo").to_owned(), |label| {
-                tr_args("Redo {label}", &[("label", &label)])
-            }),
-            Command::Redo,
-            when(redo.is_some() && !undo_busy),
-        )
-        .keys(shortcuts::Action::Redo)
-        .submenu(
-            tr_key("Undo History"),
-            Self::undo_history_items(&steps, when(!undo_busy)),
-        )
-        .separator();
+        // Whose history it is: "Material history" (ease-of-use M6).
+        let history = self.undo_target_name();
+        edit.heading(tr_args("{history} history", &[("history", &history)]))
+            .command(
+                undo.map_or(tr("Undo").to_owned(), |label| {
+                    tr_args("Undo {label}", &[("label", &label)])
+                }),
+                Command::Undo,
+                when(undo.is_some() && !undo_busy),
+            )
+            .keys(shortcuts::Action::Undo)
+            .command(
+                redo.map_or(tr("Redo").to_owned(), |label| {
+                    tr_args("Redo {label}", &[("label", &label)])
+                }),
+                Command::Redo,
+                when(redo.is_some() && !undo_busy),
+            )
+            .keys(shortcuts::Action::Redo)
+            .submenu(
+                tr_key("Undo History"),
+                Self::undo_history_items(&steps, when(!undo_busy)),
+            )
+            .separator();
         // These act on the selection, the same as its right-click menu in the Explorer.
         let selected = self.selected;
         let renamable = selected

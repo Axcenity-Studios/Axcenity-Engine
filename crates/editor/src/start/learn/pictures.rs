@@ -6,13 +6,12 @@
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 use crate::lua_syntax;
+use crate::ribbon_tabs::BuiltInTab;
 use crate::theme::{self, Palette, icons, type_scale};
 
 /// The widest a picture is drawn, in points.
 const MAX_WIDTH: f32 = 620.0;
 const RADIUS: u8 = 8;
-/// The built-in ribbon tabs, in order.
-const TABS: [&str; 7] = ["Home", "Model", "Terrain", "UI", "Script", "Test", "View"];
 /// Gizmo axis colours, as the Move tool draws them.
 const AXIS_X: Color32 = Color32::from_rgb(230, 72, 72);
 const AXIS_Y: Color32 = Color32::from_rgb(96, 200, 96);
@@ -25,7 +24,7 @@ pub(in crate::start) enum Picture {
     StartScreen,
     /// A ribbon tab with one of its buttons under the pointer.
     Ribbon {
-        tab: &'static str,
+        tab: BuiltInTab,
         buttons: &'static [(&'static str, &'static str)],
         pressed: usize,
     },
@@ -303,24 +302,28 @@ impl Pen<'_> {
         self.click(open);
     }
 
-    fn ribbon(&self, rect: Rect, tab: &str, buttons: &[(&str, &str)], pressed: usize) {
+    fn ribbon(&self, rect: Rect, tab: BuiltInTab, buttons: &[(&str, &str)], pressed: usize) {
         let palette = self.palette;
-        // The tab row.
+        // The tab row: the ribbon's own tabs, by the names the ribbon gives
+        // them, so the picture never shows a tab that has been renamed.
         let mut x = rect.left() + 16.0;
         let row_y = rect.top() + 18.0;
-        for name in TABS {
+        for shown in BuiltInTab::ALL
+            .into_iter()
+            .filter(|shown| *shown != BuiltInTab::Plugins)
+        {
             let label = self.text(
                 pos2(x, row_y),
                 egui::Align2::LEFT_CENTER,
-                name,
+                shown.label(),
                 type_scale::SMALL,
-                if name == tab {
+                if shown == tab {
                     palette.text_strong
                 } else {
                     palette.text_weak
                 },
             );
-            if name == tab {
+            if shown == tab {
                 self.painter.hline(
                     label.x_range(),
                     label.bottom() + 3.0,

@@ -270,7 +270,7 @@ pub(super) fn model_control(
     assets: &Assets,
 ) -> Option<Edit> {
     let mut edit = None;
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
             .on_hover_text(tr("Choose a model file (glTF, GLB, FBX or OBJ)"))
@@ -291,6 +291,27 @@ pub(super) fn model_control(
         }
         file_label(ui, assets, path);
     });
+    // A model dragged from the Assets panel (copied into the project first
+    // if it's a global or asset library one: `EditorApp::apply`).
+    if let Some(held) = row
+        .response
+        .dnd_hover_payload::<crate::asset_browser::AssetPayload>()
+        && held.0.kind == crate::asset_browser::AssetKind::Model
+    {
+        let palette = theme::palette(ui.ctx());
+        ui.painter().rect_stroke(
+            row.response.rect.expand(2.0),
+            4,
+            egui::Stroke::new(1.5_f32, palette.accent),
+            egui::StrokeKind::Outside,
+        );
+        if let Some(payload) = row
+            .response
+            .dnd_release_payload::<crate::asset_browser::AssetPayload>()
+        {
+            edit = Some(Edit::Property(name, Value::String(payload.0.path.clone())));
+        }
+    }
     edit
 }
 

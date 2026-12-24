@@ -79,6 +79,10 @@ pub fn path() -> Option<PathBuf> {
         .map(|log| log.path.clone())
 }
 
+/// The `log` target of what the game prints (scripts' `print`, `warn` and
+/// errors, the network's lines) where there's no standard output: a web page.
+pub const GAME_OUTPUT: &str = "game";
+
 /// Adds `text` (one or more lines) to the log, if there is one. Written at
 /// once, so a crash right after loses nothing.
 pub fn write(text: &str) {
@@ -91,9 +95,18 @@ pub fn write(text: &str) {
 
 /// Prints `text` (to standard output for [`LogLevel::Info`], else to
 /// standard error), writes it to the log file and hands it to the console.
-/// `side` is the scripts' side it came from, if any.
+/// `side` is the scripts' side it came from, if any. A web page has no
+/// standard output, so there it goes to the `log` crate under
+/// [`GAME_OUTPUT`], which the page shows in the browser's console.
 pub fn line(level: LogLevel, side: Option<LogSide>, text: &str) {
-    if level == LogLevel::Info {
+    if cfg!(target_arch = "wasm32") {
+        let level = match level {
+            LogLevel::Info | LogLevel::Command => log::Level::Info,
+            LogLevel::Warning => log::Level::Warn,
+            LogLevel::Error => log::Level::Error,
+        };
+        log::log!(target: GAME_OUTPUT, level, "{text}");
+    } else if level == LogLevel::Info {
         println!("{text}");
     } else {
         eprintln!("{text}");

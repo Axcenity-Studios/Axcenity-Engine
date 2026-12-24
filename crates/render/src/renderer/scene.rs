@@ -307,8 +307,12 @@ impl ScenePipeline {
         });
 
         let mut font_system = FontSystem::new();
-        for data in crate::fonts::built_in_data() {
-            font_system.db_mut().load_font_data(data.to_vec());
+        let mut loaded_fonts = HashSet::new();
+        for face in crate::fonts::built_in_faces() {
+            if let Some(data) = face.bytes() {
+                font_system.db_mut().load_font_data(data.to_vec());
+                loaded_fonts.insert(crate::fonts::built_in_key(face));
+            }
         }
         let swash_cache = SwashCache::new();
         let glyph_cache = GlyphCache::new(&device);
@@ -397,7 +401,8 @@ impl ScenePipeline {
             ui_buffer,
             ui_capacity,
             font_system,
-            loaded_fonts: HashSet::new(),
+            loaded_fonts,
+            streamed_generation: axcenity_platform::streamed::generation(),
             fitted_sizes: HashMap::new(),
             swash_cache,
             text_viewport,
@@ -1682,6 +1687,7 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            instance_draws,
             terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
@@ -1695,6 +1701,9 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // Only the capture reads which draw each instance is of.
+        #[cfg(not(feature = "debug-views"))]
+        let _ = instance_draws;
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -3194,8 +3203,12 @@ impl ScenePipeline {
                 self,
                 &mut encoder,
                 view,
-                (&batches, &draws),
-                (view_proj, lighting),
+                (&batches, &draws, &instance_draws),
+                (
+                    view_proj,
+                    lighting,
+                    list.camera.look_at - list.camera.position,
+                ),
             );
             self.debug_views = Some(debug);
         }

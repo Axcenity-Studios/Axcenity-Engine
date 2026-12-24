@@ -58,6 +58,7 @@ Frame steps (from [Frame schedule](Frame-Schedule.md)): `physics.hold` (network-
 |---|---|
 | M3 sync overhaul + `parallel` (cloud, S10k) | Physics 11.32 → 8.87 ms (test runner), 9.91 → 8.15 (server); sync 1.6–1.7 → 0.7 ms; rapier's step −17% on 4 cores |
 | MeshPart hulls kept by model and size (PR #21) | Biome patch Input 30.9 → 0.006 ms (the mouse ray built hulls of 2–3 M corners every frame) |
+| A model's hull keeps at most 128 corners (`shapes::HULL_CORNERS`, 2026-12-23) | Textured rock stress scene (16 rocks of 250,000 triangles, hulls of 1,842 corners): the weather's sky-visibility rays every 8th frame 55 → 5 ms (cloud), 21–27 ms on the PC before; 768 rays against one hull 25 → 2.3 ms |
 | L4 query bounds (PR #59) | S10k Characters 2.05 → 0.31 ms: rays no longer read every part's Position and Size by name |
 | Step part 1 (#84): forces reset only on pushed bodies, sorted touch merge with a per-collider owner table (`owners.rs`), `set_known_property`, motion-only re-reads, `Changed` skip for unwatched Instances | S10k test runner Physics 6.12 → 4.73 ms, Heartbeat 1.10 → 0.54, frame 8.07 → 6.09 (container) |
 | Own thread pool (#86, #93) | Desktop unpinned S10k Physics 2.71 → 2.19 ms, frame 3.37 → 2.81; rayon's global pool (32 threads) oversubscribed. Steps sharing the pool take turns (fixed a deadlock) |

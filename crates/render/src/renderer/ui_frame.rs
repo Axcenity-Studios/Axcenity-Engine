@@ -45,6 +45,19 @@ impl ScenePipeline {
         fonts: &[crate::UiFont],
         viewport_size: (u32, u32),
     ) -> Result<UiPrep> {
+        // In a web page the built-in fonts arrive after the start.
+        let streamed = axcenity_platform::streamed::generation();
+        if streamed != self.streamed_generation {
+            self.streamed_generation = streamed;
+            for face in crate::fonts::built_in_faces() {
+                if let Some(data) = face.bytes()
+                    && self.loaded_fonts.insert(crate::fonts::built_in_key(face))
+                {
+                    self.font_system.db_mut().load_font_data(data.to_vec());
+                    self.fitted_sizes.clear();
+                }
+            }
+        }
         for font in fonts {
             if self.loaded_fonts.insert(font.path.clone()) {
                 self.font_system
