@@ -8,10 +8,13 @@
 //! Everything it puts up is a RoadSign or a TrafficSignal (each a
 //! generator of its own) made by the road that gives way, as its results:
 //! made again with the road, never saved. Right-hand traffic: a sign
-//! stands at the near right corner, in the middle of its curb return, and
-//! a signal's pole at the far right corner, its arm reaching back over
-//! the lanes coming in. Where a way in has no corner on that side (the
-//! straight side of a T), it stands just off the road's edge.
+//! stands at the near right corner, 2 ft behind the curb just before its
+//! curb return begins (and no nearer the junction than the stop line), and
+//! a signal's pole at the far right corner just past where its curb
+//! return ends, its arm reaching back over the lanes coming in. Both stay
+//! clear of the curb ramp in the middle of the return. Where a way in has
+//! no corner on that side (the straight side of a T), it stands just off
+//! the road's edge.
 //!
 //! It reads only `junctions`' public API: where the stop lines are
 //! ([`junctions::stop_lines`]) and the mouths and corners
@@ -32,6 +35,9 @@ const SET_BACK: f64 = 1.75;
 const GREEN: f64 = 25.0;
 const YELLOW: f64 = 4.0;
 const ALL_RED: f64 = 1.0;
+/// Units past the end of a curb return a post stands, clear of the
+/// curb ramp in its middle.
+const RAMP_CLEAR: f64 = 1.0;
 /// How tall a sign stands from its foot to its top (the RoadSign's
 /// default `Size.Y`: a 7 ft bottom over a sidewalk).
 const SIGN_HEIGHT: f32 = 8.3;
@@ -145,6 +151,7 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
                 &corners,
                 control,
                 surface,
+                Some(-(line - group.center).dot(-mouth.out)),
             ));
         }
         let Some(surface) = ground else {
@@ -161,6 +168,10 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
                     &corners,
                     control,
                     surface,
+                    Some(
+                        f64::from(me.settings.width) / 2.0
+                            + junctions::stop_distance(&group.major.settings),
+                    ),
                 ));
             }
         }
@@ -219,7 +230,8 @@ fn junctions_of<'a>(me: &Paved, others: &'a [Paved], meetings: &'a [Meeting]) ->
 
 /// The way in `arriving` along `road` into the junction at `center`,
 /// across `crossing`: its sign at the near right corner, or its signal's
-/// pole at the far right one.
+/// pole at the far right one, and how far back from `center` its stop
+/// line stands (no sign stands nearer).
 #[allow(clippy::too_many_arguments)]
 fn way(
     arriving: DVec2,
@@ -230,6 +242,7 @@ fn way(
     corners: &[Corner],
     control: Control,
     surface: f32,
+    stop: Option<f64>,
 ) -> Approach {
     let side = right(arriving);
     let half = f64::from(road.width) / 2.0;
@@ -248,16 +261,34 @@ fn way(
                 .total_cmp(&b.center.distance(center))
         });
     let at = match corner {
-        // In the middle of the curb return, set back from its edge.
-        Some(c) => c.center + (c.point - c.center).normalize_or_zero() * (c.radius - SET_BACK),
+        // Just past the end of the curb return, on this road's own edge:
+        // its middle is where the curb ramp is.
+        Some(c) => {
+            let end = [c.minor_tangent, c.major_tangent]
+                .into_iter()
+                .max_by(|p, q| {
+                    ((*p - center).dot(arriving) * ahead)
+                        .total_cmp(&((*q - center).dot(arriving) * ahead))
+                })
+                .unwrap_or(c.point);
+            end + arriving * (ahead * RAMP_CLEAR) + side * SET_BACK
+        }
         None => {
-            let along = if far {
-                across + SET_BACK
-            } else {
-                -(across + junctions::stop_distance(road))
-            };
+            let along = if far { across + SET_BACK } else { -across };
             center + arriving * along + side * (half + SET_BACK)
         }
+    };
+    // A sign stands no nearer the junction than the stop line.
+    let at = match stop {
+        Some(back) if !far => {
+            let short = back + (at - center).dot(arriving);
+            if short > 0.0 {
+                at - arriving * short
+            } else {
+                at
+            }
+        }
+        _ => at,
     };
     let ground = surface + if road.curbs { road.curb_height } else { 0.0 };
     // From the pole back to the road's middle, less a little.

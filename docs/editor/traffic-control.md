@@ -176,15 +176,17 @@ at every road that comes into it.
 
 - **Yield** and **Stop**: a RoadSign (YieldSign or StopSign) by each of
   the road's ways in, matched to its stop line
-  (`junctions::stop_lines`), at the near right corner: in the middle of
-  the curb return, 1.75 units (2 ft) in from its edge (`SET_BACK`), or
-  1.75 past the road's edge, level with the stop line, where there's no
-  corner. Its face looks back at the traffic coming in; its foot is on the
-  curb's top.
+  (`junctions::stop_lines`), at the near right corner: 1.75 units (2 ft,
+  `SET_BACK`) behind the curb, a unit before the curb return begins
+  (`RAMP_CLEAR`, so it stays clear of the curb ramp in the return's
+  middle) and no nearer the junction than the stop line; where there's no
+  corner, 1.75 past the road's edge, level with the stop line. Its face
+  looks back at the traffic coming in; its foot is on the curb's top.
 - **AllWayStop**: STOP signs with the ALL WAY plaque, on the bigger
   road's two ways in as well.
 - **Signals**: a mast arm TrafficSignal (JunctionSignal) at the far right
-  corner of every way in, the bigger road's too, its arm (`Reach`) back
+  corner of every way in, a unit past where the curb return ends and 2 ft
+  behind the curb, the bigger road's too, its arm (`Reach`) back
   to just short of the road's middle and a head for each lane coming in
   (at most 4). The two roads take turns: 25 s green, 4 s yellow, then red
   for the other road's green and yellow and a second of all red each way

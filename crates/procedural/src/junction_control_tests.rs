@@ -121,12 +121,11 @@ fn a_stop_sign_stands_at_the_near_right_corner_facing_the_traffic_coming_in() {
     let (at, turn, sign) = signs[0];
     assert_eq!(text(&world, sign, "Sign"), "Stop");
     assert_eq!(text(&world, sign, "Plaque"), "None");
-    // Coming down -Z, its right is +X: on the curb return between the
-    // street's right edge and the avenue's, before the avenue.
-    assert!(
-        at.x > 10.0 && at.y > 15.0 && at.x < 22.0 && at.y < 27.0,
-        "{at}"
-    );
+    // Coming down -Z, its right is +X: 2 ft behind the street's right
+    // curb (10 out), just before its 12 unit curb return to the avenue's
+    // edge (15 out) begins, clear of the curb ramp in the return's middle.
+    assert!((at.x - 11.75).abs() < 0.1, "{at}");
+    assert!(at.y > 15.0 + 12.0 && at.y < 30.0, "{at}");
     assert!(off_the_road(at), "{at}");
     // Its face (-Z) looks back up the street, at +Z.
     assert!((turn.abs() - 180.0).abs() < 0.5, "{turn}");
