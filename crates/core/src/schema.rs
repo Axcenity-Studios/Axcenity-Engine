@@ -156,7 +156,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // streetlights.
     PropertyEnum {
         name: "TerrainPathBarrier",
-        items: &["None", "Guardrail", "ConcreteBarrier"],
+        items: &["None", "Guardrail", "ConcreteBarrier", "ThrieBeam"],
+    },
+    PropertyEnum {
+        name: "TerrainPathBarrierEnds",
+        items: &["TurnedDown", "ExtruderHead", "Rounded"],
     },
     PropertyEnum {
         name: "TerrainPathSides",

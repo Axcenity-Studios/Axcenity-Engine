@@ -6,7 +6,7 @@
 //! `--make-s10k <folder>` writes the S10k measurement scene there,
 //! `--make-crowd <folder>` the crowd scene (unified Phase 93),
 //! `--make-streaming <folder>` the 4 × 4 km streaming world (Phase 80),
-//! `--make-stress <folder> --workload <parts|lights|bodies|particles|characters|grass|terrain|rocks>
+//! `--make-stress <folder> --workload <parts|lights|bodies|particles|characters|grass|terrain|rocks|textured|houses|causeways>
 //! --level <low|mainstream|high>` a stress scene (performance PI-8),
 //! `--make-showcase <folder> --from <Overgrown Carriage> [--view <view>]`
 //! the showcase scene made from the owner's project, and
@@ -24,7 +24,7 @@ const USAGE: &str = "usage: axcenity-test <project-folder> [--junit <results.xml
                      \x20      axcenity-test --make-s10k <folder>\n\
                      \x20      axcenity-test --make-crowd <folder>\n\
                      \x20      axcenity-test --make-streaming <folder>\n\
-                     \x20      axcenity-test --make-stress <folder> --workload <parts|lights|bodies|particles|characters|grass|terrain|rocks> --level <low|mainstream|high>\n\
+                     \x20      axcenity-test --make-stress <folder> --workload <parts|lights|bodies|particles|characters|grass|terrain|rocks|textured|houses|causeways> --level <low|mainstream|high>\n\
                      \x20      axcenity-test --make-showcase <folder> --from <project> [--view interior|exterior|pond|tour]\n\
                      example: cargo run -p axcenity-testing -- crates/samples/projects/character";
 

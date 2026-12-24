@@ -1,6 +1,8 @@
 //! The walking side of a street (`docs/architecture/splines.md`, Terrain
 //! paths): what a TerrainPath lays behind its curbs, beside the road
-//! itself ([`roads`](crate::roads)).
+//! itself ([`roads`](crate::roads)): sidewalk slabs, planting strips,
+//! tree grates and curb ramps with tactile pads, laid by `roads.rs` and
+//! `junctions.rs`' corners.
 //!
 //! - **Sidewalk slabs**: the sidewalk is poured concrete scored across
 //!   every 1.5 m ([`JOINT_SPACING`]), each slab its own piece with a
@@ -198,6 +200,7 @@ fn put(
             variant: String::new(),
             collides,
             shadow: true,
+            retroreflection: 0.0,
         });
     }
 }

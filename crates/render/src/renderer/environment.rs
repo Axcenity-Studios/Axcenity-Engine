@@ -368,7 +368,7 @@ impl Environment {
         );
         // 2. and 3.
         self.blur(device, &mut encoder, &maps.source, (&maps.reflections, 0));
-        queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(queue, [encoder.finish()]);
     }
 
     /// Blurs `source`, a cubemap whose largest level is drawn, into each
@@ -393,7 +393,7 @@ impl Environment {
             label: Some("reflection probe filter"),
         });
         self.blur(device, &mut encoder, source, (target, first_layer));
-        queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(queue, [encoder.finish()]);
     }
 
     /// As [`Environment::filter`], recorded into `encoder` (the frame's)
