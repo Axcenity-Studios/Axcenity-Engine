@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Type exact distances, sizes and angles while you drag"
+details = "While you drag a Move, Resize or Rotate handle, or drag a part by its body, type a number such as 2.5, 3m or 12ft 6in and it moves, resizes or turns exactly that much. A bare number is in your length unit, and angles are in degrees. Press Enter or let go to keep it. The status bar's new Measurements box shows the amount as you drag, and straight after, you can type a new amount there and press Enter to change that drag."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1478]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

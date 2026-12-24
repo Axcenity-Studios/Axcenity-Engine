@@ -180,6 +180,9 @@ pub struct Roof {
     /// A trim band across each gable's foot, over the joint between the
     /// gable's finish and the wall's (`gables::belly_bands`).
     pub belly_band: bool,
+    // Gutter layout:
+    /// How its gutters and downspouts are laid out (`roof_edges.rs`).
+    pub gutter_layout: super::roof_edges::GutterLayout,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
