@@ -11,9 +11,11 @@
 //! hardware joins the same list.
 
 pub mod cabinets;
+pub mod hydrants;
 pub mod poles;
 pub mod shapes;
 pub mod standing;
+pub mod stencil;
 pub mod wires;
 
 use axcenity_core::{Color3, Material};
@@ -166,6 +168,36 @@ pub const KIT: &[KitPiece] = &[
         group: "Utility boxes",
         about: "A fiber handhole flush in the ground: a chequered polymer concrete lid, 0.76 by 0.43 m, in a concrete frame",
         build: cabinets::handhole,
+    },
+    KitPiece {
+        name: "FireHydrant",
+        group: "Hydrants and lids",
+        about: "A red dry-barrel fire hydrant, 0.9 m tall, with two hose nozzles, a pumper nozzle toward the street and a pentagon operating nut",
+        build: hydrants::hydrant,
+    },
+    KitPiece {
+        name: "HydrantMarker",
+        group: "Hydrants and lids",
+        about: "The blue raised pavement marker set in the road across from a hydrant, 100 mm square, its reflectors facing the traffic",
+        build: hydrants::hydrant_marker,
+    },
+    KitPiece {
+        name: "ValveLid",
+        group: "Hydrants and lids",
+        about: "A round cast-iron valve box lid, 0.22 m across, flush with the ground",
+        build: hydrants::valve_lid,
+    },
+    KitPiece {
+        name: "CurbPaintFireLane",
+        group: "Hydrants and lids",
+        about: "2.4 m of curb face painted red with FIRE LANE stencilled in white, to stand against a 150 mm curb",
+        build: stencil::fire_lane,
+    },
+    KitPiece {
+        name: "CurbPaintNoParking",
+        group: "Hydrants and lids",
+        about: "2.4 m of curb face painted red with NO PARKING stencilled in white, to stand against a 150 mm curb",
+        build: stencil::no_parking,
     },
 ];
 

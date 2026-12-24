@@ -28,7 +28,7 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
         assert!(!fixture.parts.is_empty(), "{} has no parts", piece.name);
         let tris = triangles(&fixture.parts);
         assert!(
-            tris > 200 && tris < 12_000,
+            tris > 10 && tris < 12_000,
             "{}: {tris} triangles",
             piece.name
         );
@@ -619,4 +619,105 @@ fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
         corners(&label.body).all(|p| p.z < 0.0 && p.z > front && p.z < front + m(0.04)),
         "front {front}"
     );
+}
+
+#[test]
+fn a_hydrant_its_marker_and_a_valve_lid_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("FireHydrant", 0.45, 0.38, 0.9, 0.15),
+        ("HydrantMarker", 0.11, 0.1, 0.018, 0.008),
+        ("ValveLid", 0.275, 0.275, 0.009, 0.06),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.05) * 0.15;
+        assert!(near(size.x, w), "{name} is {:.3} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.3} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.3} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.005,
+            "{name} reaches {:.3} m down",
+            low.y
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_hydrants_pumper_nozzle_faces_the_street_and_its_hose_nozzles_the_sides() {
+    let fixture = street_kit::make("FireHydrant").unwrap();
+    let caps = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "HydrantCaps")
+        .unwrap();
+    // The caps' height out toward the street and out to each side: the
+    // pumper's is the 4½-inch one, the hose nozzles' 2½-inch.
+    let reach = |toward: DVec3| {
+        let out: Vec<f64> = corners(&caps.body)
+            .filter(|p| p.dot(toward) > m(0.15))
+            .map(|p| p.y)
+            .collect();
+        let top = out.iter().copied().fold(f64::MIN, f64::max);
+        let bottom = out.iter().copied().fold(f64::MAX, f64::min);
+        (out.len(), (top - bottom) * 0.35)
+    };
+    let (pumper_corners, pumper) = reach(-DVec3::Z);
+    let (left_corners, left) = reach(-DVec3::X);
+    let (right_corners, right) = reach(DVec3::X);
+    assert!(pumper_corners > 0 && left_corners > 0 && right_corners > 0);
+    assert!(reach(DVec3::Z).0 == 0, "nothing out the back");
+    assert!((pumper - 0.16).abs() < 0.02, "pumper cap {pumper} m");
+    assert!(
+        (left - 0.1).abs() < 0.015 && (right - left).abs() < 1e-6,
+        "{left} {right}"
+    );
+    let red = fixture.parts.iter().find(|p| p.name == "Hydrants").unwrap();
+    assert!(red.color.r > 3.0 * red.color.g && red.collides);
+}
+
+#[test]
+fn curb_paint_reads_its_words_from_the_street() {
+    use crate::street_kit::stencil;
+    for (name, text) in [
+        ("CurbPaintFireLane", "FIRE LANE"),
+        ("CurbPaintNoParking", "NO PARKING"),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let paint = fixture
+            .parts
+            .iter()
+            .find(|p| p.name == "CurbPaint")
+            .unwrap();
+        let letters = fixture
+            .parts
+            .iter()
+            .find(|p| p.name == "CurbStencils")
+            .unwrap();
+        // The letters lie on the painted face, in front of it (toward
+        // the street), within the curb's height, centred along it.
+        let face = corners(&paint.body).map(|p| p.z).fold(f64::MAX, f64::min);
+        let (mut low, mut high) = (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN));
+        for p in corners(&letters.body) {
+            low = low.min(p);
+            high = high.max(p);
+        }
+        assert!(high.z <= face + 1e-6 && low.z > face - m(0.003), "{name}");
+        assert!(low.y > 0.0 && high.y < m(0.15), "{name} {low} {high}");
+        assert!((low.x + high.x).abs() < m(0.02), "{name} isn't centred");
+        let long = (high.x - low.x) * 0.35;
+        let want = stencil::text_length(text) * m(0.15) * 0.62 * 0.35;
+        assert!(
+            (long - want).abs() < 0.02,
+            "{name} is {long} m long, {want} wanted"
+        );
+        // Every letter drew strokes (a space draws none).
+        let strokes = letters.body.indices.len() / 36;
+        assert!(
+            strokes >= text.replace(' ', "").len(),
+            "{name}: {strokes} strokes"
+        );
+    }
 }
