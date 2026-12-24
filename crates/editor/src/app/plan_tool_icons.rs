@@ -4,9 +4,9 @@
 //! Doors, windows, openings and stairs reuse the option pictures of their
 //! first preset or shape; the rest are drawn here.
 
-use axcenity_procedural::floor_plan::{PRESETS, StairShape};
+use axcenity_procedural::floor_plan::{PRESETS, RoofShape, StairShape};
 use axcenity_render::glam::Vec3;
-use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, vec2};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use super::option_pictures::{
     GLASS_TOP, HOUSE, INK, RAIL, ROOF, Scene, TRIM, WOOD, WOOD_DARK, WOOD_LIGHT, card, draw_door,
@@ -19,13 +19,23 @@ use crate::viewport::floor_plan::PlanTool;
 /// there are thirteen tools in the row.
 const PICTURE: egui::Vec2 = egui::vec2(34.0, 26.0);
 
+/// Points across every tool card, so the row lines up.
+const CARD_WIDTH: f32 = 54.0;
+
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
 
 /// A tool's card, lit when `on`.
 pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
-    card(ui, on, tool.label(), PICTURE, |painter, rect, accent| {
-        draw_tool(painter, rect, accent, tool);
-    })
+    card(
+        ui,
+        on,
+        tool.label(),
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, accent| {
+            draw_tool(painter, rect, accent, tool);
+        },
+    )
 }
 
 /// `tool`'s picture, fitted into `rect`.
@@ -330,4 +340,187 @@ fn skylight(scene: &mut Scene) {
         vec![on(0.42, 0.4, 0.06), on(0.5, 0.62, 0.06)],
         Stroke::new(1.0, Color32::from_white_alpha(140)),
     );
+}
+
+// ---------------------------------------------------- the row's other buttons
+
+/// Looks straight down at the plan.
+pub(crate) fn top_button(ui: &mut egui::Ui) -> egui::Response {
+    card(
+        ui,
+        false,
+        "Top",
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, accent| {
+            let sheet = Rect::from_min_max(
+                rect.min + vec2(rect.width() * 0.08, rect.height() * 0.3),
+                rect.max - vec2(rect.width() * 0.3, 0.0),
+            );
+            plan_view(painter, sheet, false);
+            // An eye's arrow coming straight down onto it.
+            let x = rect.max.x - rect.width() * 0.14;
+            super::option_pictures::arrow(
+                painter,
+                pos2(x, rect.min.y + 1.0),
+                pos2(x, rect.max.y - 3.0),
+                Stroke::new(1.6, accent),
+            );
+        },
+    )
+}
+
+/// A new floor plan on top of this one ("Add Level": the card has room
+/// for two lines).
+pub(crate) fn level_button(ui: &mut egui::Ui) -> egui::Response {
+    card(
+        ui,
+        false,
+        "Add Level",
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, accent| {
+            let mut scene = house_view();
+            scene.cuboid(Vec3::ZERO, Vec3::new(1.6, 0.6, 1.1), HOUSE);
+            scene.layer = 1.0;
+            let tint = mix(accent, Color32::WHITE, 0.55);
+            scene.cuboid(Vec3::new(0.0, 0.66, 0.0), Vec3::new(1.6, 1.26, 1.1), tint);
+            scene.paint(painter, rect.shrink2(vec2(5.0, 0.0)));
+            plus(painter, rect, accent);
+        },
+    )
+}
+
+/// The plan's roof: select it, or add one when there's none.
+pub(crate) fn roof_button(ui: &mut egui::Ui, has_roof: bool) -> egui::Response {
+    let name = if has_roof { "Roof" } else { "Add Roof" };
+    card(
+        ui,
+        false,
+        name,
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, accent| {
+            super::option_pictures::draw_roof(painter, rect, RoofShape::Gable);
+            if !has_roof {
+                plus(painter, rect, accent);
+            }
+        },
+    )
+}
+
+/// The Style menu's card: paint chips fanned out.
+pub(crate) fn style_button(ui: &mut egui::Ui) -> egui::Response {
+    card(
+        ui,
+        false,
+        "Style",
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, _| {
+            let pivot = pos2(rect.center().x, rect.max.y - 1.0);
+            let chips = [
+                (-0.45, Color32::from_rgb(166, 76, 60)),
+                (0.0, Color32::from_rgb(214, 205, 186)),
+                (0.45, Color32::from_rgb(104, 128, 158)),
+            ];
+            for (turn, color) in chips {
+                let (sin, cos) = (turn as f32).sin_cos();
+                let at = |x: f32, y: f32| pivot + vec2(x * cos - y * sin, x * sin + y * cos);
+                let (half, high) = (rect.height() * 0.2, rect.height() * 0.92);
+                let chip = vec![
+                    at(-half, 0.0),
+                    at(half, 0.0),
+                    at(half, -high),
+                    at(-half, -high),
+                ];
+                painter.add(Shape::convex_polygon(chip, color, Stroke::new(0.8, INK)));
+                // A light band across the chip's top, as on a paint card.
+                let band = vec![
+                    at(-half, -high * 0.8),
+                    at(half, -high * 0.8),
+                    at(half, -high),
+                    at(-half, -high),
+                ];
+                painter.add(Shape::convex_polygon(
+                    band,
+                    Color32::from_white_alpha(70),
+                    Stroke::NONE,
+                ));
+            }
+            painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
+        },
+    )
+}
+
+/// The plan as a drawing: on a sheet of paper.
+pub(crate) fn drawing_card(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    card(
+        ui,
+        on,
+        "Drawing",
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, _| {
+            let sheet = rect.shrink2(vec2(3.0, 1.0));
+            painter.rect_filled(sheet, 1.5, Color32::from_rgb(246, 244, 238));
+            painter.rect_stroke(sheet, 1.5, Stroke::new(0.8, INK), egui::StrokeKind::Middle);
+            plan_view(painter, sheet.shrink(3.5), true);
+        },
+    )
+}
+
+/// A two-room floor plan drawn in `rect`: dark walls, a door's swing,
+/// and, `labelled`, a name line and a dimension over the top.
+fn plan_view(painter: &Painter, rect: Rect, labelled: bool) {
+    let paper = Color32::from_rgb(246, 244, 238);
+    let inner = if labelled {
+        rect.with_min_y(rect.min.y + rect.height() * 0.22)
+    } else {
+        painter.rect_filled(rect, 1.0, paper);
+        rect
+    };
+    let wall = Stroke::new(2.0, INK);
+    painter.rect_stroke(inner, 0.0, wall, egui::StrokeKind::Middle);
+    let split = inner.min.x + inner.width() * 0.58;
+    painter.line_segment([pos2(split, inner.min.y), pos2(split, inner.max.y)], wall);
+    // A door in the dividing wall, swung open.
+    let gap = inner.height() * 0.4;
+    let hinge = pos2(split, inner.max.y - inner.height() * 0.12);
+    painter.line_segment([hinge - vec2(0.0, gap), hinge], Stroke::new(2.4, paper));
+    let thin = Stroke::new(0.7, INK);
+    painter.line_segment([hinge, hinge - vec2(gap, 0.0)], thin);
+    let arc: Vec<Pos2> = (0..=8)
+        .map(|i| {
+            let a = std::f32::consts::FRAC_PI_2 * i as f32 / 8.0;
+            hinge + vec2(-a.cos(), -a.sin()) * gap
+        })
+        .collect();
+    painter.add(Shape::line(arc, Stroke::new(0.6, INK.gamma_multiply(0.7))));
+    if labelled {
+        // A room's name, and a dimension line over the top wall.
+        let y = inner.center().y - inner.height() * 0.12;
+        let x = inner.min.x + inner.width() * 0.12;
+        painter.line_segment([pos2(x, y), pos2(x + inner.width() * 0.3, y)], thin);
+        let dim = rect.min.y + rect.height() * 0.08;
+        painter.line_segment([pos2(inner.min.x, dim), pos2(inner.max.x, dim)], thin);
+        for end in [inner.min.x, inner.max.x] {
+            painter.line_segment([pos2(end, dim - 1.5), pos2(end, dim + 1.5)], thin);
+        }
+    }
+}
+
+/// A plus in an accent circle at the picture's top right: it adds one.
+fn plus(painter: &Painter, rect: Rect, accent: Color32) {
+    let centre = rect.right_top() + vec2(-4.5, 4.5);
+    painter.circle_filled(centre, 4.5, accent);
+    let white = Stroke::new(1.3, Color32::WHITE);
+    painter.line_segment([centre - vec2(2.5, 0.0), centre + vec2(2.5, 0.0)], white);
+    painter.line_segment([centre - vec2(0.0, 2.5), centre + vec2(0.0, 2.5)], white);
+}
+
+/// `a` moved toward `b` by `t`.
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
+    Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
 }

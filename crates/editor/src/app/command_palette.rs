@@ -321,6 +321,7 @@ pub(super) enum Command {
     InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
     /// Insert ▸ Decals ▸ Road Wear scatter palette.
     RoadWearPalette,
+    NewWearDecalLook,
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -1721,6 +1722,22 @@ impl EditorApp {
             None,
             when(project && !playing, tr_key("Open a project first.")),
         );
+        add(
+            Command::NewWearDecalLook,
+            tr("New look for the selected wear decals"),
+            &ribbon(tr_key("Decals")),
+            &[
+                "new look",
+                "decal",
+                "wear",
+                "random",
+                "reroll",
+                "seed",
+                "variation",
+            ],
+            None,
+            when(project && !playing, tr_key("Open a project first.")),
+        );
         for environment in axcenity_procedural::debris::Environment::ALL {
             add(
                 Command::DebrisPalette(environment),
@@ -2178,6 +2195,7 @@ impl EditorApp {
                 self.insert_wear_decal(decal, near);
             }
             Command::RoadWearPalette if !playing => self.new_road_wear_palette(),
+            Command::NewWearDecalLook if !playing => self.new_wear_decal_look(),
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -2248,6 +2266,7 @@ impl EditorApp {
             | Command::SwitchDebris(_)
             | Command::InsertWearDecal(_)
             | Command::RoadWearPalette
+            | Command::NewWearDecalLook
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)

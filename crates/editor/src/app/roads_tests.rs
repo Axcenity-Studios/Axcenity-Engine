@@ -232,3 +232,79 @@ fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
         "{layers:?}"
     );
 }
+
+#[test]
+fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, DrawMode, RoadSnaps, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    let streets = road_draw::grid_streets(
+        Vec3::new(-60.0, 20.0, -60.0),
+        Vec3::new(60.0, 20.0, 60.0),
+        60.0,
+        app.road_options.overall_width() / 2.0,
+    );
+    assert_eq!(
+        streets.len(),
+        3,
+        "two blocks each way: a ring and a street across each way"
+    );
+    app.road_action(RoadAction::Grid(streets));
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 3);
+    let ring = app.world.get(paths[0]).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(ring).unwrap().property("Closed"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(app.history.undo_label(), Some("Draw Street Grid"));
+    // The tool snaps to them: a road's middle, and a road's end first.
+    app.road_lines.refresh(&app.world);
+    assert_eq!(app.road_lines.roads.len(), 3);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert_eq!(drawing.mode, DrawMode::Line);
+    let on = road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(on, Some((at, Snapped::Road)) if at.z.abs() < 0.5 && (at.x - 30.0).abs() < 0.5),
+        "{on:?}"
+    );
+    let end = road_draw::snap_to_roads(Vec3::new(62.0, 0.0, 3.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(end, Some((at, Snapped::End)) if (at.x - 60.0).abs() < 0.5 && at.z.abs() < 0.5),
+        "{end:?}"
+    );
+    let off = RoadSnaps {
+        roads: false,
+        ends: false,
+        ..RoadSnaps::default()
+    };
+    assert_eq!(
+        road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, off),
+        None
+    );
+    // Undo takes the whole grid away, and the snaps follow.
+    app.undo();
+    assert!(
+        app.world
+            .all_below(app.world.workspace(), |class| class
+                == ClassName::TerrainPath)
+            .is_empty()
+    );
+    app.road_lines.refresh(&app.world);
+    assert!(app.road_lines.roads.is_empty());
+    // The tab in Grid mode, for a look.
+    app.road_draw.mode = DrawMode::Grid;
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-panel-grid.png"),
+            egui::vec2(260.0, 900.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
