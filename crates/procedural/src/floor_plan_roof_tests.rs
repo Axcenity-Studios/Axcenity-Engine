@@ -267,9 +267,10 @@ fn a_roof_follows_an_l_shaped_plan() {
     make(&mut world);
     let made = parts(&world, &[id]);
     // Nothing over the L's missing corner (a splash block on the ground
-    // there is under a downspout).
+    // there is under a downspout, and the gutter's hangers along the eave
+    // there reach out past it).
     for (name, center, ..) in &made {
-        if name != "SplashBlock" {
+        if name != "SplashBlock" && name != "GutterHanger" {
             assert!(!(center.x > 11.5 && center.z > 11.5), "{name} {center}");
         }
     }
@@ -914,5 +915,47 @@ fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from
                 "{shape}: {gap}"
             );
         }
+    }
+}
+
+#[test]
+fn gutters_are_k_style_hung_on_hangers_and_painted() {
+    let past_faces = |p: glam::Vec3| (-p.x).max(-p.z).max(p.x - 20.0).max(p.z - 20.0);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    // The section: a flat back up against the fascia, a flat bottom, and
+    // its front lip rolled in over the trough, inside 0.6 out and 0.3 down.
+    let gutter = &swept_named(&world, plan, hip, "Gutter")[0].0;
+    let top = gutter.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    let bottom = gutter.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    assert!(top - bottom > 0.3 && top - bottom < 0.45, "{top} {bottom}");
+    let back = gutter
+        .iter()
+        .filter(|p| (past_faces(**p) - 1.65).abs() < 1e-3)
+        .count();
+    assert!(back > 0, "a flat back on the fascia's face");
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+    let hangers: Vec<_> = blocks.iter().filter(|b| b.name == "GutterHanger").collect();
+    // Each of the four sides (about 23 long at the gutter) has one at
+    // most 2.4 apart.
+    assert!(hangers.len() >= 4 * 10, "{}", hangers.len());
+    for hanger in &hangers {
+        // Across the trough's top, from the fascia to the front lip.
+        let out = past_faces(hanger.center);
+        assert!((out - (1.65 + 0.3)).abs() < 0.05, "{hanger:?}");
+        assert!(
+            hanger.center.y < top && hanger.center.y > top - 0.1,
+            "{hanger:?}"
+        );
+        let crate::building::Look::Part { material, .. } = &hanger.look else {
+            panic!("a hanger is a part");
+        };
+        // Painted aluminium: satin paint, not shiny metal.
+        assert_eq!(*material, axcenity_core::Material::Plastic);
     }
 }
