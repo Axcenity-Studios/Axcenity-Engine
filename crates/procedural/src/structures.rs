@@ -28,6 +28,8 @@ mod causeway;
 mod shapes;
 mod tunnels;
 
+pub use causeway::RIPRAP_STONE_MATERIAL;
+
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
 use axcenity_terrain::Placement;
@@ -432,6 +434,7 @@ fn piece(
         variant: String::new(),
         collides: true,
         shadow: true,
+        lods: Vec::new(),
     }
 }
 
