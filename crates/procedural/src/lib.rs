@@ -673,7 +673,10 @@ fn make_plan_item(
         };
         let swept = swept.clone();
         match swept_model(&swept) {
-            Ok(model) => {
+            Ok(mut model) => {
+                if block.name == "Relief" {
+                    drawn_near_only(&mut model);
+                }
                 let id = format!(
                     ":runtime/swept{}.glb",
                     NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
@@ -730,6 +733,14 @@ fn make_plan_item(
             }
         }
     }
+    // A finish's relief (siding courses, bricks, stones) is only drawn:
+    // the wall and skin under it collide, and its thousands of little
+    // pieces would weigh on physics for nothing.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "Relief") {
+            let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+        }
+    }
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }
@@ -778,6 +789,33 @@ fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String
     );
     axcenity_assets::Model::from_primitives_with_collision(vec![primitive], body.pieces.clone())
         .map_err(|err| format!("can't be made: {err:?}"))
+}
+
+/// Gives `model` (a finish's relief: siding courses, bricks, stones) an
+/// empty simpler copy, so the renderer draws it only while it's big on
+/// screen (its ball over 0.3 of the screen's height, `render`'s first
+/// `LOD_SCREEN_SIZES`: out to about 19 m for a 7 by 3.5 m wall face,
+/// where a brick's 1 cm is about a pixel at 1080p) and the flat textured
+/// skin under it carries the look from there. A brick wall face is
+/// ~21,000 triangles; a street of brick houses would draw millions far
+/// away for nothing.
+fn drawn_near_only(model: &mut axcenity_assets::Model) {
+    for primitive in &mut model.primitives {
+        let Some(&corner) = primitive.positions.first() else {
+            continue;
+        };
+        // One triangle with no area: nothing drawn, and every mesh path
+        // still has a mesh to draw.
+        let mut nothing = axcenity_assets::Primitive::new(
+            vec![corner; 3],
+            vec![[0.0, 0.0, 1.0]; 3],
+            vec![[0.0, 0.0]; 3],
+            vec![0, 1, 2],
+            primitive.material.clone(),
+        );
+        nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; 3];
+        primitive.lods = vec![nothing];
+    }
 }
 
 /// Each terrain's identity and edit count, so scatters stand on the

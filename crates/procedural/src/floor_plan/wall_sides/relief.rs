@@ -2,7 +2,8 @@
 //! skins (Paul's reference sheets show siding with shadow lines, not flat
 //! walls): lap siding's and wood shingles' courses, each thicker at its
 //! foot so it overlaps the one below; board and batten's battens over the
-//! joints; ribbed metal's ribs; wainscoting's chair rail.
+//! joints; ribbed metal's ribs; wainscoting's chair rail; brick's bricks,
+//! fieldstone's stones and board-formed concrete's form panels (`units.rs`).
 //!
 //! Each is made of straight prisms (a cross-section carried along or up
 //! the wall) cut to the skin's pieces, so it stops at doors and windows
@@ -18,8 +19,11 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{Vec2, Vec3};
 
 use super::Finish;
+
+mod units;
 use crate::building::{Block, Look, Swept, TILE_SIZE};
 use crate::floor_plan::finish::Face;
+pub use units::Units;
 
 /// What stands out of a finish's face. Cross-sections are (across, out)
 /// in units, out from the skin's face, their corners anticlockwise.
@@ -45,6 +49,17 @@ pub enum Relief {
     /// One rail along the wall, `section` its (height above the floor,
     /// out) corners.
     Rail { section: &'static [[f32; 2]] },
+    /// Each brick, stone or panel of `set` standing `out` from the face,
+    /// its front `bevel` in from its foot all round (`units.rs`).
+    Units { set: Units, out: f32, bevel: f32 },
+}
+
+impl Relief {
+    /// Whether its ends want a corner board over them (boards and ribs
+    /// do; masonry's units are cut flush at the corner).
+    pub fn wants_corner_boards(self) -> bool {
+        matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
+    }
 }
 
 /// A batten 6 cm wide and 2.5 cm deep, slightly eased at its edges.
@@ -53,15 +68,15 @@ const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.07
 /// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
 const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
 
-/// A chair rail over the wainscot's top rail, 0.8 m up (2.29 units):
-/// 5.5 cm tall, 3 cm out at its rounded nose.
+/// A chair rail over the wainscot's top rail, its top at the wainscot's
+/// (`WAINSCOT_HEIGHT`, 0.91 m): 5.6 cm tall, 3 cm out at its rounded nose.
 const CHAIR_RAIL: &[[f32; 2]] = &[
-    [2.286, 0.0],
-    [2.286, 0.05],
-    [2.25, 0.085],
-    [2.17, 0.085],
-    [2.13, 0.05],
-    [2.13, 0.0],
+    [2.6, 0.0],
+    [2.6, 0.05],
+    [2.564, 0.085],
+    [2.484, 0.085],
+    [2.44, 0.05],
+    [2.44, 0.0],
 ];
 
 impl Finish {
@@ -73,7 +88,7 @@ impl Finish {
             Finish::LapSiding => Relief::Courses {
                 phase: 0.47,
                 spacing: 0.5,
-                butt: 0.07,
+                butt: 0.085,
                 thin: 0.012,
             },
             Finish::WoodShingles => Relief::Courses {
@@ -94,6 +109,23 @@ impl Finish {
             },
             Finish::Wainscoting => Relief::Rail {
                 section: CHAIR_RAIL,
+            },
+            // Bricks stand 1 cm out of their mortar, stones 2.5 cm, the
+            // concrete's form panels 4 mm out of their joints.
+            Finish::Brick => Relief::Units {
+                set: Units::Brick,
+                out: 0.03,
+                bevel: 0.008,
+            },
+            Finish::Fieldstone => Relief::Units {
+                set: Units::Fieldstone,
+                out: 0.07,
+                bevel: 0.035,
+            },
+            Finish::Concrete => Relief::Units {
+                set: Units::Concrete,
+                out: 0.012,
+                bevel: 0.006,
             },
             _ => return None,
         })
@@ -153,7 +185,12 @@ pub(in crate::floor_plan) fn relief_block(
         return None;
     };
     let mut body = Body::default();
-    for piece in pieces.iter().map(Piece::of) {
+    // Not on a corner's post (`cladding::skin`), too narrow to carry any.
+    for piece in pieces
+        .iter()
+        .map(Piece::of)
+        .filter(|piece| piece.to - piece.from >= 0.05)
+    {
         match relief {
             Relief::Courses {
                 phase,
@@ -198,6 +235,7 @@ pub(in crate::floor_plan) fn relief_block(
                 let section = clipped(&rail, piece.low, piece.high);
                 along(&mut body, &piece, &section);
             }
+            Relief::Units { set, out, bevel } => units::lay(&mut body, &piece, set, out, bevel),
         }
     }
     of_body("Relief", body, *material, *color, variant.clone())
@@ -254,8 +292,9 @@ pub(in crate::floor_plan) fn sloped_top(
         Vec3::new(p.x, 0.0, p.y)
     });
     let origin = Vec3::new(face.a.x, 0.0, face.a.y);
-    let start = if face.reflex.0 { -far } else { 0.0 };
-    let end = length + if face.reflex.1 { far } else { 0.0 };
+    // Stopping at the corners, as `cladding::skin` does, with its post
+    // closing an outside corner at the start carried on up.
+    let (start, end) = (0.0, length);
     let top = |s: f32| (tops.0 + (tops.1 - tops.0) * s / length).max(low);
     let whole = vec![
         Vec2::new(start, low),
@@ -287,6 +326,21 @@ pub(in crate::floor_plan) fn sloped_top(
         out: 0.0,
     };
     let mut body = Body::default();
+    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 {
+        let post = [
+            Vec2::new(-far, low),
+            Vec2::new(0.0, low),
+            Vec2::new(0.0, tops.0),
+            Vec2::new(-far, tops.0),
+        ];
+        prism(
+            &mut body,
+            &piece,
+            &post,
+            |p, t| origin + u * p.x + Vec3::Y * p.y + n * t,
+            (0.0, far),
+        );
+    }
     for (from, to, floor) in spans {
         let section = cut(clipped(&whole, from, to), |p| p.y - floor);
         prism(
@@ -500,7 +554,7 @@ mod tests {
             assert!(p.x >= 1.0 - 1e-4 && p.x <= 5.0 + 1e-4, "{p}");
             assert!(p.y >= 0.2 - 1e-4 && p.y <= 2.2 + 1e-4, "{p}");
             // On the skin's face (z 3), never more than a butt out.
-            assert!(p.z >= 3.0 - 1e-4 && p.z <= 3.07 + 1e-4, "{p}");
+            assert!(p.z >= 3.0 - 1e-4 && p.z <= 3.085 + 1e-4, "{p}");
         }
         // A course's foot stands out a butt; just under it, the course
         // below is thin.
@@ -511,8 +565,8 @@ mod tests {
                 .map(|p| p.z - 3.0)
                 .fold(0.0, f32::max)
         };
-        assert!((out_at(0.97) - 0.07).abs() < 1e-3);
-        assert!((out_at(1.47) - 0.07).abs() < 1e-3);
+        assert!((out_at(0.97) - 0.085).abs() < 1e-3);
+        assert!((out_at(1.47) - 0.085).abs() < 1e-3);
         // Every triangle faces out of its prism, and its texture runs
         // across and down as the skin's does.
         assert_eq!(body.indices.len() % 3, 0);
@@ -569,16 +623,20 @@ mod tests {
 
     #[test]
     fn a_chair_rail_runs_along_at_the_wainscots_top_and_nothing_where_the_piece_is_lower() {
-        let piece = skin_piece();
+        let piece = Block {
+            center: Vec3::new(3.0, 1.35, 2.92),
+            size: Vec3::new(4.0, 2.3, 0.16),
+            ..skin_piece()
+        };
         let relief = Finish::Wainscoting.relief().unwrap();
-        // The piece stops at 2.2, under the rail's top (2.286): the rail is
+        // The piece stops at 2.5, under the rail's top (2.6): the rail is
         // cut there.
         let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
         let (points, _) = body_of(&block);
         assert!(
             points
                 .iter()
-                .all(|p| p.y >= 2.13 - 1e-4 && p.y <= 2.2 + 1e-4)
+                .all(|p| p.y >= 2.44 - 1e-4 && p.y <= 2.5 + 1e-4)
         );
         // A piece under a window, from the floor to 1.5, has none.
         let low = Block {
@@ -588,7 +646,7 @@ mod tests {
         };
         assert!(relief_block(relief, &[low], &piece.look).is_none());
         // Finishes without depth have none.
-        assert!(Finish::Brick.relief().is_none());
+        assert!(Finish::Stucco.relief().is_none());
         assert!(Finish::FloralWallpaper.relief().is_none());
     }
 }
