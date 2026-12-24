@@ -75,6 +75,7 @@ impl Part {
             variant: String::new(),
             collides: self.collides,
             shadow: true,
+            retroreflection: 0.0,
         }
     }
 }

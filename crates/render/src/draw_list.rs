@@ -3051,6 +3051,12 @@ pub struct Material {
     /// point out from the tube's middle. A solid material of the standard
     /// shading only.
     pub wire_radius: f32,
+    /// How brightly it shines straight back toward a light near the eye
+    /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
+    /// close to the camera, such as a car's headlights, light it up many
+    /// times over; the sun only a little. Standard shading only
+    /// (`docs/rendering/retroreflection.md`).
+    pub retroreflection: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -3461,6 +3467,7 @@ impl Default for Material {
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
             wire_radius: 0.0,
+            retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),
             aging: None,

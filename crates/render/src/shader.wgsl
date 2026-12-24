@@ -52,7 +52,7 @@ struct Maps {
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
-    // unused.
+    // how retroreflective it is (lighting.wgsl's `retroreflection`).
     levels: vec4<f32>,
 }
 
@@ -1583,6 +1583,9 @@ fn lit_pixel(
         }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
+        // How brightly it shines back at lamps by the eye
+        // (`retroreflection_uniform`).
+        retroreflection = maps.levels.z;
         // A tree's bark greys where its mask says it's weathered.
         var base_color = shaded.base_color;
         if foliage {
