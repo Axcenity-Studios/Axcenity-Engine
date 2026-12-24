@@ -5,8 +5,8 @@ use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use glam::Vec3;
 
-use crate::Generators;
 use crate::floor_plan_tests::{assets, floor_plan, parts, square};
+use crate::Generators;
 
 const MODEL: &str = "assets/models/corbel.glb";
 
@@ -218,10 +218,36 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         } else {
             center.x
         };
-        // Its back on the gable's edge, its front out past it.
+        // Its front just behind the rake boards' face (0.15 out past the
+        // gable's edge), the rest of it back under the boards.
         assert!(
-            ((out - (-1.5 - 0.225)).abs() < 1e-3) || ((out - (21.5 + 0.225)).abs() < 1e-3),
+            ((out - (-1.5 - 0.13 + 0.225)).abs() < 1e-3)
+                || ((out - (21.5 + 0.13 - 0.225)).abs() < 1e-3),
             "{center}"
+        );
+        // Checked against the boards themselves: in front of the accent
+        // only by their drip lip (0.2 out), not by the accent's depth.
+        let front = if out < 10.0 { out - 0.225 } else { out + 0.225 };
+        let boards_out = made
+            .iter()
+            .filter(|(n, ..)| n == "Rake")
+            .map(|(_, c, s, _)| {
+                let (c, s) = if (center.x - 10.0).abs() < 1e-3 {
+                    (c.z, s.z)
+                } else {
+                    (c.x, s.x)
+                };
+                if out < 10.0 {
+                    c - s / 2.0
+                } else {
+                    c + s / 2.0
+                }
+            })
+            .min_by(|a, b| (a - front).abs().total_cmp(&(b - front).abs()))
+            .unwrap();
+        assert!(
+            ((boards_out - front).abs() - 0.07).abs() < 1e-3,
+            "boards {boards_out} front {front}"
         );
     }
     // The ridge is 10.5 in from the eaves' foot (the walls' outer faces,
@@ -234,11 +260,44 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             (accent.y + accent_size.y / 2.0 - under).abs() < 1e-3,
             "{accent} {accent_size} vs {under}"
         );
-        // The finial stands on the peak, 1.5 times its own size.
+        // The finial, 1.5 times its own size, over the peak.
         assert!((*finial_size - Vec3::new(0.6, 2.25, 0.3)).length() < 1e-3);
+        assert!(finial.y - finial_size.y / 2.0 > under, "{finial}");
+    }
+    // A small square plinth seats each finial on the ridge: 0.75 of the
+    // finial's thin side (0.3) wide, well inside the plain ridge cap's
+    // width (0.4 each side) so the cap's edges stay clear beside it, its
+    // slim cap 0.14 of its width thick and 0.1 out all round; together
+    // standing clear over the cap's crown (0.08 over the roof's top, the
+    // boards' top, 0.8 over their underside), the foot down in both slopes,
+    // and the finial standing on the cap.
+    let piece = |name: &str| -> Vec<(Vec3, Vec3)> {
+        made.iter()
+            .filter(|(n, ..)| n == name)
+            .map(|(_, c, s, _)| (*c, *s))
+            .collect()
+    };
+    let (bases, caps) = (piece("FinialBase"), piece("FinialCap"));
+    assert_eq!((bases.len(), caps.len()), (2, 2));
+    let top = under + 0.8 / pitch.cos();
+    let side = 0.3 * 0.75;
+    for (((center, size), (cap, cap_size)), (_, finial, finial_size, _)) in
+        bases.iter().zip(&caps).zip(&finials)
+    {
+        assert!((size.x - side).abs() < 1e-3, "{size}");
+        assert!(size.x < 0.4 * 2.0 * 0.7 + 1e-3);
+        let foot = center.y - size.y / 2.0;
+        assert!(foot < top - side / 2.0 * pitch.tan(), "{foot}");
+        let high = top + 0.08 + side * 0.14 + 0.03;
         assert!(
-            (finial.y - finial_size.y / 2.0 - under).abs() < 1e-3,
-            "{finial}"
+            (cap.y + cap_size.y / 2.0 - high).abs() < 1e-3,
+            "{cap} vs {top}"
+        );
+        assert!((cap.y - cap_size.y / 2.0 - (center.y + size.y / 2.0)).abs() < 1e-3);
+        assert!((cap_size.x - side * 1.2).abs() < 1e-3, "{cap_size}");
+        assert!(
+            (finial.y - finial_size.y / 2.0 - high).abs() < 1e-3,
+            "{finial} vs {high}"
         );
     }
     // Off again: none.
@@ -247,8 +306,50 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         .unwrap();
     make_with(&mut world, &assets);
     let made = parts(&world, &[roof]);
-    assert!(
-        made.iter()
-            .all(|(n, ..)| n != "GableAccent" && n != "Finial")
-    );
+    assert!(made.iter().all(|(n, ..)| !matches!(
+        n.as_str(),
+        "GableAccent" | "Finial" | "FinialBase" | "FinialCap"
+    )));
+}
+
+#[test]
+fn a_gable_accent_deeper_than_the_overhang_is_made_thinner_to_clear_the_wall() {
+    let assets = assets();
+    peak_models(&assets);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Boxed");
+    for (name, value) in [
+        ("GableAccent", Value::String(ORNAMENT.into())),
+        ("GableAccentWidth", Value::Number(6.0)),
+        ("Overhang", Value::Number(0.2)),
+    ] {
+        world.set_property(roof, name, value).unwrap();
+    }
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    let accents: Vec<_> = made.iter().filter(|(n, ..)| n == "GableAccent").collect();
+    assert_eq!(accents.len(), 2);
+    for (_, center, size, _) in accents {
+        // 0.45 deep at this width, but the gable walls' outer faces (at
+        // -0.5 and 20.5) are only 0.2 in from the edge: the room from the
+        // boards' face, 0.15 out, less the accent's 0.02 back from it and
+        // 0.05 clear of the wall.
+        assert!((size.z - (0.2 + 0.15 - 0.02 - 0.05)).abs() < 1e-3, "{size}");
+        let out = if (center.x - 10.0).abs() < 1e-3 {
+            center.z
+        } else {
+            center.x
+        };
+        let back = if out < 10.0 {
+            out + size.z / 2.0
+        } else {
+            out - size.z / 2.0
+        };
+        assert!(
+            (back - (-0.55)).abs() < 1e-3 || (back - 20.55).abs() < 1e-3,
+            "{back}"
+        );
+    }
 }

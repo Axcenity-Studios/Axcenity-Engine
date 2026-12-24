@@ -106,6 +106,11 @@ impl ShadowReach {
     }
 }
 
+/// Whether `item` is drawn only into shadows ([`DrawList::shadow_only`]).
+fn shadow_only(list: &DrawList, item: &DrawItem) -> bool {
+    item.id != 0 && list.shadow_only.contains(&item.id)
+}
+
 /// An item not drawn for this many frames has its level forgotten.
 const FORGET_FRAMES: u64 = 600;
 
@@ -130,6 +135,9 @@ pub(super) struct Draw<'a> {
     /// False for the copy fading out of a switch: only the level coming in
     /// casts a shadow.
     pub(super) casts_shadow: bool,
+    /// False for an item drawn only into shadows ([`DrawList::shadow_only`]):
+    /// planned as a shadow caster, never as one the camera sees.
+    pub(super) seen: bool,
     /// How much of its shadow it casts: 1 all of it, less near the end of
     /// its shadow's reach ([`ShadowReach::share`]), where the shadow passes
     /// leave that share of it out, dithered.
@@ -152,6 +160,7 @@ impl<'a> Draw<'a> {
             level: None,
             fade: OPAQUE,
             casts_shadow: item.casts_shadow,
+            seen: true,
             shadow: 1.0,
             cluster: NO_CLUSTER,
             at: 0,
@@ -386,7 +395,13 @@ impl LodStates {
                     part.culled += 1;
                     continue;
                 }
+                let drawn = part.draws.len();
                 resolve_item(Slot::Shared(states), item, camera, frame, forced, &mut part);
+                if shadow_only(list, item) {
+                    for draw in &mut part.draws[drawn..] {
+                        draw.seen = false;
+                    }
+                }
             }
             part
         });

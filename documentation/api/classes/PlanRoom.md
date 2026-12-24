@@ -76,7 +76,7 @@ Its ceiling's color.
 PlanRoom.PaintWalls: boolean
 ```
 
-Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
+Paints the walls' faces round it in WallPaint, so each side of a wall can be its own color; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 
 #### WallPaint
 
@@ -84,7 +84,7 @@ Paints the walls' faces round it in WallPaint, so each side of a wall can be its
 PlanRoom.WallPaint: Color
 ```
 
-The colour of its walls' paint, while PaintWalls is on.
+The color of its walls' paint, while PaintWalls is on.
 
 #### Baseboard
 
@@ -124,7 +124,7 @@ The finish on its side of the walls round it (`PlanWallFinish`), so each side of
 PlanRoom.WallFinishColor: Color
 ```
 
-The colour its wall finish is tinted; white (the default) shows it as pictured.
+The color its wall finish is tinted; white (the default) shows it as pictured.
 
 #### HasRoof
 

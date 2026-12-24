@@ -60,7 +60,7 @@ How far the agent sees the player character, in units, from its eyes near the to
 NavigationAgent.SightAngle: number
 ```
 
-How wide the agent sees, in degrees across, centred on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.
+How wide the agent sees, in degrees across, centered on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.
 
 #### HearingRange
 

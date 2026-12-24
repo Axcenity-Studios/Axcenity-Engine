@@ -575,6 +575,10 @@ impl CharacterWorkspace {
             self.focus(ViewPreset::FullBody);
         }
         self.direct.step_focus(&mut self.orbit, Instant::now());
+        // Turned, panned or zoomed by the user this frame; a drag held still
+        // is still turning the camera, not pointing. A focus's glide isn't:
+        // it is short, and what was clicked shows while the camera frames it.
+        let camera_moving = moved || (response.dragged() && !self.direct.dragging());
         self.step();
         stage::apply(&mut self.world, self.lighting, self.backdrop);
         let palette = theme::palette(ui.ctx());
@@ -617,7 +621,7 @@ impl CharacterWorkspace {
         }
         // Over the current character: the feature under the pointer, the
         // selected one and its handles.
-        self.direct_paint(ui, right, looking);
+        self.direct_paint(ui, right, looking, camera_moving);
         // Say what is shown, so a held version is never taken for the
         // character being edited. Each label sits on a small card of its
         // own: the backdrop is any colour the person picks.
@@ -652,7 +656,7 @@ impl CharacterWorkspace {
     }
 
     /// The preview World's draw list from `camera`, on the stage.
-    fn draw_list(&self, camera: axcenity_render::Camera) -> axcenity_render::DrawList {
+    pub(super) fn draw_list(&self, camera: axcenity_render::Camera) -> axcenity_render::DrawList {
         let mut list = axcenity_scene::build_draw_list_posed(
             &self.world,
             &self.assets,

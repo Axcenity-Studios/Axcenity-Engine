@@ -1,7 +1,8 @@
 //! Roads, paths and trails in the editor: the Draw Road tool (World ▸
 //! Terrain ▸ Road), the presets a TerrainPath can be set up as in one
-//! click (Road, Street, Concrete Path, Footpath, Trail; its Properties and
-//! the tool), and the asphalt material a road's surface is drawn with.
+//! click (Road, Street, Highway, Cobblestone Street, Alley and the rest;
+//! its Properties and the tool), and the asphalt and cobblestone materials
+//! a road's surface is drawn with.
 //!
 //! A drawn road is a Spline through the clicked points, a TerrainPath in
 //! it set up as the tool's preset, and the ground shaped and painted
@@ -11,6 +12,8 @@
 use std::path::Path;
 
 use axcenity_core::Vector3;
+use axcenity_procedural::paths::Surface;
+use axcenity_procedural::wear_decals::WearDecal;
 use axcenity_procedural::{PathPreset, PathSettings};
 use axcenity_render::glam::Vec3;
 
@@ -18,6 +21,9 @@ use axcenity_locale::{tr, tr_args, tr_key};
 
 use super::*;
 use crate::viewport::road::RoadAction;
+
+/// A project's folder and the wear decal looks already in it.
+type KnownLooks = (std::path::PathBuf, Vec<(WearDecal, u32)>);
 
 /// The asphalt photographs (`assets/roads/textures/README.md`), by the
 /// path they're written to in a project.
@@ -42,13 +48,37 @@ pub(in crate::app) fn asphalt_map_bytes() -> [&'static [u8]; 3] {
     ASPHALT_MAPS.map(|(_, bytes)| bytes)
 }
 
+/// The cobblestone photographs, by the path they're written to in a
+/// project.
+const COBBLESTONE_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/cobblestone_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/cobblestone_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/cobblestone_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/cobblestone_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/cobblestone_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/cobblestone_rough_ao.jpg"),
+    ),
+];
+
 /// The asphalt's material file in a project.
 pub(crate) const ASPHALT_MATERIAL: &str = "assets/materials/Asphalt.material.json";
+/// The cobblestones' material file in a project.
+pub(crate) const COBBLESTONE_MATERIAL: &str = "assets/materials/Cobblestone.material.json";
 
-/// The asphalt material file: the photographs' maps, repeating every 6
-/// units (the photo's 2.1 m) on a road's texture coordinates (8 units a
-/// copy), its repeats hidden.
-fn asphalt_material() -> axcenity_assets::MaterialFile {
+/// A photographed surface's material file: `maps` (colour, normal,
+/// roughness-occlusion) repeating every `covers` units on a road's
+/// texture coordinates (8 units a copy), turned `rotation` degrees, its
+/// repeats hidden.
+fn photographed_material(
+    maps: &[(&str, &[u8]); 3],
+    covers: f32,
+    rotation: Option<f32>,
+) -> axcenity_assets::MaterialFile {
     use axcenity_assets::{Channel, MapFile, MaterialFile, MaterialMaps};
     let map = |path: &str, channel: Option<Channel>| MapFile {
         path: Some(path.to_owned()),
@@ -60,22 +90,62 @@ fn asphalt_material() -> axcenity_assets::MaterialFile {
         metalness: Some(0.0),
         roughness: Some(1.0),
         maps: MaterialMaps {
-            color: Some(map(ASPHALT_MAPS[0].0, None)),
-            normal: Some(map(ASPHALT_MAPS[1].0, None)),
-            roughness: Some(map(ASPHALT_MAPS[2].0, Some(Channel::Red))),
-            occlusion: Some(map(ASPHALT_MAPS[2].0, Some(Channel::Green))),
+            color: Some(map(maps[0].0, None)),
+            normal: Some(map(maps[1].0, None)),
+            roughness: Some(map(maps[2].0, Some(Channel::Red))),
+            occlusion: Some(map(maps[2].0, Some(Channel::Green))),
             ..MaterialMaps::default()
         },
-        tiling: Some([8.0 / 6.0, 8.0 / 6.0]),
+        tiling: Some([8.0 / covers, 8.0 / covers]),
+        rotation,
         hide_repeats: Some(0.6),
         ..MaterialFile::default()
     }
 }
 
-/// Writes the asphalt's maps and material file into the project in
-/// `folder` where they aren't there (a project's own edit is kept).
-fn write_asphalt(folder: &Path) -> std::io::Result<()> {
-    for (file, bytes) in ASPHALT_MAPS {
+/// The asphalt material file: the photograph covers 2.1 m (6 units).
+fn asphalt_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&ASPHALT_MAPS, 6.0, None)
+}
+
+/// The cobblestone material file: the photograph covers 2.4 m (6.9
+/// units), turned a quarter so its rows of stones run across the road, as
+/// they're laid.
+fn cobblestone_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&COBBLESTONE_MAPS, 2.4 / 0.35, Some(90.0))
+}
+
+/// A photographed surface: its maps (by the path they're written to), its
+/// material file's path and the material file.
+type Photographed = (
+    &'static [(&'static str, &'static [u8]); 3],
+    &'static str,
+    axcenity_assets::MaterialFile,
+);
+
+/// The photographed surface `surface`, if it is one.
+fn photographed(surface: Surface) -> Option<Photographed> {
+    match surface {
+        Surface::Asphalt => Some((&ASPHALT_MAPS, ASPHALT_MATERIAL, asphalt_material())),
+        Surface::Cobblestone => Some((
+            &COBBLESTONE_MAPS,
+            COBBLESTONE_MATERIAL,
+            cobblestone_material(),
+        )),
+        Surface::None | Surface::Concrete | Surface::Planks => None,
+    }
+}
+
+/// Writes a photographed surface's maps and material file (`material`,
+/// at `material_path`) into the project in `folder` where they aren't
+/// there (a project's own edit is kept).
+fn write_photographed(
+    folder: &Path,
+    maps: &[(&str, &[u8]); 3],
+    material_path: &str,
+    material: &axcenity_assets::MaterialFile,
+) -> std::io::Result<()> {
+    for (file, bytes) in maps {
         let path = folder.join(file);
         if !path.exists() {
             if let Some(parent) = path.parent() {
@@ -84,12 +154,12 @@ fn write_asphalt(folder: &Path) -> std::io::Result<()> {
             std::fs::write(&path, bytes)?;
         }
     }
-    let path = folder.join(ASPHALT_MATERIAL);
+    let path = folder.join(material_path);
     if !path.exists() {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, axcenity_assets::material_json(&asphalt_material()))?;
+        std::fs::write(&path, axcenity_assets::material_json(material))?;
     }
     Ok(())
 }
@@ -99,9 +169,13 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
     match preset {
         PathPreset::Road => tr("Road"),
         PathPreset::Street => tr("Street"),
+        PathPreset::Highway => tr("Highway"),
+        PathPreset::CobblestoneStreet => tr("Cobblestone Street"),
+        PathPreset::Alley => tr("Alley"),
         PathPreset::GravelRoad => tr("Gravel Road"),
         PathPreset::DirtRoad => tr("Dirt Road"),
         PathPreset::ConcretePath => tr("Concrete Path"),
+        PathPreset::Boardwalk => tr("Boardwalk"),
         PathPreset::Footpath => tr("Footpath"),
         PathPreset::Trail => tr("Trail"),
     }
@@ -112,13 +186,24 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
 pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
     match preset {
         PathPreset::Road => tr_key(
-            "A country road: asphalt with a dashed centre line, white edge lines and gravel \
+            "A country road: asphalt with a dashed center line, white edge lines and gravel \
              shoulders.",
         ),
         PathPreset::Street => tr_key(
-            "A town street: asphalt with a double centre line, curbs with gutters and a \
+            "A town street: asphalt with a double center line, curbs with gutters and a \
              sidewalk on each side.",
         ),
+        PathPreset::Highway => tr_key(
+            "A divided highway: two lanes each way either side of a concrete barrier, with \
+             edge lines and gravel shoulders.",
+        ),
+        PathPreset::CobblestoneStreet => tr_key(
+            "An old town street of stone setts, with curbs and a sidewalk on each side and no \
+             paint.",
+        ),
+        PathPreset::Alley => {
+            tr_key("A narrow concrete lane behind buildings, one car wide, with no markings.")
+        }
         PathPreset::GravelRoad => tr_key(
             "An unpaved gravel road wide enough for a car, with no markings: a back road, a \
              drive or an alley.",
@@ -128,6 +213,9 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
              the middle: a farm track or a lane.",
         ),
         PathPreset::ConcretePath => tr_key("A concrete path, for parks and yards."),
+        PathPreset::Boardwalk => {
+            tr_key("A walk of wooden boards laid across it, for beaches, marshes and piers.")
+        }
         PathPreset::Footpath => tr_key("A gravel footpath painted into the ground."),
         PathPreset::Trail => tr_key(
             "A worn dirt trail that dips in the middle, with plants growing close to its edges.",
@@ -136,20 +224,22 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
 }
 
 impl EditorApp {
-    /// The asphalt material file's path in the open project, written
-    /// there the first time. `None` without a project (the road is then
-    /// drawn in the built-in look, dark concrete).
-    fn asphalt_variant(&mut self) -> Option<String> {
+    /// The material file's path in the open project of the photographed
+    /// surface `surface` (asphalt, cobblestones), written there the first
+    /// time. `None` without a project (the road is then drawn in the
+    /// built-in look: dark concrete, grey stone) or for another surface.
+    fn surface_variant(&mut self, surface: Surface) -> Option<String> {
+        let (maps, path, material) = photographed(surface)?;
         let folder = self.project.as_ref()?.folder.clone();
-        match write_asphalt(&folder) {
+        match write_photographed(&folder, maps, path, &material) {
             Ok(()) => {
                 // Read again, in case it was asked for before it was there.
-                self.assets.forget(ASPHALT_MATERIAL);
-                Some(ASPHALT_MATERIAL.to_owned())
+                self.assets.forget(path);
+                Some(path.to_owned())
             }
             Err(error) => {
                 self.output.warning(format!(
-                    "The asphalt material couldn't be written: {error}."
+                    "The road surface's material couldn't be written: {error}."
                 ));
                 None
             }
@@ -163,11 +253,7 @@ impl EditorApp {
         for (name, value) in preset.properties() {
             let _ = self.world.set_property(path, name, value);
         }
-        let variant = if preset.asphalt() {
-            self.asphalt_variant().unwrap_or_default()
-        } else {
-            String::new()
-        };
+        let variant = self.surface_variant(preset.surface()).unwrap_or_default();
         let _ = self
             .world
             .set_property(path, "SurfaceMaterialVariant", Value::String(variant));
@@ -402,9 +488,76 @@ impl EditorApp {
                 let _ = self.world.set_property(path, name, value);
             }
         }
+        // What holds it up off the ground: its bridges' or tunnels' kind.
+        if lift.is_some() {
+            for (name, value) in self.road_draw.structure_properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
         let shaped = PathSettings::of(self.world.get(path)?)
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
             .is_some_and(|applied| applied.samples > 0);
         Some((path, spline_name, shaped))
+    }
+
+    /// Writes into the project the pictures of the wear decals roads have
+    /// laid (`Wear` above 0) that aren't there yet: each road uses a few
+    /// looks of each kind (`wear_decals::LOOKS_A_ROAD`), made once and
+    /// kept. Run after the generators, so a decal's pictures are there
+    /// before it's first drawn.
+    pub(super) fn install_used_road_wear(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // Looks already there, by project, so each is looked for on disk
+        // once rather than every frame.
+        static THERE: std::sync::Mutex<Option<KnownLooks>> = std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
+            *there = Some((project.clone(), Vec::new()));
+        }
+        let Some((_, known)) = there.as_mut() else {
+            return;
+        };
+        let mut looks = Vec::new();
+        for path in self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        }) {
+            let Some(instance) = self.world.get(path) else {
+                continue;
+            };
+            for &child in instance.children() {
+                let Some(decal) = self.world.get(child) else {
+                    continue;
+                };
+                if decal.class() != ClassName::ProjectedDecal || decal.name() != "Wear" {
+                    continue;
+                }
+                let Some(texture) = decal.property("Texture").and_then(Value::as_str) else {
+                    continue;
+                };
+                let Some(look) = WearDecal::from_picture(texture) else {
+                    continue;
+                };
+                if known.contains(&look) || looks.contains(&look) {
+                    continue;
+                }
+                if project.join(texture).is_file() {
+                    known.push(look);
+                } else {
+                    looks.push(look);
+                }
+            }
+        }
+        if looks.is_empty() {
+            return;
+        }
+        match super::wear_decals::write_wear_decal_looks(&project, &looks) {
+            Ok(()) => known.extend(looks),
+            Err(err) => self.output.error(tr_args(
+                "Could not write the road's wear pictures: {err}",
+                &[("err", &err)],
+            )),
+        }
     }
 }

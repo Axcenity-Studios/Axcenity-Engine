@@ -20,7 +20,7 @@ impl EditorApp {
             self.select_from_viewport(Some(menu));
             self.output.info(
                 "The World has a GameMenu already. Open it in the UI Designer to change it, \
-                 or its colours in menu.css.",
+                 or its colors in menu.css.",
             );
             return;
         }
@@ -74,7 +74,7 @@ impl EditorApp {
         };
         self.output.info(format!(
             "Inserted the game menu: Menu (Escape, or Start on a controller) opens it in the \
-             game. Change what's on it in scripts/MenuSettings.module.lua and its colours in \
+             game. Change what's on it in scripts/MenuSettings.module.lua and its colors in \
              menu.css.{kept}"
         ));
     }

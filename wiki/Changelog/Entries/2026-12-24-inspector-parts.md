@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Inspector batch (b): parts, lights, Sound, SoundService, World, probes, Gear** (`editor` `properties/groups.rs`: Other is now every property no shown section holds, so nothing is hidden (`no_class_hides_a_property`; `only_for_vehicle_seats` removed); `hidden_by(world, ..)` reads Lighting's LightUnits for Brightness/Lumens; Acoustics/Footsteps/Weather Sounds/Probe/Gear groups; `values.rs` number_limits fallback as scrub boxes, light/sound/world/probe/lens scrub rules, Sound Fade Distance and Workspace streaming Radius range pairs; `properties.rs` `probe_bake_row` + `Edit::BakeProbes` (sets `bake_probes_asked`), humanized header title, empty-common sections draw only their fold; `texture_turn.rs` scrub box + one-row preset strip). Paul's 2026-12-24 gallery review. `docs/editor/selection.md`.

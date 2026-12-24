@@ -13,8 +13,8 @@ Blocks let you script without typing: snap blocks together like puzzle pieces. T
 The bar above a Script or ClientScript tab picks the view:
 
 - **Code**: the Lua, typed.
-- **Blocks**: stacks of blocks under an event block. A palette by category is on the left; each category has its own colour and icon, and event blocks start with the same icon.
-- **Graph**: the same blocks as nodes and wires, Blueprint-style. White **exec** wires say what runs next; coloured wires carry values (green numbers, pink text, red true or false, gold vectors, blue colours).
+- **Blocks**: stacks of blocks under an event block. A palette by category is on the left; each category has its own color and icon, and event blocks start with the same icon.
+- **Graph**: the same blocks as nodes and wires, Blueprint-style. White **exec** wires say what runs next; colored wires carry values (green numbers, pink text, red true or false, gold vectors, blue colors).
 
 Switching from Code to Blocks turns each line into the friendliest block that writes the same code, so nothing is lost. Switching back writes Lua again.
 
@@ -35,7 +35,7 @@ Switching from Code to Blocks turns each line into the friendliest block that wr
 | Events | when the game starts, when a part is touched, when a key is pressed, when a button is clicked, when a prompt is triggered |
 | Control | wait, repeat, forever, repeat until, if/else, for each child, destroy after a time |
 | Motion | move to, move by, turn to look at, set anchored, push with a force, patrol a spline, set the camera |
-| Looks | set colour, set text, show, hide, show a page, set any property, set the time of day |
+| Looks | set color, set text, show, hide, show a page, set any property, set the time of day |
 | Sound | play, stop, pause, resume, set volume |
 | Variables | set, change by, and the variable's value |
 | More | print, destroy, clone, save and load the game, load a level, host or join a game, send a chat message |

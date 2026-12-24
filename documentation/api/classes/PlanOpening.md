@@ -172,7 +172,7 @@ Swaps its inside and outside: which way a door opens and which side a window's l
 PlanOpening.LeafColor: Color
 ```
 
-The colour of a door's leaves.
+The color of a door's leaves.
 
 #### HandleModel
 
@@ -236,7 +236,7 @@ A model file in the project hung on each side of a window, outside, as tall as t
 PlanOpening.ShutterColor: Color
 ```
 
-The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.
+The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.
 
 #### Model
 

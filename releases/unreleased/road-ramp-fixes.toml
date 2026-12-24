@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Road ramps stay put after Apply, and guardrails stand on level ground"
+details = "A road ramping up onto an embankment, or down into a tunnel, while following the ground no longer moves when Apply shapes the ground under it. Before, a ramp could rise, or sink under its own cutting. On a raised or sunk road, Apply now keeps the ground level under the guardrails and streetlights beside it before the sides slope away, so their posts stand on the ground."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

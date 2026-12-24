@@ -486,7 +486,9 @@ impl VirtualGeometry {
         let starts = piece_starts(instances);
         for batch in batches.iter_mut() {
             batch.virtual_draws = None;
-            if batch.transparent || batch.prefilled || batch.shader.is_some() {
+            // A cut-out (prefilled) is drawn by its cut in the depth fill
+            // too (CA3).
+            if batch.transparent || batch.shader.is_some() {
                 continue;
             }
             let Some(&source) = full.get(&batch.mesh) else {
@@ -649,7 +651,7 @@ impl VirtualGeometry {
         }
     }
 
-    /// Plans each shadow view's draws of its whole casters whose mesh is
+    /// Plans each shadow view's draws of its casters whose mesh is
     /// on the GPU with clusters (`casters_in_views` gave them their full
     /// mesh): each caster's own cut for `views`' [`CutView`], the clusters
     /// the view sees. `casters` are the views' casters and their groups as
@@ -664,12 +666,8 @@ impl VirtualGeometry {
         let counted = self.counts.clusters;
         for (((view, cut), casters), (groups, _, _)) in views.iter().zip(casters).zip(by_view) {
             let starts = piece_starts(&casters.instances);
-            for ((own, relative), ((mesh, cut_out), drawn)) in casters.groups.iter().zip(groups) {
-                let Some(clusters) = cut_out
-                    .is_none()
-                    .then(|| gpu_mesh(*mesh)?.clusters.as_ref())
-                    .flatten()
-                else {
+            for ((own, relative), ((mesh, _), drawn)) in casters.groups.iter().zip(groups) {
+                let Some(clusters) = gpu_mesh(*mesh).and_then(|mesh| mesh.clusters.as_ref()) else {
                     continue;
                 };
                 debug_assert_eq!(own.0, *mesh);

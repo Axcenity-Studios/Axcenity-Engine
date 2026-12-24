@@ -14,6 +14,7 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
 use axcenity_locale::{tr, tr_args};
@@ -41,6 +42,8 @@ pub(crate) struct RoadOptions {
     pub sidewalk: f64,
     pub crosswalks: bool,
     pub follow_ground: bool,
+    /// 0 to 1: how worn it looks (its wear decals).
+    pub wear: f64,
 }
 
 impl Default for RoadOptions {
@@ -69,6 +72,7 @@ impl RoadOptions {
             sidewalk: number("SidewalkWidth"),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
+            wear: number("Wear").clamp(0.0, 1.0),
         }
     }
 
@@ -81,6 +85,7 @@ impl RoadOptions {
             ("SidewalkWidth", Value::Number(self.sidewalk)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
+            ("Wear", Value::Number(self.wear)),
         ]
     }
 
@@ -123,6 +128,11 @@ pub(crate) struct RoadDrawSettings {
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
+    /// What its bridges or tunnels are, and whether raised earth has
+    /// stone sides.
+    pub bridge: BridgeKind,
+    pub tunnel: TunnelKind,
+    pub riprap: bool,
 }
 
 impl Default for RoadDrawSettings {
@@ -134,6 +144,9 @@ impl Default for RoadDrawSettings {
             elevation: Elevation::Ground,
             height: 20.0,
             ramps: true,
+            bridge: BridgeKind::Girder,
+            tunnel: TunnelKind::Mountain,
+            riprap: false,
         }
     }
 }
@@ -155,6 +168,30 @@ impl RoadDrawSettings {
         };
         let ramp = self.ramps.then(|| height.abs() / steepest(kind));
         Some((height, ramp))
+    }
+
+    /// The next road's TerrainPath properties for what holds it up: its
+    /// bridge's or tunnel's kind, or its raised earth's sides. None on the
+    /// ground.
+    pub fn structure_properties(&self) -> Vec<(&'static str, Value)> {
+        let item = |enum_name: &str, item: &str| {
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            })
+        };
+        let sides = if self.riprap { "Riprap" } else { "Earth" };
+        match self.elevation {
+            Elevation::Ground => Vec::new(),
+            Elevation::Embankment => {
+                vec![("EmbankmentSides", item("TerrainPathEmbankment", sides))]
+            }
+            Elevation::Bridge => vec![
+                ("Bridge", item("TerrainPathBridge", self.bridge.name())),
+                ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
+            ],
+            Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+        }
     }
 }
 
@@ -211,8 +248,12 @@ impl RoadDrawSettings {
 /// such a road is built to, steeper for paths people walk.
 pub(crate) fn steepest(kind: PathPreset) -> f32 {
     match kind {
-        PathPreset::Road | PathPreset::Street => 0.12,
-        PathPreset::ConcretePath | PathPreset::GravelRoad => 0.15,
+        // Built for speed, so gentle.
+        PathPreset::Highway => 0.06,
+        // A ramp people walk and push chairs up (1:12).
+        PathPreset::Boardwalk => 0.083,
+        PathPreset::Road | PathPreset::Street | PathPreset::CobblestoneStreet => 0.12,
+        PathPreset::Alley | PathPreset::ConcretePath | PathPreset::GravelRoad => 0.15,
         PathPreset::DirtRoad => 0.18,
         PathPreset::Footpath => 0.3,
         PathPreset::Trail => 0.5,
@@ -439,7 +480,97 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             ));
             crate::widgets::toggle(ui, &mut draw.ramps);
             ui.end_row();
+            structure_settings(ui, draw);
         });
+}
+
+/// The next road's bridge or tunnel kind, or whether its raised earth has
+/// stone sides, as rows of the height grid.
+fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    match draw.elevation {
+        Elevation::Bridge => {
+            ui.label(tr("Bridge type")).on_hover_text(scripted(
+                tr("What the bridge is built as, where it stands over the ground."),
+                "Bridge",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in BridgeKind::ALL {
+                    let (name, tip) = bridge_label(kind);
+                    ui.selectable_value(&mut draw.bridge, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Tunnel => {
+            ui.label(tr("Tunnel type")).on_hover_text(scripted(
+                tr("What the tunnel is built as, where it runs under the ground."),
+                "Tunnel",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in TunnelKind::ALL {
+                    let (name, tip) = tunnel_label(kind);
+                    ui.selectable_value(&mut draw.tunnel, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Ground | Elevation::Embankment => {}
+    }
+    if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
+        ui.label(tr("Stone sides")).on_hover_text(scripted(
+            tr(
+                "Lay rough stone (riprap) on the raised earth's sloped sides, as a causeway \
+                 over wetland or water has.",
+            ),
+            "EmbankmentSides",
+        ));
+        crate::widgets::toggle(ui, &mut draw.riprap);
+        ui.end_row();
+    }
+}
+
+/// A bridge kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
+    match kind {
+        BridgeKind::Girder => (
+            tr("Girder"),
+            tr(
+                "A concrete deck on girders and piers about 16 m apart: creeks, ravines, small roads.",
+            ),
+        ),
+        BridgeKind::Arch => (
+            tr("Stone arch"),
+            tr("Stone arches with stone walls up to the road: an old country bridge or a culvert."),
+        ),
+        BridgeKind::Truss => (
+            tr("Truss"),
+            tr("A steel truss each side of the deck, over spans up to about 55 m."),
+        ),
+        BridgeKind::Suspension => (
+            tr("Suspension"),
+            tr(
+                "Two towers carrying cables the deck hangs from: a landmark over a river or a canyon.",
+            ),
+        ),
+        BridgeKind::Viaduct => (
+            tr("Viaduct"),
+            tr("A concrete box deck on tall single columns: a long road high over a valley."),
+        ),
+    }
+}
+
+/// A tunnel kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn tunnel_label(kind: TunnelKind) -> (&'static str, &'static str) {
+    match kind {
+        TunnelKind::Mountain => (
+            tr("Mountain"),
+            tr("A round-topped bore through a hill, lined in concrete, with stone wing walls."),
+        ),
+        TunnelKind::Box => (
+            tr("Box"),
+            tr("A square concrete box: an underpass under a road, a railway or a city block."),
+        ),
+    }
 }
 
 /// The rows of the next road's options.
@@ -517,6 +648,22 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             );
             crate::widgets::toggle(ui, &mut options.follow_ground);
             ui.end_row();
+            row(
+                ui,
+                tr("Wear"),
+                "Wear",
+                tr(
+                    "How worn it looks: cracks, patches and stains on asphalt, gravel and leaves \
+                     against curbs, a worn dirt line down a trail. 0% for none.",
+                ),
+            );
+            let mut percent = (options.wear * 100.0).round() as i32;
+            if axcenity_editor_kit::numeric::slider(ui, "road wear", &mut percent, 0..=100, "%")
+                .changed()
+            {
+                options.wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+            }
+            ui.end_row();
         });
 }
 
@@ -568,11 +715,25 @@ fn kind_tile(ui: &mut egui::Ui, kind: PathPreset, on: bool, enabled: bool) -> eg
     painter.rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
     let picture = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(rect.width() - 16.0, 46.0));
     paint_kind(&painter, picture, kind);
-    painter.text(
-        Pos2::new(rect.center().x, rect.max.y - 15.0),
-        egui::Align2::CENTER_CENTER,
-        super::road_preset_label(kind),
-        egui::FontId::proportional(crate::theme::type_scale::BODY),
+    // A long name (or a long translation) is drawn smaller to fit.
+    let name = super::road_preset_label(kind);
+    let room = rect.width() - 8.0;
+    let mut size = crate::theme::type_scale::BODY;
+    let galley = |size: f32| {
+        painter.layout_no_wrap(
+            name.to_owned(),
+            egui::FontId::proportional(size),
+            visuals.text_color(),
+        )
+    };
+    let mut text = galley(size);
+    if text.size().x > room {
+        size *= room / text.size().x;
+        text = galley(size);
+    }
+    painter.galley(
+        Pos2::new(rect.center().x, rect.max.y - 15.0) - text.size() / 2.0,
+        text,
         visuals.text_color(),
     );
     let width = lengths::text(f64::from(RoadOptions::of(kind).overall_width()));
@@ -595,6 +756,14 @@ pub(crate) fn paint_kind(painter: &egui::Painter, rect: Rect, kind: PathPreset) 
     const DIRT: Color32 = Color32::from_rgb(138, 106, 70);
     const GRAVEL: Color32 = Color32::from_rgb(154, 145, 131);
     const YELLOW: Color32 = Color32::from_rgb(237, 189, 31);
+    const SETTS: Color32 = Color32::from_rgb(112, 110, 104);
+    const SETT_JOINT: Color32 = Color32::from_rgb(78, 76, 72);
+    const BOARDS: Color32 = Color32::from_rgb(166, 132, 94);
+    const BOARD_GAP: Color32 = Color32::from_rgb(60, 48, 36);
+    const BARRIER: Color32 = Color32::from_rgb(214, 212, 205);
+    // A road wider than the tiles' scale (a highway) runs off its edges.
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let painter = &painter;
     painter.rect_filled(rect, 3.0, GRASS);
     let properties = kind.properties();
     let get = |name: &str| {
@@ -644,12 +813,33 @@ pub(crate) fn paint_kind(painter: &egui::Painter, rect: Rect, kind: PathPreset) 
     band(
         0.0,
         half,
-        if surface == "Concrete" {
-            CONCRETE
-        } else {
-            ASPHALT
+        match surface.as_str() {
+            "Concrete" => CONCRETE,
+            "Cobblestone" => SETTS,
+            "Planks" => BOARDS,
+            _ => ASPHALT,
         },
     );
+    // Rows of setts, or boards, across it.
+    let across = |every: f32, color: Color32| {
+        let mut y = rect.min.y + every / 2.0;
+        while y < rect.max.y {
+            painter.line_segment(
+                [
+                    Pos2::new(x - half * scale, y),
+                    Pos2::new(x + half * scale, y),
+                ],
+                Stroke::new(1.0, color),
+            );
+            y += every;
+        }
+    };
+    match surface.as_str() {
+        "Cobblestone" => across(4.0, SETT_JOINT),
+        "Planks" => across(3.0, BOARD_GAP),
+        _ => {}
+    }
+    let median = get("MedianBarrier") == Some(Value::Bool(true));
     let line = |offset: f32, color: Color32, dashed: bool| {
         let at = x + offset * scale;
         if dashed {
@@ -669,17 +859,36 @@ pub(crate) fn paint_kind(painter: &egui::Painter, rect: Rect, kind: PathPreset) 
             );
         }
     };
-    match item("CenterLine").as_str() {
-        "Dashed" => line(0.0, YELLOW, true),
-        "Solid" => line(0.0, YELLOW, false),
-        "DoubleSolid" => {
-            line(-0.5, YELLOW, false);
-            line(0.5, YELLOW, false);
+    if median {
+        // The barrier down the middle, its yellow lines each side.
+        let foot = 0.9 * scale;
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x - foot..=x + foot, rect.y_range()),
+            0.0,
+            BARRIER,
+        );
+        line(-2.4, YELLOW, false);
+        line(2.4, YELLOW, false);
+    } else {
+        match item("CenterLine").as_str() {
+            "Dashed" => line(0.0, YELLOW, true),
+            "Solid" => line(0.0, YELLOW, false),
+            "DoubleSolid" => {
+                line(-0.5, YELLOW, false);
+                line(0.5, YELLOW, false);
+            }
+            _ => {}
         }
-        _ => {}
+    }
+    let lanes = number("LanesEachWay").max(1.0);
+    let (inner, edge) = (if median { 2.4 } else { 0.0 }, half - 0.8);
+    for k in 1..lanes as u32 {
+        let at = inner + (edge - inner) * k as f32 / lanes;
+        line(-at, Color32::WHITE, true);
+        line(at, Color32::WHITE, true);
     }
     if get("EdgeLines") == Some(Value::Bool(true)) {
-        line(-(half - 0.8), Color32::WHITE, false);
-        line(half - 0.8, Color32::WHITE, false);
+        line(-edge, Color32::WHITE, false);
+        line(edge, Color32::WHITE, false);
     }
 }

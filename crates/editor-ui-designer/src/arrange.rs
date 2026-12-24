@@ -42,7 +42,7 @@ impl Align {
     pub fn label(self) -> &'static str {
         match self {
             Align::Left => tr("Align left edges"),
-            Align::Centre => tr("Align centres across"),
+            Align::Centre => tr("Align centers across"),
             Align::Right => tr("Align right edges"),
             Align::Top => tr("Align top edges"),
             Align::Middle => tr("Align middles up and down"),

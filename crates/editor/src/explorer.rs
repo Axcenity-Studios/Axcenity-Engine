@@ -2048,7 +2048,7 @@ pub fn insert_hint(what: Insertable) -> String {
              into the chassis."
         }
         Insertable::VehicleWheel => {
-            "Insert a Wheel into the selected part: a spring and tyre that a Vehicle Seat \
+            "Insert a Wheel into the selected part: a spring and tire that a Vehicle Seat \
              welded to that part drives on."
         }
         Insertable::NavigationAgent => {

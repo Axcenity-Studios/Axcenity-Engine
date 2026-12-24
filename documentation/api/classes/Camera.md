@@ -52,7 +52,7 @@ Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of
 Camera.FocalLength: number
 ```
 
-The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
+The lens's focal length in millimeters, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
 
 #### SensorSize
 
@@ -68,7 +68,7 @@ The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 ×
 Camera.SensorWidth: number
 ```
 
-The sensor's width in millimetres, for SensorSize Custom.
+The sensor's width in millimeters, for SensorSize Custom.
 
 #### SensorHeight
 
@@ -76,7 +76,7 @@ The sensor's width in millimetres, for SensorSize Custom.
 Camera.SensorHeight: number
 ```
 
-The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.
+The sensor's height in millimeters, for SensorSize Custom: with FocalLength it sets the field of view.
 
 #### FStop
 

@@ -136,7 +136,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
-        items: &["None", "Asphalt", "Concrete"],
+        items: &["None", "Asphalt", "Concrete", "Cobblestone", "Planks"],
     },
     PropertyEnum {
         name: "TerrainPathLine",
@@ -160,6 +160,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "RoadElevation",
         items: &crate::spline::Elevation::NAMES,
+    },
+    // What a TerrainPath's bridges, tunnels and embankments' sides are.
+    PropertyEnum {
+        name: "TerrainPathBridge",
+        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct"],
+    },
+    PropertyEnum {
+        name: "TerrainPathTunnel",
+        items: &["Mountain", "Box"],
+    },
+    PropertyEnum {
+        name: "TerrainPathEmbankment",
+        items: &["Earth", "Riprap"],
     },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {

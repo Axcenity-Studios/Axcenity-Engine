@@ -34,7 +34,7 @@ The Scene shows your Screens in Play. While you build, it hides them so a HUD is
 
 ## Styling with CSS
 
-Give elements a **Class** or an **Id**, then style them from `.css` files in the project folder: colours, fonts, padding, borders, rounded corners, flex layout, transitions and `:hover` states. One stylesheet styles every screen, so changing a colour changes it everywhere. Properties also has a **Style (CSS)** section that shows and edits the rules that apply to the selected element. The **css** sample shows the supported rules.
+Give elements a **Class** or an **Id**, then style them from `.css` files in the project folder: colors, fonts, padding, borders, rounded corners, flex layout, transitions and `:hover` states. One stylesheet styles every screen, so changing a color changes it everywhere. Properties also has a **Style (CSS)** section that shows and edits the rules that apply to the selected element. The **css** sample shows the supported rules.
 
 ```css
 .primary {
@@ -68,6 +68,6 @@ Write text through the **string table** so the game can be translated: the UI De
 
 ## Built-in game UI
 
-Some UI comes with the engine and is styled with the same CSS: the hotbar for Tools, the leaderboard, chat, proximity prompts, dialogue boxes and the quest tracker. **Insert ▸ UI ▸ Health bar** adds a health bar that follows a Health with no script.
+Some UI comes with the engine and is styled with the same CSS: the hotbar for Tools, the leaderboard, chat, proximity prompts, dialogue boxes and the quest tracker. **Insert › UI › Health bar** adds a health bar that follows a Health with no script.
 
 > **Known limits.** There's no UI drawn onto a part's surface yet: in the 3D world, use a Billboard. The CSS covers the common rules, not all of CSS.

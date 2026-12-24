@@ -504,7 +504,7 @@ impl EditorApp {
             .collect();
         if chosen.is_empty() {
             self.output.warning(tr(
-                "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes \
+                "Select a wear decal first (one inserted from Insert › Decals): New Look makes \
                  it again with a different random look.",
             ));
             return;

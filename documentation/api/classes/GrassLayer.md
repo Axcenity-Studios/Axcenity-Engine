@@ -92,7 +92,7 @@ How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by def
 GrassLayer.RootColor: Color
 ```
 
-The colour of blades at their foot.
+The color of blades at their foot.
 
 #### TipColor
 
@@ -100,7 +100,7 @@ The colour of blades at their foot.
 GrassLayer.TipColor: Color
 ```
 
-The colour of blades at their tips.
+The color of blades at their tips.
 
 #### DryColor
 
@@ -108,7 +108,7 @@ The colour of blades at their tips.
 GrassLayer.DryColor: Color
 ```
 
-The colour of dry and dead blades, and of dead brush.
+The color of dry and dead blades, and of dead brush.
 
 #### Saturation
 
@@ -116,7 +116,7 @@ The colour of dry and dead blades, and of dead brush.
 GrassLayer.Saturation: number
 ```
 
-How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.
+How strong its colors are: 1 as picked, 0 gray, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.
 
 #### Brightness
 
@@ -124,7 +124,7 @@ How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers
 GrassLayer.Brightness: number
 ```
 
-How bright its colours are: 1 as picked, the default.
+How bright its colors are: 1 as picked, the default.
 
 #### ColorVariation
 
@@ -132,7 +132,7 @@ How bright its colours are: 1 as picked, the default.
 GrassLayer.ColorVariation: number
 ```
 
-0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
+0 to 1: how much tufts' color differs from one to the next. 0.5 by default.
 
 #### Dryness
 
@@ -188,7 +188,7 @@ GrassLayer.DeadBrush: number
 GrassLayer.FlowerColor: Color
 ```
 
-The colour of some of its flowers; others are white or yellow.
+The color of some of its flowers; others are white or yellow.
 
 #### Layer
 

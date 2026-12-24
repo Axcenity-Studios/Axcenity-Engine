@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Character Studio stays smooth while you move round the character, and floor shadows lose their sawtooth"
+details = "Turning or zooming round a dressed character in Character Studio used to halve the frame rate, because the studio worked out again on every frame which of the character's skin was in sight. The feature highlight and handles now step aside while you move the camera and come back when you stop. The faint jagged copies of a leg's outline beside its shadow on the floor are gone too: without TAA (as in Character Studio's preview, and with MSAA, FXAA or anti-aliasing off) contact shadows reach a shorter way and fade at their end, and soft shadows are blurred more evenly. With TAA, shadows are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

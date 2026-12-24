@@ -10,7 +10,7 @@ This page goes from the Arena sample to players joining your game on a server yo
 
 ## 1. Start from the Arena sample
 
-On the start screen, open **Learn ▸ Make a multiplayer game** and, under **Try it in a sample**, press **Open sample** beside **Arena**. It's red against blue for up to 8 players, with swords, a training dummy, a leaderboard, chat and respawns. Its pause menu already has the **Multiplayer** card, because `MenuSettings.module.lua` sets `Multiplayer = true`. Its `tests/` folder holds game tests for the rules and the menu.
+On the start screen, open **Learn › Make a multiplayer game** and, under **Try it in a sample**, press **Open sample** beside **Arena**. It's red against blue for up to 8 players, with swords, a training dummy, a leaderboard, chat and respawns. Its pause menu already has the **Multiplayer** card, because `MenuSettings.module.lua` sets `Multiplayer = true`. Its `tests/` folder holds game tests for the rules and the menu.
 
 Change the arena, the teams and the rules as you like. Code that decides what happens (damage, scores, who wins) goes in Scripts, which run on the server. Code that only shows things to one player goes in LocalScripts. See [Scripting and the API](scripting.md).
 
@@ -20,11 +20,11 @@ You don't need a second computer to see what other players see.
 
 - **Several clients in Play.** In the ribbon's Game group, set **Clients** to 2 or more (up to 8) before you press Play. The first is the server with its own player, and each other client joins it. The view menu beside them switches between **Server** and each player. The player you're viewing gets the keyboard and mouse. **Network** adds latency, jitter and packet loss, so you can feel a slow connection. Output marks each client's lines with its player's name, such as "(Player2)".
 - **Game tests.** Run the project's tests from the Tests panel, or with `axcenity-test <project folder>` from a terminal. Tests run offline, as Play does: hosting and joining fail with a reason, and finding LAN games finds none. Test the rules there, and test joining with the steps below.
-- **Two copies of the built game.** After step 3, start one copy and press **Multiplayer ▸ Host**. Start a second copy on the same computer and type the address the first shows (`127.0.0.1:47800`) into **Join**, or press **Find games**.
+- **Two copies of the built game.** After step 3, start one copy and press **Multiplayer › Host**. Start a second copy on the same computer and type the address the first shows (`127.0.0.1:47800`) into **Join**, or press **Find games**.
 
 ## 3. Build the game and its server
 
-Choose **File ▸ Build Game**. In the window:
+Choose **File › Build Game**. In the window:
 
 1. Tick the systems players use under the players' builds: **Windows**, **Linux** and **macOS** (a macOS build needs a Mac).
 2. Under **Dedicated server**, tick **Linux server** for a rented server or a game panel. Tick **Windows server** to host on a Windows computer.
@@ -35,7 +35,7 @@ The build folder then holds, for a game called Arena:
 | Folder | What it is | Who gets it |
 |---|---|---|
 | `Arena/Windows/`, `Arena/Linux/`, `Arena/macOS/` | The game's program and its `data/game.axgame` | Players: zip the folder and share it |
-| `Arena/Server/Linux/` | `axcenity-server`, the same `game/game.axgame`, `start.sh`, `README.txt`, licences and `hosting/` samples | Your server |
+| `Arena/Server/Linux/` | `axcenity-server`, the same `game/game.axgame`, `start.sh`, `README.txt`, licenses and `hosting/` samples | Your server |
 | `Arena/Arena-linux-server.zip` | That server folder as one zip, its files at the top | A game panel's file upload |
 | `Arena/Build reports/` | What went in and how big it is | You |
 
@@ -55,7 +55,7 @@ It prints `[READY]` once players can join, and stops cleanly on Ctrl+C. Players 
 
 `README.txt` in the folder says the same, with three ways to keep the server running:
 
-- **A game panel** (Pterodactyl or Pelican): import `hosting/egg-axcenity-server.json` (Admin ▸ Eggs ▸ Import), make a server with it, upload `Arena-linux-server.zip` to its files and unzip it there. The egg already points at the game.
+- **A game panel** (Pterodactyl or Pelican): import `hosting/egg-axcenity-server.json` (Admin › Eggs › Import), make a server with it, upload `Arena-linux-server.zip` to its files and unzip it there. The egg already points at the game.
 - **systemd**: `hosting/axcenity-server.service` runs the server as its own user, starts it again if it fails, and stops it cleanly.
 - **Docker**: `hosting/Dockerfile` builds an image around the server, with the game mounted read-only.
 
@@ -65,7 +65,7 @@ The server checks every player's moves, sends and clicks, and removes players wh
 
 ## 5. Play together and ship
 
-Friends start the game, open the pause menu and choose **Multiplayer ▸ Join**. They type your server's address and port, such as `203.0.113.7:47800`, and their name.
+Friends start the game, open the pause menu and choose **Multiplayer › Join**. They type your server's address and port, such as `203.0.113.7:47800`, and their name.
 
 Before you share the game:
 

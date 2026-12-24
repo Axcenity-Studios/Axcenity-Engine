@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Parts, lights, sounds and probes: tidier Properties, and no setting hidden"
+details = "Lights show Color with their other settings and only the strength their light units use (Brightness, or Lumens in lm), and Shadow Start only while shadows are on. A Sound's two fade distances are one row, shown only for a placed sound. The SoundService is split into Acoustics, Footsteps and Weather Sounds, and each volume hides while its sound is off. The World shows gravity in units/s² and the streaming radius as one row. Light probe volumes and reflection probes get a Bake Probes button instead of a text box. Number boxes across these panels are the same scrub boxes, Texture Rotation's presets sit in one tidy strip, and a header that repeats its class reads as words. Some settings were never shown before, such as a gear's Direction, a probe's Blend Distance and an Attachment's position. They now appear, and a test keeps every setting of every object visible."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1366]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

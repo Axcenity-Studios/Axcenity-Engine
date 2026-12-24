@@ -181,7 +181,7 @@ impl EditorApp {
             let (frame, total) = job.frames();
             job.cancel();
             self.output.info(format!(
-                "Render Movie: cancelled at frame {frame} of {total}."
+                "Render Movie: canceled at frame {frame} of {total}."
             ));
         }
     }
