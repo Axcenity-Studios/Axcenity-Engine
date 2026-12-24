@@ -1649,3 +1649,93 @@ mod number_rule_tests {
         }
     }
 }
+
+mod climate_section_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    /// A Climate, a Season, a ClimateSeason and a Weathering show every
+    /// property in a section of its own kind, none in Other (Paul
+    /// 2026-12-24: the Climate was one alphabetical wall of 38 rows).
+    #[test]
+    fn climate_and_season_rows_are_in_sections_not_other() {
+        let mut world = World::new();
+        for class in [
+            ClassName::Climate,
+            ClassName::Season,
+            ClassName::ClimateSeason,
+            ClassName::Weathering,
+        ] {
+            let id = world.create(class).unwrap();
+            world.set_parent(id, Some(world.workspace())).unwrap();
+            let instance = world.get(id).unwrap();
+            let shown = sections(instance);
+            let titles: Vec<&str> = shown.iter().map(|section| section.title).collect();
+            assert!(!titles.contains(&groups::OTHER), "{class:?}: {titles:?}");
+            for (name, _) in class.default_properties() {
+                assert!(
+                    shown
+                        .iter()
+                        .any(|section| section.properties.iter().any(|(n, _)| *n == name)),
+                    "{class:?}'s {name} has no section: {titles:?}"
+                );
+            }
+        }
+        let climate = world.create(ClassName::Climate).unwrap();
+        world.set_parent(climate, Some(world.workspace())).unwrap();
+        let titles: Vec<&str> = sections(world.get(climate).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        for title in [
+            "Climate",
+            "Drives",
+            "Temperature",
+            "Snow and Melt",
+            "Leaves",
+            "Now",
+        ] {
+            assert!(titles.contains(&title), "{title}: {titles:?}");
+        }
+        let text = shown_with_filter(&world, climate, "");
+        assert!(text.iter().any(|t| t == "°C"), "{text:?}");
+        assert!(text.iter().any(|t| t == "Snow Below"), "{text:?}");
+
+        // A Season's leaves are set by hand only off the calendar.
+        let season = world.create(ClassName::Season).unwrap();
+        world.set_parent(season, Some(world.workspace())).unwrap();
+        let text = shown_with_filter(&world, season, "");
+        assert!(!text.iter().any(|t| t == "Dryness"), "{text:?}");
+        world
+            .set_property(season, "FollowsCalendar", Value::Bool(false))
+            .unwrap();
+        let text = shown_with_filter(&world, season, "");
+        assert!(text.iter().any(|t| t == "Dryness"), "{text:?}");
+
+        // A ClimateSeason's low and high are one Temperature row.
+        let spring = world.create(ClassName::ClimateSeason).unwrap();
+        world.set_parent(spring, Some(world.workspace())).unwrap();
+        let text = shown_with_filter(&world, spring, "");
+        assert!(text.iter().any(|t| t == "Temperature"), "{text:?}");
+        assert!(!text.iter().any(|t| t == "Max Temperature"), "{text:?}");
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            for (id, file) in [
+                (climate, "properties-climate.png"),
+                (season, "properties-season.png"),
+                (spring, "properties-climate-season.png"),
+            ] {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(&folder).join(file),
+                    egui::vec2(300.0, 1100.0),
+                    vec![Vec::new(); 3],
+                    &mut |ui: &mut egui::Ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ =
+                                show(ui, &world, &Assets::default(), Some(id), false, &[], |_| {});
+                        });
+                    },
+                );
+            }
+        }
+    }
+}

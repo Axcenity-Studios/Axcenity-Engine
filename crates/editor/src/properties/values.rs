@@ -165,6 +165,46 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         }
         (ClassName::DepthOfFieldEffect, "BladeRotation") => rule([0.0, 360.0], "°", Linear),
         (ClassName::Clouds, "Speed") => rule([0.0, 500.0], "units/s", Log),
+        // A Weathering: shares from 0 to 1, and how high damp climbs.
+        (ClassName::Weathering, "Age" | "Moss" | "Damp" | "Rust" | "PeelingPaint" | "Grime") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::Weathering, "DampHeight") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::OutlineEffect, "Thickness") => rule([0.0, 10.0], "px", Linear),
+        // A Season's time of year and the plants' look, 0 to 1.
+        (
+            ClassName::Season,
+            "Progress" | "Strength" | "LeafColor" | "LeafFall" | "Dryness" | "Freshness"
+            | "LeafLitter" | "LitterFreshness" | "FallingLeaves",
+        ) => rule([0.0, 1.0], "", Linear),
+        // A Climate: days, degrees Celsius, snow in lengths and shares.
+        (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
+        (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
+        (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
+        (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
+        (ClassName::Climate, "SleetBand") => rule([0.0, 5.0], "°C", Linear),
+        (ClassName::Climate, "LeafTurnTemperature") => rule([-10.0, 30.0], "°C", Linear),
+        (ClassName::Climate, "Temperature") => rule([-40.0, 50.0], "°C", Linear),
+        (ClassName::Climate, "BudBurstWarmth") => rule([0.0, 200.0], "°C·days", Log),
+        (ClassName::Climate, "LapseRate") => rule([0.0, 2.0], "°C", Linear),
+        (ClassName::Climate, "MaxSnowDepth" | "SnowDepth" | "CanopySnowDepth") => ScrubRule {
+            length: true,
+            ..rule([0.0, 2.0], "", Linear)
+        },
+        (ClassName::Climate, "MeltRate") => rule([0.0, 0.1], "", Log),
+        (ClassName::Climate, "SunMelt") => rule([0.0, 5.0], "×", Linear),
+        (
+            ClassName::Climate,
+            "SnowfallRate" | "StormVariance" | "CanopyMelt" | "DryingRate" | "LeafTurnRate"
+            | "LeafFallRate" | "LitterDecay" | "SeasonProgress" | "LeafColor" | "LeafFall"
+            | "LeafLitter",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::ClimateSeason, "Length") => rule([0.0, 365.0], "", Log),
+        (ClassName::ClimateSeason, "PrecipitationChance") => rule([0.0, 1.0], "", Linear),
         _ => return None,
     })
 }
@@ -189,6 +229,28 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
             label: "Change EV Range",
             rule: rule([-8.0, 8.0], "EV", Linear),
         },
+        // A ClimateSeason's daily low and high, its storms' and dry
+        // spells' shortest and longest, and its storms' strength.
+        (ClassName::ClimateSeason, "MinTemperature") => RangePair {
+            high: "MaxTemperature",
+            label: "Change Temperature",
+            rule: rule([-30.0, 45.0], "°C", Linear),
+        },
+        (ClassName::ClimateSeason, "StormMinHours") => RangePair {
+            high: "StormMaxHours",
+            label: "Change Storm Length",
+            rule: rule([0.0, 72.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "DrySpellMinHours") => RangePair {
+            high: "DrySpellMaxHours",
+            label: "Change Dry Spell",
+            rule: rule([0.0, 240.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "IntensityMin") => RangePair {
+            high: "IntensityMax",
+            label: "Change Storm Strength",
+            rule: rule([0.0, 1.0], "", Linear),
+        },
         // Where distance fog begins and where it hides everything.
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
             high: if class == ClassName::Lighting {
@@ -211,7 +273,12 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
 pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
     matches!(
         (class, name),
-        (ClassName::Lighting, "MaxExposure" | "FogEnd") | (ClassName::FogEffect, "End")
+        (ClassName::Lighting, "MaxExposure" | "FogEnd")
+            | (ClassName::FogEffect, "End")
+            | (
+                ClassName::ClimateSeason,
+                "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
+            )
     )
 }
 

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Climate and Season settings in sections, with units"
+details = "A Climate's 38 settings were one alphabetical list under Other. They now sit in sections: Climate, Drives, Temperature, Snow and Melt, Leaves and Now. Each section shows its few main settings, and its tuning rates fold under Advanced. Numbers show their units (°C, days, seconds, your length unit), and settings that do nothing are hidden, such as Day Length while the clock is stopped. A Season shows Season and Foliage, with the leaves' own values only while it doesn't follow the calendar. A ClimateSeason's low and high temperatures, storm lengths, dry spells and storm strengths are one range row each. Weathering and Outline Effect numbers are scrub boxes too, and small values read with enough digits (0.0040, not 0.00)."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
