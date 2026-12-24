@@ -481,6 +481,7 @@ fn piece(
         variant: String::new(),
         collides,
         shadow: true,
+        lods: Vec::new(),
     }
 }
 
