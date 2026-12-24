@@ -913,20 +913,24 @@ impl EditorApp {
                 "Mixed".to_owned()
             };
             ui.label(egui::RichText::new(name).strong());
-            let button = if open { "Done" } else { "Change…" };
-            if ui
-                .selectable_label(open, button)
-                .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
-                .clicked()
-            {
-                open = !open;
-            }
+            // The button keeps to the row's right end, clear of the
+            // material's name.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = if open { "Done" } else { "Change…" };
+                if ui
+                    .selectable_label(open, button)
+                    .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
+                    .clicked()
+                {
+                    open = !open;
+                }
+            });
         });
         ui.data_mut(|d| d.insert_temp(open_id, open));
         if !open {
             return None;
         }
-        self.material_picker(ui, "floor plan floors", same.then_some(&current), 220.0)
+        self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
     }
 
     /// Gives `rooms` floors of `pick`, as one undo step. A material file
