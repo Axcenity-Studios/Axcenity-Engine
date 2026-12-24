@@ -157,3 +157,43 @@ fn deleting_a_wall_keeps_its_sketches_in_the_plan_and_bake_keeps_them() {
     let model = app.world.get(sketch).unwrap().parent().unwrap();
     assert_eq!(app.world.get(model).unwrap().class(), ClassName::Model);
 }
+
+#[test]
+fn pulling_a_plain_wall_face_moves_the_wall_and_pulling_its_top_makes_it_taller() {
+    let mut app = EditorApp::new(None);
+    let (_, wall) = plan_with_wall(&mut app);
+    app.toggle_pull_tool();
+    let side = face_under(&app.world, ray_at(10.0, 4.0), None).expect("the wall's side");
+    assert!(
+        matches!(side.target, Target::PlanWall { wall: w, .. } if w == wall),
+        "{side:?}"
+    );
+    app.pull(side, 3.0, false);
+    let point = |app: &EditorApp, name| app.world.get(wall).unwrap().property(name).cloned();
+    assert_eq!(
+        point(&app, "Start"),
+        Some(Value::Vector2(Vector2::new(0.0, -3.0)))
+    );
+    assert_eq!(
+        point(&app, "End"),
+        Some(Value::Vector2(Vector2::new(20.0, -3.0)))
+    );
+    // Its pieces are made again where it went: the face is 3 further out.
+    let moved = face_under(&app.world, ray_at(10.0, 4.0), None).unwrap();
+    assert!((moved.anchor.z + 3.5).abs() < 1e-3, "{moved:?}");
+    // One undo step puts it back.
+    assert!(app.step_world(true));
+    assert_eq!(
+        point(&app, "Start"),
+        Some(Value::Vector2(Vector2::new(0.0, 0.0)))
+    );
+    // Its top, from above.
+    let down = axcenity_scene::Ray {
+        origin: Vec3::new(10.0, 30.0, 0.0),
+        direction: -Vec3::Y,
+    };
+    app.generate_frame();
+    let top = face_under(&app.world, down, None).expect("the wall's top");
+    app.pull(top, 2.0, false);
+    assert_eq!(point(&app, "Height"), Some(Value::Number(12.0)));
+}

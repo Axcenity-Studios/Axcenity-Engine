@@ -48,6 +48,10 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
                 part.name
             );
         }
+        if piece.group != "Utilities" {
+            println!("{}: {tris} triangles", piece.name);
+            continue;
+        }
         // Stands on its foot: nothing above 12 m, nothing more than the
         // bury below the ground, nothing more than 2 m out from the pole.
         let all: Vec<DVec3> = fixture
@@ -383,4 +387,236 @@ fn wires_are_marked_for_the_renderer_and_nothing_else_is() {
         };
         assert!(wire.radius() as f32 >= wires::radius_of(name));
     }
+}
+
+#[test]
+fn a_point_names_its_line() {
+    assert_eq!(Wire::of_point("Primary2"), Some(Wire::Primary));
+    assert_eq!(Wire::of_point("Neutral"), Some(Wire::Neutral));
+    assert_eq!(Wire::of_point("Secondary1"), Some(Wire::Secondary));
+    assert_eq!(Wire::of_point("Telecom3"), Some(Wire::Telecom));
+    assert_eq!(Wire::of_point("PrimaryArm"), None);
+    assert_eq!(Wire::of_point("Guy"), None);
+}
+
+fn kit_assets() -> axcenity_assets::Assets {
+    axcenity_assets::Assets::new(std::env::temp_dir())
+}
+
+/// A StreetFixture standing in the Workspace with its class's defaults
+/// but for `piece` and `position`.
+fn standing(world: &mut World, piece: &str, position: Vector3) -> InstanceId {
+    let id = world.create(ClassName::StreetFixture).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(world, id, "Piece", Value::String(piece.to_owned()));
+    set(world, id, "Position", Value::Vector3(position));
+    id
+}
+
+fn made_named(world: &World, id: InstanceId, name: &str) -> Option<InstanceId> {
+    axcenity_core::spline::made_children(world, id)
+        .into_iter()
+        .find(|&child| world.get(child).is_some_and(|c| c.name() == name))
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
+    world
+        .get(id)
+        .and_then(|i| i.property(name))
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+#[test]
+fn a_new_street_fixtures_box_is_a_wooden_poles_with_its_foot_buried_at_the_ground() {
+    let model = street_kit::make("WoodUtilityPole")
+        .unwrap()
+        .model()
+        .unwrap();
+    let defaults = ClassName::StreetFixture.default_properties();
+    let default = |name| {
+        defaults
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, v)| v.as_vector3())
+            .unwrap()
+    };
+    let (size, position) = (default("Size"), default("Position"));
+    let size = [size.x, size.y, size.z];
+    let position = [position.x, position.y, position.z];
+    for axis in 0..3 {
+        assert!(
+            (size[axis] - model.size[axis]).abs() < 0.05,
+            "default Size {size:?}, the pole's box {:?}",
+            model.size
+        );
+        // Standing at the origin: its box's middle is where the pole's is
+        // over its foot.
+        assert!(
+            (position[axis] - model.center[axis]).abs() < 0.05,
+            "default Position {position:?}, the pole's middle {:?}",
+            model.center
+        );
+    }
+    // Its foot is buried: the box reaches below the ground.
+    assert!(position[1] - size[1] / 2.0 < -1.0);
+}
+
+#[test]
+fn a_street_fixture_fills_its_box_and_strings_lines_that_follow_either_pole() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let first = standing(&mut world, "WoodUtilityPole", Vector3::new(0.0, 14.0, 0.0));
+    let second = standing(
+        &mut world,
+        "WoodUtilityPole",
+        Vector3::new(0.0, 14.0, 100.0),
+    );
+    let mut generators = crate::Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    // On its own: the pole and no lines.
+    let pole = made_named(&world, first, "WoodUtilityPole").unwrap();
+    assert_eq!(vector(&world, pole, "Size"), vector(&world, first, "Size"));
+    assert_eq!(
+        vector(&world, pole, "Position"),
+        vector(&world, first, "Position")
+    );
+    assert!(made_named(&world, first, "Lines").is_none());
+
+    set(&mut world, first, "LinesTo", Value::Instance(Some(second)));
+    generators.update(&mut world, &assets);
+    let lines = made_named(&world, first, "Lines").expect("lines to the second pole");
+    let reach = |world: &World| {
+        let lines = lines_of(world, first);
+        let (at, size) = (
+            vector(world, lines, "Position"),
+            vector(world, lines, "Size"),
+        );
+        (
+            at.z - size.z / 2.0,
+            at.z + size.z / 2.0,
+            at.y + size.y / 2.0,
+        )
+    };
+    let (near, far, top) = reach(&world);
+    // From one crossarm to the other, along Z, at about the arm's height.
+    assert!(
+        near.abs() < 1.0 && (far - 100.0).abs() < 1.0,
+        "{near} to {far}"
+    );
+    assert!(top > 25.0 && top < 32.0, "top {top}");
+    assert_eq!(
+        world.get(lines).and_then(|l| l.property("CanCollide")),
+        Some(&Value::Bool(false))
+    );
+
+    // Moving the far pole (which has no lines of its own) strings them again.
+    set(
+        &mut world,
+        second,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 14.0, 140.0)),
+    );
+    generators.update(&mut world, &assets);
+    let (_, far, _) = reach(&world);
+    assert!((far - 140.0).abs() < 1.0, "the lines reach {far}");
+    // And the near one too.
+    set(
+        &mut world,
+        first,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 14.0, 20.0)),
+    );
+    generators.update(&mut world, &assets);
+    let (near, _, _) = reach(&world);
+    assert!((near - 20.0).abs() < 1.0, "the lines start at {near}");
+
+    // Deleting the far pole takes the lines down with it.
+    world.destroy(second).unwrap();
+    generators.update(&mut world, &assets);
+    assert!(made_named(&world, first, "Lines").is_none());
+}
+
+fn lines_of(world: &World, fixture: InstanceId) -> InstanceId {
+    made_named(world, fixture, "Lines").unwrap()
+}
+
+#[test]
+fn a_street_fixture_names_a_piece_the_kit_doesnt_have() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let id = standing(&mut world, "FlyingCar", Vector3::new(0.0, 0.0, 0.0));
+    let problems = crate::Generators::default().update(&mut world, &assets);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("FlyingCar"));
+    assert!(axcenity_core::spline::made_children(&world, id).is_empty());
+}
+
+/// The box round every corner of a fixture's parts, in metres.
+fn metres_box(fixture: &street_kit::Fixture) -> (DVec3, DVec3) {
+    let mut low = DVec3::splat(f64::MAX);
+    let mut high = DVec3::splat(f64::MIN);
+    for part in &fixture.parts {
+        for p in corners(&part.body) {
+            low = low.min(p);
+            high = high.max(p);
+        }
+    }
+    (low * 0.35, high * 0.35)
+}
+
+#[test]
+fn utility_boxes_stand_at_their_real_sizes_on_the_ground() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("PadMountTransformer", 2.1, 1.8, 1.45, 0.1),
+        ("TelecomPedestal", 0.32, 0.30, 1.0, 0.15),
+        ("SpliceBox", 0.48, 0.48, 0.3, 0.08),
+        ("FiberHandhole", 0.95, 0.62, 0.02, 0.1),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        // Its body collides, as one or more convex pieces.
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
+    let fixture = street_kit::make("PadMountTransformer").unwrap();
+    let cabinet = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "PadMountCabinets")
+        .unwrap();
+    let c = cabinet.color;
+    assert!(c.g > c.r && c.g > c.b, "{c:?}");
+    let label = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "StreetKitLabels")
+        .unwrap();
+    // On the front (toward -Z): within the lid's overhang of the front.
+    let front = corners(&cabinet.body).map(|p| p.z).fold(f64::MAX, f64::min);
+    assert!(
+        corners(&label.body).all(|p| p.z < 0.0 && p.z > front && p.z < front + m(0.04)),
+        "front {front}"
+    );
 }

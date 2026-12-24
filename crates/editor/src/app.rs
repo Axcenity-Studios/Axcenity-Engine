@@ -82,7 +82,9 @@ mod layouts;
 mod levels;
 mod lip_sync;
 mod luau_checks;
+mod material_dropper;
 mod material_files;
+mod material_picker;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;
@@ -162,6 +164,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod street_kit;
 mod surface_brush;
 mod tags;
 pub(crate) mod team;
@@ -756,6 +759,11 @@ pub struct EditorApp {
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
     surface_brush: crate::surface_brush::SurfaceBrush,
+    /// The Material tool's dropper (`material_dropper.rs`).
+    dropper: material_dropper::Dropper,
+    /// The material pickers' Favorites, Recent and searches
+    /// (`material_picker.rs`).
+    material_shelf: material_picker::MaterialShelf,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -892,6 +900,8 @@ struct RibbonClicks {
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
+    /// Terrain ▸ Street kit: the piece to insert.
+    street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1557,6 +1567,8 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
+            dropper: Default::default(),
+            material_shelf: Default::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -2760,6 +2772,9 @@ impl EditorApp {
             {
                 self.paint_clicked(part);
             }
+            if let Some(part) = clicked.part {
+                self.material_dropper_clicked(part);
+            }
             self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
@@ -3152,6 +3167,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod street_kit_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
