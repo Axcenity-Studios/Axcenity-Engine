@@ -63,6 +63,15 @@ const HAIR_SHIFT_SPREAD: f32 = 0.3;
 // The atlas's data where a material has none: halfway along every strand,
 // a middle per-strand value, no streak, no occlusion of its own.
 const HAIR_NO_DATA: vec4<f32> = vec4<f32>(0.5, 0.5, 0.0, 1.0);
+// The data map's own occlusion (0.55 where the hair touches the head, none
+// 25 mm off it) darkens the sky's light only on a loose card, one that
+// stands clear of the head (`hair_data_occlusion`). On a shell (the cap and
+// the cards lying on the head) it took a short hairstyle, which lies within
+// 25 mm of the head all over, 39% of the sky's light, and its shaded side
+// went from 29 to 17 of 255 outdoors once the editor brought Overgrown
+// Street's library up to date (PC pictures, 2026-12-24; 26 with a third of
+// it): what is seen of hair lying on the head is the outside of the hair,
+// open to the sky. A strand lies outside too, over the mesh.
 // How wide the band of opacities round a hair card's cutoff is that its
 // hashed alpha grades under TAA (`hair_cut_threshold`): 0.2 to 0.8 at
 // glTF's default cutoff of 0.5.
@@ -71,6 +80,10 @@ const HAIR_HASH_BAND: f32 = 0.6;
 // surface faces this far away from the light (as n·l), and whole where it
 // faces it by this much.
 const HAIR_SHELL_WRAP: f32 = 0.05;
+// How far toward the sun a hair pixel's shadow is looked up
+// (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
+// scalp and its strands' lift, well inside the head's own width.
+const HAIR_SHADOW_REACH: f32 = 0.04;
 const HAIR_SHELL_FULL: f32 = 0.1;
 
 fn hair_has_data() -> bool {
@@ -79,6 +92,24 @@ fn hair_has_data() -> bool {
 
 fn hair_has_flow() -> bool {
     return (u32(maps.shading.y + 0.5) & 2u) != 0u;
+}
+
+// Where a hair pixel looks the sun's shadow up: `HAIR_SHADOW_REACH`
+// toward the sun, so the hair's own strands and mesh within that of it
+// don't shadow it (the shadow map can't tell a strand 0.5 mm over the mesh
+// from the mesh, nor a gap between locks: with locks drawn over the mesh,
+// each shadowed the other and short02's shaded back went from 29 to 17 of
+// 255 on the PC, 2026-12-24), while the head and anything farther still
+// do.
+fn hair_shadow_point(world: vec3<f32>) -> vec3<f32> {
+    return world + frame.sun_direction.xyz * HAIR_SHADOW_REACH;
+}
+
+// The share of the sky's light the data map's occlusion `a` leaves a
+// pixel: all of it on a shell, its strands' included (why: above
+// `HAIR_HASH_BAND`), `a` on a loose card.
+fn hair_data_occlusion(a: f32) -> f32 {
+    return select(a, 1.0, (u32(maps.shading.y + 0.5) & 4u) != 0u);
 }
 
 // How much of a light from `l` reaches a hair pixel whose mesh's own
@@ -293,7 +324,8 @@ fn hair_surface(
     let tilt = HAIR_TILT * maps.shading.z * (1.0 + HAIR_SHIFT_SPREAD * (2.0 * data.g - 1.0));
     let secondary = maps.shading.w;
 
-    let sun_parts = sun_arrival_parts(world_position, geometric, pixel, solid);
+    let sun_parts = sun_arrival_parts(hair_shadow_point(world_position), geometric, pixel,
+        solid);
     let sun = sun_parts.arrival;
     let sun_visible = sun.visible * hair_shell(outward, sun.l);
     var lit = hair_scatter(t, v, sun.l, colour, roughness, tilt, secondary, sun_visible)
@@ -330,7 +362,7 @@ fn hair_surface(
         max(dot(around, v), 1e-4));
     let lit_around = surroundings(world_position, around, reflect(-v, around), sheen_roughness,
         environment);
-    let ambient = occlusion * data.a * (
+    let ambient = occlusion * hair_data_occlusion(data.a) * (
         lit_around.ambient * reflectance
         + lit_around.light * colour
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,

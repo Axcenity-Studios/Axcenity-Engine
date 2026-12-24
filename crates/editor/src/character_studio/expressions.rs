@@ -148,7 +148,13 @@ impl ExpressionEditor {
         let mut action = None;
         crate::responsive::form(ui, "expression-preview", |ui| {
             ui.label(tr("Preview at"));
-            ui.add(egui::Slider::new(&mut self.intensity, 0.0..=1.0));
+            axcenity_editor_kit::numeric::slider(
+                ui,
+                "self.intensity",
+                &mut self.intensity,
+                0.0..=1.0,
+                "",
+            );
             ui.end_row();
             ui.label(tr("Blend with"));
             egui::ComboBox::from_id_salt("expression-blend")
@@ -162,8 +168,14 @@ impl ExpressionEditor {
             ui.end_row();
             if self.blend.is_some() {
                 ui.label(tr("Blend amount"));
-                ui.add(egui::Slider::new(&mut self.blend_amount, 0.0..=1.0))
-                    .on_hover_text(tr("How much of the other expression the preview shows"));
+                axcenity_editor_kit::numeric::slider(
+                    ui,
+                    "self.blend_amount",
+                    &mut self.blend_amount,
+                    0.0..=1.0,
+                    "",
+                )
+                .on_hover_text(tr("How much of the other expression the preview shows"));
                 ui.end_row();
             }
         });
@@ -172,10 +184,16 @@ impl ExpressionEditor {
             .show(ui, |ui| {
                 crate::responsive::form(ui, "expression-own", |ui| {
                     ui.label(tr("Intensity"));
-                    ui.add(egui::Slider::new(&mut self.draft.intensity, 0.0..=2.0))
-                        .on_hover_text(tr(
-                            "Its own strength; SetExpression's intensity multiplies it",
-                        ));
+                    axcenity_editor_kit::numeric::slider(
+                        ui,
+                        "self.draft.intensity",
+                        &mut self.draft.intensity,
+                        0.0..=2.0,
+                        "",
+                    )
+                    .on_hover_text(tr(
+                        "Its own strength; SetExpression's intensity multiplies it",
+                    ));
                     ui.end_row();
                     ui.label(tr("Transition"));
                     ui.add(

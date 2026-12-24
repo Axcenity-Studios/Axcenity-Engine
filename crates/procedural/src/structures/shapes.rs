@@ -6,7 +6,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 /// Units one copy of a texture covers on a structure.
-const TILE: f64 = 6.0;
+pub(crate) const TILE: f64 = 6.0;
 /// How many of a loft's stretches one collision piece covers.
 const PIECE_RUN: usize = 4;
 

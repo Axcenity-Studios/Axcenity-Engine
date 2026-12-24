@@ -2281,7 +2281,7 @@ fn section_inspector(
     };
     let share = |ui: &mut egui::Ui, label: &str, value: &mut f32| {
         ui.label(label);
-        ui.add(egui::Slider::new(value, 0.0..=1.0));
+        axcenity_editor_kit::numeric::slider(ui, label, value, 0.0..=1.0, "");
         ui.end_row();
     };
     let span = doc.sections(section.row).get(section.index).cloned();
