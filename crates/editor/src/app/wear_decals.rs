@@ -44,6 +44,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
         WearDecal::SkidMarks => icons::TIRE,
+        WearDecal::WheelRuts => icons::STEERING_WHEEL,
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,

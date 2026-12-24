@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Bridges no longer run on over gently rolling ground"
+details = "A road drawn as a bridge only gets a span where it crosses something: the ground has to drop about 2 m below it somewhere, over at least 4 m. Elsewhere the ground is filled up to the road, so a bridge over a valley ends at the valley instead of running on wherever the land beyond dips a little."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

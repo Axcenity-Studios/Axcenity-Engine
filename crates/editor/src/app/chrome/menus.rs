@@ -299,6 +299,17 @@ impl EditorApp {
 
             ui.separator();
             widgets::section_label(ui, tr("Export"));
+            let model = egui::Button::new(item(ui, icons::CUBE, tr("Export as Model…")));
+            if ui
+                .add_enabled(editing, model)
+                .tip(tr(
+                    "The selection, a building or the whole world as a .glb or .obj file for Blender, SketchUp and other programs, at its real size.",
+                ))
+                .on_disabled_hover_text(not_editing)
+                .clicked()
+            {
+                self.export_model_with_dialog();
+            }
             for (format, label, icon) in [
                 (
                     super::super::quantities::QuantitiesFormat::Csv,

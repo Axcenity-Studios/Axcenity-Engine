@@ -24,7 +24,7 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::bikeways::BikeLane;
-use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
+use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
 use crate::terrain_scatter::fnv;
 use crate::v3;
@@ -78,6 +78,12 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// A roundabout's ring (`Roundabout`): every road meeting it gives
+    /// way to it ([`junctions`](crate::junctions)) at a dashed line.
+    pub roundabout: bool,
+    /// Manhole covers down its lanes, on a paved road with curbs
+    /// (`Manholes`, [`manholes`](crate::manholes)).
+    pub manholes: bool,
     /// Units of planting strip between the curb (or the edge) and the
     /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
     /// only with a sidewalk.
@@ -284,6 +290,8 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            roundabout: on("Roundabout"),
+            manholes: on("Manholes"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
@@ -847,7 +855,6 @@ pub fn apply_line_held(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
-    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -864,11 +871,11 @@ pub fn apply_line_held(
     let half = path.span();
     // The ground under each point of the line, and how Apply shapes it
     // there.
-    let shapes: Vec<Shape> = line
+    let under: Vec<Option<f32>> = line
         .iter()
-        .enumerate()
-        .map(|(i, p)| shape(held_at(i), p.y, solid_ground_y(placement, data, p.x, p.z)))
+        .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
+    let shapes = crate::elevation::shapes(&line, held, &under);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line

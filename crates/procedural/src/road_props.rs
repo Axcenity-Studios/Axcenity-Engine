@@ -23,9 +23,14 @@ use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
 
+mod cables;
+mod cushions;
 mod guardrails;
 mod jersey;
+mod water;
+pub use cushions::Cushions;
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
@@ -91,6 +96,36 @@ pub enum Barrier {
     /// A taller steel thrie-beam (three crests) on posts, for heavier
     /// vehicles and bridge approaches.
     ThrieBeam,
+    /// A taller (1070 mm) precast concrete F-shape, for trucks.
+    FShape,
+    /// A 1070 mm concrete barrier cast in place, each face one slope.
+    ConstantSlope,
+    /// Four steel wire ropes strung tight along posts.
+    Cable,
+    /// Orange and white plastic segments filled with water, as round
+    /// road works.
+    WaterFilled,
+}
+
+impl Barrier {
+    /// Whether it's one of the concrete barriers.
+    pub fn is_concrete(self) -> bool {
+        concrete_shape(self).is_some()
+    }
+}
+
+/// A concrete barrier's shape.
+fn concrete_shape(barrier: Barrier) -> Option<&'static jersey::Shape> {
+    match barrier {
+        Barrier::ConcreteBarrier => Some(&jersey::JERSEY),
+        Barrier::FShape => Some(&jersey::F_SHAPE),
+        Barrier::ConstantSlope => Some(&jersey::CONSTANT_SLOPE),
+        Barrier::None
+        | Barrier::Guardrail
+        | Barrier::ThrieBeam
+        | Barrier::Cable
+        | Barrier::WaterFilled => None,
+    }
 }
 
 /// Which edges of a road a prop stands on, right and left as seen going
@@ -125,6 +160,8 @@ pub struct PropSettings {
     pub barrier_sides: Sides,
     /// How a guardrail's runs end.
     pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends from oncoming traffic.
+    pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
     pub lights: Lights,
@@ -172,9 +209,18 @@ impl PropSettings {
                 "Guardrail" => Barrier::Guardrail,
                 "ConcreteBarrier" => Barrier::ConcreteBarrier,
                 "ThrieBeam" => Barrier::ThrieBeam,
+                "FShape" => Barrier::FShape,
+                "ConstantSlope" => Barrier::ConstantSlope,
+                "Cable" => Barrier::Cable,
+                "WaterFilled" => Barrier::WaterFilled,
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
+            cushions: match item("BarrierCushions") {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             barrier_ends: match item("BarrierEnds") {
                 "ExtruderHead" => Ends::ExtruderHead,
                 "Rounded" => Ends::Rounded,
@@ -338,7 +384,9 @@ fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
         Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
-        Barrier::ConcreteBarrier => jersey::depth(),
+        Barrier::Cable => cables::depth(),
+        Barrier::WaterFilled => water::depth(),
+        concrete => concrete_shape(concrete).map_or(0.0, |shape| shape.depth()),
     }
 }
 
@@ -564,6 +612,7 @@ pub(crate) fn pieces(
                 path,
                 props.barrier,
                 props.barrier_ends,
+                props.cushions,
                 &open,
                 length,
                 closed,
@@ -578,7 +627,7 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, &mut out);
+        median(&open, length, cuts, props.cushions, &mut out)?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
     for light in &lights {
@@ -611,6 +660,7 @@ fn barriers(
     path: &PathSettings,
     barrier: Barrier,
     ends: Ends,
+    cushions: Cushions,
     open: &[DVec3],
     length: f64,
     closed: bool,
@@ -642,25 +692,87 @@ fn barriers(
                 guardrails::run(rail, ends, open, run, closed, face, foot, flip, ground, out)?;
             }
         }
-        Barrier::ConcreteBarrier => {
+        Barrier::Cable => {
             let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
             for &(from, to) in &runs {
-                jersey::lay(
-                    &jersey::Run {
+                cables::lay(
+                    &cables::Run {
                         open,
                         from,
                         to,
                         closed,
                         face,
                         foot: &foot,
-                        sign: if flip { -1.0 } else { 1.0 },
-                        flared: true,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::WaterFilled => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                water::lay(
+                    &water::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
+            let shape = concrete_shape(barrier).expect("a concrete barrier");
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            let cushioned = cushions != Cushions::None && !closed;
+            for &(from, to) in &runs {
+                // Traffic on the right comes on along the line, on the
+                // left back along it: a cushion shields the end it meets
+                // first, which doesn't flare.
+                let (end, toward) = if side == 0 { (from, -1.0) } else { (to, 1.0) };
+                jersey::lay(
+                    &jersey::Run {
+                        shape,
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                        flare_from: !(cushioned && side == 0),
+                        flare_to: !(cushioned && side == 1),
                         lens: jersey::LENS_WHITE,
                         both_ways: false,
                         name: "ConcreteBarriers",
                     },
                     out,
                 );
+                if cushioned {
+                    cushions::lay(
+                        cushions,
+                        &cushions::Spot {
+                            open,
+                            length,
+                            end,
+                            toward,
+                            middle: face + shape.depth() / 2.0,
+                            toe: face,
+                            sign,
+                            foot: &foot,
+                            median: false,
+                        },
+                        out,
+                    )?;
+                }
             }
         }
     }
@@ -669,7 +781,13 @@ fn barriers(
 
 /// A concrete barrier down the road's middle, in segments, stopping where
 /// its paint does at a junction.
-fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) {
+fn median(
+    open: &[DVec3],
+    length: f64,
+    cuts: &Cuts,
+    cushions: Cushions,
+    out: &mut Vec<Piece>,
+) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
         .paint
         .iter()
@@ -679,21 +797,44 @@ fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) {
     for (from, to) in kept(length, &[&gone]) {
         jersey::lay(
             &jersey::Run {
+                shape: &jersey::JERSEY,
                 open,
                 from,
                 to,
                 closed: false,
-                face: -jersey::depth() / 2.0,
+                face: -jersey::JERSEY.depth() / 2.0,
                 foot: &foot,
                 sign: 1.0,
-                flared: false,
+                flare_from: false,
+                flare_to: false,
                 lens: jersey::LENS_YELLOW,
                 both_ways: true,
                 name: "MedianBarrier",
             },
             out,
         );
+        // Traffic meets a median's ends from both ways.
+        if cushions != Cushions::None {
+            for (end, toward) in [(from, -1.0), (to, 1.0)] {
+                cushions::lay(
+                    cushions,
+                    &cushions::Spot {
+                        open,
+                        length,
+                        end,
+                        toward,
+                        middle: 0.0,
+                        toe: -jersey::JERSEY.depth() / 2.0,
+                        sign: 1.0,
+                        foot: &foot,
+                        median: true,
+                    },
+                    out,
+                )?;
+            }
+        }
     }
+    Ok(())
 }
 
 /// Retaining walls on `side`: where the ground just past what Apply

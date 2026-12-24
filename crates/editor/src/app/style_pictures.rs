@@ -273,7 +273,7 @@ pub(crate) fn style_menu(ui: &mut egui::Ui, menu: &StyleMenu) -> Option<usize> {
 }
 
 /// The ground floor's plan of the building `plan` is a level of.
-fn root_of(world: &World, plan: InstanceId) -> InstanceId {
+pub(super) fn root_of(world: &World, plan: InstanceId) -> InstanceId {
     let mut plan = plan;
     while let Some(below) = world
         .get(plan)
