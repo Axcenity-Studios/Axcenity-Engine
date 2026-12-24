@@ -551,7 +551,24 @@ def corrugated(rng):
     ring = np.clip(1 - np.abs(np.sqrt(near) - 0.25) / 0.6, 0, 1) * (near > 0)
     for row in (0.17, 0.17 + TILE_M / 3, 0.17 + 2 * TILE_M / 3):
         ring = np.maximum(ring, np.exp(-((y - row) / 0.03) ** 2) * np.exp(-(((x - np.round(x / p) * p)) / 0.02) ** 2) * crest)
-    extra = 1.0 - 0.4 * held - 0.45 * ring
+    # Faint runs down the slope (towards smaller y) from some of the fixings
+    # and from the troughs at the lap edge, where water leaves them.
+    streak = np.zeros(h.shape)
+    sources = [(k * p, row) for row in (0.17, 0.17 + TILE_M / 3, 0.17 + 2 * TILE_M / 3) for k in range(0, cols, 3)]
+    sources = [s for s in sources if rng.random() < 0.4]
+    sources += [((k + 0.5) * p, 0.15) for k in range(cols) if rng.random() < 0.25]
+    wobble = noise(rng, 0.004, 0.08)
+    breaks = np.clip(0.8 + 0.5 * noise(rng, 0.01, 0.03), 0, 1)
+    for sx, sy in sources:
+        width = rng.uniform(0.008, 0.016)
+        length = rng.uniform(0.25, 0.7)
+        dx = np.mod(x - sx + 0.0015 * wobble + TILE_M / 2, TILE_M) - TILE_M / 2
+        down = np.mod(sy - y, TILE_M)
+        along = np.clip(1 - down / length, 0, 1) ** 0.7 * np.clip(down / 0.01, 0, 1)
+        across = np.exp(-(dx / (width * (1 + 0.5 * down / length))) ** 2)
+        streak = np.maximum(streak, along * across * rng.uniform(0.6, 1.0))
+    streak = streak * breaks
+    extra = (1.0 - 0.4 * held - 0.45 * ring) * (1.0 - 0.75 * streak)
     save("corrugated", g, flat_tint(), h, rough, m, reach=0.012, depth=0.06, ao_map_only=extra)
 
 
