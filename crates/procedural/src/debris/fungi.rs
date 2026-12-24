@@ -55,18 +55,26 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
     let mut rng = Rng::new(recipe.seed, 0xF0_6615);
     let mut fungi = Vec::new();
     let r = trunk.mean_radius();
-    let ground = tubes
-        .iter()
-        .flat_map(|tube| tube.points.iter().zip(&tube.radii).map(|(p, r)| p.y - r))
-        .fold(f32::MAX, f32::min);
+    // A stump stands on the ground at 0 (its roots half sunk in it); a log
+    // lies on it.
+    let ground = if recipe.kind == Kind::Stump {
+        0.0
+    } else {
+        tubes
+            .iter()
+            .flat_map(|tube| tube.points.iter().zip(&tube.radii).map(|(p, r)| p.y - r))
+            .fold(f32::MAX, f32::min)
+    };
     let clusters = (amount * if recipe.kind == Kind::Stump { 2.0 } else { 2.5 }).round() as usize;
+    // A stump's shaded, damp side, where its brackets crowd.
+    let shade = rng.range(0.0, TAU);
     for _ in 0..clusters.max(1) {
         let t = rng.range(0.2, 0.8);
         let (p, (n, b), radius, dir) = trunk.at(t);
-        // A level way out of the wood: any way round a standing trunk, a
-        // flank of a lying one.
+        // A level way out of the wood: round a standing trunk's shaded
+        // side, a flank of a lying one.
         let angle = if recipe.kind == Kind::Stump {
-            rng.range(0.0, TAU)
+            shade + rng.range(-0.9, 0.9)
         } else {
             // The angle round the log whose direction is most level.
             let side = if rng.unit() < 0.5 {
@@ -90,7 +98,7 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
         for _ in 0..shelves {
             fungi.push(Fungus {
                 form: Form::Shelf,
-                root: at - out * reach * 0.35,
+                root: trunk.settle(at - out * reach * 0.35),
                 out,
                 reach,
                 thick: reach * rng.range(0.2, 0.3),
@@ -104,7 +112,13 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
         }
     }
     // Mushrooms: round a stump's foot, along the top of a log.
-    let mushrooms = (amount * 3.0).round() as usize;
+    // None round a perched stump's foot: it stands up on its mound.
+    let perched = recipe.kind == Kind::Stump && trunk.points[0].y > r * 0.3;
+    let mushrooms = if perched {
+        0
+    } else {
+        (amount * 3.0).round() as usize
+    };
     for _ in 0..mushrooms {
         let cap = r * rng.range(0.1, 0.18);
         let root = if recipe.kind == Kind::Stump {

@@ -24,6 +24,9 @@ const PLINTH_PROUD: f32 = 0.06;
 /// Units a layer stops short of a hole's sides, sill and head, so the
 /// hole's sides are the wall's own and nothing shimmers there.
 const SHORT: f32 = 0.005;
+/// How far under the wall's top a skin stops (3.5 mm): its top in the wall
+/// top's plane would flicker against it.
+pub(super) const TOP_LIP: f32 = 0.01;
 
 /// A layer on the outside of the plan's walls.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,11 +101,23 @@ pub(super) fn skin(
     let length = face.a.distance(face.b);
     let d = (face.b - face.a) / length;
     let normal = d.perp();
-    // On round an outside corner of the house (reflex for the outside
-    // on the left) to close it; short of an inside one.
-    let start = if face.reflex.0 { -far } else { 0.0 };
-    let end = length + if face.reflex.1 { far } else { 0.0 };
+    // Each face's skin stops at its corners. At an outside corner (reflex
+    // for the outside on the left) the face starting there closes the
+    // square left between the two skins' proud layers with a post, so no
+    // two skins overlap: overlapping, the ends and tops of one lay in the
+    // same planes as the other's face and top and flickered (z-fighting).
+    let (start, end) = (0.0, length);
     let mut out = Vec::new();
+    if face.reflex.0 && far > 0.0 && top - bottom >= 0.01 {
+        let middle = face.a + d * (-far / 2.0) + normal * (far / 2.0);
+        out.push(Block {
+            name,
+            center: Vec3::new(middle.x, (bottom + top) / 2.0, middle.y),
+            rotation: turn(d),
+            size: Vec3::new(far, top - bottom, far),
+            look: look.clone(),
+        });
+    }
     let mut piece = |from: f32, to: f32, low: f32, high: f32| {
         if to - from < 0.01 || high - low < 0.01 {
             return;
@@ -205,12 +220,15 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 .as_ref()
                 .map(|(height, layer)| (height.min(top - base), layer));
             let above = plinth.map_or(base, |(height, _)| height.max(base));
+            // Just under the wall's own top, so the two tops don't lie in
+            // one plane and flicker.
+            let skin_top = top - TOP_LIP;
             if let Some(layer) = &cladding {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
                 let pieces = skin(
                     face,
                     "Cladding",
-                    (above, top),
+                    (above, skin_top),
                     (-depth, PROUD),
                     false,
                     &outside_look(layer),
@@ -234,17 +252,20 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 out.extend(pieces);
                 // Up to a sloping top (a wall with a Rise), too.
                 if finished.is_some() {
-                    let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                    let tops = (
+                        wall.top_at(along(face.a)) - TOP_LIP,
+                        wall.top_at(along(face.b)) - TOP_LIP,
+                    );
                     out.extend(wall_sides::sloped_top(
                         "Cladding",
                         face,
-                        top,
+                        skin_top,
                         tops,
                         (-depth, PROUD),
                         &outside_look(layer),
                     ));
                 }
-                if relief.is_some() {
+                if relief.is_some_and(|r| r.wants_corner_boards()) {
                     out.extend(corner_boards(plan, face, (above, top)));
                 }
             }

@@ -18,7 +18,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
-use crate::draw_list::{MeshSource, Skin};
+use crate::draw_list::{MeshSource, NO_ANCHOR, Skin};
 
 use super::Bounds;
 use super::posing::ShapeRange;
@@ -65,8 +65,25 @@ pub(super) struct MoveRaw {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub(super) struct SkinCorner {
+    /// Its joints, in the low 16 bits of each; for a strand's corner, its
+    /// anchor (one more than the corner, 0 for none) in the high 16 bits
+    /// of the first two (low half first).
     joints: [u32; 4],
     weights: [f32; 4],
+}
+
+/// The bits of [`SkinCorner::joints`] a joint is in. Must match
+/// `JOINT_BITS` in posing.wgsl.
+const JOINT_BITS: u32 = 0xFFFF;
+
+impl SkinCorner {
+    fn new(joints: [u32; 4], weights: [f32; 4], anchor: u32) -> Self {
+        let mut joints = joints.map(|joint| joint & JOINT_BITS);
+        let anchor = anchor.wrapping_add(1);
+        joints[0] |= (anchor & 0xFFFF) << 16;
+        joints[1] |= (anchor >> 16) << 16;
+        Self { joints, weights }
+    }
 }
 
 /// An animated mesh's joints and weights, and its blend shapes, on the GPU.
@@ -82,6 +99,10 @@ pub(super) struct GpuSkin {
     pub(super) shapes: Vec<ShapeRange>,
     /// Whether the mesh has joints (and not only blend shapes).
     pub(super) jointed: bool,
+    /// For a hairstyle's strands with blend shapes, how many corners come
+    /// before the strands' (whose shapes they move with,
+    /// [`MeshSource::anchors`]); 0 for any other mesh.
+    pub(super) anchored: u32,
     /// The box of the corners weighted to each joint, by joint, `None` for
     /// a joint no corner is weighted to; and the box of the corners
     /// weighted to nothing, which never move.
@@ -220,22 +241,49 @@ impl Skinning {
         if !jointed && morphs.is_none() {
             return None;
         }
-        let corners: Vec<SkinCorner> = match jointed {
-            true => joints
+        // A hairstyle's strands move with their anchors' shapes; that only
+        // matters when it has shapes.
+        let anchors = source.anchors();
+        let anchored = if morphs.is_some() && anchors.len() == positions.len() {
+            anchors
                 .iter()
-                .zip(weights)
-                .map(|(joints, weights)| SkinCorner {
-                    joints: joints.map(u32::from),
-                    weights: *weights,
-                })
-                .collect(),
-            false => Vec::new(),
+                .position(|&anchor| anchor != NO_ANCHOR)
+                .unwrap_or(0)
+        } else {
+            0
         };
-        // How far each corner's shapes can move it, all at weight 1.
+        let anchors_fit = anchors[anchored.min(anchors.len())..]
+            .iter()
+            .all(|&anchor| (anchor as usize) < anchored);
+        let anchored = if anchors_fit { anchored } else { 0 };
+        let corners: Vec<SkinCorner> = if jointed || anchored > 0 {
+            (0..positions.len())
+                .map(|corner| {
+                    let (joints, weights) = match jointed {
+                        true => (joints[corner].map(u32::from), weights[corner]),
+                        false => ([0; 4], [0.0; 4]),
+                    };
+                    let anchor = match anchored > 0 {
+                        true => anchors[corner],
+                        false => NO_ANCHOR,
+                    };
+                    SkinCorner::new(joints, weights, anchor)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // How far each corner's shapes can move it, all at weight 1 (a
+        // strand's corner, as far as its anchor).
         let mut reach = vec![0.0f32; positions.len()];
         if let Some((_, moves)) = &morphs {
             for one in moves {
                 reach[one.corner as usize] += Vec3::from(one.position).length();
+            }
+        }
+        if anchored > 0 {
+            for corner in anchored..positions.len() {
+                reach[corner] = reach[anchors[corner] as usize];
             }
         }
         // Each joint's corners' box, and the box of those that never move,
@@ -265,7 +313,7 @@ impl Skinning {
                     if weight <= 0.0 {
                         continue;
                     }
-                    let joint = joint as usize;
+                    let joint = (joint & JOINT_BITS) as usize;
                     if joint >= joint_bounds.len() {
                         joint_bounds.resize(joint + 1, None);
                     }
@@ -283,6 +331,7 @@ impl Skinning {
             moves,
             shapes,
             jointed,
+            anchored: anchored as u32,
             joints: joint_bounds,
             still,
         })

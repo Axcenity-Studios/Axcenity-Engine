@@ -160,6 +160,7 @@ mod tests {
             ray_traced_global_illumination: Some(axcenity_render::RayTracedGlobalIllumination::Low),
             ray_traced_reflections: Some(axcenity_render::RayTracedReflections::High),
             ray_tracing: Some(true),
+            headset: false,
         };
         save(&folder, &settings).unwrap();
         assert_eq!(load(&folder), Some(settings));

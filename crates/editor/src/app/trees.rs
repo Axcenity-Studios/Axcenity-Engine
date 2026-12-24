@@ -1509,10 +1509,33 @@ mod tests {
     /// Draws every species side by side into `AXCENITY_SNAPSHOTS` (a
     /// folder): `cargo test -p axcenity-editor tree_species_picture --
     /// --ignored`.
+    /// The renderer for the tree pictures below: as the editor's
+    /// thumbnails draw, or at `AXCENITY_QUALITY` (`Low`, `Medium`, `High`
+    /// or `Ultra`), for a machine short of memory.
+    fn picture_renderer(
+        device: &axcenity_render::wgpu::Device,
+        queue: &axcenity_render::wgpu::Queue,
+        width: u32,
+        height: u32,
+    ) -> axcenity_render::TextureRenderer {
+        use axcenity_render::{GraphicsSettings, Quality};
+        let quality = match std::env::var("AXCENITY_QUALITY").as_deref() {
+            Ok("Low") => Quality::Low,
+            Ok("Medium") => Quality::Medium,
+            Ok("Ultra") => Quality::Ultra,
+            Ok("High") => Quality::High,
+            _ => return axcenity_render::TextureRenderer::new(device, queue, width, height),
+        };
+        let settings = GraphicsSettings {
+            anti_aliasing: Some(axcenity_render::AntiAliasing::Msaa4),
+            ..GraphicsSettings::preset(quality)
+        };
+        axcenity_render::TextureRenderer::with_graphics(device, queue, (width, height), settings)
+    }
+
     #[test]
     #[ignore]
     fn tree_species_picture() {
-        use axcenity_render::TextureRenderer;
         use axcenity_render::glam::Vec3;
         let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
             return;
@@ -1586,7 +1609,7 @@ mod tests {
             fov_y_degrees: 45.0,
         };
         let (width, height) = (2400, 900);
-        let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+        let mut renderer = picture_renderer(&device, &queue, width, height);
         // Models load the first time they're drawn.
         for _ in 0..8 {
             let list = axcenity_scene::build_draw_list(&world, &assets, camera);
@@ -1603,7 +1626,6 @@ mod tests {
     #[test]
     #[ignore]
     fn tree_close_up_picture() {
-        use axcenity_render::TextureRenderer;
         use axcenity_render::glam::Vec3;
         let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
             return;
@@ -1628,12 +1650,14 @@ mod tests {
                 .collect(),
             Err(_) => Preset::ALL.to_vec(),
         };
-        // The gallery's pictures, side by side.
+        // The gallery's pictures, side by side (drawn as the editor draws
+        // them, so not on a machine that asked for a lighter renderer).
         let cache = project.join("cache");
         let (w, h) = PICTURE_SIZE;
         let mut sheet = vec![0u8; (w * h * 4) as usize * species.len()];
         let row = (w * 4) as usize * species.len();
-        for (i, preset) in species.iter().enumerate() {
+        let gallery = std::env::var_os("AXCENITY_QUALITY").is_none();
+        for (i, preset) in species.iter().enumerate().filter(|_| gallery) {
             let rgba =
                 tree_picture(&device, &queue, &cache, None, &Subject::Species(*preset)).unwrap();
             for y in 0..h as usize {
@@ -1643,11 +1667,13 @@ mod tests {
                     .copy_from_slice(&rgba[from..from + (w * 4) as usize]);
             }
         }
-        crate::snapshot::save_png(
-            &out.join("tree-gallery-pictures.png"),
-            (w * species.len() as u32, h),
-            &sheet,
-        );
+        if gallery {
+            crate::snapshot::save_png(
+                &out.join("tree-gallery-pictures.png"),
+                (w * species.len() as u32, h),
+                &sheet,
+            );
+        }
         // Up close: the trunk and the leaves overhead.
         // (`AXCENITY_TREE_LEAVES=0` for its bare limbs, and
         // `AXCENITY_TREE_VIEW=x,y,z,x,y,z` for another eye and target.)
@@ -1691,7 +1717,7 @@ mod tests {
             fov_y_degrees: 60.0,
         };
         let (width, height) = (1600, 900);
-        let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+        let mut renderer = picture_renderer(&device, &queue, width, height);
         for _ in 0..8 {
             let list = axcenity_scene::build_draw_list(&world, &assets, camera);
             renderer.render(&list).unwrap();

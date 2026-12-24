@@ -719,6 +719,19 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                 hint,
             }
             .row(ui, |ui| ui.add(egui::Slider::new(&mut s.forks, 0..=8)));
+            if recipe.kind == Kind::Stump {
+                Setting {
+                    icon: icons::ARROWS_VERTICAL,
+                    name: tr_key("Height"),
+                    ends: (tr_key("On a mound"), tr_key("Tall")),
+                    hint: tr_key(
+                        "How tall its trunk stands. A low stump has grown over a mound or a boulder, its roots arching down over it: put a rock under it.",
+                    ),
+                }
+                .row(ui, |ui| {
+                    ui.add(egui::Slider::new(&mut s.height, 0.1..=2.0).max_decimals(2))
+                });
+            }
         } else {
             Setting {
                 icon: icons::ARROWS_HORIZONTAL,

@@ -12,7 +12,10 @@
 //! ways (spacing at body scale, at hand scale, and hands fitted by all their
 //! joints): how close the hands come, and how far each group of joints
 //! (wrist, knuckles, middle joints, tips, joints touching the other hand)
-//! lands from where it was tracked.
+//! lands from where it was tracked. Then the take is solved frame after
+//! frame, as a saved take is, and the moments where a solved hand jumps
+//! more than the tracked one did are listed, with and without the hands
+//! kept apart, so a glitch can be put down to the tracking or the solver.
 
 use std::path::Path;
 
@@ -139,6 +142,8 @@ fn inspect(path: &Path) -> Result<(), String> {
     );
 
     proportions(&solver, &frames, new_scale);
+    calibration.hand_scale = new_scale;
+    glitches(&solver, &frames, &near, &calibration);
 
     // How the hands come out where they meet, three ways: spacing at body
     // scale with the wrist placed exactly (before), spacing at hand scale
@@ -255,6 +260,160 @@ fn inspect(path: &Path) -> Result<(), String> {
         println!("    wrists more than 1 cm from where aimed: {}", stat.short);
     }
     Ok(())
+}
+
+/// A solved hand moving more in a frame than its tracking did.
+struct Glitch {
+    time: f64,
+    side: HandSide,
+    what: String,
+    solved: f32,
+    tracked: f32,
+    near: bool,
+    /// The same frame's jump with the hands not kept apart.
+    unparted: f32,
+}
+
+/// Solves `frames` one after another, the pose carried on, and lists where
+/// a hand jumps: its wrist moving over 1 cm more than tracked in a frame,
+/// or a finger joint (seen from its wrist) over 8 mm more.
+fn glitches(solver: &Solver, frames: &[TrackedFrame], near: &[bool], calibration: &Calibration) {
+    let mut apart = solver.clone();
+    apart.set_keep_apart(true);
+    let mut merging = solver.clone();
+    merging.set_keep_apart(false);
+    let pairs = [
+        solver.hand_joint_bones(HandSide::Left),
+        solver.hand_joint_bones(HandSide::Right),
+    ];
+    let hand_bone = |side: HandSide| pairs[side.index()][0].1;
+    // Each joint seen from the wrist (in the wrist's own frame), and the
+    // wrist itself, for one frame of one hand: solved, then tracked.
+    let shape = |solver: &Solver, pose: &[axcenity_assets::BoneTransform], side: HandSide| {
+        let world = solver.rig().world(pose);
+        let wrist = world[hand_bone(side)];
+        let inverse = wrist.inverse();
+        let joints: Vec<Vec3> = pairs[side.index()]
+            .iter()
+            .map(|(_, bone)| inverse.transform_point3(world[*bone].w_axis.truncate()))
+            .collect();
+        (wrist.w_axis.truncate(), joints)
+    };
+    let tracked_shape = |hand: &Hand, side: HandSide| {
+        let wrist = hand.joint(HandJoint::Wrist);
+        let joints: Vec<Vec3> = pairs[side.index()]
+            .iter()
+            .map(|(joint, _)| {
+                wrist.orientation.inverse()
+                    * (hand.position(*joint) - wrist.position)
+                    * calibration.hand_scale
+            })
+            .collect();
+        (calibration.point(wrist.position), joints)
+    };
+    type Shape = (Vec3, Vec3, Vec<Vec3>, Vec<Vec3>, Vec<Vec3>);
+    let mut pose = [apart.rest_pose(), merging.rest_pose()];
+    let mut last: [Option<Shape>; 2] = [None, None];
+    let mut found: Vec<Glitch> = Vec::new();
+    for (frame, near) in frames.iter().zip(near) {
+        apart.solve(frame, calibration, &mut pose[0]);
+        merging.solve(frame, calibration, &mut pose[1]);
+        for side in HandSide::BOTH {
+            let s = side.index();
+            let Some(hand) = frame.hands[s].filter(|_| hands::counts(frame, side)) else {
+                last[s] = None;
+                continue;
+            };
+            let (wrist, joints) = shape(&apart, &pose[0], side);
+            let (_, unparted) = shape(&merging, &pose[1], side);
+            let (tracked_wrist, tracked) = tracked_shape(&hand, side);
+            let (wrist_was, tracked_wrist_was, joints_was, unparted_was, tracked_was) =
+                match last[s].replace((
+                    wrist,
+                    tracked_wrist,
+                    joints.clone(),
+                    unparted.clone(),
+                    tracked.clone(),
+                )) {
+                    Some(was) => was,
+                    None => continue,
+                };
+            let moved = wrist.distance(wrist_was);
+            let moved_tracked = tracked_wrist.distance(tracked_wrist_was);
+            if moved - moved_tracked > 0.01 {
+                found.push(Glitch {
+                    time: frame.time,
+                    side,
+                    what: "wrist".to_owned(),
+                    solved: moved,
+                    tracked: moved_tracked,
+                    near: *near,
+                    unparted: f32::NAN,
+                });
+            }
+            let mut worst: Option<Glitch> = None;
+            for (i, (joint, _)) in pairs[s].iter().enumerate().skip(1) {
+                let moved = joints[i].distance(joints_was[i]);
+                let moved_tracked = tracked[i].distance(tracked_was[i]);
+                if moved - moved_tracked > 0.008
+                    && worst
+                        .as_ref()
+                        .is_none_or(|w| moved - w.tracked > w.solved - w.tracked)
+                {
+                    worst = Some(Glitch {
+                        time: frame.time,
+                        side,
+                        what: format!("{joint:?}"),
+                        solved: moved,
+                        tracked: moved_tracked,
+                        near: *near,
+                        unparted: unparted[i].distance(unparted_was[i]),
+                    });
+                }
+            }
+            found.extend(worst);
+        }
+    }
+    let count = |near: bool, wrist: bool| {
+        found
+            .iter()
+            .filter(|g| g.near == near && (g.what == "wrist") == wrist)
+            .count()
+    };
+    println!(
+        "Jumps, solving frame after frame (a solved hand moving more than tracked: wrist > 1 cm, a finger joint from its wrist > 8 mm):"
+    );
+    println!(
+        "  wrist: {} with the hands close, {} apart; fingers: {} close, {} apart",
+        count(true, true),
+        count(false, true),
+        count(true, false),
+        count(false, false)
+    );
+    let fingers_from_parting = found
+        .iter()
+        .filter(|g| g.what != "wrist" && g.unparted - g.tracked <= 0.008)
+        .count();
+    println!(
+        "  finger jumps gone with the hands not kept apart (so the contact pass's): {fingers_from_parting}"
+    );
+    found.sort_by(|a, b| (b.solved - b.tracked).total_cmp(&(a.solved - a.tracked)));
+    for glitch in found.iter().take(15) {
+        println!(
+            "  {:6.2} s {} {} moved {:.0} mm (tracked {:.0} mm, not kept apart {}), hands {}",
+            glitch.time,
+            glitch.side.name(),
+            glitch.what,
+            glitch.solved * 1000.0,
+            glitch.tracked * 1000.0,
+            if glitch.unparted.is_nan() {
+                "-".to_owned()
+            } else {
+                format!("{:.0} mm", glitch.unparted * 1000.0)
+            },
+            if glitch.near { "close" } else { "apart" }
+        );
+    }
 }
 
 /// One way of solving, over the close frames.

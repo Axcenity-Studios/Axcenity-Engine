@@ -8,6 +8,8 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 - `<name>_normal.jpg`: the OpenGL normal map.
 - `<name>_rough_ao.jpg`: roughness in red, ambient occlusion in green, metalness in blue (linear).
 
+`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them.
+
 | Files | Source | Copies across a map |
 |---|---|---|
 | `brick_*` | ambientCG Bricks059 | 3 |
@@ -21,7 +23,7 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `drywall_*` | ambientCG PaintedPlaster017, brought to warm white | 1 |
 | `floral_wallpaper_*` | drawn by `bake.py` (roses, 0.56 m half-drop repeat) | |
 | `geometric_wallpaper_*` | drawn by `bake.py` (octagon lattice, 0.35 m repeat) | |
-| `wainscoting_*` | drawn by `bake.py` (raised panels to 0.8 m; the map's bottom is the floor) | |
+| `wainscoting_*` | drawn by `bake.py` (raised panels to 0.91 m, plain above; the map's bottom is the floor) | |
 | `old_brick_*` | ambientCG Bricks090 | 3 |
 | `wood_paneling_*` | ambientCG WoodFloor040 | 3 |
 | `subway_tile_*` | drawn by `bake.py` (3 × 6 inch tiles, running bond) | |

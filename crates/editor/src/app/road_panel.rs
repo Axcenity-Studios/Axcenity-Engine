@@ -10,6 +10,7 @@
 //! (`viewport/road_draw.rs`); those stay as they are from one kind to the
 //! next.
 
+use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
@@ -116,6 +117,12 @@ pub(crate) struct RoadDrawSettings {
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
+    /// What holds the next road up, and how far above the ground it is
+    /// off it (below, for a tunnel).
+    pub elevation: Elevation,
+    pub height: f64,
+    /// Whether a road off the ground ramps down to it at its ends.
+    pub ramps: bool,
 }
 
 impl Default for RoadDrawSettings {
@@ -124,7 +131,30 @@ impl Default for RoadDrawSettings {
             mode: DrawMode::Line,
             snaps: RoadSnaps::default(),
             block: 120.0,
+            elevation: Elevation::Ground,
+            height: 20.0,
+            ramps: true,
         }
+    }
+}
+
+impl RoadDrawSettings {
+    /// Units the next road's points are raised (lowered, for a tunnel),
+    /// and over how far along it ramps from the ground at each end, for a
+    /// road of `kind`: as steep as that kind may climb. `None` on the
+    /// ground.
+    pub fn lift(&self, kind: PathPreset) -> Option<(f32, Option<f32>)> {
+        if self.elevation == Elevation::Ground || self.height <= 0.0 {
+            return None;
+        }
+        let height = self.height as f32;
+        let height = if self.elevation == Elevation::Tunnel {
+            -height
+        } else {
+            height
+        };
+        let ramp = self.ramps.then(|| height.abs() / steepest(kind));
+        Some((height, ramp))
     }
 }
 
@@ -314,23 +344,100 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             length_box(ui, &mut draw.block, 20.0, 1000.0);
         });
     }
+    height_settings(ui, draw);
     ui.add_space(4.0);
     ui.label(tr("Snap to"));
     let snaps = &mut draw.snaps;
+    let rows: [(&mut bool, &str, &str); 4] = [
+        (
+            &mut snaps.roads,
+            tr("Roads"),
+            tr("A point on a road joins it there, making a junction."),
+        ),
+        (
+            &mut snaps.ends,
+            tr("Road ends"),
+            tr("A point near a road's end carries on from it."),
+        ),
+        (
+            &mut snaps.angles,
+            tr("Angles"),
+            tr("Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely."),
+        ),
+        (
+            &mut snaps.parallel,
+            tr("Parallel"),
+            tr("A stretch nearly beside a road runs exactly beside it."),
+        ),
+    ];
     egui::Grid::new("road snaps")
         .num_columns(2)
         .spacing(vec2(10.0, 4.0))
         .show(ui, |ui| {
-            ui.checkbox(&mut snaps.roads, tr("Roads"))
-                .tip(tr("A point on a road joins it there, making a junction."));
-            ui.checkbox(&mut snaps.ends, tr("Road ends"))
-                .tip(tr("A point near a road's end carries on from it."));
+            for (on, name, tip) in rows {
+                ui.label(name).on_hover_text(tip);
+                crate::widgets::toggle(ui, on).on_hover_text(tip);
+                ui.end_row();
+            }
+        });
+}
+
+/// What holds the next road up: the ground, raised earth, a bridge or a
+/// tunnel, how high (or deep) and whether it ramps down at its ends.
+fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    ui.add_space(4.0);
+    ui.label(tr("Height")).on_hover_text(scripted(
+        tr(
+            "What holds the next road up. Each point of a road has its own, for the stretch to \
+             the next point.",
+        ),
+        "SplinePoint.Elevation",
+    ));
+    let kinds = [
+        (Elevation::Ground, tr("Ground")),
+        (Elevation::Embankment, tr("Raised")),
+        (Elevation::Bridge, tr("Bridge")),
+        (Elevation::Tunnel, tr("Tunnel")),
+    ];
+    let tips = [
+        tr("On the ground, following it with Follow the ground."),
+        tr(
+            "On raised earth: Apply fills the ground up to it, with sloped sides (Embankment in \
+             scripts).",
+        ),
+        tr("Over the ground, which Apply leaves alone under it. Roads under it don't join it."),
+        tr("Under the ground, which Apply leaves alone over it. Roads over it don't join it."),
+    ];
+    // Wrapping, as the four don't fit across a narrow panel.
+    ui.horizontal_wrapped(|ui| {
+        for ((elevation, name), tip) in kinds.iter().zip(tips) {
+            ui.selectable_value(&mut draw.elevation, *elevation, *name)
+                .tip(tip);
+        }
+    });
+    if draw.elevation == Elevation::Ground {
+        return;
+    }
+    egui::Grid::new("road height")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            let (name, tip) = if draw.elevation == Elevation::Tunnel {
+                (
+                    tr("How deep"),
+                    tr("How far under the ground the road runs."),
+                )
+            } else {
+                (tr("How high"), tr("How far over the ground the road runs."))
+            };
+            ui.label(name).on_hover_text(tip);
+            length_box(ui, &mut draw.height, 1.0, 500.0);
             ui.end_row();
-            ui.checkbox(&mut snaps.angles, tr("Angles")).tip(tr(
-                "Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely.",
+            ui.label(tr("Ramps at the ends")).on_hover_text(tr(
+                "Ease down to the ground at each end, as steep as this kind of road may climb, \
+                 so it joins the roads there. Off, it's at its height all along.",
             ));
-            ui.checkbox(&mut snaps.parallel, tr("Parallel"))
-                .tip(tr("A stretch nearly beside a road runs exactly beside it."));
+            crate::widgets::toggle(ui, &mut draw.ramps);
             ui.end_row();
         });
 }
@@ -383,7 +490,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     "Curbs",
                     tr("A concrete curb and gutter along each edge."),
                 );
-                ui.checkbox(&mut options.curbs, "");
+                crate::widgets::toggle(ui, &mut options.curbs);
                 ui.end_row();
                 row(
                     ui,
@@ -399,7 +506,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     "Crosswalks",
                     tr("Paint a zebra crossing where this road meets a bigger one."),
                 );
-                ui.checkbox(&mut options.crosswalks, "");
+                crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
             }
             row(
@@ -408,7 +515,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 "FollowGround",
                 tr("Lie on the hills, rather than run straight between its points."),
             );
-            ui.checkbox(&mut options.follow_ground, "");
+            crate::widgets::toggle(ui, &mut options.follow_ground);
             ui.end_row();
         });
 }

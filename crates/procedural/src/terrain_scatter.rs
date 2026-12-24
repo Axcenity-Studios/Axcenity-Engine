@@ -45,6 +45,8 @@ pub const MIN_SPACING: f32 = 1.0;
 pub const MAX_AVOID_RADIUS: f32 = 32.0;
 /// The deepest a rule sinks what it places, in units.
 pub const MAX_SINK: f32 = 50.0;
+/// The widest `ShoreWidth`, in units.
+pub const MAX_SHORE_WIDTH: f32 = 16.0;
 /// What one chunk can hold, at most, over all its rules.
 pub const MAX_PER_CHUNK: usize = 4096;
 /// How far a candidate moves from its cell's middle, as a share of the
@@ -75,7 +77,16 @@ pub struct Rule {
     /// cell (`Randomness`): [`JITTER`] by default.
     pub jitter: f32,
     pub avoid_radius: f32,
+    /// Units round what the rules before it placed that it keeps within
+    /// (`GatherRadius`): pebbles at the foot of a tuft. 0 for anywhere.
+    pub gather_radius: f32,
     pub underwater: bool,
+    /// Whether it floats (`Floats`): it places only on water, the
+    /// terrain's or painted, lying on the surface (duckweed, lily pads).
+    pub floats: bool,
+    /// Units from a water's edge, on either side, it keeps within
+    /// (`ShoreWidth`); 0 for anywhere.
+    pub shore: f32,
     pub rotation: Vec2,
     pub scale: Vec2,
     pub collide: bool,
@@ -163,7 +174,10 @@ impl Rule {
             clump_size: number("ClumpSize", 48.0).max(1.0),
             jitter: number("Randomness", JITTER).clamp(0.0, 1.0),
             avoid_radius: number("AvoidRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
+            gather_radius: number("GatherRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
             underwater: instance.property("Underwater") == Some(&Value::Bool(true)),
+            floats: instance.property("Floats") == Some(&Value::Bool(true)),
+            shore: number("ShoreWidth", 0.0).clamp(0.0, MAX_SHORE_WIDTH),
             rotation: pair("RotationRange", Vec2::new(0.0, 360.0)),
             scale: pair("ScaleRange", Vec2::new(0.85, 1.15)),
             collide: instance.property("CanCollide") == Some(&Value::Bool(true)),
@@ -284,10 +298,22 @@ fn part_reach(rules: &[Rule]) -> Option<f32> {
 }
 
 /// Units past a chunk's edge that rules have to be worked out to, so the
-/// rules after them can keep clear near the edge: every rule's
-/// `AvoidRadius` but the first's added up.
+/// rules after them can keep clear (or gather round them) near the edge:
+/// every rule's `AvoidRadius` or `GatherRadius`, the larger, but the
+/// first's added up.
 pub fn margin(rules: &[Rule]) -> f32 {
-    rules.iter().skip(1).map(|rule| rule.avoid_radius).sum()
+    rules
+        .iter()
+        .skip(1)
+        .map(|rule| rule.avoid_radius.max(rule.gather_radius))
+        .sum()
+}
+
+/// Units past a chunk's edge whose ground and water its rules read: the
+/// [`margin`], and the widest `ShoreWidth` (a shore is found by looking
+/// that far for the water's edge).
+fn ground_reach(rules: &[Rule]) -> f32 {
+    margin(rules) + rules.iter().map(|rule| rule.shore).fold(0.0, f32::max)
 }
 
 /// Everything `rules` place in chunk (`cx`, `cz`) of `ground`, rule by
@@ -341,8 +367,14 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
                     scale: spot.scale,
                     collide: rule.collide,
                     shadow: rule.shadow,
-                    lean: rule.lean,
-                    sink: rule.sink * spot.scale,
+                    lean: if rule.floats { 0.0 } else { rule.lean },
+                    // A floating spot is lifted (a negative sink) to the
+                    // water's surface.
+                    sink: if rule.floats {
+                        -water_depth(ground, at / cell).unwrap_or(0.0)
+                    } else {
+                        rule.sink * spot.scale
+                    },
                 });
             }
         }
@@ -438,6 +470,13 @@ impl Spots {
                 {
                     continue;
                 }
+                if rule.gather_radius > 0.0
+                    && !earlier
+                        .iter()
+                        .any(|other| other.any_within(at, rule.gather_radius))
+                {
+                    continue;
+                }
                 let source = rng.below(rule.sources.len());
                 let yaw = rng.range(rule.rotation.x, rule.rotation.y).to_radians();
                 let scale = rng.range(rule.scale.x, rule.scale.y).max(0.01);
@@ -479,6 +518,23 @@ impl Spots {
     }
 }
 
+/// Units of water over the ground at `grid` (samples from the terrain's
+/// corner), the deeper of the terrain's own and the cell's painted water,
+/// or `None` if it's dry.
+fn water_depth(ground: &Ground, grid: Vec2) -> Option<f32> {
+    let data = ground.data;
+    let placement = &ground.placement;
+    let floor = placement.world_y(data.height_at(grid.x, grid.y));
+    let painted = data
+        .water_at(grid.x.max(0.0) as usize, grid.y.max(0.0) as usize)
+        .map(|level| placement.world_y(level));
+    let top = match (ground.water, painted) {
+        (Some(a), Some(b)) => a.max(b),
+        (a, b) => a.or(b)?,
+    };
+    (top > floor).then_some(top - floor)
+}
+
 /// 0 to 1: how well `rule` likes the ground at `at` (units from the
 /// terrain's corner): 0 off the terrain, over a hole, under water it may
 /// not stand in,
@@ -499,10 +555,8 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
         return 0.0;
     }
     let height = data.height_at(grid.x, grid.y);
-    if let Some(level) = ground.water
-        && !rule.underwater
-        && placement.world_y(height) < level
-    {
+    let wet = water_depth(ground, grid).is_some();
+    if (rule.floats && !wet) || (wet && !rule.underwater && !rule.floats) {
         return 0.0;
     }
     let (nx, nz) = (
@@ -537,7 +591,45 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
         let inside = smoothstep(-0.15, 0.25, n);
         fit *= 1.0 - rule.clumping * (1.0 - inside);
     }
+    // Last, as it's the dearest: the edge of the water within ShoreWidth.
+    if rule.shore > 0.0 && fit > 0.0 {
+        fit *= shore_fit(ground, grid, wet, rule.shore);
+    }
     fit
+}
+
+/// 1 at a water's edge, thinning to 0 at `width` units from it, on either
+/// side: the distance from `grid` to the nearest sample whose wetness
+/// differs from `wet`, found ring by ring outwards so a spot near the
+/// edge stops early.
+fn shore_fit(ground: &Ground, grid: Vec2, wet: bool, width: f32) -> f32 {
+    let (size_x, size_z) = ground.data.size();
+    let cell = ground.placement.cell_size(ground.data);
+    let reach = (width / cell.min_element()).ceil() as i64;
+    let (gx, gz) = (grid.x.round() as i64, grid.y.round() as i64);
+    let mut nearest = f32::INFINITY;
+    for ring in 0..=reach {
+        for dz in -ring..=ring {
+            for dx in -ring..=ring {
+                if dx.abs().max(dz.abs()) != ring {
+                    continue;
+                }
+                let (x, z) = (gx + dx, gz + dz);
+                if x < 0 || z < 0 || x >= size_x as i64 || z >= size_z as i64 {
+                    continue;
+                }
+                let sample = Vec2::new(x as f32, z as f32);
+                if water_depth(ground, sample).is_some() != wet {
+                    nearest = nearest.min(((sample - grid) * cell).length());
+                }
+            }
+        }
+        // Every sample not yet looked at is at least ring + 1 cells away.
+        if nearest <= (ring + 1) as f32 * cell.min_element() {
+            break;
+        }
+    }
+    1.0 - smoothstep(width * 0.4, width, nearest)
 }
 
 /// 0 to 1: how far inside its height and slope windows a spot is. Unlike
@@ -675,6 +767,7 @@ impl TerrainScatter {
             for cx in 0..chunks_x {
                 fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
                 fingerprint = mix_in(fingerprint, data.chunk_paint_version(cx, cz));
+                fingerprint = mix_in(fingerprint, data.chunk_water_version(cx, cz));
             }
         }
         if self.seen.get(&terrain) == Some(&fingerprint) {
@@ -683,7 +776,7 @@ impl TerrainScatter {
         // The chunks around each one whose ground its rules look at.
         let cell = placement.cell_size(data);
         let chunk_studs = CHUNK_STUDS_CELLS * cell.x.min(cell.y);
-        let ring = (margin(&rules) / chunk_studs.max(f32::EPSILON)).ceil() as usize;
+        let ring = (ground_reach(&rules) / chunk_studs.max(f32::EPSILON)).ceil() as usize;
         // Each chunk's key starts with the strips and parts that reach its
         // rules: each one's box, grown by how far the rules look, mixed
         // into the chunks it covers (in a set order).
@@ -730,6 +823,7 @@ impl TerrainScatter {
                     for x in cx.saturating_sub(ring)..=(cx + ring).min(chunks_x - 1) {
                         key = mix_in(key, data.chunk_height_version(x, z));
                         key = mix_in(key, data.chunk_paint_version(x, z));
+                        key = mix_in(key, data.chunk_water_version(x, z));
                     }
                 }
                 let key = key.max(1);
@@ -762,6 +856,7 @@ impl TerrainScatter {
                 for cx in 0..chunks_x {
                     fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
                     fingerprint = mix_in(fingerprint, data.chunk_paint_version(cx, cz));
+                    fingerprint = mix_in(fingerprint, data.chunk_water_version(cx, cz));
                 }
             }
             self.seen.insert(terrain, fingerprint);

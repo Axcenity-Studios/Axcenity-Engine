@@ -38,9 +38,15 @@ SETS = {
     "dune_sand": "aerial_beach_01",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
-# as sRGB): Aerial Beach 01 is a wet, grey beach; dry desert sand is a
-# pale, warm tan.
-GRADES = {"dune_sand": (188, 160, 118)}
+# as sRGB): Aerial Beach 01 is a wet, grey beach, and dry desert sand is
+# a warm golden tan; Forest Ground 03's needles are greyed, and a pine
+# floor's are warm russet (Paul's notes, 2026-12-24); Mud Forest read
+# near black in a swamp, lifted to a wet olive brown (his next notes).
+GRADES = {
+    "dune_sand": (206, 170, 112),
+    "needle_litter": (146, 100, 64),
+    "swamp_mud": (84, 68, 46),
+}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024

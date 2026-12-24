@@ -23,7 +23,7 @@
 //! device. Only paved roads (a `Surface`) take part: a trail crossing a
 //! road is only paint.
 
-use axcenity_core::spline::SplineCurve;
+use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{ClassName, InstanceId, World};
 use glam::{DVec2, Vec3};
 
@@ -54,6 +54,10 @@ pub struct Paved {
     /// line), X and Z, and how far along it each point is.
     pub plan: Vec<DVec2>,
     pub along: Vec<f64>,
+    /// Whether any stretch of it is off the ground (a SplinePoint's
+    /// `Elevation`): then it only meets roads at about its height
+    /// ([`elevation::meeting`](crate::elevation::meeting)).
+    pub lifted: bool,
     name: String,
 }
 
@@ -83,11 +87,15 @@ impl Paved {
         if plan.len() < 2 {
             return None;
         }
+        let lifted = Elevation::of_points(world, spline)
+            .iter()
+            .any(|&e| e != Elevation::Ground);
         Some(Paved {
             id,
             settings,
             along: distances(&plan),
             plan,
+            lifted,
             name: world.get(spline)?.name().to_owned(),
         })
     }
@@ -523,6 +531,9 @@ pub fn layout(
     for other in others.iter().filter(|o| o.id != road.id) {
         if other.outranks(road) {
             for mouth in mouths(road, other) {
+                if !same_level(road, other, &mouth, &mut heights) {
+                    continue;
+                }
                 let (start, end) = mouth.inside;
                 cuts.sink.push((start, end));
                 // Ending inside it: stop at its middle.
@@ -575,7 +586,8 @@ pub fn layout(
                 });
             }
         } else if road.outranks(other) {
-            let mouths = mouths(other, road);
+            let mut mouths = mouths(other, road);
+            mouths.retain(|mouth| same_level(other, road, mouth, &mut heights));
             // With crossings, zebras and stop lines either side of where
             // the smaller road comes out (both its mouths at one place,
             // where it runs across), and no paint between them.
@@ -601,6 +613,25 @@ pub fn layout(
         }
     }
     (cuts, meetings)
+}
+
+/// Whether `minor` and `major` are at the same level at `mouth` (by their
+/// heights, `heights` as [`layout`] has them): always when both are on
+/// the ground all along, as roads always met.
+fn same_level(
+    minor: &Paved,
+    major: &Paved,
+    mouth: &Mouth,
+    heights: &mut impl FnMut(&Paved, f64) -> f32,
+) -> bool {
+    if !minor.lifted && !major.lifted {
+        return true;
+    }
+    let (a, b) = (
+        heights(minor, mouth.minor_along),
+        heights(major, mouth.major_along),
+    );
+    crate::elevation::meeting(a, b) > 0.5
 }
 
 /// The stretches along a bigger road that `mouths` (of one smaller road,
@@ -696,6 +727,7 @@ pub fn meet_majors(
         }
         let half = major.half() as f32;
         let reach = major.settings.span() + BLEND;
+        let levels = me.lifted || major.lifted;
         for point in line.iter_mut() {
             let at = DVec2::new(f64::from(point.x), f64::from(point.z));
             let Some(near) = nearest(&major.plan, &major.along, at).filter(|n| n.beside) else {
@@ -712,6 +744,13 @@ pub fn meet_majors(
             };
             let (a, b) = (heights[near.segment], heights[near.segment + 1]);
             let there = a.y + (b.y - a.y) * near.t as f32;
+            // Off the ground, only where they're at about the same height:
+            // a bridge passes over.
+            let weight = if levels {
+                weight * crate::elevation::meeting(point.y, there)
+            } else {
+                weight
+            };
             point.y += (there - point.y) * weight;
         }
     }

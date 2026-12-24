@@ -270,6 +270,47 @@ pub fn filled(line: &[Vec3], step: f32, closed: bool) -> Vec<Vec3> {
     out
 }
 
+/// A road drawn through `points` (on the ground) raised `height` units
+/// (lowered, when it's negative): each point with how much of `height`
+/// it's raised by, 0 to 1. With `ramp` (units along the road), an open
+/// road eases up from the ground at each end over that far, a point added
+/// where each ramp tops out; a ring, or without `ramp`, is raised all
+/// along.
+pub fn lifted(points: &[Vec3], height: f32, ramp: Option<f32>, closed: bool) -> Vec<(Vec3, f32)> {
+    let raise = |p: Vec3, share: f32| (p + Vec3::Y * height * share, share);
+    let ramp = match ramp {
+        Some(ramp) if ramp > 0.0 && !closed && points.len() >= 2 => ramp,
+        _ => return points.iter().map(|&p| raise(p, 1.0)).collect(),
+    };
+    let mut along = vec![0.0];
+    for pair in points.windows(2) {
+        along.push(along.last().unwrap() + flat(pair[1]).distance(flat(pair[0])));
+    }
+    let length = *along.last().unwrap();
+    // Where the ramps top out, or the middle on a road too short for both.
+    let tops: Vec<f32> = if 2.0 * ramp < length {
+        vec![ramp, length - ramp]
+    } else {
+        vec![length / 2.0]
+    };
+    let mut marks: Vec<(f32, Vec3)> = along.iter().copied().zip(points.iter().copied()).collect();
+    for top in tops {
+        if marks.iter().any(|(d, _)| (d - top).abs() < 1.0) {
+            continue;
+        }
+        let k = along
+            .partition_point(|&d| d < top)
+            .clamp(1, points.len() - 1);
+        let t = (top - along[k - 1]) / (along[k] - along[k - 1]).max(1e-6);
+        marks.push((top, points[k - 1].lerp(points[k], t)));
+    }
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    marks
+        .into_iter()
+        .map(|(d, p)| raise(p, (d / ramp).min((length - d) / ramp).clamp(0.0, 1.0)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,6 +429,37 @@ mod tests {
             ring_points.first(),
             ring_points.last(),
             "a ring's first point isn't repeated"
+        );
+    }
+
+    #[test]
+    fn a_raised_road_ramps_up_from_the_ground_at_each_end() {
+        let line = [Vec3::ZERO, Vec3::new(100.0, 0.0, 0.0)];
+        let raised = lifted(&line, 10.0, Some(30.0), false);
+        let heights: Vec<(f32, f32)> = raised
+            .iter()
+            .map(|(p, _)| ((p.x * 100.0).round() / 100.0, (p.y * 100.0).round() / 100.0))
+            .collect();
+        assert_eq!(
+            heights,
+            [(0.0, 0.0), (30.0, 10.0), (70.0, 10.0), (100.0, 0.0)]
+        );
+        assert_eq!(raised[0].1, 0.0);
+        assert_eq!(raised[1].1, 1.0);
+        // Too short for two ramps: up to a point half-way, not all the way.
+        let short = lifted(&line, 10.0, Some(80.0), false);
+        assert_eq!(short.len(), 3);
+        assert!((short[1].0.y - 10.0 * 50.0 / 80.0).abs() < 1e-4);
+        // A ring, or no ramps: raised all along.
+        assert!(
+            lifted(&line, 10.0, None, false)
+                .iter()
+                .all(|(p, s)| p.y == 10.0 && *s == 1.0)
+        );
+        assert!(
+            lifted(&line, -5.0, Some(30.0), true)
+                .iter()
+                .all(|(p, _)| p.y == -5.0)
         );
     }
 }

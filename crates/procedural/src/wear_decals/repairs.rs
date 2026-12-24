@@ -52,7 +52,10 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         // Its edge breaks away in chunks, so the wall isn't a smooth line.
         let wall_at = 1.0 - 0.1 * chunk_hash;
         if t < wall_at {
-            let depth_in = smooth(wall_at, wall_at - 0.12, t);
+            // The wall slopes in over a fifth of the way, so it's broken
+            // rather than sheer (and parallax at a low angle doesn't
+            // smear it).
+            let depth_in = smooth(wall_at, wall_at - 0.22, t);
             let base = gravel.read(p * 1.3);
             let floor = 0.78 + 0.2 * floor_noise[i] + 0.06 * (base.height - 0.5);
             let sunk = floor * depth_in;
@@ -87,9 +90,9 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
                 canvas.dig(i, 0.18 + 0.1 * chunk_hash, depth_m);
             } else if crack {
                 canvas.paint(i, ring, srgb(12, 11, 10), 0.95);
-                canvas.dig(i, 0.4 * ring, depth_m);
+                canvas.dig(i, 0.2 * ring, depth_m);
             }
-            canvas.stain(i, 0.35 * ring, srgb(34, 30, 26));
+            canvas.stain(i, 0.35 * ring * ring, srgb(34, 30, 26));
         }
     }
     // Broken chunks in it and kicked out round it, loose gravel spilled.
@@ -102,12 +105,22 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let color = asphalt.read(at).color * rng.range(0.45, 0.7);
         chunk(canvas, &mut rng, at, size, color);
     }
-    let palette = stone_palette();
+    // Loose grit, as dark as the broken asphalt it came from (light
+    // pebbles read as bright specks round the rim).
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.5).collect();
     let grid = canvas.grid();
-    scatter_stones(canvas, &mut rng, 260, (0.004, 0.02), &palette, false, |p| {
-        let t = grid.read(&hole, p, 9.0);
-        smooth(1.7, 1.0, t) * if t < 0.8 { 0.5 } else { 1.0 }
-    });
+    scatter_stones(
+        canvas,
+        &mut rng,
+        150,
+        (0.004, 0.016),
+        &palette,
+        false,
+        |p| {
+            let t = grid.read(&hole, p, 9.0);
+            smooth(1.7, 1.0, t) * if t < 0.8 { 0.5 } else { 1.0 }
+        },
+    );
     // A few cracks running away from it.
     let mut strokes = Strokes::new(canvas);
     let starts: Vec<(Vec2, f32)> = (0..2 + rng.below(3))
@@ -304,6 +317,14 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     let wear = canvas.noise(0.3, 4);
     let stains = canvas.noise(0.5, 3);
     let edge_noise = canvas.noise(0.02, 3);
+    // Traffic's grime streaked across it, the way the wheels run.
+    let grime = canvas.noise_along(0.25, 4, 4.0, turn + std::f32::consts::FRAC_PI_2);
+    // Half are sealed: a band of tar over each saw cut.
+    let tar_half = if rng.unit() < 0.5 {
+        rng.range(0.02, 0.035)
+    } else {
+        0.0
+    };
     for i in 0..canvas.w * canvas.h {
         let p = canvas.at(i);
         let q = local(p);
@@ -315,8 +336,12 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             && q.y.abs() < half.y + overcut[if q.y > 0.0 { 2 } else { 3 }];
         if inside > 0.0 {
             let fill = concrete.read(p * 0.8);
-            let color =
-                fill.color * (0.38 + 0.12 * wear[i]) * (1.0 - 0.3 * smooth(0.5, 0.9, stains[i]));
+            // Old concrete in a road goes grey with dirt and rubber: about
+            // as light as worn asphalt, not a sidewalk's white.
+            let dirty = (1.0 - 0.3 * smooth(0.5, 0.9, stains[i]))
+                * (1.0 - 0.3 * smooth(0.4, 0.85, grime[i]));
+            let grey = Vec3::splat(fill.color.dot(Vec3::splat(1.0 / 3.0)));
+            let color = fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty;
             canvas.paint(i, 1.0, color, fill.rough.max(0.7));
             canvas.dig(i, settle * smooth(0.0, 0.02, inside), depth_m);
             canvas.detail[i] = fill.lean;
@@ -326,7 +351,19 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
                 canvas.dig(i, settle + 0.25, depth_m);
             }
         }
-        if along_x || along_y {
+        let from_cut = inside.abs();
+        if tar_half > 0.0 && from_cut < tar_half {
+            // The tar band: shiny where new, grey and dusty where worn.
+            let core = 1.0 - from_cut / tar_half;
+            let ragged = tar_half * (0.7 + 0.6 * edge_noise[i]);
+            if from_cut < ragged {
+                let color =
+                    srgb(14, 14, 15).lerp(srgb(50, 48, 46), smooth(0.4, 0.9, wear[i]) * 0.7);
+                canvas.paint(i, 0.9, color, 0.25 + 0.4 * wear[i]);
+                canvas.raise(i, 0.0015 * core.sqrt());
+                canvas.sink[i] *= 1.0 - core;
+            }
+        } else if along_x || along_y {
             canvas.paint(i, 0.9, srgb(18, 17, 16), 0.95);
             canvas.dig(i, 0.7, depth_m);
         } else if inside > -0.04 && inside < 0.0 {

@@ -1113,7 +1113,7 @@ fn the_browsers_are_drawn() {
             Category::Clothing,
             vec![Intent::Wear {
                 slot: "top".to_owned(),
-                item: Some("makehuman/male-casualsuit01".to_owned()),
+                item: Some("makehuman/male-casualsuit01-shirt".to_owned()),
             }],
         ),
         (

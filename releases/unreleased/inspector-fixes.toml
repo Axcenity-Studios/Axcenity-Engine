@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Properties: no clashing joint lists, X / Y / Z on one line, + Add inside the panel"
+details = "A GearConstraint's Joint0 and Joint1 lists no longer share one ID (egui painted a red warning over them). A vector's X, Y and Z boxes sit on one line in equal columns instead of wrapping Z onto the row below, where it overlapped the next row on lights. The Attributes row's type list and + button, and the tag box, stay inside the panel."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1349]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

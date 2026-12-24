@@ -20,8 +20,9 @@
 //! - **Smooth turn** (the other hand, with Turning on Smooth, H4): pinch
 //!   and move the hand sideways, the same way: [`PUSH`] is full speed.
 //!
-//! A pinch that starts on the panel is the panel's (`ui_input`), not a
-//! teleport or a turn.
+//! A pinch that starts on the panel where the panel takes it (the open
+//! menu, or one of the game's controls) is the panel's (`ui_input`), not
+//! a teleport, a walk or a turn.
 //!
 //! [`Mover`]: super::moving::Mover
 
@@ -51,7 +52,7 @@ const STRAIGHT: f32 = 0.9;
 pub(crate) struct Gesturing {
     /// Its ray and pinch (`bare.rs`).
     pub hand: BareHand,
-    /// Its ray is on the panel.
+    /// Its ray is on the panel where the panel takes its pinch.
     pub on_panel: bool,
     /// Its four fingers are straight: the hand is open flat.
     pub flat: bool,

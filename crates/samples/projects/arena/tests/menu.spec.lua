@@ -107,6 +107,8 @@ describe("Game menu", function()
 		Test.click(menu.Settings.Tabs.Interface)
 		expect(list.XRMoveMode.Control.Value).toBe("Smooth")
 		expect(list.XRSnapAngle.Readout.Text).toBe("30°")
+		-- The hand guides are on until the player turns them off.
+		expect(list.XRHandGuides.Control.Value).toBe(true)
 		list.XRMoveMode.Control.Value = "Teleport"
 		Test.step()
 		list.XRSnapAngle.Control.Value = 45

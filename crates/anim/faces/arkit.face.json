@@ -85,6 +85,11 @@
     "Jaw_Forward": "jawForward",
     "Jaw_Left": "jawLeft",
     "Jaw_Right": "jawRight",
-    "Tongue_Out": "tongueOut"
+    "Tongue_Out": "tongueOut",
+    "Mouth_Press": [
+      { "shape": "mouthPressLeft" },
+      { "shape": "mouthPressRight" }
+    ],
+    "Chin_Raise": "mouthShrugLower"
   }
 }

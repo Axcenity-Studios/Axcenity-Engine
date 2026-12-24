@@ -998,6 +998,11 @@ pub struct GraphicsSettings {
     /// before the device exists (`render::adapters::want_ray_tracing`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ray_tracing: Option<bool>,
+    /// Whether these are a VR headset's settings
+    /// ([`GraphicsSettings::for_headset`]): its shadow maps are spent
+    /// nearer the eyes, where the wearer's own hands are. Never saved.
+    #[serde(skip)]
+    pub headset: bool,
 }
 
 impl GraphicsSettings {
@@ -1017,8 +1022,17 @@ impl GraphicsSettings {
     /// effects' accumulation. So are the effects of a camera's lens, which
     /// a headset hasn't got: depth of field, vignette, film grain,
     /// chromatic aberration and lens flares.
+    ///
+    /// Contact shadows are off too. They're traced through each eye's own
+    /// depth, in steps that only TAA smooths, so in a headset they drew
+    /// stair-stepped teeth along shadow edges, stripes and pale boxes
+    /// beside the feet, and a second outline under a hand that the other
+    /// eye didn't see (Paul's Quest check, 2026-12-24). The shadow maps
+    /// take their place near the eyes instead ([`Self::headset`]).
     pub fn for_headset(&self) -> Self {
         Self {
+            headset: true,
+            contact_shadows: Some(false),
             anti_aliasing: match self.anti_aliasing {
                 Some(AntiAliasing::Taa) | None => Some(AntiAliasing::Msaa4),
                 other => other,
@@ -1686,6 +1700,7 @@ impl GraphicsSettings {
             ray_traced_gi_in_software,
             ray_traced_reflections,
             notes,
+            headset: self.headset,
         }
     }
 }
@@ -1875,6 +1890,8 @@ pub struct EffectiveGraphics {
     pub ray_traced_reflections: RayTracedReflections,
     /// Why each lowered value was lowered, for showing in the settings.
     pub notes: Vec<String>,
+    /// A VR headset draws with these ([`GraphicsSettings::headset`]).
+    pub headset: bool,
 }
 
 impl EffectiveGraphics {
@@ -2434,6 +2451,7 @@ mod tests {
             ray_traced_global_illumination: Some(RayTracedGlobalIllumination::High),
             ray_traced_reflections: Some(RayTracedReflections::High),
             ray_tracing: Some(true),
+            headset: false,
         };
         let text = serde_json::to_string(&settings).unwrap();
         assert_eq!(
@@ -2737,6 +2755,22 @@ mod tests {
         // Unset, it isn't written.
         let json = serde_json::to_string(&GraphicsSettings::preset(Quality::Medium)).unwrap();
         assert!(!json.contains("wet_reflections"), "{json}");
+    }
+
+    #[test]
+    fn a_headset_draws_no_contact_shadows_and_says_its_a_headset_but_never_saves_that() {
+        for quality in Quality::ALL {
+            let headset = GraphicsSettings::preset(quality)
+                .for_headset()
+                .effective(&Capabilities::default());
+            assert!(!headset.contact_shadows && headset.headset, "{quality:?}");
+        }
+        let window = GraphicsSettings::preset(Quality::High).effective(&Capabilities::default());
+        assert!(window.contact_shadows && !window.headset);
+        let json = serde_json::to_string(&GraphicsSettings::default().for_headset()).unwrap();
+        assert!(!json.contains("headset"), "{json}");
+        let read: GraphicsSettings = serde_json::from_str(&json).unwrap();
+        assert!(!read.headset);
     }
 
     #[test]
@@ -3245,6 +3279,7 @@ mod tests {
                         ray_traced_global_illumination: Some(RayTracedGlobalIllumination::Low),
                         ray_traced_reflections: Some(RayTracedReflections::Medium),
                         ray_tracing: post,
+                        headset: false,
                     };
                     for capabilities in &capabilities {
                         let effective = settings.effective(capabilities);
