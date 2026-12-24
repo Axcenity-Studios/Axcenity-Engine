@@ -317,3 +317,26 @@ fn a_cut_drawn_on_a_floor_opens_a_hole_in_it() {
         "{whole} - {left}, floor {floor}"
     );
 }
+
+#[test]
+fn a_trim_swept_round_a_wall_face_stands_out_of_the_wall() {
+    use glam::DVec3;
+    // Walked as Sweep Around walks it: its right (along × up) out of the loop.
+    let round = [
+        DVec3::new(3.0, 2.0, -0.5),
+        DVec3::new(3.0, 8.0, -0.5),
+        DVec3::new(17.0, 8.0, -0.5),
+        DVec3::new(17.0, 2.0, -0.5),
+    ];
+    let up = crate::sketch::path_up(&round, true);
+    assert!(up.abs_diff_eq(-DVec3::Z, 1e-9), "{up}");
+    // A loop round a top face, and an open path, keep the world's up.
+    let top = [
+        DVec3::new(0.0, 1.0, 0.0),
+        DVec3::new(0.0, 1.0, 4.0),
+        DVec3::new(4.0, 1.0, 4.0),
+        DVec3::new(4.0, 1.0, 0.0),
+    ];
+    assert_eq!(crate::sketch::path_up(&top, true), DVec3::Y);
+    assert_eq!(crate::sketch::path_up(&round, false), DVec3::Y);
+}

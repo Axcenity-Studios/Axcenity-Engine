@@ -302,11 +302,19 @@ fn right_side_out(face: &Face) -> Result<Vec<Vec3>, String> {
         .ok_or("the face has no edge to sweep round.")?;
     let middle = outer.iter().copied().sum::<Vec3>() / outer.len() as f32;
     let n = outer.len();
+    // A face that stands up (a wall's side) is swept with its own normal
+    // as up (`procedural::sketch::path_up`), so its profile stands out of
+    // it as it does out of a top.
+    let up = if face.normal.y.abs() < 0.5 {
+        face.normal
+    } else {
+        Vec3::Y
+    };
     // Each stretch's say, by its length, on which way round is right.
     let out: f32 = (0..n)
         .map(|i| {
             let (a, b) = (outer[i], outer[(i + 1) % n]);
-            let right = (b - a).cross(Vec3::Y);
+            let right = (b - a).cross(up);
             right.dot((a + b) / 2.0 - middle)
         })
         .sum();
