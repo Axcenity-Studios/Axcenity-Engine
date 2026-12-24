@@ -164,6 +164,100 @@ pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, ye
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }
 
+/// An old line taken off when the road was re-striped, its ghost still
+/// there: ground off (a pale, rough scar sunk a millimetre or two, the
+/// grinder's chatter across it, stones cut open, flecks of the old paint
+/// left in its lows) or, one in three, painted out in black, the old
+/// line's edges still showing through. Single or double, white or yellow,
+/// it runs the decal's whole width and fades at both ends, so a road
+/// chains it.
+pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 28);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let middle = h / 2.0;
+    let yellow = rng.unit() < 0.5;
+    let half = rng.range(0.05, 0.065);
+    let lines: Vec<f32> = if yellow && rng.unit() < 0.6 {
+        let gap = rng.range(0.09, 0.12);
+        vec![middle - gap / 2.0 - half, middle + gap / 2.0 + half]
+    } else {
+        vec![middle]
+    };
+    let blackout = rng.unit() < 0.35;
+    // The grinder (or the brush) took a band a little wider than the
+    // paint, over both lines of a double one.
+    let band = (lines[lines.len() - 1] - lines[0]) / 2.0 + half + rng.range(0.025, 0.05);
+    let old = if yellow {
+        srgb(214, 176, 92)
+    } else {
+        srgb(220, 220, 212)
+    };
+    let seed = rng.next();
+    let chatter = rng.range(0.012, 0.02);
+    let remnant = canvas.noise(0.015, 3);
+    let patchy = canvas.noise_along(0.35, 3, 3.0, 0.0);
+    let grit = canvas.noise(0.005, 2);
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        // Faded in and out over the ends, so neighbours overlap smoothly.
+        let ends = smooth(0.0, 0.8, p.x) * smooth(w, w - 0.8, p.x);
+        if ends <= 0.0 {
+            continue;
+        }
+        // It wanders a touch (little, so chained pieces line up).
+        let y = p.y - 0.008 * (fbm(p.x / 2.0, 0.0, 2, seed) - 0.5) * 2.0;
+        // A ragged edge where the grinder bit unevenly.
+        let edge = (y - middle).abs() - band + 0.008 * (grit[i] - 0.5);
+        let inside = smooth(0.006, -0.006, edge) * ends;
+        if inside <= 0.0 {
+            continue;
+        }
+        let under_paint = lines
+            .iter()
+            .map(|line| smooth(1.05, 0.85, (y - line).abs() / half))
+            .fold(0.0f32, f32::max);
+        let patch = 0.8 + 0.3 * patchy[i];
+        if blackout {
+            // Black paint over it, a little smoother than the road, the old
+            // line's thickness still showing through it as a faint ridge,
+            // and worn through here and there to the old paint.
+            canvas.paint(i, (0.9 * inside * patch).min(0.92), srgb(27, 27, 28), 0.4);
+            canvas.raise(i, 0.0004 * under_paint * inside);
+            if under_paint > 0.0 {
+                canvas.paint(i, 0.035 * under_paint * inside, old, 0.45);
+                let through = smooth(0.86, 0.95, remnant[i]) * under_paint * inside;
+                canvas.paint(i, 0.45 * through, old, 0.55);
+            }
+        } else {
+            // Ground off: the dark binder gone, pale and rough.
+            canvas.paint(
+                i,
+                (0.6 * inside * patch).min(0.75),
+                srgb(124, 121, 116),
+                0.85,
+            );
+            canvas.detail[i] *= 1.0 - 0.3 * inside;
+            // Stones cut open by the drum.
+            if grit[i] > 0.72 {
+                let cut = smooth(0.72, 0.85, grit[i]) * inside;
+                canvas.paint(i, 0.45 * cut, srgb(158, 152, 144), 0.7);
+            }
+            // The grinder's chatter: fine grooves across the band.
+            let phase = p.x / chatter + 1.5 * fbm(p.x / 0.2, y / 0.2, 2, seed ^ 1);
+            let groove = smooth(0.55, 1.0, (phase * PI).sin().abs());
+            canvas.dig(i, inside * (0.45 + 0.35 * groove), depth_m);
+            // Flecks of the old paint left in the lows.
+            if under_paint > 0.0 {
+                let left = smooth(0.74, 0.88, remnant[i] + 0.12 * (patchy[i] - 0.5))
+                    * under_paint
+                    * inside;
+                canvas.paint(i, 0.45 * left, old.lerp(srgb(122, 119, 114), 0.35), 0.6);
+            }
+        }
+    }
+}
+
 pub(super) fn crosswalk(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
     let mut rng = Rng::new(canvas.salt(), 21);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);

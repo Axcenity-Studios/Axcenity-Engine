@@ -60,6 +60,7 @@ pub enum WearDecal {
     WhiteLine,
     YellowLine,
     Crosswalk,
+    GhostLine,
     SkidMarks,
     WheelRuts,
     BendSkids,
@@ -125,7 +126,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 22] = [
+    pub const ALL: [WearDecal; 23] = [
         WearDecal::AsphaltCracks,
         WearDecal::AlligatorCracks,
         WearDecal::SealedCracks,
@@ -137,6 +138,7 @@ impl WearDecal {
         WearDecal::WhiteLine,
         WearDecal::YellowLine,
         WearDecal::Crosswalk,
+        WearDecal::GhostLine,
         WearDecal::SkidMarks,
         WearDecal::WheelRuts,
         WearDecal::BendSkids,
@@ -164,6 +166,7 @@ impl WearDecal {
             WearDecal::WhiteLine => "WhiteLine",
             WearDecal::YellowLine => "YellowLine",
             WearDecal::Crosswalk => "Crosswalk",
+            WearDecal::GhostLine => "GhostLine",
             WearDecal::SkidMarks => "SkidMarks",
             WearDecal::WheelRuts => "WheelRuts",
             WearDecal::BendSkids => "BendSkids",
@@ -192,6 +195,7 @@ impl WearDecal {
             WearDecal::WhiteLine
             | WearDecal::YellowLine
             | WearDecal::Crosswalk
+            | WearDecal::GhostLine
             | WearDecal::SkidMarks
             | WearDecal::WheelRuts
             | WearDecal::BendSkids
@@ -220,6 +224,7 @@ impl WearDecal {
             WearDecal::WhiteLine => "Worn white line",
             WearDecal::YellowLine => "Peeling yellow line",
             WearDecal::Crosswalk => "Faded crosswalk",
+            WearDecal::GhostLine => "Ghost of an old line",
             WearDecal::SkidMarks => "Skid marks",
             WearDecal::WheelRuts => "Worn wheel paths",
             WearDecal::BendSkids => "Skids round a bend",
@@ -281,6 +286,11 @@ impl WearDecal {
             WearDecal::SkidMarks => {
                 "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
+            }
+            WearDecal::GhostLine => {
+                "An old lane line taken off when the road was re-striped, 4 m of it: \
+                 ground off as a pale, rough, sunken scar with flecks of old paint, or \
+                 painted out in black with the old line showing through."
             }
             WearDecal::BendSkids => {
                 "Tyres sliding wide round a bend, 2.6 m of two broad scuffed bands 1.55 m \
@@ -375,6 +385,7 @@ impl WearDecal {
             WearDecal::YellowLine => [4.0, 0.45],
             WearDecal::SkidMarks => [6.0, 2.4],
             WearDecal::WheelRuts => [6.0, 2.8],
+            WearDecal::GhostLine => [4.0, 0.6],
             WearDecal::BendSkids => [2.6, 2.6],
             WearDecal::Burnout => [4.0, 4.0],
             WearDecal::OilStain => [1.8, 1.8],
@@ -403,6 +414,7 @@ impl WearDecal {
             WearDecal::ColdPatch => 0.02,
             WearDecal::TrenchPatch => 0.03,
             WearDecal::WhiteLine | WearDecal::YellowLine | WearDecal::Crosswalk => 0.006,
+            WearDecal::GhostLine => 0.003,
             WearDecal::SkidMarks | WearDecal::BendSkids | WearDecal::Burnout => 0.0,
             WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
@@ -468,6 +480,7 @@ impl WearDecal {
             WearDecal::WhiteLine
                 | WearDecal::YellowLine
                 | WearDecal::Crosswalk
+                | WearDecal::GhostLine
                 | WearDecal::SkidMarks
                 | WearDecal::WheelRuts
                 | WearDecal::BendSkids
@@ -609,6 +622,7 @@ impl WearDecal {
             WearDecal::WhiteLine => markings::lane_line(&mut canvas, grounds, depth, false),
             WearDecal::YellowLine => markings::lane_line(&mut canvas, grounds, depth, true),
             WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
+            WearDecal::GhostLine => markings::ghost_line(&mut canvas, grounds, depth),
             WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
             WearDecal::WheelRuts => markings::wheel_ruts(&mut canvas, grounds, depth),
             WearDecal::BendSkids => markings::bend_skids(&mut canvas, grounds),
@@ -1237,6 +1251,92 @@ pub fn fewer_skids(placed: Vec<PlacedWear>, share: f32, seed: u64) -> Vec<Placed
         .collect()
 }
 
+/// Metres a re-striped road's old line lay from one of its lines now,
+/// at least and at most, and how long a stretch of it is left.
+const GHOST_SHIFT: (f32, f32) = (0.4, 1.2);
+const GHOST_RUN: (f32, f32) = (15.0, 60.0);
+
+/// The ghosts of old lines on a road through `line` that was re-striped:
+/// its painted lines' middles now `lines` units right of its line, `half`
+/// units from its middle to where lines may lie. On a share of roads
+/// (more the more `amount`, 0 to 1), an old line or two shifted a little
+/// off one of them, for a stretch or a few, chained from
+/// [`WearDecal::GhostLine`]s that follow the road round its curves and
+/// none round a corner tighter than 20 m. The same `seed` gives the same
+/// ghosts.
+pub fn ghost_lines(
+    line: &[Vec3],
+    lines: &[f32],
+    half: f32,
+    amount: f32,
+    seed: u64,
+) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    let decal = WearDecal::GhostLine;
+    let [length, across] = decal.size();
+    let mut rng = Rng::new(seed, 0);
+    if line.len() < 2 || lines.is_empty() || amount <= 0.0 || rng.unit() >= 0.25 + 0.5 * amount {
+        return placed;
+    }
+    let mut lengths = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    lengths.push(0.0);
+    for pair in line.windows(2) {
+        total += pair[0].distance(pair[1]);
+        lengths.push(total);
+    }
+    let span = 3.0 * UNITS_A_METRE;
+    let tight = 1.0 / (TIGHT_TURN * UNITS_A_METRE);
+    let olds = 1 + usize::from(rng.unit() < 0.35);
+    for _ in 0..olds {
+        // Shifted off a line it has now, inside the road and clear of its
+        // lines.
+        let from_line = lines[rng.below(lines.len())];
+        let shift = rng.range(GHOST_SHIFT.0, GHOST_SHIFT.1) * UNITS_A_METRE;
+        let out = from_line + if rng.unit() < 0.5 { -shift } else { shift };
+        let clear = lines
+            .iter()
+            .all(|l| (l - out).abs() >= across / 2.0 + 0.1 * UNITS_A_METRE);
+        if out.abs() > half - across || !clear {
+            continue;
+        }
+        let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+        let runs = 1 + rng.below(3);
+        for _ in 0..runs {
+            let run = rng.range(GHOST_RUN.0, GHOST_RUN.1) * UNITS_A_METRE;
+            if total < length {
+                break;
+            }
+            let start = rng.range(0.0, (total - run).max(0.0));
+            let (first, last) = (
+                start + length / 2.0,
+                (start + run - length / 2.0).min(total - length / 2.0),
+            );
+            let mut distance = first;
+            while distance <= last.max(first) {
+                let turn = turn_rate(line, &lengths, distance, span).abs();
+                if turn < tight {
+                    let (at, along) = point_along(line, &lengths, distance);
+                    let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                    let up = right.cross(along).normalize_or(Vec3::Y);
+                    placed.push(PlacedWear {
+                        decal,
+                        seed: look,
+                        position: at + right * out,
+                        orientation: orientation_on(up, along),
+                        scale: 1.0,
+                    });
+                }
+                // Overlapping (each fades at its ends), closer round a
+                // curve, as each piece is straight.
+                distance += (RUT_TURN * 0.5 / turn.max(1e-4)).clamp(0.3 * length, 0.75 * length);
+            }
+        }
+    }
+    placed
+}
+
 /// Metres behind a stop line that the first waiting car's engine drips,
 /// and from one waiting car's to the next's.
 const FIRST_CAR: f32 = 1.8;
@@ -1739,6 +1839,44 @@ mod tests {
                 wear.position
             );
         }
+    }
+
+    #[test]
+    fn a_restriped_roads_old_lines_ghost_beside_its_lines_now() {
+        let line = [Vec3::new(-150.0, 0.0, 0.0), Vec3::new(150.0, 0.0, 0.0)];
+        let lines = [0.0, -6.0, 6.0];
+        let seeds: Vec<Vec<PlacedWear>> = (0..40)
+            .map(|seed| ghost_lines(&line, &lines, 9.0, 0.6, seed))
+            .collect();
+        // Some roads were re-striped, not all.
+        let ghosted = seeds.iter().filter(|g| !g.is_empty()).count();
+        assert!(ghosted > 10 && ghosted < 40, "{ghosted}");
+        for wear in seeds.iter().flatten() {
+            assert_eq!(wear.decal, WearDecal::GhostLine);
+            let z = wear.position.z;
+            // Off a line now by a little, never on one, inside the road.
+            let nearest = lines.iter().map(|l| (l - z).abs()).fold(f32::MAX, f32::min);
+            assert!(
+                (0.3 * UNITS_A_METRE..=1.21 * UNITS_A_METRE).contains(&nearest),
+                "{z}"
+            );
+            assert!(z.abs() <= 9.0 - 0.6 * UNITS_A_METRE + 1e-3, "{z}");
+            assert!(wear.position.x.abs() <= 150.0);
+            let (width_along, normal) = wear.axes();
+            assert!(width_along.x.abs() > 0.99 && normal.y > 0.99);
+        }
+        // Each ghost runs on for a stretch: its pieces overlap.
+        let one = seeds.iter().find(|g| g.len() >= 3).expect("a long ghost");
+        let mut xs: Vec<f32> = one
+            .iter()
+            .filter(|w| w.position.z == one[0].position.z)
+            .map(|w| w.position.x)
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        assert!(xs.windows(2).any(|p| p[1] - p[0] < 4.0 * UNITS_A_METRE));
+        // The same seed, the same ghosts; unworn, none.
+        assert_eq!(seeds[3], ghost_lines(&line, &lines, 9.0, 0.6, 3));
+        assert!((0..40).all(|seed| ghost_lines(&line, &lines, 9.0, 0.0, seed).is_empty()));
     }
 
     #[test]

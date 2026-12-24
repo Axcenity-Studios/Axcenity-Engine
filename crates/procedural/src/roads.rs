@@ -43,7 +43,7 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, fewer_skids, stop_drips, wear_along, wheel_paths,
+    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, stop_drips, wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -2629,6 +2629,19 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 lane_width,
                 tires,
                 seed.rotate_left(29),
+            ));
+            // The ghosts of old lines, where it was re-striped.
+            let painted: Vec<f32> = painted_lines(path)
+                .into_iter()
+                .filter(|&(_, _, _, edge)| !edge)
+                .map(|(middle, ..)| middle as f32)
+                .collect();
+            placed.extend(ghost_lines(
+                line,
+                &painted,
+                path.width / 2.0 - curbs,
+                path.wear,
+                seed.rotate_left(47),
             ));
             // Skids where cars slid wide round its sharp bends.
             placed.extend(bend_skids(
