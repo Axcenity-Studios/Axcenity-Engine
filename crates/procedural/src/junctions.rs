@@ -37,9 +37,10 @@ pub const ROAD_CORNER: f64 = 6.0;
 /// Units past a bigger road's span over which a smaller road's height
 /// blends from the bigger one's back to its own.
 pub const BLEND: f32 = 12.0;
-/// Units a corner's straight edges may run before its arc: a sharp corner
-/// gets a smaller arc rather than a long one.
-const LONGEST_TANGENT: f64 = 2.5;
+/// Units a corner's straight edges may run before its arc, against its
+/// radius: a sharp corner gets a smaller arc rather than a long one, so
+/// its two sides round off over about the same length.
+const LONGEST_TANGENT: f64 = 1.25;
 /// Sharper than this (degrees between the two roads) and the corner isn't
 /// rounded: the roads run nearly side by side.
 const SHALLOWEST: f64 = 10.0;
@@ -259,14 +260,42 @@ pub struct Mouth {
     pub corners: Vec<(f64, Corner)>,
 }
 
+impl Mouth {
+    /// Units past [`point`](Self::point) along the way out where the
+    /// smaller road's edges have both left the bigger road: 0 where it
+    /// comes out square, more on its sharp side where it comes out at an
+    /// angle. Its stop line and crossing stand this much further out, so
+    /// neither reaches back into the bigger road.
+    pub fn clear(&self) -> f64 {
+        self.corners
+            .iter()
+            .map(|(_, corner)| (corner.point - self.point).dot(self.out))
+            .fold(0.0, f64::max)
+    }
+}
+
 /// The corners' arc radius for `minor` meeting `major`.
 fn corner_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
     if minor.curbs && major.curbs {
-        let behind = f64::from(crate::paths::CURB_WIDTH + minor.sidewalk.max(major.sidewalk));
-        CURB_RETURN.max(behind + 2.0)
+        CURB_RETURN.max(behind(minor, major) + 2.0)
     } else {
         ROAD_CORNER
     }
+}
+
+/// The smallest a sharp corner's arc may get: room for its curb and
+/// sidewalk round it, with curbs on both roads.
+fn least_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
+    if minor.curbs && major.curbs {
+        behind(minor, major) + 1.0
+    } else {
+        0.0
+    }
+}
+
+/// Units of curb and sidewalk behind a corner's arc.
+fn behind(minor: &PathSettings, major: &PathSettings) -> f64 {
+    f64::from(crate::paths::CURB_WIDTH + minor.sidewalk.max(major.sidewalk))
 }
 
 /// Where lines `a + u·da` and `b + v·db` meet, if they aren't near
@@ -289,7 +318,7 @@ fn corner(
     side: f64,
     major: &Paved,
     major_side: f64,
-    (minor_half, major_half, radius): (f64, f64, f64),
+    (minor_half, major_half, radius, least): (f64, f64, f64, f64),
 ) -> Option<Corner> {
     let near = nearest(&major.plan, &major.along, point)?;
     let minor_edge = point + right(out) * side * minor_half;
@@ -303,10 +332,13 @@ fn corner(
         return None;
     }
     let half = angle / 2.0;
+    // A sharp corner's arc is smaller (its tangents kept to about its
+    // radius), but never too small for its curb and sidewalk.
     let mut radius = radius;
     let mut tangent = radius / half.tan();
-    if tangent > LONGEST_TANGENT * radius {
-        tangent = LONGEST_TANGENT * radius;
+    let longest = (LONGEST_TANGENT * radius).max(least / half.tan());
+    if tangent > longest {
+        tangent = longest;
         radius = tangent * half.tan();
     }
     let minor_tangent = at + into_minor * tangent;
@@ -382,6 +414,7 @@ pub fn mouths(minor: &Paved, major: &Paved) -> Vec<Mouth> {
         runs.push((start, minor.length(), entry, None));
     }
     let radius = corner_radius(&minor.settings, &major.settings);
+    let least = least_radius(&minor.settings, &major.settings);
     let minor_half = minor.half();
     let mut out = Vec::new();
     for (start, end, entry, exit) in runs {
@@ -412,7 +445,7 @@ pub fn mouths(minor: &Paved, major: &Paved) -> Vec<Mouth> {
                         side,
                         major,
                         major_side,
-                        (minor_half, major_half, radius),
+                        (minor_half, major_half, radius, least),
                     )?;
                     let reach = (c.minor_tangent - point).dot(out_way);
                     c.minor_along = minor_along + if forward { reach } else { -reach };
@@ -449,6 +482,10 @@ pub struct Cuts {
     /// Where it has no surface at all: past the middle of a bigger road it
     /// ends in, so its square end doesn't poke out of the far side.
     pub surface: Vec<(f64, f64)>,
+    /// Where a smaller road comes out of it and it has `Crosswalks`: the
+    /// stretch (from, to) its corners take up, with a zebra crossing and
+    /// a stop line across it on each side, and no paint between.
+    pub crossings: Vec<(f64, f64)>,
 }
 
 impl Cuts {
@@ -458,6 +495,7 @@ impl Cuts {
             && self.edge.iter().all(Vec::is_empty)
             && self.sink.is_empty()
             && self.surface.is_empty()
+            && self.crossings.is_empty()
     }
 }
 
@@ -500,7 +538,7 @@ pub fn layout(
                         (middle, road.length())
                     });
                 }
-                let margin = paint_margin(&road.settings);
+                let margin = paint_margin(&road.settings) + mouth.clear();
                 cuts.paint.push(if mouth.forward {
                     (start, end + margin)
                 } else {
@@ -537,7 +575,18 @@ pub fn layout(
                 });
             }
         } else if road.outranks(other) {
-            for mouth in mouths(other, road) {
+            let mouths = mouths(other, road);
+            // With crossings, zebras and stop lines either side of where
+            // the smaller road comes out (both its mouths at one place,
+            // where it runs across), and no paint between them.
+            if road.settings.crosswalks {
+                let margin = paint_margin(&road.settings);
+                for (from, to) in mouth_spans(&mouths, other.half()) {
+                    cuts.paint.push((from - margin, to + margin));
+                    cuts.crossings.push((from, to));
+                }
+            }
+            for mouth in mouths {
                 let side = if mouth.major_side > 0.0 { 0 } else { 1 };
                 let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
                 let reach = other.half();
@@ -552,6 +601,36 @@ pub fn layout(
         }
     }
     (cuts, meetings)
+}
+
+/// The stretches along a bigger road that `mouths` (of one smaller road,
+/// `minor_half` units from its middle to its edge) take up, between their
+/// corners: a crossing's two mouths, on either side, are one stretch;
+/// mouths at its two ends, far apart along the bigger road, are two.
+fn mouth_spans(mouths: &[Mouth], minor_half: f64) -> Vec<(f64, f64)> {
+    let mut spans: Vec<(f64, f64)> = mouths
+        .iter()
+        .map(|mouth| {
+            let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
+            if alongs.len() == 2 {
+                (alongs[0].min(alongs[1]), alongs[0].max(alongs[1]))
+            } else {
+                (
+                    mouth.major_along - minor_half,
+                    mouth.major_along + minor_half,
+                )
+            }
+        })
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in spans {
+        match merged.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => merged.push((from, to)),
+        }
+    }
+    merged
 }
 
 /// How far along `minor`, between `from` and `to`, it crosses the middle of

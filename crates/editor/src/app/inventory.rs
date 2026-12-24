@@ -2,8 +2,8 @@
 //! actions do in the editor.
 
 use super::*;
-use axcenity_locale::tr;
 use crate::asset_inventory::InventoryAction;
+use axcenity_locale::tr;
 
 /// Which of the Depot tab's lists shows (ease-of-use M10: they were two
 /// tabs, the Depot and Downloaded / Imported Assets).

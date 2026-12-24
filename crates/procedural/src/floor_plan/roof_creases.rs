@@ -22,6 +22,9 @@ const SAME: f32 = 1e-3;
 const CAP: (f32, f32) = (0.4, 0.08);
 /// Units a valley's flashing reaches up each side, and how thick it is.
 const FLASHING: (f32, f32) = (0.7, 0.03);
+/// Units the flashing along a break in a roof's pitch (a mansard's top
+/// edge, a gambrel's knee) reaches along each slope, and how thick it is.
+const CURB: (f32, f32) = (0.35, 0.03);
 
 /// What a crease is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,12 +250,94 @@ impl Creases<'_> {
                     &metal,
                 ));
             }
+            // A curb along each break in its pitch.
+            self.break_flashing(out, &metal);
         }
         if roof.fascia {
             self.rake_boards(out, plan, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
         gable_accents::gable_accent_blocks(out, roof, &peaks);
+    }
+
+    /// A metal flashing curb along each line where a slope's pitch
+    /// changes (a mansard's top edge, a gambrel's knee): a wing lying on
+    /// each band, seated on the roof's top, in `look`.
+    fn break_flashing(&self, out: &mut Vec<Block>, look: &Look) {
+        let breaks: Vec<f32> = self.profile.breaks().collect();
+        let on_break = |t: f32| breaks.iter().any(|&b| (t - b).abs() < 1e-4);
+        let middle = |c: &[(Vec2, f32); 3]| (c[0].1 + c[1].1 + c[2].1) / 3.0;
+        let same = |a: Vec2, b: Vec2| a.distance(b) < 0.01;
+        // Each stretch of a break, with the triangles under and over it.
+        let mut stretches: Vec<(Vec3, Vec3, usize, usize)> = Vec::new();
+        for (i, (corners, _)) in self.faces.iter().enumerate() {
+            if is_upright(corners) {
+                continue;
+            }
+            for k in 0..3 {
+                let (a, b) = (corners[k], corners[(k + 1) % 3]);
+                if !(on_break(a.1) && on_break(b.1)) || same(a.0, b.0) || middle(corners) > a.1 {
+                    continue;
+                }
+                let over = self.faces.iter().position(|(others, _)| {
+                    !is_upright(others)
+                        && middle(others) > a.1
+                        && (0..3).any(|m| {
+                            let (c, d) = (others[m].0, others[(m + 1) % 3].0);
+                            (same(a.0, c) && same(b.0, d)) || (same(a.0, d) && same(b.0, c))
+                        })
+                });
+                if let Some(over) = over {
+                    stretches.push((self.on_top(a), self.on_top(b), i, over));
+                }
+            }
+        }
+        let lines: Vec<(Vec3, Vec3)> = stretches.iter().map(|s| (s.0, s.1)).collect();
+        for (points, closed) in sweeps::runs(&lines) {
+            if points.len() < 2 {
+                continue;
+            }
+            let (a, b) = (points[0], points[1]);
+            let Some(&(_, _, under, over)) = stretches.iter().find(|s| {
+                (s.0.distance(a) < 0.01 && s.1.distance(b) < 0.01)
+                    || (s.0.distance(b) < 0.01 && s.1.distance(a) < 0.01)
+            }) else {
+                continue;
+            };
+            let (down, up) = (self.fall(under, a, b).atan(), self.fall(over, a, b).atan());
+            // The profile's +X is the path's right: which way is the band
+            // below?
+            let right = (b - a).normalize_or_zero().cross(Vec3::Y);
+            let centre = self.faces[under].0.iter().map(|c| c.0).sum::<Vec2>() / 3.0;
+            let mid = (a + b) / 2.0;
+            let below = Vec3::new(centre.x - mid.x, 0.0, centre.y - mid.z);
+            let side = if right.dot(below) > 0.0 { 1.0 } else { -1.0 };
+            let (w, t) = (CURB.0 as f64, CURB.1 as f64);
+            let (xo, yo) = (side * w * down.cos(), -w * down.sin());
+            let (xi, yi) = (-side * w * up.cos(), w * up.sin());
+            let mut sheet: Vec<DVec2> = [
+                (0.0, 0.0),
+                (xo, yo),
+                (xo, yo + t),
+                (0.0, t),
+                (xi, yi + t),
+                (xi, yi),
+            ]
+            .map(|(x, y)| DVec2::new(x, y))
+            .to_vec();
+            let area: f64 = (0..sheet.len())
+                .map(|k| sheet[k].perp_dot(sheet[(k + 1) % sheet.len()]))
+                .sum();
+            if area < 0.0 {
+                sheet.reverse();
+            }
+            let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
+            let how = Sweep {
+                closed,
+                ..sweeps::open()
+            };
+            out.extend(sweeps::swept("Flashing", &sheet, &path, &how, look));
+        }
     }
 
     /// A board up each gable's edge and down the other side, in from the

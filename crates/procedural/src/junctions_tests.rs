@@ -412,3 +412,89 @@ fn a_ring_that_meets_a_road_is_cut_open_there() {
     let problems = Generators::default().update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+#[test]
+fn a_bigger_road_with_crosswalks_stops_its_paint_and_lays_a_crossing_on_each_side() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let (major, _minor) = tee(&mut world, true);
+    let all = Paved::all(&world, SPACING);
+    let a = paved(&world, major);
+    // Without Crosswalks the avenue's paint runs on through: it doesn't
+    // give way.
+    let (cuts, _) = junctions::layout(&a, &all, |_, _| 0.0);
+    assert!(cuts.paint.is_empty() && cuts.crossings.is_empty());
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    let all = Paved::all(&world, SPACING);
+    let a = paved(&world, major);
+    let (cuts, _) = junctions::layout(&a, &all, |_, _| 0.0);
+    // One stretch where the street comes out (about the middle, 200
+    // long), its paint cut a little wider.
+    assert_eq!(cuts.crossings.len(), 1, "{cuts:?}");
+    let (from, to) = cuts.crossings[0];
+    assert!(
+        from < 100.0 && to > 100.0 && to - from < 60.0,
+        "{from} {to}"
+    );
+    assert_eq!(cuts.paint.len(), 1);
+    assert!(cuts.paint[0].0 < from - 10.0 && cuts.paint[0].1 > to + 10.0);
+    // Generated: zebras on both sides of the junction, each right across
+    // the avenue and outside the street's corners.
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (at, size) = piece(&world, major, "Crosswalks");
+    assert!(at.x.abs() < 1.0, "centred on the street: {at}");
+    assert!(size.x > 2.0 * 20.0, "both sides: {size}");
+    assert!(size.z > 20.0, "across the avenue: {size}");
+}
+
+#[test]
+fn a_street_coming_out_at_an_angle_keeps_its_crossing_out_of_the_avenue() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let _major = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        30.0,
+        true,
+    );
+    let minor = road(
+        &mut world,
+        &[(-70.0, 0.0, 90.0), (10.0, 0.0, -10.0)],
+        20.0,
+        true,
+    );
+    set(&mut world, minor, "Crosswalks", Value::Bool(true));
+    let all = Paved::all(&world, SPACING);
+    let b = paved(&world, minor);
+    let mouth = &mouths(&b, &all[0])[0];
+    assert!(
+        mouth.clear() > 3.0,
+        "its sharp side comes out later: {}",
+        mouth.clear()
+    );
+    // The two corners round off over about the same length, the sharp one
+    // with a smaller arc that still has room for its curb and sidewalk.
+    let tangents: Vec<f64> = mouth
+        .corners
+        .iter()
+        .map(|(_, c)| c.point.distance(c.minor_tangent))
+        .collect();
+    let radii: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.radius).collect();
+    assert_eq!(tangents.len(), 2);
+    assert!(
+        tangents
+            .iter()
+            .all(|&t| t <= 1.25 * junctions::CURB_RETURN + 1e-6),
+        "{tangents:?}"
+    );
+    assert!(radii.iter().all(|&r| r > 5.6), "{radii:?}");
+    // Every stripe of its crossing lies outside the avenue (15 from its
+    // middle).
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (at, size) = piece(&world, minor, "Crosswalks");
+    assert!(at.z - size.z / 2.0 > 15.0, "{at} {size}");
+}

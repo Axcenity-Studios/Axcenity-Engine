@@ -830,7 +830,8 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 pub fn hidden_by(instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     match (instance.class(), name) {
-        (ClassName::Lighting, "MaxExposure") => true,
+        // A range row's high end is drawn on its low end's row.
+        (class, name) if super::values::is_range_high(class, name) => true,
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {
@@ -848,6 +849,11 @@ pub fn hidden_by(instance: &Instance, name: &str) -> bool {
             | "LocalExposure",
         ) => off("AutoExposure"),
         (ClassName::Lighting, "Exposure") => !off("AutoExposure"),
+        // The sun's lux only count in physical light units.
+        (ClassName::Lighting, "SunIlluminance") => instance
+            .property("LightUnits")
+            .is_some_and(|units| matches!(units, Value::EnumItem(item) if item.item == "Artistic")),
+        (ClassName::Lighting, "ShadowDistance" | "ShadowSoftness") => off("ShadowsEnabled"),
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
@@ -869,6 +875,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Lighting, "AmbientOcclusionIntensity") => tr_key("Ambient Occlusion"),
         (ClassName::Lighting, "EnvironmentIntensity") => tr_key("Environment"),
         (ClassName::Lighting, "BloomEnabled") => tr_key("Bloom"),
+        (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
         _ => return None,
     })
 }

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Draw roads in curves, freehand or as a grid, snapped to the roads already there"
+details = "The Roads panel now picks how a road is drawn: a line of clicks, curves (where each stretch bends towards, then where it ends), freehand by dragging, or a whole grid of streets between two corners, with a ring road round it and rounded corners, as one undo step. The next point snaps to the end of a road, onto a road to make a junction in one click, parallel to a road nearby and to whole angles; each snap has its own box and a mark at the mouse shows which one took it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

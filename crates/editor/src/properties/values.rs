@@ -88,20 +88,175 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
     })
 }
 
-/// Lighting's EV Range row: MinExposure and MaxExposure, in stops, as one
-/// range box (inspector overhaul). Returns the edit when either end moved.
-pub(super) fn exposure_range(ui: &mut egui::Ui, low: f64, high: f64) -> Option<Edit> {
-    let (mut low, mut high) = (low, high);
-    numeric::range(ui, "EV Range", &mut low, &mut high, -8.0..=8.0, "EV")
-        .changed()
-        .then(|| Edit::Properties {
+/// How a number row with no limits of its own is drawn as a scrub box
+/// (inspector overhaul, Paul 2026-12-24: every number in a column looks
+/// alike, its unit inside the box).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ScrubRule {
+    /// What a drag covers, in what's stored (units, for a length).
+    pub range: [f64; 2],
+    /// Shown inside the box at its right; a length shows the unit chosen
+    /// for lengths instead.
+    pub unit: &'static str,
+    pub scale: numeric::Scale,
+    /// Stored in units, shown in the unit chosen for lengths.
+    pub length: bool,
+}
+
+const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> ScrubRule {
+    ScrubRule {
+        range,
+        unit,
+        scale,
+        length: false,
+    }
+}
+
+/// The scrub box for `class`'s `name`, where it has one.
+pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
+    use numeric::Scale::{Linear, Log};
+    Some(match (class, name) {
+        // The sun in lux, from a dim overcast to beyond full noon sun.
+        (ClassName::Lighting, "SunIlluminance") => rule([0.0, 150_000.0], "lux", Log),
+        (ClassName::Lighting, "ShadowDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 5_000.0], "", Log)
+        },
+        (ClassName::Lighting, "EnvironmentIntensity") => rule([0.0, 4.0], "", Linear),
+        (ClassName::Lighting, "BloomIntensity") => rule([0.0, 2.0], "", Linear),
+        (ClassName::Lighting, "BloomThreshold") => rule([0.0, 4.0], "", Linear),
+        _ => return None,
+    })
+}
+
+/// Two properties shown as one range row (inspector overhaul): the low
+/// end's row draws both, and the high end has none of its own.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RangePair {
+    pub high: &'static str,
+    /// The undo step's name.
+    pub label: &'static str,
+    pub rule: ScrubRule,
+}
+
+/// The range row `class`'s `low` starts, where it starts one.
+pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
+    use numeric::Scale::{Linear, Log};
+    Some(match (class, low) {
+        // Both ends of what automatic exposure may do, in stops.
+        (ClassName::Lighting, "MinExposure") => RangePair {
+            high: "MaxExposure",
             label: "Change EV Range",
-            values: vec![
-                ("MinExposure", Value::Number(low)),
-                ("MaxExposure", Value::Number(high)),
-            ],
-            whole: false,
-        })
+            rule: rule([-8.0, 8.0], "EV", Linear),
+        },
+        // Where distance fog begins and where it hides everything.
+        (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
+            high: if class == ClassName::Lighting {
+                "FogEnd"
+            } else {
+                "End"
+            },
+            label: "Change Fog Distance",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 100_000.0], "", Log)
+            },
+        },
+        _ => return None,
+    })
+}
+
+/// Whether `class`'s `name` is the high end of a range row, so it has no
+/// row of its own.
+pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
+    matches!(
+        (class, name),
+        (ClassName::Lighting, "MaxExposure" | "FogEnd") | (ClassName::FogEffect, "End")
+    )
+}
+
+/// How many units one of the unit lengths are shown in is, and the word
+/// a box shows for it ("units", "m", "ft").
+fn length_unit() -> (f64, &'static str) {
+    use axcenity_core::units::LengthUnit;
+    let unit = axcenity_editor_kit::lengths::shown();
+    let word = match unit {
+        LengthUnit::Units => "units",
+        LengthUnit::FeetAndInches => "ft",
+        unit => unit.key(),
+    };
+    (unit.in_units(), word)
+}
+
+/// What's stored for `rule` as the box shows it: a length in the unit
+/// chosen for lengths, its range and unit with it.
+fn shown_as(rule: &ScrubRule) -> (f64, [f64; 2], &'static str) {
+    if rule.length {
+        let (per, word) = length_unit();
+        (per, rule.range.map(|end| end / per), word)
+    } else {
+        (1.0, rule.range, rule.unit)
+    }
+}
+
+/// A number drawn by its [`ScrubRule`]; its new value when changed.
+pub(super) fn scrub_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    number: f64,
+    rule: &ScrubRule,
+) -> Option<f64> {
+    let (per, [low, high], unit) = shown_as(rule);
+    let mut shown = number / per;
+    let spec = numeric::Scrub {
+        range: [low as f32, high as f32],
+        unit,
+        default: None,
+        scale: rule.scale,
+    };
+    numeric::scrub_with(ui, name, &mut shown, &spec)
+        .changed()
+        .then_some(shown * per)
+}
+
+/// A [`RangePair`]'s row, `low` and `high` as stored: the edit setting both
+/// when either end moved, as one undo step.
+pub(super) fn range_row(
+    ui: &mut egui::Ui,
+    low_name: &'static str,
+    pair: &RangePair,
+    low: f64,
+    high: f64,
+) -> Option<Edit> {
+    let (per, [lowest, highest], unit) = shown_as(&pair.rule);
+    let (mut low, mut high) = (low / per, high / per);
+    numeric::range_scaled(
+        ui,
+        low_name,
+        &mut low,
+        &mut high,
+        lowest..=highest,
+        unit,
+        pair.rule.scale,
+    )
+    .changed()
+    .then(|| Edit::Properties {
+        label: pair.label,
+        values: vec![
+            (low_name, Value::Number(low * per)),
+            (pair.high, Value::Number(high * per)),
+        ],
+        whole: false,
+    })
+}
+
+/// Lighting's fixed Exposure, a brightness multiplier, shown in stops as
+/// Compensation is (1 is 0 EV, 2 is +1 EV).
+pub(super) fn fixed_exposure(ui: &mut egui::Ui, multiplier: f64) -> Option<f64> {
+    let mut stops = multiplier.max(1.0e-6).log2();
+    numeric::slider(ui, "Exposure", &mut stops, -8.0..=8.0, "EV")
+        .changed()
+        .then(|| 2f64.powf(stops))
 }
 
 /// Draws the control for a property's value and returns its new value if

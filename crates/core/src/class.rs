@@ -4156,12 +4156,16 @@ impl ClassName {
                 // 0 lets Pitch set it.
                 ("Height", Value::Number(0.0)),
                 // Degrees a gambrel's or mansard's lower slopes rise; 0 for
-                // the shape's own (60 and 72).
+                // the shape's own (58 and 70).
                 ("LowerPitch", Value::Number(0.0)),
                 // Units over the walls' tops where a gambrel's or mansard's
                 // slopes bend, a Dutch gable's small gables start or a
                 // clipped gable's hips start; 0 for the shape's own share.
                 ("BreakHeight", Value::Number(0.0)),
+                // Units a flat roof's parapet wall stands over its deck,
+                // round its edge; 0 for a slab out over the walls with a
+                // fascia instead.
+                ("Parapet", Value::Number(1.5)),
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
