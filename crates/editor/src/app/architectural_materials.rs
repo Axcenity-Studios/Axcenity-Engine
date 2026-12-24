@@ -297,7 +297,8 @@ impl Entry {
 /// a post, and across (0°) on one lying down, such as a baseboard or a
 /// rail. A part's faces take their coordinates from its own sides, so this
 /// is the one turn that puts the grain along the length of each long face.
-/// Leaves every other material's turn alone.
+/// A part already turned (by hand, or by an earlier wood) keeps its turn,
+/// and every other material leaves it alone.
 pub(crate) fn turn_grain(
     world: &mut axcenity_core::World,
     id: axcenity_core::InstanceId,
@@ -317,6 +318,14 @@ pub(crate) fn turn_grain(
     else {
         return;
     };
+    let turned = world
+        .get(id)
+        .and_then(|part| part.property("TextureRotation"))
+        .and_then(Value::as_number)
+        .is_some_and(|degrees| degrees != 0.0);
+    if turned {
+        return;
+    }
     let upright = size.y > size.x && size.y > size.z;
     let _ = world.set_property(
         id,
@@ -455,8 +464,10 @@ mod tests {
         };
         let door = part(&mut world, Vector3::new(2.6, 6.0, 0.1));
         let baseboard = part(&mut world, Vector3::new(12.0, 0.35, 0.1));
+        // Turned by hand: another wood keeps the user's turn.
+        let turned = part(&mut world, Vector3::new(2.6, 6.0, 0.1));
         world
-            .set_property(baseboard, "TextureRotation", Value::Number(90.0))
+            .set_property(turned, "TextureRotation", Value::Number(30.0))
             .unwrap();
         let tile = part(&mut world, Vector3::new(1.0, 3.0, 1.0));
         world
@@ -464,6 +475,7 @@ mod tests {
             .unwrap();
         turn_grain(&mut world, door, &oak);
         turn_grain(&mut world, baseboard, &oak);
+        turn_grain(&mut world, turned, &oak);
         // Not a material with a grain: its turn is the user's.
         turn_grain(
             &mut world,
@@ -479,6 +491,7 @@ mod tests {
         };
         assert_eq!(turn(door), Some(90.0));
         assert_eq!(turn(baseboard), Some(0.0));
+        assert_eq!(turn(turned), Some(30.0));
         assert_eq!(turn(tile), Some(45.0));
     }
 
