@@ -29,8 +29,10 @@ pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.mate
 /// steel's dark brown patina.
 pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
 
-/// Units thick a deck's concrete slab is (about 28 cm).
-pub(crate) const SLAB: f64 = 0.8;
+/// Units thick a deck's concrete slab is (about 30 cm): a little deeper
+/// than the road's own buried surface (`roads::BURY`), so the road's
+/// underside stays inside the deck instead of flickering through its soffit.
+pub(crate) const SLAB: f64 = 0.86;
 /// Units past the road's span (or what stands beside it) a deck reaches.
 const EDGE: f64 = 1.3;
 /// A parapet's thickness and height above the deck (about 1.05 m).
