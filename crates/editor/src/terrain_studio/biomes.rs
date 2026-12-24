@@ -131,6 +131,7 @@ const fn ground(
         rule: LayerRule::None,
         textures: Some(textures),
         tint,
+        ripples: None,
     }
 }
 
@@ -247,9 +248,11 @@ pub const SWAMP: BiomePreset = BiomePreset {
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
     name: "Desert Dunes",
     ground: Some(LayerPreset {
-        // Aerial Beach 01's wind ripples (graded to a desert's pale tan),
-        // a tile 20 units (7 m) across so they lie about 12 cm apart.
+        // Aerial Beach 01's sand (graded to a desert's pale tan), its own
+        // baked ripples flattened to grain: the wind ripples are drawn
+        // over it, square to the landscape generator's dunes.
         tile: 20.0,
+        ripples: Some(super::presets::DUNE_RIPPLES),
         ..ground(
             "Dune Sand",
             [0.8, 0.66, 0.44],

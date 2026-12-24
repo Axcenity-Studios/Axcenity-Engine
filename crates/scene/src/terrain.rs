@@ -27,10 +27,10 @@ use axcenity_assets::Assets;
 use axcenity_core::{
     Instance, InstanceId, MAX_TERRAIN_LAYERS, TerrainData, TextureChannel, Value, World,
 };
-use axcenity_render::glam::{Mat4, Vec3};
+use axcenity_render::glam::{Mat4, Vec2, Vec3};
 use axcenity_render::{
-    Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Shape,
-    TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+    Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Ripples,
+    Shape, TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
     terrain_ground_texel,
 };
 use axcenity_terrain::materials::{self, MaterialRules};
@@ -786,10 +786,16 @@ fn layers_of(
     assets: &Assets,
     view: TerrainView,
 ) -> TerrainLayers {
+    let wind = crate::particles::global_wind(world);
     let layers: Vec<TerrainLayer> = materials::layers(world, id)
         .into_iter()
         .enumerate()
-        .filter_map(|(index, layer)| Some(terrain_layer(world.get(layer)?, assets, index)))
+        .filter_map(|(index, layer)| {
+            let layer = world.get(layer)?;
+            let mut out = terrain_layer(layer, assets, index);
+            out.ripples = ripples_in_wind(layer, out.ripples, wind);
+            Some(out)
+        })
         .collect();
     let cell = placement.cell_size(data);
     let corner = placement.position - placement.size / 2.0;
@@ -826,6 +832,8 @@ fn layers_of(
             layer.height.as_ref().map(|m| m.texture.key()),
         ];
         keys.hash(&mut hasher);
+        // The world's wind turns ripples that follow it.
+        layer.ripples.direction_degrees.to_bits().hash(&mut hasher);
     }
     TerrainLayers {
         id: layers_id(id),
@@ -913,10 +921,39 @@ pub(crate) fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> 
         } else {
             0.0
         },
+        ripples: Ripples {
+            strength: number("RippleStrength", 0.0).clamp(0.0, 1.0),
+            scale: number("RippleScale", Ripples::OFF.scale).clamp(0.02, 50.0),
+            direction_degrees: number("RippleDirection", 0.0),
+            breakup: number("RippleBreakup", Ripples::OFF.breakup).clamp(0.0, 1.0),
+            max_slope_degrees: number("RippleMaxSlope", Ripples::OFF.max_slope_degrees)
+                .clamp(1.0, 89.0),
+        },
         debug_color: DEBUG_COLORS[index % MAX_TERRAIN_LAYERS],
         mesh_uv: false,
     }
 }
+
+/// `layer`'s ripples turned to the way `wind` blows across the ground,
+/// when its `RippleFollowWind` is on (the default) and the wind blows:
+/// sand and snow are laid out by the wind that blows over them.
+fn ripples_in_wind(layer: &Instance, ripples: Ripples, wind: Vec3) -> Ripples {
+    let follows = layer
+        .property("RippleFollowWind")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let level = Vec2::new(wind.x, wind.z);
+    if !follows || !ripples.is_on() || level.length() < WIND_TURNS_RIPPLES {
+        return ripples;
+    }
+    Ripples {
+        direction_degrees: level.y.atan2(level.x).to_degrees(),
+        ..ripples
+    }
+}
+
+/// The slowest level wind, in units a second, that turns ripples its way.
+const WIND_TURNS_RIPPLES: f32 = 0.05;
 
 /// The deepest a layer's height map is drawn, in units: past this the
 /// steps of parallax occlusion mapping show as slices.
@@ -1077,6 +1114,63 @@ mod tests {
         );
         // Nothing painted, no rules: all the first layer.
         assert_eq!(&surface.weights[0].rgba()[..4], &[255, 0, 0, 0]);
+    }
+
+    /// The first chunk's first layer's ripples in `world`.
+    fn first_ripples(world: &World) -> Ripples {
+        let mut items = Vec::new();
+        TerrainCache::new().draw_all(
+            world,
+            &Assets::default(),
+            &camera_at(Vec3::new(0.0, 50.0, 0.0)),
+            &mut items,
+            &mut Vec::new(),
+        );
+        items[0].material.terrain.as_ref().unwrap().layers.layers[0].ripples
+    }
+
+    #[test]
+    fn a_layer_draws_no_ripples_until_its_strength_is_raised() {
+        let (mut world, terrain) = world_with_terrain();
+        assert_eq!(first_ripples(&world), Ripples::OFF, "a new layer has none");
+        let layer = world.get(terrain).unwrap().children()[0];
+        for (name, value) in [
+            ("RippleStrength", 0.4),
+            ("RippleScale", 0.6),
+            ("RippleDirection", 120.0),
+            ("RippleBreakup", 0.7),
+            ("RippleMaxSlope", 25.0),
+        ] {
+            world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
+        }
+        let ripples = first_ripples(&world);
+        assert_eq!(
+            ripples,
+            Ripples {
+                strength: 0.4,
+                scale: 0.6,
+                direction_degrees: 120.0,
+                breakup: 0.7,
+                max_slope_degrees: 25.0,
+            }
+        );
+        // The world's wind lays them across its own way...
+        let workspace = world.workspace();
+        world
+            .set_property(
+                workspace,
+                "GlobalWind",
+                Value::Vector3(axcenity_core::Vector3::new(0.0, 0.0, -3.0)),
+            )
+            .unwrap();
+        assert!((first_ripples(&world).direction_degrees + 90.0).abs() < 1e-4);
+        // ...unless they're told to keep theirs.
+        world
+            .set_property(layer, "RippleFollowWind", Value::Bool(false))
+            .unwrap();
+        assert_eq!(first_ripples(&world).direction_degrees, 120.0);
     }
 
     #[test]

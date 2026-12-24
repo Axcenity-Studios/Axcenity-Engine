@@ -10,7 +10,7 @@ python3 assets/terrain/textures/bake.py --fetch <empty download folder> [name ..
 
 Each set has three 1024 × 1024 JPEG maps:
 
-- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats. Dune Sand's is also shaded by its own fine relief, darker in the ripples' hollows (`TROUGHS`), so close up they read crisp; far off the mipmaps average it away.
+- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats. Dune Sand's light and dark broader than its grain are toned down (`EVEN`), so a dune's repeats don't line up; its wind ripples are drawn by the engine (a layer's `RippleStrength`), not baked in.
 - `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`), so a layer's `NormalMapDirectX` is off.
 - `<name>_height_rough_ao.jpg`: one packed map, height (`disp`) in red, roughness (`rough`) in green, ambient occlusion (`ao`) in blue. A layer reads it as its `HeightMap` (red), `RoughnessMap` (`RoughnessChannel` Green) and `AmbientOcclusionMap` (`AmbientOcclusionChannel` Blue).
 
@@ -26,4 +26,4 @@ Each set has three 1024 × 1024 JPEG maps:
 | `leaf_litter_*` | Dry Decay Leaves (https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar |
 | `needle_litter_*` | Forest Ground 03 (https://polyhaven.com/a/forrest_ground_03): pine needles over soil | Rob Tuytel |
 | `swamp_mud_*` | Mud Forest (https://polyhaven.com/a/mud_forest): dark wet mud with sprouts | eye-candy.xyz |
-| `dune_sand_*` | Aerial Beach 01 (https://polyhaven.com/a/aerial_beach_01): wind ripples in sand, drawn 20 units a tile by the Desert Dunes biome so the ripples are about 12 cm apart | Rob Tuytel |
+| `dune_sand_*` | Aerial Beach 02 (https://polyhaven.com/a/aerial_beach_02): flat sand, drawn 20 units a tile by the Desert Dunes biome, which draws its wind ripples over it | Rob Tuytel |
