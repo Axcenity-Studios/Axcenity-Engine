@@ -533,3 +533,60 @@ fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photo
         }
     }
 }
+
+#[test]
+fn the_roads_panel_sets_what_stands_beside_the_next_road() {
+    use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.barrier, Barrier::None, "nothing beside a road at first");
+    assert_eq!(own.lights, Lights::None);
+    assert!(!own.walls && !own.median);
+    // Picked in the panel: a guardrail on the left, lights taking turns.
+    app.road_options.barrier = Barrier::Guardrail;
+    app.road_options.barrier_sides = Sides::Left;
+    app.road_options.lights = Lights::Arm;
+    app.road_options.light_sides = Sides::Staggered;
+    app.road_options.light_spacing = 60.0;
+    app.road_options.walls = true;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let item = |name: &str| match app.world.get(path).unwrap().property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("Barrier"), "Guardrail");
+    assert_eq!(item("BarrierSides"), "Left");
+    assert_eq!(item("StreetLights"), "Arm");
+    assert_eq!(item("StreetLightSides"), "Staggered");
+    let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();
+    assert_eq!(property("StreetLightSpacing"), Some(Value::Number(60.0)));
+    assert_eq!(property("RetainingWalls"), Some(Value::Bool(true)));
+    assert_eq!(property("MedianBarrier"), Some(Value::Bool(false)));
+    // The road reads them back as what it stands beside it.
+    let props =
+        axcenity_procedural::road_props::PropSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert_eq!(props.barrier, Barrier::Guardrail);
+    assert_eq!(props.light_sides, Sides::Staggered);
+    assert!(props.walls);
+    // The tab draws the roadside tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-roadside.png"),
+            egui::vec2(260.0, 1700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
