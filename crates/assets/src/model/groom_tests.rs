@@ -314,3 +314,57 @@ fn farther_copies_draw_a_lock_a_clump_and_loose_hairs() {
     assert_eq!(hair.strands[0].tangents[0][3].abs(), 1.0);
     assert!((hair.strands[1].tangents[0][3].abs() - under_code(style.under)).abs() < 1e-6);
 }
+
+/// Every shipped hairstyle's strand file grows its strands from their own
+/// places on the scalp, and its clumps make locks a few millimetres wide:
+/// about 5 pixels at Paul's game camera (a head about 170 pixels across,
+/// some 0.9 pixels a millimetre) and 11 at 400. Until 2026-12-24 the
+/// grower put each root on the skin's nearest corner: short02's 24,000
+/// strands started from 470 places, its clumps held 2 to 567 strands, and
+/// most locks were drawn a third of a millimetre wide, under a pixel.
+#[test]
+fn shipped_strand_files_have_their_own_roots_and_locks_a_few_millimetres_wide() {
+    let hair =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human/hair");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&hair).unwrap() {
+        let folder = entry.unwrap().path();
+        if !folder.is_dir() {
+            continue;
+        }
+        let Some(file) = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|ext| ext == "groom"))
+        else {
+            continue;
+        };
+        let groom = read(&std::fs::read(&file).unwrap()).unwrap();
+        let count = groom.strand_count();
+        let roots: std::collections::HashSet<[i32; 3]> = (0..count)
+            .map(|strand| {
+                let root = groom.strand(strand).0[0];
+                root.map(|value| (value * 1.0e5).round() as i32)
+            })
+            .collect();
+        assert!(
+            roots.len() * 10 >= count * 9,
+            "{}: {} roots for {count} strands",
+            file.display(),
+            roots.len()
+        );
+        let mut widths: Vec<f32> = clump_locks(&groom, LOCK_STYLES[0].fill)
+            .iter()
+            .map(|&(strand, widen)| groom.strand(strand).1[0] * widen)
+            .collect();
+        widths.sort_by(f32::total_cmp);
+        let middle = widths[widths.len() / 2];
+        assert!(
+            (0.003..0.009).contains(&middle),
+            "{}: locks {middle} m wide in the middle",
+            file.display()
+        );
+        checked += 1;
+    }
+    assert!(checked >= 2, "found {checked} strand files");
+}

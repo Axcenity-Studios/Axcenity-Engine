@@ -394,7 +394,10 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
 /// where the one the grower gathered the others toward is), and how many
 /// times as wide as that strand's root the lock is drawn: `fill` of twice
 /// the clump's spread at the roots (their distance from the lead's, root
-/// mean square). By lead, in the file's order.
+/// mean square). By lead, in the file's order. The clumps need the
+/// roots spread over the skin, as `hair_strands.py` grows them since
+/// 2026-12-24: snapped to the skin's corners, most of a clump's strands
+/// started at one point and its lock came out under a pixel wide.
 fn clump_locks(groom: &Groom, fill: f32) -> Vec<(usize, f32)> {
     let mut clumps: HashMap<u16, Vec<usize>> = HashMap::new();
     for strand in 0..groom.strand_count() {
