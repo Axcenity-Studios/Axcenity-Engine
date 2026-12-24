@@ -535,6 +535,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::Revolve
             | ClassName::Loft
             | ClassName::TerrainPath
+            | ClassName::RoadSign
     )
 }
 

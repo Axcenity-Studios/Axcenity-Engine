@@ -89,6 +89,7 @@ FONT_FAMILIES = {
     "Montserrat": ("Montserrat", "https://github.com/JulietaUla/Montserrat"),
     "Nunito": ("Nunito", "https://github.com/google/fonts/tree/main/ofl/nunito"),
     "Oswald": ("Oswald", "https://github.com/google/fonts/tree/main/ofl/oswald"),
+    "Overpass": ("Overpass", "https://github.com/google/fonts/tree/main/ofl/overpass"),
     "PlusJakartaSans": (
         "Plus Jakarta Sans",
         "https://github.com/google/fonts/tree/main/ofl/plusjakartasans",

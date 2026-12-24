@@ -144,7 +144,8 @@ impl EditorApp {
         let Some(instance) = self.world.get(generator) else {
             return;
         };
-        if !is_generator(instance.class()) {
+        // A road sign's faces are drawn in memory on every device.
+        if !is_generator(instance.class()) || instance.class() == ClassName::RoadSign {
             return;
         }
         let name = instance.name().to_owned();
