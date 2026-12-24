@@ -2023,8 +2023,11 @@ const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
 // Puddles thin out from the first distance (units from the camera) and are
 // gone by the second: far off each is smaller than a pixel, and one that
-// mirrors the sky beside one that doesn't only glitters.
-const PUDDLE_REACH: vec2<f32> = vec2<f32>(90.0, 260.0);
+// mirrors the sky beside one that doesn't only glitters. Gone before the
+// far weather field fades out (its edge is at least 176 units off, and it
+// fades over its last 24), so the hollows it knows never hand over to
+// noise patches in a line: until 2026-12-24 they were gone by 260 units.
+const PUDDLE_REACH: vec2<f32> = vec2<f32>(80.0, 150.0);
 // Raindrops ring the water where they land. Rings are drawn out to the
 // first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
@@ -2351,46 +2354,39 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
     return weather_cell_tread(weather_cell(i32(grid.x), i32(grid.y), size));
 }
 
-// How deep the hollows in the ground at `world_position` are, in units (the
-// ground around is that much higher on average): water gathers there
-// first. x is the near field's (below 0 outside it), y the far field's
-// (below 0 outside it or with none), z how much the near field's counts
-// and w the far field's against none (`weather_wet` blends the water each
-// gives): the near field's fades out over its last `WEATHER_NEAR_FADE`
-// cells and the far field's toward its own edge. Until 2026-12-14 the far
-// field's hollows took over at the near field's edge in one step, and the
-// puddles there changed in a line 32 units out that moved with the camera
-// (Paul: "a weird hard cutoff where the water is loading").
-const WEATHER_NEAR_FADE: f32 = 6.0;
-fn weather_hollows(world_position: vec3<f32>) -> vec4<f32> {
-    var out = vec4<f32>(-1.0, -1.0, 0.0, 0.0);
+// How deep the hollow in the ground at `world_position` is, in units (the
+// ground around is that much higher on average), where water gathers
+// first: x the far field's (below 0 outside it or with none), y how much
+// it counts against `puddle_at`'s noise patches (fading toward the far
+// field's edge, past which the puddles are gone: `PUDDLE_REACH`).
+//
+// Only the far field's: its cells are anchored to the world, so a spot
+// has the same hollow wherever the camera stands. Until 2026-12-24 the
+// near field's hollows (1-unit cells averaged over 5 units round the
+// camera) were taken where it reached and blended into the far field's
+// (2-unit cells over 10) over its last 6 cells; the two disagreed by a
+// fifth of the water on Overgrown Street's road, so the puddles and wet
+// patches ended in a straight band 26 to 32 units out that moved with the
+// camera, and the road past it looked plain (Paul, again: "This edge next
+// to the manhole cover moves when I move"). The far field is read a
+// little to one side by noise a few units across (`HOLLOW_WARP`), so a
+// puddle's edge isn't drawn along its 2-unit cells.
+const HOLLOW_WARP: f32 = 0.9;
+fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     if frame.weather.w <= 0.5 {
-        return out;
+        return vec2<f32>(-1.0, 0.0);
     }
-    if frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0 {
-        let size = i32(frame.weather_bounds.w);
-        let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
-        let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
-        if edge >= 0.0 {
-            let x0 = i32(floor(grid.x));
-            let z0 = i32(floor(grid.y));
-            let f = fract(grid);
-            out.x = mix(mix(weather_cell_hollow(weather_cell(x0, z0, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0, size)), f.x),
-                mix(weather_cell_hollow(weather_cell(x0, z0 + 1, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0 + 1, size)), f.x), f.y);
-            out.z = clamp(edge / WEATHER_NEAR_FADE, 0.0, 1.0);
-        }
+    let place = world_position.xz;
+    let aside = vec2<f32>(cloud_noise2(place * 0.37 + 13.0), cloud_noise2(place * 0.37 + 71.0))
+        - 0.5;
+    let at = world_position + vec3<f32>(aside.x, 0.0, aside.y) * (2.0 * HOLLOW_WARP);
+    let c = weather_far_corners(at);
+    if c.fade <= 0.0 {
+        return vec2<f32>(-1.0, 0.0);
     }
-    if out.z < 1.0 {
-        let c = weather_far_corners(world_position);
-        if c.fade > 0.0 {
-            out.y = weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
-                weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11)));
-            out.w = c.fade;
-        }
-    }
-    return out;
+    return vec2<f32>(weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
+        weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11))),
+        c.fade);
 }
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
@@ -3362,18 +3358,14 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let away = distance(frame.camera_position.xyz, world_position);
     let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
-    // On the ground near the camera, water stands in the hollows the field
-    // knows; elsewhere in noise patches.
-    // Each field's hollows give their own water, blended toward each
-    // field's edge (`weather_hollows`); past both, noise patches.
+    // On the ground, water stands in the hollows the far field knows
+    // (`weather_hollows`, the same at every distance); elsewhere, and past
+    // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
     if ground {
         let hollows = weather_hollows(world_position);
-        if hollows.w > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.y, ground), hollows.w);
-        }
-        if hollows.z > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.z);
+        if hollows.y > 0.0 {
+            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.y);
         }
     }
     let shown = exposure * near;
