@@ -46,10 +46,7 @@ fn closing_the_scene_shows_the_welcome_page_with_the_tabs_closed_last() {
         texts.iter().any(|text| text.contains("pad.server.lua")),
         "the closed tab is listed: {texts:?}"
     );
-    assert!(
-        texts.iter().any(|text| text.contains("Search everything")),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|text| text == "Search"), "{texts:?}");
 
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         let path = std::path::PathBuf::from(folder).join("welcome-page.png");

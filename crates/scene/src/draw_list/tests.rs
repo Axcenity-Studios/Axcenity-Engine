@@ -1315,3 +1315,21 @@ fn plain_parts_carry_their_id_only_when_labelled_for_a_capture() {
     labelled.label_parts = true;
     assert_eq!(ids(&mut labelled), [item_id(block)]);
 }
+
+#[test]
+fn a_model_materials_height_map_reaches_the_renderer_with_its_depth() {
+    use axcenity_assets::{Channel, ChannelTexture, Image, ModelMaterial};
+    let map = Arc::new(Image::new(1, 1, vec![90, 90, 90, 255]));
+    let rock = ModelMaterial {
+        name: "Rock".into(),
+        height_texture: Some(ChannelTexture::new(map, Channel::Red)),
+        parallax_depth: 0.08,
+        ..ModelMaterial::default()
+    };
+    let drawn = materials::model_material(&rock);
+    assert!(drawn.maps.height.is_some());
+    assert_eq!(drawn.maps.parallax_depth, 0.08);
+    // Without one, nothing is drawn as depth.
+    let flat = materials::model_material(&ModelMaterial::default());
+    assert!(flat.maps.height.is_none());
+}

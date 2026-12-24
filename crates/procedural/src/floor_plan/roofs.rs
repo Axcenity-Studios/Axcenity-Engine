@@ -22,6 +22,7 @@
 //! The roof's faces are cut into triangles, each a wedge pair `Thickness`
 //! thick; the filled gable ends are as thick as the walls.
 
+use super::roof_shapes::{self, Profile, is_upright};
 use super::*;
 
 /// The most steps [`slopes`] takes: each one at least removes a corner or
@@ -35,14 +36,26 @@ pub enum RoofShape {
     Shed,
     Gable,
     Hip,
+    Gambrel,
+    Mansard,
+    Saltbox,
+    DutchGable,
+    ClippedGable,
+    Pyramid,
 }
 
 impl RoofShape {
-    pub const ALL: [RoofShape; 4] = [
+    pub const ALL: [RoofShape; 10] = [
         RoofShape::Flat,
         RoofShape::Shed,
         RoofShape::Gable,
         RoofShape::Hip,
+        RoofShape::Gambrel,
+        RoofShape::Mansard,
+        RoofShape::Saltbox,
+        RoofShape::DutchGable,
+        RoofShape::ClippedGable,
+        RoofShape::Pyramid,
     ];
 
     /// Its name, as `PlanRoofShape` has it.
@@ -52,6 +65,21 @@ impl RoofShape {
             RoofShape::Shed => "Shed",
             RoofShape::Gable => "Gable",
             RoofShape::Hip => "Hip",
+            RoofShape::Gambrel => "Gambrel",
+            RoofShape::Mansard => "Mansard",
+            RoofShape::Saltbox => "Saltbox",
+            RoofShape::DutchGable => "DutchGable",
+            RoofShape::ClippedGable => "ClippedGable",
+            RoofShape::Pyramid => "Pyramid",
+        }
+    }
+
+    /// Its name as a person reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            RoofShape::DutchGable => "Dutch Gable",
+            RoofShape::ClippedGable => "Clipped Gable",
+            other => other.name(),
         }
     }
 
@@ -105,8 +133,18 @@ impl UnderEaves {
 pub struct Roof {
     pub id: InstanceId,
     pub shape: RoofShape,
-    /// Radians.
+    /// Radians. A gambrel's or mansard's upper slopes.
     pub pitch: f32,
+    /// How high its peak stands over its eaves' foot (the walls' tops);
+    /// 0 lets `pitch` set it.
+    pub height: f32,
+    /// Degrees a gambrel's or mansard's lower slopes rise; 0 for the
+    /// shape's own.
+    pub lower_pitch: f32,
+    /// How high over the walls' tops a gambrel's or mansard's slopes
+    /// bend, a Dutch gable's small gables start or a clipped gable's
+    /// hips start; 0 for the shape's own share of its height.
+    pub break_height: f32,
     pub overhang: f32,
     pub thickness: f32,
     pub material: Material,
@@ -132,6 +170,9 @@ pub struct Roof {
     pub brackets: Option<super::Brackets>,
     /// An ornament at each gable's peak, if it has a model for one.
     pub gable_accent: Option<super::GableAccent>,
+    // Roofing materials:
+    /// What covers it: shingles, tiles, slate, metal... (`roofing.rs`).
+    pub covering: super::roofing::Covering,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -239,8 +280,16 @@ pub type Slope = ([(Vec2, f32); 3], usize);
 /// at its speed (`speeds`, 1 for a slope, 0 for an edge that stands
 /// still), until the outline is gone: as triangles.
 pub fn slopes(outline: &[Vec2], speeds: &[f32]) -> Vec<Slope> {
+    slopes_staged(outline, &[(0.0, speeds.to_vec())])
+}
+
+/// [`slopes`] with the edges' speeds changing on the way in: `stages`
+/// are each the time it starts at (the first at 0) and the speeds from
+/// then on. The skeleton stops at each stage's start, so no face's
+/// triangle reaches across one (a profile's bend, `roof_shapes.rs`).
+pub fn slopes_staged(outline: &[Vec2], stages: &[(f32, Vec<f32>)]) -> Vec<Slope> {
     let n = outline.len();
-    if n < 3 {
+    if n < 3 || stages.is_empty() || stages.iter().any(|(_, s)| s.len() != n) {
         return Vec::new();
     }
     let direction: Vec<Vec2> = (0..n)
@@ -267,6 +316,12 @@ pub fn slopes(outline: &[Vec2], speeds: &[f32]) -> Vec<Slope> {
         if fronts.is_empty() {
             break;
         }
+        let stage = stages
+            .iter()
+            .rposition(|(from, _)| *from <= time + 1e-5)
+            .unwrap_or(0);
+        let speeds = &stages[stage].1;
+        let next_stage = stages.get(stage + 1).map(|(from, _)| *from);
         // How fast each corner moves: in at its two edges' speeds.
         let velocities: Vec<Vec<Vec2>> = fronts
             .iter()
@@ -320,6 +375,9 @@ pub fn slopes(outline: &[Vec2], speeds: &[f32]) -> Vec<Slope> {
                     }
                 }
             }
+        }
+        if let Some(from) = next_stage {
+            step = step.min(from - time);
         }
         if !step.is_finite() {
             break;
@@ -498,69 +556,78 @@ fn grown(outline: &[Vec2], amounts: &[f32]) -> Vec<Vec2> {
         .collect()
 }
 
-/// A gable or hip roof's slopes over one outline: the outline moved out
-/// to where they start (`outer`), which of its edges are gable ends, and
-/// the faces each edge sweeps.
+/// A pitched roof's slopes over one outline: the outline moved out to
+/// where they start (`outer`), which of its edges are gable ends at the
+/// foot, the faces each edge sweeps, how high the roof is how far in
+/// (`profile`) and how fast each edge moves in at the foot (`speeds`, 1
+/// for most; a saltbox's back and a pyramid's sides differ).
 pub(super) struct Pitched {
     pub outer: Vec<Vec2>,
     pub ends: Vec<bool>,
     pub faces: Vec<Slope>,
+    pub profile: Profile,
+    pub speeds: Vec<f32>,
+    /// When each edge's speed changes on the way in (the first at 0,
+    /// `speeds`), as `slopes_staged` took them.
+    pub stages: Vec<(f32, Vec<f32>)>,
 }
 
 /// `roof`'s slopes over `outline` (straightened, anticlockwise), its
 /// walls `half` thick each side: from the walls' outer faces, run on past
 /// the gable ends by the overhang (the rakes).
 pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
-    let n = outline.len();
-    let ends = if roof.shape == RoofShape::Gable {
-        gable_ends(outline)
+    let gables = roof_shapes::gable_edges(roof.shape, outline);
+    let ends = if roof_shapes::has_gable_feet(roof.shape) {
+        gables.clone()
     } else {
-        vec![false; n]
+        vec![false; outline.len()]
     };
-    let speeds: Vec<f32> = ends
-        .iter()
-        .map(|&end| if end { 0.0 } else { 1.0 })
-        .collect();
     let rake = roof.overhang.max(0.0);
     let amounts: Vec<f32> = ends
         .iter()
         .map(|&end| if end { half + rake } else { half })
         .collect();
     let outer = grown(outline, &amounts);
-    let faces = slopes(&outer, &speeds);
-    Pitched { outer, ends, faces }
+    let recipe = roof_shapes::recipe(&outer, roof, &gables, ends);
+    let faces = slopes_staged(&outer, &recipe.stages);
+    Pitched {
+        outer,
+        ends: recipe.ends,
+        faces,
+        profile: recipe.profile,
+        speeds: recipe.stages[0].1.clone(),
+        stages: recipe.stages,
+    }
+}
+
+/// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
+fn triangle(out: &mut Vec<Block>, name: &'static str, corners: [Vec3; 3], thick: f32, look: &Look) {
+    let [a, b, c] = corners;
+    for (center, rotation, size) in triangle_wedges(a, b, c, thick) {
+        out.push(Block {
+            name,
+            center,
+            rotation,
+            size,
+            look: as_wedge(look),
+        });
+    }
+}
+
+fn lift(p: Vec2, up: f32) -> Vec3 {
+    Vec3::new(p.x, up, p.y)
 }
 
 /// What `roof` makes over `plan`'s walls (`outlines`, their middle
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
-    let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
-    let wall = plan.wall_look();
+    // Roofing materials: its covering's look, or its own Material.
+    let look = super::roofing::look(roof);
     let half = s.wall_thickness / 2.0;
-    let rise = roof.pitch.tan();
     let top = roof_base(plan, outlines, roof);
     let thickness = roof.thickness.max(0.05);
-    // A slope's underside passes over the walls' top outer edges; its
-    // middle (where its triangles are) is half its thickness above that.
-    let lift_off = thickness / 2.0 / roof.pitch.cos();
-    // How high a slope's middle is `inwards` in from the walls' outer
-    // faces.
-    let height = |inwards: f32| top + inwards * rise + lift_off;
     let mut out = Vec::new();
-    let triangle = |out: &mut Vec<Block>, name, corners: [Vec3; 3], thick: f32, look: &Look| {
-        let [a, b, c] = corners;
-        for (center, rotation, size) in triangle_wedges(a, b, c, thick) {
-            out.push(Block {
-                name,
-                center,
-                rotation,
-                size,
-                look: as_wedge(look),
-            });
-        }
-    };
-    let lift = |p: Vec2, up: f32| Vec3::new(p.x, up, p.y);
     for outline in outlines {
         let outline = straightened(outline);
         if outline.len() < 3 {
@@ -593,6 +660,18 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     .unwrap_or(0);
                 let d = (outline[(low + 1) % n] - outline[low]).normalize_or_zero();
                 let inwards = |p: Vec2| (p - outline[low]).dot(d.perp()) + half;
+                // A height given sets the rise over its far side.
+                let across = outline
+                    .iter()
+                    .map(|&p| inwards(p) + half)
+                    .fold(0.0, f32::max);
+                let rise = if roof.height > 0.0 && across > 0.01 {
+                    roof.height / across
+                } else {
+                    roof.pitch.tan()
+                };
+                let lift_off = thickness / 2.0 * (1.0 + rise * rise).sqrt();
+                let height = |inwards: f32| top + inwards * rise + lift_off;
                 let over = shrink(&outline, -(half + roof.overhang));
                 for [a, b, c] in triangulate(&over) {
                     let at = |p: Vec2| lift(p, height(inwards(p)));
@@ -607,6 +686,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
+                    let wall = super::gables::gable_look(plan, (a, b));
                     triangle(
                         &mut out,
                         "Gable",
@@ -623,151 +703,208 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     );
                 }
             }
-            RoofShape::Gable | RoofShape::Hip => {
-                let pitch = pitched(&outline, roof, half);
-                let rake = roof.overhang.max(0.0);
-                // The skylights' holes in each slope.
-                let holes: Vec<(usize, [Vec2; 4])> = plan
-                    .skylights
-                    .iter()
-                    .filter_map(|skylight| skylight.place(&pitch, roof))
-                    .map(|placed| (placed.edge, placed.hole))
-                    .collect();
-                let Pitched { outer, ends, faces } = pitch;
-                for &(corners, edge) in &faces {
-                    if ends[edge] {
-                        // A gable end: wall from the walls' tops up to the
-                        // roof's underside, over the wall's middle line.
-                        let pull = (outline[(edge + 1) % n] - outline[edge])
-                            .normalize_or_zero()
-                            .perp()
-                            * (half + rake);
-                        let at =
-                            |(p, inwards): (Vec2, f32)| lift(p + pull, height(inwards) - lift_off);
-                        let [a, b, c] = corners.map(at);
-                        triangle(&mut out, "Gable", [a, b, c], s.wall_thickness, &wall);
-                        continue;
-                    }
-                    let at = |(p, inwards): (Vec2, f32)| lift(p, height(inwards));
-                    let cut: Vec<&[Vec2; 4]> = holes
-                        .iter()
-                        .filter(|(e, _)| *e == edge)
-                        .map(|(_, hole)| hole)
-                        .collect();
-                    if cut.is_empty() {
-                        triangle(&mut out, "Roof", corners.map(at), thickness, &look);
-                        continue;
-                    }
-                    // Cut round the holes on the plan: a point's height is
-                    // how far in it is from the slope's eave line.
-                    let (a, b) = (outer[edge], outer[(edge + 1) % n]);
-                    let inward = (b - a).normalize_or_zero().perp();
-                    let up = |p: Vec2| lift(p, height((p - a).dot(inward)));
-                    let mut piece: Vec<Vec2> = corners.iter().map(|&(p, _)| p).collect();
-                    if area(&piece) < 0.0 {
-                        piece.reverse();
-                    }
-                    let mut pieces = vec![piece];
-                    for hole in cut {
-                        pieces = pieces
-                            .into_iter()
-                            .flat_map(|piece| super::stairs::subtract(piece, hole))
-                            .collect();
-                    }
-                    for piece in pieces {
-                        for i in 1..piece.len() - 1 {
-                            let (p, q, r) = (piece[0], piece[i], piece[i + 1]);
-                            if (q - p).perp_dot(r - p).abs() < 1e-4 {
-                                continue;
-                            }
-                            triangle(&mut out, "Roof", [up(p), up(q), up(r)], thickness, &look);
-                        }
-                    }
+            _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
+        }
+    }
+    // Roofing materials: the slabs' textures laid along their slopes (a
+    // plain roof's too, so its pieces meet without seams), and a covering's
+    // seams, eaves and caps.
+    let faces = super::roof_faces(plan, outlines, roof);
+    super::roofing::lay_all(&mut out, &faces, thickness);
+    if roof.covering != super::roofing::Covering::Plain {
+        let lines = super::roof_lines(plan, outlines, roof);
+        out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
+    }
+    // Painted boards under it, so its covering never shows from below.
+    super::roof_edges::line_undersides(&mut out, plan);
+    out.truncate(MAX_BLOCKS);
+    out
+}
+
+/// A pitched roof (gable, hip and the shapes built like them,
+/// `roof_shapes.rs`) over `outline`, its slopes' underside starting at
+/// `top` over the walls' outer faces; its covering `look`, its gable ends
+/// in the finish of the wall under each (`gables.rs`).
+fn pitched_blocks(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    outline: &[Vec2],
+    roof: &Roof,
+    top: f32,
+    look: &Look,
+) {
+    let s = &plan.settings;
+    let n = outline.len();
+    let half = s.wall_thickness / 2.0;
+    let thickness = roof.thickness.max(0.05);
+    let rake = roof.overhang.max(0.0);
+    let pitch = pitched(outline, roof, half);
+    let profile = &pitch.profile;
+    let foot_rise = profile.rise_at(0.0);
+    // A slope's underside passes over the walls' top outer edges, so its
+    // top is its thickness (upright, at the foot's pitch) over them.
+    let upright = |rise: f32| thickness * (1.0 + rise * rise).sqrt();
+    // How high the roof's top is `t` in from the walls' outer faces.
+    let surface = |t: f32| top + profile.height(t) + upright(foot_rise);
+    // A slab whose top is the triangle `corners` (on the roof's top):
+    // its middle half its thickness under it, square to it, so slabs of
+    // any pitch meet edge to edge on top (a gambrel's or mansard's bands
+    // at their break, two slopes along a hip or ridge).
+    let slab = |out: &mut Vec<Block>, corners: [Vec3; 3]| {
+        let [a, b, c] = corners;
+        let mut normal = (b - a).cross(c - a).normalize_or_zero();
+        if normal.y < 0.0 {
+            normal = -normal;
+        }
+        let under = corners.map(|p| p - normal * thickness / 2.0);
+        triangle(out, "Roof", under, thickness, look);
+    };
+    // The skylights' holes in each slope.
+    let holes: Vec<(usize, [Vec2; 4])> = plan
+        .skylights
+        .iter()
+        .filter_map(|skylight| skylight.place(&pitch, roof))
+        .map(|placed| (placed.edge, placed.hole))
+        .collect();
+    let Pitched {
+        outer,
+        ends,
+        faces,
+        speeds,
+        ..
+    } = &pitch;
+    for &(corners, edge) in faces {
+        if is_upright(&corners) {
+            // A gable end: wall from the slopes under it up to the roof's
+            // underside, over the wall's middle line (or, on top of a
+            // Dutch gable's hips, standing on them).
+            let back = if ends[edge] { half + rake } else { half };
+            let pull = (outer[(edge + 1) % n] - outer[edge])
+                .normalize_or_zero()
+                .perp()
+                * back;
+            // Up to the underside of the band over each corner.
+            let at = |(p, t): (Vec2, f32)| lift(p + pull, surface(t) - upright(profile.rise_at(t)));
+            let [a, b, c] = corners.map(at);
+            let wall = super::gables::gable_look(plan, (outline[edge], outline[(edge + 1) % n]));
+            triangle(out, "Gable", [a, b, c], s.wall_thickness, &wall);
+            continue;
+        }
+        let at = |(p, t): (Vec2, f32)| lift(p, surface(t));
+        let cut: Vec<&[Vec2; 4]> = holes
+            .iter()
+            .filter(|(e, _)| *e == edge)
+            .map(|(_, hole)| hole)
+            .collect();
+        if cut.is_empty() {
+            slab(out, corners.map(at));
+            continue;
+        }
+        // Cut round the holes on the plan: a point's height is how far
+        // in it is from the slope's eave line (skylights sit only on
+        // straight gable and hip roofs).
+        let (a, b) = (outer[edge], outer[(edge + 1) % n]);
+        let inward = (b - a).normalize_or_zero().perp();
+        let up = |p: Vec2| lift(p, surface((p - a).dot(inward) / speeds[edge].max(1e-3)));
+        let mut piece: Vec<Vec2> = corners.iter().map(|&(p, _)| p).collect();
+        if area(&piece) < 0.0 {
+            piece.reverse();
+        }
+        let mut pieces = vec![piece];
+        for hole in cut {
+            pieces = pieces
+                .into_iter()
+                .flat_map(|piece| super::stairs::subtract(piece, hole))
+                .collect();
+        }
+        for piece in pieces {
+            for i in 1..piece.len() - 1 {
+                let (p, q, r) = (piece[0], piece[i], piece[i + 1]);
+                if (q - p).perp_dot(r - p).abs() < 1e-4 {
+                    continue;
                 }
-                // Caps on its ridges and hips, flashing down its valleys
-                // and boards up its rakes.
-                let creases = super::roof_creases::Creases {
-                    outer: &outer,
-                    ends: &ends,
-                    faces: &faces,
-                    rise,
-                    top: height(0.0) + lift_off,
-                    overhang: roof.overhang.max(0.0),
-                };
-                creases.blocks(&mut out, plan, roof, &look);
-                // Eaves: each slope run on down past the walls by the
-                // overhang, mitred at the corners between two slopes.
-                if roof.overhang > 0.01 {
-                    let o = roof.overhang;
-                    for i in (0..n).filter(|&i| !ends[i]) {
-                        let (a, b) = (outer[i], outer[(i + 1) % n]);
-                        let normal = (b - a).normalize_or_zero().perp();
-                        let out_from = |p: Vec2| p - normal * o;
-                        let (low, edge) = (height(-o), height(0.0));
-                        let quad = [
-                            lift(a, edge),
-                            lift(b, edge),
-                            lift(out_from(b), low),
-                            lift(out_from(a), low),
-                        ];
-                        triangle(
-                            &mut out,
-                            "Roof",
-                            [quad[0], quad[1], quad[2]],
-                            thickness,
-                            &look,
-                        );
-                        triangle(
-                            &mut out,
-                            "Roof",
-                            [quad[0], quad[2], quad[3]],
-                            thickness,
-                            &look,
-                        );
-                        // The corner after this edge, if the next slopes too.
-                        let next = (i + 1) % n;
-                        if ends[next] {
-                            continue;
-                        }
-                        let c = outer[(next + 1) % n];
-                        let next_normal = (c - b).normalize_or_zero().perp();
-                        if normal.perp_dot(next_normal) <= 1e-4 {
-                            continue;
-                        }
-                        let miter = b - velocity((normal, 1.0), (next_normal, 1.0)) * o;
-                        triangle(
-                            &mut out,
-                            "Roof",
-                            [lift(b, edge), lift(out_from(b), low), lift(miter, low)],
-                            thickness,
-                            &look,
-                        );
-                        triangle(
-                            &mut out,
-                            "Roof",
-                            [
-                                lift(b, edge),
-                                lift(miter, low),
-                                lift(b - next_normal * o, low),
-                            ],
-                            thickness,
-                            &look,
-                        );
-                    }
-                    let eaves = super::roof_edges::Eaves {
-                        outer: &outer,
-                        ends: &ends,
-                        overhang: o,
-                        top: height(-o) + lift_off,
-                        base: top,
-                        pitch: roof.pitch,
-                        porch: false,
-                    };
-                    eaves.blocks(&mut out, plan, roof);
-                }
+                slab(out, [up(p), up(q), up(r)]);
             }
         }
     }
-    out.truncate(MAX_BLOCKS);
-    out
+    // Caps on its ridges and hips, flashing down its valleys and boards
+    // up its rakes.
+    let creases = super::roof_creases::Creases {
+        outer,
+        ends,
+        faces,
+        profile,
+        top: surface(0.0),
+        overhang: rake,
+    };
+    creases.blocks(out, plan, roof, look);
+    // Eaves: each slope run on down past the walls by the overhang (in
+    // time, so eaves of different pitches end level), mitred at the
+    // corners between two slopes.
+    if roof.overhang <= 0.01 {
+        return;
+    }
+    let o = roof.overhang;
+    let (low, edge_height) = (surface(-o), surface(0.0));
+    for i in (0..n).filter(|&i| !ends[i]) {
+        let (a, b) = (outer[i], outer[(i + 1) % n]);
+        let normal = (b - a).normalize_or_zero().perp();
+        let reach = o * speeds[i];
+        let out_from = |p: Vec2| p - normal * reach;
+        let quad = [
+            lift(a, edge_height),
+            lift(b, edge_height),
+            lift(out_from(b), low),
+            lift(out_from(a), low),
+        ];
+        slab(out, [quad[0], quad[1], quad[2]]);
+        slab(out, [quad[0], quad[2], quad[3]]);
+        // The corner after this edge, if the next slopes too.
+        let next = (i + 1) % n;
+        if ends[next] {
+            continue;
+        }
+        let c = outer[(next + 1) % n];
+        let next_normal = (c - b).normalize_or_zero().perp();
+        if normal.perp_dot(next_normal) <= 1e-4 {
+            continue;
+        }
+        let miter = b - velocity((normal, speeds[i]), (next_normal, speeds[next])) * o;
+        slab(
+            out,
+            [
+                lift(b, edge_height),
+                lift(out_from(b), low),
+                lift(miter, low),
+            ],
+        );
+        slab(
+            out,
+            [
+                lift(b, edge_height),
+                lift(miter, low),
+                lift(b - next_normal * o * speeds[next], low),
+            ],
+        );
+    }
+    // The fascia, gutters and what's under the eaves: one run of eaves
+    // for each speed the slopes start at (all one for most shapes).
+    let mut reaches: Vec<f32> = (0..n).filter(|&i| !ends[i]).map(|i| speeds[i]).collect();
+    reaches.sort_by(f32::total_cmp);
+    reaches.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    for reach in reaches {
+        let apart: Vec<bool> = (0..n)
+            .map(|i| ends[i] || (speeds[i] - reach).abs() >= 1e-4)
+            .collect();
+        let eaves = super::roof_edges::Eaves {
+            outer,
+            ends: &apart,
+            overhang: o * reach,
+            top: low,
+            base: top,
+            pitch: (foot_rise / reach.max(1e-3)).atan(),
+            porch: false,
+        };
+        eaves.blocks(out, plan, roof);
+    }
 }

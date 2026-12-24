@@ -39,6 +39,7 @@ mod behavior_trees;
 mod block_undo;
 mod bookmarks;
 mod branding;
+mod built_in_materials;
 mod cameras;
 mod character_round_trip;
 mod character_studio;
@@ -93,6 +94,7 @@ mod open;
 mod openers;
 mod option_pictures;
 mod people_history;
+mod plan_tool_icons;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -102,6 +104,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roof_coverings;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -133,6 +136,7 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_sheet;
+mod road_panel;
 mod roads;
 mod sketches;
 mod sky;
@@ -156,6 +160,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod vehicles;
+mod wall_finishes;
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -554,6 +559,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The options the next road is drawn with (the Roads panel).
+    road_options: road_panel::RoadOptions,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -620,10 +627,13 @@ pub struct EditorApp {
     sound_preview: Option<axcenity_audio::AudioEngine>,
     /// The Assets panel, which shares the bottom of the window with Output.
     asset_browser: AssetBrowser,
-    /// The Toolbox tab (`toolbox_panel.rs`, its actions `app/toolbox.rs`).
+    /// The Depot tab's Browse list (`toolbox_panel.rs`, its actions
+    /// `app/toolbox.rs`).
     toolbox: ToolboxPanel,
-    /// The Downloaded / Imported Assets tab.
+    /// The Depot tab's Downloaded / Imported list (`app/inventory.rs`).
     inventory: crate::asset_inventory::AssetInventory,
+    /// Which of the Depot's two lists shows.
+    depot_list: inventory::DepotList,
     /// Update checks and their settings (`app/updates.rs`).
     updates: updates::Updates,
     /// The Version Explorer tab (`version_explorer.rs`).
@@ -924,6 +934,7 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::Roads => self.app.road_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
@@ -940,8 +951,7 @@ impl DockViewer<'_> {
             }
             Pane::Effect => self.app.effect_pane(ui, self.render_state),
             Pane::CharacterStudio => self.app.character_studio_pane(ui, self.render_state),
-            Pane::Toolbox => self.app.toolbox_pane(ui),
-            Pane::Inventory => self.app.inventory_pane(ui),
+            Pane::Toolbox => self.app.depot_pane(ui),
             Pane::VersionExplorer => self
                 .app
                 .version_explorer
@@ -1429,6 +1439,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            road_options: road_panel::RoadOptions::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -1462,6 +1473,7 @@ impl EditorApp {
             asset_browser: AssetBrowser::default(),
             toolbox: ToolboxPanel::default(),
             inventory: Default::default(),
+            depot_list: inventory::DepotList::default(),
             version_explorer: Default::default(),
             updates: Default::default(),
             toolbox_imports: HashMap::new(),
@@ -3021,6 +3033,8 @@ mod option_picture_tests;
 mod palette_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_tool_icon_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]

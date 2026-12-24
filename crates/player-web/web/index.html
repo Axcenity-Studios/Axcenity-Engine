@@ -167,7 +167,9 @@ function fail(text) {
     say('Starting\u2026 The first time, the browser prepares the game\u2019s graphics for a few seconds.');
     uncoverOnceSteady();
     try {
-      start(game, params.has('verbose'), kept);
+      // ?join=ws://host:port joins a game hosted with --websocket.
+      const options = params.get('join') ? ['--join', params.get('join')] : [];
+      start(game, params.has('verbose'), kept, options);
     } catch (e) {
       // winit hands the page's frames to the browser by throwing past start().
       if (!String(e).includes('Using exceptions for control flow')) {

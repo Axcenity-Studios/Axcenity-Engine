@@ -146,6 +146,28 @@ pub(crate) fn debris_stem(kind: Kind, environment: Environment, variant: u32) ->
     }
 }
 
+/// The generator's piece a rule's `Models` entry names
+/// (`assets/debris/ForestStick2.glb`), if it's one of the stems
+/// [`debris_stem`] gives: its kind, environment and variant.
+pub(crate) fn built_in_debris(entry: &str) -> Option<(Kind, Environment, u32)> {
+    let stem = entry
+        .trim()
+        .strip_prefix(DEBRIS_FOLDER)?
+        .strip_prefix('/')?
+        .strip_suffix(".glb")?;
+    Environment::ALL.into_iter().find_map(|environment| {
+        let rest = stem.strip_prefix(environment.name())?;
+        Kind::ALL.into_iter().find_map(|kind| {
+            let number = rest.strip_prefix(kind.file_stem())?;
+            let variant = match number {
+                "" => 0,
+                n => n.parse::<u32>().ok().filter(|&n| n >= 2)? - 1,
+            };
+            (variant < VARIANTS).then_some((kind, environment, variant))
+        })
+    })
+}
+
 /// The recipe of `kind`'s `variant`th piece in `environment`: its seed is
 /// the variant.
 pub(crate) fn variant_recipe(kind: Kind, environment: Environment, variant: u32) -> DebrisRecipe {
@@ -259,10 +281,14 @@ fn write_piece(
 /// How far up a piece standing in the ground takes the terrain's look
 /// where it meets it (`TerrainBlend`, `docs/rendering/terrain-blend.md`):
 /// an eighth of its height, 0.05 to 0.3, just enough to bed it in (more
-/// read as grass smeared up a boulder's side). Sticks, branches and logs
+/// read as grass smeared up a boulder's side). Sticks and branches get
+/// a thin film, half their height (2 to 6 cm), so their ends and
+/// underside settle into the soil instead of looking dropped on it; logs
 /// lie on the ground rather than in it: none.
 pub(super) fn terrain_blend(kind: Kind, height: f32) -> f64 {
-    if kind.is_wood() && kind != Kind::Stump {
+    if matches!(kind, Kind::Stick | Kind::Branch) {
+        f64::from(height / 2.0).clamp(0.06, 0.17)
+    } else if kind == Kind::Log {
         0.0
     } else {
         f64::from(height / 8.0).clamp(0.05, MAX_TERRAIN_BLEND)

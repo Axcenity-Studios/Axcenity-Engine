@@ -147,7 +147,7 @@ impl ToolboxPanel {
                         tr("Downloaded / Imported Assets…"),
                     ))
                     .on_hover_text(tr(
-                        "Every asset downloaded or imported, of every kind, in a tab of its own.",
+                        "Every asset downloaded or imported, of every kind: the Depot's other list.",
                     ))
                     .clicked()
                 {

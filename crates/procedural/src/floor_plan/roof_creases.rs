@@ -12,6 +12,7 @@
 use axcenity_mesh_edit::profile::{Moulding, Sweep};
 use glam::{DVec2, DVec3};
 
+use super::roof_shapes::{Profile, is_upright};
 use super::roofs::Roof;
 use super::*;
 
@@ -24,7 +25,7 @@ const FLASHING: (f32, f32) = (0.7, 0.03);
 
 /// What a crease is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     /// A ridge or a hip: the roof bends down on both sides.
     Ridge,
     Valley,
@@ -33,22 +34,23 @@ enum Kind {
 }
 
 /// One line where two faces meet: its ends on the plan with how far in
-/// they are, what it is, and the slope it's an edge of.
+/// they are, what it is, and the sloping triangle (in `faces`) it's an
+/// edge of.
 struct Crease {
     ends: [(Vec2, f32); 2],
     kind: Kind,
     face: usize,
 }
 
-/// A gable or hip roof's faces over `outer` (its slopes' foot at the
-/// walls' outer faces, gable ends grown out by the rake), which edges
-/// are gable `ends`, how much it rises per unit in, the height of its top
-/// over `outer` (`top`) and how far its eaves reach.
+/// A pitched roof's faces over `outer` (its slopes' foot at the walls'
+/// outer faces, gable ends grown out by the rake), which edges are gable
+/// `ends` at the foot, how high it is how far in (`profile`), the height
+/// of its top over `outer` (`top`) and how far its eaves reach.
 pub(super) struct Creases<'a> {
     pub outer: &'a [Vec2],
     pub ends: &'a [bool],
     pub faces: &'a [Slope],
-    pub rise: f32,
+    pub profile: &'a Profile,
     pub top: f32,
     pub overhang: f32,
 }
@@ -62,15 +64,22 @@ impl Creases<'_> {
             .perp()
     }
 
-    /// How far in from edge `i`'s line `p` is: how high edge `i`'s slope
-    /// is there, in units of slope.
-    fn inwards(&self, i: usize, p: Vec2) -> f32 {
-        (p - self.outer[i]).dot(self.normal(i))
+    /// How far in (`t`) face `face`'s plane is over `p` on the plan,
+    /// run on past the triangle if `p` is outside it.
+    fn time_at(&self, face: usize, p: Vec2) -> f32 {
+        let [(a, ta), (b, tb), (c, tc)] = self.faces[face].0;
+        let det = (b - a).perp_dot(c - a);
+        if det.abs() < 1e-9 {
+            return ta.max(tb).max(tc);
+        }
+        let u = (p - a).perp_dot(c - a) / det;
+        let v = (b - a).perp_dot(p - a) / det;
+        ta + (tb - ta) * u + (tc - ta) * v
     }
 
-    /// The point on the roof's top `p` (on the plan) `inwards` in.
-    fn on_top(&self, (p, inwards): (Vec2, f32)) -> Vec3 {
-        Vec3::new(p.x, self.top + inwards * self.rise, p.y)
+    /// The point on the roof's top `p` (on the plan) `t` in.
+    fn on_top(&self, (p, t): (Vec2, f32)) -> Vec3 {
+        Vec3::new(p.x, self.top + self.profile.height(t), p.y)
     }
 
     /// Every edge two faces share, each once.
@@ -78,24 +87,27 @@ impl Creases<'_> {
         let same = |a: Vec2, b: Vec2| a.distance(b) < SAME;
         let sides =
             |corners: &[(Vec2, f32); 3]| [0, 1, 2].map(|k| (corners[k], corners[(k + 1) % 3]));
+        let upright: Vec<bool> = self.faces.iter().map(|(c, _)| is_upright(c)).collect();
         let mut out = Vec::new();
-        for (i, (corners, face)) in self.faces.iter().enumerate() {
+        for (i, (corners, edge)) in self.faces.iter().enumerate() {
             for (a, b) in sides(corners) {
-                if a.0.distance(b.0) < 0.01 {
+                if a.0.distance(b.0) < 0.01 && (a.1 - b.1).abs() < 0.01 {
                     continue;
                 }
-                let other = self.faces[i + 1..].iter().find(|(others, other)| {
-                    other != face
+                let other = self.faces[i + 1..].iter().position(|(others, other)| {
+                    other != edge
                         && sides(others).iter().any(|(c, d)| {
-                            (same(a.0, c.0) && same(b.0, d.0)) || (same(a.0, d.0) && same(b.0, c.0))
+                            (same(a.0, c.0) && same(b.0, d.0) && (a.1 - c.1).abs() < SAME)
+                                || (same(a.0, d.0) && same(b.0, c.0) && (a.1 - d.1).abs() < SAME)
                         })
                 });
-                let Some(&(_, other)) = other else { continue };
-                let (face, other) = (*face, other);
-                let kind = match (self.ends[face], self.ends[other]) {
+                let Some(other) = other.map(|k| k + i + 1) else {
+                    continue;
+                };
+                let (kind, slope) = match (upright[i], upright[other]) {
                     (true, true) => continue,
-                    (true, false) => Kind::Rake(face),
-                    (false, true) => Kind::Rake(other),
+                    (true, false) => (Kind::Rake(*edge), other),
+                    (false, true) => (Kind::Rake(self.faces[other].1), i),
                     (false, false) => {
                         // A step off the crease into this face: the roof
                         // there is this face's plane, the lower of the two
@@ -103,18 +115,21 @@ impl Creases<'_> {
                         let middle = (a.0 + b.0) / 2.0;
                         let centre = (corners[0].0 + corners[1].0 + corners[2].0) / 3.0;
                         let step = middle + (centre - middle).normalize_or_zero() * 0.05;
-                        let (here, there) = (self.inwards(face, step), self.inwards(other, step));
+                        let (here, there) = (self.time_at(i, step), self.time_at(other, step));
                         if (here - there).abs() < 1e-5 {
                             continue;
                         }
                         if here < there {
-                            Kind::Ridge
+                            (Kind::Ridge, i)
                         } else {
-                            Kind::Valley
+                            (Kind::Valley, i)
                         }
                     }
                 };
-                let slope = if self.ends[face] { other } else { face };
+                if a.0.distance(b.0) < 0.01 {
+                    // Upright: where two gable walls meet.
+                    continue;
+                }
                 out.push(Crease {
                     ends: [a, b],
                     kind,
@@ -125,20 +140,26 @@ impl Creases<'_> {
         out
     }
 
-    /// How steeply edge `face`'s slope falls away from the line `a` to
-    /// `b` (on the roof's top), seen along the line: rise over run across
-    /// a profile swept along it.
+    /// How steeply the sloping triangle `face` (in `faces`) falls away
+    /// from the line `a` to `b` (on the roof's top), seen along the line:
+    /// rise over run across a profile swept along it.
     fn fall(&self, face: usize, a: Vec3, b: Vec3) -> f64 {
         let along = (b - a).normalize_or_zero().as_dvec3();
-        let n = self.normal(face).as_dvec2() * self.rise as f64;
-        let normal = DVec3::new(-n.x, 1.0, -n.y).normalize();
+        let [p, q, r] = self.faces[face].0.map(|c| self.on_top(c).as_dvec3());
+        let mut normal = (q - p).cross(r - p).normalize_or_zero();
+        if normal.y < 0.0 {
+            normal = -normal;
+        }
+        if normal.y < 1e-6 {
+            return 6.0;
+        }
         // The profile's X (level, square to the line) and Y.
         let x = along.cross(DVec3::Y).normalize_or_zero();
         let y = x.cross(along);
         let trace = along.cross(normal);
         let (across, up) = (trace.dot(x), trace.dot(y));
         if across.abs() < 1e-6 {
-            return self.rise as f64;
+            return (normal.x.hypot(normal.z) / normal.y).min(6.0);
         }
         (up / across).abs().min(6.0)
     }
@@ -170,7 +191,9 @@ impl Creases<'_> {
                             (p.distance(a) < 0.01 && q.distance(b) < 0.01)
                                 || (p.distance(b) < 0.01 && q.distance(a) < 0.01)
                         })
-                        .map_or(self.rise as f64, |(c, _)| self.fall(c.face, a, b));
+                        .map_or(self.profile.rise_at(0.0) as f64, |(c, _)| {
+                            self.fall(c.face, a, b)
+                        });
                     (points, closed, fall)
                 })
                 .collect()
@@ -179,7 +202,8 @@ impl Creases<'_> {
             closed,
             ..sweeps::open()
         };
-        if roof.ridge_caps {
+        // Roofing materials: a covering has ridge and hip caps of its own.
+        if roof.ridge_caps && !roof.covering.caps_ridges() {
             for (points, closed, fall) in runs(Kind::Ridge) {
                 // A shallow upside-down V on the crease, its wings lying
                 // on the slopes.
@@ -236,9 +260,10 @@ impl Creases<'_> {
     /// roof's top, out over the gable.
     fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, creases: &[Crease]) {
         let n = self.outer.len();
-        let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
         let fascia = sweeps::profile_of(Moulding::Fascia);
-        for edge in (0..n).filter(|&i| self.ends[i]) {
+        let raked = |edge: usize| creases.iter().any(|c| c.kind == Kind::Rake(edge));
+        for edge in (0..n).filter(|&i| raked(i)) {
             let start = self.outer[edge];
             let d = (self.outer[(edge + 1) % n] - start).normalize_or_zero();
             // Its corners along the edge, in order.
@@ -252,12 +277,13 @@ impl Creases<'_> {
             if points.len() < 2 {
                 continue;
             }
-            // On down the eaves' end to their edge, where an eave meets it,
-            // cut there upright to butt against the back of the eave's
-            // fascia (which runs on past it, `roof_edges`).
+            // On down the eaves' end to their edge, where an eave meets it
+            // (a gable standing on the walls, not one on a Dutch gable's
+            // hips), cut there upright to butt against the back of the
+            // eave's fascia (which runs on past it, `roof_edges`).
             let o = self.overhang;
             let (mut start_cut, mut end_cut) = (None, None);
-            if o > 0.01 {
+            if o > 0.01 && self.ends[edge] {
                 let before = (edge + n - 1) % n;
                 if !self.ends[before] {
                     points.insert(0, (points[0].0 - self.normal(before) * o, -o));
@@ -291,6 +317,15 @@ impl Creases<'_> {
 }
 
 impl Creases<'_> {
+    /// Every crease on the roof's top: its ends and what it is (for
+    /// `roof_faces.rs`).
+    pub(super) fn lines(&self) -> Vec<(Vec3, Vec3, Kind)> {
+        self.creases()
+            .into_iter()
+            .map(|c| (self.on_top(c.ends[0]), self.on_top(c.ends[1]), c.kind))
+            .collect()
+    }
+
     /// The peak of each gable, for the ornaments there
     /// (`gable_accents.rs`): where its rake boards (or, with `fascia`
     /// off, the roof slab `thickness` thick) meet over the ridge, on the
@@ -298,9 +333,7 @@ impl Creases<'_> {
     pub(super) fn gable_peaks(&self, fascia: bool, thickness: f32) -> Vec<gable_accents::Peak> {
         let n = self.outer.len();
         let creases = self.creases();
-        let pitch = self.rise.atan();
         (0..n)
-            .filter(|&i| self.ends[i])
             .filter_map(|edge| {
                 let start = self.outer[edge];
                 let along = (self.outer[(edge + 1) % n] - start).normalize_or_zero();
@@ -310,6 +343,17 @@ impl Creases<'_> {
                     .flat_map(|c| c.ends)
                     .collect();
                 let peak = points.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+                // The pitch of the rake up to the peak.
+                let pitch = creases
+                    .iter()
+                    .filter(|c| c.kind == Kind::Rake(edge))
+                    .find(|c| c.ends.iter().any(|e| e.0.distance(peak.0) < 0.01))
+                    .map(|c| {
+                        let (a, b) = (self.on_top(c.ends[0]), self.on_top(c.ends[1]));
+                        let run = Vec2::new(b.x - a.x, b.z - a.z).length();
+                        (b.y - a.y).abs().atan2(run.max(1e-6))
+                    })
+                    .unwrap_or_else(|| self.profile.rise_at(peak.1).atan());
                 let reach = |p: &(Vec2, f32)| (p.0 - start).dot(along);
                 let (low, high) = points.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
                     (lo.min(reach(p)), hi.max(reach(p)))

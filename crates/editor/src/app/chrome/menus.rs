@@ -514,21 +514,12 @@ impl EditorApp {
                 self.delete_selected();
             }
             ui.separator();
-            let search =
-                egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Search Everything…")))
-                    .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
+            // One search for everything: commands, objects, files and
+            // settings. Ctrl+Shift+P and Ctrl+P open the same list (the first
+            // with `>` typed, for commands only), so they have no items here.
+            let search = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Search…")))
+                .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
             if ui.add(search).clicked() {
-                self.palette.toggle();
-            }
-            let palette = egui::Button::new(item(ui, icons::COMMAND, tr("Command Palette")))
-                .shortcut_text(crate::shortcuts::Action::Palette.menu_text(ui.ctx()));
-            if ui.add(palette).clicked() {
-                self.palette.toggle_commands();
-            }
-            let quick =
-                egui::Button::new(item(ui, icons::FILE_MAGNIFYING_GLASS, tr("Quick Open…")))
-                    .shortcut_text(crate::shortcuts::Action::QuickOpen.menu_text(ui.ctx()));
-            if ui.add_enabled(self.project.is_some(), quick).clicked() {
                 self.palette.toggle();
             }
             let find = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Find in Scripts…")))

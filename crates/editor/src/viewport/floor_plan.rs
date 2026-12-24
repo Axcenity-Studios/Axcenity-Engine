@@ -477,6 +477,39 @@ fn round_to(value: f32, step: f32) -> f32 {
     }
 }
 
+/// The wall corner of `plan` nearest any of `points`, if one is closer
+/// to it than the thickness of a wall that ends there, leaving out `skip`
+/// and the run's own start `from`. The point under the mouse counts as
+/// well as the snapped one, since a turn rounded to `ANGLE_STEP` can carry
+/// a long wall's end well past the corner the mouse is on.
+fn near_corner(
+    plan: &Plan,
+    points: [Option<Vec2>; 2],
+    from: Option<Vec2>,
+    skip: &[WallEnd],
+) -> Option<Vec2> {
+    let join = axcenity_procedural::floor_plan::JOIN;
+    plan.walls
+        .iter()
+        .flat_map(|wall| {
+            [((wall.id, true), wall.start), ((wall.id, false), wall.end)]
+                .map(|(end, at)| (end, at, wall.thickness))
+        })
+        .filter(|(end, at, _)| {
+            !skip.contains(end) && from.is_none_or(|from| from.distance(*at) > join)
+        })
+        .filter_map(|(_, corner, thickness)| {
+            let away = points
+                .iter()
+                .flatten()
+                .map(|p| p.distance(corner))
+                .fold(f32::INFINITY, f32::min);
+            (away < thickness).then_some((away, corner))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, corner)| corner)
+}
+
 /// Every wall end of `plan` within `JOIN` of `at`.
 fn ends_at(plan: &Plan, at: Vec2) -> Vec<WallEnd> {
     let join = axcenity_procedural::floor_plan::JOIN;
@@ -761,6 +794,34 @@ impl PlanInput {
         })
     }
 
+    /// [`Self::snap`] for a wall's corner: a point on the grid or on a
+    /// wall that is nearly on a corner goes onto it, so two walls never
+    /// stop just short of each other and leave a notch (Paul's hand test
+    /// 2026-12-23).
+    fn snap_corner(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        pointer: egui::Pos2,
+        from: Option<Vec2>,
+        skip: &[WallEnd],
+        free: bool,
+    ) -> Option<Snapped> {
+        let snapped = self.snap(screen, plan, pointer, from, skip, free)?;
+        if !matches!(snapped.kind, SnapKind::Grid | SnapKind::Wall(_)) {
+            return Some(snapped);
+        }
+        let ground = on_ground(plan, screen.ray(pointer));
+        Some(
+            near_corner(plan, [Some(snapped.at), ground], from, skip).map_or(snapped, |at| {
+                Snapped {
+                    at,
+                    kind: SnapKind::Corner,
+                }
+            }),
+        )
+    }
+
     /// The wall a new opening would go in under `pointer`, and how far
     /// along it: the wall the mouse points at, or whose line it's near.
     fn opening_spot(
@@ -891,8 +952,8 @@ impl PlanInput {
             ),
             PlanTool::Wall => {
                 let from = self.chain.map(|(_, at)| at);
-                self.hover =
-                    over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
+                self.hover = over
+                    .and_then(|p| self.snap_corner(screen, &plan, p, from, &[], modifiers.shift));
                 let reference =
                     from.map_or(Vec2::X, |from| line_before(&plan, PlanTool::Wall, from));
                 let clicked = clicked || self.place_typed(from, typed_length, reference);
@@ -927,8 +988,8 @@ impl PlanInput {
                 }
             }
             PlanTool::Room => {
-                self.hover =
-                    over.and_then(|p| self.snap(screen, &plan, p, None, &[], modifiers.shift));
+                self.hover = over
+                    .and_then(|p| self.snap_corner(screen, &plan, p, None, &[], modifiers.shift));
                 if pressed && over.is_some() {
                     self.room_from = self.hover.map(|h| h.at);
                     return (None, true);
@@ -1272,7 +1333,7 @@ impl PlanInput {
         match drag {
             Drag::Elsewhere => (None, false),
             Drag::Corner { ends } => {
-                self.hover = self.snap(screen, plan, pointer, None, &ends, modifiers.shift);
+                self.hover = self.snap_corner(screen, plan, pointer, None, &ends, modifiers.shift);
                 let Some(to) = self.hover.map(|h| h.at) else {
                     return (None, true);
                 };
@@ -2432,6 +2493,43 @@ mod tests {
         assert!((feet - 12.5 * 0.3048 / 0.35).abs() < 1e-3, "{feet}");
         assert_eq!(typed_length_of("-3"), None);
         assert_eq!(typed_length_of("ab"), None);
+    }
+
+    #[test]
+    fn a_wall_ending_nearly_on_a_corner_joins_it_instead_of_stopping_short() {
+        let (ctx, mut world, plan) = setup();
+        // Thick walls, so a point can be within a wall's thickness of a
+        // corner and still too far from it on screen to snap to it.
+        world
+            .set_property(plan, "WallThickness", Value::Number(3.0))
+            .unwrap();
+        add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        add_wall(&mut world, plan, Vec2::new(10.0, 0.0), Vec2::new(10.0, 8.0));
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (10.0, 8.0)).is_empty());
+        // Too far from the corner on screen to snap to it as the mouse
+        // passes, and the turn rounded to 15 degrees with its length on
+        // the grid would end at (2.9, 0.9): more than a wall's thickness
+        // off.
+        let near = (2.2, 1.6);
+        assert!(spot(near).distance(spot((0.0, 0.0))) > CORNER_POINTS);
+        let made = click(&ctx, &mut input, &world, plan, near);
+        let [PlanAction::AddWalls { corners, .. }] = made.as_slice() else {
+            panic!("{made:?}");
+        };
+        assert_eq!(corners, &vec![Vec2::new(10.0, 8.0), Vec2::ZERO]);
+        // Joined there, so the run ends.
+        assert!(!input.drawing());
+        // Further off than a wall's thickness, a point stays where it is.
+        assert!(click(&ctx, &mut input, &world, plan, (10.0, 8.0)).is_empty());
+        let made = click(&ctx, &mut input, &world, plan, (4.0, 3.0));
+        let [PlanAction::AddWalls { corners, .. }] = made.as_slice() else {
+            panic!("{made:?}");
+        };
+        assert_ne!(corners[1], Vec2::ZERO);
     }
 
     #[test]

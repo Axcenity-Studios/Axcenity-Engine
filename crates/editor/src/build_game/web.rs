@@ -107,7 +107,12 @@ fn readme(name: &str, zip: &str) -> String {
          \n\
          In a browser the game runs on one thread. Its saves and settings are kept in the\n\
          browser for this page's address: moving the game to another address starts them\n\
-         afresh.\n"
+         afresh.\n\
+         \n\
+         Multiplayer: browsers can't use the game's UDP port, so start the server with\n\
+         --websocket <port> (axcenity-server, or the player with --host) and open the page\n\
+         with ?join=ws://<server address>:<port>. That isn't encrypted: on the internet, put a\n\
+         web server with a certificate in front of the port and use its wss:// address.\n"
     )
 }
 
@@ -582,5 +587,6 @@ mod tests {
         assert!(text.contains("python3 -m http.server"));
         assert!(text.contains("Hello Part-web.zip"));
         assert!(text.contains("WebGPU"));
+        assert!(text.contains("?join=ws://"));
     }
 }

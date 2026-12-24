@@ -41,10 +41,13 @@ pub enum Slot {
     AmbientOcclusion,
     Opacity,
     Specular,
+    /// Drawn as depth up close (parallax), from its red; not with an
+    /// opacity map.
+    Height,
 }
 
 impl Slot {
-    pub const ALL: [Slot; 8] = [
+    pub const ALL: [Slot; 9] = [
         Slot::Color,
         Slot::Normal,
         Slot::Metalness,
@@ -53,6 +56,7 @@ impl Slot {
         Slot::AmbientOcclusion,
         Slot::Opacity,
         Slot::Specular,
+        Slot::Height,
     ];
 
     /// Its SurfaceAppearance property.
@@ -66,6 +70,7 @@ impl Slot {
             Slot::AmbientOcclusion => "AmbientOcclusionMap",
             Slot::Opacity => "OpacityMap",
             Slot::Specular => "SpecularMap",
+            Slot::Height => "HeightMap",
         }
     }
 
@@ -80,6 +85,7 @@ impl Slot {
             Slot::AmbientOcclusion => "Occlusion",
             Slot::Opacity => "Opacity",
             Slot::Specular => "Specular",
+            Slot::Height => "Height",
         }
     }
 }
@@ -90,7 +96,7 @@ pub struct MaterialMaps {
     /// The material's name in the model.
     pub material: String,
     /// One per [`Slot`], in [`Slot::ALL`] order.
-    pub files: [Option<MapFile>; 8],
+    pub files: [Option<MapFile>; 9],
     pub normal_directx: bool,
     pub metalness_channel: Channel,
     pub roughness_channel: Channel,
@@ -98,6 +104,8 @@ pub struct MaterialMaps {
     pub occlusion_channel: Channel,
     pub opacity_channel: Channel,
     pub invert_opacity: bool,
+    /// How deep the height map is drawn, in units (`ParallaxDepth`).
+    pub parallax_depth: f32,
     pub normal_strength: f32,
     pub occlusion_strength: f32,
 }
@@ -130,6 +138,7 @@ impl MaterialMaps {
                 map_file(&material.occlusion_texture),
                 map_file(&material.opacity_texture),
                 file(&material.specular_texture),
+                map_file(&material.height_texture),
             ],
             normal_directx: material.normal_flip_green,
             metalness_channel: channel(&material.metalness_texture, Channel::Red),
@@ -138,6 +147,7 @@ impl MaterialMaps {
             occlusion_channel: channel(&material.occlusion_texture, Channel::Red),
             opacity_channel: channel(&material.opacity_texture, Channel::Alpha),
             invert_opacity: inverted(&material.opacity_texture),
+            parallax_depth: material.parallax_depth,
             normal_strength: material.normal_scale,
             occlusion_strength: material.occlusion_strength,
         }
@@ -202,6 +212,10 @@ impl MaterialMaps {
             ),
             ("OpacityChannel", channel(self.opacity_channel)),
             ("InvertOpacity", Value::Bool(self.invert_opacity)),
+            (
+                "ParallaxDepth",
+                Value::Number(f64::from(self.parallax_depth)),
+            ),
         ]);
         properties
     }
@@ -257,6 +271,32 @@ mod tests {
         assert_eq!(
             get("ColorMap"),
             Some(Value::String(format!("assets/models/pyramid/{color}")))
+        );
+        // A height map, as a scanned asset's displacement map gives it.
+        maps.set_file(
+            Slot::Height,
+            Some(MapFile::Model("rock_Displacement.jpg".into())),
+        );
+        maps.parallax_depth = 0.08;
+        let properties = maps.properties(|file| match file {
+            MapFile::Model(path) => Some(format!("assets/models/pyramid/{path}")),
+            MapFile::Picked(_) => None,
+        });
+        let value = |name| {
+            properties
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(
+            value("HeightMap"),
+            Some(Value::String(
+                "assets/models/pyramid/rock_Displacement.jpg".into()
+            ))
+        );
+        assert_eq!(
+            value("ParallaxDepth"),
+            Some(Value::Number(f64::from(0.08_f32)))
         );
         assert_eq!(
             get("RoughnessMap"),

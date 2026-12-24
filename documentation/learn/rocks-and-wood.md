@@ -11,7 +11,7 @@ Axcenity makes natural debris for you: boulders, rocks, stones, pebbles, flat sl
 
 Every piece is made for one of six environments:
 
-- **Forest**: grey granite with moss on top; dark, damp wood.
+- **Forest**: light grey granite with thick cushions of olive moss on top; weathered wood with bracket fungi and small mushrooms on logs and stumps.
 - **Desert**: layered sandstone dusted with sand; sun-bleached dry wood.
 - **Snow**: grey granite under a soft cap of snow; dark wet wood.
 - **Riverbed**: smooth, water-worn stones; pale driftwood.
@@ -62,6 +62,7 @@ Every rock and stick in your scene changes to the same piece made for snow: the 
 
 ## Good to know
 
+- Sticks and branches lie bent and knotted, with snapped ends and broken twig stubs, and settle a little into the ground they lie on. Logs and stumps in a forest, on a mountain or in the snow grow bracket fungi: set `fungi` lower in its recipe for fewer.
 - One unit is 0.35 m. A boulder starts 5 units across, a rock 2, a stone 0.7 and a pebble 0.25.
 - A recipe is a plain text file. If you change its `size` or `seed` by hand, the model is made again the next time you insert that piece.
 - To find a piece's settings, hover any slider: a line says what it does, and the words under it say what each end looks like.
