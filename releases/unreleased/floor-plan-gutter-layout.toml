@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans get fewer gutters and downspouts"
+details = "New roofs now place gutters and downspouts the way a builder would: short eaves, such as over a porch, a small wing or a bay, get no gutter, and a gutter gets one downspout for about every 12 m instead of one at each end. The roof's Gutter layout setting switches between Automatic and At every end, the old layout. Houses saved before this keep their gutters until you change the setting."
+features = ["editor.floor-plans"]
+prs = [1437]

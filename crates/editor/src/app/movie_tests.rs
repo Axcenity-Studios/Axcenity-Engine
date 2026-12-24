@@ -93,7 +93,7 @@ fn the_sequencer_opens_the_render_movie_window_with_its_sections() {
 
     // With one, every format, and the default becomes a video named after
     // the sequence in the project's movies folder.
-    app.movie = Default::default();
+    *app.movie = Default::default();
     app.open_render_movie();
     app.movie.set_ffmpeg(Some(an_ffmpeg()));
     let shown = texts(&ctx, |ui| app.frame(ui, None));

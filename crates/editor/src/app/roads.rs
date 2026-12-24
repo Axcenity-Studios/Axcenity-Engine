@@ -114,7 +114,7 @@ pub(in crate::app) const ASPHALT_COVERS: f32 = 1.2 / 0.35;
 
 /// The asphalt maps older engines wrote into a project: each one's file,
 /// length and FNV-1a hash, so an unchanged copy is replaced by today's.
-pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 5] = [
+pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 6] = [
     // The smoother Clean Asphalt photo, before 2026-12-24.
     (
         "assets/roads/textures/asphalt_color.jpg",
@@ -142,6 +142,13 @@ pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 5] = [
         "assets/roads/textures/asphalt_rough_ao.jpg",
         404_208,
         0x2412_9fbd_895f_4602,
+    ),
+    // Its pale stones toned down, in the photo's darker grey (its other
+    // maps are unchanged since).
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        457_871,
+        0x4492_7859_eca5_e91c,
     ),
 ];
 
@@ -197,6 +204,68 @@ pub(in crate::app) fn refresh_old_asphalt(folder: &Path) -> Vec<String> {
 /// they're laid.
 fn cobblestone_material() -> axcenity_assets::MaterialFile {
     photographed_material(&COBBLESTONE_MAPS, 2.4 / 0.35, Some(90.0))
+}
+
+/// The broom-finished concrete a sidewalk's slabs are drawn with
+/// (`assets/roads/textures/sidewalk.py` makes it), by the path each map
+/// is written to in a project.
+const SIDEWALK_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/sidewalk_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_rough_ao.jpg"),
+    ),
+];
+
+/// The sidewalk concrete's material file: its maps cover a slab, 1.5 m
+/// (4.3 units), each way, the broom's strokes running across the walk.
+fn sidewalk_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&SIDEWALK_MAPS, 1.5 / 0.35, None)
+}
+
+/// The brick pavers of a planting strip (`assets/roads/textures/pavers.py`
+/// makes them), by the path each map is written to in a project.
+const PAVER_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/pavers_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/pavers_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/pavers_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_rough_ao.jpg"),
+    ),
+];
+
+/// The brick pavers' material file: its maps cover 1.2 m (3.4 units)
+/// each way, six pavers along and twelve courses across. Their joints
+/// must line up, so only lighter and darker patches hide its repeats.
+fn paver_material() -> axcenity_assets::MaterialFile {
+    axcenity_assets::MaterialFile {
+        keep_joints_lined_up: Some(true),
+        ..photographed_material(&PAVER_MAPS, 1.2 / 0.35, None)
+    }
+}
+
+/// The street materials a road's pieces can be drawn in, written into a
+/// project when they're first used: each one's material file, maps and
+/// material.
+fn street_materials() -> [Photographed; 2] {
+    use axcenity_procedural::streetscape::{PAVER_MATERIAL, SIDEWALK_MATERIAL};
+    [
+        (&SIDEWALK_MAPS, SIDEWALK_MATERIAL, sidewalk_material()),
+        (&PAVER_MAPS, PAVER_MATERIAL, paver_material()),
+    ]
 }
 
 /// A photographed surface: its maps (by the path they're written to), its
@@ -441,7 +510,52 @@ impl EditorApp {
                     self.draw_road_grid(preset, &lines);
                 }
             }
+            RoadAction::Roundabout(ring) => {
+                if let Some(preset) = self.road_tool {
+                    self.draw_roundabout(preset, &ring);
+                }
+            }
         }
+    }
+
+    /// A roundabout's ring of `preset` road through `ring` (round to its
+    /// first point again), as one undo step: one way, so no centre line,
+    /// no crossings of its own, and every road meeting it gives way.
+    /// Selects it.
+    pub(super) fn draw_roundabout(
+        &mut self,
+        preset: PathPreset,
+        ring: &[Vec3],
+    ) -> Option<InstanceId> {
+        if self.playing() || ring.len() < 3 {
+            return None;
+        }
+        let before = self.world.clone();
+        let (path, spline_name, _) = self.lay_road(preset, ring, true, false)?;
+        let none = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".to_owned(),
+            item: "None".to_owned(),
+        });
+        for (name, value) in [
+            ("Roundabout", Value::Bool(true)),
+            ("CenterLine", none),
+            ("Crosswalks", Value::Bool(false)),
+        ] {
+            let _ = self.world.set_property(path, name, value);
+        }
+        self.history.record_world(
+            &mut self.world,
+            format!("Draw {} Roundabout", preset.name()),
+            before,
+        );
+        self.generate_frame();
+        self.select_from_viewport(Some(path));
+        self.output.info(tr_args(
+            "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its \
+             points to change it.",
+            &[("name", &spline_name)],
+        ));
+        Some(path)
     }
 
     /// A road set up as `preset` through `points`: a Spline, its points and
@@ -582,6 +696,66 @@ impl EditorApp {
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
             .is_some_and(|applied| applied.samples > 0);
         Some((path, spline_name, shaped))
+    }
+
+    /// Writes the street materials ([`street_materials`]: the sidewalk's
+    /// broom-finished concrete, a planting strip's brick pavers) into the
+    /// project, each once, when a road's pieces first use it and it isn't
+    /// there (a project's own edit is kept). Run after the generators.
+    pub(super) fn install_used_street_materials(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // The material files known to be in a project, so each is looked
+        // for once.
+        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<&'static str>)>> =
+            std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
+            *there = Some((project.clone(), Vec::new()));
+        }
+        let Some((_, known)) = there.as_mut() else {
+            return;
+        };
+        let materials = street_materials();
+        if known.len() == materials.len() {
+            return;
+        }
+        let mut used: Vec<&'static str> = Vec::new();
+        for path in self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        }) {
+            let Some(path) = self.world.get(path) else {
+                continue;
+            };
+            for &child in path.children() {
+                let variant = self
+                    .world
+                    .get(child)
+                    .and_then(|part| part.property("MaterialVariant"))
+                    .and_then(Value::as_str);
+                if let Some((_, file, _)) = materials
+                    .iter()
+                    .find(|(_, file, _)| Some(*file) == variant && !known.contains(file))
+                    && !used.contains(file)
+                {
+                    used.push(file);
+                }
+            }
+        }
+        for (maps, file, material) in &materials {
+            if !used.contains(file) {
+                continue;
+            }
+            // Not tried again every frame, whether it's written or not.
+            known.push(file);
+            match write_photographed(&project, maps, file, material) {
+                Ok(()) => self.assets.forget(file),
+                Err(error) => self.output.warning(format!(
+                    "The street's material {file} couldn't be written: {error}."
+                )),
+            }
+        }
     }
 
     /// Writes into the project the pictures of the wear decals roads have

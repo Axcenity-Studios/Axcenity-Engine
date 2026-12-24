@@ -198,6 +198,8 @@ pub(in crate::floor_plan) fn relief_block(
     // Not on a corner's post (`cladding::skin`), too narrow to carry any.
     for piece in pieces
         .iter()
+        // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
+        .filter(|block| matches!(block.look, Look::Part { .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
     {
@@ -502,6 +504,7 @@ fn of_body(
             material,
             color,
             variant,
+            transparency: 0.0,
         })),
     })
 }

@@ -69,6 +69,9 @@ pub enum Event {
     TagAdded(u32),
     /// `CollectionService:GetInstanceRemovedSignal(tag)`, by the tag's number.
     TagRemoved(u32),
+    /// `climate:GetTimeSignal(hour)`: fires each day as the Climate's clock
+    /// passes that time, by its minute of the day (0 to 1439).
+    ClockTime(u32),
 }
 
 /// The marker, attribute and tag names signals were asked for, so an
@@ -248,6 +251,22 @@ pub fn fire_event(lua: &Lua, owner: Owner, event: Event, args: impl IntoLuaMulti
     fire_handlers(lua, (owner, event), None, args);
 }
 
+/// The minutes of the day `owner`'s `GetTimeSignal` handlers wait for.
+pub fn clock_minutes(lua: &Lua, owner: Owner) -> Vec<u32> {
+    let Some(connections) = lua.app_data_ref::<Connections>() else {
+        return Vec::new();
+    };
+    connections
+        .handlers
+        .range((owner, Event::Named(""))..)
+        .take_while(|((other, _), _)| *other == owner)
+        .filter_map(|((_, event), handlers)| match event {
+            Event::ClockTime(minute) if !handlers.is_empty() => Some(*minute),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Whether any of `owner`'s events has a handler, so firing its change
 /// events can be skipped when none has.
 pub fn has_handlers(lua: &Lua, owner: Owner) -> bool {
@@ -330,6 +349,7 @@ fn event_label(lua: &Lua, (owner, event): EventKey) -> String {
         Event::AttributeChanged(_) => "AttributeChanged".to_owned(),
         Event::TagAdded(_) => "InstanceAdded".to_owned(),
         Event::TagRemoved(_) => "InstanceRemoved".to_owned(),
+        Event::ClockTime(_) => "TimeReached".to_owned(),
     };
     format!("{owner}.{event}")
 }
@@ -379,6 +399,9 @@ impl UserData for LuaSignal {
                 Event::AttributeChanged(_) => "Signal AttributeChanged".to_owned(),
                 Event::TagAdded(_) => "Signal InstanceAdded".to_owned(),
                 Event::TagRemoved(_) => "Signal InstanceRemoved".to_owned(),
+                Event::ClockTime(minute) => {
+                    format!("Signal TimeReached {:02}:{:02}", minute / 60, minute % 60)
+                }
             })
         });
         // `part.Touched == part.Touched` is true, although each read makes a new value.

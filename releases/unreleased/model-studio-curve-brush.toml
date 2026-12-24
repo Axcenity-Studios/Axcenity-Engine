@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio lays tubes and copies along curves drawn on a sculpt"
+details = "Turn on Draw curves in the Sculpt panel and drag over the model: letting go lays a tube along the curve (cables, pipes, welds), or copies of a ball, box, cylinder, ring or another object in the file end to end along it (studs, stitches, chain links), bent to follow its turns. Each curve is a new object and one undo step, and you keep sculpting the same object."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1474]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

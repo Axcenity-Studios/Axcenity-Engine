@@ -81,9 +81,21 @@ fn a_covered_roof_draws_its_covering_tinted_by_its_color_caps_too() {
         .collect();
     let slabs: Vec<_> = parts.iter().filter(|p| p.name() == "Roof").collect();
     assert!(!slabs.is_empty());
+    let tint = |part: &axcenity_core::Instance| {
+        part.attributes()
+            .iter()
+            .find(|(name, _)| name.ends_with("_tint"))
+            .map(|(_, value)| value.clone())
+    };
     for slab in &slabs {
         assert_eq!(variant(slab).as_deref(), Some(file.as_str()));
-        assert_eq!(slab.property("Color"), Some(&Value::Color3(color)));
+        // A plain slab by its Color, one mitred where slopes meet (a
+        // model) by its material's tint.
+        if slab.class() == ClassName::MeshPart {
+            assert_eq!(tint(slab), Some(Value::Color3(color)));
+        } else {
+            assert_eq!(slab.property("Color"), Some(&Value::Color3(color)));
+        }
     }
     let caps = parts
         .iter()
@@ -91,12 +103,7 @@ fn a_covered_roof_draws_its_covering_tinted_by_its_color_caps_too() {
         .expect("ridge and hip tiles");
     assert_eq!(caps.class(), ClassName::MeshPart);
     assert_eq!(variant(caps).as_deref(), Some(file.as_str()));
-    let tint = caps
-        .attributes()
-        .iter()
-        .find(|(name, _)| name.ends_with("_tint"))
-        .map(|(_, value)| value.clone());
-    assert_eq!(tint, Some(Value::Color3(color)));
+    assert_eq!(tint(caps), Some(Value::Color3(color)));
     // Its own caps stand in for the plain RidgeCap.
     assert!(parts.iter().all(|p| p.name() != "RidgeCap"));
 }
@@ -124,6 +131,17 @@ fn every_roof_shapes_slabs_are_laid_along_their_slopes_plain_or_covered() {
             continue;
         }
         for slab in slabs {
+            // One mitred where slopes meet is a model, laid by its top's
+            // texture corners (all at the origin if never laid).
+            if let Look::Swept(swept) = &slab.look {
+                let laid = swept.body.uvs.iter().any(|uv| uv[0] != 0.0 || uv[1] != 0.0);
+                assert!(
+                    laid,
+                    "{shape:?} {covering:?}: a mitred slab not laid at {}",
+                    slab.center
+                );
+                continue;
+            }
             let Look::Part { place, .. } = &slab.look else {
                 panic!("{shape:?}: a slab that isn't a part");
             };
@@ -143,6 +161,11 @@ fn every_roof_shapes_slabs_are_laid_along_their_slopes_plain_or_covered() {
 fn drawn_on_top(slab: &crate::building::Block, world: glam::Vec3) -> glam::Vec2 {
     use crate::building::{Look, TILE_SIZE};
     use glam::{Vec2, Vec3};
+    // A slab mitred where slopes meet is a model: its top's own texture
+    // corners, laid in copies.
+    if let Some((_, uv)) = crate::floor_plan::roof_slabs::model_top(slab, world) {
+        return uv;
+    }
     let Look::Part { wedge, place, .. } = &slab.look else {
         panic!("a slab that isn't a part");
     };
@@ -199,9 +222,24 @@ fn courses_start_at_the_eave_and_the_picture_stands_up_the_slope_on_every_piece(
             // The slab under this face (its middle half its thickness under).
             let middle = (face.corners[0] + face.corners[1] + face.corners[2]) / 3.0;
             let Some(slab) = blocks.iter().filter(|b| b.name == "Roof").find(|b| {
-                (b.rotation * glam::Vec3::X).dot(n).abs() > 0.999
-                    && (middle - b.center).dot(n).abs() < 0.5
-                    && (middle - b.center).length() < b.size.max_element()
+                match crate::floor_plan::roof_slabs::model_slab(b) {
+                    // A mitred one: its top is this face's (its middle
+                    // on it).
+                    Some((normal, _)) => {
+                        normal.dot(n) > 0.999
+                            && crate::floor_plan::roof_slabs::model_top(b, middle).is_some_and(
+                                |(top, _)| {
+                                    let middle_of = (top[0] + top[1] + top[2]) / 3.0;
+                                    middle_of.distance(middle) < 1e-3
+                                },
+                            )
+                    }
+                    None => {
+                        (b.rotation * glam::Vec3::X).dot(n).abs() > 0.999
+                            && (middle - b.center).dot(n).abs() < 0.5
+                            && (middle - b.center).length() < b.size.max_element()
+                    }
+                }
             }) else {
                 continue;
             };

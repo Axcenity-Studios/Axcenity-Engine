@@ -768,8 +768,9 @@ pub fn scrub_box(
     // range, then back to a value.
     let mut out = match scale {
         Scale::Linear => drag(ui, &response, id, value, range),
-        Scale::Whole => drag(ui, &response, id, value, range)
-            .map(|(value, gesture)| (value.round(), gesture)),
+        Scale::Whole => {
+            drag(ui, &response, id, value, range).map(|(value, gesture)| (value.round(), gesture))
+        }
         Scale::Log => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
             .map(|(share, gesture)| (scale.value(share, range), gesture)),
     };

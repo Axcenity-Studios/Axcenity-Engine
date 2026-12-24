@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Traffic signal controller cabinets"
+details = "Insert a Signal Cabinet for the box at a signalled corner: aluminium with its door, latch handle, police door and louvres, on a concrete pad or strapped to a pole. Add a battery backup cabinet or the power meter beside it, or paint it."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1486]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

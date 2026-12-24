@@ -7,7 +7,9 @@
 //! again. `scene` draws with it, `script` and the editor's brush paint with
 //! it, and Bake carries it onto the baked parts ([`carry`]).
 
-use axcenity_core::surface_paint::{Bounds, DEFAULT_DETAIL, Face, MAX_PAINT_LAYERS, PaintMask};
+use axcenity_core::surface_paint::{
+    Bounds, DEFAULT_DETAIL, Face, MAX_PAINT_LAYERS, PaintMask, TILE, Weights,
+};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use glam::{Mat4, Quat, Vec2, Vec3};
 
@@ -308,6 +310,187 @@ pub fn carry(world: &mut World, owner: InstanceId, part: InstanceId) -> bool {
         }
     }
     world.set_parent(copy, Some(part)).is_ok()
+}
+
+/// Whether `part` holds nothing but its paint (a SurfacePaint with its
+/// PaintLayers), which a mesh merged from it can carry (Bake as Meshes).
+pub fn holds_only_paint(world: &World, part: InstanceId) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let children = instance.children();
+    children.len() == 1
+        && world.get(children[0]).is_some_and(|paint| {
+            paint.class() == ClassName::SurfacePaint
+                && paint.children().iter().all(|&layer| {
+                    world
+                        .get(layer)
+                        .is_some_and(|layer| layer.class() == ClassName::PaintLayer)
+                })
+        })
+}
+
+/// What tells a PaintLayer's look from another's: every property but its
+/// name, written out.
+fn look_key(world: &World, layer: InstanceId) -> String {
+    world.get(layer).map_or_else(String::new, |layer| {
+        layer
+            .properties()
+            .map(|(name, value)| format!("{name}={value:?};"))
+            .collect()
+    })
+}
+
+/// The looks of the layers `part`'s SurfacePaint paints with, in order
+/// (none if it has no paint or its paint is off): a mesh merged from parts
+/// paints with all their looks, at most [`MAX_PAINT_LAYERS`].
+pub fn paint_looks(world: &World, part: InstanceId) -> Vec<String> {
+    layers_of(world, part)
+        .into_iter()
+        .map(|layer| look_key(world, layer))
+        .collect()
+}
+
+/// `part`'s SurfacePaint's PaintLayers, if it's on.
+fn layers_of(world: &World, part: InstanceId) -> Vec<InstanceId> {
+    let Some(paint) = surface_paint_in(world, part) else {
+        return Vec::new();
+    };
+    let Some(instance) = world.get(paint) else {
+        return Vec::new();
+    };
+    if instance.property("Enabled").and_then(Value::as_bool) == Some(false) {
+        return Vec::new();
+    }
+    instance
+        .children()
+        .iter()
+        .copied()
+        .filter(|&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::PaintLayer)
+        })
+        .take(MAX_PAINT_LAYERS)
+        .collect()
+}
+
+/// Gives `merged`, a MeshPart made of `parts` (Bake as Meshes), the paint
+/// they had: one SurfacePaint with each look they painted with once (the
+/// first [`MAX_PAINT_LAYERS`]), its mask sliced as a model's and laid from
+/// every part's paint where its sides now are in the mesh. Returns whether
+/// it gave it any.
+pub fn merge_paint(world: &mut World, parts: &[InstanceId], merged: InstanceId) -> bool {
+    let Some(to) = frame_of(world, merged) else {
+        return false;
+    };
+    let mut looks: Vec<(String, InstanceId)> = Vec::new();
+    let mut detail: f32 = 0.0;
+    let mut sources = Vec::new();
+    for &part in parts {
+        let layers = layers_of(world, part);
+        let (Some(paint), Some(from)) = (surface_paint_in(world, part), frame_of(world, part))
+        else {
+            continue;
+        };
+        if layers.is_empty() {
+            continue;
+        }
+        // Each of its layers' place among the merged mesh's (0: none).
+        let mut places = [0usize; MAX_PAINT_LAYERS];
+        for (index, &layer) in layers.iter().enumerate() {
+            let key = look_key(world, layer);
+            let place = match looks.iter().position(|(seen, _)| *seen == key) {
+                Some(place) => place + 1,
+                None if looks.len() < MAX_PAINT_LAYERS => {
+                    looks.push((key, layer));
+                    looks.len()
+                }
+                None => 0,
+            };
+            places[index] = place;
+        }
+        let mask = mask_of(world, paint);
+        detail = detail.max(mask.detail());
+        sources.push((mask, from, places));
+    }
+    if sources.is_empty() {
+        return false;
+    }
+    let mut out = PaintMask::new(detail);
+    out.slice_for_model();
+    let detail = out.detail();
+    for (mask, from, places) in &sources {
+        let bounds = from.bounds();
+        // Several samples a source texel, so a turned side leaves no gaps.
+        let samples = ((detail / mask.detail()).ceil() as i32 * 2).clamp(2, 8);
+        for (key, texels) in mask.tiles() {
+            let face = key.face;
+            let (min, max) = bounds.rect(face);
+            let depth = bounds.depth(face);
+            let normal = to.direction_to_local(from.rotation * Vec3::from(face.direction()));
+            let onto = Face::facing(normal.to_array());
+            for (index, weights) in texels.iter().enumerate() {
+                if weights.iter().all(|&w| w == 0) {
+                    continue;
+                }
+                let mut moved: Weights = [0; MAX_PAINT_LAYERS];
+                for (layer, &weight) in weights.iter().enumerate() {
+                    if let Some(&place) = places.get(layer)
+                        && place > 0
+                    {
+                        moved[place - 1] = moved[place - 1].saturating_add(weight);
+                    }
+                }
+                let x = key.x * TILE + index as i32 % TILE;
+                let y = key.y * TILE + index as i32 / TILE;
+                for i in 0..samples {
+                    for j in 0..samples {
+                        let coords = [
+                            (x as f32 + (i as f32 + 0.5) / samples as f32) / mask.detail(),
+                            (y as f32 + (j as f32 + 0.5) / samples as f32) / mask.detail(),
+                        ];
+                        // Only what lies on the side itself.
+                        if coords[0] < min[0] - 1e-3
+                            || coords[0] > max[0] + 1e-3
+                            || coords[1] < min[1] - 1e-3
+                            || coords[1] > max[1] + 1e-3
+                        {
+                            continue;
+                        }
+                        let point =
+                            to.to_local(from.to_world(Vec3::from(face.point(coords, depth))));
+                        let point = point.to_array();
+                        let [u, v] = onto.coords(point);
+                        out.put(
+                            onto,
+                            (
+                                (u * detail).floor() as i32,
+                                (v * detail).floor() as i32,
+                                out.slice_of(onto, point),
+                            ),
+                            moved,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        return false;
+    }
+    let Ok(paint) = world.create(ClassName::SurfacePaint) else {
+        return false;
+    };
+    let _ = world.set_name(paint, "SurfacePaint");
+    let _ = world.set_property(paint, "Detail", Value::Number(detail.into()));
+    let _ = world.set_property(paint, "Data", Value::String(out.encode()));
+    for (_, layer) in looks {
+        if let Some(layer) = copy_tree(world, layer) {
+            let _ = world.set_parent(layer, Some(paint));
+        }
+    }
+    world.set_parent(paint, Some(merged)).is_ok()
 }
 
 /// A copy of `id` and everything in it, outside the tree.

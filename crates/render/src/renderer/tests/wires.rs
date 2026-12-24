@@ -204,4 +204,10 @@ fn a_wires_radius_rides_in_its_material_binding_with_standard_shading_only() {
     let mut toon = wire.clone();
     toon.material.shading = Shading::Toon(Default::default());
     assert_eq!(maps_uniform_of(&material_key(&toon)).levels[1], 0.0);
+    // A retroreflective wire keeps its radius beside its sheeting, which
+    // has a place of its own (lighting.wgsl's `retroreflection`).
+    let mut beaded = wire.clone();
+    beaded.material.retroreflection = 0.5;
+    let maps = maps_uniform_of(&material_key(&beaded));
+    assert_eq!((maps.levels[1], maps.levels[2]), (RADIUS, 0.5));
 }

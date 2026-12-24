@@ -40,20 +40,61 @@ pub(super) const FOLIAGE: u32 = u32::MAX - 1;
 /// in the same table. Must match `LEDGE_CORNERS` in shader.wgsl.
 pub(super) const LEDGES: u32 = u32::MAX - 2;
 
+/// `InstanceRaw::skin[1]` of an item drawn at rest whose corners' lowness
+/// (where water gathers, [`lowness_words`]) starts at `skin[0]` in the
+/// same table, a word a corner. Must match `LOW_CORNERS` in shader.wgsl.
+pub(super) const LOWS: u32 = u32::MAX - 3;
+
+/// Likewise for one with both, two words a corner: its ledge width, then
+/// its lowness ([`interleave`]). Must match `LEDGE_LOW_CORNERS` in
+/// shader.wgsl.
+pub(super) const LEDGES_AND_LOWS: u32 = u32::MAX - 4;
+
 /// The `skin[1]` that marks an item whose corners' data is in the table:
-/// [`FOLIAGE`] or [`LEDGES`].
+/// [`FOLIAGE`], [`LEDGES`], [`LOWS`] or [`LEDGES_AND_LOWS`].
 pub(super) fn at_rest_with_data(mark: u32) -> bool {
-    mark == FOLIAGE || mark == LEDGES
+    mark == FOLIAGE || mark == LEDGES || mark == LOWS || mark == LEDGES_AND_LOWS
 }
 
 /// The buffer of `gpu`'s that goes in the table, and the mark its items
-/// get: its foliage data, else its ledge widths.
+/// get: its foliage data, else its ledge widths and lowness.
 fn table_data(gpu: &GpuMesh) -> Option<(&wgpu::Buffer, u32)> {
     match (&gpu.foliage, &gpu.ledges) {
         (Some(foliage), _) => Some((foliage, FOLIAGE)),
-        (None, Some(ledges)) => Some((ledges, LEDGES)),
+        (None, Some(ledges)) => Some((ledges, gpu.ledges_mark)),
         (None, None) => None,
     }
+}
+
+/// `source`'s lowness ([`crate::MeshSource::lowness`]) as a word a
+/// corner, as [`pack`] packs foliage, or `None` for a mesh without it, with
+/// foliage data, or with the wrong number of values.
+pub(super) fn lowness_words(source: &dyn MeshSource) -> Option<Vec<u32>> {
+    let lowness = source.lowness();
+    if lowness.is_empty() || !source.foliage().is_empty() {
+        return None;
+    }
+    if lowness.len() != source.positions().len() {
+        log::warn!(
+            "mesh #{} marks where water gathers on {} of its {} corners, so it puddles as \
+             anything else does",
+            source.key(),
+            lowness.len(),
+            source.positions().len()
+        );
+        return None;
+    }
+    Some(pack(lowness))
+}
+
+/// Ledge widths and lowness, two words a corner, ledge first (for
+/// [`LEDGES_AND_LOWS`]).
+pub(super) fn interleave(ledges: &[u32], lows: &[u32]) -> Vec<u32> {
+    ledges
+        .iter()
+        .zip(lows)
+        .flat_map(|(&ledge, &low)| [ledge, low])
+        .collect()
 }
 
 /// The table grows in steps of this many bytes.
@@ -111,7 +152,8 @@ struct Place {
     first: u32,
     corners: u32,
     version: u64,
-    /// [`FOLIAGE`] or [`LEDGES`]: what its words are.
+    /// [`FOLIAGE`], [`LEDGES`], [`LOWS`] or [`LEDGES_AND_LOWS`]: what its
+    /// words are.
     mark: u32,
 }
 
@@ -249,9 +291,12 @@ impl FoliageTable {
         view_casters: &mut [ViewCasters],
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh>,
     ) {
+        // A mesh takes as many words as its buffer holds: one a corner, or
+        // two with both ledges and lowness.
         let with_data = |key: MeshKey| {
             mesh(key).and_then(|gpu| {
-                table_data(gpu).map(|(_, mark)| (key, gpu.vertex_count, gpu.version, mark))
+                table_data(gpu)
+                    .map(|(buffer, mark)| (key, (buffer.size() / 4) as u32, gpu.version, mark))
             })
         };
         let mut wanted: Vec<(MeshKey, u32, u64, u32)> = Vec::new();
@@ -369,6 +414,56 @@ mod tests {
         let words = pack(&[[1.0, 0.0, 0.5, 2.0], [-1.0, f32::NAN, 0.25, 1.0]]);
         assert_eq!(words[0], 0xFF | (128 << 16) | (0xFF << 24));
         assert_eq!(words[1], (64 << 16) | (0xFF << 24));
+    }
+
+    /// A road's marks of where water gathers go in a word a corner, beside
+    /// its ledge widths when it has them, ledge first; a mesh with foliage
+    /// data or marks on too few corners has none, and every mark is told
+    /// apart from the others and from a posed item's.
+    #[test]
+    fn a_roads_low_spots_go_in_beside_its_ledges() {
+        assert_eq!(interleave(&[1, 2], &[10, 20]), [1, 10, 2, 20]);
+        struct Marked(Vec<[f32; 4]>, Vec<[f32; 4]>);
+        impl MeshSource for Marked {
+            fn key(&self) -> u64 {
+                1
+            }
+            fn positions(&self) -> &[[f32; 3]] {
+                &[[0.0; 3]; 2]
+            }
+            fn normals(&self) -> &[[f32; 3]] {
+                &[[0.0, 1.0, 0.0]; 2]
+            }
+            fn uvs(&self) -> &[[f32; 2]] {
+                &[]
+            }
+            fn tangents(&self) -> &[[f32; 4]] {
+                &[]
+            }
+            fn indices(&self) -> &[u32] {
+                &[]
+            }
+            fn foliage(&self) -> &[[f32; 4]] {
+                &self.1
+            }
+            fn lowness(&self) -> &[[f32; 4]] {
+                &self.0
+            }
+        }
+        let low = vec![[1.0, 0.5, 0.0, 0.0], [0.0; 4]];
+        assert_eq!(
+            lowness_words(&Marked(low.clone(), Vec::new())),
+            Some(vec![0xFF | (128 << 8), 0])
+        );
+        assert_eq!(lowness_words(&Marked(low.clone(), low.clone())), None);
+        assert_eq!(lowness_words(&Marked(low[..1].to_vec(), Vec::new())), None);
+        assert_eq!(lowness_words(&Marked(Vec::new(), Vec::new())), None);
+        let marks = [FOLIAGE, LEDGES, LOWS, LEDGES_AND_LOWS];
+        assert!(marks.iter().all(|&mark| at_rest_with_data(mark)));
+        assert!(!at_rest_with_data(0) && !at_rest_with_data(1));
+        for (i, a) in marks.iter().enumerate() {
+            assert!(marks[i + 1..].iter().all(|b| a != b));
+        }
     }
 
     #[test]

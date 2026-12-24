@@ -1,0 +1,68 @@
+{
+  "de": {
+    "SPEED LIMIT sign": "Schild SPEED LIMIT",
+    "Second message": "Zweite Meldung",
+    "Speed limit": "Tempolimit",
+    "Speed shown": "Angezeigte Geschwindigkeit"
+  },
+  "es": {
+    "SPEED LIMIT sign": "Señal SPEED LIMIT",
+    "Second message": "Segundo mensaje",
+    "Speed limit": "Límite de velocidad",
+    "Speed shown": "Velocidad mostrada"
+  },
+  "fr": {
+    "SPEED LIMIT sign": "Panneau SPEED LIMIT",
+    "Second message": "Second message",
+    "Speed limit": "Limitation de vitesse",
+    "Speed shown": "Vitesse affichée"
+  },
+  "it": {
+    "SPEED LIMIT sign": "Cartello SPEED LIMIT",
+    "Second message": "Secondo messaggio",
+    "Speed limit": "Limite di velocità",
+    "Speed shown": "Velocità mostrata"
+  },
+  "ja": {
+    "SPEED LIMIT sign": "SPEED LIMIT 標識",
+    "Second message": "2つ目のメッセージ",
+    "Speed limit": "制限速度",
+    "Speed shown": "表示する速度"
+  },
+  "ko": {
+    "SPEED LIMIT sign": "SPEED LIMIT 표지판",
+    "Second message": "두 번째 메시지",
+    "Speed limit": "제한 속도",
+    "Speed shown": "표시 속도"
+  },
+  "pl": {
+    "SPEED LIMIT sign": "Znak SPEED LIMIT",
+    "Second message": "Drugi komunikat",
+    "Speed limit": "Ograniczenie prędkości",
+    "Speed shown": "Pokazywana prędkość"
+  },
+  "pt-BR": {
+    "SPEED LIMIT sign": "Placa SPEED LIMIT",
+    "Second message": "Segunda mensagem",
+    "Speed limit": "Limite de velocidade",
+    "Speed shown": "Velocidade mostrada"
+  },
+  "ru": {
+    "SPEED LIMIT sign": "Знак SPEED LIMIT",
+    "Second message": "Второе сообщение",
+    "Speed limit": "Ограничение скорости",
+    "Speed shown": "Показываемая скорость"
+  },
+  "tr": {
+    "SPEED LIMIT sign": "SPEED LIMIT levhası",
+    "Second message": "İkinci mesaj",
+    "Speed limit": "Hız sınırı",
+    "Speed shown": "Gösterilen hız"
+  },
+  "zh-Hans": {
+    "SPEED LIMIT sign": "SPEED LIMIT 标志",
+    "Second message": "第二条信息",
+    "Speed limit": "限速",
+    "Speed shown": "显示的速度"
+  }
+}

@@ -168,6 +168,8 @@ pub enum SketchAction {
         turn: Quat,
         /// How far the face it's on reaches from `origin`, to frame it.
         reach: f32,
+        /// The floor plan item it's on, which it goes in.
+        host: Option<InstanceId>,
     },
     /// Select this profile (or point).
     Pick(InstanceId),
@@ -192,6 +194,9 @@ pub enum SketchAction {
         turn: Quat,
         shape: Shape,
         name: Option<&'static str>,
+        /// The floor plan item the surface is on, which a new sketch
+        /// goes in (`Surface::host`).
+        host: Option<InstanceId>,
     },
     /// A hole drilled at `at` on the sketch.
     AddHole { sketch: InstanceId, at: DVec2 },
@@ -338,6 +343,8 @@ struct PlaceHover {
     reach: f32,
     /// The face's edges in the world, lit while hovered.
     loops: Vec<Vec<Vec3>>,
+    /// The floor plan item it's on.
+    host: Option<InstanceId>,
 }
 
 /// A sketch's plane, for turning between the plane and the world.
@@ -682,6 +689,7 @@ impl SketchInput {
                     turn: surface.turn,
                     shape,
                     name,
+                    host: surface.host,
                 }
             }
         })
@@ -1140,6 +1148,7 @@ impl SketchInput {
                         turn,
                         reach: facing::reach_of(world, part, turn),
                         loops,
+                        host: axcenity_procedural::plan_sketches::item_of(world, hit.part),
                     })
                 }
                 None => {
@@ -1157,6 +1166,7 @@ impl SketchInput {
                             turn: Quat::IDENTITY,
                             reach: facing::GROUND_REACH,
                             loops: Vec::new(),
+                            host: None,
                         }
                     })
                 }
@@ -1171,6 +1181,7 @@ impl SketchInput {
                     origin: hover.origin,
                     turn: hover.turn,
                     reach: hover.reach,
+                    host: hover.host,
                 }),
                 true,
             );

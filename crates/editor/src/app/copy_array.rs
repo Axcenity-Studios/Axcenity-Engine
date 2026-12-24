@@ -35,6 +35,11 @@ pub(crate) struct CopyRun {
 }
 
 impl CopyRun {
+    /// The copies have been moved, so a count can follow.
+    pub(super) fn ready(&self) -> bool {
+        self.step.is_some()
+    }
+
     pub(super) fn new(pairs: Vec<(InstanceId, InstanceId)>) -> Self {
         Self {
             pairs,

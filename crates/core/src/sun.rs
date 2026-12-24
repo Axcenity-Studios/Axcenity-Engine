@@ -10,13 +10,40 @@
 /// The direction toward the sun (x, y, z, unit length) at `clock_time`
 /// hours (wrapped into a day) and `latitude` degrees north of the equator.
 pub fn sun_direction(clock_time: f64, latitude: f64) -> [f64; 3] {
+    sun_direction_on(clock_time, latitude, 0.0)
+}
+
+/// [`sun_direction`] on a day whose sun stands `declination` degrees north
+/// of the equator (Lighting's `SunDeclination`: 0 at the equinoxes, about
+/// +23.4 in June): north of the equator a northern sun rises earlier,
+/// climbs higher and sets later. The sun turns round the sky's pole, which
+/// stands `latitude` degrees up toward the north (−Z), so with 0 this is
+/// the equinox day exactly.
+pub fn sun_direction_on(clock_time: f64, latitude: f64, declination: f64) -> [f64; 3] {
     let hour_angle = ((clock_time.rem_euclid(24.0) - 12.0) * 15.0).to_radians();
     let latitude = latitude.clamp(-90.0, 90.0).to_radians();
+    let declination = declination.clamp(-90.0, 90.0).to_radians();
+    let (along, toward_pole) = (declination.cos(), declination.sin());
     [
-        -hour_angle.sin(),
-        latitude.cos() * hour_angle.cos(),
-        latitude.sin() * hour_angle.cos(),
+        -hour_angle.sin() * along,
+        latitude.cos() * hour_angle.cos() * along + latitude.sin() * toward_pole,
+        latitude.sin() * hour_angle.cos() * along - latitude.cos() * toward_pole,
     ]
+}
+
+/// How many hours after noon the sun sets (and before noon it rises) on a
+/// day of `declination` at `latitude`, for the sun's middle at the
+/// horizon: 6 at the equinoxes, 12 all day long (the midnight sun) and 0
+/// all night long (the polar night).
+pub fn half_day_hours(latitude: f64, declination: f64) -> f64 {
+    let latitude = latitude.clamp(-90.0, 90.0).to_radians();
+    let declination = declination.clamp(-90.0, 90.0).to_radians();
+    let cos_hour = -(latitude.tan() * declination.tan());
+    if cos_hour.is_nan() {
+        // At a pole on an equinox the sun runs round the horizon.
+        return 6.0;
+    }
+    cos_hour.clamp(-1.0, 1.0).acos().to_degrees() / 15.0
 }
 
 /// The `ClockTime` and `GeographicLatitude` whose sun is toward
@@ -302,17 +329,18 @@ pub fn direction_of(position: SolarPosition, north_offset: f64) -> [f64; 3] {
     ]
 }
 
-/// The direction toward the sun for Lighting's settings: [`sun_direction`]
-/// in [`SunMode::Simple`], else the real sun on `date` (the default date
+/// The direction toward the sun for Lighting's settings: [`sun_direction_on`]
+/// `declination` in [`SunMode::Simple`], else the real sun on `date` (the default date
 /// if it doesn't read) at `place`.
 pub fn lighting_sun_direction(
     mode: SunMode,
     clock_time: f64,
     date: &str,
     place: Place,
+    declination: f64,
 ) -> [f64; 3] {
     match mode {
-        SunMode::Simple => sun_direction(clock_time, place.latitude),
+        SunMode::Simple => sun_direction_on(clock_time, place.latitude, declination),
         SunMode::Geographic => {
             let date = CalendarDate::parse(date)
                 .or_else(|| CalendarDate::parse(DEFAULT_DATE))
@@ -345,7 +373,8 @@ pub fn sun_path(date: CalendarDate, place: Place, step: f64) -> Vec<([f64; 3], f
 }
 
 /// The direction toward the sun that `lighting` (a Lighting) sets, from
-/// its `SunMode`, `ClockTime`, `Date` and place; a setting missing or not
+/// its `SunMode`, `ClockTime`, `SunDeclination` (Simple), `Date`
+/// (Geographic) and place; a setting missing or not
 /// a finite number takes its default.
 pub fn lighting_sun(lighting: &crate::Instance) -> [f64; 3] {
     use crate::Value;
@@ -366,6 +395,7 @@ pub fn lighting_sun(lighting: &crate::Instance) -> [f64; 3] {
         number("ClockTime", crate::DEFAULT_CLOCK_TIME),
         date,
         lighting_place(lighting),
+        number("SunDeclination", 0.0),
     )
 }
 
@@ -496,7 +526,7 @@ mod geographic_tests {
         };
         // At noon on the equinox, the real sun is south (+Z) as the simple
         // one, give or take the equation of time (about 7½ minutes, 2°).
-        let noon = lighting_sun_direction(SunMode::Geographic, 12.0, DEFAULT_DATE, place);
+        let noon = lighting_sun_direction(SunMode::Geographic, 12.0, DEFAULT_DATE, place, 0.0);
         let simple = sun_direction(12.0, 40.0);
         let gap: f64 = (0..3)
             .map(|i| (noon[i] - simple[i]).powi(2))
@@ -512,17 +542,57 @@ mod geographic_tests {
                 north_offset: 90.0,
                 ..place
             },
+            0.0,
         );
         assert!(turned[0] < -0.6 && turned[2].abs() < 0.05, "{turned:?}");
         // A date that doesn't read is the default one.
         assert_eq!(
-            lighting_sun_direction(SunMode::Geographic, 12.0, "soon", place),
+            lighting_sun_direction(SunMode::Geographic, 12.0, "soon", place, 0.0),
             noon
         );
         assert_eq!(
-            lighting_sun_direction(SunMode::Simple, 9.0, "2026-06-21", place),
+            lighting_sun_direction(SunMode::Simple, 9.0, "2026-06-21", place, 0.0),
             sun_direction(9.0, 40.0)
         );
+    }
+
+    #[test]
+    fn a_northern_sun_rises_earlier_climbs_higher_and_sets_later() {
+        // With no declination it's the equinox day, to the last bit.
+        for (time, latitude) in [(6.0, 40.0), (9.5, -20.0), (12.0, 0.0), (17.25, 61.0)] {
+            assert_eq!(
+                sun_direction_on(time, latitude, 0.0),
+                sun_direction(time, latitude)
+            );
+        }
+        let june = |time| sun_direction_on(time, 45.0, 23.44);
+        let december = |time| sun_direction_on(time, 45.0, -23.44);
+        // Unit length all day.
+        for time in [0.0, 4.0, 12.0, 19.5] {
+            let [x, y, z] = june(time);
+            assert!(((x * x + y * y + z * z).sqrt() - 1.0).abs() < 1e-12);
+        }
+        // Noon: 90 − 45 + 23.44 high in June, 90 − 45 − 23.44 in December.
+        assert!((june(12.0)[1].asin().to_degrees() - 68.44).abs() < 1e-9);
+        assert!((december(12.0)[1].asin().to_degrees() - 21.56).abs() < 1e-9);
+        // Up at 6 in June (in the north-east), still down at 6 in December.
+        let rise = june(6.0);
+        assert!(rise[1] > 0.0 && rise[0] > 0.0 && rise[2] < 0.0, "{rise:?}");
+        assert!(december(6.0)[1] < 0.0);
+        // About 15½ hours of daylight in June, 8¾ in December, at 45°.
+        let june_day = 2.0 * half_day_hours(45.0, 23.44);
+        let december_day = 2.0 * half_day_hours(45.0, -23.44);
+        assert!((june_day - 15.4).abs() < 0.1, "{june_day}");
+        assert!((december_day - 8.6).abs() < 0.1, "{december_day}");
+        assert_eq!(half_day_hours(45.0, 0.0), 6.0);
+        // The sun is at the horizon at sunset.
+        let set = sun_direction_on(12.0 + june_day / 2.0, 45.0, 23.44);
+        assert!(set[1].abs() < 1e-9, "{set:?}");
+        // Beyond the polar circle: the midnight sun and the polar night.
+        assert_eq!(half_day_hours(75.0, 23.44), 12.0);
+        assert_eq!(half_day_hours(75.0, -23.44), 0.0);
+        assert_eq!(half_day_hours(-75.0, -23.44), 12.0);
+        assert_eq!(half_day_hours(90.0, 0.0), 6.0);
     }
 
     #[test]

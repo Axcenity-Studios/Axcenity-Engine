@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Battery backup": "Batteriepuffer",
+    "Cabinet": "Schaltschrank",
+    "Paint color": "Lackfarbe",
+    "Painted": "Lackiert",
+    "Service meter": "Stromzähler"
+  },
+  "es": {
+    "Battery backup": "Batería de respaldo",
+    "Cabinet": "Armario",
+    "Paint color": "Color de pintura",
+    "Painted": "Pintado",
+    "Service meter": "Contador eléctrico"
+  },
+  "fr": {
+    "Battery backup": "Batterie de secours",
+    "Cabinet": "Armoire",
+    "Paint color": "Couleur de peinture",
+    "Painted": "Peint",
+    "Service meter": "Compteur électrique"
+  },
+  "it": {
+    "Battery backup": "Batteria di riserva",
+    "Cabinet": "Armadio",
+    "Paint color": "Colore vernice",
+    "Painted": "Verniciato",
+    "Service meter": "Contatore elettrico"
+  },
+  "ja": {
+    "Battery backup": "バッテリーバックアップ",
+    "Cabinet": "制御盤",
+    "Paint color": "塗装色",
+    "Painted": "塗装",
+    "Service meter": "電力メーター"
+  },
+  "ko": {
+    "Battery backup": "배터리 백업",
+    "Cabinet": "제어함",
+    "Paint color": "도장 색",
+    "Painted": "도장",
+    "Service meter": "전력 계량기"
+  },
+  "pl": {
+    "Battery backup": "Zasilanie awaryjne",
+    "Cabinet": "Szafa sterownika",
+    "Paint color": "Kolor farby",
+    "Painted": "Malowana",
+    "Service meter": "Licznik energii"
+  },
+  "pt-BR": {
+    "Battery backup": "Bateria reserva",
+    "Cabinet": "Gabinete",
+    "Paint color": "Cor da tinta",
+    "Painted": "Pintado",
+    "Service meter": "Medidor de energia"
+  },
+  "ru": {
+    "Battery backup": "Резервная батарея",
+    "Cabinet": "Шкаф",
+    "Paint color": "Цвет краски",
+    "Painted": "Окрашен",
+    "Service meter": "Электросчётчик"
+  },
+  "tr": {
+    "Battery backup": "Yedek akü",
+    "Cabinet": "Kabin",
+    "Paint color": "Boya rengi",
+    "Painted": "Boyalı",
+    "Service meter": "Elektrik sayacı"
+  },
+  "zh-Hans": {
+    "Battery backup": "备用电池",
+    "Cabinet": "控制柜",
+    "Paint color": "涂装颜色",
+    "Painted": "已涂装",
+    "Service meter": "电表"
+  }
+}

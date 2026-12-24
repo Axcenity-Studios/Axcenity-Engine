@@ -29,7 +29,8 @@ use eframe::egui_wgpu::RenderState;
 
 use super::{AssetKind, PREFAB_SUFFIX};
 use crate::props::PROPS;
-use crate::theme;
+use crate::theme::{self, icons};
+use crate::widgets;
 
 /// Whether a tile of `kind` has a 3D look: a picture of it drawn in 3D,
 /// and a live view.
@@ -311,14 +312,13 @@ impl Look {
         self.show(ctx, render_state, &shown);
         let mut open = true;
         let title = tr_args("Quick Look: {name}", &[("name", &shown.name)]);
-        egui::Window::new(title)
-            .id(egui::Id::new("asset quick look"))
-            .open(&mut open)
-            .default_size(egui::vec2(520.0, 440.0))
-            .min_size(egui::vec2(240.0, 200.0))
-            .resizable(true)
-            .collapsible(false)
-            .show(ctx, |ui| {
+        // The shared tool window: its × and Escape (while it's on top and
+        // nothing is being typed) close it, like every other tool window.
+        widgets::tool_window(icons::EYE, &title)
+            .id("asset quick look")
+            .size(egui::vec2(520.0, 440.0))
+            .min_width(240.0)
+            .show(ctx, &mut open, |ui| {
                 ui.horizontal(|ui| {
                     ui.weak(&shown.path);
                 });
@@ -329,9 +329,7 @@ impl Look {
                     self.body(ui, render_state, size, true);
                 }
             });
-        let close =
-            ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        if !open || close {
+        if !open {
             self.quick = None;
         }
     }

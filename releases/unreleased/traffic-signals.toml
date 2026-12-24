@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Working traffic signals"
+details = "Insert a Traffic Signal: heads on a mast arm over the road, on a pedestal or hung from a span wire, with visors and yellow-bordered backplates. The lamps light green, yellow and red in turn on their own, with the seconds you set, and a cross street waits its turn; they can flash yellow or red, go dark, or show what a script tells them. Add a left turn head with arrows or a flashing yellow arrow."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1465]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "terrain"
+title = "Guardrails built to real sizes, a thrie-beam, and three kinds of ends"
+details = "A road's guardrail is now a real highway W-beam: 310 mm tall with two crests, mounted at today's height on steel I-beam posts 1.9 m apart. Blockouts hold it off the posts, it's bolted at each post, and its panels are spliced every 3.8 m. A new Thrie beam is the taller three-crest rail used for heavy vehicles and bridge approaches. It's galvanized steel, with the posts rusting a little where they leave the ground. Each run can end turned down into a heap of earth, flaring away from the road; in a steel crash head with a striped face, a ground strut and an anchor cable; or in a rounded end shoe. Pick them in the Roads panel's Roadside section, or with Barrier and BarrierEnds."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []

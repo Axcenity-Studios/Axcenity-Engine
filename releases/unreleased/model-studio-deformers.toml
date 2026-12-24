@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio bends, twists, tapers and lattices"
+details = "Four new modifiers in Model Studio's Add Modifier menu reshape a model without changing its mesh until applied. Bend curls it round an arc from its foot, Twist turns it more and more along its length, and Taper narrows it toward one end. Lattice puts a cage of points round it: press Edit Points on its card and drag the points in the view, and the shape follows smoothly."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1468]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

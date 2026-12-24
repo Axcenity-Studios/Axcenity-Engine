@@ -18,11 +18,13 @@
 use crate::{ClassName, EnumItem, Instance, InstanceId, Value, Vector3, World};
 
 pub mod biomes;
+pub mod clock;
 pub mod ground;
 pub mod leaves;
 pub mod model;
 
 pub use biomes::{BIOME_NAMES, BIOMES, Biome, biome, biome_names};
+pub use clock::{ClockConfig, SunDay};
 pub use ground::{Ground, GroundConfig, GroundRun};
 pub use leaves::{LeafConfig, Leaves};
 pub use model::{HOURS, Phase, Storm, YearPlace, diurnal};
@@ -78,8 +80,10 @@ pub struct ClimateConfig {
     /// Spring, Summer, Autumn, Winter: the biome's, or a ClimateSeason's
     /// where the Climate has one for that season. Lengths in game days.
     pub seasons: [SeasonProfile; 4],
-    /// Real seconds a game day takes.
-    pub day_length: f64,
+    /// How real time runs the day and night (`DayLength`, the daytime's
+    /// and night's stretch, endless ones) and whether the sun follows the
+    /// seasons.
+    pub clock: ClockConfig,
     /// Whether `Day` moves on by itself.
     pub clock_running: bool,
     /// The seed every random draw starts from (0: not picked yet).
@@ -98,6 +102,9 @@ pub struct ClimateConfig {
     pub lapse_rate: f64,
     /// What else the climate sets.
     pub drives_clock: bool,
+    /// Whether its storms happen and it sets the Weather (off: the year,
+    /// the clock and the temperature run, and the Weather stays as set).
+    pub drives_weather: bool,
     pub drives_clouds: bool,
     pub drives_wind: bool,
     /// How snow lies and melts and the ground dries.
@@ -113,7 +120,7 @@ impl Default for ClimateConfig {
         ClimateConfig {
             enabled: true,
             seasons: BIOMES[0].seasons,
-            day_length: 1200.0,
+            clock: ClockConfig::default(),
             clock_running: true,
             seed: 1,
             transition_days: 3.0,
@@ -123,6 +130,7 @@ impl Default for ClimateConfig {
             sleet_band: 1.0,
             lapse_rate: 0.2,
             drives_clock: true,
+            drives_weather: true,
             drives_clouds: true,
             drives_wind: false,
             ground: GroundConfig::default(),
@@ -160,6 +168,18 @@ fn boolean(instance: &Instance, name: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
+/// How much a Climate's `DaysPerYear` stretches `biome`'s year (1 when
+/// it's the biome's own or doesn't read).
+fn year_stretch(instance: &Instance, biome: &Biome) -> f64 {
+    let biome_year: f64 = biome.seasons.iter().map(|season| season.length).sum();
+    let days_per_year = number(instance, "DaysPerYear", biome_year);
+    if days_per_year.is_finite() && days_per_year >= 0.2 {
+        days_per_year / biome_year
+    } else {
+        1.0
+    }
+}
+
 fn enum_item<'a>(instance: &'a Instance, name: &str) -> Option<&'a str> {
     match instance.property(name) {
         Some(Value::EnumItem(item)) => Some(item.item.as_str()),
@@ -175,12 +195,18 @@ impl ClimateConfig {
             return ClimateConfig::default();
         };
         let defaults = ClimateConfig::default();
-        let day_length = number(instance, "DayLength", defaults.day_length).max(1.0);
+        let day_length = number(instance, "DayLength", defaults.clock.day_length).max(1.0);
         let biome = enum_item(instance, "Biome")
             .and_then(biome)
             .unwrap_or(&BIOMES[0]);
         let in_minutes = enum_item(instance, "LengthUnit") == Some("RealMinutes");
-        let mut seasons = biome.seasons;
+        // DaysPerYear stretches the biome's year (28 days) to its own;
+        // a ClimateSeason's Length counts as it is.
+        let stretch = year_stretch(instance, biome);
+        let mut seasons = biome.seasons.map(|season| SeasonProfile {
+            length: season.length * stretch,
+            ..season
+        });
         for &child in instance.children() {
             let Some(child) = world.get(child) else {
                 continue;
@@ -193,7 +219,7 @@ impl ClimateConfig {
             else {
                 continue;
             };
-            let base = biome.seasons[index];
+            let base = seasons[index];
             let length = number(child, "Length", base.length);
             let length = if in_minutes {
                 length * 60.0 / day_length
@@ -226,10 +252,20 @@ impl ClimateConfig {
             season.precipitation_chance = season.precipitation_chance.clamp(0.0, 1.0);
         }
         let seed = number(instance, "Seed", 0.0);
+        let scale = |name: &str| {
+            number(instance, name, 1.0).clamp(1.0 / clock::MOST_SCALE, clock::MOST_SCALE)
+        };
         ClimateConfig {
             enabled: boolean(instance, "Enabled", true),
             seasons,
-            day_length,
+            clock: ClockConfig {
+                day_length,
+                daytime_scale: scale("DaytimeScale"),
+                night_scale: scale("NightScale"),
+                endless_day: boolean(instance, "EndlessDay", false),
+                endless_night: boolean(instance, "EndlessNight", false),
+                seasonal_daylight: boolean(instance, "SeasonalDaylight", true),
+            },
             clock_running: boolean(instance, "ClockRunning", true),
             seed: if seed.is_finite() && seed >= 1.0 {
                 seed as u64
@@ -247,6 +283,7 @@ impl ClimateConfig {
             sleet_band: number(instance, "SleetBand", defaults.sleet_band).max(0.0),
             lapse_rate: number(instance, "LapseRate", defaults.lapse_rate),
             drives_clock: boolean(instance, "DrivesClock", true),
+            drives_weather: boolean(instance, "DrivesWeather", true),
             drives_clouds: boolean(instance, "DrivesClouds", true),
             drives_wind: boolean(instance, "DrivesWind", false),
             ground: {
@@ -411,6 +448,9 @@ const DEGREE_STEP: f64 = 0.05;
 const CLOCK_STEP: f64 = 0.004;
 const DEPTH_STEP: f64 = 0.005;
 const LEAF_STEP: f64 = 0.005;
+/// A hundredth of a degree: the sun moves less than that in a game minute
+/// of the year.
+const DECLINATION_STEP: f64 = 0.01;
 /// The snow depth, in studs, at which it covers the ground whole (thinner
 /// lies in patches).
 const SNOW_COVERS: f64 = 0.12;
@@ -463,8 +503,10 @@ impl ClimateSim {
             Some(own) if (own - read_day).abs() <= DAY_STEP * 1.5 => own,
             _ => read_day,
         };
-        if config.clock_running && seconds.is_finite() && seconds > 0.0 {
-            day += seconds / config.day_length;
+        if config.clock_running {
+            day = config
+                .clock
+                .advance(day, seconds, &sun_day_at(world, &config, day));
         }
         let ground = self.ground.at(&config, day);
         let storms = self.ground.storms();
@@ -501,6 +543,49 @@ pub fn preview(world: &mut World) {
     let storms = run.storms();
     let state = config.state_in(day, &mut |day| storms.get(&config, day));
     write_state(world, climate, &config, &state, &ground, 0.0);
+}
+
+/// Whether `config` sets the sun by the seasons: with SeasonalDaylight,
+/// while it drives the clock.
+fn seasonal_sun(config: &ClimateConfig) -> bool {
+    config.drives_clock && config.clock.seasonal_daylight
+}
+
+/// The sun's day at `day` under `config`: the seasons' sun with
+/// SeasonalDaylight (while it drives the clock), else Lighting's as it's
+/// set. When the sun rises and sets, and so how the clock runs.
+pub fn sun_day_at(world: &World, config: &ClimateConfig, day: f64) -> SunDay {
+    let Some(lighting) = world.get(world.lighting()) else {
+        return SunDay::EQUINOX;
+    };
+    let season = seasonal_sun(config).then(|| clock::season_sun(lighting, config.place(day)));
+    clock::sun_day_with(lighting, season)
+}
+
+/// A day's place on the calendar: the year (from 1), the day of the year
+/// and of its season (from 1), and the season.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarDay {
+    pub year: i64,
+    pub day_of_year: i64,
+    pub day_of_season: i64,
+    /// 0 spring to 3 winter ([`SEASON_NAMES`]).
+    pub season: usize,
+}
+
+impl ClimateConfig {
+    /// Where `day` falls on the climate's calendar: Day 0 is the first
+    /// day of spring in year 1.
+    pub fn calendar(&self, day: f64) -> CalendarDay {
+        let year = self.year_length().max(1e-6);
+        let place = self.place(day);
+        CalendarDay {
+            year: (day / year).floor() as i64 + 1,
+            day_of_year: day.rem_euclid(year).floor() as i64 + 1,
+            day_of_season: place.into.floor() as i64 + 1,
+            season: place.season,
+        }
+    }
 }
 
 /// What lies on the ground at `day` under `config`: snow in the open and
@@ -586,6 +671,54 @@ fn write_state(
         Value::Bool(state.intensity > 0.0),
     );
 
+    // The calendar and the sun's day.
+    let date = config.calendar(state.day);
+    write_number(world, climate, "Year", date.year as f64, 0.5);
+    write_number(world, climate, "DayOfYear", date.day_of_year as f64, 0.5);
+    write_number(
+        world,
+        climate,
+        "DayOfSeason",
+        date.day_of_season as f64,
+        0.5,
+    );
+    if seasonal_sun(config) {
+        let lighting = world.lighting();
+        let season = world
+            .get(lighting)
+            .map(|lighting| clock::season_sun(lighting, state.place));
+        match season {
+            Some(clock::SeasonSun::Declination(declination)) => write_number(
+                world,
+                lighting,
+                "SunDeclination",
+                declination,
+                DECLINATION_STEP,
+            ),
+            Some(clock::SeasonSun::Date(day)) => {
+                write_value(world, lighting, "Date", Value::String(day.to_string()));
+            }
+            None => {}
+        }
+    }
+    let sun = sun_day_at(world, config, state.day);
+    let hour = state.day.rem_euclid(1.0) * HOURS;
+    write_value(
+        world,
+        climate,
+        "IsDaytime",
+        Value::Bool(sun.is_daytime(hour)),
+    );
+    write_number(world, climate, "SunriseTime", sun.sunrise(), CLOCK_STEP);
+    write_number(world, climate, "SunsetTime", sun.sunset(), CLOCK_STEP);
+    write_number(
+        world,
+        climate,
+        "DaylightHours",
+        sun.daylight_hours(),
+        CLOCK_STEP,
+    );
+
     write_number(world, climate, "SnowDepth", ground.open, DEPTH_STEP);
     write_number(world, climate, "CanopySnowDepth", ground.canopy, DEPTH_STEP);
     write_number(world, climate, "LeafColor", ground.leaves.turned, LEAF_STEP);
@@ -601,7 +734,11 @@ fn write_state(
     // The Weather: what falls and how hard, and what lies: the snow's
     // depth (its thickness the deeper of the open's and the canopy's, and
     // each as a share of that) and the ground's wetness.
-    if let Some(weather) = first_or_new(world, ClassName::Weather) {
+    if let Some(weather) = config
+        .drives_weather
+        .then(|| first_or_new(world, ClassName::Weather))
+        .flatten()
+    {
         write_value(world, weather, "Enabled", Value::Bool(true));
         let phase = state.phase.map_or("None", Phase::name);
         write_value(
@@ -674,7 +811,8 @@ fn write_state(
         write_number(world, lighting, "ClockTime", clock, CLOCK_STEP);
     }
 
-    if config.drives_clouds
+    if config.drives_weather
+        && config.drives_clouds
         && let Some(clouds) = first_in_lighting(world, ClassName::Clouds)
     {
         let cloudiness = state.cloudiness;
@@ -732,6 +870,8 @@ pub fn apply_biome(world: &mut World, climate: InstanceId, name: &str) -> Result
     };
     let in_minutes = enum_item(instance, "LengthUnit") == Some("RealMinutes");
     let day_length = number(instance, "DayLength", 1200.0).max(1.0);
+    // In the Climate's DaysPerYear, as its seasons read.
+    let stretch = year_stretch(instance, found);
     let children: Vec<InstanceId> = instance.children().to_vec();
     for child in children {
         let Some(index) = world
@@ -742,7 +882,11 @@ pub fn apply_biome(world: &mut World, climate: InstanceId, name: &str) -> Result
         else {
             continue;
         };
-        write_season(world, child, &found.seasons[index], in_minutes, day_length)?;
+        let season = SeasonProfile {
+            length: found.seasons[index].length * stretch,
+            ..found.seasons[index]
+        };
+        write_season(world, child, &season, in_minutes, day_length)?;
     }
     Ok(())
 }
@@ -755,7 +899,7 @@ pub fn add_season_overrides(world: &mut World, climate: InstanceId) -> Result<()
         return Ok(());
     };
     let in_minutes = enum_item(instance, "LengthUnit") == Some("RealMinutes");
-    let day_length = config.day_length;
+    let day_length = config.clock.day_length;
     let have: Vec<usize> = instance
         .children()
         .iter()
