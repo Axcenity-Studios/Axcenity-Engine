@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Layered T-shirt and jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-casualsuit04-tshirt"
+    },
+    {
+      "id": "makehuman/male-casualsuit03-jeans"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-casualsuit04",
+    "kind": "outfit",
+    "about": "MakeHuman's layered t-shirt and jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 40
+  }
+}

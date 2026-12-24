@@ -285,7 +285,7 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
 /// game character's), as `MeshId`s: parts on the default humanoid's
 /// skeleton.
 const HAIR: &str = "assets/characters/human/hair/short02/HairShort02.glb#AxcenityHuman/HairShort02";
-const SUIT: &str = "assets/characters/human/wardrobe/male_casualsuit01/MaleCasualsuit01.glb#AxcenityHuman/MaleCasualsuit01";
+const SUIT: &str = "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb#AxcenityHuman/MaleCasualsuit01Shirt";
 
 /// A MeshPart named `name` drawing `mesh` inside the skinned MeshPart
 /// `body`: it takes its pose and its place from `body` (`anim`'s

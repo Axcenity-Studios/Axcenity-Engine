@@ -102,6 +102,7 @@ fn old_manifests_read_unchanged_and_write_none_of_the_new_fields() {
             "also_fills",
             "requires",
             "excludes",
+            "replaces",
             "limitations",
             "adjust",
         ] {

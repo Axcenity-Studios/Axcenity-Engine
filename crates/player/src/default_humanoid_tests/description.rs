@@ -20,7 +20,7 @@ const PARTS: &str = "assets/characters/human/HumanParts.glb";
 const HAIR: &str = "makehuman/hair-short02";
 const BOB: &str = "makehuman/hair-bob02";
 const SHIRT: &str = "makehuman/crude-male-shirt";
-const SUIT: &str = "makehuman/male-casualsuit01";
+const SUIT: &str = "makehuman/male-casualsuit01-shirt";
 const TROUSERS: &str = "makehuman/cargo-pants";
 const SHOES: &str = "makehuman/shoes01";
 const OTHER_SHOES: &str = "makehuman/shoes04";
@@ -268,7 +268,7 @@ fn a_described_character_has_no_simpler_copies_to_be_drawn_from_far_away() {
     let dressed = described(&[], &[SUIT, SHOES, HAIR]);
     apply_description(&mut game.world, &game.assets, character, &dressed).unwrap();
     game.frames(2, MoveInput::default());
-    let worn = [PARTS, "MaleCasualsuit01", "Shoes01", "HairShort02"];
+    let worn = [PARTS, "MaleCasualsuit01Shirt", "Shoes01", "HairShort02"];
     let mut seen = Vec::new();
     for (name, mesh) in mesh_ids(&game) {
         if !worn.iter().any(|part| mesh.contains(part)) {
@@ -303,10 +303,10 @@ fn applied_parts_wear_the_bodys_identity_live_and_follow_its_live_shapes() {
     apply_description(&mut game.world, &game.assets, character, &plain).unwrap();
     let jacket = game
         .world
-        .find_first_child(body, "MaleCasualsuit01")
+        .find_first_child(body, "MaleCasualsuit01Shirt")
         .unwrap();
-    let jacket_mesh = "assets/characters/human/wardrobe/male_casualsuit01/MaleCasualsuit01.glb\
-                       #AxcenityHuman/MaleCasualsuit01"
+    let jacket_mesh = "assets/characters/human/wardrobe/male-casualsuit01-shirt/\
+                       MaleCasualsuit01Shirt.glb#AxcenityHuman/MaleCasualsuit01Shirt"
         .to_owned();
     assert_eq!(mesh_id(&game, jacket), jacket_mesh);
     game.frames(3, MoveInput::default());

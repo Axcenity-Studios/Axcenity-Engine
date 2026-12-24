@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Character Studio: outfits are separate pieces you can wear with anything"
+details = "The shirt-and-jeans style outfits from MakeHuman are now 18 separate pieces: shirts, T-shirts, jackets, jeans, trousers, a skirt, shorts, leggings and overalls, so any top goes with any bottom and putting on a shirt no longer takes the jeans off. The Clothing page has an Outfits row that puts a whole outfit's pieces back on with one click. Characters saved in an old outfit open in its pieces."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

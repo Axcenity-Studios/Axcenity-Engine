@@ -83,6 +83,12 @@ pub struct ItemManifest {
     /// enough).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
+    /// Items it stands in for, by ID: items the library no longer has
+    /// (the human base's outfits, split into their pieces on 2026-12-23).
+    /// A character saved wearing one of them wears every item that
+    /// replaces it instead ([`crate::Library::replace_items`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<String>,
     /// Known limits, as notes for the browser; with a parameter and a
     /// range the editor can warn outside the range.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -389,7 +395,11 @@ impl ItemManifest {
                 ));
             }
         }
-        for (list, ids) in [("requires", &self.requires), ("excludes", &self.excludes)] {
+        for (list, ids) in [
+            ("requires", &self.requires),
+            ("excludes", &self.excludes),
+            ("replaces", &self.replaces),
+        ] {
             unique(p, list, ids.iter());
             for (index, id) in ids.iter().enumerate() {
                 let at = format!("{list}[{index}]");

@@ -1323,6 +1323,9 @@ fn tidy(mut description: Description, library: &Library) -> Description {
                 }
             }
         }
+        // An item the library replaced (an outfit split into its pieces)
+        // is worn as what replaces it.
+        library.replace_items(&mut description);
         // What a choice wears is always on: it can't be taken off, and an
         // older file without it gets it.
         wear_choices(&mut description, library);
