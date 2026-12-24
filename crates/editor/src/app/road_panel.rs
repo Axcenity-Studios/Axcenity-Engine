@@ -98,6 +98,8 @@ pub(crate) struct RoadOptions {
     pub pole_spacing: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
+    /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
+    pub tire_wear: f64,
 }
 
 impl Default for RoadOptions {
@@ -211,6 +213,10 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             wear: number("Wear").clamp(0.0, 1.0),
+            tire_wear: get("TireWear")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.5)
+                .clamp(0.0, 1.0),
         }
     }
 
@@ -311,6 +317,7 @@ impl RoadOptions {
             ),
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
+            ("TireWear", Value::Number(self.tire_wear)),
         ];
         // Two or more lanes each way are kept apart by a solid double
         // centre line, as an undivided road that wide is marked, not by
@@ -973,6 +980,37 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 .inner;
             if changed {
                 options.wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+            }
+            ui.end_row();
+            row(
+                ui,
+                tr("Tire wear"),
+                "TireWear",
+                tr(
+                    "How much of that wear is from tires: worn wheel paths down the lanes and \
+                     skid marks. 0% for none, 100% for a busy road.",
+                ),
+            );
+            let mut percent = (options.tire_wear * 100.0).round() as i32;
+            let own = (RoadOptions::of(options.kind).tire_wear * 100.0).round() as i32;
+            // As wide as Wear's box over it.
+            let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+            let changed = ui
+                .allocate_ui(size, |ui| {
+                    ui.set_max_width(COMPACT_BOX);
+                    axcenity_editor_kit::numeric::scrub(
+                        ui,
+                        "tire wear",
+                        &mut percent,
+                        0..=100,
+                        "%",
+                        Some(own),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
+                options.tire_wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
             }
             ui.end_row();
         });

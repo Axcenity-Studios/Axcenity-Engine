@@ -35,7 +35,7 @@ use crate::road_props;
 use crate::sketch::material_look;
 use crate::streetscape::{self, VergeSurface};
 use crate::structures::{self, StructureSettings};
-use crate::wear_decals::{PlacedWear, Wear, wear_along, wheel_paths};
+use crate::wear_decals::{PlacedWear, Wear, fewer_skids, wear_along, wheel_paths};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
@@ -2040,12 +2040,18 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     let mut placed = Vec::new();
     match path.surface {
         Surface::Asphalt => {
-            placed.extend(wear_along(
-                line,
-                path.width - 2.0 * curbs,
-                Wear::Asphalt,
-                path.wear,
-                seed,
+            // Tyres leave their share of its wear.
+            let tires = path.wear * path.tire_wear;
+            placed.extend(fewer_skids(
+                wear_along(
+                    line,
+                    path.width - 2.0 * curbs,
+                    Wear::Asphalt,
+                    path.wear,
+                    seed,
+                ),
+                path.tire_wear,
+                seed.rotate_left(13),
             ));
             // Each lane's wheel paths, worn darker and into ruts.
             let (lanes, lane_width) = lane_middles(path);
@@ -2053,7 +2059,7 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 line,
                 &lanes,
                 lane_width,
-                path.wear,
+                tires,
                 seed.rotate_left(29),
             ));
         }
