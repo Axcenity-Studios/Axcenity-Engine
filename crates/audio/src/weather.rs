@@ -13,7 +13,8 @@
 //!   I am inside"): mostly the bright hiss of drops striking all round,
 //!   single drops pattering near, and in a downpour only a soft low body.
 //!   A low rumble with little else is what rain on a roof sounds like
-//!   from under it, so outdoors the lows stay well under the hiss.
+//!   from under it, so outdoors the lows stay well under the hiss, and
+//!   shut in the rumble grows as the roof's drumming.
 //! - Snow: a faint soft hush.
 //! - Wind: low rushing noise whose pitch and loudness gust, with a whistle
 //!   in a gale.
@@ -93,6 +94,10 @@ const LOUDNESS: f32 = 0.56;
 const RAIN_HISS: f32 = 0.11;
 const RAIN_BODY: f32 = 0.022;
 const RAIN_DROPS: f32 = 0.26;
+/// The low drumming of rain on the roof over a shut-in listener, added to
+/// the body as the outdoors closes off (`open` 1 to 0): the walls' low-pass
+/// keeps little of the hiss, and indoors a downpour is that rumble.
+const ROOF_BODY: f32 = 0.12;
 /// The band the hiss fills, in Hz: from the low mids to the top, as rain
 /// sounds in the open.
 const HISS_FROM: f32 = 450.0;
@@ -411,7 +416,8 @@ impl Sound for WeatherSynth {
         // The hiss breathes a little with the gusts.
         let sheet = RAIN_HISS * rain.powf(0.7) * (0.9 + 0.1 * gust) * rain_up;
         let roar_a = pole(220.0, dt);
-        let roar = RAIN_BODY * rain.powf(2.0) * pole_gain(roar_a) * rain_up;
+        let body = RAIN_BODY + ROOF_BODY * (1.0 - self.open);
+        let roar = body * rain.powf(1.6) * pole_gain(roar_a) * rain_up;
         let hush_high = pole(1800.0, dt);
         let hush_low = pole(6000.0, dt);
         let hush = 0.035 * snow.sqrt() * (0.8 + 0.2 * gust) * snow_up;
