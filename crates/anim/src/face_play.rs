@@ -482,11 +482,19 @@ impl FaceLayers {
             }
             _ => {}
         }
-        let brow = motion.brow + motion.accent.brow_raise;
-        if brow != 0.0 {
+        // Speech's accent raises the brows, or (below 0) lowers them.
+        let raise = motion.brow + motion.accent.brow_raise.max(0.0);
+        if raise != 0.0 {
             for name in ["Brow_Raise_Left", "Brow_Raise_Right"] {
                 let control = index(name);
-                values.cover(control, below[control] + brow, 1.0);
+                values.cover(control, below[control] + raise, 1.0);
+            }
+        }
+        let lower = (-motion.accent.brow_raise).max(0.0);
+        if lower > 0.0 {
+            for name in ["Brow_Lower_Left", "Brow_Lower_Right"] {
+                let control = index(name);
+                values.cover(control, below[control] + lower, 1.0);
             }
         }
         if motion.accent.brow_inner != 0.0 {

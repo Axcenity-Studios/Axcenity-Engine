@@ -61,6 +61,9 @@ struct Shape {
     views: bool,
     lighting: bool,
     backdrop: bool,
+    /// The Life menu says its choice; else only its heartbeat (the
+    /// narrowest bar), the choice in its tooltip.
+    life_words: bool,
 }
 
 /// The most chips that fit `ui`'s width: every choice a chip where there
@@ -114,11 +117,13 @@ fn shape(ui: &egui::Ui) -> Shape {
             views: false,
             lighting: false,
             backdrop: false,
+            life_words: false,
         },
         |(views, lighting, backdrop)| Shape {
             views,
             lighting,
             backdrop,
+            life_words: true,
         },
     )
 }
@@ -166,7 +171,7 @@ pub(super) fn show(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Int
             intents.extend(picked.map(Intent::FocusView));
         }
         intents.extend(motion_menu(ui, workspace, &palette));
-        intents.extend(life_menu(ui, workspace, &palette));
+        intents.extend(life_menu(ui, workspace, &palette, shape.life_words));
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if shape.backdrop {
@@ -267,6 +272,7 @@ fn life_menu(
     ui: &mut egui::Ui,
     workspace: &CharacterWorkspace,
     palette: &theme::Palette,
+    words: bool,
 ) -> Option<Intent> {
     use egui::containers::menu;
     let mut out = None;
@@ -276,16 +282,17 @@ fn life_menu(
     } else {
         palette.accent
     };
-    let button = egui::Button::new(
-        egui::RichText::new(format!(
+    let text = if words {
+        format!(
             "{} {} {}",
             icons::HEARTBEAT,
             current.label(),
             icons::CARET_DOWN
-        ))
-        .color(color),
-    )
-    .frame(false);
+        )
+    } else {
+        format!("{} {}", icons::HEARTBEAT, icons::CARET_DOWN)
+    };
+    let button = egui::Button::new(egui::RichText::new(text).color(color)).frame(false);
     let (response, _) = menu::MenuButton::from_button(button).ui(ui, |ui| {
         for life in Life::ALL {
             let on = current == life;
@@ -301,8 +308,10 @@ fn life_menu(
             }
         }
     });
-    response.on_hover_text(tr(
-        "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)",
+    response.on_hover_text(format!(
+        "{} ({})",
+        tr("How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)"),
+        current.label()
     ));
     out
 }

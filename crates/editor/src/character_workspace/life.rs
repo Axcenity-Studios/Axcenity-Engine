@@ -62,7 +62,7 @@ impl Life {
             ),
             Life::Subtle => tr("The same, quieter"),
             Life::Still => tr(
-                "No blinking, glancing or breathing: for posing and pictures (the Pose menu holds the body)",
+                "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)",
             ),
         }
     }
@@ -115,7 +115,7 @@ const REACTION_GAP: f64 = 3.0;
 const REACTION_PRIORITY: i32 = -1;
 
 /// The preview's life between frames.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Living {
     /// Seconds the preview has run (the studio's own clock).
     clock: f64,
@@ -126,7 +126,19 @@ pub struct Living {
     /// When the last reaction started.
     reacted: Option<f64>,
     /// The person's choice was read (the studio's first frame).
-    pub(super) woken: bool,
+    woken: bool,
+}
+
+impl Default for Living {
+    fn default() -> Self {
+        Self {
+            clock: 0.0,
+            pointer: None,
+            reaction: None,
+            reacted: None,
+            woken: cfg!(test),
+        }
+    }
 }
 
 impl CharacterWorkspace {
@@ -150,7 +162,10 @@ impl CharacterWorkspace {
     }
 
     /// The studio's first frame: the preview comes alive with the person's
-    /// choice (Natural until they pick another).
+    /// choice (Natural until they pick another). Tests that drive the
+    /// studio's frame keep the still character they were written for
+    /// (`Living::default` is woken in a test build); `life_tests.rs` wakes
+    /// it with [`wake_for_test`](Self::wake_for_test).
     pub(super) fn wake(&mut self) {
         if std::mem::replace(&mut self.living.woken, true) {
             return;
@@ -159,6 +174,13 @@ impl CharacterWorkspace {
             .and_then(|key| Life::from_key(&key))
             .unwrap_or(Life::Natural);
         self.set_life(life, false);
+    }
+
+    /// Wakes the preview as the studio's first frame does, in a test.
+    #[cfg(test)]
+    pub(super) fn wake_for_test(&mut self) {
+        self.living.woken = false;
+        self.wake();
     }
 
     /// The pointer is at `point` over the viewport `rect` (by this frame's

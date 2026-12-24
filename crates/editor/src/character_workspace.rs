@@ -84,6 +84,8 @@ mod feature_tests;
 #[cfg(test)]
 mod handle_tests;
 #[cfg(test)]
+mod life_tests;
+#[cfg(test)]
 mod measures_tests;
 #[cfg(test)]
 mod motion_tests;

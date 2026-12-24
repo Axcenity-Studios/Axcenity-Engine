@@ -58,7 +58,8 @@ pub(crate) struct LifeSettings {
 /// turns are degrees added to its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Accent {
-    /// Added to both Brow_Raise controls.
+    /// Added to both Brow_Raise controls; below 0, to both Brow_Lower
+    /// controls instead (an angry or determined stress).
     pub brow_raise: f32,
     /// Added to both Brow_Inward controls (the inner ends up).
     pub brow_inner: f32,
@@ -411,7 +412,7 @@ impl LifeBones {
             let bone = map.get(role)?;
             let parent_rest = rig.bones[bone]
                 .parent
-                .map_or(Quat::IDENTITY, |parent| rotation(parent));
+                .map_or(Quat::IDENTITY, &rotation);
             Some(LiveBone {
                 bone,
                 parent_rest,

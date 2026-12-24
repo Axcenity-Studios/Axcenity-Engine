@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Hold still": "Stillhalten",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Wie lebendig die Figur ist: Blinzeln, Blicke zu dir, Atmen (nur eine Vorschau, nicht mit der Figur gespeichert)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Kein Blinzeln, keine Blicke, kein Atmen: für Posen und Bilder (das Menü für Pose und Bewegung hält den Körper still)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Die Figur blinzelt, atmet, blickt zu dir und zum Zeiger und reagiert auf Änderungen",
+    "The same, quieter": "Dasselbe, ruhiger"
+  },
+  "es": {
+    "Hold still": "Quieto",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Qué tan vivo se ve el personaje: parpadea, te mira, respira (solo una vista previa, no se guarda con el personaje)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Sin parpadeos, miradas ni respiración: para posar y hacer imágenes (el menú de pose y movimiento detiene el cuerpo)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "El personaje parpadea, respira, te mira a ti y al puntero y reacciona a los cambios",
+    "The same, quieter": "Lo mismo, más tranquilo"
+  },
+  "fr": {
+    "Hold still": "Immobile",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "À quel point le personnage semble vivant : clignements, regards vers vous, respiration (un aperçu seulement, non enregistré avec le personnage)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Ni clignement, ni regard, ni respiration : pour poser et faire des images (le menu pose et mouvement immobilise le corps)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Le personnage cligne des yeux, respire, regarde vers vous et vers le pointeur et réagit aux changements",
+    "The same, quieter": "Pareil, plus calme"
+  },
+  "it": {
+    "Hold still": "Fermo",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Quanto è vivo il personaggio: sbatte le palpebre, ti guarda, respira (solo un'anteprima, non salvata con il personaggio)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Niente battiti di ciglia, sguardi o respiro: per pose e immagini (il menu posa e movimento tiene fermo il corpo)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Il personaggio sbatte le palpebre, respira, guarda te e il puntatore e reagisce alle modifiche",
+    "The same, quieter": "Lo stesso, più calmo"
+  },
+  "ja": {
+    "Hold still": "静止",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "キャラクターの生き生きさ：まばたき、こちらへの視線、呼吸（プレビューのみ、キャラクターには保存されません）",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "まばたき、視線の動き、呼吸なし：ポーズや画像用（体はポーズとモーションのメニューで止めます）",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "キャラクターがまばたきし、呼吸し、あなたやポインターに目を向け、変更に反応します",
+    "The same, quieter": "同じ動きを控えめに"
+  },
+  "ko": {
+    "Hold still": "정지",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "캐릭터가 얼마나 살아 있어 보이는지: 눈 깜빡임, 당신을 바라보기, 호흡 (미리보기 전용, 캐릭터와 함께 저장되지 않음)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "눈 깜빡임, 시선, 호흡 없음: 포즈와 사진용 (몸은 포즈 및 동작 메뉴에서 멈춥니다)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "캐릭터가 눈을 깜빡이고, 숨을 쉬고, 당신과 포인터를 바라보며 변경에 반응합니다",
+    "The same, quieter": "같은 동작을 더 차분하게"
+  },
+  "pl": {
+    "Hold still": "Bez ruchu",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Jak żywa jest postać: mruganie, spojrzenia na ciebie, oddech (tylko podgląd, nie zapisuje się z postacią)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Bez mrugania, spojrzeń i oddechu: do pozowania i zdjęć (menu pozy i ruchu zatrzymuje ciało)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Postać mruga, oddycha, patrzy na ciebie i na wskaźnik i reaguje na zmiany",
+    "The same, quieter": "To samo, spokojniej"
+  },
+  "pt-BR": {
+    "Hold still": "Parado",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "O quanto o personagem parece vivo: piscar, olhar para você, respirar (só uma prévia, não é salvo com o personagem)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Sem piscar, olhares ou respiração: para poses e imagens (o menu de pose e movimento deixa o corpo parado)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "O personagem pisca, respira, olha para você e para o ponteiro e reage às mudanças",
+    "The same, quieter": "O mesmo, mais calmo"
+  },
+  "ru": {
+    "Hold still": "Неподвижно",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Насколько живым выглядит персонаж: моргание, взгляды на вас, дыхание (только предпросмотр, не сохраняется с персонажем)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Без моргания, взглядов и дыхания: для поз и снимков (тело останавливается в меню позы и движения)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Персонаж моргает, дышит, смотрит на вас и на указатель и реагирует на изменения",
+    "The same, quieter": "То же, но спокойнее"
+  },
+  "tr": {
+    "Hold still": "Hareketsiz",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "Karakterin ne kadar canlı göründüğü: göz kırpma, sana bakma, nefes alma (yalnızca önizleme, karakterle kaydedilmez)",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "Göz kırpma, bakış veya nefes yok: poz ve görüntüler için (gövdeyi poz ve hareket menüsü durdurur)",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "Karakter göz kırpar, nefes alır, sana ve işaretçiye bakar ve değişikliklere tepki verir",
+    "The same, quieter": "Aynısı, daha sakin"
+  },
+  "zh-Hans": {
+    "Hold still": "保持不动",
+    "How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)": "角色的生动程度：眨眼、看向你、呼吸（仅为预览，不会随角色保存）",
+    "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)": "不眨眼、不看动、不呼吸：用于摆姿势和拍图（身体由姿势和动作菜单定住）",
+    "The character blinks, breathes, glances at you and the pointer and reacts to changes": "角色会眨眼、呼吸、看向你和指针，并对改动做出反应",
+    "The same, quieter": "相同，但更安静"
+  }
+}
