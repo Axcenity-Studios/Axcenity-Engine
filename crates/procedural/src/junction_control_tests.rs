@@ -219,3 +219,34 @@ fn signals_stand_at_the_far_right_corners_and_the_two_roads_take_turns() {
     // of the cycle.
     assert_eq!(offsets, vec![0.0, 0.0, 30.0]);
 }
+
+#[test]
+fn a_road_into_a_roundabout_yields_whatever_it_asks_for() {
+    let mut world = World::new();
+    // A ring 40 out from the middle, 18 across, and a wider street
+    // ending on its line from the +Z side.
+    let points: Vec<(f32, f32)> = (0..16)
+        .map(|k| {
+            let angle = std::f32::consts::TAU * k as f32 / 16.0;
+            (40.0 * angle.cos(), 40.0 * angle.sin())
+        })
+        .collect();
+    let ring = road(&mut world, &points, 18.0);
+    let spline = world.get(ring).unwrap().parent().unwrap();
+    set(&mut world, spline, "Closed", Value::Bool(true));
+    set(&mut world, ring, "Roundabout", Value::Bool(true));
+    let street = road(&mut world, &[(0.0, 140.0), (0.0, 40.0)], 22.0);
+    control(&mut world, street, "Signals");
+    control(&mut world, ring, "Signals");
+    update(&mut world);
+    assert!(made(&world, street, ClassName::TrafficSignal).is_empty());
+    assert!(made(&world, ring, ClassName::TrafficSignal).is_empty());
+    assert!(made(&world, ring, ClassName::RoadSign).is_empty());
+    let signs = made(&world, street, ClassName::RoadSign);
+    assert_eq!(signs.len(), 1, "{signs:?}");
+    let (at, _, sign) = signs[0];
+    assert_eq!(text(&world, sign, "Sign"), "Yield");
+    // On the right of the traffic coming in (down -Z), off the street,
+    // outside the ring.
+    assert!(at.x > 11.0 && at.y > 49.0, "{at}");
+}

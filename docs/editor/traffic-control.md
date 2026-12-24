@@ -193,6 +193,9 @@ at every road that comes into it.
   (`RedTime` 31); the smaller road's `Offset` is half the 60 s cycle.
 - A road crossing a bigger one gives way on both sides: its two mouths
   make one junction, so the bigger road's ways in are signed once.
+- A road coming into a roundabout (its stop line's `roundabout`) gets a
+  YIELD sign whatever it asks for, and never signals; the ring gets
+  nothing.
 - They're the road's results, made again with it and never saved; each is
   a generator of its own, made the frame after. Right-hand traffic.
   Tests: `junction_control_tests.rs`.

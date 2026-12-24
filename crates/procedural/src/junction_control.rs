@@ -3,7 +3,8 @@
 //! sign at each of its stop lines, STOP signs with ALL WAY plaques on
 //! every way in, or a mast arm traffic signal over every way in, the two
 //! roads' signals taking turns. A junction gets the more of what its two
-//! roads ask for (None, Yield, Stop, AllWayStop, then Signals).
+//! roads ask for (None, Yield, Stop, AllWayStop, then Signals); a road
+//! coming into a roundabout always gets Yield, and the ring nothing.
 //!
 //! Everything it puts up is a RoadSign or a TrafficSignal (each a
 //! generator of its own) made by the road that gives way, as its results:
@@ -123,6 +124,35 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
         if control == Control::None {
             continue;
         }
+        // Each mouth's stop line: the one ahead of it, facing the way in.
+        let lines: Vec<(&Meeting, &StopLine)> = group
+            .meetings
+            .iter()
+            .filter_map(|meeting| {
+                let mouth = &meeting.mouth;
+                let reach = junctions::stop_distance(&me.settings) + mouth.clear();
+                let line = mouth.point + mouth.out * reach;
+                let stop = stops
+                    .iter()
+                    .filter(|stop| {
+                        DVec2::new(f64::from(stop.arriving.x), f64::from(stop.arriving.y))
+                            .dot(-mouth.out)
+                            > 0.9
+                    })
+                    .map(|stop| (seen_from_above(stop).distance(line), stop))
+                    .filter(|(off, stop)| *off < f64::from(stop.half_width) + 12.0)
+                    .min_by(|a, b| a.0.total_cmp(&b.0))?
+                    .1;
+                Some((*meeting, stop))
+            })
+            .collect();
+        // Traffic coming into a roundabout gives way to it, whatever was
+        // asked, and its ring never stops.
+        let control = if lines.iter().any(|(_, stop)| stop.roundabout) {
+            Control::Yield
+        } else {
+            control
+        };
         let corners: Vec<Corner> = group
             .meetings
             .iter()
@@ -130,16 +160,8 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
             .collect();
         let mut ways = Vec::new();
         let mut ground = None;
-        for meeting in &group.meetings {
+        for (meeting, stop) in &lines {
             let mouth = &meeting.mouth;
-            let reach = junctions::stop_distance(&me.settings) + mouth.clear();
-            let line = mouth.point + mouth.out * reach;
-            let Some(stop) = stops.iter().find(|stop| {
-                DVec2::new(f64::from(stop.middle.x), f64::from(stop.middle.z)).distance(line)
-                    < f64::from(stop.half_width) + 1.0
-            }) else {
-                continue;
-            };
             let surface = stop.middle.y - crate::roads::LINE_RISE as f32;
             ground.get_or_insert(surface);
             ways.push(way(
@@ -151,7 +173,7 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
                 &corners,
                 control,
                 surface,
-                Some(-(line - group.center).dot(-mouth.out)),
+                Some((seen_from_above(stop) - group.center).dot(mouth.out)),
             ));
         }
         let Some(surface) = ground else {
@@ -178,6 +200,11 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
         found.push((control, ways));
     }
     found
+}
+
+/// The middle of a stop line seen from above.
+fn seen_from_above(stop: &StopLine) -> DVec2 {
+    DVec2::new(f64::from(stop.middle.x), f64::from(stop.middle.z))
 }
 
 /// The mouths of `me` that open out of one bigger road at one spot: a
