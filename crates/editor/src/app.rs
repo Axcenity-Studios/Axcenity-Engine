@@ -105,6 +105,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roadside_materials;
 mod roof_coverings;
 mod save_template;
 mod scatter_pane;

@@ -3792,7 +3792,7 @@ impl ClassName {
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
                 // What stands along its edges (road_props): a Barrier
-                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
                 // point), and a concrete barrier down the middle.
                 ("Barrier", enum_item("TerrainPathBarrier", "None")),
@@ -3822,6 +3822,12 @@ impl ClassName {
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
+                ),
+                // How a guardrail's (or thrie-beam's) runs end: TurnedDown
+                // into the ground, or in an ExtruderHead crash terminal.
+                (
+                    "BarrierEnds",
+                    enum_item("TerrainPathBarrierEnds", "TurnedDown"),
                 ),
             ],
             ClassName::BuildingGenerator => vec![

@@ -891,8 +891,8 @@ impl Posing {
             0,
             bytes,
         );
-        queue.submit([encoder.finish()]);
-        staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        crate::gpu_lock::submit(queue, [encoder.finish()]);
+        crate::gpu_lock::map_async(staging.slice(..), wgpu::MapMode::Read, |_| {});
         device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("the GPU finished");
