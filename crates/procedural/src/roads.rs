@@ -64,12 +64,6 @@ const SINK: f64 = 0.03;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
-/// A give-way line where a road comes into a roundabout: two rows of
-/// dashes, each dash about 60 cm across the lanes and 20 cm deep, 30 cm
-/// apart (`GIVE_WAY_GAP`, both between dashes and between rows).
-const GIVE_WAY_DASH: f64 = 1.7;
-const GIVE_WAY_DEPTH: f64 = 0.57;
-const GIVE_WAY_GAP: f64 = 0.85;
 /// Units a solid line must run to be painted: shorter, it's a stub left
 /// between two junctions.
 const SHORTEST_LINE: f64 = 8.0;
@@ -729,6 +723,13 @@ fn give_way(
     }
     Ok(())
 }
+
+/// A give-way line where a road comes into a roundabout: two rows of
+/// dashes, each dash about 60 cm across the lanes and 20 cm deep, 30 cm
+/// apart (`GIVE_WAY_GAP`, both between dashes and between rows).
+const GIVE_WAY_DASH: f64 = 1.7;
+const GIVE_WAY_DEPTH: f64 = 0.57;
+const GIVE_WAY_GAP: f64 = 0.85;
 
 /// A roundabout's give-way line across the lanes from `ends[0]` to
 /// `ends[1]`, `reach` units out of the junction the way `out`: each dash's
