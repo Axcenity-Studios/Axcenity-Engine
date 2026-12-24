@@ -209,7 +209,10 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     middles_sorted.sort_by(f32::total_cmp);
     for (k, middle) in middles_sorted.iter().enumerate() {
         let between = (offsets[k] + offsets[k + 1]) / 2.0;
-        assert!((f64::from(*middle) - between).abs() < 1e-3, "{middle} vs {between}");
+        assert!(
+            (f64::from(*middle) - between).abs() < 1e-3,
+            "{middle} vs {between}"
+        );
     }
     assert!((f64::from(lane_width) - (offsets[1] - offsets[0])).abs() < 1e-3);
     // The middle, one between the two lanes each side, an edge each side.
@@ -304,6 +307,61 @@ fn following_the_ground_reads_it_beside_the_road_so_apply_doesnt_move_the_line()
         (verge - (SURFACE_RISE + 0.45 - 0.04)).abs() < 0.1,
         "{verge}"
     );
+}
+
+#[test]
+fn on_hills_the_ground_apply_lays_stays_under_a_curving_roads_surface() {
+    use crate::paths::PathPreset;
+    // Paul's first road: ground standing up through the asphalt in streaks
+    // and broken edge lines, and in wedges in front of a street's curbs.
+    for preset in [
+        PathPreset::Road,
+        PathPreset::Street,
+        PathPreset::CobblestoneStreet,
+    ] {
+        let mut world = World::new();
+        let land = terrain(&mut world, |x, z| {
+            20.0 + 6.0 * (x / 37.0).sin() * (z / 29.0).cos() + 3.0 * (z / 13.0 + x / 41.0).sin()
+        });
+        let path = road(
+            &mut world,
+            &[
+                (-90.0, 20.0, -40.0),
+                (-30.0, 20.0, 10.0),
+                (20.0, 20.0, -20.0),
+                (90.0, 20.0, 30.0),
+            ],
+        );
+        for (name, value) in preset.properties() {
+            set(&mut world, path, name, value);
+        }
+        set(&mut world, path, "FollowGround", Value::Bool(true));
+        let placement = Placement::of(world.get(land).unwrap()).unwrap();
+        let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        let line = road_line(&world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        // Across the surface, gutters too, to just inside the curbs (or
+        // the edges), as the terrain's triangles draw it.
+        let half = settings.width / 2.0 - 0.3;
+        for i in 1..line.len() - 1 {
+            let (a, b) = (line[i - 1], line[i + 1]);
+            let way = glam::Vec2::new(b.x - a.x, b.z - a.z).normalize();
+            let right = glam::Vec2::new(-way.y, way.x);
+            let mut off = -half;
+            while off <= half {
+                let at = glam::Vec2::new(line[i].x, line[i].z) + right * off;
+                if let Some(ground) = placement.ground_y(&data, at.x, at.y) {
+                    let surface = line[i].y + SURFACE_RISE;
+                    assert!(
+                        ground < surface,
+                        "{preset:?}: ground {ground} over the surface {surface} at {at} ({off} out)"
+                    );
+                }
+                off += 0.5;
+            }
+        }
+    }
 }
 
 #[test]

@@ -30,6 +30,26 @@ pub(super) struct Rows<'a> {
     pub cuts: bool,
 }
 
+/// The shown feature's on/off switch (tool comparison stage 9): off, it
+/// makes and cuts nothing, and keeps its settings.
+fn on_switch(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    ask: &mut PanelAsk,
+) {
+    let mut on = sketches::is_on(instance);
+    if crate::widgets::toggle(ui, &mut on)
+        .tip(
+            "Off, it's as if it weren't there: its solid goes, or a cut fills in \
+             again. Its settings are kept for when it's turned on.\nIn scripts: Enabled",
+        )
+        .changed()
+    {
+        ask.edits.push((id, "Enabled", Value::Bool(on)));
+    }
+}
+
 /// The drawing tools, the Grid, the tool's own settings, Look at and Finish.
 #[allow(unused_variables)]
 pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: &mut PanelAsk) {
@@ -157,6 +177,7 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         ui.label(theme::with_icon(icons::ARROW_FAT_LINE_UP, "Extrude"));
         match extrude.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let read = |name| {
                     instance.property(name).and_then(Value::as_number).unwrap_or(0.0)
                 };
@@ -284,6 +305,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         ui.label(theme::with_icon(icons::PATH, "Sweep"));
         match sweep.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let path = match instance.property("Path") {
                     Some(Value::Instance(Some(p))) => Some(*p),
                     _ => None,
@@ -384,6 +406,7 @@ pub(super) fn revolve(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         ui.label(theme::with_icon(icons::ARROWS_CLOCKWISE, "Revolve"));
         match revolve.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let x = matches!(
                     instance.property("Axis"),
                     Some(Value::EnumItem(e)) if e.item == "X"
@@ -454,6 +477,7 @@ pub(super) fn loft(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: 
         ui.label(theme::with_icon(icons::STACK, "Loft"));
         match loft.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let to = match instance.property("To") {
                     Some(Value::Instance(Some(t))) => Some(*t),
                     _ => None,

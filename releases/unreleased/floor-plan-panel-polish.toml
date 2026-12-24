@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan drawing labels stay inside their rooms"
+details = "In the Floor Plan panel's drawing, each room's name and area start at the room's clearest spot, off door swings, stairs and columns, and a label that fits is never drawn over a wall. The scale bar and the Grid box show their unit, the Finishes switches (Paint Walls, Baseboards, Crown) look like buttons, the picked step stands out more, and a default wall finish reads Match house."
+features = ["editor.floor-plans"]
+prs = []

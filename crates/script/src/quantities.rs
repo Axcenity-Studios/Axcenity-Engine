@@ -37,7 +37,8 @@ fn to_lua(lua: &Lua, value: &Json) -> mlua::Result<mlua::Value> {
 }
 
 /// The takeoff of the FloorPlan `id` alone, in `unit`: the plan's own
-/// tables, with the unit, its walls by material and its schedule.
+/// tables, with the unit, its walls by material, its schedule and its
+/// totals by renovation phase.
 fn plan_takeoff(world: &World, id: axcenity_core::InstanceId, unit: LengthUnit) -> Json {
     let quantities = Quantities::of_plan(world, id);
     let mut all = export::json_value(&quantities, unit);
@@ -45,7 +46,7 @@ fn plan_takeoff(world: &World, id: axcenity_core::InstanceId, unit: LengthUnit) 
         .get_mut(0)
         .map(Json::take)
         .unwrap_or_else(|| Json::Object(Default::default()));
-    for key in ["unit", "wallTotals", "schedule"] {
+    for key in ["unit", "wallTotals", "schedule", "phaseTotals"] {
         plan[key] = all[key].take();
     }
     plan

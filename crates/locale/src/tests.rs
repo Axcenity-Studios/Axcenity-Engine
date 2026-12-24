@@ -157,3 +157,21 @@ fn every_translation_change_reads_and_covers_every_language() {
         }
     }
 }
+
+/// A language set inside `on_this_thread` is that thread's alone: another
+/// thread keeps the program's, and the thread goes back to it after.
+#[test]
+fn a_language_on_one_thread_leaves_the_others_alone() {
+    let program = current_index();
+    let german = language("de").unwrap();
+    on_this_thread(|| {
+        set_language(german);
+        assert!(std::ptr::eq(current(), german));
+        let elsewhere = std::thread::spawn(current_index).join().unwrap();
+        assert_eq!(
+            elsewhere, program,
+            "another thread keeps the program's language"
+        );
+    });
+    assert_eq!(current_index(), program);
+}

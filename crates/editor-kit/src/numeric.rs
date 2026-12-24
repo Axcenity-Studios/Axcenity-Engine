@@ -771,7 +771,7 @@ pub fn scrub_box(
         Scale::Whole => {
             drag(ui, &response, id, value, range).map(|(value, gesture)| (value.round(), gesture))
         }
-        Scale::Log => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
+        Scale::Log | Scale::Open => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
             .map(|(share, gesture)| (scale.value(share, range), gesture)),
     };
     if response.clicked() {
@@ -791,7 +791,12 @@ pub fn scrub_box(
             rect,
             &text(shown_value),
             spec.unit,
-            [scale.share(shown_value, range)],
+            // An open-ended value has no fill: none reads as no maximum.
+            [if scale == Scale::Open {
+                0.0
+            } else {
+                scale.share(shown_value, range)
+            }],
             changed && response.hovered(),
         );
     }
@@ -816,6 +821,11 @@ pub enum Scale {
     /// Evenly, in whole steps without decimals: a count such as octaves
     /// or iterations (what [`scrub`] uses for an integer).
     Whole,
+    /// As [`Scale::Log`], for a value with no real top (a lamp's
+    /// brightness, an emitter's rate, a melt rate): its range is only how
+    /// far a drag reaches, so the box draws no fill, which would read as a
+    /// share of a maximum (Paul's 2026-12-24 review).
+    Open,
 }
 
 impl Scale {
@@ -823,7 +833,7 @@ impl Scale {
     pub fn share(self, value: f32, range: [f32; 2]) -> f32 {
         match self {
             Scale::Linear | Scale::Whole => share(value, range),
-            Scale::Log => {
+            Scale::Log | Scale::Open => {
                 let [low, high] = ends(range);
                 let knee = log_knee(range);
                 let whole = (1.0 + (high - low) / knee).ln();
@@ -839,7 +849,7 @@ impl Scale {
         match self {
             Scale::Linear => low + share.clamp(0.0, 1.0) * (high - low),
             Scale::Whole => (low + share.clamp(0.0, 1.0) * (high - low)).round(),
-            Scale::Log => {
+            Scale::Log | Scale::Open => {
                 let knee = log_knee(range);
                 let whole = (1.0 + (high - low) / knee).ln();
                 let value = low + knee * ((share.clamp(0.0, 1.0) * whole).exp() - 1.0);
@@ -854,6 +864,11 @@ impl Scale {
     /// size, fewer decimals the larger it is ("150", "2.5", "0.35",
     /// "0.0040").
     pub fn text(self, value: f32, range: [f32; 2]) -> String {
+        trimmed(self.padded(value, range))
+    }
+
+    /// [`Scale::text`] before its trailing zeros go.
+    fn padded(self, value: f32, range: [f32; 2]) -> String {
         match self {
             Scale::Linear if span(range) >= 100.0 => {
                 if value.fract() == 0.0 {
@@ -864,7 +879,7 @@ impl Scale {
             }
             Scale::Linear => shown(value, range),
             Scale::Whole => format!("{:.0}", value.round()),
-            Scale::Log => {
+            Scale::Log | Scale::Open => {
                 let size = value.abs();
                 let decimals = if size >= 100.0 || value == 0.0 {
                     0
@@ -881,6 +896,19 @@ impl Scale {
             }
         }
     }
+}
+
+/// `text` (a formatted number) without the zeros after its last
+/// significant decimal, and without the point when none is left, so 0 reads
+/// "0" in every box and a whole value never shows ".00" (Paul's 2026-12-24
+/// review: "0" beside "0.00" looked like two kinds of number). "-0" is "0".
+pub fn trimmed(text: String) -> String {
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    };
+    if text == "-0" { "0".to_owned() } else { text }
 }
 
 /// Where a [`Scale::Log`] box turns from even to by orders of size: a ten
@@ -947,9 +975,18 @@ fn paint_box(
             .rect_filled(fill, corner, palette.accent.gamma_multiply(alpha));
     }
     // A range's two ends: thin marks a drag takes hold of.
-    if shares.len() == 2 {
-        for share in &shares {
-            let x = egui::lerp(rect.x_range(), *share).clamp(rect.left() + 1.0, rect.right() - 1.0);
+    let marks: Vec<f32> = if shares.len() == 2 {
+        shares
+            .iter()
+            .map(|share| {
+                egui::lerp(rect.x_range(), *share).clamp(rect.left() + 1.0, rect.right() - 1.0)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    {
+        for &x in &marks {
             painter.line_segment(
                 [
                     egui::pos2(x, rect.top() + 3.0),
@@ -974,20 +1011,36 @@ fn paint_box(
     } else {
         rect.right() - pad
     };
+    // A range's end marks can sit under its text: each piece of text gets
+    // the box's own dark behind it so a mark never cuts through a digit
+    // (Paul's 2026-12-24 review: "800" and "10.0 h" were cut).
+    let write = |at: egui::Pos2, align: egui::Align2, text: &str, color: egui::Color32| {
+        let galley = painter.layout_no_wrap(text.to_owned(), font.clone(), color);
+        let place = align.anchor_size(at, galley.size());
+        let span = place.x_range().expand(3.0);
+        if marks.iter().any(|x| span.contains(*x)) {
+            painter.rect_filled(
+                place
+                    .expand2(egui::vec2(3.0, 0.0))
+                    .intersect(rect.shrink(1.0)),
+                egui::CornerRadius::same(2),
+                palette.inset,
+            );
+        }
+        painter.galley(place.min, galley, color);
+    };
     if !unit.is_empty() {
-        painter.text(
+        write(
             egui::pos2(right, rect.center().y),
             egui::Align2::RIGHT_CENTER,
             unit,
-            font.clone(),
             palette.text_weak,
         );
     }
-    painter.text(
+    write(
         egui::pos2(rect.left() + pad, rect.center().y),
         egui::Align2::LEFT_CENTER,
         text,
-        font,
         palette.text,
     );
 }
@@ -1326,7 +1379,18 @@ mod tests {
         assert_eq!(Scale::Log.value(0.5, range), 990.0);
         assert_eq!(Scale::Log.text(39_800.0, range), "39800");
         assert_eq!(Scale::Log.text(0.35, range), "0.35");
-        assert_eq!(Scale::Log.text(0.004, range), "0.0040");
+        assert_eq!(Scale::Log.text(0.004, range), "0.004");
+        // An open-ended box reads like a log one; it only drops the fill.
+        assert_eq!(Scale::Open.text(0.004, range), "0.004");
+        assert_eq!(
+            Scale::Open.share(990.0, range),
+            Scale::Log.share(990.0, range)
+        );
+        // Zero reads "0" and whole values have no decimals in every box.
+        assert_eq!(Scale::Linear.text(0.0, [0.0, 1.0]), "0");
+        assert_eq!(Scale::Linear.text(0.25, [0.0, 1.0]), "0.25");
+        assert_eq!(Scale::Linear.text(16.0, [0.0, 20.0]), "16");
+        assert_eq!(Scale::Linear.text(-0.0001, [-1.0, 1.0]), "0");
         // Evenly, the share is plain.
         assert_eq!(Scale::Linear.share(-2.0, [-8.0, 8.0]), 0.375);
         assert_eq!(Scale::Linear.value(0.25, [-8.0, 8.0]), -4.0);
