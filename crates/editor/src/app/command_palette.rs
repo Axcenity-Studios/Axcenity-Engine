@@ -75,7 +75,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
-            Overlay::Clearances => "Clearances",
+            Overlay::Clearances => "Code Checks",
         }
     }
 
@@ -324,6 +324,10 @@ pub(super) enum Command {
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
     SwitchDebris(axcenity_procedural::debris::Environment),
+    /// Terrain ▸ Street kit: that piece (`street_kit::KIT`'s name), a span
+    /// along from the selected pole and strung to it, or in front of the
+    /// camera.
+    InsertStreetPiece(&'static str),
     /// Insert ▸ Decals: a wear decal (a crack, a worn line, a stain...).
     InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
     /// Insert ▸ Decals ▸ Road Wear scatter palette.
@@ -1757,6 +1761,23 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for piece in axcenity_procedural::street_kit::KIT {
+            let label = super::street_kit::label(piece.name);
+            add(
+                Command::InsertStreetPiece(piece.name),
+                &tr_args("Insert {what}", &[("what", &tr(label))]),
+                &ribbon(tr_key("Street kit")),
+                &[
+                    label,
+                    piece.name,
+                    "street kit",
+                    "utility pole",
+                    "power line",
+                ],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
         for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
             add(
                 Command::InsertWearDecal(decal),
@@ -2262,6 +2283,10 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_debris(kind, near);
             }
+            Command::InsertStreetPiece(piece) if !playing => {
+                let near = self.selected;
+                self.insert_street_piece(piece, near);
+            }
             Command::DebrisPalette(environment) if !playing => {
                 self.new_debris_palette(environment);
             }
@@ -2340,6 +2365,7 @@ impl EditorApp {
             Command::Insert(_)
             | Command::InsertTree(_)
             | Command::InsertDebris(_)
+            | Command::InsertStreetPiece(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)
             | Command::InsertWearDecal(_)

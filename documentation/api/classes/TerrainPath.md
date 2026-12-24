@@ -252,7 +252,7 @@ Whether curb ramps are laid where two roads with curbs and sidewalks meet: at th
 TerrainPath.BikeLanes: any
 ```
 
-Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 
 #### BikeLaneGreen
 
@@ -261,6 +261,14 @@ TerrainPath.BikeLaneGreen: boolean
 ```
 
 Whether the bike lanes are painted green. Off by default.
+
+#### BikeLaneJunctions
+
+```luau
+TerrainPath.BikeLaneJunctions: boolean
+```
+
+Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 
 #### Wear
 
@@ -285,6 +293,30 @@ TerrainPath.FollowGround: boolean
 ```
 
 If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
+
+#### UtilityPoles
+
+```luau
+TerrainPath.UtilityPoles: any
+```
+
+Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
+
+#### UtilityPoleSides
+
+```luau
+TerrainPath.UtilityPoleSides: any
+```
+
+Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.
+
+#### UtilityPoleSpacing
+
+```luau
+TerrainPath.UtilityPoleSpacing: number
+```
+
+Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
 
 #### Barrier
 
