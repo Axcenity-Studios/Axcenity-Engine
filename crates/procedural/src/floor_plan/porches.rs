@@ -482,6 +482,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
 
     if porch.roof {
         roof_blocks(&mut out, plan, &at, porch);
+        super::roof_edges::line_undersides(&mut out, plan);
     }
     out.truncate(MAX_BLOCKS);
     out
@@ -565,7 +566,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
     if roof.fascia {
         // Boards up its sides, over the slab's ends, as deep out as the
         // eave's fascia, which runs on to their faces.
-        let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
         for u in [-side - 0.1, l + side + 0.1] {
             out.push(oriented(
                 "RakeBoard",

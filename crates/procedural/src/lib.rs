@@ -49,6 +49,8 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_open_rooms_tests;
+#[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;

@@ -64,6 +64,7 @@ pub(super) fn load(
         primitives: Vec::new(),
         warnings: Vec::new(),
         level: 0,
+        object: String::new(),
         pieces: super::collision::Pieces::default(),
         morph_names: morph::MorphNames::default(),
     };
@@ -772,6 +773,8 @@ struct Reader<'a> {
     warnings: Vec<String>,
     /// The level of detail of the objects being read (see [`super::lod`]).
     level: u8,
+    /// The object being read, its copies' too ([`super::lod::object_path`]).
+    object: String,
     /// The collision pieces read (see [`super::collision`]).
     pieces: super::collision::Pieces,
     /// The blend shapes' names so far (see [`super::morph`]).
@@ -799,6 +802,10 @@ impl Reader<'_> {
             // Everything inside a `_LOD1` node is part of that copy.
             let outer = self.level;
             self.level = self.level.max(super::lod::level_of(&node_name(child)));
+            // Outside a copy, each object is its own; inside one, the
+            // object the copy is of.
+            let outer_object = (outer == 0)
+                .then(|| std::mem::replace(&mut self.object, super::lod::object_path(&child_path)));
             // And everything inside a `_COL` node is part of that piece.
             let outer_piece = self.pieces.enter(&node_name(child));
             // Hidden in the program it was made in, so hidden here too. A
@@ -823,6 +830,9 @@ impl Reader<'_> {
             }
             self.children(child, &child_path, wanted, found);
             self.level = outer;
+            if let Some(object) = outer_object {
+                self.object = object;
+            }
             self.pieces.leave(outer_piece);
         }
     }
@@ -988,6 +998,7 @@ impl Reader<'_> {
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,
+                object: self.object.clone(),
             });
         }
     }

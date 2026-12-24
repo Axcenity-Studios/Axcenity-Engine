@@ -711,6 +711,8 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
         let lines = super::roof_lines(plan, outlines, roof);
         out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
     }
+    // Painted boards under it, so its covering never shows from below.
+    super::roof_edges::line_undersides(&mut out, plan);
     out.truncate(MAX_BLOCKS);
     out
 }

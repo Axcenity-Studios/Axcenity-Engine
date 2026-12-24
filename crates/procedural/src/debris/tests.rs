@@ -141,7 +141,7 @@ fn more_detail_makes_more_triangles_and_a_finer_texture() {
 #[test]
 fn a_branch_has_side_limbs_and_a_log_shows_its_ends() {
     let branch = generate(&DebrisRecipe::new(Kind::Branch, Environment::Forest));
-    let Form::Wood { tubes, layout } = &branch.form else {
+    let Form::Wood { tubes, layout, .. } = &branch.form else {
         panic!("wood");
     };
     assert!(tubes.len() >= 4, "{} limbs", tubes.len());
@@ -218,7 +218,7 @@ fn wood_charts_dont_overlap_and_fit_the_texture() {
             let charts: Vec<_> = layout
                 .tubes
                 .iter()
-                .flat_map(|t| [Some(t.bark), t.start, t.end])
+                .flat_map(|t| t.bark.iter().map(|p| Some(p.chart)).chain([t.start, t.end]))
                 .flatten()
                 .collect();
             for (i, a) in charts.iter().enumerate() {
@@ -298,4 +298,44 @@ fn a_recipe_reads_back_as_written_and_out_of_range_settings_are_clamped() {
     // A recipe says which generator wrote it; one from before says nothing.
     assert_eq!(made_with(&recipe.to_json()), DEBRIS_GENERATOR_VERSION);
     assert_eq!(made_with(wild), 1);
+}
+
+/// Every wood piece faces out: its triangles wind counter-clockwise seen
+/// from outside (a positive volume), and its triangles' corners' normals
+/// agree with them, so a renderer that culls back faces shows the bark.
+#[test]
+fn wood_faces_outward() {
+    for kind in [Kind::Stick, Kind::Branch, Kind::Log, Kind::Stump] {
+        for seed in 0..4 {
+            let recipe = DebrisRecipe {
+                seed,
+                ..DebrisRecipe::new(kind, Environment::Forest)
+            };
+            let debris = generate(&recipe);
+            let mesh = &debris.levels[0];
+            let p = |i: u32| Vec3::from(mesh.positions[i as usize]);
+            let mut volume = 0.0;
+            let mut agree = 0;
+            let triangles = mesh.indices.len() / 3;
+            for tri in mesh.indices.chunks_exact(3) {
+                let (a, b, c) = (p(tri[0]), p(tri[1]), p(tri[2]));
+                volume += a.dot(b.cross(c)) / 6.0;
+                let face = (b - a).cross(c - a);
+                let corners: Vec3 = tri
+                    .iter()
+                    .map(|&i| Vec3::from(mesh.normals[i as usize]))
+                    .sum();
+                if face.dot(corners) > 0.0 || face.length() < 1e-6 {
+                    agree += 1;
+                }
+            }
+            assert!(volume > 0.0, "{kind:?} {seed}: volume {volume}");
+            // A few tiny splinters at a broken end lean past their own
+            // face's normal.
+            assert!(
+                agree as f32 > triangles as f32 * 0.95,
+                "{kind:?} {seed}: {agree} of {triangles} triangles agree with their normals"
+            );
+        }
+    }
 }

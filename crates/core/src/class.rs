@@ -3795,7 +3795,7 @@ impl ClassName {
                 // Every wall's height and thickness, unless it sets its own.
                 ("WallHeight", Value::Number(10.0)),
                 ("WallThickness", Value::Number(1.0)),
-                ("WallMaterial", Value::Material(Material::SmoothPlastic)),
+                ("WallMaterial", Value::Material(Material::Plastic)),
                 // A material file (as a part's MaterialVariant) the walls
                 // are drawn with instead of WallMaterial. "" for none.
                 ("WallMaterialVariant", Value::String(String::new())),
@@ -3974,6 +3974,9 @@ impl ClassName {
                 // WallFinishColor.
                 ("WallFinish", enum_item("PlanWallFinish", "Default")),
                 ("WallFinishColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                // False leaves it open to the sky: no roof covers it (a
+                // courtyard, a walled garden, a yard).
+                ("HasRoof", Value::Bool(true)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4077,7 +4080,7 @@ impl ClassName {
                 ("Shape", enum_item("PlanColumnShape", "Round")),
                 // A base at its foot and a cap at its top.
                 ("Trim", Value::Bool(true)),
-                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Material", Value::Material(Material::Plastic)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
