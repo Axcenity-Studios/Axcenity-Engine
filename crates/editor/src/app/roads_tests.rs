@@ -536,7 +536,7 @@ fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photo
 
 #[test]
 fn the_roads_panel_sets_what_stands_beside_the_next_road() {
-    use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+    use axcenity_procedural::road_props::{Barrier, Ends, Lights, Sides};
     let (mut app, _terrain) = sloped_ground();
     app.toggle_road_tool(PathPreset::Road);
     let own = super::road_panel::RoadOptions::of(PathPreset::Road);
@@ -546,6 +546,7 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
     // Picked in the panel: a guardrail on the left, lights taking turns.
     app.road_options.barrier = Barrier::Guardrail;
     app.road_options.barrier_sides = Sides::Left;
+    app.road_options.barrier_ends = Ends::ExtruderHead;
     app.road_options.lights = Lights::Arm;
     app.road_options.light_sides = Sides::Staggered;
     app.road_options.light_spacing = 60.0;
@@ -562,6 +563,7 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
     };
     assert_eq!(item("Barrier"), "Guardrail");
     assert_eq!(item("BarrierSides"), "Left");
+    assert_eq!(item("BarrierEnds"), "ExtruderHead");
     assert_eq!(item("StreetLights"), "Arm");
     assert_eq!(item("StreetLightSides"), "Staggered");
     let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();

@@ -4411,7 +4411,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Barrier",
-        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel beam on posts, its ends bent down into the ground) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins.",
+        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on steel posts 1.905 m apart with blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
     ),
     (
         ClassName::TerrainPath,
@@ -4467,6 +4467,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "EmbankmentSides",
         "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BarrierEnds",
+        "How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into the ground and flares away from the road) or `ExtruderHead` (an energy-absorbing crash terminal: a steel chute on the rail's end with a yellow and black chevron impact plate).",
     ),
     (
         ClassName::GrassLayer,

@@ -23,6 +23,10 @@ use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, cut, flat, kept};
 
+mod guardrails;
+pub use guardrails::Ends;
+use guardrails::Rail;
+
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
 const BURY: f64 = 1.5;
@@ -34,14 +38,6 @@ const JUNCTION_MARGIN: f64 = 3.0;
 const SHOULDER: f64 = 2.0;
 const BEHIND_CURB: f64 = 0.3;
 
-/// A guardrail's steel beam: its bottom above the ground (about 42 cm),
-/// the posts' spacing (1.9 m), and the block between beam and post.
-const RAIL_BOTTOM: f64 = 1.2;
-const POST_SPACING: f64 = 5.4;
-const POST: f64 = 0.45;
-const BLOCK: f64 = 0.5;
-/// Units over which a guardrail's ends bend down into the ground.
-const RAIL_END: f64 = 10.0;
 /// A concrete barrier's segments (3.8 m) and the gap between them.
 const BARRIER_SEGMENT: f64 = 11.0;
 const BARRIER_GAP: f64 = 0.08;
@@ -75,8 +71,6 @@ const WALL_JOINT_DEPTH: f64 = 0.08;
 const WALL_CHAMFER: f64 = 0.2;
 
 /// Colours (sRGB) of what the props are made of.
-const STEEL: Color3 = Color3::new(0.64, 0.66, 0.67);
-const POST_STEEL: Color3 = Color3::new(0.52, 0.54, 0.55);
 const BARRIER_CONCRETE: Color3 = Color3::new(0.74, 0.73, 0.7);
 const WALL_CONCRETE: Color3 = Color3::new(0.6, 0.59, 0.56);
 const POLE_GREY: Color3 = Color3::new(0.55, 0.57, 0.58);
@@ -93,6 +87,9 @@ pub enum Barrier {
     Guardrail,
     /// Concrete safety barrier segments, sloped at the foot.
     ConcreteBarrier,
+    /// A taller steel thrie-beam (three crests) on posts, for heavier
+    /// vehicles and bridge approaches.
+    ThrieBeam,
 }
 
 /// Which edges of a road a prop stands on, right and left as seen going
@@ -125,6 +122,8 @@ pub enum Lights {
 pub struct PropSettings {
     pub barrier: Barrier,
     pub barrier_sides: Sides,
+    /// How a guardrail's runs end.
+    pub barrier_ends: Ends,
     /// A concrete barrier down the middle.
     pub median: bool,
     pub lights: Lights,
@@ -166,9 +165,14 @@ impl PropSettings {
             barrier: match item("Barrier") {
                 "Guardrail" => Barrier::Guardrail,
                 "ConcreteBarrier" => Barrier::ConcreteBarrier,
+                "ThrieBeam" => Barrier::ThrieBeam,
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
+            barrier_ends: match item("BarrierEnds") {
+                "ExtruderHead" => Ends::ExtruderHead,
+                _ => Ends::TurnedDown,
+            },
             median: on("MedianBarrier"),
             lights: match item("StreetLights") {
                 "Arm" => Lights::Arm,
@@ -306,7 +310,7 @@ fn barrier_anchor(path: &PathSettings) -> f64 {
 fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
-        Barrier::Guardrail => 0.24 + BLOCK + POST,
+        Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
         Barrier::ConcreteBarrier => BARRIER_BASE,
     }
 }
@@ -484,37 +488,6 @@ fn piece(
     }
 }
 
-/// A guardrail's W-beam across, X out from its road-facing side and Y up
-/// from its foot: two ridges facing the road, folded back between them
-/// and at top and bottom. Thicker than real steel, so it reads from afar.
-fn w_beam(face: f64, foot: f64) -> Vec<DVec2> {
-    const THICK: f64 = 0.05;
-    let middle = [
-        (0.24, 0.0),
-        (0.06, 0.15),
-        (0.0, 0.22),
-        (0.06, 0.3),
-        (0.2, 0.4),
-        (0.24, 0.445),
-        (0.2, 0.49),
-        (0.06, 0.59),
-        (0.0, 0.67),
-        (0.06, 0.74),
-        (0.24, 0.89),
-    ];
-    let mut outline: Vec<DVec2> = middle
-        .iter()
-        .map(|&(x, y)| DVec2::new(face + x, foot + y))
-        .collect();
-    outline.extend(
-        middle
-            .iter()
-            .rev()
-            .map(|&(x, y)| DVec2::new(face + x + THICK, foot + y)),
-    );
-    outline
-}
-
 /// A concrete barrier across, its road-facing foot at X `face`, standing
 /// on Y `foot`: a short upright toe, a slope, then a steep face to a
 /// narrow top, the same both sides.
@@ -577,6 +550,7 @@ pub(crate) fn pieces(
             barriers(
                 path,
                 props.barrier,
+                props.barrier_ends,
                 &open,
                 length,
                 closed,
@@ -608,6 +582,7 @@ fn runs_on(length: f64, cuts: &Cuts, side: usize) -> Vec<(f64, f64)> {
 fn barriers(
     path: &PathSettings,
     barrier: Barrier,
+    ends: Ends,
     open: &[DVec3],
     length: f64,
     closed: bool,
@@ -631,67 +606,17 @@ fn barriers(
     };
     match barrier {
         Barrier::None => {}
-        Barrier::Guardrail => {
-            let beam = w_beam(face, foot + RAIL_BOTTOM);
-            for &(a, b) in &runs {
-                if b - a < 2.0 * POST_SPACING {
+        Barrier::Guardrail | Barrier::ThrieBeam => {
+            let rail = if barrier == Barrier::ThrieBeam {
+                Rail::ThrieBeam
+            } else {
+                Rail::WBeam
+            };
+            for &run in &runs {
+                if run.1 - run.0 < 6.0 {
                     continue;
                 }
-                let mut run = if closed {
-                    open[..open.len() - 1].to_vec()
-                } else {
-                    cut(open, a, b)
-                };
-                // The ends bend down into the ground, out of a car's way.
-                let drop = |along: f64| {
-                    if closed {
-                        return 0.0;
-                    }
-                    let from_end = (along - a).min(b - along);
-                    let t = (from_end / RAIL_END).clamp(0.0, 1.0);
-                    (RAIL_BOTTOM + 1.7) * (1.0 - t * t * (3.0 - 2.0 * t))
-                };
-                let mut walked = a;
-                for i in 0..run.len() {
-                    if i > 0 {
-                        walked += flat(run[i - 1], run[i]);
-                    }
-                    run[i].y -= drop(walked);
-                }
-                let body = profile::sweep(&beam, &run, &how(closed))?;
-                put(out, piece("Guardrails", body, Material::Metal, STEEL, true));
-                // Posts, and the blocks holding the beam off them, under
-                // the beam as it comes down at the ends.
-                let mut posts = Body::default();
-                let start = if closed { 0.0 } else { a + RAIL_END * 0.6 };
-                let end = if closed { length } else { b - RAIL_END * 0.6 };
-                let mut at = start;
-                while at <= end {
-                    let (p, way) = point_at(open, at);
-                    let right = right_of(way) * if flip { -1.0 } else { 1.0 };
-                    let post_x = face + 0.24 + BLOCK + POST / 2.0;
-                    let lowered = drop(at);
-                    let top = foot + RAIL_BOTTOM + 0.85 - lowered;
-                    let bottom = foot - BURY;
-                    let center = p + right * post_x + DVec3::Y * ((top + bottom) / 2.0);
-                    add(
-                        &mut posts,
-                        upright(
-                            center,
-                            right,
-                            [POST / 2.0, (top - bottom) / 2.0, POST / 2.0],
-                        ),
-                    );
-                    let block = p
-                        + right * (face + 0.24 + BLOCK / 2.0)
-                        + DVec3::Y * (foot + RAIL_BOTTOM + 0.445 - lowered);
-                    add(&mut posts, upright(block, right, [BLOCK / 2.0, 0.35, 0.3]));
-                    at += POST_SPACING;
-                }
-                put(
-                    out,
-                    piece("GuardrailPosts", posts, Material::Metal, POST_STEEL, true),
-                );
+                guardrails::run(rail, ends, open, run, closed, face, foot, flip, out)?;
             }
         }
         Barrier::ConcreteBarrier => {
