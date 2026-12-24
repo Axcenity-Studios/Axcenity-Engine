@@ -83,6 +83,7 @@ mod probe_overlay;
 pub mod pull;
 pub(crate) mod ray_badge;
 pub mod road;
+pub mod road_draw;
 pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
@@ -492,10 +493,11 @@ pub struct ViewportScene<'a> {
     pub face_tool: Option<face_tool::FaceToolKind>,
     /// The guide tool on, if one is: the left button places guides.
     pub guide_tool: Option<guide_tool::GuideToolKind>,
-    /// With the Draw Road tool on, what the road being drawn allows (how
-    /// wide its strip is drawn, how steep it may climb): the left button
+    /// With the Draw Road tool on, how it draws: what the road being
+    /// drawn allows (how wide its strip is drawn, how steep it may climb),
+    /// its mode and snaps, and the roads it snaps to. The left button
     /// puts the road's points.
-    pub road_tool: Option<road::RoadLimits>,
+    pub road_tool: Option<road::RoadDrawing<'a>>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -2524,7 +2526,7 @@ impl Viewport {
             self.guide_tool.stop();
             None
         };
-        let road_action = if let Some(limits) = road_width {
+        let road_action = if let Some(drawing) = road_width {
             let step = if snap.rotate_on {
                 snap.rotate_step
             } else {
@@ -2532,8 +2534,8 @@ impl Viewport {
             };
             let action = self
                 .road_tool
-                .input(ui, &response, &screen, world, step, limits);
-            road::paint(&ui.painter_at(rect), &screen, &self.road_tool, limits.width);
+                .input(ui, &response, &screen, world, step, drawing);
+            road::paint(&ui.painter_at(rect), &screen, &self.road_tool, &drawing);
             action
         } else {
             self.road_tool.stop();

@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan cards polished"
+details = "Card names sit centred so a row lines up, the Door and Window tools stand in a piece of wall like Opening, the Opening tool has a picture of its own, and the stair shapes are called L-Shape and U-Shape."
+features = ["editor.floor-plans"]
+prs = []

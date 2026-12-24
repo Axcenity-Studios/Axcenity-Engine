@@ -1,3 +1,4 @@
+use super::atmosphere_sky::SkyLook;
 use super::lamp_shadows::LampDraw;
 use super::*;
 use rustc_hash::FxHashMap;
@@ -801,17 +802,11 @@ impl ScenePipeline {
         }
     }
 
-    /// Draws `list` into `view`, which must be the size last given to
-    /// `new` or `resize`, and sends the work to the GPU.
-    pub(super) fn draw(
-        &mut self,
-        list: &DrawList,
-        view: &wgpu::TextureView,
-        aspect: f32,
-        viewport_size: (u32, u32),
-    ) -> Result<()> {
-        let mut cpu = cpu_timer::CpuTimer::start();
-        self.follow_wetness(list.weather.wetness);
+    /// Fits the frame's targets to what `list` draws this frame: the
+    /// prepass's targets stay while anything reads them, and depth of
+    /// field, motion blur, decals, sun rays and landing particles each
+    /// keep their own while they're on.
+    fn fit_targets_to(&mut self, list: &DrawList) {
         // Screen-space outlines keep the prepass's targets alive while the
         // world has them.
         // So does depth of field, with a target of its own, and motion blur,
@@ -848,23 +843,77 @@ impl ScenePipeline {
             self.motion_blur = motion_blur;
             self.fit_targets();
         }
-        // Lights are planned in the scene's pixels, which the render scale
-        // makes fewer or more than the output's. UI uses the output's.
-        let quality = self.graphics.shadow_quality;
-        let planned_lights = plan_lights(list, aspect, self.frame_targets.size, quality);
-        // An atmosphere's sky is worked out, and the sky's maps baked, only
-        // when the sky has changed.
-        let maps = self.graphics.reflection_quality.map().is_some();
-        let sky = self.atmosphere.look(&list.sky, maps);
-        if self.environment.prepare(
-            &self.device,
-            &self.queue,
-            &sky,
-            self.graphics.reflection_quality,
-            self.capabilities.max_texture_size,
-        ) {
+    }
+
+    /// Puts the sky into `frame_uniform`: its light and colors, the
+    /// stars, and a creator's sky picture dimmed at night as the colors
+    /// are. Keeps the sky's first light band for the probes' bakes.
+    fn light_sky(&mut self, frame_uniform: &mut FrameUniform, list: &DrawList, sky: &SkyLook) {
+        (frame_uniform.environment, frame_uniform.sky_light) = self.environment.uniform();
+        let sky_colors = [
+            &mut frame_uniform.sky_top,
+            &mut frame_uniform.sky_horizon,
+            &mut frame_uniform.sky_ground,
+        ];
+        for (slot, color) in sky_colors.into_iter().zip(sky.colors) {
+            slot[..3].copy_from_slice(&color.to_array());
+        }
+        let stars = if list.sky.stars.is_finite() {
+            list.sky.stars.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // A creator's sky picture dims at night as the colors do; an
+        // atmosphere's works out its own light.
+        let picture_light =
+            if sky.image.is_some() && !sky.scattered && list.sky.daylight.is_finite() {
+                list.sky.daylight.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+        for coefficient in &mut frame_uniform.sky_light {
+            for channel in &mut coefficient[..3] {
+                *channel *= picture_light;
+            }
+        }
+        self.sky_band0 = self.environment.sky_band0(sky.colors, picture_light);
+        frame_uniform.night = [
+            stars,
+            f32::from(u8::from(sky.scattered)),
+            picture_light,
+            0.0,
+        ];
+    }
+
+    /// Makes or drops the volumetric fog's pass for this frame. Returns
+    /// whether it's drawn: by its setting, and only with the prepass's
+    /// depth.
+    fn keep_volumetric_fog(&mut self, list: &DrawList) -> bool {
+        let volumetric = fog::volumetric_drawn(&list.fog, &self.graphics)
+            && self.frame_targets.occlusion.is_some();
+        if !volumetric {
+            self.volumetric_fog = None;
+        } else if self.volumetric_fog.is_none() {
+            self.volumetric_fog = Some(Box::new(fog::VolumetricFog::new(
+                &self.device,
+                &self.frame_entries,
+                &self.frame_layout,
+                &self.targets_alive.volumetric_fog,
+            )));
             self.bind_frame();
         }
+        volumetric
+    }
+
+    /// Brings the camera's reflection probe, the reflection probes, the
+    /// light probe volumes and their GI up to date for this frame.
+    /// Returns which faces of the camera's probe are drawn this frame,
+    /// and the batch of light probes ray traced GI traces.
+    fn prepare_probes(
+        &mut self,
+        list: &DrawList,
+        lights: &[LightRaw],
+    ) -> Result<(Option<camera_probe::FacePlan>, Option<ray_gi::Batch>)> {
         // The camera's reflection probe (renderer/camera_probe.rs) is drawn
         // with the scene's pipelines, so at its samples a pixel.
         let samples = self.frame_targets.samples;
@@ -955,7 +1004,7 @@ impl ScenePipeline {
         let ray_gi_batch = match &mut self.ray_gi {
             Some(gi) => gi.plan(
                 (&self.device, &self.queue),
-                (&self.light_probes, &planned_lights.lights),
+                (&self.light_probes, lights),
                 &self.graphics,
             ),
             None => None,
@@ -978,6 +1027,39 @@ impl ScenePipeline {
         } else {
             self.realtime_gi = None;
         }
+        Ok((probe_plan, ray_gi_batch))
+    }
+
+    /// Draws `list` into `view`, which must be the size last given to
+    /// `new` or `resize`, and sends the work to the GPU.
+    pub(super) fn draw(
+        &mut self,
+        list: &DrawList,
+        view: &wgpu::TextureView,
+        aspect: f32,
+        viewport_size: (u32, u32),
+    ) -> Result<()> {
+        let mut cpu = cpu_timer::CpuTimer::start();
+        self.follow_wetness(list.weather.wetness);
+        self.fit_targets_to(list);
+        // Lights are planned in the scene's pixels, which the render scale
+        // makes fewer or more than the output's. UI uses the output's.
+        let quality = self.graphics.shadow_quality;
+        let planned_lights = plan_lights(list, aspect, self.frame_targets.size, quality);
+        // An atmosphere's sky is worked out, and the sky's maps baked, only
+        // when the sky has changed.
+        let maps = self.graphics.reflection_quality.map().is_some();
+        let sky = self.atmosphere.look(&list.sky, maps);
+        if self.environment.prepare(
+            &self.device,
+            &self.queue,
+            &sky,
+            self.graphics.reflection_quality,
+            self.capabilities.max_texture_size,
+        ) {
+            self.bind_frame();
+        }
+        let (probe_plan, ray_gi_batch) = self.prepare_probes(list, &planned_lights.lights)?;
         let mut frame_uniform = frame_uniform(list, aspect, &self.graphics);
         self.sectioned = frame_uniform.section[0] > 0.0;
         // The Path Traced view holds the clock, so the scene stands still
@@ -1028,54 +1110,9 @@ impl ScenePipeline {
             self.frame_targets.output,
             taa_upscales,
         );
-        (frame_uniform.environment, frame_uniform.sky_light) = self.environment.uniform();
-        let sky_colors = [
-            &mut frame_uniform.sky_top,
-            &mut frame_uniform.sky_horizon,
-            &mut frame_uniform.sky_ground,
-        ];
-        for (slot, color) in sky_colors.into_iter().zip(sky.colors) {
-            slot[..3].copy_from_slice(&color.to_array());
-        }
-        let stars = if list.sky.stars.is_finite() {
-            list.sky.stars.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        // A creator's sky picture dims at night as the colors do; an
-        // atmosphere's works out its own light.
-        let picture_light =
-            if sky.image.is_some() && !sky.scattered && list.sky.daylight.is_finite() {
-                list.sky.daylight.clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-        for coefficient in &mut frame_uniform.sky_light {
-            for channel in &mut coefficient[..3] {
-                *channel *= picture_light;
-            }
-        }
-        self.sky_band0 = self.environment.sky_band0(sky.colors, picture_light);
-        frame_uniform.night = [
-            stars,
-            f32::from(u8::from(sky.scattered)),
-            picture_light,
-            0.0,
-        ];
+        self.light_sky(&mut frame_uniform, list, &sky);
         // Volumetric fog needs the prepass's depth, which its setting keeps.
-        let volumetric = fog::volumetric_drawn(&list.fog, &self.graphics)
-            && self.frame_targets.occlusion.is_some();
-        if !volumetric {
-            self.volumetric_fog = None;
-        } else if self.volumetric_fog.is_none() {
-            self.volumetric_fog = Some(Box::new(fog::VolumetricFog::new(
-                &self.device,
-                &self.frame_entries,
-                &self.frame_layout,
-                &self.targets_alive.volumetric_fog,
-            )));
-            self.bind_frame();
-        }
+        let volumetric = self.keep_volumetric_fog(list);
         // The sky's light averaged over every way (as `sky_diffuse` sees it,
         // times the environment intensity), which lights dust where no
         // volumetric fog or light probes say how open it is.

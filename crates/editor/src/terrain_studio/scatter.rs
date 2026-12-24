@@ -250,6 +250,153 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
     ..LEAF_DRIFTS
 };
 
+/// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
+/// spruces coming up between the old ones, bilberry in drifts, fallen
+/// cones, and sticks and stones.
+pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
+    name: "Spruce Saplings",
+    models: "assets/plants/SpruceSeedling.glb",
+    spacing: 5.0,
+    density: 1.2,
+    avoid: 1.5,
+    clumping: 0.6,
+    clump_size: 30.0,
+    scale: (0.6, 1.8),
+    seed: 101.0,
+    lean: 0.1,
+    sink: 0.02,
+    ..LEAF_DRIFTS
+};
+pub const BILBERRY: RulePreset = RulePreset {
+    name: "Bilberry",
+    models: "assets/plants/Bilberry.glb",
+    spacing: 2.5,
+    density: 6.0,
+    avoid: 1.0,
+    clumping: 0.85,
+    clump_size: 18.0,
+    scale: (0.7, 1.4),
+    seed: 103.0,
+    lean: 0.5,
+    sink: 0.02,
+    ..LEAF_DRIFTS
+};
+pub const PINE_CONES: RulePreset = RulePreset {
+    name: "Pine Cones",
+    models: "assets/plants/PineCones.glb",
+    spacing: 3.0,
+    density: 3.5,
+    clumping: 0.5,
+    clump_size: 20.0,
+    scale: (0.8, 1.2),
+    seed: 107.0,
+    sink: 0.01,
+    ..LEAF_DRIFTS
+};
+pub const TAIGA_MOSS: RulePreset = RulePreset {
+    name: "Moss Carpet",
+    density: 3.0,
+    clumping: 0.7,
+    seed: 109.0,
+    ..MOSS_PATCHES
+};
+pub const TAIGA_FERNS: RulePreset = RulePreset {
+    name: "Ferns",
+    models: "assets/plants/FernSmall.glb",
+    density: 0.8,
+    seed: 113.0,
+    ..FERNS
+};
+
+/// A swamp's water and mud edge (the Swamp biome): cattail stands, sedge
+/// tufts, films of duckweed on the flat, wet ground, moss, and a few
+/// willows and dead trees.
+pub const SWAMP_TREES: RulePreset = RulePreset {
+    name: "Swamp Trees",
+    models: "assets/trees/Willow.glb; assets/trees/DeadTree.glb",
+    spacing: 20.0,
+    density: 0.5,
+    seed: 127.0,
+    ..FOREST_TREES
+};
+pub const CATTAILS: RulePreset = RulePreset {
+    name: "Cattails",
+    models: "assets/plants/Cattails.glb",
+    spacing: 3.0,
+    density: 5.0,
+    max_slope: 15.0,
+    clumping: 0.9,
+    clump_size: 30.0,
+    scale: (0.8, 1.2),
+    seed: 131.0,
+    lean: 0.0,
+    sink: 0.05,
+    ..LEAF_DRIFTS
+};
+pub const SEDGES: RulePreset = RulePreset {
+    name: "Sedges",
+    models: "assets/plants/SedgeTuft.glb",
+    spacing: 2.5,
+    density: 5.0,
+    max_slope: 25.0,
+    clumping: 0.6,
+    clump_size: 15.0,
+    scale: (0.7, 1.3),
+    seed: 137.0,
+    lean: 0.2,
+    sink: 0.03,
+    ..LEAF_DRIFTS
+};
+pub const DUCKWEED: RulePreset = RulePreset {
+    name: "Duckweed",
+    models: "assets/plants/Duckweed.glb",
+    spacing: 4.0,
+    density: 3.0,
+    max_slope: 8.0,
+    clumping: 0.8,
+    clump_size: 25.0,
+    scale: (0.8, 1.6),
+    seed: 139.0,
+    ..LEAF_DRIFTS
+};
+pub const SWAMP_DEBRIS: RulePreset = RulePreset {
+    name: "Fallen Wood",
+    models: "assets/plants/Twigs.glb; assets/debris/ForestBranch.glb; \
+             assets/debris/ForestLog.glb; assets/debris/ForestStump.glb",
+    spacing: 6.0,
+    density: 1.2,
+    seed: 149.0,
+    ..FOREST_DEBRIS
+};
+
+/// Sand dunes (the Desert Dunes biome): dry grass in scattered tufts,
+/// pebbles and stones, and a sun-bleached stick now and then.
+pub const DUNE_GRASS: RulePreset = RulePreset {
+    name: "Dune Grass",
+    models: "assets/plants/DuneGrass.glb",
+    spacing: 6.0,
+    density: 1.5,
+    max_slope: 35.0,
+    clumping: 0.7,
+    clump_size: 30.0,
+    scale: (0.6, 1.3),
+    seed: 151.0,
+    lean: 0.3,
+    sink: 0.05,
+    ..LEAF_DRIFTS
+};
+pub const DESERT_STONES: RulePreset = RulePreset {
+    name: "Desert Stones",
+    models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
+             assets/debris/DesertStone.glb; assets/debris/DesertStick.glb",
+    spacing: 4.0,
+    density: 1.0,
+    clumping: 0.6,
+    seed: 157.0,
+    sink: 0.03,
+    ..FOREST_DEBRIS
+};
+
 /// No models yet: select it and click models or props in Assets.
 pub const YOUR_MODELS: RulePreset = RulePreset {
     name: "Scatter Rule",
@@ -296,6 +443,32 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
     LEAF_DRIFTS,
     FOREST_DEBRIS,
 ];
+
+/// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
+/// a few ferns, cones and sticks and stones.
+pub const TAIGA_FLOOR_SET: [RulePreset; 7] = [
+    CONIFERS,
+    SPRUCE_SAPLINGS,
+    BILBERRY,
+    TAIGA_MOSS,
+    TAIGA_FERNS,
+    PINE_CONES,
+    FOREST_DEBRIS,
+];
+
+/// A swamp: a few trees, then cattails, sedges, duckweed, moss and
+/// fallen wood.
+pub const SWAMP_SET: [RulePreset; 6] = [
+    SWAMP_TREES,
+    CATTAILS,
+    SEDGES,
+    DUCKWEED,
+    MOSS_PATCHES,
+    SWAMP_DEBRIS,
+];
+
+/// Sand dunes: tufts of dry grass and stones.
+pub const DUNE_SET: [RulePreset; 2] = [DUNE_GRASS, DESERT_STONES];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.

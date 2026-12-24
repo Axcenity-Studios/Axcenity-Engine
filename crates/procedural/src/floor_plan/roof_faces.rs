@@ -373,8 +373,13 @@ pub fn roof_faces(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<RoofF
         match roof.shape {
             RoofShape::Flat | RoofShape::Shed => {
                 // One face: a shed's slope (from its low side, as
-                // `roof_blocks` builds it) or a flat roof's top.
-                let over = shrink(&outline, -(half + roof.overhang));
+                // `roof_blocks` builds it) or a flat roof's top (inside
+                // its parapet, if it has one).
+                let over = if roof.shape == RoofShape::Flat && roof.parapet > 0.01 {
+                    shrink(&outline, half)
+                } else {
+                    shrink(&outline, -(half + roof.overhang))
+                };
                 let n = outline.len();
                 let low = (0..n)
                     .max_by(|&a, &b| {

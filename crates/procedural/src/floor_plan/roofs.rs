@@ -145,6 +145,9 @@ pub struct Roof {
     /// bend, a Dutch gable's small gables start or a clipped gable's
     /// hips start; 0 for the shape's own share of its height.
     pub break_height: f32,
+    /// How high a flat roof's parapet stands over its deck (0: none, a
+    /// slab out over the walls).
+    pub parapet: f32,
     pub overhang: f32,
     pub thickness: f32,
     pub material: Material,
@@ -600,6 +603,163 @@ pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
     }
 }
 
+/// Units a parapet's coping reaches past the wall's faces each side, and
+/// how thick it is.
+const COPING: (f32, f32) = (0.1, 0.12);
+
+/// A flat roof inside a parapet (`roof.parapet` > 0): the deck on the
+/// walls, the walls carried on up round it by the parapet in their outside
+/// look (`gables::gable_look`) under a metal coping, and a scupper through
+/// the parapet near the end of the longest wall, draining into a
+/// downspout (`roof_edges::downspout`) if the roof has gutters.
+fn parapet_blocks(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    roof: &Roof,
+    outline: &[Vec2],
+    top: f32,
+    look: &Look,
+) {
+    let s = &plan.settings;
+    let half = s.wall_thickness / 2.0;
+    let thickness = roof.thickness.max(0.05);
+    let n = outline.len();
+    // The deck over the walls' middles: its edge is inside the parapet.
+    out.extend(slab_blocks(
+        "Roof",
+        outline,
+        top,
+        thickness,
+        is_rectangle(outline),
+        look,
+    ));
+    let deck = top + thickness;
+    let crown = deck + roof.parapet;
+    let (outside, inside) = (grown(outline, &vec![half; n]), shrink(outline, half));
+    let cope = COPING.0;
+    let (cope_out, cope_in) = (
+        grown(outline, &vec![half + cope; n]),
+        shrink(outline, half + cope),
+    );
+    let metal = part(Material::Metal, s.trim_color, 0.0);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let side = [outside[i], outside[j], inside[j], inside[i]];
+        let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
+        out.extend(slab_blocks(
+            "Parapet",
+            &side,
+            top,
+            crown - top,
+            is_rectangle(&side),
+            &wall,
+        ));
+        let cap = [cope_out[i], cope_out[j], cope_in[j], cope_in[i]];
+        out.extend(slab_blocks(
+            "Coping",
+            &cap,
+            crown,
+            COPING.1,
+            is_rectangle(&cap),
+            &metal,
+        ));
+    }
+    // A scupper through the parapet a little before the longest wall's
+    // end, its lip out past the wall's face.
+    let long = (0..n)
+        .max_by(|&a, &b| {
+            let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
+            length(a).total_cmp(&length(b))
+        })
+        .unwrap_or(0);
+    let (a, b) = (outline[long], outline[(long + 1) % n]);
+    let along = (b - a).normalize_or_zero();
+    if a.distance(b) < 3.0 * (half + 1.0) {
+        return;
+    }
+    let out_dir = -along.perp();
+    let at = b - along * (half + 1.0);
+    let lip = 0.15;
+    let (wide, high) = (0.6, 0.3);
+    let x = Vec3::new(along.x, 0.0, along.y);
+    let z = x.cross(Vec3::Y);
+    let centre = at + out_dir * lip / 2.0;
+    out.push(Block {
+        name: "Scupper",
+        center: Vec3::new(centre.x, deck + high / 2.0, centre.y),
+        rotation: Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z)),
+        size: Vec3::new(wide, high, s.wall_thickness + lip + 0.02),
+        look: metal,
+    });
+    if roof.gutters {
+        let face = at + out_dir * half;
+        let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck);
+        super::roof_edges::downspout(out, plan, &[head], out_dir, None, roof.splash_blocks);
+    }
+}
+
+/// A shed roof's edges: its low eave like a gable roof's (fascia, gutter,
+/// downspouts, soffit, `roof_edges::Eaves`), and a fascia board up each
+/// rake and along the high side, its feet cut upright against the back
+/// of the eave's fascia. `outline` is the walls' middles, `over` the
+/// slab's edge (the outline out past the walls by the overhang), `low`
+/// the eave's edge, `base` the walls' tops; `on_top` is how high the
+/// roof's top is over a point.
+fn shed_edges(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    roof: &Roof,
+    (outline, over, low, base): (&[Vec2], &[Vec2], usize, f32),
+    on_top: impl Fn(Vec2) -> f32,
+) {
+    let n = outline.len();
+    let half = plan.settings.wall_thickness / 2.0;
+    let o = roof.overhang.max(0.0);
+    if o <= 0.01 || over.len() != n {
+        return;
+    }
+    // Every edge but the low one ends at a rake, out past its wall by the
+    // overhang.
+    let ends: Vec<bool> = (0..n).map(|i| i != low).collect();
+    let amounts: Vec<f32> = ends
+        .iter()
+        .map(|&end| if end { half + o } else { half })
+        .collect();
+    let outer = grown(outline, &amounts);
+    let (a, b) = (outer[low], outer[(low + 1) % n]);
+    let inward = (b - a).normalize_or_zero().perp();
+    let edge_top = on_top(a - inward * o);
+    let rise = (on_top(a + inward) - on_top(a)).max(0.0);
+    let eaves = super::roof_edges::Eaves {
+        outer: &outer,
+        ends: &ends,
+        overhang: o,
+        top: edge_top,
+        base,
+        pitch: rise.atan(),
+        porch: false,
+    };
+    eaves.blocks(out, plan, roof);
+    if !roof.fascia {
+        return;
+    }
+    // Up the rake from the eave's end, along the high side and down the
+    // other rake: the slab's edge, the far way round from the eave.
+    let path: Vec<Vec3> = (1..=n)
+        .map(|k| over[(low + k) % n])
+        .map(|p| lift(p, on_top(p)))
+        .collect();
+    let cut = Vec3::new(inward.x, 0.0, inward.y).as_dvec3();
+    let how = axcenity_mesh_edit::profile::Sweep {
+        flip: true,
+        ends: Some([cut, cut]),
+        ..super::sweeps::open()
+    };
+    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let fascia = super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
+    out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
+}
+
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
 fn triangle(out: &mut Vec<Block>, name: &'static str, corners: [Vec3; 3], thick: f32, look: &Look) {
     let [a, b, c] = corners;
@@ -635,6 +795,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
         }
         let n = outline.len();
         match roof.shape {
+            RoofShape::Flat if roof.parapet > 0.01 => {
+                parapet_blocks(&mut out, plan, roof, &outline, top, &look);
+            }
             RoofShape::Flat => {
                 let over = shrink(&outline, -(half + roof.overhang));
                 out.extend(slab_blocks(
@@ -702,6 +865,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         &wall,
                     );
                 }
+                shed_edges(&mut out, plan, roof, (&outline, &over, low, top), |p| {
+                    height(inwards(p)) + lift_off
+                });
             }
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }

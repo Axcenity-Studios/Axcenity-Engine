@@ -86,6 +86,33 @@ impl Obstacle {
         })
     }
 
+    /// The height of the box's top under world `at` (X, Z) seen from
+    /// world Y `from` straight down, if the box is under there (wholly
+    /// below `from`: a box `from` is inside isn't under it).
+    pub fn top_under(&self, at: Vec2, from: f32) -> Option<f32> {
+        if at.x < self.min.x || at.x > self.max.x || at.y < self.min.y || at.y > self.max.y {
+            return None;
+        }
+        // Down a ray in the box's own frame, through each pair of faces.
+        let back = self.rotation.inverse();
+        let start = back * (Vec3::new(at.x, from, at.y) - self.center);
+        let way = back * Vec3::NEG_Y;
+        let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
+        for axis in 0..3 {
+            let (o, d, h) = (start[axis], way[axis], self.half[axis]);
+            if d.abs() < 1e-6 {
+                if o.abs() > h {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((-h - o) / d, (h - o) / d);
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+        }
+        (near >= 0.0 && near <= far).then_some(from - near)
+    }
+
     /// Whether the column from [`BELOW`] units under `ground` to
     /// [`CLEARANCE`] units above it at world `at` (X, Z) passes through the
     /// box grown by `margin` units across (not up or down).
@@ -204,6 +231,9 @@ fn in_a_character(world: &World, part: InstanceId) -> bool {
 /// The Workspace's anchored, colliding parts, kept between frames.
 #[derive(Default)]
 pub struct Obstacles {
+    /// Leave out parts a generator made (a floor plan's own pieces), for
+    /// [`Obstacles::grounds`].
+    skip_made: bool,
     /// The world and Workspace structure the part list was read for.
     read_for: Option<(u64, u64)>,
     parts: Vec<InstanceId>,
@@ -213,6 +243,16 @@ pub struct Obstacles {
 }
 
 impl Obstacles {
+    /// The parts laid as ground (a baseplate, a slab, a deck): the
+    /// anchored, colliding parts no generator made, so a floor plan's own
+    /// pieces are never the ground it stands on.
+    pub fn grounds() -> Obstacles {
+        Obstacles {
+            skip_made: true,
+            ..Obstacles::default()
+        }
+    }
+
     /// The obstacles in `world`, in tree order, read again where parts
     /// changed.
     pub fn update(&mut self, world: &World) -> &[Obstacle] {
@@ -227,8 +267,11 @@ impl Obstacles {
             }
             self.read_for = Some(key);
             self.parts = world.all_below(workspace, |class| class.is_base_part());
+            let skip_made = self.skip_made;
             self.parts.retain(|&id| {
-                !axcenity_core::csg::out_of_world(world, id) && !in_a_character(world, id)
+                !axcenity_core::csg::out_of_world(world, id)
+                    && !in_a_character(world, id)
+                    && !(skip_made && axcenity_core::spline::generator_of(world, id).is_some())
             });
             let parts: HashSet<InstanceId> = self.parts.iter().copied().collect();
             self.boxes.retain(|id, _| parts.contains(id));

@@ -31,7 +31,7 @@ AGENT = {"User-Agent": "axcenity-plant-bake/1.0"}
 UNITS_PER_METRE = 1.0 / 0.35
 
 # Poly Haven models (their 1k glTF and maps, plus the alpha map).
-POLY_HAVEN = ["fern_02", "shrub_sorrel_01"]
+POLY_HAVEN = ["fern_02", "shrub_sorrel_01", "grass_medium_02"]
 # ambientCG sets (1K JPEG zips).
 AMBIENT_CG = ["LeafSet012", "LeafSet016", "Moss002"]
 
@@ -57,6 +57,9 @@ def fetch(folder: Path) -> None:
         alpha = files["Alpha"]["1k"]
         alpha = alpha.get("png") or alpha["jpg"]
         (target / "textures" / "alpha_1k.png").write_bytes(download(alpha["url"]))
+        if "dry_diff" in files:
+            dry = files["dry_diff"]["1k"]["jpg"]
+            (target / "textures" / f"{name}_dry_diff_1k.jpg").write_bytes(download(dry["url"]))
     for name in AMBIENT_CG:
         data = download(f"https://ambientcg.com/get?file={name}_1K-JPG.zip")
         zipfile.ZipFile(io.BytesIO(data)).extractall(folder / name)
@@ -328,6 +331,143 @@ def moss_maps(src: Path, out: Path):
     return [(0.0, 0.5, 0.0, 1.0), (0.5, 1.0, 0.0, 1.0)]
 
 
+# Grass Medium 02's single blades (2048-texel boxes x0, x1, y0, y1), each
+# standing with its foot at the bottom.
+BLADE_BOXES = [
+    (68, 339, 76, 1975),
+    (308, 567, 396, 1987),
+    (740, 835, 484, 1487),
+    (924, 1255, 120, 1563),
+    (1132, 1295, 920, 1647),
+    (1376, 1595, 364, 1827),
+    (1632, 1739, 536, 1267),
+    (1660, 1751, 1500, 2043),
+    (1792, 2007, 76, 2047),
+]
+
+
+def blade_maps(src: Path, out: Path):
+    """Grass Medium 02's grass blades, each cleaned of its neighbours (only
+    what joins its foot is kept), twice: graded to a sedge's green, and its
+    own dry picture graded to sun-bleached straw."""
+    folder = src / "grass_medium_02" / "textures"
+    alpha = load(folder / "alpha_1k.png", "L", (1024, 1024))
+    green = load(folder / "grass_medium_02_diff_1k.jpg", size=(1024, 1024))
+    dry = load(folder / "grass_medium_02_dry_diff_1k.jpg", size=(1024, 1024))
+    normal = load(folder / "grass_medium_02_nor_gl_1k.jpg", size=(1024, 1024))
+    arm = load(folder / "grass_medium_02_arm_1k.jpg", size=(1024, 1024))
+    solid = alpha > 0.5
+    keep = np.zeros_like(solid)
+    rects = []
+    for x0, x1, y0, y1 in BLADE_BOXES:
+        x0, x1, y0, y1 = x0 // 2, x1 // 2, y0 // 2, min(1023, y1 // 2)
+        box = np.zeros_like(solid)
+        box[y0 : y1 + 1, x0 : x1 + 1] = True
+        seed = np.zeros_like(solid)
+        seed[max(y0, y1 - 6) : y1 + 1, x0 : x1 + 1] = True
+        keep |= connected_to(solid & box, solid & seed)
+        rects.append((x0 / 1024, (x1 + 1) / 1024, 1 - (y1 + 1) / 1024, 1 - y0 / 1024))
+    alpha = np.where(keep, alpha, 0.0)
+    rough = orm(arm[..., 0], np.clip(arm[..., 1] * 0.9 + 0.1, 0, 1))
+    for stem, rgb, mean in (("blades", green, (76, 94, 38)), ("dryblades", dry, (150, 128, 84))):
+        save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
+        save_jpg(out / f"{stem}_normal.jpg", normal)
+        save_jpg(out / f"{stem}_orm.jpg", rough)
+    return rects
+
+
+def spray_maps(src: Path, out: Path):
+    """The tree textures' small-leaf and spruce sprays (four across, two
+    down, each stem at its cell's bottom middle), at half size, for the
+    bilberry and the spruce seedling."""
+    trees = HERE.parent / "trees" / "textures"
+    for stem, picture in (("bilberry", "leaves_small_sprays"), ("spruce", "needles_spruce")):
+        image = Image.open(trees / f"{picture}.png").convert("RGBA").resize((1024, 1024), Image.LANCZOS)
+        if stem == "bilberry":
+            # A bilberry's leaves are a fresher, yellower green than a
+            # shaded tree's.
+            pixels = np.asarray(image, np.float32) / 255.0
+            solid = pixels[..., 3] > 0.5
+            rgb = graded(pixels[..., :3], (88, 114, 42), solid)
+            save_png(out / f"{stem}_color.png", rgb, pixels[..., 3])
+        else:
+            image.save(out / f"{stem}_color.png")
+        for kind in ("normal", "orm"):
+            maps = Image.open(trees / f"{picture}_{kind}.jpg").convert("RGB").resize((1024, 1024), Image.LANCZOS)
+            if kind == "orm" and stem == "spruce":
+                # Seen from above in the sun, a seedling's needles at the
+                # tree's roughness shine white: make them duller.
+                o, r, m = maps.split()
+                maps = Image.merge("RGB", (o, r.point(lambda v: max(v, 190)), m))
+            maps.save(out / f"{stem}_{kind}.jpg", quality=90)
+    return [(c / 4, (c + 1) / 4, 0.5 * (1 - r), 0.5 * (2 - r)) for r in range(2) for c in range(4)]
+
+
+def flat_maps(out: Path, stem: str, rgb: np.ndarray, alpha=None, roughness=0.8):
+    """Maps for a surface drawn here: `rgb` (0..1 sRGB), a flat normal map
+    and an ORM of `roughness`."""
+    save_png(out / f"{stem}_color.png", rgb, alpha)
+    flat = np.zeros(rgb.shape[:2] + (3,), np.float32) + [0.5, 0.5, 1.0]
+    save_jpg(out / f"{stem}_normal.jpg", flat)
+    save_jpg(out / f"{stem}_orm.jpg", orm(np.ones(rgb.shape[:2]), np.full(rgb.shape[:2], roughness)))
+
+
+def noise(size: int, cells: int, rng) -> np.ndarray:
+    """Smooth value noise, 0 to 1, `cells` blobs across."""
+    small = (rng.random((cells, cells)) * 255).astype(np.uint8)
+    return np.asarray(Image.fromarray(small).resize((size, size), Image.BICUBIC), np.float32) / 255.0
+
+
+def cattail_maps(src: Path, out: Path):
+    """A cattail's stalk (left half: green) and its seed head (right half:
+    the brown velvet of packed seeds, darker in streaks)."""
+    rng = np.random.default_rng(5)
+    rgb = np.zeros((256, 256, 3), np.float32)
+    rgb[:, :128] = np.array([0.30, 0.36, 0.16]) * (0.85 + 0.3 * noise(256, 16, rng)[:, :128, None])
+    velvet = 0.7 + 0.3 * noise(256, 64, rng)[:, 128:, None] + 0.15 * (rng.random((256, 128, 1)) - 0.5)
+    rgb[:, 128:] = np.array([0.30, 0.19, 0.11]) * velvet
+    flat_maps(out, "cattail", np.clip(rgb, 0, 1), roughness=0.9)
+
+
+def duckweed_maps(src: Path, out: Path):
+    """A film of duckweed: hundreds of tiny round fronds, bright and
+    yellowish green, crowded in drifts with gaps of water between, thinning
+    out towards the card's ragged rim so no straight side shows."""
+    from PIL import ImageDraw
+
+    rng = np.random.default_rng(9)
+    size = 512
+    density = noise(size, 6, rng)
+    y, x = np.mgrid[0:size, 0:size] / (size - 1) * 2 - 1
+    edge = np.clip((0.95 - np.hypot(x, y) + (noise(size, 8, rng) - 0.5) * 0.35) / 0.3, 0, 1)
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    for _ in range(5000):
+        x, y = rng.uniform(0, size, 2)
+        here = int(y) % size, int(x) % size
+        if rng.random() > density[here] ** 1.5 * 1.4 * edge[here]:
+            continue
+        r = rng.uniform(2.5, 6)
+        shade = rng.uniform(0.75, 1.15)
+        green = (int(98 * shade), int(132 * shade), int(36 * shade), 255)
+        draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
+    pixels = np.asarray(image, np.float32) / 255.0
+    alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
+    flat_maps(out, "duckweed", bleed(pixels[..., :3], alpha, 6), alpha, roughness=0.35)
+
+
+def cone_maps(src: Path, out: Path):
+    """Pine cone scales: the tree textures' pine bark, graded to a dry
+    cone's brown."""
+    trees = HERE.parent / "trees" / "textures"
+    color = graded(load(trees / "bark_pine_color.jpg", size=(512, 512)), (112, 80, 52))
+    save_png(out / "cone_color.png", color)
+    for kind in ("normal", "orm"):
+        Image.open(trees / f"bark_pine_{kind}.jpg").convert("RGB").resize((512, 512), Image.LANCZOS).save(
+            out / f"cone_{kind}.jpg", quality=90
+        )
+
+
 def sorrel_maps(src: Path, out: Path):
     folder = src / "shrub_sorrel_01" / "textures"
     rgb = load(folder / "shrub_sorrel_01_diff_1k.jpg", size=(1024, 1024))
@@ -478,7 +618,7 @@ def scale(a, s):
     return (a[0] * s, a[1] * s, a[2] * s)
 
 
-def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, 0)):
+def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, 0), widen=1.2):
     """One fern frond: a card `length` units long along a curve that leaves
     the crown at `rise` radians above level and bends down by `droop` by
     its tip, folded a little along its midrib, its picture `rect`."""
@@ -486,7 +626,7 @@ def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0,
     aspect = (u1 - u0) / (v1 - v0)
     # A touch wider than the picture: the leaflets spread flatter than the
     # scan was photographed, and a frond seen from above reads fuller.
-    width = length * aspect * 1.2
+    width = length * aspect * widen
     forward = (math.cos(yaw), math.sin(yaw), 0.0)
     side = (-math.sin(yaw), math.cos(yaw), 0.0)
     point = base
@@ -966,6 +1106,289 @@ def sorrel(name, src, maps, plants, radius, seed):
     return objects
 
 
+def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0):
+    """A tuft of grass blades from a foot `spread` units across, `blades`
+    of them `height` units long at most (each 55 to 100% of it), leaving
+    the foot between `rise` degrees (low, high) and bending down by `droop`
+    degrees by their tips; three levels of detail with fewer blades and
+    segments."""
+    mat = material(f"{name}Blades", maps, stem, extras)
+    objects = []
+    for level, (keep, segments) in enumerate([(1.0, 5), (0.5, 3), (0.3, 1)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        every = max(1, round(1 / keep))
+        for i in range(blades):
+            yaw = rng.uniform(0, math.tau)
+            d = spread * math.sqrt(rng.random()) / 2
+            base = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
+            length = height * rng.uniform(0.55, 1.0)
+            up = math.radians(rng.uniform(*rise))
+            bend = math.radians(rng.uniform(*droop))
+            roll = rng.uniform(-0.6, 0.6)
+            rect = rects[rng.randrange(len(rects))]
+            if i % every == 0:
+                frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, widen)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def tube(builder, points, radii, sides, u_range=(0.0, 1.0), v_scale=1.0):
+    """A tube through `points` (x, y, z), `radii` at each, `sides` round,
+    its UVs across `u_range` round it and along it `v_scale` per unit."""
+    rows = []
+    run = 0.0
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        run += math.dist(a, b)
+        lengths.append(run)
+    for i, (point, r) in enumerate(zip(points, radii)):
+        if i + 1 < len(points):
+            d = [points[i + 1][k] - point[k] for k in range(3)]
+        else:
+            d = [point[k] - points[i - 1][k] for k in range(3)]
+        n = math.sqrt(sum(c * c for c in d)) or 1.0
+        d = [c / n for c in d]
+        helper = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
+        side = (
+            d[1] * helper[2] - d[2] * helper[1],
+            d[2] * helper[0] - d[0] * helper[2],
+            d[0] * helper[1] - d[1] * helper[0],
+        )
+        sn = math.sqrt(sum(c * c for c in side))
+        side = [c / sn for c in side]
+        other = (
+            d[1] * side[2] - d[2] * side[1],
+            d[2] * side[0] - d[0] * side[2],
+            d[0] * side[1] - d[1] * side[0],
+        )
+        ring = []
+        for k in range(sides + 1):
+            a = k / sides * math.tau
+            ring.append(
+                tuple(point[j] + (side[j] * math.cos(a) + other[j] * math.sin(a)) * r for j in range(3))
+            )
+        rows.append(ring)
+    u0, u1 = u_range
+    builder.grid(rows, lambda row, column: (u0 + (u1 - u0) * column / sides, lengths[row] * v_scale))
+
+
+def cattails(name, maps, rects, leaves, stalks, height, seed):
+    """A stand of cattails: tall, stiff leaves (Grass Medium 02's blades
+    drawn long) round a few stalks, each with its brown seed head two
+    thirds of the way up and a thin spike above it."""
+    leaf_mat = material(
+        f"{name}Leaves", maps, "blades",
+        {"axcenity_sway": 0.4, "axcenity_flutter": 0.08, "axcenity_translucency": 0.35},
+    )
+    stalk_mat = material(f"{name}Stalks", maps, "cattail", {"axcenity_sway": 0.3}, cut_out=False)
+    metre = UNITS_PER_METRE
+    layout = random.Random(seed)
+    heads = []
+    for _ in range(stalks):
+        a = layout.uniform(0, math.tau)
+        d = layout.uniform(0, 0.12) * metre
+        tall = height * layout.uniform(0.85, 1.05)
+        lean = (layout.uniform(-0.04, 0.04) * tall, layout.uniform(-0.04, 0.04) * tall)
+        heads.append(((d * math.cos(a), d * math.sin(a)), tall, lean))
+    objects = []
+    for level, (keep, segments, sides) in enumerate([(1.0, 5, 6), (0.5, 3, 4), (0.3, 1, 3)]):
+        rng = random.Random(seed)
+        leaf_builder = Builder()
+        every = max(1, round(1 / keep))
+        for i in range(leaves):
+            yaw = rng.uniform(0, math.tau)
+            d = rng.uniform(0, 0.15) * metre
+            base = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
+            length = height * rng.uniform(0.6, 1.0)
+            up = math.radians(rng.uniform(76, 88))
+            bend = math.radians(rng.uniform(10, 35))
+            rect = rects[rng.randrange(len(rects))]
+            if i % every == 0:
+                frond(leaf_builder, rect, length, yaw, up, bend, rng.uniform(-0.8, 0.8), segments, rng, base, 0.7)
+        stalk_builder = Builder()
+        for (x, y), tall, (lx, ly) in heads:
+            at = lambda t: (x + lx * t * t, y + ly * t * t, tall * t)
+            stem_r = 0.0045 * metre
+            head_r = 0.012 * metre
+            # The stalk to the head, the head, then the thin spike.
+            stalk = [at(t) for t in (0.0, 0.35, 0.68)]
+            tube(stalk_builder, stalk, [stem_r * 1.2, stem_r, stem_r], sides, (0.0, 0.5), 0.5)
+            if level < 2:
+                head = [at(t) for t in (0.68, 0.70, 0.82, 0.84)]
+                tube(stalk_builder, head, [stem_r, head_r, head_r, stem_r], sides, (0.5, 1.0), 2.0)
+                tube(stalk_builder, [at(0.84), at(1.0)], [stem_r * 0.6, stem_r * 0.2], 3, (0.0, 0.5), 0.5)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        leaves_object = leaf_builder.add_object(f"{name}{suffix}", leaf_mat)
+        joined(leaves_object, stalk_builder.add_object(f"{name}Stalks{suffix}", stalk_mat))
+        objects.append(leaves_object)
+    return objects
+
+
+def duckweed(name, maps, size, cards, seed):
+    """A floating film of duckweed: a few overlapping flat cards of tiny
+    fronds, a few millimetres up (on water, or on mud just after it)."""
+    mat = material("Duckweed", maps, "duckweed", {})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, keep in enumerate([cards, max(2, cards // 2), 1]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for i in range(cards):
+            a = rng.uniform(0, math.tau)
+            d = size * 0.3 * math.sqrt(rng.random()) if i else 0.0
+            centre = (d * math.cos(a), d * math.sin(a))
+            half = size * rng.uniform(0.3, 0.5)
+            turn = rng.uniform(0, math.tau)
+            lift = (0.003 + 0.001 * i) * metre
+            if i >= keep:
+                continue
+            rows = []
+            for r in range(3):
+                row = []
+                for c in range(3):
+                    u, v = c / 2 * 2 - 1, r / 2 * 2 - 1
+                    x = centre[0] + (u * math.cos(turn) - v * math.sin(turn)) * half
+                    y = centre[1] + (u * math.sin(turn) + v * math.cos(turn)) * half
+                    row.append((x, y, lift))
+                rows.append(row)
+            builder.grid(rows, lambda r, c: (c / 2, r / 2))
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def pine_cones(name, maps, count, radius, seed):
+    """Fallen pine cones lying on their sides: a tapering core with its
+    woody scales set round it in the cone's spiral (the golden angle),
+    each tipped out from the core, the outer ones opened wider."""
+    mat = material("PineCone", maps, "cone", {}, cut_out=False)
+    metre = UNITS_PER_METRE
+    layout = random.Random(seed)
+    cones = []
+    for _ in range(count):
+        a = layout.uniform(0, math.tau)
+        d = radius * math.sqrt(layout.random())
+        cones.append(
+            dict(
+                at=(d * math.cos(a), d * math.sin(a)),
+                yaw=layout.uniform(0, math.tau),
+                length=layout.uniform(0.07, 0.11) * metre,
+                scales=layout.choice([40, 48, 56]),
+                spin=layout.uniform(0, math.tau),
+            )
+        )
+    objects = []
+    for level, (share, sides) in enumerate([(1.0, 8), (0.5, 6), (0.0, 5)]):
+        builder = Builder()
+        for cone in cones:
+            length = cone["length"]
+            girth = length * 0.32
+            axis = (math.cos(cone["yaw"]), math.sin(cone["yaw"]), 0.0)
+            across = (-axis[1], axis[0], 0.0)
+
+            def place(t, angle, out):
+                # A point `t` along the cone (0 at its stalk), `angle` round
+                # it, `out` from its axis; the cone lies at rest on its side.
+                x = (t - 0.5) * length
+                ca, sa = math.cos(angle), math.sin(angle)
+                return (
+                    cone["at"][0] + axis[0] * x + across[0] * ca * out,
+                    cone["at"][1] + axis[1] * x + across[1] * ca * out,
+                    girth * 0.9 + sa * out,
+                )
+
+            profile = lambda t: girth * (0.35 + 0.65 * math.sin(math.pi * min(1.0, t * 1.15)) ** 0.7)
+            core = [place(t, 0, 0) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+            tube(builder, core, [profile(t) * 0.75 for t in (0.0, 0.25, 0.5, 0.75, 1.0)], sides, (0.0, 0.3), 1.0)
+            count = int(cone["scales"] * share)
+            for i in range(count):
+                t = 0.06 + 0.9 * (i + 0.5) / count
+                angle = cone["spin"] + i * 2.39996
+                r = profile(t) * 0.7
+                tip = profile(t) * 1.15
+                w = math.tau * profile(t) / 8 * 0.6
+                lift = (t - 0.5) * length * 0.25
+                root = place(t, angle, r)
+                end = place(t + 0.08, angle, tip)
+                end = (end[0], end[1], end[2] + lift * 0.0)
+                side = (-math.sin(angle) * across[0], -math.sin(angle) * across[1], math.cos(angle))
+                corners = [
+                    tuple(root[j] - side[j] * w / 2 for j in range(3)),
+                    tuple(root[j] + side[j] * w / 2 for j in range(3)),
+                    tuple(end[j] + side[j] * w * 0.35 for j in range(3)),
+                    tuple(end[j] - side[j] * w * 0.35 for j in range(3)),
+                ]
+                u = 0.3 + 0.7 * ((i * 0.137) % 1.0)
+                base = len(builder.vertices)
+                builder.vertices.extend(corners)
+                builder.faces.append([base, base + 1, base + 2, base + 3])
+                builder.uvs.extend([(u, 0.0), (u + 0.08, 0.0), (u + 0.08, 0.12), (u, 0.12)])
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def spray_plant(name, maps, stem, cells, sprays, height, seed, extras, rise=(55, 80), droop=(10, 30)):
+    """A low shrub of leafy sprays (the tree textures' cards, each a stem
+    with its leaves) rising from one foot: a bilberry or cowberry."""
+    mat = material(f"{name}Leaves", maps, stem, extras)
+    objects = []
+    for level, keep in enumerate([1.0, 0.6, 0.35]):
+        rng = random.Random(seed)
+        builder = Builder()
+        every = max(1, round(1 / keep))
+        for i in range(sprays):
+            yaw = rng.uniform(0, math.tau)
+            d = rng.uniform(0, 0.04) * UNITS_PER_METRE
+            base = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
+            length = height * rng.uniform(0.6, 1.0)
+            up = math.radians(rng.uniform(*rise))
+            bend = math.radians(rng.uniform(*droop))
+            cell = cells[rng.randrange(len(cells))]
+            if i % every == 0:
+                frond(builder, cell, length, yaw, up, bend, rng.uniform(-0.6, 0.6), 2, rng, base, 1.0)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def spruce_seedling(name, maps, cells, height, seed):
+    """A young spruce: a thin leader with whorls of needle sprays, longest
+    at the bottom, and one spray standing on top."""
+    needles = material(
+        "SpruceNeedles", maps, "spruce",
+        {"axcenity_sway": 0.3, "axcenity_flutter": 0.04, "axcenity_translucency": 0.2, "axcenity_evergreen": 1.0},
+    )
+    bark = material("SpruceStem", maps, "twig", {"axcenity_sway": 0.3}, cut_out=False)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (whorls, per, sides) in enumerate([(7, 8, 5), (5, 5, 4), (3, 3, 3)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for w in range(whorls):
+            t = 0.15 + 0.75 * w / whorls
+            z = height * t
+            length = (0.5 - 0.36 * t) * height
+            turn = rng.uniform(0, math.tau)
+            for k in range(per):
+                yaw = turn + k / per * math.tau + rng.uniform(-0.3, 0.3)
+                frond(
+                    builder, cells[rng.randrange(len(cells))], length, yaw,
+                    math.radians(rng.uniform(10, 30)), math.radians(rng.uniform(5, 20)),
+                    rng.uniform(-0.3, 0.3), 2, rng, (0.0, 0.0, z), 1.0,
+                )
+        frond(builder, cells[0], height * 0.22, 0.0, math.radians(88), 0.0, 0.0, 2, rng, (0.0, 0.0, height * 0.86), 1.0)
+        stem = Builder()
+        tube(stem, [(0, 0, 0), (0, 0, height * 0.5), (0, 0, height * 0.9)], [0.006 * metre, 0.004 * metre, 0.002 * metre], sides, (0.0, 0.3), 1.0)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        sprays = builder.add_object(f"{name}{suffix}", needles)
+        joined(sprays, stem.add_object(f"{name}Stem{suffix}", bark))
+        objects.append(sprays)
+    return objects
+
+
 def export(path: Path):
     bpy = blender()
     for o in bpy.context.scene.objects:
@@ -990,6 +1413,12 @@ def build(src: Path) -> None:
     patches = moss_maps(src, maps)
     sorrel_maps(src, maps)
     twig_maps(src, maps)
+    blades = blade_maps(src, maps)
+    sprays = spray_maps(src, maps)
+    cattail_maps(src, maps)
+    duckweed_maps(src, maps)
+    cone_maps(src, maps)
+    grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
         ("Fern", lambda: fern("Fern", maps, fronds, 0.8 * UNITS_PER_METRE, 24, 3)),
@@ -999,6 +1428,13 @@ def build(src: Path) -> None:
         ("MossPatch", lambda: moss("MossPatch", maps, patches[0], 0.7 * UNITS_PER_METRE, 17)),
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
+        ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
+        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 34, 0.42 * UNITS_PER_METRE, 41, (50, 84), (30, 80), 0.05 * UNITS_PER_METRE, grass_keys, 0.7)),
+        ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
+        ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
+        ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
+        ("Bilberry", lambda: spray_plant("Bilberry", maps, "bilberry", sprays, 26, 0.38 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),
+        ("SpruceSeedling", lambda: spruce_seedling("SpruceSeedling", maps, sprays, 0.45 * UNITS_PER_METRE, 61)),
         ("Twigs", lambda: twigs("Twigs", maps, 7, 0.4 * UNITS_PER_METRE, 31)),
         ("WoodSorrel", lambda: sorrel("WoodSorrel", src, maps, 11, 0.11 * UNITS_PER_METRE, 29)),
     ]

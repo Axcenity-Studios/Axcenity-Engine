@@ -139,6 +139,8 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
+/// Tall, dense reeds for the edges of water (the Swamp biome).
+pub const REEDS: GrassPreset = GRASS_PRESETS[6];
 
 /// The grass a forest's floor gets with its trees and bushes (the Forest
 /// rules and the Lowland Forest biome): thinner, patchier and drier than a

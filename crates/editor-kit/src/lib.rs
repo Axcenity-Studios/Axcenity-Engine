@@ -10,6 +10,7 @@
 
 pub mod color_palette;
 pub mod css_syntax;
+pub mod label_text;
 pub mod lengths;
 pub mod lua_syntax;
 pub mod number_math;
