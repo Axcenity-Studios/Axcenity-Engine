@@ -1219,13 +1219,16 @@ fn a_scanned_plants_ort_map_is_opacity_roughness_and_translucency_and_its_billbo
         "nodes": [
             { "name": "SM_Plant_VarA", "mesh": 0 },
             { "name": "SM_Plant_VarA_LOD1", "mesh": 1 },
-            { "name": "SM_Plant_VarA_LOD3", "mesh": 2 }
+            { "name": "SM_Plant_VarA_LOD3", "mesh": 2 },
+            { "name": "SM_Plant_VarB", "mesh": 1 },
+            { "name": "SM_Plant_VarB_LOD1", "mesh": 1 }
         ],
-        "scenes": [ { "nodes": [0, 1, 2] } ],
+        "scenes": [ { "nodes": [0, 1, 2, 3, 4] } ],
         "scene": 0
     }"#;
     let model = load_model(gltf.as_bytes(), &folder, ModelFormat::Gltf).unwrap();
-    assert_eq!(model.primitives.len(), 1);
+    // Two variations, with one material.
+    assert_eq!(model.primitives.len(), 2);
     let plant = &model.primitives[0];
     let material = &plant.material;
     let file = |map: &Option<ChannelTexture>| {
@@ -1253,7 +1256,12 @@ fn a_scanned_plants_ort_map_is_opacity_roughness_and_translucency_and_its_billbo
         material.translucency
     );
     assert_eq!(material.alpha_mode, AlphaMode::Mask { cutoff: 0.5 });
-    // Its LOD1 is its copy; the billboard isn't.
+    // Its LOD1 is its copy; the billboard isn't, nor is the other
+    // variation's LOD1, though it has the same material.
     assert_eq!(plant.lods.len(), 1, "{:?}", plant.lods.len());
     assert_eq!(plant.lods[0].material.name, "MI_Plant");
+    let triangles = |primitive: &Primitive| primitive.indices.len() / 3;
+    assert_eq!(triangles(&plant.lods[0]), 1);
+    let other = &model.primitives[1];
+    assert_eq!(other.lods.iter().map(triangles).collect::<Vec<_>>(), [1]);
 }
