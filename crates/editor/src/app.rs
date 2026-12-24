@@ -93,6 +93,7 @@ mod nav_overlay;
 mod open;
 mod openers;
 mod option_pictures;
+mod organize;
 mod people_history;
 mod plan_tool_icons;
 mod plugins;
@@ -161,6 +162,7 @@ mod tree_ops;
 mod trees;
 mod vehicles;
 mod wall_finishes;
+pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -331,6 +333,11 @@ pub struct EditorApp {
     palette_was_open: bool,
     find: crate::find_in_scripts::FindWindow,
     references: Option<asset_refs::ReferencesWindow>,
+    /// Move into Folders… or Put Back… for texture maps, asking first
+    /// (`app/organize.rs`), and the Assets panel generation Put Back… was
+    /// last worked out for.
+    maps_prompt: Option<organize::MapsPrompt>,
+    put_back_checked: Option<u64>,
     /// Every change made to `world` since it was opened, for undo and redo.
     /// It also knows whether the world is as saved.
     history: History,
@@ -1351,6 +1358,8 @@ impl EditorApp {
             palette_was_open: false,
             find: Default::default(),
             references: None,
+            maps_prompt: None,
+            put_back_checked: None,
             history: History::new(),
             team: None,
             team_start: None,
@@ -2866,6 +2875,7 @@ impl EditorApp {
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
+        self.maps_prompt(ctx);
         self.delete_script_prompt(ctx);
         self.attach_script_prompt(ctx);
         self.sky_prompt(ctx);
@@ -3044,6 +3054,8 @@ mod open_tests;
 mod opener_tests;
 #[cfg(test)]
 mod option_picture_tests;
+#[cfg(test)]
+mod organize_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]

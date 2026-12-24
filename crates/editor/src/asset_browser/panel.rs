@@ -764,45 +764,56 @@ impl AssetBrowser {
     }
 
     /// When materials' maps lie loose in the project (a download's
-    /// `_diff`, `_nor_gl`… side by side), a row offering to put each
-    /// material's maps in a folder of their own, one tile each.
+    /// `_diff`, `_nor_gl`… side by side), a row offering to move each
+    /// material's maps into a folder of their own, one tile each; and when
+    /// an earlier Organize moved maps the project still looks for in their
+    /// old place, a row offering to put them back. Both buttons ask first,
+    /// listing what moves where.
     fn organize_row(&mut self, ui: &mut egui::Ui, can_edit: bool) -> Option<BrowserAction> {
-        if self.loose_packs == 0 || self.folder.is_none() {
-            return None;
-        }
-        let palette = theme::palette(ui.ctx());
+        self.folder.as_ref()?;
         let mut action = None;
-        responsive::toolbar(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let text = match self.loose_packs {
-                1 => tr("1 material has loose texture maps.").to_owned(),
-                n => tr_args("{n} materials have loose texture maps.", &[("n", &n)]),
+        if self.put_back > 0 {
+            let text = match self.put_back {
+                1 => tr("1 texture map was moved into a folder, but the project still looks for it in its old place.")
+                    .to_owned(),
+                n => tr_args(
+                    "{n} texture maps were moved into folders, but the project still looks for them in their old place.",
+                    &[("n", &n)],
+                ),
             };
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(theme::with_icon(icons::FOLDER_SIMPLE, &text))
-                        .color(palette.text_secondary),
-                )
-                .wrap(),
+            let hover = tr(
+                "Shows which files go back where before anything moves. Each goes back to \
+                 where the project looks for it, with its asset ID. One undo step.",
             );
-            if ui
-                .add_enabled(
-                    can_edit,
-                    widgets::button(widgets::Role::Secondary, None, tr("Organize"), &palette)
-                        .min_size(egui::vec2(0.0, 22.0)),
-                )
-                .on_hover_text(tr(
-                    "Put each material's maps in a folder of their own with a texture set, so \
-                     each shows here as one tile. Everything that uses them is pointed at the \
-                     new places, and their asset IDs stay. One undo step.",
-                ))
-                .on_disabled_hover_text(tr("Press Stop to organize assets."))
-                .clicked()
-            {
+            if map_row(ui, icons::WARNING, &text, tr("Put Back…"), hover, can_edit) {
+                action = Some(BrowserAction::PutBackTextureMaps);
+            }
+        }
+        if self.loose_packs > 0 {
+            let text = match self.loose_packs {
+                1 => tr("1 material has its texture maps loose, beside other files.").to_owned(),
+                n => tr_args(
+                    "{n} materials have their texture maps loose, beside other files.",
+                    &[("n", &n)],
+                ),
+            };
+            let hover = tr(
+                "Shows which files would move where before anything moves. Each material's \
+                 maps go into a folder of their own with a texture set, so it shows here as \
+                 one tile. Everything that uses them is changed to match, the saved world \
+                 file too. One undo step.",
+            );
+            if map_row(
+                ui,
+                icons::FOLDER_SIMPLE,
+                &text,
+                tr("Move into Folders…"),
+                hover,
+                can_edit,
+            ) {
                 action = Some(BrowserAction::OrganizeTexturePacks);
             }
-        });
-        ui.add_space(4.0);
+        }
         action
     }
 
@@ -1812,4 +1823,38 @@ fn source_tab(
         },
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// One row of the texture map rows: its words and a button that asks
+/// first. True when the button was clicked.
+fn map_row(
+    ui: &mut egui::Ui,
+    icon: &str,
+    text: &str,
+    button: &str,
+    hover: &str,
+    can_edit: bool,
+) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let mut clicked = false;
+    responsive::toolbar(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(theme::with_icon(icon, text)).color(palette.text_secondary),
+            )
+            .wrap(),
+        );
+        clicked = ui
+            .add_enabled(
+                can_edit,
+                widgets::button(widgets::Role::Secondary, None, button, &palette)
+                    .min_size(egui::vec2(0.0, 22.0)),
+            )
+            .on_hover_text(hover)
+            .on_disabled_hover_text(tr("Press Stop to move assets."))
+            .clicked();
+    });
+    ui.add_space(4.0);
+    clicked
 }

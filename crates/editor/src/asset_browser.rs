@@ -375,9 +375,13 @@ pub enum BrowserAction {
     View(String),
     /// Rename or move the asset at `from` to `to`, with every reference.
     RenameAsset { from: String, to: String },
-    /// Move each material's loose maps into a folder of their own, with a
-    /// texture set, pointing everything that uses them at the new places.
+    /// Ask to move each material's loose maps into a folder of their own,
+    /// with a texture set, pointing everything that uses them at the new
+    /// places (`app/organize.rs`).
     OrganizeTexturePacks,
+    /// Ask to put maps an earlier Organize moved back where the project
+    /// still looks for them.
+    PutBackTextureMaps,
     /// Give the texture file at `path` the import preset `preset` (R12);
     /// `None` takes away its own pick, so its folder's applies.
     SetImportPreset {
@@ -493,6 +497,10 @@ pub struct AssetBrowser {
     /// `_diff`, `_nor_gl`… side by side), for the Organize row; worked out
     /// with each scan that finds a change.
     loose_packs: usize,
+    /// How many maps an earlier Organize moved while the project still
+    /// looks for them in their old place, for the Put Back row; the app
+    /// works it out (`EditorApp::check_put_back`).
+    put_back: usize,
     /// Running plugins' items for the right-click menu
     /// (`plugin:AddAssetAction`), each with its plugin's place in the
     /// editor's list; the app sets them each frame.
@@ -619,6 +627,17 @@ impl AssetBrowser {
     #[cfg(test)]
     pub fn picked(&self) -> &[String] {
         &self.picked
+    }
+
+    /// How many maps Put Back… would move, for its row.
+    pub fn set_put_back(&mut self, count: usize) {
+        self.put_back = count;
+    }
+
+    /// How many maps the Put Back row offers to move.
+    #[cfg(test)]
+    pub fn put_back_count(&self) -> usize {
+        self.put_back
     }
 
     /// The files nothing uses, for the Unused filter.
