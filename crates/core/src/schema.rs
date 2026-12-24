@@ -142,6 +142,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
     },
+    // What a TerrainPath's planting strip is.
+    PropertyEnum {
+        name: "TerrainPathVerge",
+        items: &["Grass", "Mulch", "Pavers"],
+    },
     // What stands along a TerrainPath's edges, which edges, and its
     // streetlights.
     PropertyEnum {

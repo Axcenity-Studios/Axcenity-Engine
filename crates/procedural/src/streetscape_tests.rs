@@ -1,0 +1,271 @@
+//! The walking side of a street: sidewalk slabs, planting strips, tree
+//! grates and curb ramps.
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_mesh_edit::profile::Sweep;
+use glam::{DVec2, DVec3, Vec3};
+
+use crate::Generators;
+use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
+use crate::streetscape::{self, JOINT_SPACING};
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn item(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+/// A Spline through `points` with a TerrainPath in it, set up as a street
+/// `width` across with curbs and 5-unit sidewalks.
+fn street(world: &mut World, points: &[(f32, f32, f32)], width: f64) -> InstanceId {
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    for &(x, y, z) in points {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    set(world, path, "Width", Value::Number(width));
+    set(
+        world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
+    set(world, path, "Curbs", Value::Bool(true));
+    set(world, path, "SidewalkWidth", Value::Number(5.0));
+    path
+}
+
+fn child(world: &World, path: InstanceId, name: &str) -> Option<InstanceId> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().name() == name)
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vec3 {
+    let v = world
+        .get(id)
+        .unwrap()
+        .property(name)
+        .and_then(Value::as_vector3)
+        .unwrap();
+    Vec3::new(v.x, v.y, v.z)
+}
+
+/// A made piece's corners in the world.
+fn corners(world: &World, assets: &Assets, id: InstanceId) -> Vec<Vec3> {
+    let Some(Value::String(mesh)) = world.get(id).unwrap().property("MeshId") else {
+        panic!("no mesh");
+    };
+    let model = assets.model_blocking(mesh).unwrap();
+    let (at, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+    model
+        .primitives
+        .iter()
+        .flat_map(|p| p.positions.iter())
+        .map(|q| at + Vec3::from(*q) * size)
+        .collect()
+}
+
+#[test]
+fn a_sidewalk_is_poured_as_slabs_with_joints_every_one_and_a_half_metres() {
+    let run = [DVec3::ZERO, DVec3::new(30.0, 0.0, 0.0)];
+    let outline = [
+        DVec2::new(10.0, -1.0),
+        DVec2::new(15.0, -1.0),
+        DVec2::new(15.0, 0.5),
+        DVec2::new(10.0, 0.5),
+    ];
+    let body = streetscape::slabs(&outline, &run, false, &Sweep::default()).unwrap();
+    // Seven slabs over 30 units (4.29 apart), each its own solid.
+    let count = (30.0 / JOINT_SPACING).round();
+    assert_eq!(count, 7.0);
+    let pitch = 30.0 / count;
+    // No corner of a slab stands inside a joint.
+    for k in 1..count as usize {
+        let joint = k as f64 * pitch;
+        assert!(
+            body.positions.iter().all(|p| {
+                let x = f64::from(p[0]);
+                x <= joint - 0.029 || x >= joint - 1e-3
+            }),
+            "a slab reaches into the joint at {joint}"
+        );
+    }
+    // The top's edges are tooled: some corners sit just below the top.
+    assert!(
+        body.positions
+            .iter()
+            .any(|p| (f64::from(p[1]) - (0.5 - 0.025)).abs() < 1e-4)
+    );
+    // The slabs still run the whole length.
+    let far = body.positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+    assert!((far - 30.0).abs() < 1e-3, "{far}");
+}
+
+#[test]
+fn a_paver_strip_stands_between_curb_and_sidewalk_with_tree_grates() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);
+    set(&mut world, path, "Verge", Value::Number(4.0));
+    set(
+        &mut world,
+        path,
+        "VergeSurface",
+        item("TerrainPathVerge", "Pavers"),
+    );
+    set(&mut world, path, "TreeGrateSpacing", Value::Number(25.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+
+    // The span reaches past the strip and the sidewalk.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let curb_back = 10.0 + CURB_WIDTH;
+    assert!((settings.span() - (curb_back + 4.0 + 5.0)).abs() < 1e-4);
+    let verge = child(&world, path, "Verge").expect("a paver strip");
+    let walk = child(&world, path, "Sidewalks").unwrap();
+    let verge_z: Vec<f32> = corners(&world, &assets, verge)
+        .iter()
+        .map(|p| p.z.abs())
+        .collect();
+    let walk_z: Vec<f32> = corners(&world, &assets, walk)
+        .iter()
+        .map(|p| p.z.abs())
+        .collect();
+    let (lo, hi) = (
+        verge_z.iter().copied().fold(f32::MAX, f32::min),
+        verge_z.iter().copied().fold(f32::MIN, f32::max),
+    );
+    assert!((lo - curb_back).abs() < 0.01 && (hi - (curb_back + 4.0)).abs() < 0.01);
+    let walk_lo = walk_z.iter().copied().fold(f32::MAX, f32::min);
+    assert!((walk_lo - (curb_back + 4.0)).abs() < 0.01, "{walk_lo}");
+    // Its pavers' top is the curb's.
+    let top = corners(&world, &assets, verge)
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::MIN, f32::max);
+    assert!((top - (SURFACE_RISE + 0.45)).abs() < 1e-3, "{top}");
+
+    // Grates 25 apart each side, a pit under each, the strip open there.
+    let grates = child(&world, path, "TreeGrates").expect("tree grates");
+    assert!(child(&world, path, "TreePits").is_some());
+    let at = corners(&world, &assets, grates);
+    let spots = |side: f32| {
+        let mut xs: Vec<i32> = at
+            .iter()
+            .filter(|p| p.z * side > 0.0)
+            .map(|p| (p.x / 25.0).round() as i32)
+            .collect();
+        xs.sort_unstable();
+        xs.dedup();
+        xs
+    };
+    assert_eq!(spots(1.0), [-2, -1, 0, 1, 2], "{:?}", spots(1.0));
+    assert_eq!(spots(-1.0), [-2, -1, 0, 1, 2]);
+    let pavers = corners(&world, &assets, verge);
+    assert!(
+        !pavers
+            .iter()
+            .any(|p| p.x.abs() < 1.0 && p.y > 0.3 && p.z > 0.0),
+        "the strip is open over the middle grate"
+    );
+}
+
+#[test]
+fn a_grass_strip_is_the_ground_and_lays_nothing() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = street(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)], 20.0);
+    set(&mut world, path, "Verge", Value::Number(4.0));
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(child(&world, path, "Verge").is_none());
+    let walk = child(&world, path, "Sidewalks").unwrap();
+    let inner = corners(&world, &assets, walk)
+        .iter()
+        .map(|p| p.z.abs())
+        .fold(f32::MAX, f32::min);
+    assert!((inner - (10.0 + CURB_WIDTH + 4.0)).abs() < 0.01, "{inner}");
+}
+
+/// A 30-wide avenue along X and a 20-wide street coming up to it from +Z,
+/// both with curbs and sidewalks.
+fn tee(world: &mut World) -> (InstanceId, InstanceId) {
+    let major = street(world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)], 30.0);
+    let minor = street(world, &[(0.0, 0.0, 100.0), (0.0, 0.0, 0.0)], 20.0);
+    (major, minor)
+}
+
+#[test]
+fn curbed_corners_get_a_ramp_down_to_the_gutter_with_a_tactile_pad() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let (_, minor) = tee(&mut world);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pads = child(&world, minor, "TactilePads").expect("tactile pads");
+    let pad = corners(&world, &assets, pads);
+    // One pad at each of the two corners, out at the corners' middles.
+    assert!(pad.iter().any(|p| p.x > 5.0) && pad.iter().any(|p| p.x < -5.0));
+    assert!(pad.iter().all(|p| p.z > 15.0 && p.x.abs() < 30.0), "near the mouth");
+    // Yellow, and nothing to trip on.
+    let Some(Value::String(mesh)) = world.get(pads).unwrap().property("MeshId") else {
+        panic!("no mesh");
+    };
+    let color = assets.model_blocking(mesh).unwrap().primitives[0]
+        .material
+        .base_color;
+    assert!(color[0] > 0.7 && color[2] < 0.05, "{color:?}");
+    assert_eq!(
+        world.get(pads).unwrap().property("CanCollide"),
+        Some(&Value::Bool(false))
+    );
+    // The curb comes down to a lip over the gutter at the ramp: the
+    // lowest curb top near a pad is far below the curb's height.
+    let curbs = corners(&world, &assets, child(&world, minor, "Curbs").unwrap());
+    let middle = pad
+        .iter()
+        .copied()
+        .filter(|p| p.x > 0.0)
+        .fold(Vec3::ZERO, |sum, p| sum + p)
+        / pad.iter().filter(|p| p.x > 0.0).count() as f32;
+    let flat = |p: Vec3| glam::Vec2::new(p.x, p.z);
+    let near: Vec<&Vec3> = curbs
+        .iter()
+        .filter(|p| flat(**p).distance(flat(middle)) < 2.5 && p.y > 0.0)
+        .collect();
+    let curb_top = SURFACE_RISE + 0.45;
+    let highest = near.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    assert!(
+        highest < curb_top - 0.3,
+        "the curb by the pad stands {highest}, the curb's top is {curb_top}"
+    );
+
+    // Off, the corners keep their curb.
+    set(&mut world, minor, "CurbRamps", Value::Bool(false));
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(child(&world, minor, "TactilePads").is_none());
+}
+

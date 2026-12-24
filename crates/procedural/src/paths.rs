@@ -25,6 +25,7 @@ use glam::{Vec2, Vec3};
 
 use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
 use crate::terrain_scatter::fnv;
+use crate::streetscape::VergeSurface;
 use crate::v3;
 
 /// Units between the points a keep-off strip is followed by.
@@ -76,6 +77,15 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// Units of planting strip between the curb (or the edge) and the
+    /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
+    /// only with a sidewalk.
+    pub verge: f32,
+    pub verge_surface: VergeSurface,
+    /// Units between tree grates in a paver strip, 0 for none.
+    pub tree_grates: f32,
+    /// Curb ramps with tactile pads at its curbed corners.
+    pub curb_ramps: bool,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -210,6 +220,10 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            verge: number("Verge", 0.0).clamp(0.0, 100.0),
+            verge_surface: VergeSurface::from_name(item("VergeSurface")),
+            tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
+            curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
@@ -226,7 +240,17 @@ impl PathSettings {
     /// half its width, then its curb and sidewalk.
     pub fn span(&self) -> f32 {
         let curb = if self.curbs { CURB_WIDTH } else { 0.0 };
-        self.width / 2.0 + curb + self.sidewalk
+        self.width / 2.0 + curb + self.walk_width()
+    }
+
+    /// Units behind each curb (or edge) to the sidewalk's back: its
+    /// planting strip and its sidewalk, 0 without a sidewalk.
+    pub fn walk_width(&self) -> f32 {
+        if self.sidewalk > 0.0 {
+            self.verge + self.sidewalk
+        } else {
+            0.0
+        }
     }
 
     /// Whether it lays anything on the ground ([`roads`](crate::roads)).

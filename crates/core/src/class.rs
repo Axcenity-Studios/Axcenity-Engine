@@ -3762,6 +3762,16 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // A planting strip Verge units wide between the curb and
+                // the sidewalk (only with a sidewalk): Grass (the ground),
+                // Mulch or Pavers; cast iron tree grates every
+                // TreeGrateSpacing units in a paver strip (0 for none);
+                // and, on, curb ramps with yellow tactile pads at its
+                // curbed corners.
+                ("Verge", Value::Number(0.0)),
+                ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
+                ("TreeGrateSpacing", Value::Number(0.0)),
+                ("CurbRamps", Value::Bool(true)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
