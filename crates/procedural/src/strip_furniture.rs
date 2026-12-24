@@ -497,6 +497,9 @@ fn bench(seat: &Seat) -> ([Body; 3], Body, Body) {
         };
         let mut slat = tube(&line, in_plane(face), &[(SLAT, SLAT_THICK); 2], SLAT_ROUND);
         for uv in &mut slat.uvs {
+            // Finer across the slat than along it, so several of the
+            // grain's lines run down each slat.
+            uv[0] *= 4.0;
             uv[1] += (stir * 7.0) as f32;
         }
         add(&mut slats[shade], slat);
@@ -506,7 +509,7 @@ fn bench(seat: &Seat) -> ([Body; 3], Body, Body) {
             let out = in_plane(face);
             add(
                 &mut bolts,
-                tube(
+                turned(
                     &[head, head + out * (0.004 / 0.35)],
                     seat.way,
                     &[(0.016 / 0.35, 0.016 / 0.35), (0.009 / 0.35, 0.009 / 0.35)],
@@ -621,7 +624,7 @@ fn bench(seat: &Seat) -> ([Body; 3], Body, Body) {
             .map(|&h| base + DVec3::Y * (h / 0.35))
             .collect();
         let r = [0.034, 0.03, 0.044, 0.036, 0.012].map(|w: f64| (w / 0.35, w / 0.35));
-        add(&mut iron, tube(&knob, seat.way, &r, 0.004 / 0.35));
+        add(&mut iron, turned(&knob, seat.way, &r, 0.004 / 0.35));
     }
     (slats, iron, bolts)
 }
@@ -632,6 +635,22 @@ fn bench(seat: &Seat) -> ([Body; 3], Body, Body) {
 /// the path (so a wood's grain runs along a slat) and U round it, capped
 /// at both ends.
 fn tube(path: &[DVec3], side: DVec3, sizes: &[(f64, f64)], chamfer: f64) -> Body {
+    shaded_tube(path, side, sizes, chamfer, false)
+}
+
+/// A [`tube`] shaded round all the way (a turned knob, a bolt's head).
+fn turned(path: &[DVec3], side: DVec3, sizes: &[(f64, f64)], chamfer: f64) -> Body {
+    shaded_tube(path, side, sizes, chamfer, true)
+}
+
+/// A [`tube`], shaded round all the way (`rounded`) or with flat sides.
+fn shaded_tube(
+    path: &[DVec3],
+    side: DVec3,
+    sizes: &[(f64, f64)],
+    chamfer: f64,
+    rounded: bool,
+) -> Body {
     let mut body = Body::default();
     let n = path.len().min(sizes.len());
     if n < 2 {
@@ -639,22 +658,21 @@ fn tube(path: &[DVec3], side: DVec3, sizes: &[(f64, f64)], chamfer: f64) -> Body
     }
     let tangent =
         |i: usize| (path[(i + 1).min(n - 1)] - path[i.saturating_sub(1)]).normalize_or_zero();
-    // The section's corners and their normals, for a size.
-    let section = |(w, h): (f64, f64)| -> Vec<(DVec2, DVec2)> {
+    // The section's corners, for a size.
+    let section = |(w, h): (f64, f64)| -> [DVec2; 8] {
         let (x, y) = (w / 2.0, h / 2.0);
         let c = chamfer.min(x * 0.6).min(y * 0.6);
         [
-            ((x, -y + c), (1.0, -0.4)),
-            ((x, y - c), (1.0, 0.4)),
-            ((x - c, y), (0.4, 1.0)),
-            ((-x + c, y), (-0.4, 1.0)),
-            ((-x, y - c), (-1.0, 0.4)),
-            ((-x, -y + c), (-1.0, -0.4)),
-            ((-x + c, -y), (-0.4, -1.0)),
-            ((x - c, -y), (0.4, -1.0)),
+            (x, -y + c),
+            (x, y - c),
+            (x - c, y),
+            (-x + c, y),
+            (-x, y - c),
+            (-x, -y + c),
+            (-x + c, -y),
+            (x - c, -y),
         ]
-        .map(|((px, py), (nx, ny))| (DVec2::new(px, py), DVec2::new(nx, ny).normalize()))
-        .to_vec()
+        .map(|(px, py)| DVec2::new(px, py))
     };
     let mut rings: Vec<Vec<(DVec3, DVec3)>> = Vec::with_capacity(n);
     // Each ring's four flat sides' normals: the sides are shaded flat and
@@ -665,13 +683,22 @@ fn tube(path: &[DVec3], side: DVec3, sizes: &[(f64, f64)], chamfer: f64) -> Body
         let across = t.cross(side).normalize_or_zero();
         let up = across.cross(t).normalize_or_zero();
         flats.push([across, up, -across, -up]);
+        // Shaded round: out from the section's middle as from an ellipse
+        // through its corners, tipped back along the path as the section
+        // grows or shrinks (a knob's swell).
+        let (before, after) = (i.saturating_sub(1), (i + 1).min(n - 1));
+        let grow =
+            (sizes[after].0 - sizes[before].0) / 2.0 / path[after].distance(path[before]).max(1e-9);
+        let (w, h) = (sizes[i].0 / 2.0, sizes[i].1 / 2.0);
         rings.push(
             section(sizes[i])
                 .into_iter()
-                .map(|(p, q)| {
+                .map(|p| {
+                    let out = across * (p.x / (w * w)) + up * (p.y / (h * h));
+                    let out = out.normalize_or_zero();
                     (
                         path[i] + across * p.x + up * p.y,
-                        (across * q.x + up * q.y).normalize_or_zero(),
+                        (out - t * grow).normalize_or_zero(),
                     )
                 })
                 .collect(),
@@ -710,7 +737,8 @@ fn tube(path: &[DVec3], side: DVec3, sizes: &[(f64, f64)], chamfer: f64) -> Body
                 (j / 2, j.div_ceil(2) % 4)
             };
             let corner = |r: usize, c: usize, side: usize, u: f64| {
-                (rings[r][c].0, flats[r][side], [u, run[r]])
+                let normal = if rounded { rings[r][c].1 } else { flats[r][side] };
+                (rings[r][c].0, normal, [u, run[r]])
             };
             let quad = [
                 corner(i, j, start, round),
