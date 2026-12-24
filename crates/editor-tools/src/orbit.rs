@@ -21,6 +21,10 @@ const NEAREST: f32 = 0.01;
 /// The farthest, as a multiple of what it was fitted to.
 const FARTHEST: f32 = 12.0;
 
+/// How far beyond the renderer's near plane [`Orbit::fit_box`] keeps the
+/// nearest corner of what it frames.
+const CLEARANCE: f32 = 0.15;
+
 /// A named direction to look from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -101,6 +105,68 @@ impl Orbit {
         self.scale = size.max(0.01);
         self.target = middle;
         self.distance = self.scale * zoom;
+    }
+
+    /// Looks at the middle of the box from `low` to `high` from just far
+    /// enough that all of it is in view, with `margin` to spare (1.1
+    /// leaves a tenth), keeping the angles. Tighter than fitting the box's
+    /// bounding sphere: a flat or thin object (a grass tuft, a plank) fills
+    /// the view instead of sitting small in the middle of it.
+    pub fn fit_box(&mut self, low: Vec3, high: Vec3, margin: f32) {
+        let middle = (low + high) / 2.0;
+        self.scale = ((high - low).length() / 2.0).max(0.01);
+        self.target = middle;
+        // The camera's way back from the target, and its sideways and up.
+        let back = self.direction();
+        let right = back.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
+        let up = right.cross(back);
+        let slope = (self.fov.to_radians() / 2.0).tan() / margin.max(1.0);
+        let (mut distance, mut nearest) = (0.0_f32, 0.0_f32);
+        for corner in 0..8 {
+            let pick = |bit: u32, a: f32, b: f32| if corner & bit == 0 { a } else { b };
+            let offset = Vec3::new(
+                pick(1, low.x, high.x),
+                pick(2, low.y, high.y),
+                pick(4, low.z, high.z),
+            ) - middle;
+            // A corner `toward` the camera is that much closer to it, so
+            // it needs less room on screen at the same size.
+            let toward = offset.dot(back);
+            let across = offset.dot(right).abs().max(offset.dot(up).abs());
+            distance = distance.max(toward + across / slope);
+            nearest = nearest.max(toward);
+        }
+        // Never so close that the renderer's near plane (0.1) cuts the
+        // object's nearest corner off.
+        self.distance = distance.max(nearest + CLEARANCE);
+    }
+
+    /// Moves in on what a square picture from this camera showed between
+    /// `low` and `high` (shares of its width and height from the top
+    /// left), so that it fills `fill` of the picture, centred: for an
+    /// object whose box is mostly empty (grass cards, a sparse plant),
+    /// framed by [`Orbit::fit_box`] first. Only ever comes closer, keeping
+    /// the angles. What was drawn is taken to be about as deep as it is
+    /// wide, and the camera stays that far and [`CLEARANCE`] more from its
+    /// middle, so the near plane doesn't cut it (the box's own nearest
+    /// corner may be an empty one).
+    pub fn fit_drawn(&mut self, low: [f32; 2], high: [f32; 2], fill: f32) {
+        let extent = (high[0] - low[0]).max(high[1] - low[1]);
+        if extent.is_nan() || extent <= 0.0 || extent >= fill {
+            return;
+        }
+        let forward = -self.direction();
+        let right = forward.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
+        let up = right.cross(forward);
+        // The picture's height at the target, in world units.
+        let across = 2.0 * self.distance * (self.fov.to_radians() / 2.0).tan();
+        let middle = [
+            (low[0] + high[0]) / 2.0 - 0.5,
+            (low[1] + high[1]) / 2.0 - 0.5,
+        ];
+        self.target += (right * middle[0] - up * middle[1]) * across;
+        let radius = extent * across / 2.0;
+        self.distance = (self.distance * extent / fill).max(radius + CLEARANCE);
     }
 
     /// Looks at `at` close enough that something `radius` across fills
@@ -236,6 +302,75 @@ mod tests {
             orbit.zoom(500.0);
         }
         assert!(orbit.distance >= 5.0 * NEAREST - 1e-6);
+    }
+
+    #[test]
+    fn a_small_flat_box_is_framed_close_with_every_corner_in_view() {
+        // A tuft of grass: 12 cm across and 5 cm tall.
+        let mut flat = Orbit::new(35.0, 20.0);
+        flat.fit_box(
+            Vec3::new(-0.06, 0.0, -0.06),
+            Vec3::new(0.06, 0.05, 0.06),
+            1.1,
+        );
+        assert_eq!(flat.target, Vec3::new(0.0, 0.025, 0.0));
+        // Fitting its bounding sphere stands further back.
+        let mut sphere = Orbit::new(35.0, 20.0);
+        let reach = Vec3::new(0.12, 0.05, 0.12).length() / 2.0;
+        sphere.fit(flat.target, reach, 1.15 / 25f32.to_radians().sin());
+        assert!(
+            flat.distance < sphere.distance,
+            "{} {}",
+            flat.distance,
+            sphere.distance
+        );
+        assert!(flat.distance < 0.35, "close: {}", flat.distance);
+        // Every corner is on screen, and beyond the near plane.
+        let camera = flat.camera();
+        let forward = (camera.look_at - camera.position).normalize();
+        let right = forward.cross(Vec3::Y).normalize();
+        let up = right.cross(forward);
+        let slope = (flat.fov.to_radians() / 2.0).tan();
+        for x in [-0.06, 0.06] {
+            for y in [0.0, 0.05] {
+                for z in [-0.06, 0.06] {
+                    let offset = Vec3::new(x, y, z) - camera.position;
+                    let depth = offset.dot(forward);
+                    assert!(depth > 0.1, "{depth}");
+                    assert!(offset.dot(right).abs() <= depth * slope + 1e-4);
+                    assert!(offset.dot(up).abs() <= depth * slope + 1e-4);
+                }
+            }
+        }
+        // A tiny box still stays beyond the near plane.
+        let mut tiny = Orbit::new(35.0, 20.0);
+        tiny.fit_box(Vec3::splat(-0.01), Vec3::splat(0.01), 1.1);
+        assert!(tiny.distance > 0.1 + 0.01);
+    }
+
+    #[test]
+    fn what_was_drawn_small_off_centre_is_moved_in_on_and_centred() {
+        let mut orbit = Orbit::new(0.0, 0.0);
+        orbit.fit_box(Vec3::splat(-1.0), Vec3::splat(1.0), 1.1);
+        let (distance, target) = (orbit.distance, orbit.target);
+        // Drawn in the right half, a quarter of the picture across.
+        orbit.fit_drawn([0.6, 0.4], [0.85, 0.6], 0.9);
+        assert!(orbit.distance < distance * 0.5);
+        // The camera looks toward -Z from +Z: the picture's right is +X.
+        assert!(orbit.target.x > target.x, "{:?}", orbit.target);
+        assert!((orbit.target.y - target.y).abs() < 1e-4);
+        // Something that already fills the picture stays as framed.
+        let mut full = Orbit::new(0.0, 0.0);
+        full.fit_box(Vec3::splat(-1.0), Vec3::splat(1.0), 1.1);
+        let before = full;
+        full.fit_drawn([0.02, 0.03], [0.97, 0.95], 0.9);
+        assert_eq!(full, before);
+        // Never so close the near plane cuts what was drawn, however
+        // small it was.
+        let mut tiny = Orbit::new(0.0, 0.0);
+        tiny.fit_box(Vec3::splat(-1.0), Vec3::splat(1.0), 1.1);
+        tiny.fit_drawn([0.5, 0.5], [0.501, 0.501], 0.9);
+        assert!(tiny.distance >= CLEARANCE, "{}", tiny.distance);
     }
 
     #[test]

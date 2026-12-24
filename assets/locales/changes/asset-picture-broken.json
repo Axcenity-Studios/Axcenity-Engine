@@ -1,0 +1,35 @@
+{
+  "de": {
+    "\nIts picture couldn't be drawn: {why}": "\nSein Bild konnte nicht gezeichnet werden: {why}"
+  },
+  "es": {
+    "\nIts picture couldn't be drawn: {why}": "\nNo se pudo dibujar su imagen: {why}"
+  },
+  "fr": {
+    "\nIts picture couldn't be drawn: {why}": "\nSon image n'a pas pu être dessinée : {why}"
+  },
+  "it": {
+    "\nIts picture couldn't be drawn: {why}": "\nNon è stato possibile disegnarne l'immagine: {why}"
+  },
+  "ja": {
+    "\nIts picture couldn't be drawn: {why}": "\n画像を描画できませんでした: {why}"
+  },
+  "ko": {
+    "\nIts picture couldn't be drawn: {why}": "\n그림을 그릴 수 없었습니다: {why}"
+  },
+  "pl": {
+    "\nIts picture couldn't be drawn: {why}": "\nNie udało się narysować jego obrazu: {why}"
+  },
+  "pt-BR": {
+    "\nIts picture couldn't be drawn: {why}": "\nNão foi possível desenhar a imagem: {why}"
+  },
+  "ru": {
+    "\nIts picture couldn't be drawn: {why}": "\nНе удалось нарисовать его изображение: {why}"
+  },
+  "tr": {
+    "\nIts picture couldn't be drawn: {why}": "\nResmi çizilemedi: {why}"
+  },
+  "zh-Hans": {
+    "\nIts picture couldn't be drawn: {why}": "\n无法绘制它的图片：{why}"
+  }
+}
