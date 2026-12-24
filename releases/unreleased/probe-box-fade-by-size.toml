@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "New light and reflection probe boxes fade in to suit their size"
+details = "A light probe volume or reflection probe inserted into a part now starts with a BlendDistance that suits the part's box: an eighth of its narrower side, from 2 to 32 units. A big outdoor box no longer ends in a hard straight line across the ground, and a room's box stays short so the light outside its walls doesn't leak in. Saved worlds and scripts keep their fades. The setting's hover says when to make it short or long."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -416,7 +416,8 @@ impl EditorApp {
                 ],
             );
             let holder = self.selected;
-            self.insert_named(what, holder, what.class().as_str(), Vec::new());
+            let fade = probe_fade_for(Vector3::new(16.0, 10.0, 16.0));
+            self.insert_named(what, holder, what.class().as_str(), fade);
             return;
         }
         if what == Insertable::Page {
@@ -526,6 +527,15 @@ impl EditorApp {
         // Parts from the menus start as blueprints to build with.
         let look = match what {
             Insertable::Part(_) => vec![("BlueprintTexture", Value::Bool(true))],
+            // A probe in a part fades in over a distance that suits the
+            // part's box.
+            Insertable::ReflectionProbe | Insertable::LightProbeVolume => {
+                let parent = tree::insert_parent(&self.world, near, what);
+                match self.world.get(parent).and_then(|p| p.property("Size")) {
+                    Some(Value::Vector3(size)) => probe_fade_for(*size),
+                    _ => Vec::new(),
+                }
+            }
             _ => Vec::new(),
         };
         self.insert_named(what, near, what.class().as_str(), look);
@@ -1202,4 +1212,19 @@ impl EditorApp {
             self.select_from_viewport(Some(paint));
         }
     }
+}
+
+/// The `BlendDistance` a new ReflectionProbe or LightProbeVolume starts
+/// with in a box `size` across: an eighth of its narrower side along the
+/// ground, rounded to half a unit, from the default 2 (a room's box,
+/// which ends at its walls, so light from outside doesn't leak in) up to
+/// 32 (a street's, which the sky lights all round, so its edge fades out
+/// instead of drawing a line across the ground). It's never more than half
+/// the box's smallest side, so the middle is the box's own light.
+fn probe_fade_for(size: Vector3) -> Vec<(&'static str, Value)> {
+    let across = size.x.min(size.z);
+    let smallest = across.min(size.y);
+    let fade = ((across / 8.0).clamp(2.0, 32.0) * 2.0).round() / 2.0;
+    let fade = fade.min(smallest / 2.0).max(0.0);
+    vec![("BlendDistance", Value::Number(f64::from(fade)))]
 }
