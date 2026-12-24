@@ -1,0 +1,508 @@
+//! Concrete safety barriers built as precast New Jersey segments: the
+//! profile to its real sizes (810 mm tall, 610 mm across the foot, 150 mm
+//! across the top: a 75 mm upright toe, a 55° slope to 330 mm and an 84°
+//! face above it), cast in straight 3.81 m segments, so on a curve each
+//! turns a little at its joint as real ones do. A segment has two
+//! forklift slots and a scupper through its foot, two lifting holes in
+//! each face and an orange barrier-top reflector at its middle; the
+//! segments are pinned together through steel loops at each joint. An
+//! edge barrier's runs flare away from the road over their last two
+//! segments, at about 10:1. Sizes in millimetres; a unit is 0.35 m.
+
+use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
+use glam::{DVec2, DVec3};
+
+use super::steel::{self, MM, WEATHERED_MATERIAL};
+use super::{BURY, add, piece, point_at, put, right_of};
+use crate::roads::Piece;
+
+/// Millimetres the concrete reaches across, from its road-side toe.
+const ACROSS: f64 = 610.0;
+/// Its outline across, (out from its road-side toe, up from the ground),
+/// one side then the other: upright toe, 55° slope, 84° face, chamfered
+/// top edges. The foot reaches under the ground (see [`BURY`]).
+const OUTLINE: [(f64, f64); 8] = [
+    (0.0, 76.0),
+    (178.0, 330.0),
+    (226.0, 795.0),
+    (244.0, 813.0),
+    (366.0, 813.0),
+    (384.0, 795.0),
+    (432.0, 330.0),
+    (610.0, 76.0),
+];
+/// One segment's length (12.5 ft), and the joint between two.
+const SEGMENT: f64 = 3810.0;
+const JOINT: f64 = 25.0;
+/// The slots through a segment's foot: (middle, as a share of its
+/// length; length; height): two for a forklift's tines and a scupper
+/// between them that lets water through.
+const SLOTS: [(f64, f64, f64); 3] = [
+    (0.22, 380.0, 100.0),
+    (0.5, 250.0, 150.0),
+    (0.78, 380.0, 100.0),
+];
+/// Lifting holes: where along (shares of the length), how high, how wide.
+const HOLES: [f64; 2] = [0.32, 0.68];
+const HOLE_UP: f64 = 600.0;
+const HOLE: f64 = 45.0;
+/// The steel pin dropped through the loops at a joint, and its head.
+const PIN: f64 = 25.0;
+const PIN_HEAD: f64 = 48.0;
+const PIN_FROM: f64 = 140.0;
+/// A barrier-top reflector: its clip's foot on the top, the plate it
+/// holds up, and the round reflector on it facing the road.
+const CLIP: [f64; 3] = [110.0, 14.0, 120.0];
+const PLATE: [f64; 3] = [90.0, 130.0, 10.0];
+const LENS: f64 = 38.0;
+/// How far a run's ends flare away from the road, over how many
+/// segments from each end.
+const FLARE_SEGMENTS: f64 = 2.0;
+const FLARE_RATE: f64 = 10.0;
+
+const HOLE_DARK: Color3 = Color3::new(0.12, 0.12, 0.12);
+const CLIP_ORANGE: Color3 = Color3::new(0.95, 0.42, 0.06);
+pub(super) const LENS_WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
+pub(super) const LENS_YELLOW: Color3 = Color3::new(0.98, 0.76, 0.1);
+
+/// The precast concrete's look, shared with other precast kits.
+pub const PRECAST_CONCRETE_MATERIAL: &str =
+    "assets/materials/roadside/Precast concrete.material.json";
+
+/// Units the barrier takes across.
+pub(super) fn depth() -> f64 {
+    ACROSS * MM
+}
+
+/// Where one run of barrier stands and what it's called.
+pub(super) struct Run<'a> {
+    pub open: &'a [DVec3],
+    /// From and to along the line (units), and whether it's a whole ring.
+    pub from: f64,
+    pub to: f64,
+    pub closed: bool,
+    /// Units out (along `sign`'s right) to its road-side toe, and its
+    /// ground there, over the line, at an offset of so many units.
+    pub face: f64,
+    pub foot: &'a dyn Fn(f64) -> f64,
+    pub sign: f64,
+    /// Whether its ends flare away from the road (an edge barrier's do).
+    pub flared: bool,
+    /// The reflectors' colour, and whether they face both ways (a median
+    /// barrier's, seen by both carriageways).
+    pub lens: Color3,
+    pub both_ways: bool,
+    /// The concrete's piece.
+    pub name: &'static str,
+}
+
+/// Lays `run`'s segments into `out`: its concrete (named `run.name`),
+/// ConcreteBarrierHoles, ConcreteBarrierPins, BarrierReflectorClips and
+/// BarrierReflectors.
+pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
+    let segment = SEGMENT * MM;
+    let joint = JOINT * MM;
+    let length = run.to - run.from;
+    if length < 1.0 {
+        return;
+    }
+    // Whole segments, evened out so the run ends on a joint (a short
+    // run keeps one shorter segment).
+    let count = (length / segment).round().max(1.0);
+    let each = length / count;
+    let flare_reach = FLARE_SEGMENTS * each;
+    let flare = |along: f64| {
+        if !run.flared || run.closed {
+            return 0.0;
+        }
+        let from_end = (along - run.from).min(run.to - along);
+        let t = (1.0 - from_end / flare_reach).max(0.0);
+        flare_reach / FLARE_RATE * t * t
+    };
+    let mut concrete = Body::default();
+    let mut holes = Body::default();
+    let mut pins = Body::default();
+    let mut clips = Body::default();
+    let mut lenses = Body::default();
+    for k in 0..count as usize {
+        let a = run.from + each * k as f64;
+        let b = a + each - joint;
+        // The segment is straight from its one end to its other.
+        let end = |along: f64| {
+            let (p, way) = point_at(run.open, along);
+            let right = right_of(way) * run.sign;
+            let x = run.face + flare(along);
+            p + right * x + DVec3::Y * (run.foot)(x)
+        };
+        let (start, finish) = (end(a), end(b));
+        let along = finish - start;
+        let flat = DVec3::new(along.x, 0.0, along.z);
+        if flat.length() < 0.2 {
+            continue;
+        }
+        let way = flat.normalize();
+        let right = DVec3::new(-way.z, 0.0, way.x) * run.sign;
+        let frame = Frame {
+            start,
+            along,
+            right,
+            u_from: a,
+        };
+        add(&mut concrete, segment_body(&frame));
+        let size = along.length();
+        for share in HOLES {
+            for (x, normal) in faces_at(HOLE_UP) {
+                let at = frame.at(share, x, HOLE_UP) + frame.out(normal) * (2.0 * MM);
+                add(&mut holes, disc(at, frame.out(normal), HOLE / 2.0 * MM, 8));
+            }
+        }
+        // The pin at this segment's far joint, unless it's the run's end.
+        let last = k + 1 == count as usize;
+        if !last || run.closed {
+            let middle = frame.at(1.0, ACROSS / 2.0, 0.0) + frame.forward() * (joint / 2.0);
+            let bottom = middle + DVec3::Y * (PIN_FROM * MM);
+            let top = middle + DVec3::Y * ((OUTLINE[3].1 + 30.0) * MM);
+            add(
+                &mut pins,
+                steel::bar(
+                    bottom,
+                    top,
+                    right,
+                    [PIN / 2.0 * MM; 2],
+                    [PIN / 2.0 * MM; 2],
+                    3.0 * MM,
+                    0.0,
+                ),
+            );
+            add(
+                &mut pins,
+                steel::bar(
+                    top - DVec3::Y * (14.0 * MM),
+                    top + DVec3::Y * (2.0 * MM),
+                    right,
+                    [PIN_HEAD / 2.0 * MM; 2],
+                    [PIN_HEAD / 2.0 * MM; 2],
+                    4.0 * MM,
+                    0.0,
+                ),
+            );
+        }
+        // A reflector on top at the middle, facing the road.
+        if size > 1.5 {
+            let (clip, lens) = reflector(&frame, run.both_ways);
+            add(&mut clips, clip);
+            add(&mut lenses, lens);
+        }
+    }
+    let mut concrete = piece(
+        run.name,
+        concrete,
+        Material::Concrete,
+        super::BARRIER_CONCRETE,
+        true,
+    );
+    concrete.variant = PRECAST_CONCRETE_MATERIAL.to_owned();
+    put(out, concrete);
+    put(
+        out,
+        piece(
+            "ConcreteBarrierHoles",
+            holes,
+            Material::Concrete,
+            HOLE_DARK,
+            false,
+        ),
+    );
+    let mut pins = piece(
+        "ConcreteBarrierPins",
+        pins,
+        Material::Metal,
+        Color3::new(0.6, 0.6, 0.6),
+        false,
+    );
+    pins.variant = WEATHERED_MATERIAL.to_owned();
+    put(out, pins);
+    put(
+        out,
+        piece(
+            "BarrierReflectorClips",
+            clips,
+            Material::Plastic,
+            CLIP_ORANGE,
+            false,
+        ),
+    );
+    put(
+        out,
+        piece(
+            "BarrierReflectors",
+            lenses,
+            Material::Plastic,
+            run.lens,
+            false,
+        ),
+    );
+}
+
+/// A straight segment's frame: its road-side toe's foot at `start`, the
+/// segment running `along` to its other end, `right` away from the road.
+struct Frame {
+    start: DVec3,
+    along: DVec3,
+    right: DVec3,
+    /// Units along the road where it starts (for its texture).
+    u_from: f64,
+}
+
+impl Frame {
+    /// The point `share` of the way along, `x` mm out from the toe and
+    /// `y` mm up from the ground (which climbs with the segment).
+    fn at(&self, share: f64, x: f64, y: f64) -> DVec3 {
+        self.start + self.along * share + self.right * (x * MM) + DVec3::Y * (y * MM)
+    }
+
+    fn forward(&self) -> DVec3 {
+        DVec3::new(self.along.x, 0.0, self.along.z).normalize_or_zero()
+    }
+
+    /// A direction across, (out, up) in the outline's terms, in the world.
+    fn out(&self, normal: DVec2) -> DVec3 {
+        (self.right * normal.x + DVec3::Y * normal.y).normalize_or_zero()
+    }
+}
+
+/// The outline across at a slot `height` mm high (0 for none): the same,
+/// its foot raised to the slot's top. Bottom corners first and last.
+fn outline(height: f64) -> Vec<DVec2> {
+    let bury = -BURY / MM;
+    if height <= 0.0 {
+        let mut points = vec![DVec2::new(0.0, bury)];
+        points.extend(OUTLINE.iter().map(|&(x, y)| DVec2::new(x, y)));
+        points.push(DVec2::new(ACROSS, bury));
+        return points;
+    }
+    let (left, right) = (face_x(height, false), face_x(height, true));
+    let mut points = vec![DVec2::new(left, height)];
+    for &(x, y) in &OUTLINE {
+        points.push(if y < height {
+            DVec2::new(if x < ACROSS / 2.0 { left } else { right }, height)
+        } else {
+            DVec2::new(x, y)
+        });
+    }
+    points.push(DVec2::new(right, height));
+    points
+}
+
+/// Where the outline's road side (or far side) is `y` mm up.
+fn face_x(y: f64, far: bool) -> f64 {
+    let half = &OUTLINE[..4];
+    let x = half
+        .windows(2)
+        .find(|pair| y >= pair[0].1 && y <= pair[1].1)
+        .map(|pair| {
+            let t = (y - pair[0].1) / (pair[1].1 - pair[0].1);
+            pair[0].0 + (pair[1].0 - pair[0].0) * t
+        })
+        .unwrap_or(0.0);
+    if far { ACROSS - x } else { x }
+}
+
+/// Each face's point `y` mm up, and its normal there (out, up): the road
+/// side, then the far side.
+fn faces_at(y: f64) -> [(f64, DVec2); 2] {
+    let pair = OUTLINE[..4]
+        .windows(2)
+        .find(|pair| y >= pair[0].1 && y <= pair[1].1)
+        .map(|pair| (pair[0], pair[1]))
+        .unwrap_or((OUTLINE[1], OUTLINE[2]));
+    let rise = DVec2::new(pair.1.0 - pair.0.0, pair.1.1 - pair.0.1);
+    let near = DVec2::new(-rise.y, rise.x).normalize();
+    let x = face_x(y, false);
+    [(x, near), (ACROSS - x, DVec2::new(-near.x, near.y))]
+}
+
+/// One segment's concrete: its outline carried along it, raised where
+/// the slots go through its foot, closed at both ends, and a convex piece
+/// to collide each stretch between.
+fn segment_body(frame: &Frame) -> Body {
+    let size = frame.along.length() / MM;
+    // Where the outline changes along it: (share, slot height before,
+    // slot height after).
+    let mut breaks: Vec<(f64, f64, f64)> = Vec::new();
+    for (middle, long, high) in SLOTS {
+        let half = long / 2.0 / size;
+        if middle - half > 0.02 && middle + half < 0.98 {
+            breaks.push((middle - half, 0.0, high));
+            breaks.push((middle + half, high, 0.0));
+        }
+    }
+    // Rings along it: (share, outline).
+    let mut rings: Vec<(f64, Vec<DVec2>)> = vec![(0.0, outline(0.0))];
+    for &(share, before, after) in &breaks {
+        rings.push((share, outline(before)));
+        rings.push((share, outline(after)));
+    }
+    rings.push((1.0, outline(0.0)));
+    let place = |share: f64, q: DVec2| frame.at(share, q.x, q.y);
+    let uv = |share: f64, q: DVec2| [frame.u_from + share * frame.along.length(), q.y * MM];
+    let mut body = Body::default();
+    let middle = DVec2::new(ACROSS / 2.0, 400.0);
+    let forward = frame.forward();
+    for pair in rings.windows(2) {
+        let ((s0, r0), (s1, r1)) = (&pair[0], &pair[1]);
+        let wall = (s1 - s0).abs() < 1e-9;
+        for j in 0..r0.len() {
+            let n = (j + 1) % r0.len();
+            let quad = [
+                place(*s0, r0[j]),
+                place(*s0, r0[n]),
+                place(*s1, r1[n]),
+                place(*s1, r1[j]),
+            ];
+            let uvs = [
+                uv(*s0, r0[j]),
+                uv(*s0, r0[n]),
+                uv(*s1, r1[n]),
+                uv(*s1, r1[j]),
+            ];
+            let normal = if wall {
+                // Into the slot that opens after it, or out of the one
+                // that closes.
+                let opening = r1[0].y > r0[0].y;
+                if opening { forward } else { -forward }
+            } else {
+                let edge = r0[n] - r0[j];
+                let across = DVec2::new(-edge.y, edge.x).normalize_or_zero();
+                let across = if across.dot((r0[j] + r0[n]) / 2.0 - middle) < 0.0 {
+                    -across
+                } else {
+                    across
+                };
+                frame.out(across)
+            };
+            polygon(&mut body, &quad, &uvs, normal);
+        }
+        if !wall {
+            let hull = r0
+                .iter()
+                .map(|&q| place(*s0, q))
+                .chain(r1.iter().map(|&q| place(*s1, q)));
+            body.pieces
+                .push(hull.map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect());
+        }
+    }
+    for (share, normal) in [(0.0, -forward), (1.0, forward)] {
+        let ring = outline(0.0);
+        let points: Vec<DVec3> = ring.iter().map(|&q| place(share, q)).collect();
+        let uvs: Vec<[f64; 2]> = ring.iter().map(|q| [q.x * MM, q.y * MM]).collect();
+        steel::face(&mut body, &points, normal, &uvs);
+    }
+    body
+}
+
+/// A flat polygon, its repeated corners dropped (a slot's end wall has
+/// some), left out if fewer than three are left.
+fn polygon(body: &mut Body, points: &[DVec3], uvs: &[[f64; 2]], normal: DVec3) {
+    let mut kept: Vec<(DVec3, [f64; 2])> = Vec::new();
+    for (p, t) in points.iter().zip(uvs) {
+        if kept.iter().all(|(q, _)| q.distance(*p) > 1e-6) {
+            kept.push((*p, *t));
+        }
+    }
+    if kept.len() < 3 {
+        return;
+    }
+    let (points, uvs): (Vec<DVec3>, Vec<[f64; 2]>) = kept.into_iter().unzip();
+    steel::face(body, &points, normal, &uvs);
+}
+
+/// A flat round disc of `sides` corners at `at`, facing `out`.
+fn disc(at: DVec3, out: DVec3, radius: f64, sides: usize) -> Body {
+    let side = if out.y.abs() < 0.9 {
+        DVec3::Y
+    } else {
+        DVec3::X
+    };
+    let u = out.cross(side).normalize();
+    let v = out.cross(u);
+    let points: Vec<DVec3> = (0..sides)
+        .map(|k| {
+            let a = std::f64::consts::TAU * k as f64 / sides as f64;
+            at + (u * a.cos() + v * a.sin()) * radius
+        })
+        .collect();
+    let mut body = Body::default();
+    steel::face(&mut body, &points, out, &vec![[0.0, 0.0]; sides]);
+    body
+}
+
+/// A barrier-top reflector at a segment's middle: an orange clip over its
+/// top holding a plate up, and on it a round lens facing the road (and the
+/// other way, for `both_ways`). Gives the clip and the lens.
+fn reflector(frame: &Frame, both_ways: bool) -> (Body, Body) {
+    let top = OUTLINE[3].1;
+    let middle = ACROSS / 2.0;
+    let forward = frame.forward();
+    let right = frame.right;
+    let base = frame.at(0.5, middle, top);
+    let mut clip = steel::bar(
+        base,
+        base + DVec3::Y * (CLIP[1] * MM),
+        forward,
+        [CLIP[0] / 2.0 * MM, CLIP[2] / 2.0 * MM],
+        [CLIP[0] / 2.0 * MM, CLIP[2] / 2.0 * MM],
+        2.0 * MM,
+        0.0,
+    );
+    let plate_foot = base + DVec3::Y * (CLIP[1] * MM);
+    add(
+        &mut clip,
+        steel::bar(
+            plate_foot,
+            plate_foot + DVec3::Y * (PLATE[1] * MM),
+            forward,
+            [PLATE[0] / 2.0 * MM, PLATE[2] / 2.0 * MM],
+            [PLATE[0] / 2.0 * MM, PLATE[2] / 2.0 * MM],
+            2.0 * MM,
+            0.0,
+        ),
+    );
+    let mut lens = Body::default();
+    let centre = plate_foot + DVec3::Y * (PLATE[1] * 0.55 * MM);
+    let ways: &[f64] = if both_ways { &[-1.0, 1.0] } else { &[-1.0] };
+    for &way in ways {
+        let out = right * way;
+        add(
+            &mut lens,
+            disc(
+                centre + out * ((PLATE[2] / 2.0 + 1.5) * MM),
+                out,
+                LENS * MM,
+                12,
+            ),
+        );
+    }
+    (clip, lens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_new_jersey_outline_is_to_its_real_sizes() {
+        assert!((depth() * 0.35 - 0.61).abs() < 1e-9);
+        // The slope's break at 330 mm, 178 mm in: 55° up from the toe.
+        let slope = (OUTLINE[1].1 - OUTLINE[0].1).atan2(OUTLINE[1].0 - OUTLINE[0].0);
+        assert!((slope.to_degrees() - 55.0).abs() < 0.5);
+        let face = (OUTLINE[2].1 - OUTLINE[1].1).atan2(OUTLINE[2].0 - OUTLINE[1].0);
+        assert!((face.to_degrees() - 84.0).abs() < 0.5);
+        // A slot raises the foot to its top on both faces, symmetrically.
+        let slot = outline(100.0);
+        assert_eq!(slot.len(), outline(0.0).len());
+        assert!((slot[0].x - (ACROSS - slot[slot.len() - 1].x)).abs() < 1e-9);
+        assert!(slot.iter().all(|q| q.y >= 100.0 - 1e-9));
+    }
+}

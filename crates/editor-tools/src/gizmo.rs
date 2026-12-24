@@ -355,6 +355,28 @@ impl Handle {
             Handle::ScaleUniform => egui::Color32::from_rgb(235, 240, 248),
         }
     }
+
+    /// What a number typed while this handle is dragged means (see
+    /// [`Drag::exact`]).
+    pub fn measure(self) -> Measure {
+        match self {
+            Handle::Move(_) => Measure::Distance,
+            Handle::Scale(..) => Measure::Size,
+            Handle::ScaleUniform => Measure::Scale,
+            Handle::Rotate(_) => Measure::Angle,
+        }
+    }
+}
+
+/// What a typed number means for a drag: how far to move (units, the way
+/// it was dragged), the new size along the pulled axis (units), how many
+/// times bigger, or how far to turn (degrees, the way it was turned).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    Distance,
+    Size,
+    Scale,
+    Angle,
 }
 
 /// Where a part is, how it's turned and how big it is.
@@ -945,6 +967,11 @@ pub struct Drag {
     pivots: Option<Box<DragPivots>>,
     /// A move's distance and markers, for drawing.
     report: Option<Box<DragReport>>,
+    /// Which way a typed amount goes: 1 the way the drag has gone so far
+    /// (along the handle, or round the ring), -1 the other way.
+    way: f32,
+    /// The drag's amount so far, as [`Drag::exact`] takes it.
+    amount: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1101,6 +1128,8 @@ impl Drag {
             sites: Box::default(),
             pivots: None,
             report: None,
+            way: 1.0,
+            amount: 0.0,
         })
     }
 
@@ -1295,23 +1324,7 @@ impl Drag {
                 let (origin, direction) = handle_line(self.handle, frame);
                 let raw = along_line(origin, direction, ray)? - self.grabbed;
                 let mut moved = snap.units(raw);
-                // Each part's own way along the axis.
-                let directions: Vec<Vec3> = self
-                    .parts
-                    .iter()
-                    .enumerate()
-                    .map(|(i, (_, start))| match modes.axes {
-                        MoveAxes::Local => {
-                            let rot = self
-                                .pivots
-                                .as_deref()
-                                .and_then(|p| p.parts.get(i))
-                                .map_or(start.rotation, |&(_, rot)| rot);
-                            rot * axis.vector()
-                        }
-                        MoveAxes::Global | MoveAxes::Last => direction,
-                    })
-                    .collect();
+                let directions = self.move_ways(axis, direction);
                 let boxes = self.start_boxes();
                 let mut link = None;
                 // Flush faces only when every part goes the same way.
@@ -1370,16 +1383,8 @@ impl Drag {
                 if let Some(report) = self.report.as_deref_mut() {
                     report.guides = guides;
                 }
-                Some(
-                    self.parts
-                        .iter()
-                        .zip(&directions)
-                        .map(|(&(id, start), &way)| {
-                            let position = start.position + way * moved;
-                            (id, vec![("Position", to_value(position))])
-                        })
-                        .collect(),
-                )
+                self.note_amount(moved);
+                Some(self.moved_values(&directions, moved))
             }
             Handle::Scale(axis, side) => {
                 let (origin, direction) = handle_line(self.handle, frame);
@@ -1412,18 +1417,13 @@ impl Drag {
                     pulled = clicked;
                     link = Some(point);
                 }
-                let resized = |pulled: f32| -> Vec<(InstanceId, Pose)> {
-                    self.parts
-                        .iter()
-                        .map(|&(id, start)| (id, resize(start, axis, side, pulled, modes)))
-                        .collect()
-                };
                 // Growing stops where a face meets a solid part; the most
                 // it can grow is found by halving.
                 if snap.collisions && pulled > 0.0 {
                     let boxes = self.start_boxes();
                     let blocked = |pulled: f32| {
-                        let grown: Vec<Obb> = resized(pulled)
+                        let grown: Vec<Obb> = self
+                            .resized(axis, side, pulled)
                             .into_iter()
                             .map(|(_, pose)| Obb::of(pose))
                             .collect();
@@ -1443,18 +1443,9 @@ impl Drag {
                         link = None;
                     }
                 }
-                let values: PartValues = resized(pulled)
-                    .into_iter()
-                    .map(|(id, pose)| {
-                        let values = vec![
-                            ("Size", to_value(pose.size)),
-                            ("Position", to_value(pose.position)),
-                        ];
-                        (id, values)
-                    })
-                    .collect();
                 self.note_resize((axis, side), pulled, link, snap);
-                Some(values)
+                self.amount = self.size_after(axis, side, pulled);
+                Some(self.resize_values(axis, side, pulled))
             }
             Handle::ScaleUniform => {
                 let speed = if pointer.fine { FINE_TURN } else { 1.0 };
@@ -1463,20 +1454,8 @@ impl Drag {
                 self.turned += delta * speed;
                 // Smooth exponential uniform scaling: 160 points doubles/halves size.
                 let factor = 2.0_f32.powf(self.turned / 160.0);
-                let pivot = frame.position;
-                let values: PartValues = self
-                    .parts
-                    .iter()
-                    .map(|&(id, start)| {
-                        let size = (start.size * factor).max(Vec3::splat(MIN_SIZE));
-                        let position = pivot + (start.position - pivot) * factor;
-                        (
-                            id,
-                            vec![("Size", to_value(size)), ("Position", to_value(position))],
-                        )
-                    })
-                    .collect();
-                Some(values)
+                self.amount = factor;
+                Some(self.uniform_values(factor))
             }
             Handle::Rotate(axis) => {
                 // Only this frame's move counts at this frame's speed, so
@@ -1498,42 +1477,13 @@ impl Drag {
                 }
                 self.last_at = pointer.at;
                 let mut radians = snap.degrees(self.turned.to_degrees()).to_radians();
-                let world_axis = frame.rotation * axis.vector();
-                let turned_by = |radians: f32| -> Vec<(InstanceId, Pose, Pose)> {
-                    self.parts
-                        .iter()
-                        .enumerate()
-                        .map(|(i, &(id, start))| {
-                            let (turn, pivot) = match modes.pivot {
-                                RotatePivot::Local => {
-                                    let (p_pos, p_rot) = self
-                                        .pivots
-                                        .as_deref()
-                                        .and_then(|p| p.parts.get(i).copied())
-                                        .unwrap_or((start.position, start.rotation));
-                                    (Quat::from_axis_angle(p_rot * axis.vector(), radians), p_pos)
-                                }
-                                RotatePivot::Center | RotatePivot::Last => {
-                                    (Quat::from_axis_angle(world_axis, radians), frame.position)
-                                }
-                            };
-                            // `turn * start.rotation` turns the already-turned
-                            // part further around the axis.
-                            let pose = Pose {
-                                position: pivot + turn * (start.position - pivot),
-                                rotation: turn * start.rotation,
-                                size: start.size,
-                            };
-                            (id, start, pose)
-                        })
-                        .collect()
-                };
                 // A turn stops at the last angle, on the way from the last
                 // free one, that didn't go into a solid part.
                 if snap.collisions {
                     let from: Vec<Obb> = self.start_boxes();
                     let blocked = |radians: f32| {
-                        let to: Vec<Obb> = turned_by(radians)
+                        let to: Vec<Obb> = self
+                            .turned_by(axis, radians)
                             .iter()
                             .map(|(_, _, pose)| Obb::of(*pose))
                             .collect();
@@ -1553,35 +1503,218 @@ impl Drag {
                     radians = free;
                     self.free_turn = free;
                 }
-                let rotated = turned_by(radians);
-                let mut values: PartValues = rotated
-                    .iter()
-                    .map(|&(id, start, pose)| {
-                        let orientation = orientation_from_rotation(pose.rotation);
-                        let mut values = vec![("Orientation", Value::Vector3(orientation))];
-                        if !pose.position.abs_diff_eq(start.position, 1e-5) {
-                            values.push(("Position", to_value(pose.position)));
-                        }
-                        (id, values)
-                    })
-                    .collect();
-                if let Some((model_id, start_pivot)) = self.pivots.as_deref().and_then(|p| p.model)
-                {
-                    let poses_after: Vec<Pose> = rotated.iter().map(|&(_, _, pose)| pose).collect();
-                    let new_center = middle_of(&poses_after);
-                    let turn = Quat::from_axis_angle(world_axis, radians);
-                    let new_pivot = Pose {
-                        position: frame.position,
-                        rotation: (turn * start_pivot.rotation).normalize(),
-                        size: Vec3::ONE,
-                    };
-                    let offset = world_pivot_to_model_offset(new_center, new_pivot);
-                    values.push((model_id, vec![("PivotOffset", Value::CFrame(offset))]));
-                }
-                self.note_turn(axis, radians);
-                Some(values)
+                self.note_amount(radians.to_degrees());
+                Some(self.turn_values(axis, radians))
             }
         }
+    }
+
+    /// The new property values of every part for a typed `amount` instead
+    /// of the mouse, as [`Handle::measure`] says: units moved the way the
+    /// drag went (negative goes back), the last part's new size along the
+    /// pulled axis, how many times bigger, or degrees turned the way the
+    /// drag went. Exact, so no snapping, and nothing stops it. `None` for
+    /// a size or a scale of 0 or less.
+    pub fn exact(&mut self, amount: f32) -> Option<PartValues> {
+        if !amount.is_finite() {
+            return None;
+        }
+        // Exactly as typed, so no markers or rings to click to.
+        let plain = Snap {
+            points: false,
+            ..Snap::default()
+        };
+        let frame = self.frame;
+        let values = match self.handle {
+            Handle::Move(axis) => {
+                let (_, direction) = handle_line(self.handle, frame);
+                let directions = self.move_ways(axis, direction);
+                let moved = amount * self.way;
+                let way = directions.last().copied().unwrap_or(direction);
+                self.note_move(way, moved, None, &plain);
+                self.moved_values(&directions, moved)
+            }
+            Handle::Scale(axis, side) => {
+                if amount <= 0.0 {
+                    return None;
+                }
+                let last = self.parts.last()?.1;
+                let change = amount.max(MIN_SIZE) - last.size[axis.index()];
+                let pulled = match self.modes.directions {
+                    ResizeDirections::Normal => change,
+                    ResizeDirections::Both => change / 2.0,
+                };
+                self.note_resize((axis, side), pulled, None, &plain);
+                self.resize_values(axis, side, pulled)
+            }
+            Handle::ScaleUniform => {
+                if amount <= 0.0 {
+                    return None;
+                }
+                self.uniform_values(amount)
+            }
+            Handle::Rotate(axis) => self.turn_values(axis, (amount * self.way).to_radians()),
+        };
+        self.amount = amount.abs();
+        Some(values)
+    }
+
+    /// How far the drag has gone, as [`Drag::exact`] would take it: units
+    /// moved, the new size, how many times bigger, or degrees turned.
+    pub fn amount(&self) -> f32 {
+        self.amount
+    }
+
+    /// Notes a move's or a turn's signed `amount`: how far, and which way a
+    /// typed one goes.
+    fn note_amount(&mut self, amount: f32) {
+        self.amount = amount.abs();
+        if amount.abs() > 1e-4 {
+            self.way = amount.signum();
+        }
+    }
+
+    /// Each part's own way along the Move handle's `axis` (`direction` in
+    /// the world).
+    fn move_ways(&self, axis: Axis, direction: Vec3) -> Vec<Vec3> {
+        self.parts
+            .iter()
+            .enumerate()
+            .map(|(i, (_, start))| match self.modes.axes {
+                MoveAxes::Local => {
+                    let rot = self
+                        .pivots
+                        .as_deref()
+                        .and_then(|p| p.parts.get(i))
+                        .map_or(start.rotation, |&(_, rot)| rot);
+                    rot * axis.vector()
+                }
+                MoveAxes::Global | MoveAxes::Last => direction,
+            })
+            .collect()
+    }
+
+    /// Every part moved `moved` units along its own way.
+    fn moved_values(&self, directions: &[Vec3], moved: f32) -> PartValues {
+        self.parts
+            .iter()
+            .zip(directions)
+            .map(|(&(id, start), &way)| {
+                let position = start.position + way * moved;
+                (id, vec![("Position", to_value(position))])
+            })
+            .collect()
+    }
+
+    /// Every part with the face on `side` of `axis` pulled `pulled` units.
+    fn resized(&self, axis: Axis, side: Side, pulled: f32) -> Vec<(InstanceId, Pose)> {
+        self.parts
+            .iter()
+            .map(|&(id, start)| (id, resize(start, axis, side, pulled, self.modes)))
+            .collect()
+    }
+
+    /// The last part's size along `axis` once pulled `pulled` units.
+    fn size_after(&self, axis: Axis, side: Side, pulled: f32) -> f32 {
+        self.parts.last().map_or(0.0, |&(_, start)| {
+            resize(start, axis, side, pulled, self.modes).size[axis.index()]
+        })
+    }
+
+    fn resize_values(&self, axis: Axis, side: Side, pulled: f32) -> PartValues {
+        self.resized(axis, side, pulled)
+            .into_iter()
+            .map(|(id, pose)| {
+                let values = vec![
+                    ("Size", to_value(pose.size)),
+                    ("Position", to_value(pose.position)),
+                ];
+                (id, values)
+            })
+            .collect()
+    }
+
+    /// Every part `factor` times its size, spread out from the handles.
+    fn uniform_values(&self, factor: f32) -> PartValues {
+        let pivot = self.frame.position;
+        self.parts
+            .iter()
+            .map(|&(id, start)| {
+                let size = (start.size * factor).max(Vec3::splat(MIN_SIZE));
+                let position = pivot + (start.position - pivot) * factor;
+                (
+                    id,
+                    vec![("Size", to_value(size)), ("Position", to_value(position))],
+                )
+            })
+            .collect()
+    }
+
+    /// Each part, as it started and turned `radians` round the Rotate
+    /// handle's `axis`.
+    fn turned_by(&self, axis: Axis, radians: f32) -> Vec<(InstanceId, Pose, Pose)> {
+        let frame = self.frame;
+        let world_axis = frame.rotation * axis.vector();
+        self.parts
+            .iter()
+            .enumerate()
+            .map(|(i, &(id, start))| {
+                let (turn, pivot) = match self.modes.pivot {
+                    RotatePivot::Local => {
+                        let (p_pos, p_rot) = self
+                            .pivots
+                            .as_deref()
+                            .and_then(|p| p.parts.get(i).copied())
+                            .unwrap_or((start.position, start.rotation));
+                        (Quat::from_axis_angle(p_rot * axis.vector(), radians), p_pos)
+                    }
+                    RotatePivot::Center | RotatePivot::Last => {
+                        (Quat::from_axis_angle(world_axis, radians), frame.position)
+                    }
+                };
+                // `turn * start.rotation` turns the already-turned
+                // part further around the axis.
+                let pose = Pose {
+                    position: pivot + turn * (start.position - pivot),
+                    rotation: turn * start.rotation,
+                    size: start.size,
+                };
+                (id, start, pose)
+            })
+            .collect()
+    }
+
+    /// The new values of every part turned `radians` round `axis`, and the
+    /// turn noted for drawing.
+    fn turn_values(&mut self, axis: Axis, radians: f32) -> PartValues {
+        let frame = self.frame;
+        let world_axis = frame.rotation * axis.vector();
+        let rotated = self.turned_by(axis, radians);
+        let mut values: PartValues = rotated
+            .iter()
+            .map(|&(id, start, pose)| {
+                let orientation = orientation_from_rotation(pose.rotation);
+                let mut values = vec![("Orientation", Value::Vector3(orientation))];
+                if !pose.position.abs_diff_eq(start.position, 1e-5) {
+                    values.push(("Position", to_value(pose.position)));
+                }
+                (id, values)
+            })
+            .collect();
+        if let Some((model_id, start_pivot)) = self.pivots.as_deref().and_then(|p| p.model) {
+            let poses_after: Vec<Pose> = rotated.iter().map(|&(_, _, pose)| pose).collect();
+            let new_center = middle_of(&poses_after);
+            let turn = Quat::from_axis_angle(world_axis, radians);
+            let new_pivot = Pose {
+                position: frame.position,
+                rotation: (turn * start_pivot.rotation).normalize(),
+                size: Vec3::ONE,
+            };
+            let offset = world_pivot_to_model_offset(new_center, new_pivot);
+            values.push((model_id, vec![("PivotOffset", Value::CFrame(offset))]));
+        }
+        self.note_turn(axis, radians);
+        values
     }
 }
 

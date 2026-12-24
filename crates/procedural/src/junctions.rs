@@ -344,7 +344,7 @@ fn least_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
 
 /// Units of curb and sidewalk behind a corner's arc.
 fn behind(minor: &PathSettings, major: &PathSettings) -> f64 {
-    f64::from(crate::paths::CURB_WIDTH + minor.sidewalk.max(major.sidewalk))
+    f64::from(crate::paths::CURB_WIDTH + minor.walk_width().max(major.walk_width()))
 }
 
 /// Where lines `a + u·da` and `b + v·db` meet, if they aren't near
@@ -897,10 +897,10 @@ pub fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
 }
 
 /// Units past the bigger road's edge a smaller road's stop line stands: in
-/// front of its zebra crossing, if it has one.
+/// front of its zebra crossing, if it has one, set [`STOP_BACK`] behind it.
 pub fn stop_distance(path: &PathSettings) -> f64 {
     if path.crosswalks {
-        CROSSWALK_GAP + CROSSWALK_LENGTH + 1.5
+        CROSSWALK_GAP + CROSSWALK_LENGTH + STOP_BACK
     } else {
         1.5
     }
@@ -910,6 +910,9 @@ pub fn stop_distance(path: &PathSettings) -> f64 {
 /// stripes are along the road (3 m).
 pub const CROSSWALK_GAP: f64 = 1.0;
 pub const CROSSWALK_LENGTH: f64 = 8.6;
+/// Units a stop line stands back from the crosswalk in front of it (1.4
+/// m: 1.2 to 1.5 m is usual).
+pub const STOP_BACK: f64 = 1.4 / 0.35;
 
 /// Brings `line` (the paved road `path`'s, every `spacing` units) to the
 /// height of each bigger road it meets: fully inside it, blending back to

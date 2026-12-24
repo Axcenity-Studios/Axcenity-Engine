@@ -25,6 +25,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
+use crate::bikeways::{self, BikeLane};
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
 use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, SURFACE_RISE, Surface, road_line,
@@ -32,6 +33,7 @@ use crate::paths::{
 };
 use crate::road_props;
 use crate::sketch::material_look;
+use crate::streetscape::{self, VergeSurface};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{PlacedWear, Wear, wear_along};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
@@ -42,19 +44,19 @@ const BURY: f64 = 0.8;
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
 /// above the surface.
-const LINE_WIDTH: f64 = 0.35;
-const LINE_RISE: f64 = 0.02;
+pub(crate) const LINE_WIDTH: f64 = 0.35;
+pub(crate) const LINE_RISE: f64 = 0.02;
 /// Units between the middles of a double line's two lines.
 const DOUBLE_GAP: f64 = 0.7;
 /// A dashed line's dash and the gap after it (3 m and 9 m).
 const DASH: f64 = 8.6;
 const DASH_GAP: f64 = 25.7;
 /// Units in from the edge of the surface (or the gutter) an edge line runs.
-const EDGE_LINE_IN: f64 = 0.5;
+pub(crate) const EDGE_LINE_IN: f64 = 0.5;
 /// Units out from the middle a road with a median barrier paints its
 /// centre line, each side: clear of the barrier's foot (60 cm across) by
 /// about 50 cm.
-const MEDIAN_LINE: f64 = 2.4;
+pub(crate) const MEDIAN_LINE: f64 = 2.4;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
@@ -67,7 +69,9 @@ const STOP_WIDTH: f64 = 0.9;
 /// Units a solid line must run to be painted: shorter, it's a stub left
 /// between two junctions.
 const SHORTEST_LINE: f64 = 8.0;
-const STRIPE: f64 = 1.4;
+/// A crosswalk's continental bars, each 600 mm across with as much gap
+/// between.
+const STRIPE: f64 = 0.6 / 0.35;
 
 /// A boardwalk's boards: how far along the road each is across (about
 /// 14 cm), the gap between two, how thick each is, how far its top stands
@@ -91,7 +95,7 @@ const SETTS: Color3 = Color3::new(0.45, 0.44, 0.42);
 const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
 const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
-const SIDEWALK: Color3 = Color3::new(0.7, 0.69, 0.66);
+const SIDEWALK: Color3 = Color3::new(0.68, 0.68, 0.67);
 const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
@@ -145,6 +149,25 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
             half
         };
         let walk_top = if path.curbs { curb_top } else { top + 0.03 };
+        let verge = f64::from(path.verge);
+        if verge > 0.0 && streetscape::verge_look(path.verge_surface).is_some() {
+            let verge_top = walk_top - streetscape::verge_sink(path.verge_surface);
+            let strip = rectangle(from, from + verge, -BURY, verge_top);
+            for flip in [false, true] {
+                out.push(("Verge", strip.clone(), flip));
+            }
+        } else if verge > 0.0 {
+            // A grass strip is the ground: a band of bare soil shows along
+            // each of its edges, against the curb and the sidewalk
+            // ([`streetscape::soil_edges`] lays both in this box, its top
+            // the ground there).
+            let ground = if path.curbs { curb_top - 0.04 } else { 0.0 };
+            let strip = rectangle(from, from + verge, ground - 0.1, ground);
+            for flip in [false, true] {
+                out.push(("VergeSoil", strip.clone(), flip));
+            }
+        }
+        let from = from + verge;
         let walk = rectangle(from, from + f64::from(path.sidewalk), -BURY, walk_top);
         for flip in [false, true] {
             out.push(("Sidewalks", walk.clone(), flip));
@@ -165,6 +188,7 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     if usable <= LINE_WIDTH {
         return Vec::new();
     }
+    let bike = bike_layout(path);
     let mut lines = Vec::new();
     let center = path.center_color;
     // With a median barrier the centre line is painted each side of it,
@@ -195,16 +219,50 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
     } else {
         usable
     };
+    // With bike lanes, the travel lanes share what's left inside them,
+    // and the bike lane's lines are cut at mouths as the edge line is.
+    let travel = bike.map_or(edge, |b| b.travel);
     for k in 1..lanes {
-        let at = inner + (edge - inner) * f64::from(k) / f64::from(lanes);
+        let at = inner + (travel - inner) * f64::from(k) / f64::from(lanes);
         lines.push((at, true, WHITE_PAINT, false));
         lines.push((-at, true, WHITE_PAINT, false));
+    }
+    if let Some(b) = bike {
+        let mut at = vec![b.inner];
+        if path.bike_lanes == BikeLane::Buffered {
+            at.push(b.travel);
+        }
+        for at in at {
+            lines.push((at, false, WHITE_PAINT, true));
+            lines.push((-at, false, WHITE_PAINT, true));
+        }
     }
     if path.edge_lines && edge > LINE_WIDTH {
         lines.push((edge, false, WHITE_PAINT, true));
         lines.push((-edge, false, WHITE_PAINT, true));
     }
     lines
+}
+
+/// Where `path`'s bike lanes lie (alike each side), if it has them and
+/// room for them ([`bikeways::layout`]).
+pub(crate) fn bike_layout(path: &PathSettings) -> Option<bikeways::Layout> {
+    let half = f64::from(path.width) / 2.0;
+    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let edge =
+        (path.edge_lines && usable - EDGE_LINE_IN > LINE_WIDTH).then_some(usable - EDGE_LINE_IN);
+    bikeways::layout(path, usable, inner, edge)
+}
+
+/// An outline's inside and outside edge (units out from the line) and its
+/// top.
+fn verge_box(outline: &[DVec2]) -> (f64, f64, f64) {
+    outline
+        .iter()
+        .fold((f64::MAX, f64::MIN, f64::MIN), |(inner, outer, top), p| {
+            (inner.min(p.x), outer.max(p.x), top.max(p.y))
+        })
 }
 
 fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
@@ -295,6 +353,26 @@ fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: impl FnOnc
     }
 }
 
+/// Adds a sidewalk's slabs of each tone ([`streetscape::SLAB_TONES`]) to
+/// that tone's piece, each the sidewalk's look a little paler or deeper.
+fn put_slabs(pieces: &mut Vec<Piece>, path: &PathSettings, tones: [Body; 3]) {
+    for ((name, bright), part) in streetscape::SLAB_TONES.into_iter().zip(tones) {
+        if part.indices.is_empty() {
+            continue;
+        }
+        put(pieces, name, part, || {
+            let mut piece = solid_piece(path, "Sidewalks");
+            piece.name = name;
+            piece.color = Color3::new(
+                piece.color.r * bright,
+                piece.color.g * bright,
+                piece.color.b * bright,
+            );
+            piece
+        });
+    }
+}
+
 fn paint_piece(name: &'static str, color: Color3) -> Piece {
     Piece {
         name,
@@ -318,6 +396,22 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
         ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
         ("Curbs", _) => (Material::Concrete, CURB, String::new()),
+        ("Verge", _) => {
+            let (material, color) = streetscape::verge_look(path.verge_surface)
+                .unwrap_or((Material::Concrete, SIDEWALK));
+            let variant = if path.verge_surface == VergeSurface::Pavers {
+                streetscape::PAVER_MATERIAL.to_owned()
+            } else {
+                String::new()
+            };
+            (material, color, variant)
+        }
+        ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
+        ("Sidewalks", _) => (
+            Material::Concrete,
+            SIDEWALK,
+            streetscape::SIDEWALK_MATERIAL.to_owned(),
+        ),
         _ => (Material::Concrete, SIDEWALK, String::new()),
     };
     Piece {
@@ -326,8 +420,9 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         material,
         color,
         variant,
-        collides: true,
-        shadow: !matches!(name, "Surface" | "Corners"),
+        // Soil is only seen: the ground under it is walked on.
+        collides: name != "VergeSoil",
+        shadow: !matches!(name, "Surface" | "Corners" | "VergeSoil"),
         retroreflection: 0.0,
     }
 }
@@ -468,9 +563,61 @@ fn pieces(
             continue;
         }
         let side = usize::from(flip);
+        if name == "Verge" || name == "VergeSoil" {
+            // Open where its tree grates stand.
+            let stretches = kept(length, &[&cuts.kerb[side]]);
+            let grates = name == "Verge"
+                && path.verge_surface == VergeSurface::Pavers
+                && path.tree_grates > 0.0;
+            let holes = if grates {
+                let (inner, outer, top) = verge_box(&outline);
+                streetscape::tree_grates(
+                    &open,
+                    &stretches,
+                    f64::from(path.tree_grates),
+                    (inner, outer),
+                    top,
+                    -BURY,
+                    flip,
+                    path.grate_shape,
+                    &mut pieces,
+                )
+            } else {
+                Vec::new()
+            };
+            for (a, b) in streetscape::less(&stretches, &holes) {
+                let run = cut(&open, a, b);
+                if run.len() < 2 {
+                    continue;
+                }
+                if name == "VergeSoil" {
+                    let (inner, outer, ground) = verge_box(&outline);
+                    let part = streetscape::soil_edges(&run, (inner, outer), ground, flip);
+                    if !part.indices.is_empty() {
+                        put(&mut pieces, name, part, || solid_piece(path, name));
+                    }
+                    continue;
+                }
+                let how = Sweep {
+                    closed: false,
+                    ..how(flip)
+                };
+                let mut part = profile::sweep(&outline, &run, &how)?;
+                if path.verge_surface == VergeSurface::Pavers {
+                    streetscape::lay_pavers(&mut part, &open, &run, a, flip);
+                }
+                put(&mut pieces, name, part, || solid_piece(path, name));
+            }
+            continue;
+        }
         for run in runs(&[&cuts.kerb[side]]) {
-            let part = profile::sweep(&outline, &run, &how(flip))?;
-            put(&mut pieces, name, part, || solid_piece(path, name));
+            if name == "Sidewalks" {
+                let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
+                put_slabs(&mut pieces, path, tones);
+            } else {
+                let part = profile::sweep(&outline, &run, &how(flip))?;
+                put(&mut pieces, name, part, || solid_piece(path, name));
+            }
         }
     }
     if path.surface == Surface::Planks {
@@ -528,6 +675,39 @@ fn pieces(
             };
             let part = profile::sweep(&outline, &run, &how)?;
             put(&mut pieces, name, part, || paint_piece(name, color));
+        }
+    }
+    // Bike lanes: the green under their lines, and the buffer's hatching
+    // and the symbols over it, stopping where the edge line does.
+    if let Some(lay) = bike_layout(path) {
+        for side in 0..2 {
+            let left = side == 1;
+            let way = if left { -1.0 } else { 1.0 };
+            for run in runs(&[&cuts.paint, &cuts.edge[side]]) {
+                let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
+                if !closed && long < SHORTEST_LINE {
+                    continue;
+                }
+                if let Some((from, to)) = bikeways::green(path, lay) {
+                    let (a, b) = (from * way, to * way);
+                    let outline = rectangle(a.min(b), a.max(b), top - 0.05, top + LINE_RISE * 0.5);
+                    let how = Sweep {
+                        closed,
+                        ..how(false)
+                    };
+                    let part = profile::sweep(&outline, &run, &how)?;
+                    put(&mut pieces, "BikeLanePaint", part, || {
+                        paint_piece("BikeLanePaint", bikeways::BIKE_GREEN)
+                    });
+                }
+                let marks =
+                    bikeways::marks(path, lay, &run, left, top + LINE_RISE, LINE_RISE + 0.05);
+                if !marks.indices.is_empty() {
+                    put(&mut pieces, "WhiteLines", marks, || {
+                        paint_piece("WhiteLines", WHITE_PAINT)
+                    });
+                }
+            }
         }
     }
     for meeting in meetings {
@@ -622,14 +802,57 @@ fn junction_pieces(
                 tile: TILE,
                 ..Sweep::default()
             };
-            let part = profile::sweep(&curb, &round, &how)?;
-            put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
-            let walk = f64::from(path.sidewalk.max(major.sidewalk));
-            if walk > 0.0 && corner.radius > f64::from(CURB_WIDTH) + walk {
-                let from = f64::from(CURB_WIDTH);
-                let outline = rectangle(from, from + walk, -BURY, curb_top);
-                let part = profile::sweep(&outline, &round, &how)?;
-                put(pieces, "Sidewalks", part, || solid_piece(path, "Sidewalks"));
+            // The planting strip ends before the corner: concrete wraps it.
+            let walk = f64::from(path.walk_width().max(major.walk_width()));
+            let walked = walk > 0.0 && corner.radius > f64::from(CURB_WIDTH) + walk;
+            let arc_length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
+            // A ramp down to the crossings at the arc's middle, where
+            // there's room for it and its flares.
+            let ramp = (walked && path.curb_ramps && major.curb_ramps)
+                .then(|| streetscape::ramp_stretch(arc_length))
+                .flatten();
+            let arcs = match ramp {
+                Some((a, b)) => vec![cut(&round, 0.0, a), cut(&round, b, arc_length)],
+                None => vec![round.clone()],
+            };
+            let from = f64::from(CURB_WIDTH);
+            let outline = rectangle(from, from + walk, -BURY, curb_top);
+            // The arc's ends are cut square to the circle (to the straight
+            // curbs it meets), not to its first and last short stretches,
+            // so a wide sidewalk meets the straight one without a gap; and
+            // beside a ramp, on the ramp's own slant.
+            let circle_way =
+                |p: DVec3| DVec3::new(corner.center.y - p.z, 0.0, p.x - corner.center.x);
+            let (first, last) = (round[0], round[round.len() - 1]);
+            for (k, arc) in arcs.iter().enumerate().filter(|(_, arc)| arc.len() >= 2) {
+                let ends = match ramp {
+                    None => [circle_way(first), circle_way(last)],
+                    Some((a, _)) if k == 0 => {
+                        [circle_way(first), streetscape::at_along(&round, a).1]
+                    }
+                    Some((_, b)) => [streetscape::at_along(&round, b).1, circle_way(last)],
+                };
+                let ends = Some(ends);
+                let how = Sweep { ends, ..how };
+                let part = profile::sweep(&curb, arc, &how)?;
+                put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
+                if walked {
+                    let tones = streetscape::slabs(&outline, arc, false, &how, ends)?;
+                    put_slabs(pieces, path, tones);
+                }
+            }
+            if let Some(stretch) = ramp {
+                streetscape::corner_ramp(
+                    &round,
+                    stretch,
+                    &curb,
+                    top - f64::from(GUTTER_FALL),
+                    curb_top,
+                    walk,
+                    -BURY,
+                    pieces,
+                    |name| solid_piece(path, name),
+                );
             }
         }
     }

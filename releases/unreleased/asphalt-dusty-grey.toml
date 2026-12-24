@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Lighter, dusty grey asphalt"
+details = "Asphalt roads are now the lighter, slightly warm grey of an old town road instead of a dark bluish grey, so cracks, patches and tyre marks stand out on them. Projects that kept the old road texture get the new one when opened."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
