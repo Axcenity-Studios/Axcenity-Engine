@@ -1,0 +1,507 @@
+//! Real depth for the finishes that have it, on top of their textured
+//! skins (Paul's reference sheets show siding with shadow lines, not flat
+//! walls): lap siding's and wood shingles' courses, each thicker at its
+//! foot so it overlaps the one below; board and batten's battens over the
+//! joints; ribbed metal's ribs; wainscoting's chair rail.
+//!
+//! Each is made of straight prisms (a cross-section carried along or up
+//! the wall) cut to the skin's pieces, so it stops at doors and windows
+//! as the skin does. One face's prisms are one mesh ([`Look::Swept`]),
+//! drawn with the finish's material file. Its texture coordinates are the
+//! skin's (across from where the face's line crosses the plan's origin,
+//! up from the plan's ground, `TILE_SIZE` a copy), so the boards, ribs
+//! and battens stand where the texture draws them.
+
+use std::sync::Arc;
+
+use axcenity_mesh_edit::profile::Body;
+use glam::{Vec2, Vec3};
+
+use super::Finish;
+use crate::building::{Block, Look, Swept, TILE_SIZE};
+
+/// What stands out of a finish's face. Cross-sections are (across, out)
+/// in units, out from the skin's face, their corners anticlockwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Relief {
+    /// Courses `spacing` tall up the wall, a course's foot every
+    /// `spacing` from `phase` above the plan's ground, each `butt` thick
+    /// at its foot and `thin` at its top.
+    Courses {
+        phase: f32,
+        spacing: f32,
+        butt: f32,
+        thin: f32,
+    },
+    /// Strips running up the wall `spacing` apart, one's middle `phase`
+    /// along from where the face's line crosses the plan's origin,
+    /// `section` across each (across from its middle).
+    Strips {
+        phase: f32,
+        spacing: f32,
+        section: &'static [[f32; 2]],
+    },
+    /// One rail along the wall, `section` its (height above the floor,
+    /// out) corners.
+    Rail { section: &'static [[f32; 2]] },
+}
+
+/// A batten 6 cm wide and 2.5 cm deep, slightly eased at its edges.
+const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.075, 0.07]];
+
+/// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
+const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
+
+/// A chair rail over the wainscot's top rail, 0.8 m up (2.29 units):
+/// 5.5 cm tall, 3 cm out at its rounded nose.
+const CHAIR_RAIL: &[[f32; 2]] = &[
+    [2.286, 0.0],
+    [2.286, 0.05],
+    [2.25, 0.085],
+    [2.17, 0.085],
+    [2.13, 0.05],
+    [2.13, 0.0],
+];
+
+impl Finish {
+    /// What stands out of it, where its texture draws boards, battens or
+    /// ribs (`assets/finishes/bake.py`'s maps: 16 courses, battens or ribs
+    /// to a copy, so `spacing` is 0.5, at the phases its normal maps show).
+    pub fn relief(self) -> Option<Relief> {
+        Some(match self {
+            Finish::LapSiding => Relief::Courses {
+                phase: 0.47,
+                spacing: 0.5,
+                butt: 0.07,
+                thin: 0.012,
+            },
+            Finish::WoodShingles => Relief::Courses {
+                phase: 0.0,
+                spacing: 0.5,
+                butt: 0.05,
+                thin: 0.01,
+            },
+            Finish::BoardAndBatten => Relief::Strips {
+                phase: 0.01,
+                spacing: 0.5,
+                section: BATTEN,
+            },
+            Finish::MetalCladding => Relief::Strips {
+                phase: 0.25,
+                spacing: 0.5,
+                section: RIB,
+            },
+            Finish::Wainscoting => Relief::Rail {
+                section: CHAIR_RAIL,
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// One skin piece as relief sees it: across (`from`, `to`) along `u`, up
+/// (`low`, `high`), its face `out` along `n` from the plan's origin.
+struct Piece {
+    u: Vec3,
+    n: Vec3,
+    from: f32,
+    to: f32,
+    low: f32,
+    high: f32,
+    out: f32,
+}
+
+impl Piece {
+    /// A skin block (its visible face its +Z, X along the face).
+    fn of(block: &Block) -> Piece {
+        let u = block.rotation * Vec3::X;
+        let n = block.rotation * Vec3::Z;
+        let across = block.center.dot(u);
+        Piece {
+            u,
+            n,
+            from: across - block.size.x / 2.0,
+            to: across + block.size.x / 2.0,
+            low: block.center.y - block.size.y / 2.0,
+            high: block.center.y + block.size.y / 2.0,
+            out: block.center.dot(n) + block.size.z / 2.0,
+        }
+    }
+
+    /// The point `across` along, `up` above the ground and `out` from the
+    /// piece's face.
+    fn at(&self, across: f32, up: f32, out: f32) -> Vec3 {
+        self.u * across + Vec3::Y * up + self.n * (self.out + out)
+    }
+}
+
+/// `relief` on the skin `pieces` of one face, drawn as `look` (theirs):
+/// one block, or none when nothing of it fits on them.
+pub(in crate::floor_plan) fn relief_block(
+    relief: Relief,
+    pieces: &[Block],
+    look: &Look,
+) -> Option<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return None;
+    };
+    let mut body = Body::default();
+    for piece in pieces.iter().map(Piece::of) {
+        match relief {
+            Relief::Courses {
+                phase,
+                spacing,
+                butt,
+                thin,
+            } => {
+                let first = ((piece.low - phase) / spacing).floor() as i32;
+                let last = ((piece.high - phase) / spacing).ceil() as i32;
+                for k in first..last {
+                    let foot = phase + k as f32 * spacing;
+                    let course = [
+                        Vec2::new(foot, 0.0),
+                        Vec2::new(foot + spacing, 0.0),
+                        Vec2::new(foot + spacing, thin),
+                        Vec2::new(foot, butt),
+                    ];
+                    let section = clipped(&course, piece.low, piece.high);
+                    along(&mut body, &piece, &section);
+                }
+            }
+            Relief::Strips {
+                phase,
+                spacing,
+                section,
+            } => {
+                let reach = section.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
+                let first = ((piece.from - reach - phase) / spacing).ceil() as i32;
+                let last = ((piece.to + reach - phase) / spacing).floor() as i32;
+                for k in first..=last {
+                    let middle = phase + k as f32 * spacing;
+                    let strip: Vec<Vec2> = section
+                        .iter()
+                        .map(|&[x, y]| Vec2::new(middle + x, y))
+                        .collect();
+                    let section = clipped(&strip, piece.from, piece.to);
+                    up(&mut body, &piece, &section);
+                }
+            }
+            Relief::Rail { section } => {
+                let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
+                let section = clipped(&rail, piece.low, piece.high);
+                along(&mut body, &piece, &section);
+            }
+        }
+    }
+    of_body(body, *material, *color, variant.clone())
+}
+
+/// `section` (its x across, convex) cut to `low..high` across.
+fn clipped(section: &[Vec2], low: f32, high: f32) -> Vec<Vec2> {
+    let cut = |points: Vec<Vec2>, keep: &dyn Fn(Vec2) -> f32| {
+        let mut out = Vec::new();
+        for i in 0..points.len() {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            let (ka, kb) = (keep(a), keep(b));
+            if ka >= 0.0 {
+                out.push(a);
+            }
+            if (ka >= 0.0) != (kb >= 0.0) {
+                out.push(a + (b - a) * (ka / (ka - kb)));
+            }
+        }
+        out
+    };
+    let points = cut(section.to_vec(), &|p| p.x - low);
+    let points = cut(points, &|p| high - p.x);
+    // Too thin a sliver to draw.
+    let (lo, hi) = points.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+        (lo.min(p.x), hi.max(p.x))
+    });
+    if points.len() < 3 || hi - lo < 0.005 {
+        return Vec::new();
+    }
+    points
+}
+
+/// A prism of `section` (x up the wall, y out) along the whole piece.
+fn along(body: &mut Body, piece: &Piece, section: &[Vec2]) {
+    prism(
+        body,
+        piece,
+        section,
+        |p, t| piece.at(t, p.x, p.y),
+        (piece.from, piece.to),
+    );
+}
+
+/// A prism of `section` (x across, y out) up the whole piece.
+fn up(body: &mut Body, piece: &Piece, section: &[Vec2]) {
+    prism(
+        body,
+        piece,
+        section,
+        |p, t| piece.at(p.x, t, p.y),
+        (piece.low, piece.high),
+    );
+}
+
+/// The prism of the convex `section` carried from `start` to `end`, each
+/// of its corners at `at(corner, t)`: its sides and its two ends, each
+/// face flat, added to `body` (and its corners as one of its pieces).
+fn prism(
+    body: &mut Body,
+    piece: &Piece,
+    section: &[Vec2],
+    at: impl Fn(Vec2, f32) -> Vec3,
+    (start, end): (f32, f32),
+) {
+    if section.len() < 3 || end - start < 0.01 {
+        return;
+    }
+    let ring = |t: f32| -> Vec<Vec3> { section.iter().map(|&p| at(p, t)).collect() };
+    let (near, far) = (ring(start), ring(end));
+    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / (2 * section.len()) as f32;
+    let n = section.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        face(body, piece, &[near[i], near[j], far[j], far[i]], middle);
+    }
+    face(body, piece, &near, middle);
+    face(body, piece, &far, middle);
+    body.pieces
+        .push(near.iter().chain(&far).map(|p| p.to_array()).collect());
+}
+
+/// The flat convex polygon `corners` facing away from `middle`, its
+/// texture laid as the skin's: on a face looking out, across and up; on
+/// one looking up or down, across and out; on an end, out and up.
+fn face(body: &mut Body, piece: &Piece, corners: &[Vec3], middle: Vec3) {
+    let centre = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
+    let mut normal = (corners[1] - corners[0])
+        .cross(corners[2] - corners[0])
+        .normalize_or_zero();
+    if normal == Vec3::ZERO {
+        return;
+    }
+    let flipped = normal.dot(centre - middle) < 0.0;
+    if flipped {
+        normal = -normal;
+    }
+    let (out, rise, side) = (
+        normal.dot(piece.n).abs(),
+        normal.y.abs(),
+        normal.dot(piece.u).abs(),
+    );
+    let uv = |p: Vec3| -> [f32; 2] {
+        let (u, v) = if out >= rise && out >= side {
+            (p.dot(piece.u), p.y)
+        } else if rise >= side {
+            (p.dot(piece.u), p.dot(piece.n))
+        } else {
+            (p.dot(piece.n), p.y)
+        };
+        [u / TILE_SIZE, v / TILE_SIZE]
+    };
+    let first = body.positions.len() as u32;
+    for &p in corners {
+        body.positions.push(p.to_array());
+        body.normals.push(normal.to_array());
+        body.uvs.push(uv(p));
+    }
+    for k in 1..corners.len() as u32 - 1 {
+        let (b, c) = if flipped { (k + 1, k) } else { (k, k + 1) };
+        body.indices.extend([first, first + b, first + c]);
+    }
+}
+
+/// `body` (in the plan's space) as a block round its middle.
+fn of_body(
+    mut body: Body,
+    material: axcenity_core::Material,
+    color: axcenity_core::Color3,
+    variant: Option<String>,
+) -> Option<Block> {
+    if body.indices.is_empty() {
+        return None;
+    }
+    let (low, high) = body.positions.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(low, high), &p| (low.min(p.into()), high.max(p.into())),
+    );
+    let center = (low + high) / 2.0;
+    let around = |p: &mut [f32; 3]| *p = (Vec3::from(*p) - center).into();
+    body.positions.iter_mut().for_each(around);
+    body.pieces.iter_mut().flatten().for_each(around);
+    Some(Block {
+        name: "Relief",
+        center,
+        rotation: glam::Quat::IDENTITY,
+        size: (high - low).max(Vec3::splat(0.01)),
+        look: Look::Swept(Arc::new(Swept {
+            body,
+            path: Vec::new(),
+            closed: false,
+            material,
+            color,
+            variant,
+        })),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Quat;
+
+    use super::*;
+    use crate::floor_plan::part;
+
+    /// A skin piece 4 along and 2 up from (1, 0.2) on a face looking +Z
+    /// at z 3, 0.16 thick.
+    fn skin_piece() -> Block {
+        Block {
+            name: "Finish",
+            center: Vec3::new(3.0, 1.2, 3.0 - 0.08),
+            rotation: Quat::IDENTITY,
+            size: Vec3::new(4.0, 2.0, 0.16),
+            look: part(
+                axcenity_core::Material::Wood,
+                axcenity_core::Color3::new(1.0, 1.0, 1.0),
+                0.0,
+            )
+            .with_variant(Some("assets/materials/finishes/Lap siding.material.json")),
+        }
+    }
+
+    fn body_of(block: &Block) -> (Vec<Vec3>, &Body) {
+        let Look::Swept(swept) = &block.look else {
+            panic!("{:?}", block.look);
+        };
+        let points = swept
+            .body
+            .positions
+            .iter()
+            .map(|&p| block.center + Vec3::from(p))
+            .collect();
+        (points, &swept.body)
+    }
+
+    #[test]
+    fn lap_siding_courses_overlap_down_the_piece_and_stop_at_its_edges() {
+        let piece = skin_piece();
+        let relief = Finish::LapSiding.relief().unwrap();
+        let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
+        assert_eq!(block.name, "Relief");
+        let Look::Swept(swept) = &block.look else {
+            unreachable!()
+        };
+        assert_eq!(
+            swept.variant.as_deref(),
+            Some("assets/materials/finishes/Lap siding.material.json")
+        );
+        let (points, body) = body_of(&block);
+        // Courses' feet at 0.47, 0.97, 1.47 and 1.97 from 0.2 to 2.2, with
+        // a cut one under the first and over the last: 5 prisms.
+        assert_eq!(body.pieces.len(), 5);
+        for p in &points {
+            assert!(p.x >= 1.0 - 1e-4 && p.x <= 5.0 + 1e-4, "{p}");
+            assert!(p.y >= 0.2 - 1e-4 && p.y <= 2.2 + 1e-4, "{p}");
+            // On the skin's face (z 3), never more than a butt out.
+            assert!(p.z >= 3.0 - 1e-4 && p.z <= 3.07 + 1e-4, "{p}");
+        }
+        // A course's foot stands out a butt; just under it, the course
+        // below is thin.
+        let out_at = |y: f32| {
+            points
+                .iter()
+                .filter(|p| (p.y - y).abs() < 1e-3)
+                .map(|p| p.z - 3.0)
+                .fold(0.0, f32::max)
+        };
+        assert!((out_at(0.97) - 0.07).abs() < 1e-3);
+        assert!((out_at(1.47) - 0.07).abs() < 1e-3);
+        // Every triangle faces out of its prism, and its texture runs
+        // across and up as the skin's does.
+        assert_eq!(body.indices.len() % 3, 0);
+        for (p, uv) in points.iter().zip(&body.uvs) {
+            let front =
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 && (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+            let other =
+                (uv[0] - p.x / TILE_SIZE).abs() < 1e-4 || (uv[1] - p.y / TILE_SIZE).abs() < 1e-4;
+            assert!(front || other, "{p} {uv:?}");
+        }
+        assert!(body.volume() > 0.0, "faces point out: {}", body.volume());
+    }
+
+    #[test]
+    fn battens_and_ribs_run_up_the_wall_where_the_texture_draws_them() {
+        let piece = skin_piece();
+        for (finish, middle) in [
+            (Finish::BoardAndBatten, 0.01),
+            (Finish::MetalCladding, 0.25),
+        ] {
+            let block = relief_block(
+                finish.relief().unwrap(),
+                std::slice::from_ref(&piece),
+                &piece.look,
+            )
+            .unwrap();
+            let (points, body) = body_of(&block);
+            // Every 0.5 along the 4 units, each from the piece's foot to
+            // its top.
+            assert!(
+                (8..=9).contains(&body.pieces.len()),
+                "{finish:?} {}",
+                body.pieces.len()
+            );
+            for corners in &body.pieces {
+                let xs: Vec<f32> = corners.iter().map(|c| block.center.x + c[0]).collect();
+                let mid = (xs.iter().copied().fold(f32::MAX, f32::min)
+                    + xs.iter().copied().fold(f32::MIN, f32::max))
+                    / 2.0;
+                let off = (mid - middle).rem_euclid(0.5);
+                // Whole strips sit on their places; cut ones at the
+                // piece's ends move in.
+                let whole = xs.iter().all(|&x| x > 1.0 + 1e-3 && x < 5.0 - 1e-3);
+                assert!(
+                    !whole || !(1e-3..=0.5 - 1e-3).contains(&off),
+                    "{finish:?} {mid}"
+                );
+            }
+            let tallest = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+            assert!((tallest - 2.2).abs() < 1e-4);
+            assert!(body.volume() > 0.0);
+        }
+    }
+
+    #[test]
+    fn a_chair_rail_runs_along_at_the_wainscots_top_and_nothing_where_the_piece_is_lower() {
+        let piece = skin_piece();
+        let relief = Finish::Wainscoting.relief().unwrap();
+        // The piece stops at 2.2, under the rail's top (2.286): the rail is
+        // cut there.
+        let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
+        let (points, _) = body_of(&block);
+        assert!(
+            points
+                .iter()
+                .all(|p| p.y >= 2.13 - 1e-4 && p.y <= 2.2 + 1e-4)
+        );
+        // A piece under a window, from the floor to 1.5, has none.
+        let low = Block {
+            center: Vec3::new(3.0, 0.75, 2.92),
+            size: Vec3::new(4.0, 1.5, 0.16),
+            ..piece.clone()
+        };
+        assert!(relief_block(relief, &[low], &piece.look).is_none());
+        // Finishes without depth have none.
+        assert!(Finish::Brick.relief().is_none());
+        assert!(Finish::FloralWallpaper.relief().is_none());
+    }
+}
