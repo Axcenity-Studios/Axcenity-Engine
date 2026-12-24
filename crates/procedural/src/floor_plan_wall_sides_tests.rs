@@ -1,0 +1,287 @@
+//! A finish on each side of a wall (`floor_plan/wall_sides.rs`): the
+//! plan's outside and inside finishes, a room's side of its walls and a
+//! wall's own, the nearest winning; skins laid into the faces, drawn with
+//! the finish's material file and lined up across pieces.
+
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+
+use crate::floor_plan_tests::{floor_plan, make, opening, room, square, wall};
+
+fn finish(name: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanWallFinish".to_owned(),
+        item: name.to_owned(),
+    })
+}
+
+/// The parts named `name` that `ids` made: their place, size and material
+/// file.
+fn skins(world: &World, ids: &[InstanceId], name: &str) -> Vec<(glam::Vec3, glam::Vec3, String)> {
+    ids.iter()
+        .flat_map(|&id| world.get(id).unwrap().children().to_vec())
+        .filter_map(|id| {
+            let part = world.get(id).unwrap();
+            (part.name() == name).then(|| {
+                let vector = |key| crate::v3(part.property(key).unwrap().as_vector3().unwrap());
+                let variant = part
+                    .property("MaterialVariant")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                (vector("Position"), vector("Size"), variant)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn an_outside_finish_skins_only_the_outside_faces_in_its_material_file() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let inside = wall(&mut world, plan, (10.0, 0.0), (10.0, 20.0));
+    world
+        .set_property(plan, "OutsideFinish", finish("LapSiding"))
+        .unwrap();
+    make(&mut world);
+    for (i, &id) in walls.iter().enumerate() {
+        let made = skins(&world, &[id], "Cladding");
+        assert!(!made.is_empty(), "wall {i}");
+        for (_, _, variant) in &made {
+            assert_eq!(
+                variant,
+                "assets/materials/finishes/Lap siding.material.json"
+            );
+        }
+    }
+    assert!(skins(&world, &[inside], "Cladding").is_empty());
+    // Lap siding is 0.15 of the wall, from inside its outer face (z -0.5)
+    // to 0.01 out of it.
+    for (at, size, _) in skins(&world, &[walls[0]], "Cladding") {
+        assert!((size.z - 0.16).abs() < 1e-3, "{size}");
+        assert!((at.z - (-0.5 + 0.07)).abs() < 1e-3, "{at}");
+    }
+    // A wall's own Plain leaves it bare; the plan's Cladding comes back
+    // there only if it's on.
+    world
+        .set_property(walls[1], "OutsideFinish", finish("Plain"))
+        .unwrap();
+    make(&mut world);
+    assert!(skins(&world, &[walls[1]], "Cladding").is_empty());
+    world
+        .set_property(plan, "Cladding", Value::Bool(true))
+        .unwrap();
+    make(&mut world);
+    for (_, _, variant) in skins(&world, &[walls[1]], "Cladding") {
+        assert_eq!(variant, "");
+    }
+}
+
+#[test]
+fn inside_finishes_go_on_every_face_round_a_space_the_nearest_winning() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let middle = wall(&mut world, plan, (10.0, 0.0), (10.0, 20.0));
+    let left = room(&mut world, plan, (5.0, 10.0));
+    room(&mut world, plan, (15.0, 10.0));
+    make(&mut world);
+    assert!(skins(&world, &[middle], "Finish").is_empty());
+    world
+        .set_property(plan, "InsideFinish", finish("Drywall"))
+        .unwrap();
+    make(&mut world);
+    // The wall between the rooms has a skin on each side; an outside wall
+    // only on its inside.
+    let both = skins(&world, &[middle], "Finish");
+    assert!(both.iter().any(|(at, ..)| at.x < 10.0) && both.iter().any(|(at, ..)| at.x > 10.0));
+    for (at, ..) in skins(&world, &[walls[0]], "Finish") {
+        assert!(at.z > 0.0, "{at}");
+    }
+    // The left room's side is tile; the right room keeps the plan's.
+    world
+        .set_property(left, "WallFinish", finish("SubwayTile"))
+        .unwrap();
+    make(&mut world);
+    for (at, _, variant) in skins(&world, &[middle], "Finish") {
+        let wanted = if at.x < 10.0 {
+            "Subway tile"
+        } else {
+            "Painted drywall"
+        };
+        assert!(variant.contains(wanted), "{at} {variant}");
+    }
+    // A wall's own beats its rooms'.
+    world
+        .set_property(middle, "InsideFinish", finish("WoodPaneling"))
+        .unwrap();
+    make(&mut world);
+    for (_, _, variant) in skins(&world, &[middle], "Finish") {
+        assert!(variant.contains("Wood paneling"), "{variant}");
+    }
+}
+
+#[test]
+fn an_inside_finish_is_cut_round_a_window_and_lines_its_texture_up() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    let window = opening(&mut world, plan, walls[0], "Window");
+    world
+        .set_property(window, "Offset", Value::Number(5.0))
+        .unwrap();
+    world
+        .set_property(plan, "InsideFinish", finish("Brick"))
+        .unwrap();
+    make(&mut world);
+    let front: Vec<InstanceId> = world.get(walls[0]).unwrap().children().to_vec();
+    let mut pieces = 0;
+    for id in front {
+        let part = world.get(id).unwrap();
+        if part.name() != "Finish" {
+            continue;
+        }
+        pieces += 1;
+        let at = crate::v3(part.property("Position").unwrap().as_vector3().unwrap());
+        let size = crate::v3(part.property("Size").unwrap().as_vector3().unwrap());
+        let (x0, x1) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
+        let (y0, y1) = (at.y - size.y / 2.0, at.y + size.y / 2.0);
+        assert!(
+            !(x0 < 7.0 - 0.01 && x1 > 3.0 + 0.01 && y0 < 7.0 - 0.01 && y1 > 3.0 + 0.01),
+            "over the window: {at} {size}"
+        );
+        // Its texture starts where its top corner is along the plan's X and
+        // down from the ground, so the pieces share one brick pattern.
+        let offset = match part.property("TextureOffset") {
+            Some(Value::Vector2(v)) => *v,
+            other => panic!("{other:?}"),
+        };
+        let corner_along = (at.x - size.x / 2.0).rem_euclid(8.0);
+        assert!(
+            (offset.x - corner_along).abs() < 1e-3,
+            "{offset:?} {at} {size}"
+        );
+        assert!(
+            (offset.y - (-y1).rem_euclid(8.0)).abs() < 1e-3,
+            "{offset:?} {at} {size}"
+        );
+    }
+    // Left of, under, over and right of the window.
+    assert_eq!(pieces, 4);
+}
+
+#[test]
+fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    world
+        .set_property(plan, "OutsideFinish", finish("LapSiding"))
+        .unwrap();
+    make(&mut world);
+    let reliefs = |world: &World| -> Vec<(InstanceId, String, String)> {
+        walls
+            .iter()
+            .flat_map(|&id| world.get(id).unwrap().children().to_vec())
+            .filter_map(|id| {
+                let part = world.get(id).unwrap();
+                (part.name() == "Relief").then(|| {
+                    let text = |key| {
+                        part.property(key)
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned()
+                    };
+                    (id, text("MaterialVariant"), part.class().to_string())
+                })
+            })
+            .collect()
+    };
+    let made = reliefs(&world);
+    // One mesh of courses on each wall's outside face.
+    assert_eq!(made.len(), 4, "{made:?}");
+    for (_, variant, class) in &made {
+        assert_eq!(
+            variant,
+            "assets/materials/finishes/Lap siding.material.json"
+        );
+        assert_eq!(class, "MeshPart");
+    }
+    // A corner board at each end of each face, up every outside corner.
+    let boards = |world: &World| skins(world, &walls, "CornerBoard").len();
+    assert_eq!(boards(&world), 8);
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    make(&mut world);
+    assert!(reliefs(&world).is_empty());
+    assert_eq!(boards(&world), 0);
+    // Inside, wainscoting's chair rail round the room.
+    world
+        .set_property(plan, "InsideFinish", finish("Wainscoting"))
+        .unwrap();
+    room(&mut world, plan, (10.0, 10.0));
+    make(&mut world);
+    let rails = reliefs(&world);
+    assert_eq!(rails.len(), 4, "{rails:?}");
+}
+
+#[test]
+fn a_finish_runs_up_to_a_sloping_wall_top_inside_and_out() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    // The front wall's top rises from 10 to 14 along it.
+    world
+        .set_property(walls[0], "Rise", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(plan, "OutsideFinish", finish("Stucco"))
+        .unwrap();
+    world
+        .set_property(plan, "InsideFinish", finish("Drywall"))
+        .unwrap();
+    make(&mut world);
+    let meshes = |name: &str| -> Vec<(glam::Vec3, glam::Vec3)> {
+        world
+            .get(walls[0])
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&id| {
+                let part = world.get(id).unwrap();
+                (part.name() == name && part.class() == ClassName::MeshPart).then(|| {
+                    let vector = |key| crate::v3(part.property(key).unwrap().as_vector3().unwrap());
+                    (vector("Position"), vector("Size"))
+                })
+            })
+            .collect()
+    };
+    // From the rectangle's top up to the slope at the face's high end:
+    // outside 10 to 14 (round the corners), inside 10.1 to 13.9 (the
+    // room's face is 0.5 in from each end of the wall's 20).
+    for (name, low, high) in [("Cladding", 10.0, 14.0), ("Finish", 10.1, 13.9)] {
+        let made = meshes(name);
+        assert_eq!(made.len(), 1, "{name}: {made:?}");
+        let (at, size) = made[0];
+        assert!(
+            (at.y - size.y / 2.0 - low).abs() < 0.01,
+            "{name}: {at} {size}"
+        );
+        assert!(
+            (at.y + size.y / 2.0 - high).abs() < 0.01,
+            "{name}: {at} {size}"
+        );
+    }
+    // A level wall gets none.
+    assert!(
+        world
+            .get(walls[1])
+            .unwrap()
+            .children()
+            .iter()
+            .all(|&id| world.get(id).unwrap().class() != ClassName::MeshPart)
+    );
+}

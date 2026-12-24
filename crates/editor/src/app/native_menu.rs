@@ -364,12 +364,8 @@ impl EditorApp {
             .command(tr_key("Delete"), Command::Delete, when(deletable))
             .keys(shortcuts::Action::Delete)
             .separator()
-            .command(tr_key("Search Everything…"), Command::Search, ready)
+            .command(tr_key("Search…"), Command::Search, ready)
             .keys(shortcuts::Action::Search)
-            .command(tr_key("Command Palette"), Command::Palette, ready)
-            .keys(shortcuts::Action::Palette)
-            .command(tr_key("Quick Open…"), Command::QuickOpen, when(project))
-            .keys(shortcuts::Action::QuickOpen)
             .command(
                 tr_key("Find in Scripts…"),
                 Command::FindInScripts,

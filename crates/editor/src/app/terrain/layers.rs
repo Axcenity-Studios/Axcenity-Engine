@@ -14,8 +14,19 @@ macro_rules! ground_textures {
         )*]
     };
 }
-const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 21] =
-    ground_textures!("grass", "dirt", "rock", "sand", "snow", "mud", "gravel");
+const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 33] = ground_textures!(
+    "grass",
+    "dirt",
+    "rock",
+    "sand",
+    "snow",
+    "mud",
+    "gravel",
+    "leaf_litter",
+    "needle_litter",
+    "swamp_mud",
+    "dune_sand"
+);
 
 /// The built-in colour maps an older engine wrote into projects, by name,
 /// byte length and FNV-1a hash: before 2026-12-23 their broad light and

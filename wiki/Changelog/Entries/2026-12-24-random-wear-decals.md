@@ -1,0 +1,7 @@
+---
+date: 2026-12-24
+history: Known limitations notes that wear decal looks are made when first used and stay in the project
+pages: Roadmap/Known-Limitations
+by: Claude
+---
+- **Wear decals are made at random, twenty kinds of them, with deeper cracks** (`procedural` `wear_decals/`; `editor` `app/wear_decals.rs`): the baked pictures in `assets/decals/` and their `bake.py` are gone. `WearDecal::generate(seed, &Grounds)` paints each decal from a seed onto the engine's own ground photos (road asphalt, the Concrete material, terrain gravel, dirt, mud and sand) at 2.5 mm a pixel: cracks with wide spalled edges, loose stones and dark floors, alligator and tar-sealed cracking, concrete joints, an open pothole, sealed and cold patches, a utility trench, white, yellow and crosswalk paint worn off the grain, skid marks, burnouts, oil with a sheen, gravel drifts, vehicle debris, curb gravel, leaves and litter, and a dirt trail. Paths wander by curvature noise with kinks, so nothing runs straight. Every Insert ▸ Decals is a new look, the ribbon's **New look for the selected wear decals** (Ctrl+K "New Look") makes the selected ones again in one undo step, and the road tool's `wear_along` mixes `LOOKS_A_ROAD` looks of each kind. Files are `assets/decals/<Name>-<seed>_*`. **Decision:** generate in Rust from photos the engine already ships, as the rocks and wood do, rather than bake from downloaded scans: no new third-party pictures, and a different look for every seed. `docs/rendering/decals.md`.

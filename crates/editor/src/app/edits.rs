@@ -105,6 +105,29 @@ impl EditorApp {
                 Field::Property(name),
                 format!("Change {name} of {}", instance.name()),
             ),
+            Edit::Properties {
+                label,
+                values,
+                whole,
+            } => {
+                let Some(&(first, _)) = values.first() else {
+                    return;
+                };
+                let whole = *whole;
+                let label = format!("{label} of {}", instance.name());
+                let edits = values
+                    .iter()
+                    .map(|(name, value)| Edit::Property(name, value.clone()))
+                    .collect();
+                if whole {
+                    self.history.seal();
+                }
+                self.change(id, Field::Property(first), label, edits);
+                if whole {
+                    self.history.seal();
+                }
+                return;
+            }
             Edit::PickTexture(_)
             | Edit::PickGradingFile(_)
             | Edit::PickAudio
@@ -459,6 +482,30 @@ impl EditorApp {
                 );
                 (Field::Property(name), label, edits)
             }
+            Edit::Properties { label, values, .. } => {
+                let Some(&(first, _)) = values.first() else {
+                    return;
+                };
+                let edits: Vec<_> = ids
+                    .iter()
+                    .filter(|&&id| can_change(id, first))
+                    .filter_map(|&id| {
+                        let instance = world.get(id)?;
+                        let edits: Vec<_> = values
+                            .iter()
+                            .filter(|(name, _)| instance.property(name).is_some())
+                            .map(|(name, value)| Edit::Property(name, value.clone()))
+                            .collect();
+                        (!edits.is_empty()).then_some((id, edits))
+                    })
+                    .collect();
+                let targets: Vec<_> = edits.iter().map(|(id, _)| *id).collect();
+                let label = format!(
+                    "{label} of {}",
+                    crate::properties::count_name(world, &targets)
+                );
+                (Field::Property(first), label, edits)
+            }
             &Edit::Reset(name) => {
                 let edits: Vec<_> = ids
                     .iter()
@@ -491,7 +538,10 @@ impl EditorApp {
         if edits.is_empty() {
             return;
         }
-        let reset = matches!(edit, Edit::Reset(_));
+        let reset = matches!(edit, Edit::Reset(_) | Edit::Properties { whole: true, .. });
+        if reset {
+            self.history.seal();
+        }
         self.change_many(key, label, edits);
         if reset {
             // ↺ is one click: its own step.
@@ -1906,6 +1956,11 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
             // picking the material it already has must do nothing.
             if instance.property(name) != Some(&value) {
                 world.set_property(id, name, value)?;
+            }
+        }
+        Edit::Properties { values, .. } => {
+            for (name, value) in values {
+                set(world, id, Edit::Property(name, value))?;
             }
         }
         // Turned into a property edit, or done, by `apply`.

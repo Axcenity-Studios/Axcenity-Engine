@@ -1,0 +1,469 @@
+//! A wall's two sides, each with its own finish (Paul's "inside and
+//! outside walls"): brick, siding, stone, stucco, shingles, concrete or
+//! metal on the outside; drywall, wallpaper, wainscoting, brick, paneling,
+//! tile or plaster on the inside.
+//!
+//! A finish is set for the whole plan (FloorPlan `OutsideFinish` and
+//! `InsideFinish`), for a room's side of its walls (PlanRoom `WallFinish`)
+//! or for one wall (PlanWall `OutsideFinish` and `InsideFinish`); the
+//! nearest one wins: the wall's own, then its room's, then the plan's.
+//! Which side of a wall is outside comes from the plan's outlines: the
+//! faces round the outside of the building are outside, every face round
+//! a space the walls close is inside (a wall between two rooms has two
+//! inside sides).
+//!
+//! Each finish is a skin of its own thickness laid into the wall's face
+//! (as the cladding is, `cladding.rs`), cut round doors and windows, drawn
+//! with the finish's material file at its real size. The files come with
+//! the editor, which writes them into the project the first time a finish
+//! is used ([`Finish::material_file`]); until one is there a skin is drawn
+//! with the finish's nearest built-in material.
+
+mod relief;
+
+pub use relief::Relief;
+pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
+
+use super::cladding::{Layer, skin};
+use super::finish::faces;
+use super::*;
+use crate::building::{TILE_SIZE, TexturePlace};
+
+/// Units a finish stands proud of the wall's face, covering it.
+const PROUD: f32 = 0.01;
+
+/// A finish on one side of a wall (`PlanWallFinish`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Finish {
+    /// The next one up's: a wall's room's or plan's, a room's plan's. On
+    /// a FloorPlan it's [`Finish::Plain`].
+    #[default]
+    Default,
+    /// None: the wall's own material shows (and the plan's Cladding, on
+    /// the outside, if it's on).
+    Plain,
+    // Outside finishes (Paul's outside sheet).
+    Brick,
+    LapSiding,
+    BoardAndBatten,
+    Fieldstone,
+    Stucco,
+    WoodShingles,
+    Concrete,
+    MetalCladding,
+    // Inside finishes (Paul's inside sheet).
+    Drywall,
+    FloralWallpaper,
+    GeometricWallpaper,
+    Wainscoting,
+    OldBrick,
+    WoodPaneling,
+    SubwayTile,
+    VenetianPlaster,
+}
+
+impl Finish {
+    pub const ALL: [Finish; 18] = [
+        Finish::Default,
+        Finish::Plain,
+        Finish::Brick,
+        Finish::LapSiding,
+        Finish::BoardAndBatten,
+        Finish::Fieldstone,
+        Finish::Stucco,
+        Finish::WoodShingles,
+        Finish::Concrete,
+        Finish::MetalCladding,
+        Finish::Drywall,
+        Finish::FloralWallpaper,
+        Finish::GeometricWallpaper,
+        Finish::Wainscoting,
+        Finish::OldBrick,
+        Finish::WoodPaneling,
+        Finish::SubwayTile,
+        Finish::VenetianPlaster,
+    ];
+
+    /// The finishes with a look of their own (not Default or Plain).
+    pub fn looks() -> impl Iterator<Item = Finish> {
+        Finish::ALL.into_iter().skip(2)
+    }
+
+    /// Its name, as `PlanWallFinish` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Finish::Default => "Default",
+            Finish::Plain => "Plain",
+            Finish::Brick => "Brick",
+            Finish::LapSiding => "LapSiding",
+            Finish::BoardAndBatten => "BoardAndBatten",
+            Finish::Fieldstone => "Fieldstone",
+            Finish::Stucco => "Stucco",
+            Finish::WoodShingles => "WoodShingles",
+            Finish::Concrete => "Concrete",
+            Finish::MetalCladding => "MetalCladding",
+            Finish::Drywall => "Drywall",
+            Finish::FloralWallpaper => "FloralWallpaper",
+            Finish::GeometricWallpaper => "GeometricWallpaper",
+            Finish::Wainscoting => "Wainscoting",
+            Finish::OldBrick => "OldBrick",
+            Finish::WoodPaneling => "WoodPaneling",
+            Finish::SubwayTile => "SubwayTile",
+            Finish::VenetianPlaster => "VenetianPlaster",
+        }
+    }
+
+    /// What the editor calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Finish::Default => "Same as the house",
+            Finish::Plain => "Plain wall",
+            Finish::Brick => "Red brick",
+            Finish::LapSiding => "Lap siding",
+            Finish::BoardAndBatten => "Board and batten",
+            Finish::Fieldstone => "Fieldstone",
+            Finish::Stucco => "Stucco",
+            Finish::WoodShingles => "Wood shingles",
+            Finish::Concrete => "Architectural concrete",
+            Finish::MetalCladding => "Ribbed metal",
+            Finish::Drywall => "Painted drywall",
+            Finish::FloralWallpaper => "Floral wallpaper",
+            Finish::GeometricWallpaper => "Geometric wallpaper",
+            Finish::Wainscoting => "Wainscoting",
+            Finish::OldBrick => "Exposed old brick",
+            Finish::WoodPaneling => "Wood paneling",
+            Finish::SubwayTile => "Subway tile",
+            Finish::VenetianPlaster => "Venetian plaster",
+        }
+    }
+
+    /// One line on what it looks like, for a tooltip.
+    pub fn tip(self) -> &'static str {
+        match self {
+            Finish::Default => "Takes the room's or the house's finish.",
+            Finish::Plain => "No finish: the wall's own material shows.",
+            Finish::Brick => "Red clay brick in running bond.",
+            Finish::LapSiding => "Horizontal clapboards, painted white: tint it any colour.",
+            Finish::BoardAndBatten => "Vertical wood boards with battens over the joints.",
+            Finish::Fieldstone => "Irregular dry-stacked natural stone.",
+            Finish::Stucco => "Textured render in warm cream.",
+            Finish::WoodShingles => "Weathered cedar shingles in staggered courses.",
+            Finish::Concrete => "Smooth form panels with tie holes.",
+            Finish::MetalCladding => "Dark ribbed metal panels.",
+            Finish::Drywall => "Smooth painted wall, warm white: tint it any colour.",
+            Finish::FloralWallpaper => "Vintage roses and leaves on cream.",
+            Finish::GeometricWallpaper => "Gold octagons on navy.",
+            Finish::Wainscoting => "White raised panels to chair height, painted wall above.",
+            Finish::OldBrick => "Aged red brick with whitewash and worn mortar.",
+            Finish::WoodPaneling => "Warm pine tongue-and-groove boards, up and down.",
+            Finish::SubwayTile => "Glossy white 3 by 6 tiles with grey grout.",
+            Finish::VenetianPlaster => "Burnished mottled plaster in warm taupe.",
+        }
+    }
+
+    /// Whether it's one of the outside sheet's (else the inside's).
+    pub fn is_outside(self) -> bool {
+        matches!(
+            self,
+            Finish::Brick
+                | Finish::LapSiding
+                | Finish::BoardAndBatten
+                | Finish::Fieldstone
+                | Finish::Stucco
+                | Finish::WoodShingles
+                | Finish::Concrete
+                | Finish::MetalCladding
+        )
+    }
+
+    /// The stem of its maps' file names (`assets/finishes/<stem>_color.jpg`).
+    pub fn stem(self) -> Option<&'static str> {
+        Some(match self {
+            Finish::Default | Finish::Plain => return None,
+            Finish::Brick => "brick",
+            Finish::LapSiding => "lap_siding",
+            Finish::BoardAndBatten => "board_and_batten",
+            Finish::Fieldstone => "fieldstone",
+            Finish::Stucco => "stucco",
+            Finish::WoodShingles => "wood_shingles",
+            Finish::Concrete => "concrete",
+            Finish::MetalCladding => "metal_cladding",
+            Finish::Drywall => "drywall",
+            Finish::FloralWallpaper => "floral_wallpaper",
+            Finish::GeometricWallpaper => "geometric_wallpaper",
+            Finish::Wainscoting => "wainscoting",
+            Finish::OldBrick => "old_brick",
+            Finish::WoodPaneling => "wood_paneling",
+            Finish::SubwayTile => "subway_tile",
+            Finish::VenetianPlaster => "venetian_plaster",
+        })
+    }
+
+    /// Where its material file goes in a project.
+    pub fn material_file(self) -> Option<String> {
+        self.stem()
+            .map(|_| format!("assets/materials/finishes/{}.material.json", self.label()))
+    }
+
+    /// Where its map `kind` (`color`, `normal` or `rough_ao`) goes in a
+    /// project.
+    pub fn map_file(self, kind: &str) -> Option<String> {
+        self.stem()
+            .map(|stem| format!("assets/textures/finishes/{stem}_{kind}.jpg"))
+    }
+
+    /// The built-in material it sounds, weathers and breaks like, and is
+    /// drawn with until its file is in the project.
+    pub fn material(self) -> Material {
+        match self {
+            Finish::Default | Finish::Plain => Material::Plastic,
+            Finish::Brick | Finish::OldBrick => Material::Brick,
+            Finish::LapSiding | Finish::BoardAndBatten | Finish::WoodShingles => {
+                Material::WoodPlanks
+            }
+            Finish::WoodPaneling | Finish::Wainscoting => Material::WoodPlanks,
+            Finish::Fieldstone => Material::Slate,
+            Finish::Stucco | Finish::Drywall | Finish::VenetianPlaster => Material::Plastic,
+            Finish::FloralWallpaper | Finish::GeometricWallpaper => Material::Fabric,
+            Finish::Concrete => Material::Concrete,
+            Finish::MetalCladding => Material::Metal,
+            Finish::SubwayTile => Material::Marble,
+        }
+    }
+
+    /// Units of the wall's thickness it takes.
+    pub fn thickness(self) -> f32 {
+        match self {
+            Finish::Default | Finish::Plain => 0.0,
+            Finish::Brick | Finish::Fieldstone => 0.3,
+            Finish::LapSiding | Finish::BoardAndBatten | Finish::WoodShingles => 0.15,
+            Finish::Stucco | Finish::Concrete | Finish::MetalCladding => 0.1,
+            Finish::OldBrick | Finish::WoodPaneling => 0.12,
+            Finish::Wainscoting | Finish::SubwayTile => 0.06,
+            Finish::Drywall | Finish::FloralWallpaper | Finish::GeometricWallpaper => 0.04,
+            Finish::VenetianPlaster => 0.05,
+        }
+    }
+
+    pub fn of(value: Option<&Value>) -> Finish {
+        match value {
+            Some(Value::EnumItem(item)) => Finish::ALL
+                .into_iter()
+                .find(|finish| finish.name() == item.item)
+                .unwrap_or_default(),
+            _ => Finish::default(),
+        }
+    }
+}
+
+/// A finish and the colour it's tinted (white leaves it as pictured).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Side {
+    pub finish: Finish,
+    pub tint: Color3,
+}
+
+impl Default for Side {
+    fn default() -> Self {
+        Side {
+            finish: Finish::Default,
+            tint: WHITE,
+        }
+    }
+}
+
+const WHITE: Color3 = Color3::new(1.0, 1.0, 1.0);
+
+impl Side {
+    /// The side `finish` and `tint` (two properties) of `instance` set.
+    pub(super) fn of(instance: &axcenity_core::Instance, finish: &str, tint: &str) -> Side {
+        Side {
+            finish: Finish::of(instance.property(finish)),
+            tint: color(instance, tint, WHITE),
+        }
+    }
+
+    /// The first of `sides` that isn't Default; `None` for Plain or none.
+    fn first(sides: &[Side]) -> Option<Side> {
+        sides
+            .iter()
+            .find(|side| side.finish != Finish::Default)
+            .filter(|side| side.finish != Finish::Plain)
+            .copied()
+    }
+
+    /// The layer it lays on a wall.
+    pub(super) fn layer(self) -> Layer {
+        Layer {
+            material: self.finish.material(),
+            variant: self.finish.material_file(),
+            color: self.tint,
+            thickness: self.finish.thickness(),
+        }
+    }
+}
+
+/// The finish on the outside face of the wall at `index`, if it has one
+/// (`None` leaves it to the plan's Cladding).
+pub fn outside_finish(plan: &Plan, index: usize) -> Option<Side> {
+    let wall = &plan.walls[index];
+    Side::first(&[wall.outside_finish, plan.settings.outside_finish])
+}
+
+/// The finish on the inside face of the wall at `index` facing `room`
+/// (`None` where no PlanRoom is in that space), if it has one.
+pub fn inside_finish(plan: &Plan, index: usize, room: Option<&Room>) -> Option<Side> {
+    let wall = &plan.walls[index];
+    let room = room.map_or_else(Side::default, |room| room.wall_finish);
+    Side::first(&[wall.inside_finish, room, plan.settings.inside_finish])
+}
+
+/// The PlanRoom in `space` (one of `spaces`), if any: the room whose
+/// point is in it and in no smaller space.
+pub(super) fn room_in<'a>(
+    plan: &'a Plan,
+    spaces: &[Vec<Vec2>],
+    space: &[Vec2],
+) -> Option<&'a Room> {
+    plan.rooms
+        .iter()
+        .find(|room| smallest_round(spaces, room.point).is_some_and(|s| s == space))
+}
+
+/// Each space the walls close, with its PlanRoom and its outline at the
+/// walls' faces.
+pub(super) fn rooms_and_faces<'a>(
+    plan: &'a Plan,
+    layout: &Layout,
+) -> Vec<(Option<&'a Room>, Vec<Vec2>)> {
+    let spaces = layout.spaces(plan);
+    spaces
+        .iter()
+        .map(|space| {
+            (
+                room_in(plan, &spaces, space),
+                shrink(space, plan.settings.wall_thickness / 2.0),
+            )
+        })
+        .collect()
+}
+
+/// `block` (a skin piece on a face running `along`, its visible face its
+/// +Z, whose texture starts at its top -X corner and runs down, as
+/// `axcenity_mesh_edit::BLOCK_FACES` has it) with its texture placed so
+/// every piece on a line of faces shares one: across from where `along`
+/// crosses the plan's origin, down from the plan's ground.
+pub(super) fn lined_up_on_face(mut block: Block, along: Vec2) -> Block {
+    if let Look::Part { place, .. } = &mut block.look {
+        let corner = block.center + block.rotation * (block.size * Vec3::new(-0.5, 0.5, -0.5));
+        let u = Vec2::new(corner.x, corner.z).dot(along);
+        *place = Some(TexturePlace {
+            degrees: 0.0,
+            offset: Vec2::new(u.rem_euclid(TILE_SIZE), (-corner.y).rem_euclid(TILE_SIZE)),
+        });
+    }
+    block
+}
+
+/// The inside finishes on the faces of the wall at `index`: a skin on each
+/// face round a space it closes, from the floor up to its top (or the
+/// room's ceiling).
+pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
+    let wall = &plan.walls[index];
+    let any = plan.settings.inside_finish.finish != Finish::Default
+        || wall.inside_finish.finish != Finish::Default
+        || plan
+            .rooms
+            .iter()
+            .any(|r| r.wall_finish.finish != Finish::Default);
+    if !any {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (room, inner) in rooms_and_faces(plan, layout) {
+        let Some(side) = inside_finish(plan, index, room) else {
+            continue;
+        };
+        let layer = side.layer();
+        let look = part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
+        let ceiling = room.is_some_and(|room| room.ceiling);
+        for face in faces(plan, &inner).iter().filter(|f| f.wall == Some(index)) {
+            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+            let mut top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
+            if ceiling {
+                top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
+            }
+            let depth = layer.thickness.min(wall.thickness / 2.0);
+            let d = (face.b - face.a).normalize_or_zero();
+            let pieces: Vec<Block> =
+                skin(face, "Finish", (0.0, top), (-depth, PROUD), false, &look)
+                    .into_iter()
+                    .map(|block| lined_up_on_face(block, d))
+                    .collect();
+            out.extend(
+                side.finish
+                    .relief()
+                    .and_then(|r| relief_block(r, &pieces, &look)),
+            );
+            out.extend(pieces);
+            // Up to a sloping top (a wall with a Rise) under no ceiling.
+            if !ceiling {
+                let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                out.extend(sloped_top(
+                    "Finish",
+                    face,
+                    top,
+                    tops,
+                    (-depth, PROUD),
+                    &look,
+                ));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_finish_has_its_own_name_and_file() {
+        let mut names: Vec<&str> = Finish::ALL.iter().map(|f| f.name()).collect();
+        names.dedup();
+        assert_eq!(names.len(), Finish::ALL.len());
+        for finish in Finish::looks() {
+            assert!(finish.stem().is_some(), "{finish:?}");
+            assert!(finish.thickness() > 0.0);
+            assert_eq!(
+                Finish::of(Some(&Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanWallFinish".into(),
+                    item: finish.name().into(),
+                }))),
+                finish
+            );
+        }
+        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 8);
+        assert_eq!(Finish::looks().filter(|f| !f.is_outside()).count(), 8);
+    }
+
+    #[test]
+    fn the_nearest_finish_wins() {
+        let brick = Side {
+            finish: Finish::Brick,
+            tint: WHITE,
+        };
+        let tile = Side {
+            finish: Finish::SubwayTile,
+            tint: WHITE,
+        };
+        assert_eq!(Side::first(&[Side::default(), brick]), Some(brick));
+        assert_eq!(Side::first(&[tile, brick]), Some(tile));
+        let plain = Side {
+            finish: Finish::Plain,
+            tint: WHITE,
+        };
+        assert_eq!(Side::first(&[plain, brick]), None);
+        assert_eq!(Side::first(&[Side::default(), Side::default()]), None);
+    }
+}

@@ -58,7 +58,7 @@ pub mod intent;
 mod measures;
 pub mod motion;
 mod nav;
-mod numeric;
+use axcenity_editor_kit::numeric;
 pub mod packs;
 mod panel;
 pub mod presets;

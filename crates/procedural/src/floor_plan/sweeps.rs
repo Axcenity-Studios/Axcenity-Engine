@@ -19,6 +19,37 @@ pub(super) fn profile_of(moulding: Moulding) -> Vec<DVec2> {
     profile::outline(&moulding.shape())
 }
 
+/// The convex hull of a profile's points, anticlockwise: a profile filled
+/// in (a gutter's end cap is its hull, swept a little way).
+pub(super) fn hull(outline: &[DVec2]) -> Vec<DVec2> {
+    let mut points = outline.to_vec();
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+    if points.len() < 3 {
+        return points;
+    }
+    let turns_left = |o: DVec2, a: DVec2, b: DVec2| (a - o).perp_dot(b - o) > 1e-12;
+    // Andrew's monotone chain: the lower side left to right, then the
+    // upper side back.
+    let mut out: Vec<DVec2> = Vec::new();
+    for pass in [false, true] {
+        let start = out.len();
+        let ordered: Box<dyn Iterator<Item = &DVec2>> = if pass {
+            Box::new(points.iter().rev())
+        } else {
+            Box::new(points.iter())
+        };
+        for &p in ordered {
+            while out.len() >= start + 2 && !turns_left(out[out.len() - 2], out[out.len() - 1], p) {
+                out.pop();
+            }
+            out.push(p);
+        }
+        out.pop();
+    }
+    out
+}
+
 /// An open path's sweep, mitred at its turns, the profile's Y up as near
 /// as it can be.
 pub(super) fn open() -> Sweep {

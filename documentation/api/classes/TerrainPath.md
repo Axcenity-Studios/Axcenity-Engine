@@ -182,6 +182,14 @@ TerrainPath.SidewalkWidth: number
 
 Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
 
+#### Crosswalks
+
+```luau
+TerrainPath.Crosswalks: boolean
+```
+
+Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+
 #### Dip
 
 ```luau

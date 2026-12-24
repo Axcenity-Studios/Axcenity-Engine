@@ -26,6 +26,7 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
         "Height" | "Width" => matches!(
             class,
             C::PlanWall
+                | C::PlanRoof
                 | C::PlanOpening
                 | C::PlanStair
                 | C::PlanRailing
@@ -33,7 +34,9 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
                 | C::TerrainPath
         ),
         "Thickness" => matches!(class, C::PlanWall | C::PlanRoof),
-        "BracketSpacing" | "BracketHeight" | "GableAccentWidth" => class == C::PlanRoof,
+        "BracketSpacing" | "BracketHeight" | "GableAccentWidth" | "BreakHeight" | "Parapet" => {
+            class == C::PlanRoof
+        }
         "Base" => matches!(class, C::PlanRailing | C::PlanRoof | C::PlanStair),
         "Spacing" => matches!(
             class,

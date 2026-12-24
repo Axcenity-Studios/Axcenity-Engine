@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Covering": "Eindeckung",
+    "Roof covering": "Dacheindeckung"
+  },
+  "es": {
+    "Covering": "Cubierta",
+    "Roof covering": "Cubierta del tejado"
+  },
+  "fr": {
+    "Covering": "Couverture",
+    "Roof covering": "Couverture du toit"
+  },
+  "it": {
+    "Covering": "Copertura",
+    "Roof covering": "Copertura del tetto"
+  },
+  "ja": {
+    "Covering": "葺き材",
+    "Roof covering": "屋根材"
+  },
+  "ko": {
+    "Covering": "지붕 마감",
+    "Roof covering": "지붕재"
+  },
+  "pl": {
+    "Covering": "Pokrycie",
+    "Roof covering": "Pokrycie dachu"
+  },
+  "pt-BR": {
+    "Covering": "Cobertura",
+    "Roof covering": "Cobertura do telhado"
+  },
+  "ru": {
+    "Covering": "Покрытие",
+    "Roof covering": "Кровельное покрытие"
+  },
+  "tr": {
+    "Covering": "Kaplama",
+    "Roof covering": "Çatı kaplaması"
+  },
+  "zh-Hans": {
+    "Covering": "屋面",
+    "Roof covering": "屋面材料"
+  }
+}

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axcenity_core::{ClassName, TerrainData, Value, Vector3};
-use axcenity_procedural::PathPreset;
+use axcenity_procedural::{PathPreset, PathSettings};
 use axcenity_render::glam::Vec3;
 
 use super::*;
@@ -145,4 +145,166 @@ fn the_road_tool_goes_away_when_another_left_button_tool_comes_on() {
     assert_eq!(app.guide_tool, None);
     app.toggle_road_tool(PathPreset::Road);
     assert_eq!(app.road_tool, None);
+}
+
+#[test]
+fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
+    let (mut app, _terrain) = sloped_ground();
+    assert!(!app.layout.is_open(Pane::Roads));
+    app.toggle_road_tool(PathPreset::Street);
+    assert!(app.layout.is_open(Pane::Roads), "the tool opens its tab");
+    assert_eq!(
+        app.road_options,
+        super::road_panel::RoadOptions::of(PathPreset::Street)
+    );
+    // Changed in the panel: two lanes each way, wider, no zebra crossings.
+    app.road_options.lanes = 2;
+    app.road_options.width = 30.0;
+    app.road_options.crosswalks = false;
+    let limits = app.road_options.limits();
+    assert!((limits.width - app.road_options.overall_width()).abs() < 1e-6);
+    let path = app
+        .draw_road(
+            PathPreset::Street,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();
+    assert_eq!(property("LanesEachWay"), Some(Value::Number(2.0)));
+    assert_eq!(property("Width"), Some(Value::Number(30.0)));
+    assert_eq!(property("Crosswalks"), Some(Value::Bool(false)));
+    assert_eq!(property("Curbs"), Some(Value::Bool(true)));
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    // Another kind starts from its own options.
+    app.toggle_road_tool(PathPreset::DirtRoad);
+    assert_eq!(
+        app.road_options,
+        super::road_panel::RoadOptions::of(PathPreset::DirtRoad)
+    );
+    // The tab draws every kind's tile.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel.png"),
+            egui::vec2(260.0, 720.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+        app.toggle_road_tool(PathPreset::Street);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-street.png"),
+            egui::vec2(260.0, 820.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
+    let (mut app, terrain) = sloped_ground();
+    for kind in [PathPreset::GravelRoad, PathPreset::DirtRoad] {
+        let path = app
+            .draw_road(
+                kind,
+                &[Vec3::new(-40.0, 16.0, 30.0), Vec3::new(40.0, 24.0, 30.0)],
+            )
+            .unwrap();
+        let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+        // About 5 m: a car's width and more.
+        assert!(settings.width >= 14.0, "{kind:?}");
+        assert!(!settings.builds(), "{kind:?} lays no surface or paint");
+        assert_eq!(
+            axcenity_procedural::PathPreset::of(app.world.get(path).unwrap()),
+            Some(kind)
+        );
+    }
+    let layers = layer_names(&app, terrain);
+    assert!(
+        layers.iter().any(|l| l == "Gravel") && layers.iter().any(|l| l == "Dirt"),
+        "{layers:?}"
+    );
+}
+
+#[test]
+fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, DrawMode, RoadSnaps, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    let streets = road_draw::grid_streets(
+        Vec3::new(-60.0, 20.0, -60.0),
+        Vec3::new(60.0, 20.0, 60.0),
+        60.0,
+        app.road_options.overall_width() / 2.0,
+    );
+    assert_eq!(
+        streets.len(),
+        3,
+        "two blocks each way: a ring and a street across each way"
+    );
+    app.road_action(RoadAction::Grid(streets));
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 3);
+    let ring = app.world.get(paths[0]).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(ring).unwrap().property("Closed"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(app.history.undo_label(), Some("Draw Street Grid"));
+    // The tool snaps to them: a road's middle, and a road's end first.
+    app.road_lines.refresh(&app.world);
+    assert_eq!(app.road_lines.roads.len(), 3);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert_eq!(drawing.mode, DrawMode::Line);
+    let on = road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(on, Some((at, Snapped::Road)) if at.z.abs() < 0.5 && (at.x - 30.0).abs() < 0.5),
+        "{on:?}"
+    );
+    let end = road_draw::snap_to_roads(Vec3::new(62.0, 0.0, 3.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(end, Some((at, Snapped::End)) if (at.x - 60.0).abs() < 0.5 && at.z.abs() < 0.5),
+        "{end:?}"
+    );
+    let off = RoadSnaps {
+        roads: false,
+        ends: false,
+        ..RoadSnaps::default()
+    };
+    assert_eq!(
+        road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, off),
+        None
+    );
+    // Undo takes the whole grid away, and the snaps follow.
+    app.undo();
+    assert!(
+        app.world
+            .all_below(app.world.workspace(), |class| class
+                == ClassName::TerrainPath)
+            .is_empty()
+    );
+    app.road_lines.refresh(&app.world);
+    assert!(app.road_lines.roads.is_empty());
+    // The tab in Grid mode, for a look.
+    app.road_draw.mode = DrawMode::Grid;
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-panel-grid.png"),
+            egui::vec2(260.0, 900.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
 }

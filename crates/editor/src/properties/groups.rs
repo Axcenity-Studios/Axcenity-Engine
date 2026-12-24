@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 40] = [
+pub(super) const GROUPS: [(&str, &[&str]); 42] = [
     (
         tr_key("Appearance"),
         &[
@@ -83,6 +83,19 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "FadeAngle",
             "IgnoreCharacters",
             "OnlyOnSnow",
+        ],
+    ),
+    // A ProjectedDecal's maps: grooves, shine and depth (cracks, oil,
+    // gravel).
+    (
+        tr_key("Decal Surface"),
+        &[
+            "NormalMap",
+            "RoughnessMap",
+            "HeightMap",
+            "Roughness",
+            "NormalStrength",
+            "Depth",
         ],
     ),
     (tr_key("Box"), &["Position", "Orientation", "Size"]),
@@ -399,11 +412,15 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Threshold",
         ],
     ),
+    // Lighting's exposure, the inspector overhaul's reference section
+    // (Paul 2026-12-24): a preset in its header, Auto Exposure, then what
+    // it changes (Compensation and the EV range, one row with MaxExposure),
+    // or the fixed Exposure while it's off; the fine-tuning under Advanced.
     (
-        tr_key("Post-processing"),
+        tr_key("Exposure"),
         &[
-            "PostProcessingEnabled",
             "AutoExposure",
+            "Exposure",
             "ExposureCompensation",
             "MinExposure",
             "MaxExposure",
@@ -411,7 +428,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "ExposureBrightenSpeed",
             "ExposureDarkKeep",
             "LocalExposure",
-            "Exposure",
+        ],
+    ),
+    (
+        tr_key("Tone & Bloom"),
+        &[
+            "PostProcessingEnabled",
             "ToneMapping",
             "BloomEnabled",
             "BloomIntensity",
@@ -586,7 +608,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 instance.class(),
                 ClassName::Decal | ClassName::ProjectedDecal
             ),
-            "Box" => instance.class() == ClassName::ProjectedDecal,
+            "Box" | "Decal Surface" => instance.class() == ClassName::ProjectedDecal,
             "Tiling" => {
                 instance.class().is_base_part()
                     || matches!(
@@ -597,7 +619,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Auto Material" => instance.class() == ClassName::TerrainLayer,
             "UI" => crate::style_panel::is_styled(instance.class()),
             "Audio" => instance.class() == ClassName::Sound,
-            "Time of Day" | "Shadows" | "Sky" | "Fog" | "Post-processing" => {
+            "Time of Day" | "Shadows" | "Sky" | "Fog" | "Exposure" | "Tone & Bloom" => {
                 instance.class() == ClassName::Lighting
             }
             "Atmosphere" => instance.class() == ClassName::Atmosphere,
@@ -773,6 +795,14 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             ],
             ClassName::Sound => &["RollOffMinDistance", "RollOffMaxDistance", "SoundGroup"],
             ClassName::Model => &["ModelStreamingMode"],
+            // Automatic exposure's fine-tuning, under Exposure's own
+            // Advanced fold (the inspector overhaul's reference section).
+            ClassName::Lighting => &[
+                "ExposureAdaptationSpeed",
+                "ExposureBrightenSpeed",
+                "ExposureDarkKeep",
+                "LocalExposure",
+            ],
             _ => &[],
         }
     };
@@ -789,4 +819,63 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
         "Transparency" | "TransparencyEnd" => Some("TransparencyOverLife"),
         _ => None,
     }
+}
+
+/// Whether `name` is left out while another setting of `instance` is off,
+/// because it does nothing then (inspector overhaul): automatic exposure's
+/// settings while Auto Exposure is off, the fixed Exposure while it's on,
+/// bloom's while bloom is off, and tone mapping and bloom while
+/// post-processing is off. A range row's second end (MaxExposure, drawn on
+/// MinExposure's row) is always left out.
+pub fn hidden_by(instance: &Instance, name: &str) -> bool {
+    let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
+    match (instance.class(), name) {
+        // A range row's high end is drawn on its low end's row.
+        (class, name) if super::values::is_range_high(class, name) => true,
+        // Simple sun mode is an equinox day at the latitude: the date, the
+        // place's longitude, its time zone and north do nothing.
+        (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {
+            instance
+                .property("SunMode")
+                .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Simple"))
+        }
+        (
+            ClassName::Lighting,
+            "ExposureCompensation"
+            | "MinExposure"
+            | "ExposureAdaptationSpeed"
+            | "ExposureBrightenSpeed"
+            | "ExposureDarkKeep"
+            | "LocalExposure",
+        ) => off("AutoExposure"),
+        (ClassName::Lighting, "Exposure") => !off("AutoExposure"),
+        // The sun's lux only count in physical light units.
+        (ClassName::Lighting, "SunIlluminance") => instance
+            .property("LightUnits")
+            .is_some_and(|units| matches!(units, Value::EnumItem(item) if item.item == "Artistic")),
+        (ClassName::Lighting, "ShadowDistance" | "ShadowSoftness") => off("ShadowsEnabled"),
+        (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
+        (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
+            off("PostProcessingEnabled") || off("BloomEnabled")
+        }
+        _ => false,
+    }
+}
+
+/// A plain name for `class`'s `name` where its code name, spaced, wouldn't
+/// say what it is (untranslated: draw it with `tr`).
+pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
+    Some(match (class, name) {
+        // One row for both ends of what automatic exposure may do.
+        (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),
+        (ClassName::Lighting, "Exposure") => tr_key("Fixed Exposure"),
+        (ClassName::Lighting, "PostProcessingEnabled") => tr_key("Post-processing"),
+        (ClassName::Lighting, "GeographicLatitude") => tr_key("Latitude"),
+        (ClassName::Lighting, "GeographicLongitude") => tr_key("Longitude"),
+        (ClassName::Lighting, "AmbientOcclusionIntensity") => tr_key("Ambient Occlusion"),
+        (ClassName::Lighting, "EnvironmentIntensity") => tr_key("Environment"),
+        (ClassName::Lighting, "BloomEnabled") => tr_key("Bloom"),
+        (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
+        _ => return None,
+    })
 }

@@ -20,11 +20,18 @@ fn every_button(ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         for (shape, label) in [
             (StairShape::Straight, "Straight"),
-            (StairShape::L, "L (quarter turn)"),
-            (StairShape::U, "U (half turn)"),
+            (StairShape::L, "L-Shape"),
+            (StairShape::U, "U-Shape"),
             (StairShape::Spiral, "Spiral"),
         ] {
             stair_button(ui, shape == StairShape::L, shape, label, false);
+        }
+        // Turning left: the right turn's mirror image.
+        for (shape, label) in [
+            (StairShape::L, "L-Shape, left"),
+            (StairShape::U, "U-Shape, left"),
+        ] {
+            stair_button(ui, false, shape, label, true);
         }
         for shape in RoofShape::ALL {
             roof_button(ui, shape == RoofShape::Gable, shape);
@@ -51,7 +58,7 @@ fn every_preset_stair_and_roof_shape_draws_a_picture_that_fits_a_narrow_panel() 
     assert!(!output.shapes.is_empty());
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         let path = std::path::PathBuf::from(folder).join("floor-plan-option-pictures.png");
-        crate::snapshot::snapshot(&path, egui::vec2(560.0, 520.0), vec![Vec::new(); 2], |ui| {
+        crate::snapshot::snapshot(&path, egui::vec2(560.0, 600.0), vec![Vec::new(); 2], |ui| {
             egui::CentralPanel::default().show(ui, every_button);
         });
     }

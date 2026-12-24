@@ -31,6 +31,16 @@ serde_json.workspace = true
 profiling.workspace = true
 axcenity-workspace-hack.workspace = true
 
+# Players in web pages join over WebSockets (browser plan W6): the host's
+# port and desktop clients use tungstenite, a page the browser's WebSocket.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tungstenite.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event"] }
+
 [dev-dependencies]
 axcenity-gameplay.workspace = true
 # Fracture tests generate pieces to break.

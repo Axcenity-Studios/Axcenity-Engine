@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "player"
+title = "A web game says it's starting instead of freezing after Play"
+details = "Browsers prepare a game's graphics before its first frame, which took about 6 seconds in Chrome on Linux. The page now keeps its cover up meanwhile and says what's happening, instead of showing a frozen picture."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

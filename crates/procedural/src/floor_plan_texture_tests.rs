@@ -16,9 +16,12 @@ use crate::{rotation_from_orientation, v3};
 fn drawn(rotation: Quat, size: Vec3, wedge: bool, degrees: f32, offset: Vec2, local: Vec3) -> Vec2 {
     let half = size / 2.0;
     let faces: &[(Vec3, Vec3, Vec3)] = if wedge {
-        // Both triangular sides: U along Z and V along Y from the front
-        // bottom corner.
-        &[(Vec3::X, Vec3::Z, Vec3::Y), (Vec3::NEG_X, Vec3::Z, Vec3::Y)]
+        // Both triangular sides, as the block's: U to the right seen from
+        // outside, V down.
+        &[
+            (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+            (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+        ]
     } else {
         &axcenity_mesh_edit::BLOCK_FACES
     };
@@ -27,7 +30,8 @@ fn drawn(rotation: Quat, size: Vec3, wedge: bool, degrees: f32, offset: Vec2, lo
         .find(|(n, ..)| (rotation * *n).y > 0.999)
         .expect("a face looking up");
     assert!(
-        (rotation * u).cross(rotation * v).y > 0.0,
+        // A picture's U and V (right and down) give u × v = -normal.
+        (rotation * u).cross(rotation * v).y < 0.0,
         "the up face shows its texture mirrored"
     );
     let corner = (normal - u - v) * half;
@@ -134,7 +138,7 @@ fn a_floor_cut_into_wedges_shows_one_unbroken_texture() {
                         continue; // Not a corner of the wedge's triangle.
                     }
                     let on_plan = to_plan * (world_point - at);
-                    let wanted = Vec2::new(on_plan.x, -on_plan.z) / TILE_SIZE;
+                    let wanted = Vec2::new(on_plan.x, on_plan.z) / TILE_SIZE;
                     let got = drawn(rotation, size, wedge, degrees, offset, local);
                     let apart = got - wanted;
                     let whole = apart - apart.round();

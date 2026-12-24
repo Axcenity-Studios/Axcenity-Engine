@@ -81,7 +81,7 @@ pub fn form_slider_width(width: f32) -> f32 {
 
 /// The width of a [`form`]'s name column in a panel `width` wide.
 pub fn name_width(width: f32) -> f32 {
-    (width * 0.38).clamp(64.0, 150.0)
+    (width * 0.42).clamp(72.0, 170.0)
 }
 
 /// Two panes: side by side with pane 0 taking `share` of the width, or

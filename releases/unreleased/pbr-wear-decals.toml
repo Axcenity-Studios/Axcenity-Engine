@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Wear decals: cracks, potholes, worn lines, tyre marks, stains, curb debris and trails with real bumps and shine"
+details = "Projected decals can carry a normal map, a roughness map and a height map as well as their picture, so a crack's edges catch the light, an oil stain is glossy and a trail sinks into the ground up close. Ten ready-made wear decals at their real size, made from CC0 Poly Haven scans, are on the ribbon under Effects > Decals: asphalt and concrete cracks, a patched pothole, worn white and yellow lane paint, tyre marks, an oil stain, gravel and leaves along a curb and a worn dirt trail. The Road Wear scatter palette paints a mix of them onto terrain with the Scatter brush."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1136,3 +1136,132 @@ fn the_default_characters_parts_have_no_simpler_copies() {
         }
     }
 }
+
+/// A 4×4 PNG of a plant's ORT map: the left half leaf (red 255, its
+/// translucency 102 in blue), the right half empty (blue 255, which isn't
+/// leaf so doesn't count); roughness 200 in green all over.
+fn plant_ort_png() -> Vec<u8> {
+    let image = image::RgbaImage::from_fn(4, 4, |x, _| match x < 2 {
+        true => image::Rgba([255, 200, 102, 255]),
+        false => image::Rgba([0, 200, 255, 255]),
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+#[test]
+fn a_scanned_plants_ort_map_is_opacity_roughness_and_translucency_and_its_billboard_is_left_out() {
+    let folder = std::env::temp_dir().join("axcenity-gltf-scanned-plant");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("Textures")).unwrap();
+    // A square (two triangles) and one triangle, each with coordinates.
+    let floats: [f32; 39] = [
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, //
+        0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, //
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, 1.0, 1.0, //
+        0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
+    ];
+    let floats = &floats[..];
+    let mut bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
+    // The square's six corners' coordinates: the first three again.
+    bytes.extend_from_within(108..132);
+    std::fs::write(folder.join("plant.bin"), &bytes).unwrap();
+    std::fs::write(folder.join("Textures/T_Plant_4K_B.png"), checker_png()).unwrap();
+    std::fs::write(folder.join("Textures/T_Plant_4K_ORT.png"), plant_ort_png()).unwrap();
+    // As a Megascans plant's glTF for Unreal: the ORT map linked as glTF's
+    // occlusion and metallic-roughness, metal, and blending.
+    let gltf = r#"{
+        "asset": { "version": "2.0" },
+        "buffers": [ { "uri": "plant.bin", "byteLength": 180 } ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": 0, "byteLength": 72 },
+            { "buffer": 0, "byteOffset": 72, "byteLength": 36 },
+            { "buffer": 0, "byteOffset": 108, "byteLength": 24 },
+            { "buffer": 0, "byteOffset": 132, "byteLength": 48 }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3",
+              "min": [0, 0, 0], "max": [1, 1, 0] },
+            { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3",
+              "min": [0, 0, 0], "max": [1, 1, 0] },
+            { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5126, "count": 6, "type": "VEC2" }
+        ],
+        "images": [
+            { "uri": "Textures/T_Plant_4K_B.png" },
+            { "uri": "Textures/T_Plant_4K_ORT.png" }
+        ],
+        "textures": [ { "source": 0 }, { "source": 1 } ],
+        "materials": [
+            {
+                "name": "MI_Plant",
+                "alphaMode": "BLEND",
+                "doubleSided": true,
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": { "index": 0 },
+                    "metallicRoughnessTexture": { "index": 1 },
+                    "metallicFactor": 1.0
+                },
+                "occlusionTexture": { "index": 1 }
+            },
+            { "name": "MI_Plant_Billboard", "alphaMode": "MASK" }
+        ],
+        "meshes": [
+            { "primitives": [ { "attributes": { "POSITION": 0, "TEXCOORD_0": 3 },
+                "material": 0 } ] },
+            { "primitives": [ { "attributes": { "POSITION": 1, "TEXCOORD_0": 2 },
+                "material": 0 } ] },
+            { "primitives": [ { "attributes": { "POSITION": 1, "TEXCOORD_0": 2 },
+                "material": 1 } ] }
+        ],
+        "nodes": [
+            { "name": "SM_Plant_VarA", "mesh": 0 },
+            { "name": "SM_Plant_VarA_LOD1", "mesh": 1 },
+            { "name": "SM_Plant_VarA_LOD3", "mesh": 2 },
+            { "name": "SM_Plant_VarB", "mesh": 1 },
+            { "name": "SM_Plant_VarB_LOD1", "mesh": 1 }
+        ],
+        "scenes": [ { "nodes": [0, 1, 2, 3, 4] } ],
+        "scene": 0
+    }"#;
+    let model = load_model(gltf.as_bytes(), &folder, ModelFormat::Gltf).unwrap();
+    // Two variations, with one material.
+    assert_eq!(model.primitives.len(), 2);
+    let plant = &model.primitives[0];
+    let material = &plant.material;
+    let file = |map: &Option<ChannelTexture>| {
+        map.as_ref()
+            .map(|map| (map.image.file.clone().unwrap(), map.channel))
+    };
+    let ort = "Textures/T_Plant_4K_ORT.png".to_owned();
+    assert_eq!(
+        file(&material.opacity_texture),
+        Some((ort.clone(), Channel::Red))
+    );
+    assert_eq!(
+        file(&material.roughness_texture),
+        Some((ort, Channel::Green))
+    );
+    assert!(material.occlusion_texture.is_none(), "its red is opacity");
+    assert!(
+        material.metalness_texture.is_none(),
+        "its blue is translucency"
+    );
+    assert_eq!(material.metalness, 0.0);
+    assert!(
+        (material.translucency - 0.4).abs() < 0.01,
+        "{}",
+        material.translucency
+    );
+    assert_eq!(material.alpha_mode, AlphaMode::Mask { cutoff: 0.5 });
+    // Its LOD1 is its copy; the billboard isn't, nor is the other
+    // variation's LOD1, though it has the same material.
+    assert_eq!(plant.lods.len(), 1, "{:?}", plant.lods.len());
+    assert_eq!(plant.lods[0].material.name, "MI_Plant");
+    let triangles = |primitive: &Primitive| primitive.indices.len() / 3;
+    assert_eq!(triangles(&plant.lods[0]), 1);
+    let other = &model.primitives[1];
+    assert_eq!(other.lods.iter().map(triangles).collect::<Vec<_>>(), [1]);
+}
