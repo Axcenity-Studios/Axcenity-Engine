@@ -600,6 +600,9 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             else "Drawn by assets/finishes/bake.py (Axcenity Engine's own)"
         )
         out.append(item(f"{source}: {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
 def wear_decals(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Wear decals")
     out.append(
