@@ -240,6 +240,12 @@ pub const KIT: &[KitPiece] = &[
         build: transit::bus_stop_pad,
     },
     KitPiece {
+        name: "LitterBin",
+        group: "Transit stop",
+        about: "A round litter bin 0.6 m across and 0.95 m tall, dark steel slats round a black liner, its lid open in the middle",
+        build: transit::litter_bin,
+    },
+    KitPiece {
         name: "WheelStop",
         group: "Parking",
         about: "A precast concrete wheel stop, 1.83 m long and 0.13 m tall, pinned down",

@@ -4,8 +4,8 @@
 //! concrete pad they stand on. In the kit's own space (Y up, the street
 //! toward -Z, origin at the middle of the foot on the ground).
 //!
-//! Free-standing benches and litter bins are the sidewalk kit's
-//! (`streetscape`): a stop takes theirs.
+//! And the round litter bin beside it. Free-standing benches are the
+//! sidewalk kit's (`streetscape`).
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -37,6 +37,9 @@ const AMBER: Color3 = Color3::new(1.0, 0.58, 0.1);
 /// Solar cells and the aluminium round them.
 const CELLS: Color3 = Color3::new(0.05, 0.08, 0.2);
 const ALUMINIUM: Color3 = Color3::new(0.7, 0.71, 0.72);
+/// A litter bin's dark powder coat and its black liner.
+const BIN: Color3 = Color3::new(0.16, 0.17, 0.18);
+const LINER: Color3 = Color3::new(0.03, 0.03, 0.03);
 /// Broom-finished concrete and its saw-cut joints.
 const PAD_CONCRETE: Color3 = Color3::new(0.66, 0.65, 0.62);
 const JOINT: Color3 = Color3::new(0.3, 0.3, 0.29);
@@ -1004,6 +1007,101 @@ pub fn bus_stop_pad() -> Fixture {
     put(
         &mut parts,
         Part::new("BusStopPadJoints", joints, Material::Concrete, JOINT),
+    );
+    Fixture {
+        parts,
+        points: Vec::new(),
+        lights: Vec::new(),
+    }
+}
+
+/// A round litter bin, 0.6 m across and 0.95 m tall: a dark steel shell
+/// of upright slats round its black liner, banded top and foot, and a
+/// lid with an opening in its middle, bolted to the ground.
+pub fn litter_bin() -> Fixture {
+    let mut parts = Vec::new();
+    let (r, tall) = (0.3, 0.95);
+    let mut shell = Body::default();
+    // The bands at the foot and the top, and the lid sloping in to the
+    // opening's rim.
+    shapes::add(
+        &mut shell,
+        lathe(
+            DVec3::ZERO,
+            DVec3::Y,
+            &[(0.0, m(r)), (m(0.08), m(r)), (m(0.08), m(r - 0.01))],
+            32,
+            true,
+        ),
+    );
+    shapes::add(
+        &mut shell,
+        lathe(
+            DVec3::new(0.0, tall - 0.1, 0.0) / 0.35,
+            DVec3::Y,
+            &[
+                (0.0, m(r - 0.01)),
+                (0.0, m(r + 0.005)),
+                (m(0.07), m(r + 0.005)),
+                (m(0.1), m(r - 0.06)),
+                (m(0.1), m(0.17)),
+                (m(0.085), m(0.16)),
+            ],
+            32,
+            false,
+        ),
+    );
+    let slats = 28;
+    for k in 0..slats {
+        let a = std::f64::consts::TAU * k as f64 / slats as f64;
+        let out = DVec3::new(a.cos(), 0.0, a.sin());
+        let foot = out * (r - 0.006) + DVec3::Y * 0.08;
+        let head = out * (r - 0.006) + DVec3::Y * (tall - 0.1);
+        shapes::add(
+            &mut shell,
+            bar(foot / 0.35, head / 0.35, m(0.035), m(0.006), out, m(0.002)),
+        );
+    }
+    // Something to bump into round the whole.
+    shell.pieces.extend(
+        lathe(
+            DVec3::ZERO,
+            DVec3::Y,
+            &[(0.0, m(r)), (m(tall), m(r))],
+            12,
+            true,
+        )
+        .pieces,
+    );
+    let mut liner = Body::default();
+    shapes::add(
+        &mut liner,
+        lathe(
+            DVec3::new(0.0, 0.08, 0.0) / 0.35,
+            DVec3::Y,
+            &[(0.0, m(r - 0.03)), (m(tall - 0.19), m(r - 0.03))],
+            24,
+            false,
+        ),
+    );
+    // The way in: dark down the opening.
+    shapes::add(
+        &mut liner,
+        lathe(
+            DVec3::new(0.0, tall - 0.0148, 0.0) / 0.35,
+            DVec3::Y,
+            &[(0.0, m(0.158)), (m(0.002), m(0.158))],
+            24,
+            false,
+        ),
+    );
+    put(
+        &mut parts,
+        Part::new("LitterBins", shell, Material::Plastic, BIN).colliding(),
+    );
+    put(
+        &mut parts,
+        Part::new("LitterBinLiners", liner, Material::Plastic, LINER),
     );
     Fixture {
         parts,
