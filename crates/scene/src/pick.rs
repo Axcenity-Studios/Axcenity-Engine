@@ -44,6 +44,11 @@ pub struct CameraView {
     tan_half_fov: f32,
     /// The view's width divided by its height.
     aspect: f32,
+    /// Where the middle of the view is, one unit in front of the camera,
+    /// right and up of its line of sight: zero for a centred view, else
+    /// that of an off-centre one ([`axcenity_render::Projection::Angles`],
+    /// such as straight verticals' shifted lens).
+    shift: Vec2,
 }
 
 impl CameraView {
@@ -55,17 +60,51 @@ impl CameraView {
     /// the picture's up direction ([`axcenity_render::View::up`]), and
     /// `None` is the world's.
     pub fn with_up(camera: Camera, aspect: f32, up: Option<Vec3>) -> Self {
-        let view = axcenity_render::View {
-            up,
-            ..Default::default()
-        };
+        Self::with_view(
+            camera,
+            aspect,
+            axcenity_render::View {
+                up,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// [`Self::new`] for a camera seen through `view`, as the renderer draws
+    /// a [`DrawList::view`](axcenity_render::DrawList::view): rolled by its
+    /// up direction and framed by its projection, off-centre ones included.
+    /// `aspect` is used only by a centred projection.
+    pub fn with_view(camera: Camera, aspect: f32, view: axcenity_render::View) -> Self {
         let up = view.up_for(camera.look_at - camera.position);
+        let (tan_half_fov, aspect, shift) = match view.projection {
+            axcenity_render::Projection::Symmetric => (
+                (camera.fov_y_degrees.to_radians() / 2.0).tan(),
+                aspect,
+                Vec2::ZERO,
+            ),
+            axcenity_render::Projection::Angles {
+                left,
+                right,
+                up,
+                down,
+            } => {
+                let (left, right, up, down) = (left.tan(), right.tan(), up.tan(), down.tan());
+                let half_height = ((up - down) / 2.0).max(1e-6);
+                let half_width = ((right - left) / 2.0).max(1e-6);
+                (
+                    half_height,
+                    half_width / half_height,
+                    Vec2::new((right + left) / 2.0, (up + down) / 2.0),
+                )
+            }
+        };
         Self {
             // The same view matrix as the renderer, so rays match what is drawn.
             world_to_camera: rh::view::look_at_mat4(camera.position, camera.look_at, up),
             position: camera.position,
-            tan_half_fov: (camera.fov_y_degrees.to_radians() / 2.0).tan(),
+            tan_half_fov,
             aspect,
+            shift,
         }
     }
 
@@ -73,8 +112,8 @@ impl CameraView {
     pub fn ray(&self, screen: Vec2) -> Ray {
         // The point on the screen one unit in front of the camera, in camera space.
         let toward = Vec3::new(
-            screen.x * self.tan_half_fov * self.aspect,
-            screen.y * self.tan_half_fov,
+            self.shift.x + screen.x * self.tan_half_fov * self.aspect,
+            self.shift.y + screen.y * self.tan_half_fov,
             -1.0,
         );
         let direction = self.world_to_camera.inverse().transform_vector3(toward);
@@ -121,8 +160,8 @@ impl CameraView {
     fn project(&self, point: Vec3) -> Vec2 {
         let depth = -point.z;
         Vec2::new(
-            point.x / (depth * self.tan_half_fov * self.aspect),
-            point.y / (depth * self.tan_half_fov),
+            (point.x / depth - self.shift.x) / (self.tan_half_fov * self.aspect),
+            (point.y / depth - self.shift.y) / self.tan_half_fov,
         )
     }
 }
@@ -1155,5 +1194,38 @@ mod tests {
         );
         let lines = visible_box_edges(&world, id, Vec3::new(0.0, 0.0, 10.0)).unwrap();
         assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    /// Straight verticals draw through a shifted lens: rays and screen
+    /// points must use it too, so clicks land where things are drawn.
+    #[test]
+    fn a_shifted_lens_keeps_uprights_upright_and_rays_on_their_points() {
+        let tilted = Camera {
+            position: Vec3::new(3.0, 12.0, 20.0),
+            look_at: Vec3::new(0.0, 2.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let aspect = 16.0 / 9.0;
+        let (level, projection) = tilted.straight_verticals(aspect).unwrap();
+        let view = CameraView::with_view(
+            level,
+            aspect,
+            axcenity_render::View {
+                projection,
+                ..Default::default()
+            },
+        );
+        // The middle of the view still looks where the tilted camera did.
+        let middle = view.ray(Vec2::ZERO).direction;
+        let looked = (tilted.look_at - tilted.position).normalize();
+        assert!(middle.dot(looked) > 0.99999, "{middle:?} vs {looked:?}");
+        // A post's foot and top show one above the other.
+        let foot = view.project_point(Vec3::new(4.0, 0.0, -3.0)).unwrap();
+        let top = view.project_point(Vec3::new(4.0, 9.0, -3.0)).unwrap();
+        assert!((foot.x - top.x).abs() < 1e-5, "{foot:?} {top:?}");
+        // A ray through a screen point shows at that point.
+        let screen = Vec2::new(-0.4, 0.7);
+        let back = view.project_point(view.ray(screen).at(30.0)).unwrap();
+        assert!((back - screen).length() < 1e-4, "{back:?}");
     }
 }

@@ -199,6 +199,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLightBases",
         items: &["Cover", "Plate"],
     },
+    // The sign gantries over a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathGantries",
+        items: &["None", "SignBridge", "Cantilever"],
+    },
+    // The mileposts along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathMileposts",
+        items: &["None", "Miles", "Tenths"],
+    },
     // The utility poles strung along a TerrainPath.
     PropertyEnum {
         name: "TerrainPathUtilityPoles",
@@ -529,6 +539,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "RoadSignDirection",
         items: &["Right", "Left"],
+    },
+    // What a road puts up where it meets a bigger one (`procedural`'s
+    // `junction_control`).
+    PropertyEnum {
+        name: "TerrainPathJunctionControl",
+        items: &["None", "Yield", "Stop", "AllWayStop", "Signals"],
     },
     PropertyEnum {
         name: "RoadSignPlaque",

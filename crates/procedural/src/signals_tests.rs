@@ -11,6 +11,8 @@ use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 
 use crate::Generators;
 use crate::signals::{Head, Lamp, Light, Mode, State, Timing, TurnHead, flash_on};
+use crate::signs::INCH;
+use glam::Vec3;
 
 fn enum_value(enum_name: &str, item: &str) -> Value {
     Value::EnumItem(EnumItem {
@@ -144,6 +146,83 @@ fn a_mast_arm_signal_hangs_its_heads_at_the_clearance() {
         }
     }
     assert_eq!(overhead, 6);
+}
+
+#[test]
+fn a_street_name_sign_hangs_under_the_arm_by_the_pole_and_the_heads_go_past_it() {
+    let mut world = World::new();
+    let plain = signal(&mut world, &[]);
+    let named = signal(
+        &mut world,
+        &[("StreetName", Value::String("Oak Avenue".into()))],
+    );
+    // A name too long for a short arm.
+    let short = signal(
+        &mut world,
+        &[
+            (
+                "StreetName",
+                Value::String("Martin Luther King Jr Boulevard".into()),
+            ),
+            ("Reach", Value::Number(8.0)),
+        ],
+    );
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let v = |id: InstanceId, name: &str| {
+        crate::v3(
+            world
+                .get(id)
+                .unwrap()
+                .property(name)
+                .unwrap()
+                .as_vector3()
+                .unwrap(),
+        )
+    };
+    // The heads' lamps out along the arm.
+    let lamps_x = |id: InstanceId| -> Vec<f32> {
+        world.get(id).unwrap().children()[1..]
+            .iter()
+            .map(|&c| v(c, "Position").x)
+            .filter(|&x| x > 3.0)
+            .collect()
+    };
+    // The sign's face, where it is in the world (a model's points are
+    // round its middle in a unit box, scaled by its part's Size).
+    let sheeting = |id: InstanceId| -> Vec<Vec3> {
+        let body = world.get(id).unwrap().children()[0];
+        let mesh = world.get(body).unwrap().property("MeshId").unwrap();
+        let model = assets.model_blocking(mesh.as_str().unwrap()).unwrap();
+        let (at, size) = (v(body, "Position"), v(body, "Size"));
+        model
+            .primitives
+            .iter()
+            .filter(|p| p.material.name == "RoadSignSheeting")
+            .flat_map(|p| p.positions.clone())
+            .map(|p| Vec3::from(p) * size + at)
+            .collect()
+    };
+    assert!(sheeting(plain).is_empty());
+    assert!(sheeting(short).is_empty());
+    let face = sheeting(named);
+    let (low, high) = face
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.x), h.max(p.x)));
+    let (bottom, top) = face
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+    // 18 in high, at least 4 ft long, beginning by the pole, over the
+    // heads' bottoms.
+    assert!((top - bottom - 18.0 * INCH).abs() < 0.05, "{bottom} {top}");
+    assert!(high - low >= 48.0 * INCH - 0.05, "{low} {high}");
+    assert!(low > 0.8 && low < 2.0, "{low}");
+    assert!(bottom > 14.4, "{bottom}");
+    // Every head hangs past the sign.
+    for x in lamps_x(named) {
+        assert!(x > high + 1.0, "a head at {x} by the sign ending at {high}");
+    }
 }
 
 #[test]

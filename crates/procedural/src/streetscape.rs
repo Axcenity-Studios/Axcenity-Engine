@@ -96,9 +96,8 @@ pub(crate) const GRATE_HOLE: f64 = GRATE / 2.0 + GRATE_ANGLE;
 /// standing level with the pavers round it.
 const GRATE_RECESS: f64 = 0.04;
 /// Units the mulch in a tree pit lies below the pavers' top (75 mm), so
-/// the slots look down into the pit: just above the ground Apply lays
-/// under a paver strip ([`crate::paths::PAVER_SINK`]). A tree stands on
-/// it.
+/// the slots look down into the pit, well above the ground Apply lays
+/// under a paved strip (below the gutter pan). A tree stands on it.
 pub(crate) const PIT_DEPTH: f64 = 0.215;
 
 /// The broom-finished concrete material file a sidewalk's slabs and

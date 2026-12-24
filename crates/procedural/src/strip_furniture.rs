@@ -737,7 +737,11 @@ fn shaded_tube(
                 (j / 2, j.div_ceil(2) % 4)
             };
             let corner = |r: usize, c: usize, side: usize, u: f64| {
-                let normal = if rounded { rings[r][c].1 } else { flats[r][side] };
+                let normal = if rounded {
+                    rings[r][c].1
+                } else {
+                    flats[r][side]
+                };
                 (rings[r][c].0, normal, [u, run[r]])
             };
             let quad = [

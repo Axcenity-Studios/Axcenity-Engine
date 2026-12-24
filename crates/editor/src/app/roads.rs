@@ -440,7 +440,10 @@ impl EditorApp {
     }
 
     /// Adds the ground layers `preset` paints (Dirt, Gravel) to every
-    /// terrain in the Workspace that hasn't got a layer of that name.
+    /// terrain in the Workspace that hasn't got a layer of that name. They
+    /// show only where a path's Apply paints them: the built-in Gravel and
+    /// Dirt grow by themselves across the whole terrain (in patches, on
+    /// slopes), so a road added them all over it until 2026-12-24.
     fn add_path_layers(&mut self, preset: PathPreset) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
@@ -448,6 +451,10 @@ impl EditorApp {
                 "Dirt" => crate::terrain_studio::DIRT,
                 "Gravel" => crate::terrain_studio::GRAVEL,
                 _ => continue,
+            };
+            let layer_preset = crate::terrain_studio::LayerPreset {
+                rule: crate::terrain_studio::LayerRule::None,
+                ..layer_preset
             };
             for (terrain, _) in self.terrains() {
                 let layers = axcenity_terrain::materials::layers(&self.world, terrain);
