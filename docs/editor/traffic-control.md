@@ -226,6 +226,22 @@ light. No Bake. MUTCD Part 6 sizes, inches:
   (the **Sign** face in fabric, any `Enum.RoadSignKind`, RoadWorkAhead by
   default, fluorescent, so a little of its face glows in its own colour, on two crossed fibreglass ribs, its lowest point 13 up on a
   short mast over two springs and four splayed legs; a black vinyl back).
+- **MessageBoard**: a portable changeable message sign (MUTCD 6K.02) on
+  the same trailer and frame: a 130 × 76 black panel, its bottom 84 up,
+  of three lines of eight 18 in characters in 5 × 7 amber LEDs, each line
+  centred. **Message** is its lines split at `|` (ROAD|WORK|AHEAD by
+  default; letters, digits and `- . , / ! ? : < > & '`); with a
+  **SecondMessage** it shows the two in turn, 2.5 s each, every board
+  together. **SpeedTrailer**: a radar speed trailer: a small white trailer (the
+  boards' one at 0.7 the size) with one white 38 × 48 panel on a white
+  mast, SPEED across its top over a two-digit LED display of
+  **ShownSpeed** (set it from a script; 0 shows nothing), which flashes
+  when it's over **SpeedLimit** (25); with **LimitSign** the SPEED LIMIT
+  sign stands over the panel. A message board's solar panel sits over
+  the board; the arrow board's on its battery box. Lit LEDs fill most of
+  their cell and glow strongly, so the words read amber in full sun. Each LED face is one MeshPart (`Message`,
+  `SpeedDisplay`) switched between its two pictures' models by
+  `run_signals`; changing the words makes the device again.
 - **ArrowMode** (arrow boards, `Enum.WorkZoneArrowMode`, MUTCD 6K.04),
   pointing toward **PassSide**: FlashingArrow, SequentialArrow (the shaft
   a third at a time, then the head), SequentialChevron (three chevrons in

@@ -23,7 +23,7 @@ use glam::{Vec2, Vec3};
 
 use super::cabinet::{block, rod};
 use super::{Head, HeadAt, Lamp, box_points, flash_on, item, number, quad, tube, visor};
-use crate::signs::canvas::{Canvas, Rgb, UvMap, rect};
+use crate::signs::canvas::{self, Canvas, Rgb, UvMap, rect};
 use crate::signs::faces::{self, Kind, Plaque, Spec};
 use crate::signs::finish::hash;
 use crate::signs::{INCH, Mesh, aluminium, galvanized};
@@ -62,6 +62,12 @@ pub enum Device {
     ArrowBoard,
     /// A 48 inch roll-up fabric sign on a spring stand.
     RollUpSign,
+    /// A portable changeable message sign: three lines of eight 18 inch
+    /// amber LED characters on a trailer, one message or two in turn.
+    MessageBoard,
+    /// A radar speed trailer: SPEED LIMIT over YOUR SPEED over the speed
+    /// in 18 inch LED digits, flashing when it's over the limit.
+    SpeedTrailer,
 }
 
 impl Device {
@@ -78,13 +84,15 @@ impl Device {
             "RumbleStrip" => Device::RumbleStrip,
             "ArrowBoard" => Device::ArrowBoard,
             "RollUpSign" => Device::RollUpSign,
+            "MessageBoard" => Device::MessageBoard,
+            "SpeedTrailer" => Device::SpeedTrailer,
             _ => Device::Cone,
         }
     }
 
     /// Every device, in the order of the enum.
     #[cfg(test)]
-    pub const ALL: [Device; 12] = [
+    pub const ALL: [Device; 14] = [
         Device::Cone,
         Device::SmallCone,
         Device::ChannelizerCone,
@@ -97,6 +105,8 @@ impl Device {
         Device::RumbleStrip,
         Device::ArrowBoard,
         Device::RollUpSign,
+        Device::MessageBoard,
+        Device::SpeedTrailer,
     ];
 
     /// How tall it stands, inches (to its top, lamps left out).
@@ -115,6 +125,9 @@ impl Device {
             // A foot up, then a 48 inch diamond, its rounded corners 65.4
             // apart.
             Device::RollUpSign => 78.4,
+            // The solar panel over it.
+            Device::MessageBoard => MESSAGE_MIDDLE + MESSAGE_HALF.y + SOLAR_RISE + 8.0,
+            Device::SpeedTrailer => SPEED_MIDDLE + SPEED_HALF.y,
         }
     }
 
@@ -193,6 +206,25 @@ pub struct DeviceSettings {
     pub arrow: ArrowMode,
     /// A roll-up sign's face (`Sign`, `Enum.RoadSignKind`).
     pub sign: Kind,
+    /// A message board's lines (`Message`, split at `|`), and the second
+    /// message it shows in turn (`SecondMessage`), if any.
+    pub message: String,
+    pub second_message: String,
+    /// A speed trailer's limit (`SpeedLimit`) and the speed it shows
+    /// (`ShownSpeed`; 0 shows nothing), miles an hour.
+    pub speed_limit: u32,
+    pub shown_speed: u32,
+    /// A SPEED LIMIT sign over a speed trailer's panel (`LimitSign`).
+    pub limit_sign: bool,
+}
+
+/// `name`'s text, or empty.
+fn text(instance: &axcenity_core::Instance, name: &str) -> String {
+    instance
+        .property(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 impl DeviceSettings {
@@ -208,6 +240,11 @@ impl DeviceSettings {
                 "" => Kind::RoadWorkAhead,
                 name => Kind::named(name),
             },
+            message: text(instance, "Message"),
+            second_message: text(instance, "SecondMessage"),
+            speed_limit: number(instance, "SpeedLimit", 25.0).clamp(5.0, 85.0) as u32,
+            shown_speed: number(instance, "ShownSpeed", 0.0).clamp(0.0, 99.0) as u32,
+            limit_sign: instance.property("LimitSign") == Some(&Value::Bool(true)),
         }
     }
 
@@ -241,6 +278,10 @@ pub(crate) struct LampAt {
 /// flashes a minute (MUTCD 6K.04: 25 to 40).
 const ARROW_CYCLE: f64 = 1.6;
 
+/// How long a message board shows each of its two messages, seconds
+/// (MUTCD 6K.02: at least two).
+const MESSAGE_PHASE: f64 = 2.5;
+
 /// When a work zone lamp is lit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Pattern {
@@ -255,6 +296,9 @@ pub(crate) enum Pattern {
         index: u8,
         count: u8,
     },
+    /// The first of two messages: shown for `MESSAGE_PHASE`, then the
+    /// second for as long.
+    Alternate,
 }
 
 impl Pattern {
@@ -268,6 +312,7 @@ impl Pattern {
                 let at = now.rem_euclid(ARROW_CYCLE);
                 at >= f64::from(index) * step && at < f64::from(count) * step
             }
+            Pattern::Alternate => now.rem_euclid(MESSAGE_PHASE * 2.0) < MESSAGE_PHASE,
         }
     }
 
@@ -278,6 +323,7 @@ impl Pattern {
             Pattern::Flash => 0.5,
             Pattern::ArrowFlash => ARROW_CYCLE / 2.0,
             Pattern::Sequence { count, .. } => ARROW_CYCLE / f64::from(count + 1),
+            Pattern::Alternate => MESSAGE_PHASE,
         };
         Some(every - now.rem_euclid(every))
     }
@@ -316,7 +362,7 @@ struct Parts {
     rails: Mesh,
     stripes: Option<Arc<Image>>,
     /// A sign's face and its picture.
-    sign: Option<(Mesh, Arc<Image>)>,
+    signs: Vec<(Mesh, Arc<Image>)>,
     /// Solar cells and their picture.
     cells: Option<(Mesh, Arc<Image>)>,
     pieces: Vec<Vec<[f32; 3]>>,
@@ -678,7 +724,7 @@ fn add_type_iii(parts: &mut Parts, pass_left: bool, road_closed: bool, light: bo
             parts
                 .metal
                 .polygon(&back, Vec3::Z, &vec![[0.0, 0.0]; back.len()]);
-            parts.sign = Some((mesh, face.image.clone()));
+            parts.signs.push((mesh, face.image.clone()));
             // Its two brackets onto the rails.
             for x in [-12.0, 12.0] {
                 block(
@@ -1056,38 +1102,20 @@ fn arrow_lamps_model(lamps: &[Vec3], lit: bool) -> Option<Model> {
     .ok()
 }
 
-/// A trailer-mounted arrow board: the panel facing -Z with its lamps'
-/// hoods (the lamps are parts of their own), its mast, and the trailer
-/// behind it with its axle, wheels, fenders, levelling jacks, tongue and
-/// battery box under a solar panel.
+/// The trailer's deck (the top of its rails) and where the frame stands
+/// on it, inches.
+const DECK: f32 = 21.0;
+const FRAME_Z: f32 = 4.0;
+
+/// A trailer-mounted arrow board: its panel facing -Z, the lamps' hoods
+/// (the lamps are parts of their own), on the frame over the trailer.
 fn add_arrow_board(parts: &mut Parts) {
-    // The panel: black, 96 by 48, 2 deep, its face at z -1.
-    block(
-        &mut parts.rubber,
-        Vec3::new(0.0, PANEL_MIDDLE, 0.0),
-        Vec3::new(48.0, 24.0, 1.0),
+    add_panel(
+        parts,
+        PANEL_MIDDLE,
+        Vec2::new(48.0, 24.0),
+        PANEL_MIDDLE + 18.0,
     );
-    // A painted rim round it.
-    for (middle, half) in [
-        (
-            Vec3::new(0.0, PANEL_MIDDLE + 23.5, 0.0),
-            Vec3::new(48.4, 0.9, 1.3),
-        ),
-        (
-            Vec3::new(0.0, PANEL_MIDDLE - 23.5, 0.0),
-            Vec3::new(48.4, 0.9, 1.3),
-        ),
-        (
-            Vec3::new(47.5, PANEL_MIDDLE, 0.0),
-            Vec3::new(0.9, 24.4, 1.3),
-        ),
-        (
-            Vec3::new(-47.5, PANEL_MIDDLE, 0.0),
-            Vec3::new(0.9, 24.4, 1.3),
-        ),
-    ] {
-        block(&mut parts.orange, middle, half);
-    }
     for (c, r) in every_lamp() {
         let at = lamp_at(c, r, false);
         // An open hood round its top three quarters, shading it.
@@ -1109,53 +1137,143 @@ fn add_arrow_board(parts: &mut Parts) {
             );
         }
     }
-    // The frame behind it: two orange posts joined by cross rails, the
-    // panel bolted to the top two, braced back to the trailer.
-    let (deck, mast_z, post_x) = (21.0, 4.0, 16.0);
-    let post_top = PANEL_MIDDLE + 18.0;
-    for x in [-post_x, post_x] {
-        block(
-            &mut parts.orange,
-            Vec3::new(x, (deck + post_top) / 2.0, mast_z),
-            Vec3::new(1.5, (post_top - deck) / 2.0, 1.5),
-        );
-        rod(
-            &mut parts.orange,
-            Vec3::new(x, deck + 1.0, mast_z + 26.0),
-            Vec3::new(x, deck + 40.0, mast_z + 1.5),
-            1.0,
-        );
-    }
-    for y in [
-        deck + 8.0,
-        52.0,
-        78.0,
-        PANEL_MIDDLE - 14.0,
-        PANEL_MIDDLE + 14.0,
+    add_trailer(parts, true);
+}
+
+/// A black panel `half` inches each way round `middle` up, its face at z
+/// -1, in an orange rim, bolted to the frame: two orange posts up to
+/// `post_top` joined by cross rails, an X between the lower ones, braced
+/// back to the trailer.
+fn add_panel(parts: &mut Parts, middle: f32, half: Vec2, post_top: f32) {
+    block(
+        &mut parts.rubber,
+        Vec3::new(0.0, middle, 0.0),
+        Vec3::new(half.x, half.y, 1.0),
+    );
+    let (w, h) = (half.x + 0.4, half.y + 0.4);
+    for (at, size) in [
+        (
+            Vec3::new(0.0, middle + half.y - 0.5, 0.0),
+            Vec3::new(w, 0.9, 1.3),
+        ),
+        (
+            Vec3::new(0.0, middle - half.y + 0.5, 0.0),
+            Vec3::new(w, 0.9, 1.3),
+        ),
+        (Vec3::new(half.x - 0.5, middle, 0.0), Vec3::new(0.9, h, 1.3)),
+        (
+            Vec3::new(-half.x + 0.5, middle, 0.0),
+            Vec3::new(0.9, h, 1.3),
+        ),
     ] {
-        block(
-            &mut parts.orange,
-            Vec3::new(0.0, y, mast_z),
-            Vec3::new(post_x + 1.5, 1.25, 1.25),
-        );
+        block(&mut parts.orange, at, size);
     }
-    // An X between the lower rails stiffens it.
-    for (from, to) in [(-1.0, 1.0), (1.0, -1.0)] {
-        rod(
-            &mut parts.orange,
-            Vec3::new(from * post_x, deck + 9.0, mast_z),
-            Vec3::new(to * post_x, 77.0, mast_z),
-            0.6,
-        );
-    }
-    // The panel's brackets onto the top rails.
-    for y in [PANEL_MIDDLE - 14.0, PANEL_MIDDLE + 14.0] {
+    add_frame(parts, middle - half.y, post_top);
+    // Its brackets onto the frame's top rails.
+    for y in rail_pair(middle, half.y) {
+        frame_rail(parts, y);
         block(
             &mut parts.steel,
             Vec3::new(0.0, y, 2.0),
-            Vec3::new(post_x + 4.0, 1.5, 1.0),
+            Vec3::new((POST_X + 4.0).min(half.x - 1.0), 1.5, 1.0),
         );
     }
+    parts.pieces.push(box_points(
+        Vec3::new(0.0, middle, 0.0) * INCH,
+        Vec3::new(half.x + 0.5, half.y + 0.5, 1.5) * INCH,
+    ));
+}
+
+/// How far out the frame's posts stand, inches.
+const POST_X: f32 = 16.0;
+
+/// The two rails a panel `half_tall` round `middle` is bolted to.
+fn rail_pair(middle: f32, half_tall: f32) -> [f32; 2] {
+    let off = (half_tall - 10.0).max(half_tall * 0.5);
+    [middle - off, middle + off]
+}
+
+/// The frame: two orange posts from the deck to `post_top`, cross rails
+/// under `bottom` (the lowest panel's foot) with an X between them, and a
+/// brace from each post back to the trailer.
+fn add_frame(parts: &mut Parts, bottom: f32, post_top: f32) {
+    for x in [-POST_X, POST_X] {
+        block(
+            &mut parts.orange,
+            Vec3::new(x, (DECK + post_top) / 2.0, FRAME_Z),
+            Vec3::new(1.5, (post_top - DECK) / 2.0, 1.5),
+        );
+        rod(
+            &mut parts.orange,
+            Vec3::new(x, DECK + 1.0, FRAME_Z + 26.0),
+            Vec3::new(x, DECK + 40.0, FRAME_Z + 1.5),
+            1.0,
+        );
+    }
+    let (low, high) = (DECK + 8.0, bottom - 6.0);
+    for y in [low, (low + high) / 2.0, high] {
+        block(
+            &mut parts.orange,
+            Vec3::new(0.0, y, FRAME_Z),
+            Vec3::new(POST_X + 1.5, 1.25, 1.25),
+        );
+    }
+    for (from, to) in [(-1.0, 1.0), (1.0, -1.0)] {
+        rod(
+            &mut parts.orange,
+            Vec3::new(from * POST_X, low + 1.0, FRAME_Z),
+            Vec3::new(to * POST_X, high - 1.0, FRAME_Z),
+            0.6,
+        );
+    }
+}
+
+/// A rail across the frame at `y`, for a panel's or sign's brackets.
+fn frame_rail(parts: &mut Parts, y: f32) {
+    block(
+        &mut parts.orange,
+        Vec3::new(0.0, y, FRAME_Z),
+        Vec3::new(POST_X + 1.5, 1.25, 1.25),
+    );
+}
+
+/// A solar panel `size` inches round `middle`, tilted `tilt` degrees up
+/// from facing +Z (away from traffic, toward the sun): its frame and its
+/// cells.
+fn solar_panel(parts: &mut Parts, middle: Vec3, size: Vec2, tilt: f32) {
+    let tilt = tilt.to_radians();
+    let up = Vec3::new(0.0, tilt.sin(), -tilt.cos());
+    let n = Vec3::X.cross(up);
+    parts.metal.cuboid(
+        middle * INCH,
+        [Vec3::X, up, n],
+        [size.x / 2.0 * INCH, size.y / 2.0 * INCH, 0.6 * INCH],
+    );
+    let size = size - Vec2::splat(1.0);
+    let (image, uv) = cells(size);
+    let mut mesh = Mesh::default();
+    let face = middle + n * 0.62;
+    let corners = [
+        (-size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, -size.y / 2.0),
+        (size.x / 2.0, size.y / 2.0),
+        (-size.x / 2.0, size.y / 2.0),
+    ];
+    quad(
+        &mut mesh,
+        corners.map(|(x, y)| (face + Vec3::X * x + up * y) * INCH),
+        [n; 4],
+        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
+        n,
+    );
+    parts.cells = Some((mesh, image));
+}
+
+/// The two-wheel trailer the boards stand on: its rails, axle, wheels,
+/// fenders, levelling jacks, tongue and jack, and the battery box under a
+/// tilted solar panel.
+fn add_trailer(parts: &mut Parts, solar: bool) {
+    let (deck, mast_z) = (DECK, FRAME_Z);
     // The trailer: two rails and three cross members, 19 up.
     let (rail_x, back, front) = (22.0, -2.0, 66.0);
     for x in [-rail_x, rail_x] {
@@ -1273,49 +1391,385 @@ fn add_arrow_board(parts: &mut Parts) {
         Vec3::new(0.0, lid - 4.0, 63.2),
         Vec3::new(2.5, 1.5, 0.4),
     );
-    let tilt = 25.0_f32.to_radians();
-    let up = Vec3::new(0.0, tilt.sin(), -tilt.cos());
-    let n = Vec3::X.cross(up);
-    let panel = Vec3::new(0.0, lid + 7.0, 52.0);
-    for z in [44.0, 60.0] {
-        rod(
-            &mut parts.steel,
-            Vec3::new(0.0, lid + 0.8, z),
-            Vec3::new(0.0, lid + 7.0 - (z - 52.0) * tilt.tan(), z),
-            0.5,
+    if solar {
+        let tilt = 25.0_f32.to_radians();
+        for z in [44.0, 60.0] {
+            rod(
+                &mut parts.steel,
+                Vec3::new(0.0, lid + 0.8, z),
+                Vec3::new(0.0, lid + 7.0 - (z - 52.0) * tilt.tan(), z),
+                0.5,
+            );
+        }
+        solar_panel(
+            parts,
+            Vec3::new(0.0, lid + 7.0, 52.0),
+            Vec2::new(38.0, 24.0),
+            25.0,
         );
     }
-    parts.metal.cuboid(
-        panel * INCH,
-        [Vec3::X, up, n],
-        [19.0 * INCH, 12.0 * INCH, 0.6 * INCH],
-    );
-    let size = Vec2::new(37.0, 23.0);
-    let (image, uv) = cells(size);
-    let mut mesh = Mesh::default();
-    let face = panel + n * 0.62;
-    let corners = [
-        (-size.x / 2.0, -size.y / 2.0),
-        (size.x / 2.0, -size.y / 2.0),
-        (size.x / 2.0, size.y / 2.0),
-        (-size.x / 2.0, size.y / 2.0),
-    ];
-    quad(
-        &mut mesh,
-        corners.map(|(x, y)| (face + Vec3::X * x + up * y) * INCH),
-        [n; 4],
-        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
-        n,
-    );
-    parts.cells = Some((mesh, image));
     parts.pieces.push(box_points(
         Vec3::new(0.0, 22.0, 55.0) * INCH,
         Vec3::new(33.0, 22.0, 58.0) * INCH,
     ));
+}
+
+/// A message board's panel: 130 by 76 inches, its bottom 7 feet up.
+const MESSAGE_HALF: Vec2 = Vec2::new(65.0, 38.0);
+const MESSAGE_MIDDLE: f32 = 84.0 + 38.0;
+/// A speed trailer's white panel, and its display box on it.
+const SPEED_MIDDLE: f32 = 72.0;
+const SPEED_HALF: Vec2 = Vec2::new(19.0, 24.0);
+const SPEED_DISPLAY_MIDDLE: f32 = 65.0;
+const SPEED_DISPLAY_HALF: Vec2 = Vec2::new(17.5, 12.5);
+/// LED pixels' spacing, inches: seven rows make an 18 inch character.
+const LED_PITCH: f32 = 18.0 / 7.0;
+
+/// A character in five by seven LEDs, a row (its top first) to each byte,
+/// its leftmost LED the 16s bit; blank for one it doesn't know.
+fn glyph(c: char) -> [u8; 7] {
+    match c.to_ascii_uppercase() {
+        'A' => [14, 17, 17, 31, 17, 17, 17],
+        'B' => [30, 17, 17, 30, 17, 17, 30],
+        'C' => [14, 17, 16, 16, 16, 17, 14],
+        'D' => [30, 17, 17, 17, 17, 17, 30],
+        'E' => [31, 16, 16, 30, 16, 16, 31],
+        'F' => [31, 16, 16, 30, 16, 16, 16],
+        'G' => [14, 17, 16, 23, 17, 17, 15],
+        'H' => [17, 17, 17, 31, 17, 17, 17],
+        'I' => [14, 4, 4, 4, 4, 4, 14],
+        'J' => [7, 2, 2, 2, 2, 18, 12],
+        'K' => [17, 18, 20, 24, 20, 18, 17],
+        'L' => [16, 16, 16, 16, 16, 16, 31],
+        'M' => [17, 27, 21, 21, 17, 17, 17],
+        'N' => [17, 17, 25, 21, 19, 17, 17],
+        'O' => [14, 17, 17, 17, 17, 17, 14],
+        'P' => [30, 17, 17, 30, 16, 16, 16],
+        'Q' => [14, 17, 17, 17, 21, 18, 13],
+        'R' => [30, 17, 17, 30, 20, 18, 17],
+        'S' => [15, 16, 16, 14, 1, 1, 30],
+        'T' => [31, 4, 4, 4, 4, 4, 4],
+        'U' => [17, 17, 17, 17, 17, 17, 14],
+        'V' => [17, 17, 17, 17, 17, 10, 4],
+        'W' => [17, 17, 17, 21, 21, 21, 10],
+        'X' => [17, 17, 10, 4, 10, 17, 17],
+        'Y' => [17, 17, 17, 10, 4, 4, 4],
+        'Z' => [31, 1, 2, 4, 8, 16, 31],
+        '0' => [14, 17, 19, 21, 25, 17, 14],
+        '1' => [4, 12, 4, 4, 4, 4, 14],
+        '2' => [14, 17, 1, 2, 4, 8, 31],
+        '3' => [31, 2, 4, 2, 1, 17, 14],
+        '4' => [2, 6, 10, 18, 31, 2, 2],
+        '5' => [31, 16, 30, 1, 1, 17, 14],
+        '6' => [6, 8, 16, 30, 17, 17, 14],
+        '7' => [31, 1, 2, 4, 8, 8, 8],
+        '8' => [14, 17, 17, 14, 17, 17, 14],
+        '9' => [14, 17, 17, 15, 1, 2, 12],
+        '-' => [0, 0, 0, 31, 0, 0, 0],
+        '.' => [0, 0, 0, 0, 0, 12, 12],
+        ',' => [0, 0, 0, 0, 12, 4, 8],
+        '/' => [1, 2, 2, 4, 8, 8, 16],
+        '!' => [4, 4, 4, 4, 4, 0, 4],
+        '?' => [14, 17, 1, 2, 4, 0, 4],
+        ':' => [0, 12, 12, 0, 12, 12, 0],
+        '>' => [8, 4, 2, 1, 2, 4, 8],
+        '<' => [2, 4, 8, 16, 8, 4, 2],
+        '&' => [12, 18, 20, 8, 21, 18, 13],
+        '\'' => [4, 4, 8, 0, 0, 0, 0],
+        _ => [0; 7],
+    }
+}
+
+/// Which LEDs `text`'s lines (split at `|`, up to `lines` of `chars`
+/// characters, each centred) light: rows from the top, each `chars * 6
+/// - 1` across, two dark rows between lines.
+fn led_matrix(text: &str, chars: usize, lines: usize) -> Vec<Vec<bool>> {
+    let cols = chars * 6 - 1;
+    let mut rows = vec![vec![false; cols]; lines * 9 - 2];
+    for (line, words) in text.split('|').take(lines).enumerate() {
+        let words: Vec<char> = words.trim().chars().take(chars).collect();
+        let used = (words.len() * 6).saturating_sub(1);
+        let left = (cols - used) / 2;
+        for (k, &c) in words.iter().enumerate() {
+            for (r, bits) in glyph(c).into_iter().enumerate() {
+                for b in 0..5 {
+                    if bits & (16 >> b) != 0 {
+                        rows[line * 9 + r][left + k * 6 + b] = true;
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// An LED face showing `matrix`, its middle at `middle` (inches) facing
+/// -Z: each LED a round dot, lit amber or dark, a margin of one LED
+/// round them; lit ones glow.
+fn led_model(matrix: &[Vec<bool>], middle: Vec3) -> Option<Model> {
+    let (rows, cols) = (matrix.len(), matrix.first().map_or(0, Vec::len));
+    let per = 8;
+    let (w, h) = ((cols + 2) * per, (rows + 2) * per);
+    let mut base = Vec::with_capacity(w * h * 4);
+    let mut glow = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let (cx, cy) = (x / per, y / per);
+            let (fx, fy) = (
+                (x % per) as f32 + 0.5 - per as f32 / 2.0,
+                (y % per) as f32 + 0.5 - per as f32 / 2.0,
+            );
+            let r2 = fx * fx + fy * fy;
+            let dot = r2 < 7.5;
+            // A lit LED's glow fills most of its cell, so it reads from
+            // afar (and through the smaller pictures far off) as amber.
+            let lit = r2 < 13.0
+                && cx >= 1
+                && cy >= 1
+                && matrix
+                    .get(cy - 1)
+                    .and_then(|row| row.get(cx - 1))
+                    .copied()
+                    .unwrap_or(false);
+            let (b, g): ([u8; 3], [u8; 3]) = match (dot, lit) {
+                (_, true) => ([255, 160, 30], [255, 130, 10]),
+                (true, false) => ([42, 36, 28], [0; 3]),
+                _ => ([10, 10, 10], [0; 3]),
+            };
+            base.extend(b.into_iter().chain([255]));
+            glow.extend(g.into_iter().chain([255]));
+        }
+    }
+    let (base, glow) = (
+        Arc::new(Image::new(w as u32, h as u32, base)),
+        Arc::new(Image::new(w as u32, h as u32, glow)),
+    );
+    let half = Vec2::new(
+        (cols + 2) as f32 * LED_PITCH / 2.0,
+        (rows + 2) as f32 * LED_PITCH / 2.0,
+    );
+    let mut mesh = Mesh::default();
+    let at = |x: f32, y: f32, z: f32| (middle + Vec3::new(x, y, z)) * INCH;
+    // Its reader's right is -X; the picture's top row is its top.
+    quad(
+        &mut mesh,
+        [
+            at(half.x, -half.y, 0.0),
+            at(-half.x, -half.y, 0.0),
+            at(-half.x, half.y, 0.0),
+            at(half.x, half.y, 0.0),
+        ],
+        [-Vec3::Z; 4],
+        [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+        -Vec3::Z,
+    );
+    // A back, so the model isn't flat (a flat one isn't drawn).
+    let mut back = Mesh::default();
+    quad(
+        &mut back,
+        [
+            at(-half.x, -half.y, 0.1),
+            at(half.x, -half.y, 0.1),
+            at(half.x, half.y, 0.1),
+            at(-half.x, half.y, 0.1),
+        ],
+        [Vec3::Z; 4],
+        [[0.0; 2]; 4],
+        Vec3::Z,
+    );
+    let mut primitives = Vec::new();
+    primitives.extend(mesh.primitive(ModelMaterial {
+        name: "LedFace".to_owned(),
+        base_color: [1.0; 4],
+        roughness: 0.35,
+        base_color_texture: Some(base),
+        // Bright enough to read in daylight, as a real board's LEDs are.
+        emissive: [4.0; 3],
+        emissive_texture: Some(glow),
+        ..ModelMaterial::default()
+    }));
+    primitives.extend(back.primitive(ModelMaterial {
+        name: "LedBack".to_owned(),
+        base_color: [0.02, 0.02, 0.02, 1.0],
+        ..ModelMaterial::default()
+    }));
+    Model::from_primitives_with_copies(
+        primitives,
+        vec![box_points(
+            (middle + Vec3::Z * 0.05) * INCH,
+            Vec3::new(half.x, half.y, 0.05) * INCH,
+        )],
+    )
+    .ok()
+}
+
+/// A sign plate on a frame rail: `face` (inches round its middle) at
+/// `middle`, an aluminium back, two brackets.
+fn plate(parts: &mut Parts, face: &faces::Face, middle: Vec3) {
+    let at = |p: Vec2, z: f32| (middle + Vec3::new(-p.x, p.y, z)) * INCH;
+    let mut mesh = Mesh::default();
+    let front: Vec<Vec3> = face.outline.iter().map(|&p| at(p, 0.0)).collect();
+    let uvs: Vec<[f32; 2]> = face.outline.iter().map(|&p| face.uv.at(p)).collect();
+    mesh.polygon(&front, -Vec3::Z, &uvs);
+    let back: Vec<Vec3> = face.outline.iter().rev().map(|&p| at(p, 0.1)).collect();
+    parts
+        .metal
+        .polygon(&back, Vec3::Z, &vec![[0.0, 0.0]; back.len()]);
+    parts.signs.push((mesh, face.image.clone()));
+    // Two brackets behind it, back to the rail.
+    for x in [-8.0, 8.0] {
+        block(
+            &mut parts.steel,
+            middle + Vec3::new(x, 0.0, 1.6),
+            Vec3::new(1.0, face.size.y / 2.0 - 2.0, 1.4),
+        );
+    }
+}
+
+/// The first face of the sign `kind` says `text`.
+fn sign_face(kind: Kind, text: &str) -> Option<Arc<faces::Face>> {
+    faces::stack(&Spec {
+        kind,
+        text: text.to_owned(),
+        cross_street: String::new(),
+        left: false,
+        plaque: Plaque::None,
+        plaque_text: String::new(),
+        fluorescent: true,
+    })
+    .plates
+    .into_iter()
+    .next()
+    .map(|plate| plate.face)
+}
+
+/// A message board on its trailer (the message is a part of its own).
+fn add_message_board(parts: &mut Parts) {
+    let top = MESSAGE_MIDDLE + MESSAGE_HALF.y;
+    add_panel(parts, MESSAGE_MIDDLE, MESSAGE_HALF, top + 6.0);
+    // The solar panel over the board, on the posts, tilted to the sky.
+    for x in [-POST_X, POST_X] {
+        rod(
+            &mut parts.steel,
+            Vec3::new(x, top + 5.0, FRAME_Z),
+            Vec3::new(x * 0.8, top + SOLAR_RISE - 4.0, FRAME_Z + 6.0),
+            0.6,
+        );
+    }
+    solar_panel(
+        parts,
+        Vec3::new(0.0, top + SOLAR_RISE, FRAME_Z + 8.0),
+        Vec2::new(44.0, 28.0),
+        35.0,
+    );
+    add_trailer(parts, false);
+}
+
+/// How far over a message board's top its solar panel's middle is,
+/// inches.
+const SOLAR_RISE: f32 = 13.0;
+
+/// A radar speed trailer: a small white trailer and one white panel on
+/// a white mast, SPEED over the black display box (the speed is a part
+/// of its own), and the SPEED LIMIT sign over it with `limit_sign`.
+fn add_speed_trailer(parts: &mut Parts, limit: u32, limit_sign: bool) {
+    // The trailer: the boards' one, smaller, painted white.
+    let mut small = Parts::default();
+    add_trailer(&mut small, true);
+    let scale = SMALL_TRAILER;
+    parts.board.append_scaled(small.orange, scale);
+    parts.steel.append_scaled(small.steel, scale);
+    parts.rubber.append_scaled(small.rubber, scale);
+    parts.metal.append_scaled(small.metal, scale);
+    if let Some((mut mesh, image)) = small.cells {
+        let mut scaled = Mesh::default();
+        scaled.append_scaled(std::mem::take(&mut mesh), scale);
+        parts.cells = Some((scaled, image));
+    }
+    parts.pieces.extend(
+        small
+            .pieces
+            .into_iter()
+            .map(|piece| piece.into_iter().map(|p| p.map(|c| c * scale)).collect()),
+    );
+    // The mast, behind the panel.
+    let deck = DECK * scale;
+    let mast_z = 3.0;
+    block(
+        &mut parts.board,
+        Vec3::new(0.0, (deck + SPEED_MIDDLE) / 2.0, mast_z),
+        Vec3::new(1.6, (SPEED_MIDDLE - deck) / 2.0, 1.6),
+    );
+    // The panel: a white board, SPEED across its top, the display's black
+    // box under it.
+    block(
+        &mut parts.board,
+        Vec3::new(0.0, SPEED_MIDDLE, 0.0),
+        Vec3::new(SPEED_HALF.x, SPEED_HALF.y, 1.0),
+    );
+    let mut canvas = Canvas::new(SPEED_HALF * 2.0, 512, WHITE);
+    let edge = canvas::rect(-SPEED_HALF, SPEED_HALF);
+    let inner = canvas::rect(
+        -SPEED_HALF + Vec2::splat(0.8),
+        SPEED_HALF - Vec2::splat(0.8),
+    );
+    canvas.fill(&[edge], &[inner], [0.05, 0.05, 0.05]);
+    let display = speed_at() - Vec3::new(0.0, SPEED_MIDDLE, 0.0);
+    let (box_min, box_max) = (
+        Vec2::new(-SPEED_DISPLAY_HALF.x, display.y - SPEED_DISPLAY_HALF.y),
+        Vec2::new(SPEED_DISPLAY_HALF.x, display.y + SPEED_DISPLAY_HALF.y),
+    );
+    canvas.fill(&[canvas::rect(box_min, box_max)], &[], [0.03, 0.03, 0.03]);
+    let words = (SPEED_HALF.y + box_max.y) / 2.0;
+    canvas.text(
+        "SPEED",
+        Vec2::new(0.0, words),
+        6.0,
+        SPEED_HALF.x * 1.6,
+        [0.02, 0.02, 0.02],
+    );
+    let uv = canvas.uv_map();
+    let mut mesh = Mesh::default();
+    let at = |x: f32, y: f32| (Vec3::new(-x, SPEED_MIDDLE + y, -1.03)) * INCH;
+    let corners = [
+        (-SPEED_HALF.x, -SPEED_HALF.y),
+        (SPEED_HALF.x, -SPEED_HALF.y),
+        (SPEED_HALF.x, SPEED_HALF.y),
+        (-SPEED_HALF.x, SPEED_HALF.y),
+    ];
+    quad(
+        &mut mesh,
+        corners.map(|(x, y)| at(x, y)),
+        [-Vec3::Z; 4],
+        corners.map(|(x, y)| uv.at(Vec2::new(x, y))),
+        -Vec3::Z,
+    );
+    parts.signs.push((mesh, Arc::new(canvas.image())));
     parts.pieces.push(box_points(
-        Vec3::new(0.0, PANEL_MIDDLE, 0.0) * INCH,
-        Vec3::new(48.5, 24.5, 1.5) * INCH,
+        Vec3::new(0.0, SPEED_MIDDLE, 0.0) * INCH,
+        Vec3::new(SPEED_HALF.x, SPEED_HALF.y, 1.1) * INCH,
     ));
+    if limit_sign && let Some(face) = sign_face(Kind::SpeedLimit, &limit.to_string()) {
+        let y = SPEED_MIDDLE + SPEED_HALF.y + face.size.y / 2.0 + 2.0;
+        block(
+            &mut parts.board,
+            Vec3::new(0.0, y, mast_z),
+            Vec3::new(1.6, face.size.y / 2.0, 1.6),
+        );
+        plate(parts, &face, Vec3::new(0.0, y, -0.3));
+    }
+}
+
+/// How big the radar trailer is against the boards' trailer.
+const SMALL_TRAILER: f32 = 0.7;
+
+/// Where a message board's message goes and a speed trailer's speed.
+fn message_at() -> Vec3 {
+    Vec3::new(0.0, MESSAGE_MIDDLE, -1.05)
+}
+
+fn speed_at() -> Vec3 {
+    Vec3::new(0.0, SPEED_DISPLAY_MIDDLE, -1.1)
 }
 
 /// A roll-up sign: its fabric face (any sign, fluorescent orange for
@@ -1403,7 +1857,7 @@ fn add_roll_up(parts: &mut Parts, sign: Kind, left: bool) {
     parts
         .vinyl
         .polygon(&back, Vec3::Z, &vec![[0.0, 0.0]; back.len()]);
-    parts.sign = Some((mesh, face.image.clone()));
+    parts.signs.push((mesh, face.image.clone()));
     // The ribs across its back, corner to corner, in pockets.
     let (half_x, half_y) = (face.size.x / 2.0 - 1.0, (top - bottom) / 2.0 - 1.0);
     let centre = Vec2::new(0.0, (top + bottom) / 2.0);
@@ -1558,6 +2012,10 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
         Device::RumbleStrip => add_rumble_strip(&mut parts),
         Device::ArrowBoard => add_arrow_board(&mut parts),
         Device::RollUpSign => add_roll_up(&mut parts, settings.sign, settings.pass_left),
+        Device::MessageBoard => add_message_board(&mut parts),
+        Device::SpeedTrailer => {
+            add_speed_trailer(&mut parts, settings.speed_limit, settings.limit_sign)
+        }
     }
     let look = |material: Material, [r, g, b]: [f32; 3]| {
         crate::sketch::material_look(material, Color3::new(r, g, b))
@@ -1633,7 +2091,7 @@ pub(crate) fn device_model(settings: &DeviceSettings) -> Result<(Model, Vec<Lamp
                 .primitive(sheeting("WorkZoneRailSheeting", Some(picture))),
         );
     }
-    if let Some((mesh, picture)) = parts.sign.take() {
+    for (mesh, picture) in std::mem::take(&mut parts.signs) {
         let material = if settings.device == Device::RollUpSign {
             // Fluorescent vinyl gives back more than it's lit by in its own
             // colour: a little of its face glows.
@@ -1818,6 +2276,80 @@ pub(crate) fn make_device(
         }
         if !groups.is_empty() {
             signals.beacons.insert(id, groups);
+        }
+    }
+    // A message board's message (two in turn) or a speed trailer's
+    // speed (flashing over the limit): one LED face, its pictures swapped.
+    let shows = match settings.device {
+        Device::MessageBoard => {
+            let first = led_matrix(&settings.message, 8, 3);
+            let second = led_matrix(&settings.second_message, 8, 3);
+            let alternate = second.iter().flatten().any(|&lit| lit);
+            Some((
+                "Message",
+                message_at(),
+                first,
+                second,
+                if alternate {
+                    Pattern::Alternate
+                } else {
+                    Pattern::Steady
+                },
+            ))
+        }
+        Device::SpeedTrailer if settings.shown_speed > 0 => Some((
+            "SpeedDisplay",
+            speed_at(),
+            led_matrix(&settings.shown_speed.to_string(), 2, 1),
+            led_matrix("", 2, 1),
+            if settings.shown_speed > settings.speed_limit {
+                Pattern::Flash
+            } else {
+                Pattern::Steady
+            },
+        )),
+        _ => None,
+    };
+    if let Some((part_name, middle, first, second, pattern)) = shows {
+        let path = |matrix: &[Vec<bool>]| {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::hash::DefaultHasher::new();
+            matrix.hash(&mut hasher);
+            middle.to_array().map(f32::to_bits).hash(&mut hasher);
+            format!(":runtime/led-{:016x}.glb", hasher.finish())
+        };
+        let (lit, dark) = (path(&first), path(&second));
+        let mut made = None;
+        for (name, matrix) in [(&lit, &first), (&dark, &second)] {
+            if let Some(model) = led_model(matrix, middle) {
+                made.get_or_insert((Vec3::from(model.center), Vec3::from(model.size)));
+                signals.ensure(name, || model);
+            }
+        }
+        if let Some((center, size)) = made
+            && let Some(part) = add_result(
+                world,
+                id,
+                part_name,
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(lit.clone())),
+                    ("Position", place(center)),
+                    ("Orientation", orientation.clone()),
+                    ("Size", Value::Vector3(vector3(size))),
+                    ("CanCollide", Value::Bool(false)),
+                    ("CastShadow", Value::Bool(false)),
+                ],
+            )
+        {
+            results.push(part);
+            signals.beacons.entry(id).or_default().push(BeaconLamp {
+                part,
+                pattern,
+                dark,
+                lit,
+                shown: None,
+            });
         }
     }
     (results, vec![model_id], None)

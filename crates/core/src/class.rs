@@ -4662,6 +4662,16 @@ impl ClassName {
                 ("ArrowMode", enum_item("WorkZoneArrowMode", "FlashingArrow")),
                 // A roll-up sign's face.
                 ("Sign", enum_item("RoadSignKind", "RoadWorkAhead")),
+                // A message board's lines (split at |), and a second
+                // message shown in turn with it.
+                ("Message", Value::String("ROAD|WORK|AHEAD".to_owned())),
+                ("SecondMessage", Value::String(String::new())),
+                // A speed trailer's limit and the speed it shows (0:
+                // none), miles an hour.
+                ("SpeedLimit", Value::Number(25.0)),
+                ("ShownSpeed", Value::Number(0.0)),
+                // A SPEED LIMIT sign over a speed trailer's panel.
+                ("LimitSign", Value::Bool(false)),
                 // How brightly its bands and rails shine back at
                 // headlights.
                 ("Reflectivity", Value::Number(1.0)),

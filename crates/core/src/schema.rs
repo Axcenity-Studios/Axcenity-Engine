@@ -553,6 +553,8 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "RumbleStrip",
             "ArrowBoard",
             "RollUpSign",
+            "MessageBoard",
+            "SpeedTrailer",
         ],
     },
     PropertyEnum {
