@@ -2780,6 +2780,16 @@ pub trait MeshSource: Send + Sync {
     fn foliage(&self) -> &[[f32; 4]] {
         &[]
     }
+    /// One per position, or empty: where water gathers on the mesh (a
+    /// road's surface and curbs, from its model's `COLOR_0` marked
+    /// `axcenity_lowness`). `[0]` how low the corner lies, 0 (the crown)
+    /// to 1 (a curb's foot, the dip round a manhole), where rain puddles
+    /// first; `[1]` how worn by wheels it is; the rest unused. Each is 0
+    /// to 1; outside that is clamped. Left out for a mesh with
+    /// [`foliage`](Self::foliage).
+    fn lowness(&self) -> &[[f32; 4]] {
+        &[]
+    }
     /// For an animated mesh, one per position: up to 4 joints of the
     /// item's [`Skin`] the corner moves with, and in [`skin_weights`] how
     /// much each counts (all 0 for a corner that never moves). Empty for a
@@ -3042,6 +3052,21 @@ pub struct Material {
     pub clear_coat: f32,
     /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
     pub clear_coat_roughness: f32,
+    /// For a wire's tube, its radius in units (0: not a wire). Far away,
+    /// where the tube would be thinner than a pixel and break into dots,
+    /// it's drawn a pixel wide and blended by how much of that pixel the
+    /// real wire covers (shader.wgsl's `wire_spread`), so it stays a smooth
+    /// line that thins into the sky; it's drawn with the see-through items
+    /// for that, and still casts a solid shadow. The mesh's normals must
+    /// point out from the tube's middle. A solid material of the standard
+    /// shading only.
+    pub wire_radius: f32,
+    /// How brightly it shines straight back toward a light near the eye
+    /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
+    /// close to the camera, such as a car's headlights, light it up many
+    /// times over; the sun only a little. Standard shading only
+    /// (`docs/rendering/retroreflection.md`).
+    pub retroreflection: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -3451,6 +3476,8 @@ impl Default for Material {
             season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            wire_radius: 0.0,
+            retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),
             aging: None,
@@ -3606,6 +3633,10 @@ pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
 pub struct GrassField {
     /// The same for the same layer from frame to frame.
     pub id: u64,
+    /// The [`TerrainLayers::id`] of the terrain it grows in, whose ground
+    /// takes on the grass's colour where the grass thins out with distance
+    /// (`under_grass` in terrain.wgsl). 0 for none.
+    pub terrain: u64,
     pub ground: Arc<GrassGround>,
     pub look: GrassLook,
 }

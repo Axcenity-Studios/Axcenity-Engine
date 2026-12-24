@@ -39,21 +39,24 @@ fn fit(canvas: &Canvas, points: &mut [(Vec2, f32)]) {
     }
 }
 
-/// A crack's half-width along it: swelling and narrowing, tapered at
-/// both ends.
-fn widths(path: &[(Vec2, f32)], half: f32, seed: u64, taper_start: bool) -> Vec<(Vec2, f32)> {
+/// How wide a crack's tip stays, metres: a hairline, not a gap before it
+/// stops.
+const HAIRLINE: f32 = 0.0007;
+
+/// A crack's half-width along it: swelling and narrowing, thinning to a
+/// hairline at its end. Its start is as wide as where it starts: a branch
+/// leaves its crack at the width it has there (until 2026-12-24 branches
+/// tapered in from nothing, and sealed ones read as loose sticks beside
+/// their crack).
+fn widths(path: &[(Vec2, f32)], half: f32, seed: u64) -> Vec<(Vec2, f32)> {
     let length = path.last().map_or(1.0, |(_, along)| *along).max(1e-3);
     path.iter()
         .map(|(p, along)| {
             let t = along / length;
             let swell = 0.35 + 0.9 * fbm(along / 0.35, 0.0, 3, seed);
-            let start = if taper_start {
-                smooth(0.0, 0.12, t)
-            } else {
-                1.0
-            };
             let end = smooth(1.0, 0.7, t).powf(0.7);
-            (*p, half * swell * start * end)
+            let tip = HAIRLINE * (1.0 - end) * smooth(1.0, 0.96, t);
+            (*p, half * swell * end + tip)
         })
         .collect()
 }
@@ -70,7 +73,7 @@ pub(super) fn network(
     let (w, h) = (canvas.width_m(), canvas.height_m());
     let mains = spec.mains.0 + rng.below(spec.mains.1 - spec.mains.0 + 1);
     let mut drawn = Vec::new();
-    let mut queue: Vec<(Vec2, f32, f32, f32, bool, u32)> = Vec::new();
+    let mut queue: Vec<(Vec2, f32, f32, f32, u32)> = Vec::new();
     for k in 0..mains {
         let (start, heading) = match starts.get(k) {
             Some(start) => *start,
@@ -83,20 +86,19 @@ pub(super) fn network(
         let length = rng.range(spec.length.0, spec.length.1);
         let half = rng.range(spec.half.0, spec.half.1);
         // Each long crack grows both ways from where it started.
-        queue.push((start, heading, length * 0.55, half, false, 0));
+        queue.push((start, heading, length * 0.55, half, 0));
         queue.push((
             start,
             heading + std::f32::consts::PI,
             length * 0.45,
             half,
-            false,
             0,
         ));
     }
     let step = (canvas.mpp * 3.0).max(0.006);
-    while let Some((start, heading, length, half, taper, depth)) = queue.pop() {
+    while let Some((start, heading, length, half, depth)) = queue.pop() {
         let path = wander_path(rng, start, heading, length, spec.wander, spec.jag, step);
-        let mut points = widths(&path, half, rng.next(), taper);
+        let mut points = widths(&path, half, rng.next());
         fit(canvas, &mut points);
         strokes.add(canvas, &points, 0.12);
         if depth < 2 {
@@ -117,7 +119,6 @@ pub(super) fn network(
                     along + turn,
                     length,
                     width_there * rng.range(0.4, 0.8),
-                    true,
                     depth + 1,
                 ));
             }
@@ -253,12 +254,14 @@ pub(super) fn asphalt_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f3
     let mut rng = Rng::new(canvas.salt(), 1);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let mut strokes = Strokes::new(canvas);
+    // One crack, wandering and branching, thinning to hairlines: several
+    // crossing read as sticks laid over each other.
     let spec = Network {
-        mains: (1, 3),
-        length: (1.8, 3.6),
-        wander: 0.7,
+        mains: (1, 1),
+        length: (2.4, 3.8),
+        wander: 0.65,
         jag: 0.002,
-        half: (0.012, 0.028),
+        half: (0.016, 0.034),
         branching: 1.8,
         branch: (0.25, 1.1),
     };
@@ -418,29 +421,34 @@ pub(super) fn sealed_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32
     let mut rng = Rng::new(canvas.salt(), 3);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let mut cracks = Strokes::new(canvas);
+    // One crack, wandering and branching (see `asphalt_cracks`).
     let spec = Network {
-        mains: (2, 3),
-        length: (2.0, 3.6),
-        wander: 0.5,
+        mains: (1, 1),
+        length: (2.4, 3.8),
+        wander: 0.65,
         jag: 0.0015,
         half: (0.003, 0.006),
-        branching: 1.0,
-        branch: (0.3, 1.2),
+        branching: 1.4,
+        branch: (0.3, 1.0),
     };
     let paths = network(canvas, &mut rng, &mut cracks, &spec, &[]);
-    // The sealer laid over each crack: a wobbly band a few centimetres
-    // wide, squeegeed out thin at its edges, pooled at the joins.
+    // The sealer laid over the crack: a wobbly band a few centimetres
+    // wide, squeegeed out thin at its edges, as wide as the crack is (one
+    // band, narrowing along its branches, not a band of its own on each).
     let mut seal = Strokes::new(canvas);
+    let wide = rng.range(0.018, 0.03);
+    let widest = paths
+        .iter()
+        .flatten()
+        .fold(1e-4f32, |m, (_, half)| m.max(*half));
     for path in &paths {
-        let wide = rng.range(0.018, 0.03);
         let seed = rng.next();
-        let widest = path.iter().fold(1e-4f32, |m, (_, half)| m.max(*half));
         let points: Vec<(Vec2, f32)> = path
             .iter()
             .enumerate()
             .map(|(k, (p, half))| {
                 let wobble = 0.75 + 0.5 * fbm(k as f32 * 0.05, 0.0, 3, seed);
-                (*p, wide * wobble * smooth(0.0, 0.5, half / widest))
+                (*p, wide * wobble * smooth(0.0, 0.6, half / widest).sqrt())
             })
             .collect();
         seal.add(canvas, &points, 0.03);
@@ -465,7 +473,10 @@ pub(super) fn sealed_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32
             let color = srgb(12, 12, 13).lerp(srgb(52, 50, 48), dusty * 0.6);
             canvas.paint(i, smooth(0.0, -0.002, out), color, 0.22 + 0.45 * dusty);
             let lump = Canvas::noise_at(blobs, canvas.at(i), 0.015, 2);
-            canvas.raise(i, (0.0008 + 0.0012 * lump) * thick);
+            // A real band of tar, a couple of millimetres proud of the road.
+            let proud = (0.0012 + 0.0016 * lump) * thick;
+            canvas.raise(i, proud);
+            super::repairs::lift(canvas, i, proud);
             // Here and there the crack has opened again through it.
             let crack = cracks.edge(i);
             if crack < 0.0 && reopened[i] > 0.68 {

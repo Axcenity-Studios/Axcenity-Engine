@@ -8,8 +8,8 @@
 //! rules change. A changed chunk mesh keeps its key and gets a new
 //! version, so the renderer rewrites its GPU copy in place.
 //!
-//! Each chunk's level is picked first, then its mesh is built to meet its
-//! neighbours' levels (`terrain::mesh::side_lods`), so the surface has no
+//! Each chunk's level is picked first (full detail under a road, see
+//! [`road_footprints`]), then its mesh is built to meet its neighbours' levels (`terrain::mesh::side_lods`), so the surface has no
 //! cracks wherever two levels meet. A mesh takes well under a millisecond,
 //! so it's always built in the frame that draws it: a chunk is never left
 //! out, or drawn at a level its neighbours don't expect, while it waits.
@@ -512,6 +512,7 @@ impl TerrainCache {
         // First each chunk's level (`None` for one out of range), so each
         // chunk's mesh can meet its neighbours' with no cracks.
         let mut lods: Vec<Option<u32>> = vec![None; chunks_x * chunks_z];
+        let roads = road_footprints(world);
         for cz in 0..chunks_z {
             for cx in 0..chunks_x {
                 let rect = data.chunk_rect(cx, cz);
@@ -539,6 +540,13 @@ impl TerrainCache {
                 let offset = (camera.position - center).abs() - half;
                 let distance = offset.max(Vec3::ZERO).length();
                 let lod = mesh::lod_for_distance(distance, self.detail_distance);
+                // Under a road the ground is cut to just below its surface,
+                // and fewer samples would draw it up through the road.
+                let lod = if under_a_road(&roads, center, half) {
+                    0
+                } else {
+                    lod
+                };
                 lods[cz * chunks_x + cx] = Some(mesh::drawn_lod(&data, cx, cz, lod));
             }
         }
@@ -770,6 +778,13 @@ fn chunk_ground(
     }
 }
 
+/// The [`TerrainLayers::id`] of the Terrain `id`.
+pub(crate) fn layers_id(id: InstanceId) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    ("terrain layers", id).hash(&mut hasher);
+    hasher.finish()
+}
+
 /// How the Terrain `id`'s layers are drawn.
 fn layers_of(
     world: &World,
@@ -820,10 +835,8 @@ fn layers_of(
         ];
         keys.hash(&mut hasher);
     }
-    let mut id_hasher = DefaultHasher::new();
-    ("terrain layers", id).hash(&mut id_hasher);
     TerrainLayers {
-        id: id_hasher.finish(),
+        id: layers_id(id),
         key: hasher.finish(),
         layers,
         view,
@@ -966,6 +979,56 @@ impl TextureSource for WeightTexture {
     fn exact(&self) -> bool {
         self.exact
     }
+}
+
+/// Units round a road's pieces the ground under them is drawn in full
+/// detail: two samples of an ordinary terrain, so the cells where Apply's
+/// cut meets the ground round it are full detail too.
+const ROAD_MARGIN: f32 = 4.0;
+
+/// Where the roads are, from above: each piece a TerrainPath laid (its
+/// MeshParts' boxes, X and Z), grown by [`ROAD_MARGIN`]. Apply cuts the
+/// ground to just under a road's surface, and drawn with every 2nd or
+/// 16th sample the ground would cut across the road's edges, standing up
+/// through it in streaks (up to a few units on hills), so it's drawn in
+/// full detail there.
+fn road_footprints(world: &World) -> Vec<[f32; 4]> {
+    let mut out = Vec::new();
+    for path in world.all_below(world.workspace(), |class| {
+        class == axcenity_core::ClassName::TerrainPath
+    }) {
+        let Some(path) = world.get(path) else {
+            continue;
+        };
+        for &child in path.children() {
+            let Some(piece) = world.get(child) else {
+                continue;
+            };
+            if piece.class() != axcenity_core::ClassName::MeshPart {
+                continue;
+            }
+            let (Some(at), Some(size)) = (
+                piece.property("Position").and_then(Value::as_vector3),
+                piece.property("Size").and_then(Value::as_vector3),
+            ) else {
+                continue;
+            };
+            let (hx, hz) = (size.x / 2.0 + ROAD_MARGIN, size.z / 2.0 + ROAD_MARGIN);
+            out.push([at.x - hx, at.z - hz, at.x + hx, at.z + hz]);
+        }
+    }
+    out
+}
+
+/// Whether a chunk round `center`, `half` across each way, has any of
+/// `roads` ([`road_footprints`]) over it.
+fn under_a_road(roads: &[[f32; 4]], center: Vec3, half: Vec3) -> bool {
+    roads.iter().any(|&[x0, z0, x1, z1]| {
+        center.x + half.x >= x0
+            && center.x - half.x <= x1
+            && center.z + half.z >= z0
+            && center.z - half.z <= z1
+    })
 }
 
 /// Where `ray` first hits a Workspace Terrain: the Terrain, how far along
@@ -1191,6 +1254,72 @@ mod tests {
             .map(|at| at.z.to_bits())
             .collect();
         assert!(far.len() < 257, "{}", far.len());
+    }
+
+    #[test]
+    fn the_ground_under_a_road_is_drawn_in_full_detail_far_away() {
+        let (mut world, terrain) = world_with_terrain();
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        let cell = placement.cell_size(world.terrain(terrain).unwrap());
+        // The corners drawn over a spot near the terrain's far corner, from
+        // above it, in X.
+        let spot =
+            placement.position + Vec3::new(placement.size.x * 0.4, 0.0, placement.size.z * 0.4);
+        let across = |world: &World| {
+            let mut cache = TerrainCache::new();
+            cache.detail_distance = 10.0;
+            let mut items = Vec::new();
+            cache.draw_all(
+                world,
+                &Assets::default(),
+                &camera_at(placement.position - placement.size * 0.5 + Vec3::Y * 40.0),
+                &mut items,
+                &mut Vec::new(),
+            );
+            let mut xs: Vec<f32> = items
+                .iter()
+                .filter(|item| item.material.terrain.is_some())
+                .filter_map(|item| match &item.shape {
+                    Shape::Mesh(mesh) => Some((item.transform, mesh)),
+                    _ => None,
+                })
+                .flat_map(|(transform, mesh)| {
+                    mesh.positions()
+                        .iter()
+                        .map(move |&p| transform.transform_point3(Vec3::from(p)))
+                        .collect::<Vec<_>>()
+                })
+                .filter(|at| (at.x - spot.x).abs() <= 8.0 && (at.z - spot.z).abs() <= 8.0)
+                .map(|at| at.x)
+                .collect();
+            xs.sort_by(f32::total_cmp);
+            xs.dedup();
+            xs.len()
+        };
+        let coarse = across(&world);
+        // A road's piece over the spot.
+        let path = world.create(ClassName::TerrainPath).unwrap();
+        world.set_parent(path, Some(world.workspace())).unwrap();
+        let piece = world.create(ClassName::MeshPart).unwrap();
+        world.set_parent(piece, Some(path)).unwrap();
+        world
+            .set_property(
+                piece,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(spot.x, spot.y, spot.z)),
+            )
+            .unwrap();
+        world
+            .set_property(
+                piece,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(4.0, 1.0, 4.0)),
+            )
+            .unwrap();
+        let detailed = across(&world);
+        // Every sample across the spot (16 units), where far off fewer are.
+        assert!(detailed as f32 >= 16.0 / cell.x, "{coarse} -> {detailed}");
+        assert!(coarse * 2 <= detailed, "{coarse} -> {detailed}");
     }
 
     #[test]

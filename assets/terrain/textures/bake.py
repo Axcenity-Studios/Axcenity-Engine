@@ -80,6 +80,10 @@ AGENT = {"User-Agent": "axcenity-terrain-bake/1.0"}
 # of stripes where the map repeats across a field. The engine's own
 # variation (MacroVariation, AntiTiling) puts patches back that don't repeat.
 FLATTEN = 0.9
+# Sets whose normal map Poly Haven stores sRGB-encoded: Gravel Ground 01's
+# averages about (184, 183, 244), not (128, 128, 250), so read as it is
+# every stone leans 0.44 toward one corner. It is decoded to linear first.
+SRGB_NORMALS = {"gravel_ground_01"}
 
 
 def fetch(folder: Path, names: list[str]) -> None:
@@ -98,7 +102,23 @@ def fetch(folder: Path, names: list[str]) -> None:
 
 def load(folder: Path, set_id: str, suffix: str, mode: str) -> Image.Image:
     image = Image.open(folder / f"{set_id}_{suffix}_1k.jpg").convert(mode)
-    return image.resize((SIZE, SIZE), Image.LANCZOS) if image.size != (SIZE, SIZE) else image
+    image = image.resize((SIZE, SIZE), Image.LANCZOS) if image.size != (SIZE, SIZE) else image
+    return levelled(image, set_id in SRGB_NORMALS) if suffix == "nor_gl" else image
+
+
+def levelled(normal: Image.Image, srgb: bool) -> Image.Image:
+    """`normal` (an OpenGL normal map; `srgb` if it was stored sRGB-encoded)
+    with its average tilt taken out, renormalised. The engine turns each
+    hexagon of a ground's anti-tiling a quarter turn its own way, so a map
+    that leans as a whole lights one hexagon and shades the next: a
+    honeycomb across the field (Paul's first road, 2026-12-24, on Gravel)."""
+    values = np.asarray(normal, dtype=np.float32) / 255.0
+    if srgb:
+        values = np.where(values <= 0.04045, values / 12.92, ((values + 0.055) / 1.055) ** 2.4)
+    n = values * 2.0 - 1.0
+    n[..., :2] -= n[..., :2].reshape(-1, 2).mean(0)
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    return Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
 def flattened(image: Image.Image) -> Image.Image:

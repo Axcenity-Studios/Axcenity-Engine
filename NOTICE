@@ -99,6 +99,11 @@ metadata.
   https://github.com/google/fonts/tree/main/ofl/oswald. Licence:
   assets/fonts/Oswald-OFL.txt.
 
+- Overpass (Overpass-Bold.ttf in assets/fonts/). Copyright 2021 The Overpass
+  Project Authors (https://github.com/RedHatOfficial/Overpass). Source:
+  https://github.com/google/fonts/tree/main/ofl/overpass. Licence:
+  assets/fonts/Overpass-OFL.txt.
+
 - Plus Jakarta Sans (PlusJakartaSans-Bold.ttf in assets/fonts/). Copyright
   2020 The Plus Jakarta Sans Project Authors
   (https://github.com/tokotype/PlusJakartaSans). Source:
@@ -339,6 +344,81 @@ every set: CC0 1.0 Universal
   geometric_wallpaper_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   wainscoting_color.jpg, wainscoting_normal.jpg, wainscoting_rough_ao.jpg.
+
+Architectural materials
+-----------------------
+assets/architecture/ (built into the editor and written into a project when
+one is picked) are baked by bake.py from Poly Haven's
+(https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K JPEG
+photo sets: the colour, OpenGL normal, roughness and ambient occlusion maps,
+some brought to a light colour to be tinted; the large porcelain tile,
+polished concrete, metals and glass drawn by the script, and the
+travertine's joints and the epoxy's flakes drawn over their photos. Licence
+of every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- laminate_floor_02 by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/laminate_floor_02): light_oak_planks_color.jpg,
+  light_oak_planks_normal.jpg, light_oak_planks_rough_ao.jpg.
+- WoodFloor064 by Lennart Demes (https://ambientcg.com/a/WoodFloor064):
+  dark_walnut_planks_color.jpg, dark_walnut_planks_normal.jpg,
+  dark_walnut_planks_rough_ao.jpg.
+- herringbone_parquet by Jenelle van Heerden, Sergej Majboroda
+  (https://polyhaven.com/a/herringbone_parquet):
+  herringbone_parquet_color.jpg, herringbone_parquet_normal.jpg,
+  herringbone_parquet_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  large_porcelain_tile_color.jpg, large_porcelain_tile_normal.jpg,
+  large_porcelain_tile_rough_ao.jpg.
+- Tiles074 by Lennart Demes (https://ambientcg.com/a/Tiles074):
+  checkerboard_tile_color.jpg, checkerboard_tile_normal.jpg,
+  checkerboard_tile_rough_ao.jpg.
+- terracotta_floor_tiles by Dimitrios Savva
+  (https://polyhaven.com/a/terracotta_floor_tiles):
+  terracotta_tile_color.jpg, terracotta_tile_normal.jpg,
+  terracotta_tile_rough_ao.jpg.
+- Tiles071 by Lennart Demes (https://ambientcg.com/a/Tiles071):
+  hexagon_mosaic_color.jpg, hexagon_mosaic_normal.jpg,
+  hexagon_mosaic_rough_ao.jpg.
+- Travertine009 by Lennart Demes (https://ambientcg.com/a/Travertine009):
+  travertine_slab_color.jpg, travertine_slab_normal.jpg,
+  travertine_slab_rough_ao.jpg.
+- Carpet016 by Lennart Demes (https://ambientcg.com/a/Carpet016):
+  low_pile_carpet_color.jpg, low_pile_carpet_normal.jpg,
+  low_pile_carpet_rough_ao.jpg.
+- Carpet015 by Lennart Demes (https://ambientcg.com/a/Carpet015):
+  loop_carpet_color.jpg, loop_carpet_normal.jpg, loop_carpet_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  polished_concrete_color.jpg, polished_concrete_normal.jpg,
+  polished_concrete_rough_ao.jpg.
+- garage_floor by Jenelle van Heerden
+  (https://polyhaven.com/a/garage_floor): garage_epoxy_color.jpg,
+  garage_epoxy_normal.jpg, garage_epoxy_rough_ao.jpg.
+- linoleum_brown by Rob Tuytel (https://polyhaven.com/a/linoleum_brown):
+  vinyl_sheet_color.jpg, vinyl_sheet_normal.jpg, vinyl_sheet_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer):
+  painted_satin_wood_color.jpg, painted_satin_wood_normal.jpg,
+  painted_satin_wood_rough_ao.jpg.
+- oak_veneer_01 by Jenelle van Heerden
+  (https://polyhaven.com/a/oak_veneer_01): stained_oak_color.jpg,
+  stained_oak_normal.jpg, stained_oak_rough_ao.jpg.
+- american_walnut_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/american_walnut_veneer): dark_walnut_color.jpg,
+  dark_walnut_normal.jpg, dark_walnut_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  matte_black_metal_color.jpg, matte_black_metal_normal.jpg,
+  matte_black_metal_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  brushed_brass_color.jpg, brushed_brass_normal.jpg,
+  brushed_brass_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  brushed_stainless_color.jpg, brushed_stainless_normal.jpg,
+  brushed_stainless_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  clear_glass_color.jpg, clear_glass_normal.jpg, clear_glass_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  frosted_glass_color.jpg, frosted_glass_normal.jpg,
+  frosted_glass_rough_ao.jpg.
 
 Wear decals
 -----------

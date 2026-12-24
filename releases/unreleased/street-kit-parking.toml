@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Parking lot pieces: wheel stops, cart corral, pay station, EV charger, lot light, speed humps, clearance bar, pipe guards"
+details = "Terrain ▸ Street kit has a new Parking group, each at its real size: a precast wheel stop; a galvanized cart corral flared open at the front; a pay station with its screen, keypad, slots and blue P; an EV charging pedestal with a connector holstered each side and the cables hanging in loops; a parking lot light with two LED shoebox heads on a 7.5 m pole that light the lot at night; a speed hump and a speed table with yellow triangles and a dashed white crest; a yellow clearance bar whose board hangs at 2.1 m; and a yellow steel pipe guard."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

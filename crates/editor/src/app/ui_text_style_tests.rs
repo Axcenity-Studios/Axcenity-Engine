@@ -304,7 +304,7 @@ fn selected_text_in_the_typing_box_is_wrapped_in_rich_text_tags() {
     let output = designer_frame(&mut app, &ctx, &mut clock, size, Vec::new());
     let red = widget_named(
         &output,
-        "Colour: <font color=\"#ef476f\">",
+        "Color: <font color=\"#ef476f\">",
         ctx.pixels_per_point(),
     )
     .expect("the bar is over the box");
@@ -340,7 +340,7 @@ fn selected_text_in_the_typing_box_is_wrapped_in_rich_text_tags() {
 
     // The box being typed in shows the tags' styles, with the bar over it.
     if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) {
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         let frames = std::iter::repeat_n(Vec::new(), 3)
             // Snapshot frames are half a second apart: both clicks in one.
             .chain([vec![egui::Event::PointerMoved(at)]])
@@ -555,7 +555,7 @@ fn the_states_editor_writes_hover_and_pressed_rules_that_show_in_its_preview_and
     // The designer with the Hover tab picked and its eye on, to look at.
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) {
         act(&mut app, DesignerAction::Select(Some(play)));
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         app.ui_designer.show_in_state(UiState::Hover, true);
         crate::snapshot::snapshot_rendered(
             &folder.join("ui-designer-states.png"),
@@ -939,7 +939,7 @@ fn dragging_the_slice_editors_lines_changes_the_border_image_css() {
                 dragging: false,
             },
         );
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         crate::snapshot::snapshot_rendered(
             &folder.join("ui-designer-slice.png"),
             egui::vec2(1100.0, 1300.0),

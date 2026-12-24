@@ -7,7 +7,7 @@
 //! floor area, and dimensions round the outside faces. `plan_drawing.rs`
 //! paints it and picks from it.
 
-use axcenity_core::{InstanceId, World};
+use axcenity_core::{InstanceId, Value, World};
 use axcenity_procedural::floor_plan::{
     ColumnShape, DoorOperation, Layout, OpeningKind, Plan, StairShape, inner_point, swings,
 };
@@ -63,7 +63,11 @@ pub(crate) struct RoomLabel {
     pub id: InstanceId,
     pub name: String,
     pub area: f64,
+    /// Where its name and area are drawn: `middle` moved by the room's
+    /// LabelOffset.
     pub at: Vec2,
+    /// The room's middle, where the label sits until it's moved.
+    pub middle: Vec2,
     pub outline: Vec<Vec2>,
 }
 
@@ -380,9 +384,13 @@ impl Sheet {
             let Some(outline) = layout.room(plan, room.point) else {
                 continue;
             };
-            let name = world
-                .get(room.id)
-                .map_or(String::new(), |i| i.name().to_owned());
+            let instance = world.get(room.id);
+            let name = instance.map_or(String::new(), |i| i.name().to_owned());
+            let offset = match instance.and_then(|i| i.property("LabelOffset")) {
+                Some(Value::Vector2(v)) => Vec2::new(v.x, v.y),
+                _ => Vec2::ZERO,
+            };
+            let middle = label_middle(&outline, &self.swings, &self.shapes);
             let area = areas
                 .iter()
                 .find(|t| t.id == room.id)
@@ -391,7 +399,8 @@ impl Sheet {
                 id: room.id,
                 name,
                 area,
-                at: inner_point(&outline),
+                at: middle + offset,
+                middle,
                 outline,
             });
         }
@@ -541,6 +550,92 @@ pub(crate) fn inside(outline: &[Vec2], point: Vec2) -> bool {
         }
     }
     within
+}
+
+/// Where a room's label sits until it's moved: the point of `outline`
+/// furthest from its walls, the door swings and the stairs and columns in
+/// it (`swings`, `shapes`), and of those nearly as far, the one nearest
+/// the room's centre. A plain room's label is at its centre; one with a
+/// door swinging in moves off the arc.
+pub(crate) fn label_middle(outline: &[Vec2], swings: &[Swing], shapes: &[Shape]) -> Vec2 {
+    let fallback = inner_point(outline);
+    if outline.len() < 3 {
+        return fallback;
+    }
+    let centre = centroid(outline).filter(|&c| inside(outline, c));
+    let edges = |poly: &[Vec2], p: Vec2| {
+        (0..poly.len())
+            .map(|i| distance_to_segment(p, poly[i], poly[(i + 1) % poly.len()]))
+            .fold(f32::INFINITY, f32::min)
+    };
+    // The quarter circles doors swing through, as outlines.
+    let arcs: Vec<Vec<Vec2>> = swings
+        .iter()
+        .map(|swing| {
+            let (a, b) = (swing.from.normalize_or_zero(), swing.to.normalize_or_zero());
+            let mut arc = vec![swing.centre];
+            for i in 0..=8 {
+                let t = i as f32 / 8.0;
+                let d = a.lerp(b, t).normalize_or_zero();
+                arc.push(swing.centre + d * swing.radius);
+            }
+            arc
+        })
+        .collect();
+    let clearance = |p: Vec2| {
+        let mut clear = edges(outline, p);
+        for poly in arcs
+            .iter()
+            .map(Vec::as_slice)
+            .chain(shapes.iter().map(|s| s.corners.as_slice()))
+        {
+            if poly.len() < 3 {
+                continue;
+            }
+            clear = clear.min(if inside(poly, p) { 0.0 } else { edges(poly, p) });
+        }
+        clear
+    };
+    let (low, high) = outline.iter().fold(
+        (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+        |(lo, hi), &p| (lo.min(p), hi.max(p)),
+    );
+    const STEPS: usize = 32;
+    let size = high - low;
+    let mut spots: Vec<(Vec2, f32)> = Vec::new();
+    for i in 0..=STEPS {
+        for j in 0..=STEPS {
+            let p = low + size * Vec2::new(i as f32, j as f32) / STEPS as f32;
+            if inside(outline, p) {
+                spots.push((p, clearance(p)));
+            }
+        }
+    }
+    let centre_spot = centre.map(|c| (c, clearance(c)));
+    spots.extend(centre_spot);
+    let best = spots.iter().map(|s| s.1).fold(0.0, f32::max);
+    if best <= 0.0 {
+        return fallback;
+    }
+    let near = centre.unwrap_or(fallback);
+    spots
+        .into_iter()
+        .filter(|s| s.1 >= best * 0.85)
+        .min_by(|a, b| a.0.distance(near).total_cmp(&b.0.distance(near)))
+        .map_or(fallback, |s| s.0)
+}
+
+/// The middle of the area `outline` closes, if it has any.
+fn centroid(outline: &[Vec2]) -> Option<Vec2> {
+    let mut sum = Vec2::ZERO;
+    let mut twice_area = 0.0;
+    for i in 0..outline.len() {
+        let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+        let cross = a.perp_dot(b);
+        twice_area += cross;
+        sum += (a + b) * cross;
+    }
+    (twice_area.abs() > 1e-6).then(|| sum / (3.0 * twice_area))
 }
 
 fn distance_to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {

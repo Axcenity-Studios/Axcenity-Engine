@@ -830,7 +830,7 @@ fn outline_part(
 pub fn viewport_paint_and_overlay(
     ctx: &egui::Context,
     rect: egui::Rect,
-    camera: axcenity_render::Camera,
+    (camera, shown): (axcenity_render::Camera, axcenity_render::View),
     world: &World,
     assets: &axcenity_assets::Assets,
     brush: &MaskBrushState,
@@ -840,8 +840,8 @@ pub fn viewport_paint_and_overlay(
     }
     let width = rect.width().max(1.0);
     let height = rect.height().max(1.0);
-    let view = CameraView::new(camera, width / height);
-    let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+    let view = CameraView::with_view(camera, width / height, shown);
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, shown, rect);
     let project = |p: Vec3| -> Option<egui::Pos2> { screen.point(p) };
 
     let painter = ctx.layer_painter(egui::LayerId::new(

@@ -45,6 +45,13 @@ fn simulate_format_3_world() -> (World, Vec<(String, Vector3)>) {
 /// that engine). The Metal parts are dense now, so without the upgrade
 /// keeping their old properties the ball would knock the target less far,
 /// the dropped box would land differently and the wind would blow less.
+///
+/// Except MetalSlider: it lies 13 units downwind of the Ramp, and since
+/// parts are sheltered from the wind (climate stage 4, PR #807) the Ramp
+/// keeps some of the wind off it, so it slides less far than it did
+/// then. Its place is where it ends with that shelter. With the Ramp taken
+/// away it ends where the old engine put it (20.328312, 0.39766368,
+/// 2.9989216), so the upgrade itself still simulates the same.
 const BEFORE_PHASE_34: [(&str, Vector3); 7] = [
     ("RampBall", Vector3::new(5.0084047, 0.9986193, -4.3357863)),
     ("Target", Vector3::new(5.0128736, 0.9986193, -6.70073)),
@@ -52,17 +59,14 @@ const BEFORE_PHASE_34: [(&str, Vector3); 7] = [
     ("Stack", Vector3::new(-5.0042067, 0.9972394, 0.007871534)),
     ("Sheet", Vector3::new(13.841695, 0.09760466, 8.020891)),
     ("Slider", Vector3::new(20.001371, 1.1986202, 0.00031552312)),
-    (
-        "MetalSlider",
-        Vector3::new(20.328312, 0.39766368, 2.9989216),
-    ),
+    ("MetalSlider", Vector3::new(20.21383, 0.39766362, 3.00027)),
 ];
 
 /// How far (units, on any axis) a part may be from [`BEFORE_PHASE_34`].
 /// Rapier isn't bit-for-bit the same on every CPU: the positions were
 /// recorded on another computer, and a Mac running that same pre-Phase 34
 /// engine puts the Target 0.002 away. Without the upgrade the parts end
-/// 0.29 (MetalSlider) to 9.5 (Target) units away, so this still catches it.
+/// 0.19 (MetalSlider) to 9.5 (Target) units away, so this still catches it.
 const BEFORE_PHASE_34_TOLERANCE: f32 = 0.01;
 
 #[test]

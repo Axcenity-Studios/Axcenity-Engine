@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Editor no longer freezes opening a large project with ray tracing on while the Assets panel draws its pictures"
+details = "With ray tracing on, opening a large project while the Assets panel drew its 3D tile pictures could freeze the editor on the loading screen for good, because two threads handed work to the graphics card at the same moment. They now take turns."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Trim & doors in the material picker** (`editor` `app/architectural_materials.rs` `Shelf::Trim`, `assets/architecture/`), stage 2 of Paul's 2026-12-24 materials list: painted wood, stained oak and dark walnut (Poly Haven CC0 veneers, grain turned to run across every map so it follows a baseboard), matte black powder-coated metal, brushed brass and brushed stainless (drawn, metalness 1 in the packed map's blue), and clear and frosted glass (drawn; `Entry::opacity` writes the material file's `opacity`, 0.15 and 0.85: the renderer doesn't blur what's behind see-through parts, so frosted glass is nearly opaque to read as frosted). Wood and brushed metal run their grain along the part: `turn_grain` (called from `material_files::take_material`, so the dropper and a drop both do it) sets TextureRotation 90 on a part taller than wide and deep and still at 0; a part already turned keeps its turn. `docs/editor/building.md`.

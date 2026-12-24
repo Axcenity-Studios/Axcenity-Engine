@@ -431,6 +431,20 @@ impl EditorApp {
             .size(type_scale::CAPTION)
             .color(palette.text_weak),
         );
+        ui.add_space(space::S);
+        let row = ui.add_enabled(
+            appearance.status_bar,
+            egui::Checkbox::new(&mut appearance.next_step, tr("Say what to do next")),
+        );
+        found(ui, &row, "Say what to do next");
+        ui.label(
+            egui::RichText::new(tr(
+                "The status bar starts with one sentence on what to click or drag now with \
+                 the tool in use, and which keys change it.",
+            ))
+            .size(type_scale::CAPTION)
+            .color(palette.text_weak),
+        );
         ui.add_space(space::L);
         self.ribbon_tabs_section(ui, &palette);
         ui.add_space(space::L);
@@ -728,9 +742,9 @@ impl EditorApp {
             (
                 &mut o.clearances,
                 icons::RULER,
-                tr_key("Show clearances"),
+                tr_key("Show code checks"),
                 tr_key(
-                    "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+                    "Floor plans' door swings and opening widths, their stairs' risers, treads and headroom, rooms' ceilings and ways in and out, against common building-code limits (design hints, not a code review).",
                 ),
             ),
         ];

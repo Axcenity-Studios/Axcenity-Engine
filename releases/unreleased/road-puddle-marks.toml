@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Rain gathers in roads' gutters and wheel paths"
+details = "Roads now tell the renderer where they lie low, so puddles form first against the curb and in the wheel paths, and the crown and curb tops stay dry."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

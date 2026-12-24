@@ -87,7 +87,10 @@ impl CaptureTargets {
                 view_formats: &[],
             })
         };
-        let read_usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        // Read back, and read by the Sketch view's ink (`sketch.rs`).
+        let read_usage = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::TEXTURE_BINDING;
         let depth_texture = texture("capture depth", DEPTH_TARGET, read_usage);
         let normal_texture = texture("capture normals", NORMAL_TARGET, read_usage);
         let label_texture = texture("capture labels", LABEL_TARGET, read_usage);
@@ -149,7 +152,7 @@ impl CaptureTargets {
     pub(super) fn read(&self, device: &wgpu::Device, ids: Vec<u64>) -> Capture {
         let (width, height) = (self.size.0.max(1), self.size.1.max(1));
         for buffer in &self.reads {
-            buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+            crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |result| {
                 result.expect("could not read the capture back");
             });
         }

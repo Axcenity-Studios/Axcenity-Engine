@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 96] = [
+pub(super) const GROUPS: [(&str, &[&str]); 97] = [
     (
         tr_key("Appearance"),
         &[
@@ -282,6 +282,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
         &[
             "SunMode",
             "ClockTime",
+            "SunDeclination",
             "Date",
             "GeographicLatitude",
             "GeographicLongitude",
@@ -414,14 +415,32 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Biome",
             "Day",
             "ClockRunning",
-            "DayLength",
+            "DaysPerYear",
             "LengthUnit",
             "Seed",
         ],
     ),
+    // How real time runs the day and the night, and the seasons' sun.
+    (
+        tr_key("Day and Night"),
+        &[
+            "DayLength",
+            "DaytimeScale",
+            "NightScale",
+            "EndlessDay",
+            "EndlessNight",
+            "SeasonalDaylight",
+        ],
+    ),
     (
         tr_key("Drives"),
-        &["DrivesClock", "DrivesClouds", "DrivesWind", "DrivesLeaves"],
+        &[
+            "DrivesClock",
+            "DrivesWeather",
+            "DrivesClouds",
+            "DrivesWind",
+            "DrivesLeaves",
+        ],
     ),
     (
         tr_key("Temperature"),
@@ -462,6 +481,13 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Temperature",
             "CurrentSeason",
             "SeasonProgress",
+            "Year",
+            "DayOfYear",
+            "DayOfSeason",
+            "IsDaytime",
+            "SunriseTime",
+            "SunsetTime",
+            "DaylightHours",
             "Storming",
             "SnowDepth",
             "CanopySnowDepth",
@@ -698,10 +724,26 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Water",
             "WaterLevel",
             "WaterColor",
+            // A WaterVolume's tint over its water colour, and how see-through.
+            "Color",
+            "Transparency",
             "WaterClarity",
             "WaterCurrent",
             "Swimmable",
             "Priority",
+            // A WaterVolume's part look settings that water doesn't use,
+            // folded under this section's Advanced (`WATER_UNUSED`).
+            "Material",
+            "MaterialVariant",
+            "BlueprintTexture",
+            "Metalness",
+            "Roughness",
+            "EmissiveColor",
+            "Emission",
+            "CastShadow",
+            "WeatherSurface",
+            "TerrainBlend",
+            "DetailScale",
         ],
     ),
     // A Terrain's or WaterVolume's waves, the long swell under them, and
@@ -1162,6 +1204,9 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                     && !instance.class().is_light()
                     && !instance.class().is_joint()
                     && instance.class() != ClassName::Terrain
+                    // A WaterVolume's tint and fade are in Water; the rest
+                    // of a part's look doesn't apply to it.
+                    && (*title != "Appearance" || instance.class() != ClassName::WaterVolume)
             }
             _ => true,
         })
@@ -1244,11 +1289,57 @@ fn laid_out(instance: &Instance, layout: &super::labels::Layout) -> Vec<Section>
 /// The title of the section that holds rare settings.
 pub(super) const ADVANCED: &str = tr_key("Advanced");
 
+/// A part's look rows that a WaterVolume, drawn as water, doesn't use.
+const WATER_UNUSED: &[&str] = &[
+    "Material",
+    "MaterialVariant",
+    "BlueprintTexture",
+    "Metalness",
+    "Roughness",
+    "EmissiveColor",
+    "Emission",
+    "CastShadow",
+    "WeatherSurface",
+    "TerrainBlend",
+    "DetailScale",
+];
+
+/// Whether `name` is something `class` works out while the game runs and
+/// scripts only read (a Climate's Now section: the temperature, season,
+/// day, snow on the ground): shown as text, not as a control to drag.
+pub fn is_readout(class: ClassName, name: &str) -> bool {
+    class == ClassName::Climate
+        && matches!(
+            name,
+            "Temperature"
+                | "CurrentSeason"
+                | "SeasonProgress"
+                | "Storming"
+                | "Year"
+                | "DayOfYear"
+                | "DayOfSeason"
+                | "IsDaytime"
+                | "SunriseTime"
+                | "SunsetTime"
+                | "DaylightHours"
+                | "SnowDepth"
+                | "CanopySnowDepth"
+                | "LeafColor"
+                | "LeafFall"
+                | "LeafLitter"
+        )
+}
+
 /// Whether `name` on a `class` is a rare setting, shown in the Advanced
 /// section instead of its group (the list Paul approved, 2026-11-10).
 pub fn is_advanced(class: ClassName, name: &str) -> bool {
     if let Some(rare) = super::labels::is_rare(class, name) {
         return rare;
+    }
+    // A WaterVolume is drawn as water: a part's look (material, shine,
+    // glow, shadow) doesn't change it, so those fold away under Other.
+    if class == ClassName::WaterVolume && WATER_UNUSED.contains(&name) {
+        return true;
     }
     let names: &[&str] = if class.is_base_part() {
         &[
@@ -1462,6 +1553,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
                 .property("SunMode")
                 .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Simple"))
         }
+        // The geographic sun's declination comes from its Date.
+        (ClassName::Lighting, "SunDeclination") => instance
+            .property("SunMode")
+            .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Geographic")),
         (
             ClassName::Lighting,
             "ExposureCompensation"
@@ -1490,7 +1585,14 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         }
         // A stopped clock has no day length; leaves it doesn't drive keep
         // their Season's own.
-        (ClassName::Climate, "DayLength") => off("ClockRunning"),
+        (ClassName::Climate, "DayLength" | "EndlessDay" | "EndlessNight") => off("ClockRunning"),
+        // An endless daytime or night has no pace.
+        (ClassName::Climate, "DaytimeScale") => off("ClockRunning") || !off("EndlessDay"),
+        (ClassName::Climate, "NightScale") => off("ClockRunning") || !off("EndlessNight"),
+        // The seasons' sun goes with the clock it drives.
+        (ClassName::Climate, "SeasonalDaylight") => off("DrivesClock"),
+        // Clouds follow the storms, which come with the weather.
+        (ClassName::Climate, "DrivesClouds") => off("DrivesWeather"),
         (
             ClassName::Climate,
             "LeafTurnTemperature"
@@ -1636,6 +1738,8 @@ fn drives(kind: &str, name: &str) -> bool {
 pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
     Some(match (class, name) {
         // One row for both ends of what automatic exposure may do.
+        (ClassName::WaterVolume, "Color") => tr_key("Tint"),
+        (class, "Disabled") if class.is_seat() => tr_key("Enabled"),
         (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),
         (ClassName::Lighting, "Exposure") => tr_key("Fixed Exposure"),
         (ClassName::Lighting, "PostProcessingEnabled") => tr_key("Post-processing"),
@@ -1875,6 +1979,9 @@ fn turn_label(name: &str) -> Option<&'static str> {
 /// Climbing and Camera.
 fn controller_label(name: &str) -> Option<&'static str> {
     Some(match name {
+        // The mode it's in now (Walk, Run, Crouch): "Movement" again under
+        // the Movement heading read twice.
+        "Movement" => tr_key("Mode"),
         "CrouchSpeedScale" => tr_key("Crouch Speed"),
         "SnowSpeedScale" => tr_key("Snow Slowdown"),
         "SwimVerticalSpeed" => tr_key("Dive Speed"),

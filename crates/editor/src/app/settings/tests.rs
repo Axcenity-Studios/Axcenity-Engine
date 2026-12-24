@@ -715,10 +715,15 @@ fn the_layout_page_lists_ribbon_tabs_and_has_no_panel_checkboxes() {
         .into_iter()
         .map(|(label, _)| label)
         .collect();
-    // The status bar's switch (V22) is the page's own, not a panel's.
+    // The status bar's switches (V22 and what to do next) are the page's
+    // own, not a panel's.
     assert_eq!(
         checkboxes,
-        ["Show the status bar", "Fold the sidebar to its icons"]
+        [
+            "Show the status bar",
+            "Say what to do next",
+            "Fold the sidebar to its icons"
+        ]
     );
     let edit = labelled(Role::Button)
         .into_iter()
@@ -786,10 +791,18 @@ fn the_layout_page_draws_in_both_themes() {
 /// every language, since translations run longer than English, and with
 /// the assistant's model form open.
 ///
-/// It switches the interface language, which is one setting for the whole
-/// program: run it in its own process, as `cargo nextest` does.
+/// It switches the interface language on its own thread only
+/// (`axcenity_locale::on_this_thread`): the language is one setting for the
+/// whole program, and under `cargo test`, which runs tests side by side in
+/// one process, other tests saw this one's Chinese or German (the state
+/// machine tests missed the words they look for, the texture memory row
+/// read "自动（4096 MB）").
 #[test]
 fn settings_window_fits_its_top_bar_on_every_page_in_every_language() {
+    axcenity_locale::on_this_thread(settings_window_fits_in_every_language);
+}
+
+fn settings_window_fits_in_every_language() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
     app.settings.open = true;

@@ -1162,6 +1162,47 @@ impl Context {
         });
     }
 
+    /// Fires `event` of `instance` with `args` as script values (an
+    /// `Enum.Season` item, numbers), such as the Climate's `SeasonChanged`.
+    pub fn fire_instance_event_values(
+        &self,
+        world: &mut World,
+        instance: InstanceId,
+        event: &'static str,
+        args: &[axcenity_core::Value],
+    ) {
+        with_world(&self.lua, world, || {
+            if instance::world(&self.lua).is_ok_and(|world| world.contains(instance)) {
+                let values: mlua::Result<Vec<mlua::Value>> = args
+                    .iter()
+                    .map(|value| crate::types::value_to_lua(&self.lua, value))
+                    .collect();
+                if let Ok(values) = values {
+                    let owner = events::Owner::Instance(instance);
+                    events::fire(&self.lua, owner, event, mlua::Variadic::from_iter(values));
+                }
+            }
+        });
+    }
+
+    /// Fires the Climate `climate`'s `GetTimeSignal(hour)` handlers for
+    /// each time its clock passed going from `from` to `to` (game days).
+    pub fn fire_clock_times(&self, world: &mut World, climate: InstanceId, from: f64, to: f64) {
+        let owner = events::Owner::Instance(climate);
+        let minutes = events::clock_minutes(&self.lua, owner);
+        if minutes.is_empty() {
+            return;
+        }
+        with_world(&self.lua, world, || {
+            for minute in minutes {
+                let hour = f64::from(minute) / 60.0;
+                if crate::climate_events::passed(from, to, hour) {
+                    events::fire_event(&self.lua, owner, events::Event::ClockTime(minute), hour);
+                }
+            }
+        });
+    }
+
     /// Frame step 1 on the client: the frame's input.
     pub fn fire_input(&self, world: &mut World, events: &[InputEvent]) {
         with_world(&self.lua, world, || input::fire_input(&self.lua, events));

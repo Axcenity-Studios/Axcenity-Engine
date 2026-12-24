@@ -112,6 +112,8 @@ mod ray_sway;
 mod ray_tracing;
 mod realtime_gi;
 mod screen_reflections;
+#[cfg(feature = "debug-views")]
+mod sketch;
 mod skinning;
 mod snow_caps;
 mod sprites;
@@ -120,6 +122,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain;
 mod terrain_blend;
+mod terrain_grass;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
@@ -1378,7 +1381,7 @@ impl Renderer {
             &window,
             (self.config.width, self.config.height),
         );
-        self.scene.queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(&self.scene.queue, [encoder.finish()]);
         self.scene.queue.present(frame);
         self.present_wait = acquiring.elapsed();
     }
@@ -1648,7 +1651,13 @@ impl TextureRenderer {
         // The capture draws with the debug views' batches, after a view of
         // its own kind (one that draws batches).
         let drawing =
-            shown.filter(|view| !matches!(view, DebugView::RayHits | DebugView::PathTraced));
+            // The Sketch view's capture has no normal maps in it.
+            shown.filter(|view| {
+                !matches!(
+                    view,
+                    DebugView::RayHits | DebugView::PathTraced | DebugView::Sketch
+                )
+            });
         self.scene
             .set_debug_view(Some(drawing.unwrap_or(DebugView::Unlit)));
         if let Some(debug) = &mut self.scene.debug_views {
@@ -1732,8 +1741,8 @@ impl TextureRenderer {
             },
             self.texture.size(),
         );
-        self.scene.queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        crate::gpu_lock::submit(&self.scene.queue, [encoder.finish()]);
+        crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |result| {
             result.expect("could not read the texture back");
         });
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();

@@ -121,7 +121,7 @@ impl Finish {
     /// What the editor calls it.
     pub fn label(self) -> &'static str {
         match self {
-            Finish::Default => "Same as the house",
+            Finish::Default => "Match house",
             Finish::Plain => "Plain wall",
             Finish::Brick => "Red brick",
             Finish::LapSiding => "Lap siding",

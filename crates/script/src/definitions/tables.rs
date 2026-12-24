@@ -5082,7 +5082,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::FloorPlan,
         Function {
             name: "GetQuantities",
-            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give meters, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.",
+            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give meters, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material, a door and window `schedule` (alike openings counted, with their names as marks) and `phaseTotals` (walls, openings, floor area and stairs added up by renovation phase: Existing, Demolish, New; each wall, room, opening, stair and railing also has its `phase`). The editor's Quantities panel shows the same figures.",
             params: &[("unit", "string?")],
             returns: "{[string]: any}",
         },
@@ -5403,6 +5403,51 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.",
             params: &[("day", "number?")],
             returns: "{ SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetDate",
+            doc: "The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as \"Spring 3, Year 1, 06:30\", ready to show players.",
+            params: &[("day", "number?")],
+            returns: "{ Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetSunTimes",
+            doc: "When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.",
+            params: &[("day", "number?")],
+            returns: "(number, number, number)",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "SetTime",
+            doc: "Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.",
+            params: &[("hour", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetTimeSignal",
+            doc: "A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.",
+            params: &[("hour", "number")],
+            returns: "Signal",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "AtTime",
+            doc: "Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).",
+            params: &[("hour", "number"), ("handler", "(hour: number) -> ()")],
+            returns: "Connection",
         },
     ),
     (

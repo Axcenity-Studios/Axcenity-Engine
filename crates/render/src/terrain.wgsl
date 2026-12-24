@@ -28,6 +28,19 @@ struct TerrainLayer {
     aging: vec4<f32>,
 }
 
+// A grass layer as the ground under it reads it. Must match `GrassFarRaw`
+// in renderer/terrain_grass.rs.
+struct GrassFar {
+    // rgb: the grass's colour seen from afar (linear), w: how fast it
+    // hides the ground as more of it grows.
+    color: vec4<f32>,
+    // x: the distance it starts to thin out at, y: where only its sparse
+    // last tufts are left, z: the share of its colour the ground takes
+    // nearer than x, w: the most of the ground it hides (it hides
+    // w * (1 - exp(-color.w * cover)) where `cover` of it grows).
+    reach: vec4<f32>,
+}
+
 // Must match `TerrainUniform` in renderer/terrain.rs.
 struct Terrain {
     layers: array<TerrainLayer, 8>,
@@ -45,6 +58,10 @@ struct Terrain {
     // 0 when it ages, y the ground, z how high damp rises, w the seed and
     // what's under the paint). All 0 for none.
     aging_place: vec4<f32>,
+    // Its grass layers (`under_grass`), all 0 for none, and the world X
+    // and Z to `grass_cover`'s coordinates (u = x * xy.x + zw.x).
+    grass: array<GrassFar, 4>,
+    grass_place: vec4<f32>,
 }
 
 @group(1) @binding(0) var splat_low: texture_2d<f32>;
@@ -55,6 +72,8 @@ struct Terrain {
 @group(1) @binding(5) var normal_layers: texture_2d_array<f32>;
 @group(1) @binding(6) var surface_layers: texture_2d_array<f32>;
 @group(1) @binding(7) var<uniform> terrain: Terrain;
+// How much of each grass layer grows at each sample, a channel a layer.
+@group(1) @binding(8) var grass_cover: texture_2d<f32>;
 
 struct TerrainIn {
     @location(0) position: vec3<f32>,
@@ -507,6 +526,34 @@ fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
     return mix(spring, season_colour(SEASON_STRAW, color, GROUND_SEASON.z), dry);
 }
 
+// The ground's colour `color` under the terrain's grass, `cover` (how much
+// of each layer grows here) and `distance` from the camera: x the colour,
+// y how much of the grass's it took. Grass is drawn only round the camera
+// and thins out farther off (grass_place.wgsl), and its blades are darker
+// and greener than most ground under them, so where it ended the ground
+// went a step lighter, a dark patch with a hard edge that moved with the
+// camera seen from up high (Overgrown Street, Paul 2026-12-24). So the
+// ground takes on the grass's colour as the grass thins out, and past
+// where it ends all of it: a field reads as grass at every distance. Near
+// the camera it takes only a little, where the blades hide it anyway.
+fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32) -> vec4<f32> {
+    var tint = vec3<f32>(0.0);
+    var share = 0.0;
+    for (var i = 0u; i < 4u; i++) {
+        let layer = terrain.grass[i];
+        let far = smoothstep(layer.reach.x, layer.reach.y, distance);
+        let hides = layer.reach.w * (1.0 - exp(-layer.color.w * cover[i]));
+        let s = hides * mix(layer.reach.z, 1.0, far);
+        tint += layer.color.rgb * s;
+        share += s;
+    }
+    if share > 1.0 {
+        tint /= share;
+        share = 1.0;
+    }
+    return vec4<f32>(color * (1.0 - share) + tint, share);
+}
+
 fn height_ramp(t: f32) -> vec3<f32> {
     let low = mix(vec3<f32>(0.05, 0.15, 0.6), vec3<f32>(0.15, 0.6, 0.25), smoothstep(0.0, 0.35, t));
     let mid = mix(low, vec3<f32>(0.85, 0.75, 0.25), smoothstep(0.35, 0.7, t));
@@ -605,6 +652,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // anything branches, as WGSL requires.
     let low = textureSample(splat_low, splat_sampler, in.uv);
     let high = textureSample(splat_high, splat_sampler, in.uv);
+    let grassy = textureSample(grass_cover, splat_sampler,
+        in.world_position.xz * terrain.grass_place.xy + terrain.grass_place.zw);
     // Below 100% render scale, the layers' mips are the output's pixels'
     // (`mip_bias` in shader.wgsl): the rate across the screen shrinks by
     // the bias.
@@ -658,6 +707,12 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             shading_normal = normalize(in.axis_x * b.x + in.axis_y * b.y + in.axis_z * b.z);
         }
         base_color = seasoned_ground(base_color, in.world_position.xz);
+        // Under grass, its colour from afar; flatter and rougher with it,
+        // as grass seen from afar is.
+        let grassed = under_grass(base_color, grassy, distance_to_camera);
+        base_color = grassed.rgb;
+        shading_normal = normalize(mix(shading_normal, n, grassed.w));
+        roughness = mix(roughness, 0.9, grassed.w);
         if view == 3u {
             var debug = vec3<f32>(0.0);
             for (var i = 0u; i < count; i++) {

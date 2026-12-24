@@ -75,7 +75,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
-            Overlay::Clearances => "Clearances",
+            Overlay::Clearances => "Code Checks",
         }
     }
 
@@ -178,9 +178,15 @@ pub(super) enum Command {
     Input,
     CloseProject,
     Import,
+    /// File > Export as Model…: the selection (or the world) as a .glb or
+    /// .obj for other programs (`app/export_model.rs`).
+    ExportModel,
     /// File > Export Quantities as CSV… / JSON…: the Quantities panel's
     /// takeoff written to a file.
     ExportQuantities(QuantitiesFormat),
+    /// File > Export > Print Floor Plan…: the building's levels laid out
+    /// on paper, saved as PDF or SVG (`app/plan_print.rs`).
+    PrintFloorPlan,
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -292,10 +298,14 @@ pub(super) enum Command {
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
+    /// Check Overlaps (the Measure group's Overlaps).
+    CheckOverlaps,
     /// A review pin (the Measure group's Pin).
     AddPin,
     /// The Measure tool's path kept as Dimensions.
     KeepDimensions,
+    /// The Phases window (the Measure group's Phases).
+    Phases,
     /// The review kit's panel (the Measure group's Review Panel).
     InsertReviewKit,
     MakeDrivable,
@@ -318,6 +328,10 @@ pub(super) enum Command {
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
     SwitchDebris(axcenity_procedural::debris::Environment),
+    /// Terrain ▸ Street kit: that piece (`street_kit::KIT`'s name), a span
+    /// along from the selected pole and strung to it, or in front of the
+    /// camera.
+    InsertStreetPiece(&'static str),
     /// Insert ▸ Decals: a wear decal (a crack, a worn line, a stain...).
     InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
     /// Insert ▸ Decals ▸ Road Wear scatter palette.
@@ -616,6 +630,21 @@ impl EditorApp {
             when(editing, not_editing),
         );
         add(
+            Command::ExportModel,
+            tr_key("Export as Model…"),
+            tr_key("File"),
+            &[
+                "glb",
+                "gltf",
+                "obj",
+                "blender",
+                "sketchup",
+                "export building",
+            ],
+            None,
+            when(editing, not_editing),
+        );
+        add(
             Command::ExportQuantities(QuantitiesFormat::Csv),
             tr_key("Export Quantities as CSV…"),
             tr_key("File"),
@@ -628,6 +657,22 @@ impl EditorApp {
             tr_key("Export Quantities as JSON…"),
             tr_key("File"),
             &["takeoff", "bill of materials"],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::PrintFloorPlan,
+            tr_key("Print Floor Plan…"),
+            tr_key("File"),
+            &[
+                "pdf",
+                "svg",
+                "sheet",
+                "drawing",
+                "plot",
+                "export plan",
+                "blueprint",
+            ],
             None,
             when(project, tr_key("Open a project first.")),
         );
@@ -1568,6 +1613,21 @@ impl EditorApp {
             }),
         );
         add(
+            Command::Phases,
+            tr_key("Phases"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "renovation",
+                "existing",
+                "demolish",
+                "demolition",
+                "new construction",
+                "phase",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
             Command::InsertReviewKit,
             tr_key("Review Panel"),
             &ribbon(tr_key("Measure")),
@@ -1603,6 +1663,21 @@ impl EditorApp {
             ],
             None,
             when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::CheckOverlaps,
+            tr_key("Overlaps"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "interference",
+                "clash",
+                "collision",
+                "intersect",
+                "check",
+                "overlapping parts",
+            ],
+            None,
+            Ok(()),
         );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
@@ -1716,6 +1791,23 @@ impl EditorApp {
                 &tr_args("Insert {what}", &[("what", &tr(kind.name()))]),
                 &ribbon(tr_key("Nature")),
                 &[kind.name(), "Rocks and wood", "debris", "rock", "wood"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for piece in axcenity_procedural::street_kit::KIT {
+            let label = super::street_kit::label(piece.name);
+            add(
+                Command::InsertStreetPiece(piece.name),
+                &tr_args("Insert {what}", &[("what", &tr(label))]),
+                &ribbon(tr_key("Street kit")),
+                &[
+                    label,
+                    piece.name,
+                    "street kit",
+                    "utility pole",
+                    "power line",
+                ],
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
@@ -1905,6 +1997,8 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
+            crate::viewport::floor_plan::PlanTool::Gutter,
+            crate::viewport::floor_plan::PlanTool::Downspout,
         ] {
             let label = tool.label();
             add(
@@ -2052,7 +2146,9 @@ impl EditorApp {
             Command::Input => self.input_settings.open = true,
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
+            Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
+            Command::PrintFloorPlan => self.open_print_window(ctx),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),
@@ -2221,6 +2317,10 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_debris(kind, near);
             }
+            Command::InsertStreetPiece(piece) if !playing => {
+                let near = self.selected;
+                self.insert_street_piece(piece, near);
+            }
             Command::DebrisPalette(environment) if !playing => {
                 self.new_debris_palette(environment);
             }
@@ -2249,12 +2349,14 @@ impl EditorApp {
             Command::Road(preset) if !playing => self.toggle_road_tool(preset),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
+            Command::CheckOverlaps => self.check_overlaps(ctx),
             Command::AddPin if !playing => {
                 self.add_pin();
             }
             Command::KeepDimensions if !playing => {
                 self.keep_dimensions();
             }
+            Command::Phases if !playing => self.toggle_phases(ctx),
             Command::InsertReviewKit if !playing => self.insert_review_kit(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
@@ -2299,6 +2401,7 @@ impl EditorApp {
             Command::Insert(_)
             | Command::InsertTree(_)
             | Command::InsertDebris(_)
+            | Command::InsertStreetPiece(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)
             | Command::InsertWearDecal(_)
@@ -2320,6 +2423,7 @@ impl EditorApp {
             | Command::Section
             | Command::AddPin
             | Command::KeepDimensions
+            | Command::Phases
             | Command::InsertReviewKit
             | Command::MakeDrivable
             | Command::InsertScript(_)

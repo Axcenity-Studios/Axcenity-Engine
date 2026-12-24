@@ -23,8 +23,8 @@ use axcenity_editor_tools::brush_stroke::{
 };
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame;
-use axcenity_render::glam::{Vec2, Vec3};
-use axcenity_scene::{CameraView, Ray, pick_surface};
+use axcenity_render::glam::Vec3;
+use axcenity_scene::{Ray, pick_surface};
 use eframe::egui;
 
 use crate::theme::{self, icons};
@@ -576,13 +576,20 @@ fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
             ui.checkbox(&mut style.steady, "").on_hover_text(tr(
                 "The brush trails behind the mouse on a string, so lines come out smooth",
             ));
-            ui.add_enabled(
-                style.steady,
-                egui::Slider::new(&mut style.steady_length, 5.0..=200.0).suffix(" pt"),
-            )
-            .on_hover_text(tr(
-                "How long the string is: longer is smoother but lags more",
-            ));
+            // The shared slider fills what's left of the row, so the row
+            // fits a narrow Properties column.
+            ui.add_enabled_ui(style.steady, |ui| {
+                numeric::slider(
+                    ui,
+                    "style.steady_length",
+                    &mut style.steady_length,
+                    5.0..=200.0,
+                    "pt",
+                )
+                .on_hover_text(tr(
+                    "How long the string is: longer is smoother but lags more",
+                ));
+            });
         });
         ui.end_row();
     }
@@ -606,7 +613,7 @@ fn look_color(look: &Look, plain: egui::Color32) -> egui::Color32 {
 pub fn overlay(
     ctx: &egui::Context,
     rect: egui::Rect,
-    camera: axcenity_render::Camera,
+    (camera, view): (axcenity_render::Camera, axcenity_render::View),
     world: &World,
     assets: &axcenity_assets::Assets,
     parts: &[InstanceId],
@@ -622,8 +629,8 @@ pub fn overlay(
         .and_then(|stroke| stroke.path.as_ref());
     // The ring is where the brush is: behind the mouse with Steady.
     let at = path.map_or(pointer, BrushStroke::brush);
-    let spot = spot_at(world, assets, camera, rect, at, parts)?;
-    let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+    let spot = spot_at(world, assets, (camera, view), rect, at, parts)?;
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
     let painter = ctx
         .layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
@@ -693,20 +700,17 @@ pub fn overlay(
 }
 
 /// What the brush is over at `at`, a position in the Scene view's
-/// `rect`.
+/// `rect`, seen by `camera` through `view` (as the Scene view draws it).
 pub fn spot_at(
     world: &World,
     assets: &axcenity_assets::Assets,
-    camera: axcenity_render::Camera,
+    (camera, view): (axcenity_render::Camera, axcenity_render::View),
     rect: egui::Rect,
     at: egui::Pos2,
     parts: &[InstanceId],
 ) -> Option<Spot> {
-    let width = rect.width().max(1.0);
-    let height = rect.height().max(1.0);
-    let view = CameraView::new(camera, width / height);
-    let uv = Vec2::new((at.x - rect.left()) / width, (at.y - rect.top()) / height);
-    spot(world, assets, view.ray(uv), parts)
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
+    spot(world, assets, screen.ray(at), parts)
 }
 
 /// The dabs a stroke lays this frame, on the view: from its path as the

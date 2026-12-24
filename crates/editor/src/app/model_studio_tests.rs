@@ -576,7 +576,7 @@ fn a_hidden_layer_stays_out_of_the_saved_maps_and_is_still_there_after_reopening
 fn a_sculpted_face_made_low_poly_and_baked_writes_maps_a_meshpart_draws_once_saved() {
     let folder = copy_of_example("touched", "studio-bake");
     let mut app = EditorApp::new(Some(&folder));
-    app.model_studio = crate::model_studio::bake_tests::sculpted_face_studio();
+    *app.model_studio = crate::model_studio::bake_tests::sculpted_face_studio();
     app.model_studio.bake.target = 4000;
     app.model_studio.make_low_poly();
     app.model_studio.bake.settings.size = 512;
