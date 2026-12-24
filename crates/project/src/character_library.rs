@@ -448,6 +448,19 @@ mod tests {
         let _ = fs::remove_dir_all(&project);
     }
 
+    /// A tool: what opening the project in `AXCENITY_REFRESH_PROJECT` (a
+    /// copy, since it is written to) in the editor brings up to date.
+    #[test]
+    #[ignore = "tool: AXCENITY_REFRESH_PROJECT=<copy of a project> -- --ignored refresh_a_project"]
+    fn refresh_a_project() {
+        let Some(project) = std::env::var_os("AXCENITY_REFRESH_PROJECT") else {
+            eprintln!("skipped: set AXCENITY_REFRESH_PROJECT");
+            return;
+        };
+        let refreshed = refresh_character_packages_from(Path::new(&project), &shipped()).unwrap();
+        eprintln!("brought up to date: {refreshed:?}");
+    }
+
     /// The whole library, as Character Studio's own folder takes it; an
     /// older copy of a file is brought up to date and the folder's own
     /// files are left alone.
