@@ -992,9 +992,24 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 ),
             );
             let mut percent = (options.tire_wear * 100.0).round() as i32;
-            if axcenity_editor_kit::numeric::slider(ui, "tire wear", &mut percent, 0..=100, "%")
-                .changed()
-            {
+            let own = (RoadOptions::of(options.kind).tire_wear * 100.0).round() as i32;
+            // As wide as Wear's box over it.
+            let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+            let changed = ui
+                .allocate_ui(size, |ui| {
+                    ui.set_max_width(COMPACT_BOX);
+                    axcenity_editor_kit::numeric::scrub(
+                        ui,
+                        "tire wear",
+                        &mut percent,
+                        0..=100,
+                        "%",
+                        Some(own),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
                 options.tire_wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
             }
             ui.end_row();
