@@ -913,7 +913,11 @@ const WATER_STIR_EVERY: f32 = 5.0;
 const WATER_STIR_LIFE: f32 = 2.4;
 const WATER_STIR_SPEED: f32 = 0.55;
 const WATER_STIR_WAVE: f32 = 0.16;
-const WATER_STIR_HEIGHT: f32 = 0.004;
+// High enough that a young ring tilts the surface by about 0.35 (its
+// slope) and one a second old by 0.1: at 0.004, faded by the square of its
+// life, rings a second old tilted it by 0.03 and barely showed (the PC run,
+// 2026-12-24: 59 pixels of 102,400 changed).
+const WATER_STIR_HEIGHT: f32 = 0.009;
 // `water_hash` from 0 to 1.
 fn stir_hash(cell: vec2<i32>) -> f32 {
     return 0.5 + 0.5 * water_hash(cell);
@@ -948,7 +952,7 @@ fn water_stirs(rest: vec2<f32>, time: f32, look: WaterLook, footprint: f32) -> v
                 continue;
             }
             let life = 1.0 - age / WATER_STIR_LIFE;
-            let height = WATER_STIR_HEIGHT * life * life
+            let height = WATER_STIR_HEIGHT * life
                 * inverseSqrt(1.0 + WATER_STIR_SPEED * age / WATER_STIR_WAVE);
             let envelope = exp(-(s * s) / (width * width));
             let along = height * envelope

@@ -344,11 +344,33 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Rings of ripples 0.16 units long fade out where a pixel spans more
+    // than about a tenth of that, as in a game a few metres off, so this
+    // frame is finer than the others: at 96 pixels the stirs faded away
+    // and none showed (the PC run, 2026-12-24).
+    const STIR_SIZE: u32 = 320;
+    let mut renderer = TextureRenderer::new(&device, &queue, STIR_SIZE, STIR_SIZE);
     renderer.set_graphics(&graphics());
     let calm = still([0.02, 0.1, 0.12], 4.0);
     let at = |renderer: &mut TextureRenderer, look: Water, time: f32| {
         let mut list = murky_pool(look, 1.0);
+        // A finely striped floor under it, which the rings bend as they
+        // pass: the pool's own stripes are 2 units apart, and a ring moves
+        // what's seen through it by a few hundredths of a unit.
+        for stripe in -40..40 {
+            list.items.push(DrawItem {
+                transform: Mat4::from_scale_rotation_translation(
+                    Vec3::new(0.08, 0.02, 40.0),
+                    glam::Quat::IDENTITY,
+                    Vec3::new(stripe as f32 * 0.2 + 0.1, -0.99, 0.0),
+                ),
+                material: Material {
+                    base_color: [0.0; 3],
+                    ..Material::default()
+                },
+                ..item(Shape::Block, Vec3::ZERO, 1.0)
+            });
+        }
         // Close over it, so rings a few units across are many pixels wide.
         list.camera = Camera {
             position: Vec3::new(0.0, 4.0, 4.0),
@@ -368,13 +390,23 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         ..calm
     };
     let first = at(&mut renderer, stirred, 3.0);
+    // To judge the rings by eye: raw 320 × 320 RGBA frames, still and
+    // stirred over a second and a half.
+    if let Some(folder) = std::env::var_os("AXCENITY_WATER_PICTURES") {
+        let folder = std::path::Path::new(&folder);
+        std::fs::write(folder.join("still.rgba"), &quiet).unwrap();
+        for time in [3.0, 3.5, 4.0, 4.5] {
+            let frame = at(&mut renderer, stirred, time);
+            std::fs::write(folder.join(format!("stirred-{time:.1}.rgba")), frame).unwrap();
+        }
+    }
     let changed = |a: &[u8], b: &[u8]| {
         a.chunks(4)
             .zip(b.chunks(4))
             .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6))
             .count()
     };
-    let area = (SIZE * SIZE) as usize;
+    let area = (STIR_SIZE * STIR_SIZE) as usize;
     assert!(
         changed(&quiet, &first) * 50 > area,
         "rings show: {}",
@@ -384,6 +416,7 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         changed(&first, &at(&mut renderer, stirred, 4.1)) * 50 > area,
         "and spread"
     );
+    eprintln!("stirred {} of {area} pixels", changed(&quiet, &first));
     assert!(
         first == at(&mut renderer, stirred, 3.0),
         "the same at the same time"
