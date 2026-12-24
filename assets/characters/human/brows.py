@@ -65,12 +65,14 @@ MARK = "axcenity_brows"
 VERSION = 3
 #: The brows' alpha cut-off: where the painting's faint hairs still count
 #: (0.35 with `eyebrow008`, whose hairs are fainter).
-CUTOFF = 0.48
+CUTOFF = 0.5
 #: The painting drawn on the cards, and the cards' own (whose layout the
 #: base's brows have).
-PAINTING, CARDS = "eyebrow002", "eyebrow008"
+PAINTING, CARDS = "eyebrow008", "eyebrow008"
 #: The painting's colour (sRGB): the Hair model's starting colour.
 COLOUR = (72, 50, 38)
+#: The colour's share at a hair's faint edge and at its core.
+HAIR_LIGHT, HAIR_DARK = 1.35, 0.55
 #: How thick the painted brow is kept, at its inner end and at its tail
 #: (a share of the painting's): laid over Paul's faces (2026-12-24) ours
 #: drew nearly twice as thick at the inner end, a heavy, blunt head that
@@ -84,13 +86,13 @@ THICK_INNER, THICK_TAIL = 0.8, 1.0
 #: the inner end: at 0.62 thick the brows read as pencil lines beside the
 #: full, soft brows of Paul's photos, which he had asked for thicker and
 #: less patchy (2026-12-24 04:59Z).
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 1.15, 0.2
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 1.0, 0.25
 #: The inner end tapered: its thickness there this share of the rest of
 #: the brow's, growing to all of it over `TAPER_OVER` of the brow. Beside
 #: Paul's Happy (2026-12-24) our inner ends were thick, blunt and dark,
 #: and the smile read as stern; his taper and are lighter (faded in over
 #: a fifth of the brow, not 8 %).
-INNER_TAPER, TAPER_OVER = 0.65, 0.3
+INNER_TAPER, TAPER_OVER = 0.85, 0.3
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -160,7 +162,12 @@ def thinner(alpha):
     out = np.zeros_like(alpha)
     height, width = alpha.shape
     rows = np.arange(height, dtype=np.float64)
-    for top, bottom in ((0, height // 2), (height // 2, height)):
+    # The two brows split at the emptiest row between them (`eyebrow008`'s
+    # upper brow crosses the map's middle).
+    rows_sum = alpha.astype(np.float64).sum(axis=1)
+    quarter = height // 4
+    split = quarter + int(np.argmin(rows_sum[quarter:height - quarter]))
+    for top, bottom in ((0, split), (split, height)):
         part = alpha[top:bottom].astype(np.float64)
         weight = part.sum(axis=0)
         columns = np.nonzero(weight > weight.max() * 0.02)[0]
@@ -230,7 +237,12 @@ def painting_on_cards(assets, size):
                       + source[y1, x0] * (1 - fx) * fy + source[y1, x1] * fx * fy)
             alpha[inside] = sample[inside]
     rgba = np.empty((size, size, 4), np.uint8)
-    rgba[..., :3] = COLOUR
+    # Each hair darkest at its core and lighter toward its faint edges, so
+    # the hairs show apart: in one flat colour, with alpha alone, the brows
+    # read as smooth smears beside the near-black, many-toned painting
+    # Paul locked (the coordinator, 2026-12-24).
+    shade = HAIR_LIGHT - (HAIR_LIGHT - HAIR_DARK) * (alpha / 255.0)
+    rgba[..., :3] = np.clip(np.array(COLOUR, np.float32) * shade[..., None] + 0.5, 0, 255).astype(np.uint8)
     rgba[..., 3] = np.clip(alpha + 0.5, 0, 255).astype(np.uint8)
     return rgba
 

@@ -62,7 +62,6 @@ sys.path.insert(0, HERE)
 
 from brows import part, write_positions  # noqa: E402
 from correctives import smooth  # noqa: E402
-from mouth import depth_map  # noqa: E402
 from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
 
@@ -98,14 +97,16 @@ WIDER, WIDER_FROM, WIDER_OVER = 0.005, 0.012, 0.01
 FORWARD, FORWARD_SPREAD = 0.004, 0.025
 
 
-#: The teeth's map times this (sRGB): the enamel `mouth.py` paints read as a
-#: flat, bright white beside Paul's teeth, which are a warmer ivory a little
-#: darker than the lips' highlights.
-ENAMEL_TINT = np.array([0.96, 0.94, 0.89])
-#: The teeth further back darker (their share of light kept at
-#: `BACK_DEPTH` behind the front teeth, on top of `mouth.py`'s): Paul's
-#: smile darkens toward the corners, ours stayed bright to the last tooth.
-BACK_DARKEST, BACK_DEPTH = 0.6, 0.025
+#: The teeth's map times this (sRGB). A warmer tint (0.92, 0.89, 0.84, for
+#: Paul's ivory) read yellow and dull beside the teeth of the Excited and
+#: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
+#: ivory is kept.
+ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
+#: The teeth further back darker: their share of light kept from
+#: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (on top of
+#: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
+#: bright to the last tooth.
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.6, 0.012, 0.014
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
@@ -314,6 +315,52 @@ def without_spots(rgb):
     return np.where(enamel[..., None] > 0, lifted, rgb)
 
 
+def back_light(model, size=512):
+    """The share of light each texel of the teeth keeps, by how far out
+    from the middle its point is (`BACK_FROM`, over `BACK_OVER`): by its
+    depth behind the front, each tooth's outer face and its sides took
+    different shares, and the back teeth showed hard-edged grey patches.
+    Texels no triangle covers take their neighbours' (they bleed into
+    mips)."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Teeth")
+    primitive = mesh["primitives"][0]
+    points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    uvs = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64) * size
+    triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+    out = np.full((size, size), -1.0)
+    for a, b, c in triangles:
+        ua, ub, uc = uvs[a], uvs[b], uvs[c]
+        x0, y0 = np.floor(np.minimum(np.minimum(ua, ub), uc)).astype(int)
+        x1, y1 = np.ceil(np.maximum(np.maximum(ua, ub), uc)).astype(int)
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, size - 1), min(y1, size - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        ys, xs = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+        p = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], axis=1)
+        d = (ub[1] - uc[1]) * (ua[0] - uc[0]) + (uc[0] - ub[0]) * (ua[1] - uc[1])
+        if abs(d) < 1e-12:
+            continue
+        w0 = ((ub[1] - uc[1]) * (p[:, 0] - uc[0]) + (uc[0] - ub[0]) * (p[:, 1] - uc[1])) / d
+        w1 = ((uc[1] - ua[1]) * (p[:, 0] - uc[0]) + (ua[0] - uc[0]) * (p[:, 1] - uc[1])) / d
+        w2 = 1 - w0 - w1
+        inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+        out_x = np.abs(w0 * points[a, 0] + w1 * points[b, 0] + w2 * points[c, 0])
+        out[ys.ravel()[inside], xs.ravel()[inside]] = out_x[inside]
+    have = out >= 0
+    for _ in range(8):
+        total = np.zeros_like(out)
+        count = np.zeros_like(out)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                total += np.roll(np.roll(np.where(have, out, 0.0), dy, 0), dx, 1)
+                count += np.roll(np.roll(have, dy, 0), dx, 1)
+        grow = ~have & (count > 0)
+        out[grow] = total[grow] / count[grow]
+        have |= grow
+    out[~have] = 0.0
+    return 1.0 - (1.0 - BACK_DARKEST) * smooth((out - BACK_FROM) / BACK_OVER)
+
+
 def jaw_share(model, name):
     """How much of each corner of the mesh named `name` the jaw carries."""
     for index in model.mesh_nodes():
@@ -373,9 +420,7 @@ def main():
     image = model.json["images"][model.json["textures"][texture]["source"]]
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
     rgb = without_spots(rgb)
-    depth = depth_map(model, "Teeth", float(moved[:, 2].max()))
-    covered = depth >= 0
-    kept = np.where(covered, 1.0 - (1.0 - BACK_DARKEST) * smooth(np.maximum(depth, 0) / BACK_DEPTH), 1.0)
+    kept = back_light(model)
     kept = np.asarray(Image.fromarray(np.clip(kept * 255, 0, 255).astype(np.uint8)).resize(
         (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0
     rgb = rgb * kept
