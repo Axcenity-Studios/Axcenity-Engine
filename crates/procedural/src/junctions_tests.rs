@@ -498,3 +498,249 @@ fn a_street_coming_out_at_an_angle_keeps_its_crossing_out_of_the_avenue() {
     let (at, size) = piece(&world, minor, "Crosswalks");
     assert!(at.z - size.z / 2.0 > 15.0, "{at} {size}");
 }
+
+#[test]
+fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_at_road_level() {
+    use std::sync::Arc;
+
+    use axcenity_core::TerrainData;
+    use axcenity_terrain::Placement;
+
+    use crate::paths::{PathSettings, apply_line};
+
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let land = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(land, Some(workspace)).unwrap();
+    set(
+        &mut world,
+        land,
+        "Position",
+        Value::Vector3(Vector3::default()),
+    );
+    set(
+        &mut world,
+        land,
+        "Size",
+        Value::Vector3(Vector3::new(256.0, 100.0, 256.0)),
+    );
+    // Flat at 2, a sample every unit.
+    world.set_terrain(land, Arc::new(TerrainData::flat(257, 257, 0.02).unwrap()));
+    let (major, minor) = tee(&mut world, true);
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    // The avenue, then the street, as a person would draw them.
+    for path in [major, minor] {
+        let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        settings.beside = junctions::paved_beside(&world, path);
+        assert!(!settings.beside.roads.is_empty(), "they meet");
+        let line = road_line(&world, path, SPACING).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        world.set_terrain(land, Arc::new(data));
+    }
+    let data = world.terrain(land).unwrap();
+    let ground = |x: f32, z: f32| placement.ground_y(data, x, z).unwrap();
+    let road = 2.0;
+    // In a corner, just past both roads' edges: under the corner's
+    // surface, not at the curbs' top (2.47).
+    for (x, z) in [(10.8, 15.8), (-10.8, 15.8)] {
+        let at = ground(x, z);
+        assert!(at < road + SURFACE_RISE, "corner ({x}, {z}) at {at}");
+    }
+    // The avenue's asphalt beside the street's mouth, inside the street's
+    // span: not raised to the street's curbs' top.
+    for (x, z) in [(12.5, 10.0), (-12.5, 10.0), (13.0, 3.0)] {
+        let at = ground(x, z);
+        assert!(at < road + SURFACE_RISE, "avenue ({x}, {z}) at {at}");
+    }
+    // Behind the corner's curb, on the block, the sidewalk's ground is
+    // still at the curbs' top.
+    let block = ground(60.0, 18.0);
+    assert!(block > road + 0.3, "block at {block}");
+}
+
+#[test]
+fn stop_lines_stand_where_they_are_painted_across_the_lanes_coming_in() {
+    let mut world = World::new();
+    let (major, minor) = tee(&mut world, true);
+    // The street gives way once: coming down -Z to the avenue's edge (15
+    // out) and its stop line 1.5 past that, at the avenue's height (2).
+    let stops = junctions::stop_lines(&world, minor);
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    let stop = stops[0];
+    assert!(stop.gives_way);
+    assert!(
+        stop.arriving.distance(glam::Vec2::new(0.0, -1.0)) < 1e-3,
+        "{stop:?}"
+    );
+    assert!((stop.middle.z - 16.5).abs() < 0.2, "{stop:?}");
+    assert!(
+        (stop.middle.y - (2.0 + SURFACE_RISE + 0.02)).abs() < 0.05,
+        "{stop:?}"
+    );
+    // Across the lanes coming in: on the right of the way traffic drives
+    // up, from 0.2 off the middle to 0.2 short of the gutter.
+    let usable = 10.0 - crate::paths::GUTTER;
+    let ahead = glam::DVec2::new(f64::from(stop.arriving.x), f64::from(stop.arriving.y));
+    let side = junctions::right(ahead).dot(glam::DVec2::new(f64::from(stop.middle.x), 0.0));
+    assert!((side as f32 - usable / 2.0).abs() < 0.05, "{side} {stop:?}");
+    assert!(
+        (stop.half_width - (usable - 0.4) / 2.0).abs() < 0.05,
+        "{stop:?}"
+    );
+    // The same place the painted one is, which `make_road` lays.
+    let mut generators = Generators::default();
+    let assets = Assets::new(std::env::temp_dir());
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let (at, size) = piece(&world, minor, "WhiteLines");
+    assert!(
+        (at.x - stop.middle.x).abs() < 0.05 && (at.z - stop.middle.z).abs() < 0.05,
+        "{at} {stop:?}"
+    );
+    assert!(
+        (size.x / 2.0 - stop.half_width).abs() < 0.05,
+        "{size} {stop:?}"
+    );
+
+    // The avenue carries through without stopping, until it has
+    // crosswalks: then it stops for them on each side, not giving way.
+    assert!(junctions::stop_lines(&world, major).is_empty());
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    let stops = junctions::stop_lines(&world, major);
+    assert_eq!(stops.len(), 2, "{stops:?}");
+    assert!(stops.iter().all(|stop| !stop.gives_way));
+    assert!(
+        stops[0].arriving.dot(stops[1].arriving) < -0.99,
+        "{stops:?}"
+    );
+    for stop in &stops {
+        // Outside the street's corners, coming up to them.
+        assert!(stop.middle.x.abs() > 10.0, "{stop:?}");
+        assert!(stop.arriving.x * stop.middle.x < 0.0, "{stop:?}");
+        assert!(
+            stop.middle.z.abs() > 0.2 && stop.middle.z.abs() < 15.0,
+            "{stop:?}"
+        );
+    }
+    // A path without a surface has none.
+    set(
+        &mut world,
+        minor,
+        "Surface",
+        item("TerrainPathSurface", "None"),
+    );
+    assert!(junctions::stop_lines(&world, minor).is_empty());
+}
+
+/// Every corner of `path`'s pieces named `name`, in world units.
+fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
+    let mut out = Vec::new();
+    for &child in world.get(path).unwrap().children() {
+        let part = world.get(child).unwrap();
+        if part.name() != name {
+            continue;
+        }
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            continue;
+        };
+        let model = assets.model_blocking(mesh).unwrap();
+        let vector = |n: &str| {
+            let v = part.property(n).and_then(Value::as_vector3).unwrap();
+            Vec3::new(v.x, v.y, v.z)
+        };
+        let (at, size) = (vector("Position"), vector("Size"));
+        for primitive in &model.primitives {
+            out.extend(
+                primitive
+                    .positions
+                    .iter()
+                    .map(|&p| Vec3::from(p) * size + at),
+            );
+        }
+    }
+    out
+}
+
+#[test]
+fn where_many_roads_meet_the_smaller_ones_share_corners_and_lay_none_inside_the_biggest() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let at = |degrees: f32| {
+        let r = degrees.to_radians();
+        (100.0 * r.cos(), 0.0, 100.0 * r.sin())
+    };
+    // Two streets crossing an avenue at one point: six legs, 60 degrees
+    // apart.
+    let major = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        30.0,
+        true,
+    );
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    let minors = [
+        road(&mut world, &[at(60.0), at(240.0)], 20.0, true),
+        road(&mut world, &[at(120.0), at(300.0)], 20.0, true),
+    ];
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The avenue stops for one crossing either side of them all.
+    let all = Paved::all(&world, SPACING);
+    let (cuts, _) = junctions::layout(&paved(&world, major), &all, |_, _| 0.0);
+    assert_eq!(cuts.crossings.len(), 1, "{cuts:?}");
+    let plans: Vec<Paved> = minors.iter().map(|&m| paved(&world, m)).collect();
+    for (k, &minor) in minors.iter().enumerate() {
+        for name in ["Curbs", "Sidewalks", "Corners"] {
+            for p in corners_of(&world, &assets, minor, name) {
+                // No island of curb in the middle of the avenue, where the
+                // two streets cross each other.
+                if name != "Corners" {
+                    assert!(
+                        p.z.abs() > 12.0,
+                        "{name} of street {k} inside the avenue at {p}"
+                    );
+                }
+                // And none on the other street's asphalt: between two legs
+                // side by side, one corner joins them.
+                let other = &plans[1 - k];
+                let near = junctions::nearest(
+                    &other.plan,
+                    &other.along,
+                    DVec2::new(f64::from(p.x), f64::from(p.z)),
+                )
+                .unwrap();
+                if name != "Corners" {
+                    assert!(
+                        !near.beside
+                            || near.offset.abs() > 10.0 - f64::from(crate::paths::GUTTER) - 0.2,
+                        "{name} of street {k} on the other's asphalt at {p}"
+                    );
+                }
+            }
+        }
+    }
+    // Each corner between two neighbouring legs is laid once: the four
+    // such corners (two above the avenue, two below) and none doubled.
+    let between: Vec<Vec3> = minors
+        .iter()
+        .flat_map(|&m| corners_of(&world, &assets, m, "Curbs"))
+        .filter(|p| p.x.abs() < 1.0 && p.z.abs() > 15.0 && p.z.abs() < 40.0)
+        .collect();
+    assert!(!between.is_empty());
+    for side in [-1.0_f32, 1.0] {
+        let laid: Vec<usize> = minors
+            .iter()
+            .map(|&m| {
+                corners_of(&world, &assets, m, "Curbs")
+                    .iter()
+                    .filter(|p| p.x.abs() < 1.0 && p.z * side > 15.0 && p.z * side < 40.0)
+                    .count()
+            })
+            .collect();
+        assert!(
+            laid.iter().filter(|&&n| n > 0).count() == 1,
+            "side {side}: {laid:?}"
+        );
+    }
+}

@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor Plan panel in numbered steps"
+details = "The Floor Plan panel lists the work in order: Walls & Rooms, Doors & Windows, Stairs & Levels, Roof, Porch & Beams and Finishes. Each step shows only its own tools, a line on what to do next and the options for what you picked or selected, and it follows a door, roof or stairs you select. A tick marks the steps the plan already has. Grid, Top and Drawing sit in the header."
+features = ["editor.floor-plans"]
+prs = []
