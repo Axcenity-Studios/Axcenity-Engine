@@ -974,6 +974,11 @@ pub struct Viewport {
     section: Option<section::SectionCut>,
     /// Each model's own box, for leaving out what a section cuts away.
     section_boxes: section::MeshBoxes,
+    /// How renovation phases are shown (Model ▸ Measure ▸ Phases), and
+    /// what that view needs from the world (`crate::phases`). The app
+    /// keeps the marks up to date (`EditorApp::update_layer_sets`).
+    pub phase_view: crate::phases::PhaseView,
+    pub phase_marks: crate::phases::PhaseMarks,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -1205,6 +1210,8 @@ impl Viewport {
             layer_unpickable: Default::default(),
             section: None,
             section_boxes: Default::default(),
+            phase_view: Default::default(),
+            phase_marks: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -2120,6 +2127,9 @@ impl Viewport {
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
             section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+        }
+        if !game_playing {
+            self.phase_marks.tint(&mut draw_list, self.phase_view);
         }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {

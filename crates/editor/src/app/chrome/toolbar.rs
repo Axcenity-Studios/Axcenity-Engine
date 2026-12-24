@@ -121,6 +121,9 @@ impl EditorApp {
         if clicks.pin {
             self.add_pin();
         }
+        if clicks.phases {
+            self.toggle_phases(ui.ctx());
+        }
         if clicks.keep_dimensions {
             self.keep_dimensions();
         }
@@ -1388,6 +1391,17 @@ impl EditorApp {
                             "Leave a review note: a pin above the selected object, about it, or \
                          where the view is centered. Type its label and note in Properties. Pins \
                          are saved with the world and shown only while editing.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let shown = super::phases::is_open(ui.ctx())
+                        || self.viewport.phase_view != crate::phases::PhaseView::All;
+                    let button = RibbonButton::new(icons::BULLDOZER, tr("Phases")).selected(shown);
+                    clicks.phases = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Renovation phases: mark the selection Existing, Demolish or New, \
+                         and show the building as it is, what comes down, or as it will be.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();

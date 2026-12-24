@@ -69,6 +69,15 @@ Select **Lighting**: its **Time of Day** rows set the sun, and the Scene View dr
 - **Geographic Longitude** (degrees east, west negative), **Time Zone** (hours ahead of UTC, in quarter hours) and **North Offset** (degrees north is turned from −Z, clockwise seen from above; the compass shows it).
 - A shadow study is the Clock Time slider dragged through the day, or Clock Time (and Date) keyed in the Sequencer and rendered with Render Movie.
 
+## Renovation phases
+
+**Model > Measure > Phases** opens the Phases window, for drawing a renovation: what's there now and stays (**Existing**), what comes down (**Demolish**) and what's built (**New**).
+
+- **Mark the selection** sets the attribute `RenovationPhase` (`"Existing"`, `"Demolish"` or `"New"`) on each selected thing in the Workspace, as one undo step; **Clear** takes it off. Something takes the nearest mark at or above it (`phases::phase_of`), so marking a Model, a FloorPlan or one of its walls marks everything in it and everything it builds; what isn't marked is Existing. The window says what the selection is in now.
+- **Show in the Scene View** picks the phase view: **Everything** (as built), **Phases in Color** (Existing grey, Demolish red, New in its own colours), **Before** (as it is: New left out), **Demolition** (New left out, Existing grey, Demolish red) and **After** (as it will be: Demolish left out, Existing grey). What a view leaves out is hidden like a hidden layer (`EditorApp::update_layer_sets`): not drawn, not in the Explorer, and clicks go through it. The colours are laid over the draw list after the section cut (`PhaseMarks::tint`; plain parts are matched by where they're drawn, MeshParts by their item ID). Terrain and characters keep their colours.
+- The view is this editor's, like the section view: not saved, not sent to others in a Collaborate session, never an undo step. Play shows everything in its own colours.
+- Code: `phases.rs` (the marks, the views, `PhaseMarks`) and `app/phases.rs` (the window, `set_phase`, `set_phase_view`). Tests: `phases::tests` (a mark covering what's inside, each view's hidden set) and `app::phases_tests` (one undo step, the views hiding and colouring, Play).
+
 ## Quantity takeoff
 
 **View > Panels > World & Scene > Quantities** counts what the world's floor plans and parts are made of, in the unit lengths are shown in (Settings > Units; areas in m², ft² or square units, volumes the same). The figures come from `procedural::quantities` (`quantities.rs`), which reads each FloorPlan and measures what its generators build, so they match the parts in the world:

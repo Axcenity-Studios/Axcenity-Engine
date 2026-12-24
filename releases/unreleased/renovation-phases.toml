@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Renovation phases: mark parts Existing, Demolish or New and see the building before and after"
+details = "Model > Measure > Phases marks the selection Existing, Demolish or New (a Model, floor plan or wall marks everything in it), as one undo step. The Scene View can then show the phases in colour, the building as it is (Before), the demolition plan, or the building as it will be (After), with what a view leaves out hidden and clicked through. The view is yours alone and is never saved."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -100,6 +100,7 @@ mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod people_history;
+mod phases;
 mod plan_tool_icons;
 mod plugins;
 mod prefabs;
@@ -899,6 +900,8 @@ struct RibbonClicks {
     section: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
+    /// Model ▸ Measure ▸ Phases.
+    phases: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
     /// Shape ▸ Measure ▸ Review Panel.
@@ -2915,6 +2918,7 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
+        self.phases_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
@@ -3087,6 +3091,8 @@ mod inspector_tests;
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
+#[cfg(test)]
+mod phases_tests;
 #[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
