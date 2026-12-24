@@ -448,6 +448,11 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
         .expect("manhole covers");
     let part = world.get(covers).unwrap();
     assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+    // Worn tops and the tar round them are their own looks.
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    for look in ["ManholeTops", "ManholeSeams"] {
+        assert!(names.iter().any(|n| n == look), "{look} in {names:?}");
+    }
     let mesh = part.property("MeshId").and_then(Value::as_str).unwrap();
     let model = assets.model_blocking(mesh).unwrap();
     let (at, size) = (
