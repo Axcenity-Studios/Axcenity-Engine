@@ -180,7 +180,7 @@ How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default
 TerrainPath.SidewalkWidth: number
 ```
 
-Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 
 #### Crosswalks
 
@@ -188,7 +188,47 @@ Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, non
 TerrainPath.Crosswalks: boolean
 ```
 
-Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
+
+#### Verge
+
+```luau
+TerrainPath.Verge: number
+```
+
+Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
+
+#### VergeSurface
+
+```luau
+TerrainPath.VergeSurface: any
+```
+
+What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).
+
+#### TreeGrateSpacing
+
+```luau
+TerrainPath.TreeGrateSpacing: number
+```
+
+Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+
+#### TreeGrateShape
+
+```luau
+TerrainPath.TreeGrateShape: any
+```
+
+The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
+
+#### CurbRamps
+
+```luau
+TerrainPath.CurbRamps: boolean
+```
+
+Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 
 #### Wear
 

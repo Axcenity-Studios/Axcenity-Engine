@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 96] = [
+pub(super) const GROUPS: [(&str, &[&str]); 97] = [
     (
         tr_key("Appearance"),
         &[
@@ -282,6 +282,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
         &[
             "SunMode",
             "ClockTime",
+            "SunDeclination",
             "Date",
             "GeographicLatitude",
             "GeographicLongitude",
@@ -414,14 +415,32 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Biome",
             "Day",
             "ClockRunning",
-            "DayLength",
+            "DaysPerYear",
             "LengthUnit",
             "Seed",
         ],
     ),
+    // How real time runs the day and the night, and the seasons' sun.
+    (
+        tr_key("Day and Night"),
+        &[
+            "DayLength",
+            "DaytimeScale",
+            "NightScale",
+            "EndlessDay",
+            "EndlessNight",
+            "SeasonalDaylight",
+        ],
+    ),
     (
         tr_key("Drives"),
-        &["DrivesClock", "DrivesClouds", "DrivesWind", "DrivesLeaves"],
+        &[
+            "DrivesClock",
+            "DrivesWeather",
+            "DrivesClouds",
+            "DrivesWind",
+            "DrivesLeaves",
+        ],
     ),
     (
         tr_key("Temperature"),
@@ -462,6 +481,13 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Temperature",
             "CurrentSeason",
             "SeasonProgress",
+            "Year",
+            "DayOfYear",
+            "DayOfSeason",
+            "IsDaytime",
+            "SunriseTime",
+            "SunsetTime",
+            "DaylightHours",
             "Storming",
             "SnowDepth",
             "CanopySnowDepth",
@@ -1462,6 +1488,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
                 .property("SunMode")
                 .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Simple"))
         }
+        // The geographic sun's declination comes from its Date.
+        (ClassName::Lighting, "SunDeclination") => instance
+            .property("SunMode")
+            .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Geographic")),
         (
             ClassName::Lighting,
             "ExposureCompensation"
@@ -1490,7 +1520,14 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         }
         // A stopped clock has no day length; leaves it doesn't drive keep
         // their Season's own.
-        (ClassName::Climate, "DayLength") => off("ClockRunning"),
+        (ClassName::Climate, "DayLength" | "EndlessDay" | "EndlessNight") => off("ClockRunning"),
+        // An endless daytime or night has no pace.
+        (ClassName::Climate, "DaytimeScale") => off("ClockRunning") || !off("EndlessDay"),
+        (ClassName::Climate, "NightScale") => off("ClockRunning") || !off("EndlessNight"),
+        // The seasons' sun goes with the clock it drives.
+        (ClassName::Climate, "SeasonalDaylight") => off("DrivesClock"),
+        // Clouds follow the storms, which come with the weather.
+        (ClassName::Climate, "DrivesClouds") => off("DrivesWeather"),
         (
             ClassName::Climate,
             "LeafTurnTemperature"
