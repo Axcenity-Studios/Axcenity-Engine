@@ -63,6 +63,14 @@ const HAIR_SHIFT_SPREAD: f32 = 0.3;
 // The atlas's data where a material has none: halfway along every strand,
 // a middle per-strand value, no streak, no occlusion of its own.
 const HAIR_NO_DATA: vec4<f32> = vec4<f32>(0.5, 0.5, 0.0, 1.0);
+// How much of the data map's own occlusion (0.55 where the hair touches
+// the head, none 25 mm off it) darkens the sky's light on hair: a third.
+// Whole, a short hairstyle, which lies within 25 mm of the head all over,
+// took 39% less sky light on average, and its shaded side went from 29 to
+// 17 of 255 outdoors once the editor brought Overgrown Street's library
+// up to date (PC pictures, 2026-12-24): what is seen of a short cut is the
+// outside of the hair, open to the sky.
+const HAIR_DATA_OCCLUSION: f32 = 0.33;
 // How wide the band of opacities round a hair card's cutoff is that its
 // hashed alpha grades under TAA (`hair_cut_threshold`): 0.2 to 0.8 at
 // glTF's default cutoff of 0.5.
@@ -295,7 +303,10 @@ fn hair_surface(
     var data = select(HAIR_NO_DATA, data_texel, hair_has_data());
     if is_strand_pixel(in) {
         // A strand knows how far along it the pixel is and its own value.
-        data = vec4<f32>(in.slab.x, in.slab.z, data.b, data.a);
+        // It lies on the outside of the hair, over the mesh, so none of
+        // the map's occlusion (which is the hair close to the head's) is
+        // its own.
+        data = vec4<f32>(in.slab.x, in.slab.z, data.b, 1.0);
     }
     // (Never quite black: the lobes raise it to powers.)
     let colour = max(hair_colour(shaded.base_color, data.r, data.b), vec3<f32>(1e-4));
@@ -346,7 +357,7 @@ fn hair_surface(
         max(dot(around, v), 1e-4));
     let lit_around = surroundings(world_position, around, reflect(-v, around), sheen_roughness,
         environment);
-    let ambient = occlusion * data.a * (
+    let ambient = occlusion * mix(1.0, data.a, HAIR_DATA_OCCLUSION) * (
         lit_around.ambient * reflectance
         + lit_around.light * colour
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
