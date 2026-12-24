@@ -33,7 +33,14 @@ SETS = {
     "mud": "brown_mud_02",
     "gravel": "gravel_ground_01",
     "leaf_litter": "dry_decay_leaves",
+    "needle_litter": "forrest_ground_03",
+    "swamp_mud": "mud_forest",
+    "dune_sand": "aerial_beach_01",
 }
+# Sets whose colour is regraded to a measured albedo (linear-light mean,
+# as sRGB): Aerial Beach 01 is a wet, grey beach; dry desert sand is a
+# pale, warm tan.
+GRADES = {"dune_sand": (188, 160, 118)}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
@@ -83,11 +90,26 @@ def flattened(image: Image.Image) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
+def graded(image: Image.Image, mean_srgb) -> Image.Image:
+    """`image` scaled in linear light, each channel, so its mean is
+    `mean_srgb`."""
+    srgb = np.asarray(image, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    target = np.asarray(mean_srgb, dtype=np.float32) / 255.0
+    target = np.where(target <= 0.04045, target / 12.92, ((target + 0.055) / 1.055) ** 2.4)
+    linear = np.clip(linear * (target / np.maximum(linear.reshape(-1, 3).mean(0), 1e-4)), 0.0, 1.0)
+    out = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
 def bake(folder: Path, out: Path, names: list[str]) -> None:
     for name, set_id in SETS.items():
         if names and name not in names:
             continue
-        flattened(load(folder, set_id, "diff", "RGB")).save(out / f"{name}_color.jpg", quality=90)
+        color = flattened(load(folder, set_id, "diff", "RGB"))
+        if name in GRADES:
+            color = graded(color, GRADES[name])
+        color.save(out / f"{name}_color.jpg", quality=90)
         load(folder, set_id, "nor_gl", "RGB").save(out / f"{name}_normal.jpg", quality=92)
         packed = Image.merge(
             "RGB",

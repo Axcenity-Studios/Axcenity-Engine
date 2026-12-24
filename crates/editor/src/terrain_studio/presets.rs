@@ -53,7 +53,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 8] = [
+pub const GROUND_TEXTURES: [&str; 11] = [
     "grass",
     "dirt",
     "rock",
@@ -62,6 +62,9 @@ pub const GROUND_TEXTURES: [&str; 8] = [
     "mud",
     "gravel",
     "leaf_litter",
+    "needle_litter",
+    "swamp_mud",
+    "dune_sand",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the

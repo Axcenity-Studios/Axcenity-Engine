@@ -128,6 +128,9 @@ GROUND_MAPS = {
     "mud": ("Brown Mud 02", "brown_mud_02", "Rob Tuytel"),
     "gravel": ("Gravel Ground 01", "gravel_ground_01", "Rob Tuytel"),
     "leaf_litter": ("Dry Decay Leaves", "dry_decay_leaves", "Amal Kumar"),
+    "needle_litter": ("Forest Ground 03", "forrest_ground_03", "Rob Tuytel"),
+    "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
+    "dune_sand": ("Aerial Beach 01", "aerial_beach_01", "Rob Tuytel"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -192,6 +195,16 @@ PLANT_MODELS = {
     "MossPatch": ([], ["Moss002"]),
     "MossPatchLarge": ([], ["Moss002"]),
     "Twigs": ([], ["Bark016"]),
+    "SedgeTuft": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
+    "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
+    "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
+    "Bilberry": ([], ["LeafSet024"]),
+    "PineCones": ([], ["Bark014"]),
+    # The needle sprays are drawn by the tree textures' script; the stem
+    # is the twigs' bark.
+    "SpruceSeedling": ([], ["Bark016"]),
+    # Drawn by bake.py itself.
+    "Duckweed": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
@@ -583,7 +596,10 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
         models, sets = PLANT_MODELS[stem]
         sources = [f"{title} by {authors} (https://polyhaven.com/a/{set_id})" for title, set_id, authors in models]
         sources += [ambientcg(s) for s in sets]
-        out.append(item(f"{name}: from {', '.join(sources)}."))
+        if sources:
+            out.append(item(f"{name}: from {', '.join(sources)}."))
+        else:
+            out.append(item(f"{name}: drawn by bake.py, no third-party source."))
     return out
 
 

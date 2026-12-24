@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Taiga Forest, Swamp and Desert Dunes biomes"
+details = "Terrain Studio > Biomes adds three more biomes in one step each: a taiga floor of pine-needle litter with spruce seedlings, bilberry, moss and pine cones; a swamp of dark mud with cattails, sedges, duckweed and fallen wood; and pale rippled dune sand with tufts of dry grass and desert stones. The seven new ground plants are made from CC0 photographs, with levels of detail, wind and seasons."
+features = ["terrain.studio"]
+prs = []
