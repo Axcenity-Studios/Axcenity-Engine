@@ -354,6 +354,23 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
     let calm = still([0.02, 0.1, 0.12], 4.0);
     let at = |renderer: &mut TextureRenderer, look: Water, time: f32| {
         let mut list = murky_pool(look, 1.0);
+        // A finely striped floor under it, which the rings bend as they
+        // pass: the pool's own stripes are 2 units apart, and a ring moves
+        // what's seen through it by a few hundredths of a unit.
+        for stripe in -40..40 {
+            list.items.push(DrawItem {
+                transform: Mat4::from_scale_rotation_translation(
+                    Vec3::new(0.08, 0.02, 40.0),
+                    glam::Quat::IDENTITY,
+                    Vec3::new(stripe as f32 * 0.2 + 0.1, -0.99, 0.0),
+                ),
+                material: Material {
+                    base_color: [0.0; 3],
+                    ..Material::default()
+                },
+                ..item(Shape::Block, Vec3::ZERO, 1.0)
+            });
+        }
         // Close over it, so rings a few units across are many pixels wide.
         list.camera = Camera {
             position: Vec3::new(0.0, 4.0, 4.0),
