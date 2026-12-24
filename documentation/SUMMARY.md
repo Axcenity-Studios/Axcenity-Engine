@@ -250,6 +250,7 @@
     * [TerrainPath](api/classes/TerrainPath.md)
     * [GrassLayer](api/classes/GrassLayer.md)
     * [BuildingGenerator](api/classes/BuildingGenerator.md)
+    * [StreetFixture](api/classes/StreetFixture.md)
     * [FloorPlan](api/classes/FloorPlan.md)
     * [PlanWall](api/classes/PlanWall.md)
     * [PlanOpening](api/classes/PlanOpening.md)

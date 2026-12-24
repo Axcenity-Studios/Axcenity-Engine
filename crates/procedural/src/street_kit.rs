@@ -12,6 +12,7 @@
 
 pub mod poles;
 pub mod shapes;
+pub mod standing;
 pub mod wires;
 
 use axcenity_core::{Color3, Material};

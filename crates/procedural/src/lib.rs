@@ -275,6 +275,9 @@ impl Generators {
                 None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
                     sketch::turned_inputs(world, id, &mut hasher)
                 }
+                None if class == ClassName::StreetFixture => {
+                    street_kit::standing::inputs(world, id, &mut hasher)
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -335,6 +338,7 @@ impl Generators {
                 ClassName::WorkZoneDevice => {
                     signals::work_zone::make_device(world, assets, id, &mut self.signals)
                 }
+                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
