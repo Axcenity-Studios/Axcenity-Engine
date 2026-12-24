@@ -149,7 +149,7 @@ impl CaptureTargets {
     pub(super) fn read(&self, device: &wgpu::Device, ids: Vec<u64>) -> Capture {
         let (width, height) = (self.size.0.max(1), self.size.1.max(1));
         for buffer in &self.reads {
-            buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+            crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |result| {
                 result.expect("could not read the capture back");
             });
         }
