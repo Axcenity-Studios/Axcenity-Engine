@@ -75,7 +75,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
-            Overlay::Clearances => "Clearances",
+            Overlay::Clearances => "Code Checks",
         }
     }
 
@@ -656,7 +656,15 @@ impl EditorApp {
             Command::PrintFloorPlan,
             tr_key("Print Floor Plan…"),
             tr_key("File"),
-            &["pdf", "svg", "sheet", "drawing", "plot", "export plan", "blueprint"],
+            &[
+                "pdf",
+                "svg",
+                "sheet",
+                "drawing",
+                "plot",
+                "export plan",
+                "blueprint",
+            ],
             None,
             when(project, tr_key("Open a project first.")),
         );
