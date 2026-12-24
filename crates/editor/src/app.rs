@@ -105,6 +105,7 @@ mod organize;
 mod overlaps;
 mod people_history;
 mod plan_tool_icons;
+mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -917,6 +918,8 @@ struct RibbonClicks {
     check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
+    /// Model ▸ Measure ▸ Phases.
+    phases: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
     /// Shape ▸ Measure ▸ Review Panel.
@@ -2942,6 +2945,7 @@ impl EditorApp {
         self.overlaps_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
+        self.phases_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
@@ -3114,6 +3118,8 @@ mod inspector_tests;
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
+#[cfg(test)]
+mod phases_tests;
 #[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]

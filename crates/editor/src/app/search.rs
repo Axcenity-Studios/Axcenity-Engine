@@ -679,6 +679,9 @@ fn command_description(command: &Command) -> String {
         Command::KeepDimensions => tr_key(
             "Keep the Measure tool's path as dimension lines that stay in the scene, each labeled with its length.",
         ),
+        Command::Phases => tr_key(
+            "Renovation phases: mark the selection Existing, Demolish or New, and show the building as it is, what comes down, or as it will be.",
+        ),
         Command::InsertReviewKit => tr_key(
             "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
         ),

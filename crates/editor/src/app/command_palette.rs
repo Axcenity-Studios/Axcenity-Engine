@@ -304,6 +304,8 @@ pub(super) enum Command {
     AddPin,
     /// The Measure tool's path kept as Dimensions.
     KeepDimensions,
+    /// The Phases window (the Measure group's Phases).
+    Phases,
     /// The review kit's panel (the Measure group's Review Panel).
     InsertReviewKit,
     MakeDrivable,
@@ -1611,6 +1613,21 @@ impl EditorApp {
             }),
         );
         add(
+            Command::Phases,
+            tr_key("Phases"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "renovation",
+                "existing",
+                "demolish",
+                "demolition",
+                "new construction",
+                "phase",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
             Command::InsertReviewKit,
             tr_key("Review Panel"),
             &ribbon(tr_key("Measure")),
@@ -2339,6 +2356,7 @@ impl EditorApp {
             Command::KeepDimensions if !playing => {
                 self.keep_dimensions();
             }
+            Command::Phases if !playing => self.toggle_phases(ctx),
             Command::InsertReviewKit if !playing => self.insert_review_kit(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
@@ -2405,6 +2423,7 @@ impl EditorApp {
             | Command::Section
             | Command::AddPin
             | Command::KeepDimensions
+            | Command::Phases
             | Command::InsertReviewKit
             | Command::MakeDrivable
             | Command::InsertScript(_)
