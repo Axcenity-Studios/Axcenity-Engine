@@ -159,8 +159,9 @@ fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
     ])
 }
 
-/// Makes `decal`'s look `seed` and writes its four maps into `project`,
-/// unless they're all there already (a project's own edit is kept).
+/// Makes `decal`'s look `seed` and writes its four maps (and its bank of
+/// dirt, for one that has one) into `project`, unless they're all there
+/// already (a project's own edit is kept).
 pub(crate) fn write_wear_decal_files(
     project: &Path,
     decal: WearDecal,
@@ -168,12 +169,20 @@ pub(crate) fn write_wear_decal_files(
 ) -> Result<(), String> {
     let files = decal.files(seed);
     let paths = files.all();
-    if paths.iter().all(|path| project.join(path).is_file()) {
+    let bank = files.bank.as_deref();
+    if paths
+        .iter()
+        .chain(bank.iter())
+        .all(|path| project.join(path).is_file())
+    {
         return Ok(());
     }
     let maps = decal.generate(seed, grounds());
-    let bytes = encoded(&maps)?;
-    for (path, bytes) in paths.iter().zip(bytes) {
+    let mut bytes: Vec<(&str, Vec<u8>)> = paths.into_iter().zip(encoded(&maps)?).collect();
+    if let (Some(path), Some(glb)) = (bank, maps.bank_glb(&files)) {
+        bytes.push((path, glb));
+    }
+    for (path, bytes) in bytes {
         let file = project.join(path);
         if file.is_file() {
             continue;
@@ -363,7 +372,7 @@ impl EditorApp {
         // A decal with 3D pieces over it goes in a Model with them, so
         // they move, copy and delete as one.
         for prop in &props {
-            if let Err(err) = super::terrain::plants::write_plant(&project, prop.model) {
+            if let Err(err) = super::terrain::plants::write_plant(&project, &prop.model) {
                 self.output
                     .error(format!("Could not write `{}`: {err}", prop.model));
                 return;
@@ -394,8 +403,7 @@ impl EditorApp {
             let Ok(part) = self.world.create(ClassName::MeshPart) else {
                 continue;
             };
-            let stem = model.model.rsplit('/').next().unwrap_or(model.model);
-            let _ = self.world.set_name(part, stem.trim_end_matches(".glb"));
+            let _ = self.world.set_name(part, model.name());
             for (property, value) in piece {
                 let _ = self.world.set_property(part, property, value);
             }
@@ -424,7 +432,7 @@ impl EditorApp {
                 picked.extend(instance.children().iter().copied());
             }
         }
-        let chosen: Vec<(InstanceId, WearDecal, u32)> = picked
+        let chosen: Vec<(InstanceId, WearDecal, u32, u32)> = picked
             .iter()
             .filter_map(|&id| {
                 let instance = self.world.get(id)?;
@@ -432,8 +440,8 @@ impl EditorApp {
                     return None;
                 }
                 let texture = instance.property("Texture")?.as_str()?;
-                let (decal, _) = WearDecal::from_picture(texture)?;
-                Some((id, decal, fresh_seed()))
+                let (decal, old) = WearDecal::from_picture(texture)?;
+                Some((id, decal, old, fresh_seed()))
             })
             .collect();
         if chosen.is_empty() {
@@ -445,7 +453,7 @@ impl EditorApp {
         }
         let looks: Vec<(WearDecal, u32)> = chosen
             .iter()
-            .map(|&(_, decal, seed)| (decal, seed))
+            .map(|&(_, decal, _, seed)| (decal, seed))
             .collect();
         if let Err(err) = write_wear_decal_looks(&project, &looks) {
             self.output
@@ -453,8 +461,29 @@ impl EditorApp {
             return;
         }
         let before = self.world.clone();
-        for &(id, decal, seed) in &chosen {
+        for &(id, decal, old, seed) in &chosen {
             let files = decal.files(seed);
+            // Its bank of dirt beside it is its look's own: the new one
+            // fits where the old one was.
+            if let (Some(old_bank), Some(bank)) = (decal.files(old).bank, &files.bank) {
+                let siblings = self
+                    .world
+                    .get(id)
+                    .and_then(|decal| decal.parent())
+                    .and_then(|group| self.world.get(group))
+                    .map(|group| group.children().to_vec())
+                    .unwrap_or_default();
+                for sibling in siblings {
+                    let is_old = self.world.get(sibling).is_some_and(|part| {
+                        part.property("MeshId").and_then(Value::as_str) == Some(old_bank.as_str())
+                    });
+                    if is_old {
+                        let _ =
+                            self.world
+                                .set_property(sibling, "MeshId", Value::String(bank.clone()));
+                    }
+                }
+            }
             for (name, path) in [
                 ("Texture", files.color),
                 ("NormalMap", files.normal),
@@ -600,15 +629,40 @@ mod tests {
         let forward = Vec3::new(0.0, -0.5, -1.0);
         let centre = Vec3::new(10.0, 2.0, -4.0);
         let along = lying_axis(Vec3::Y, forward, decal);
+        // Its bank of dirt is written with its pictures.
+        let project = scratch("curb-leaves");
+        write_wear_decal_files(&project, decal, 3).unwrap();
         let pieces = prop_parts(&props, centre, Vec3::Y, along, |model| {
             // Every built-in plant is in the editor, so its size can be read.
-            let (_, bytes) = super::super::terrain::plants::built_in_plant(model)?;
+            let Some((_, bytes)) = super::super::terrain::plants::built_in_plant(model) else {
+                return axcenity_assets::load_model_file(&project.join(model))
+                    .ok()
+                    .map(|model| model.size);
+            };
             axcenity_assets::load_model(bytes, Path::new("."), axcenity_assets::ModelFormat::Gltf)
                 .ok()
                 .map(|model| model.size)
         });
         assert_eq!(pieces.len(), props.len());
+        // The bank first: as wide as the decal, out from the curb's edge
+        // (away from the camera), a few centimetres high, a little sunk.
+        let bank = &pieces[0];
+        assert!(bank.contains(&("MeshId", Value::String(decal.files(3).bank.unwrap()))));
+        let (Some((_, Value::Vector3(size))), Some((_, Value::Vector3(at)))) = (
+            bank.iter().find(|(n, _)| *n == "Size"),
+            bank.iter().find(|(n, _)| *n == "Position"),
+        ) else {
+            panic!("{bank:?}")
+        };
         let [length, depth] = decal.size();
+        assert!((size.x - length).abs() < 1e-3, "{size:?}");
+        assert!(size.y > 0.1 && size.y < 0.2, "{size:?}");
+        assert!(size.z > depth * 0.4 && size.z < depth * 0.8, "{size:?}");
+        assert!(
+            (at.z - size.z / 2.0 - (centre.z - depth / 2.0)).abs() < 1e-3,
+            "{at:?}"
+        );
+        assert!(at.y + size.y / 2.0 > centre.y + 0.1, "{at:?}");
         for piece in &pieces {
             let get = |name: &str| {
                 piece
@@ -678,6 +732,38 @@ mod tests {
             "{at:?} {size:?}"
         );
         assert!(at.y - size.z / 2.0 < centre.y - 0.3);
+    }
+
+    #[test]
+    fn inserted_curb_leaves_bring_their_bank_of_dirt_and_a_new_look_brings_a_new_one() {
+        let parent = scratch("insert-curb-leaves");
+        let folder = axcenity_project::create_project(&parent, "Curb").unwrap();
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_wear_decal(WearDecal::CurbLeaves, None);
+        let group = *app.selection.first().expect("the group is selected");
+        let bank_of = |app: &EditorApp| {
+            let children = app.world.get(group).unwrap().children().to_vec();
+            children
+                .into_iter()
+                .find(|&id| app.world.get(id).unwrap().name() == "DirtBank")
+                .and_then(|id| {
+                    app.world
+                        .get(id)?
+                        .property("MeshId")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .expect("a DirtBank")
+        };
+        let bank = bank_of(&app);
+        assert!(folder.join(&bank).is_file(), "{bank}");
+        let model = axcenity_assets::load_model_file(&folder.join(&bank)).unwrap();
+        assert!(model.size[1] > 0.1, "{:?}", model.size);
+        app.new_wear_decal_look();
+        let new = bank_of(&app);
+        assert_ne!(new, bank);
+        assert!(folder.join(&new).is_file(), "{new}");
+        let _ = std::fs::remove_dir_all(&parent);
     }
 
     #[test]
