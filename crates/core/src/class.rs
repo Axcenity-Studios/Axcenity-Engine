@@ -3869,7 +3869,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -3887,6 +3890,12 @@ impl ClassName {
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
+                // UtilityPoles (None, Wood or Concrete) strung with their
+                // lines on UtilityPoleSides (Right, Left or Both),
+                // UtilityPoleSpacing units apart (street_kit).
+                ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
+                ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
+                ("UtilityPoleSpacing", Value::Number(115.0)),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first

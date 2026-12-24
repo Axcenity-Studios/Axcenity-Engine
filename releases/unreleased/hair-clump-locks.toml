@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Hair at play distance is drawn as real locks with strands in them"
+details = "From an over-the-shoulder view, hair is now drawn as one lock for each clump of strands the hairstyle grows. Each lock shows fine strand lines along it and frays into separate hairs at its tip, and loose hairs lie over and between the locks. Before, the locks were single strands drawn wider, and they looked like fibres or flakes. Each hairstyle's strands also now grow from their own spots on the scalp, instead of in tufts of about 50 from a few hundred points."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
