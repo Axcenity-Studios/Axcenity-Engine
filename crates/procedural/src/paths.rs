@@ -506,8 +506,27 @@ pub(crate) fn ground_at(
 ) -> Option<f32> {
     terrains
         .iter()
-        .filter_map(|(placement, data)| placement.ground_y(data, at.x, at.y))
+        .filter_map(|(placement, data)| solid_ground_y(placement, data, at.x, at.y))
         .reduce(f32::max)
+}
+
+/// The ground's height on `data` (placed by `placement`) at world (`x`,
+/// `z`), if it's over the terrain, holes or not: a road reads the hill
+/// its tunnel's mouth is holed in as still there, so the hole changes
+/// nothing about the road or what Apply does next time.
+pub(crate) fn solid_ground_y(
+    placement: &Placement,
+    data: &TerrainData,
+    x: f32,
+    z: f32,
+) -> Option<f32> {
+    let grid = placement.to_grid(data, x, z);
+    let (size_x, size_z) = data.size();
+    let inside = grid.x >= 0.0
+        && grid.y >= 0.0
+        && grid.x <= (size_x - 1) as f32
+        && grid.y <= (size_z - 1) as f32;
+    inside.then(|| placement.world_y(data.height_at(grid.x, grid.y)))
 }
 
 /// `line` with each point's height `heights`' (where it has one),
@@ -586,7 +605,7 @@ pub fn keep_offs(world: &World) -> Vec<KeepOff> {
 /// What [`apply_path`] changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Applied {
-    /// Terrain samples flattened or painted.
+    /// Terrain samples flattened or painted, and cells holed.
     pub samples: usize,
     /// Painted foliage taken away.
     pub foliage: usize,
@@ -681,7 +700,7 @@ pub fn apply_line_held(
     let shapes: Vec<Shape> = line
         .iter()
         .enumerate()
-        .map(|(i, p)| shape(held_at(i), p.y, placement.ground_y(data, p.x, p.z)))
+        .map(|(i, p)| shape(held_at(i), p.y, solid_ground_y(placement, data, p.x, p.z)))
         .collect();
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
@@ -689,7 +708,7 @@ pub fn apply_line_held(
         .iter()
         .zip(&shapes)
         .filter(|(_, shape)| **shape == Shape::Skirted)
-        .filter_map(|(p, _)| Some((p.y - placement.ground_y(data, p.x, p.z)?).abs()))
+        .filter_map(|(p, _)| Some((p.y - solid_ground_y(placement, data, p.x, p.z)?).abs()))
         .fold(0.0_f32, f32::max);
     let skirt_reach =
         (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
@@ -781,16 +800,19 @@ pub fn apply_line_held(
             }
         }
     }
-    if set.is_empty() {
-        return applied;
+    if !set.is_empty() {
+        let (heights, paints) = data.both_mut_in(rect);
+        for &(index, height, weights) in &set {
+            heights[index] = height;
+            paints[index] = weights;
+        }
+        data.clamp_heights_in(rect);
     }
-    let (heights, paints) = data.both_mut_in(rect);
-    for &(index, height, weights) in &set {
-        heights[index] = height;
-        paints[index] = weights;
-    }
-    data.clamp_heights_in(rect);
     applied.samples = set.len();
+    if path.flatten {
+        // A tunnel's mouth is holed, so the hill doesn't close it.
+        applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
+    }
     applied
 }
 

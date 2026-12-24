@@ -331,6 +331,66 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
     }
 }
 
+/// Applies `path` to the only terrain, as the editor's Apply does.
+/// Returns how many samples and cells it changed.
+fn apply(world: &mut World, path: InstanceId) -> usize {
+    let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    let (line, held) = road_line_held(world, path, 0.5).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    let before = data.clone();
+    crate::paths::apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+    let changed = (0..data.heights().len())
+        .filter(|&i| {
+            data.heights()[i] != before.heights()[i] || data.is_hole(i % 129, i / 129) != before.is_hole(i % 129, i / 129)
+        })
+        .count();
+    world.set_terrain(land, Arc::new(data));
+    changed
+}
+
+#[test]
+fn apply_holes_a_tunnels_mouths_and_nothing_else() {
+    let mut world = World::new();
+    let land = terrain(&mut world, hill);
+    let path = tunnel(&mut world);
+    let pieces = structure(&world, path);
+    assert!(apply(&mut world, path) > 0);
+    let data = world.terrain(land).unwrap().clone();
+    // Cells by world X (each 2 wide, from -128) along the road's middle.
+    let holed: Vec<f32> = (0..128)
+        .filter(|&x| data.is_hole(x, 64))
+        .map(|x| x as f32 * 2.0 - 128.0)
+        .collect();
+    // A few cells at each end of the bore, none in the cutting or over
+    // the deep middle.
+    assert!(!holed.is_empty(), "no holes");
+    assert!(holed.iter().all(|x| x.abs() > 40.0 && x.abs() < 80.0), "{holed:?}");
+    assert!(holed.iter().any(|&x| x < 0.0) && holed.iter().any(|&x| x > 0.0), "{holed:?}");
+    // Each portal stands over its holes, and the floor runs out over them.
+    let portal_x: Vec<f64> = points(named(&pieces, "TunnelPortals")).map(|p| p.x).collect();
+    let (near, far) = portal_x
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x.abs()), b.max(x.abs())));
+    for x in &holed {
+        let x = f64::from(x.abs());
+        assert!(x + 1.0 > near - 4.0 && x < far + 2.0, "{x} {near} {far}");
+    }
+    // Only within the lining's width across the road (half 10 + walkway
+    // 1.8 + lining 1.4).
+    let widest = (0..128)
+        .flat_map(|z| (0..128).map(move |x| (x, z)))
+        .filter(|&(x, z)| data.is_hole(x, z))
+        .map(|(_, z)| (z as f32 * 2.0 - 128.0 + 1.0).abs())
+        .fold(0.0, f32::max);
+    assert!(widest < 13.3, "{widest}");
+    // The road and its tunnel are what they were, and a second Apply
+    // changes nothing more.
+    assert_eq!(names_of(&structure(&world, path)), names_of(&pieces));
+    assert_eq!(apply(&mut world, path), 0);
+}
+
 #[test]
 fn riprap_lines_an_embankments_sides_only_when_asked() {
     let mut world = World::new();
