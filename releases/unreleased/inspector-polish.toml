@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Lighting's numbers all look alike, with one Fog Distance row"
+details = "Every number in Lighting is now the same dark box with its unit inside: Sun Illuminance in lux, the shadow and fog distances in your length unit, Fixed Exposure in EV like Compensation, Environment and the bloom amounts. The fog's start and end are one Distance row with two ends, spread so near and far distances are equally easy to set (a Fog effect's Start and End too). Sun Illuminance only shows with physical light units, and the shadows' distance and softness hide while shadows are off. The panel's header names Lighting once."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

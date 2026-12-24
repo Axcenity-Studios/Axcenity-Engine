@@ -210,13 +210,19 @@ pub fn show(
                         .size(theme::size::ICON_MEDIUM)
                         .color(theme::class_color(instance.class(), ui.visuals())),
                 );
-                // The class keeps its room; a long name ends in "…".
-                let class = ui.painter().layout_no_wrap(
-                    instance.class().as_str().to_owned(),
-                    egui::FontId::proportional(theme::type_scale::SMALL),
-                    palette.text_weak,
-                );
-                let name_room = ui.available_width() - class.size().x - ui.spacing().item_spacing.x;
+                // The class keeps its room; a long name ends in "…". A name
+                // that is its class (Lighting, Workspace) says it once.
+                let class = (instance.name() != instance.class().as_str()).then(|| {
+                    ui.painter().layout_no_wrap(
+                        instance.class().as_str().to_owned(),
+                        egui::FontId::proportional(theme::type_scale::SMALL),
+                        palette.text_weak,
+                    )
+                });
+                let class_width = class
+                    .as_ref()
+                    .map_or(0.0, |class| class.size().x + ui.spacing().item_spacing.x);
+                let name_room = ui.available_width() - class_width;
                 ui.scope(|ui| {
                     ui.set_max_width(name_room.max(24.0));
                     ui.add(
@@ -228,7 +234,9 @@ pub fn show(
                         .truncate(),
                     );
                 });
-                ui.label(class);
+                if let Some(class) = class {
+                    ui.label(class);
+                }
             });
             if !playing && crate::animation::can_animate(instance.class()) {
                 let icon = theme::AnimKind::Animator.rich_icon(ui.visuals());
@@ -568,17 +576,30 @@ pub fn show(
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
                         }
-                        // Both ends of what automatic exposure may do, as one
-                        // range row (MaxExposure has no row of its own).
+                        // Two ends as one range row (EV Range, a fog's
+                        // distance); the high end has no row of its own.
                         Value::Number(low)
-                            if instance.class() == ClassName::Lighting
-                                && name == "MinExposure" =>
+                            if let Some(pair) = values::range_pair(instance.class(), name) =>
                         {
                             let high = instance
-                                .property("MaxExposure")
+                                .property(pair.high)
                                 .and_then(Value::as_number)
-                                .unwrap_or(2.0);
-                            values::exposure_range(ui, low, high)
+                                .unwrap_or(low);
+                            values::range_row(ui, name, &pair, low, high)
+                        }
+                        // Lighting's fixed Exposure, in stops.
+                        Value::Number(multiplier)
+                            if instance.class() == ClassName::Lighting && name == "Exposure" =>
+                        {
+                            values::fixed_exposure(ui, multiplier)
+                                .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A number with no limits of its own, as a scrub box.
+                        Value::Number(number)
+                            if let Some(rule) = values::scrub_rule(instance.class(), name) =>
+                        {
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
                         }
                         // A part's built-in material and its material file, in
                         // one list (its MaterialVariant row isn't shown).
