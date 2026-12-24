@@ -16,6 +16,10 @@ use axcenity_procedural::floor_plan::{
 use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
 
+/// A roof's default Pitch and a mansard's (its top): the shape row swaps
+/// one for the other.
+const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -651,10 +655,30 @@ impl EditorApp {
             enum_name: "PlanRoofShape".to_owned(),
             item: shape.name().to_owned(),
         });
+        let mut edits = vec![Edit::Property("Shape", value)];
+        // A mansard's Pitch is its nearly flat top: going to or from one
+        // swaps the default 30° for 15° (a pitch set by hand stays).
+        let pitch = match self.world.get(roof).and_then(|i| i.property("Pitch")) {
+            Some(Value::Number(pitch)) => *pitch,
+            _ => 30.0,
+        };
+        let was_mansard = self
+            .world
+            .get(roof)
+            .and_then(|i| i.property("Shape"))
+            .is_some_and(
+                |v| matches!(v, Value::EnumItem(item) if item.item == RoofShape::Mansard.name()),
+            );
+        let to_mansard = shape == RoofShape::Mansard;
+        if to_mansard && !was_mansard && (pitch - MANSARD_SWAP.0).abs() < 1e-6 {
+            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.1)));
+        } else if was_mansard && !to_mansard && (pitch - MANSARD_SWAP.1).abs() < 1e-6 {
+            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.0)));
+        }
         self.change_many(
             Field::Property("Shape"),
             format!("Make {who} {}", shape.label()),
-            vec![(roof, vec![Edit::Property("Shape", value)])],
+            vec![(roof, edits)],
         );
         self.generate_frame();
     }
@@ -1072,7 +1096,7 @@ impl EditorApp {
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
                         RoofShape::Gambrel => "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend.",
                         RoofShape::Mansard => "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend.",
-                        RoofShape::Saltbox => "A gable with its ridge a third of the way back: a short steep front and a long shallow back over the longest wall.",
+                        RoofShape::Saltbox => "A gable with its ridge two sevenths of the way back: a short steep front and a long shallow back over the longest wall.",
                         RoofShape::DutchGable => "A hip roof with a small gable on top at each short end. Break height sets where the gables start.",
                         RoofShape::ClippedGable => "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start.",
                         RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",

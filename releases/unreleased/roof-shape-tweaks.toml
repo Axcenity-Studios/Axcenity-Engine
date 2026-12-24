@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plans: cleaner mansard, Dutch gable, saltbox and gambrel roofs"
+details = "A mansard's steep sides and its top now meet cleanly with no rim, its sides are lower and picking Mansard gives it a nearly flat top. A Dutch gable's small gables sit out at its ends, a saltbox's ridge sits further forward, and a gambrel's lower slopes are a little gentler."
+features = ["editor.floor-plans"]
+prs = []
