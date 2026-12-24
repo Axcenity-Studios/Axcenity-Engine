@@ -139,8 +139,9 @@ fn a_road_changes_the_ground_only_along_itself() {
     let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
     let curve = axcenity_core::spline::SplineCurve::of(&app.world, spline).unwrap();
     let mut beyond = 0;
-    for z in 0..data.depth() {
-        for x in 0..data.width() {
+    let (width, depth) = data.size();
+    for z in 0..depth {
+        for x in 0..width {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
             let on =
                 curve.position_at_distance(curve.closest_distance(Vector3::new(at.x, 0.0, at.y)));
