@@ -3876,9 +3876,12 @@ impl ClassName {
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
-                // hatched 600 mm buffer); BikeLaneGreen paints them green.
+                // hatched 600 mm buffer); BikeLaneGreen paints them green;
+                // BikeLaneJunctions carries them on through junctions,
+                // dotted (dashed green too when green).
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
+                ("BikeLaneJunctions", Value::Bool(true)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
