@@ -257,14 +257,40 @@ fn paver_material() -> axcenity_assets::MaterialFile {
     }
 }
 
+/// The worn road paint of bike lane markings
+/// (`assets/roads/textures/road_paint.py` makes it), by the path each map
+/// is written to in a project.
+const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/road_paint_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/road_paint_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/road_paint_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_rough_ao.jpg"),
+    ),
+];
+
+/// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
+/// each way.
+fn road_paint_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&ROAD_PAINT_MAPS, 1.2 / 0.35, None)
+}
+
 /// The street materials a road's pieces can be drawn in, written into a
 /// project when they're first used: each one's material file, maps and
 /// material.
-fn street_materials() -> [Photographed; 2] {
+fn street_materials() -> [Photographed; 3] {
+    use axcenity_procedural::bikeways::PAINT_MATERIAL;
     use axcenity_procedural::streetscape::{PAVER_MATERIAL, SIDEWALK_MATERIAL};
     [
         (&SIDEWALK_MAPS, SIDEWALK_MATERIAL, sidewalk_material()),
         (&PAVER_MAPS, PAVER_MATERIAL, paver_material()),
+        (&ROAD_PAINT_MAPS, PAINT_MATERIAL, road_paint_material()),
     ]
 }
 

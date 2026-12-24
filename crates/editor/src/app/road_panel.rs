@@ -59,6 +59,7 @@ pub(crate) struct RoadOptions {
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
+    pub bike_lane_junctions: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -130,6 +131,7 @@ impl RoadOptions {
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -207,6 +209,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
             ),
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
+            ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -1010,6 +1013,16 @@ fn bike_options(
         tr("Paint the bike lanes green."),
     );
     crate::widgets::toggle(ui, &mut options.bike_lane_green);
+    ui.end_row();
+    row(
+        ui,
+        tr("Through junctions"),
+        "BikeLaneJunctions",
+        tr(
+            "Carry the bike lanes on through junctions as dotted lines, with dashes of green when they're green, where cars cross them.",
+        ),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_junctions);
     ui.end_row();
     let edge_lines = options
         .kind
