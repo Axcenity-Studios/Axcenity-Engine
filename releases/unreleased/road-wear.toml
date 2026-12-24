@@ -1,5 +1,5 @@
 category = "feature"
-subsystem = "procedural"
+subsystem = "terrain"
 title = "Worn roads: cracks, patches, stains and curb litter at one setting"
 details = "A road's Wear setting (and the Roads panel's Wear slider) lays wear decals along it: cracks, patched potholes, skid marks and oil stains on asphalt, gravel, leaves and litter against its curbs, and a worn dirt line down a trail. Every copy of the game lays the same ones, and the editor writes their pictures into the project."
 features = ["terrain.studio"]
