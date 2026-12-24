@@ -141,6 +141,12 @@ pub enum Insertable {
     /// A PedestrianSignal in front of the camera, facing it, with a push
     /// button; following the TrafficSignal selected, if one is.
     PedestrianSignal,
+    /// A SignalCabinet in front of the camera, its door toward it: the
+    /// controller's box on its pad.
+    SignalCabinet,
+    /// A WorkZoneDevice in front of the camera, its front toward it: a
+    /// traffic cone to start with.
+    WorkZoneDevice,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -391,7 +397,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 11] = [
+    pub const SPLINES: [Insertable; 13] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -401,6 +407,8 @@ impl Insertable {
         Insertable::RoadSign,
         Insertable::TrafficSignal,
         Insertable::PedestrianSignal,
+        Insertable::SignalCabinet,
+        Insertable::WorkZoneDevice,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -524,6 +532,8 @@ impl Insertable {
             Insertable::RoadSign => "Road Sign",
             Insertable::TrafficSignal => "Traffic Signal",
             Insertable::PedestrianSignal => "Pedestrian Signal",
+            Insertable::SignalCabinet => "Signal Cabinet",
+            Insertable::WorkZoneDevice => "Work Zone Device",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -635,6 +645,8 @@ impl Insertable {
             Insertable::RoadSign => ClassName::RoadSign,
             Insertable::TrafficSignal => ClassName::TrafficSignal,
             Insertable::PedestrianSignal => ClassName::PedestrianSignal,
+            Insertable::SignalCabinet => ClassName::SignalCabinet,
+            Insertable::WorkZoneDevice => ClassName::WorkZoneDevice,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,

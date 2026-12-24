@@ -372,6 +372,26 @@ impl Mesh {
         self.indices.extend(indices);
     }
 
+    /// Adds `other`'s triangles, every corner `scale` times as far from
+    /// the origin.
+    pub(crate) fn append_scaled(&mut self, other: Mesh, scale: f32) {
+        let base = self.positions.len() as u32;
+        self.positions
+            .extend(other.positions.into_iter().map(|p| p.map(|c| c * scale)));
+        self.normals.extend(other.normals);
+        self.uvs.extend(other.uvs);
+        self.indices
+            .extend(other.indices.into_iter().map(|i| i + base));
+    }
+
+    /// Gives every corner new texture coordinates from where it is (a
+    /// worn finish laid on by height).
+    pub(crate) fn remap_uvs(&mut self, by: impl Fn(Vec3) -> [f32; 2]) {
+        for (uv, &p) in self.uvs.iter_mut().zip(&self.positions) {
+            *uv = by(Vec3::from(p));
+        }
+    }
+
     pub(crate) fn primitive(self, material: ModelMaterial) -> Option<Primitive> {
         (!self.indices.is_empty()).then(|| {
             Primitive::new(

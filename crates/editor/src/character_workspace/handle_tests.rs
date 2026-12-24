@@ -32,6 +32,9 @@ const FEATURES: [(&str, &str, ViewPreset, [f32; 2]); 7] = [
     ("ears", "ear_left", ViewPreset::Face, [30.0, 0.0]),
 ];
 
+/// How long each test frame takes, as far as the preview's motion knows.
+const FRAME_SECONDS: f64 = 1.0 / 60.0;
+
 struct Studio {
     ctx: egui::Context,
     workspace: CharacterWorkspace,
@@ -49,8 +52,21 @@ impl Studio {
         }
     }
 
-    /// One frame with `events`.
+    /// One frame with `events`, a 60th of a second after the last whatever
+    /// the clock says. The preview's idle motion and blinking go on by the
+    /// time between frames (`CharacterWorkspace::step`), so on a busy
+    /// machine, where a frame took longer, a test saw the face in another
+    /// pose (eyes half shut) than when run alone.
+    /// `AXCENITY_STUDIO_TEST_STEP` (seconds, up to 0.1) tries another step.
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        let step = std::env::var("AXCENITY_STUDIO_TEST_STEP")
+            .ok()
+            .and_then(|step| step.parse::<f64>().ok())
+            .unwrap_or(FRAME_SECONDS);
+        let now = Instant::now();
+        self.workspace.last_frame = now
+            .checked_sub(std::time::Duration::from_secs_f64(step))
+            .or(Some(now));
         let workspace = &mut self.workspace;
         theme::run(&self.ctx, input(events), |ui| {
             workspace.ui(ui, None);
@@ -453,6 +469,37 @@ fn hover_highlights_and_a_click_selects_and_frames_the_feature() {
     studio.click(rect.left_top() + vec2(20.0, 40.0));
     assert_eq!(studio.workspace.selection.feature, None);
     assert_eq!(studio.workspace.direct.hovered, None);
+}
+
+/// A view chosen while the camera is still framing a clicked feature
+/// stops that framing, so the camera shows the view. Before, the quarter
+/// second glide went on from where it was and pulled the camera back onto
+/// the feature: on a fast machine the body's parts test below, choosing
+/// Full Body right after its click on the stomach, saw the stomach's
+/// framing and picked the stomach where the hips were.
+#[test]
+fn a_view_chosen_while_a_feature_is_framed_stops_the_framing() {
+    let mut studio = Studio::new("view-stops-framing");
+    studio.workspace.apply(Intent::PickCategory(Category::Body));
+    studio
+        .workspace
+        .apply(Intent::FocusView(ViewPreset::FullBody));
+    studio.settle();
+    studio
+        .workspace
+        .apply(Intent::FocusFeature("eyes".to_owned()));
+    assert!(
+        studio.workspace.direct.focus_goal().is_some(),
+        "the eyes are small in the whole body's view, so they're framed"
+    );
+    studio
+        .workspace
+        .apply(Intent::FocusView(ViewPreset::FullBody));
+    // Longer than the glide takes, so an unstopped one would have arrived.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    studio.settle();
+    assert_eq!(studio.workspace.direct.focus_goal(), None);
+    assert_eq!(studio.workspace.orbit, ViewPreset::FullBody.orbit());
 }
 
 /// With a feature selected in its working view, the pointer on any of its

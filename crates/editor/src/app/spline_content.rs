@@ -149,12 +149,16 @@ impl EditorApp {
         let Some(instance) = self.world.get(generator) else {
             return;
         };
-        // A road sign's faces are drawn in memory on every device, and a
-        // signal's lamps change there.
+        // A road sign's faces (and a cabinet's brushed finish) are drawn
+        // in memory on every device, and a signal's lamps change there.
         if !is_generator(instance.class())
             || matches!(
                 instance.class(),
-                ClassName::RoadSign | ClassName::TrafficSignal | ClassName::PedestrianSignal
+                ClassName::RoadSign
+                    | ClassName::TrafficSignal
+                    | ClassName::PedestrianSignal
+                    | ClassName::SignalCabinet
+                    | ClassName::WorkZoneDevice
             )
         {
             return;

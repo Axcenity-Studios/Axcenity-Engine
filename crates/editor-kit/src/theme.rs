@@ -2482,6 +2482,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::RoadSign => icons::TRAFFIC_SIGN,
         ClassName::TrafficSignal => icons::TRAFFIC_SIGNAL,
         ClassName::PedestrianSignal => icons::PERSON_SIMPLE_WALK,
+        ClassName::SignalCabinet => icons::CIRCUITRY,
+        ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::FloorPlan => icons::BLUEPRINT,
         ClassName::PlanWall => icons::WALL,
         ClassName::PlanOpening => icons::DOOR,
@@ -2493,7 +2495,10 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanColumn => icons::CYLINDER,
         ClassName::PlanBeam => icons::ROWS,
         ClassName::PlanSkylight => icons::SUN,
+        ClassName::PlanGutter => icons::DROP_HALF_BOTTOM,
+        ClassName::PlanDownspout => icons::DROP,
         ClassName::PlanPorch => icons::HOUSE_SIMPLE,
+        ClassName::PlanUnderlay => icons::IMAGE,
         ClassName::Sketch => icons::PENCIL_RULER,
         ClassName::SketchProfile => icons::SHAPES,
         ClassName::SketchPoint => icons::BEZIER_CURVE,
@@ -2644,6 +2649,8 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::RoadSign
         | ClassName::TrafficSignal
         | ClassName::PedestrianSignal
+        | ClassName::SignalCabinet
+        | ClassName::WorkZoneDevice
         | ClassName::FloorPlan
         | ClassName::PlanWall
         | ClassName::PlanOpening
@@ -2655,7 +2662,10 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanColumn
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
+        | ClassName::PlanGutter
+        | ClassName::PlanDownspout
         | ClassName::PlanPorch
+        | ClassName::PlanUnderlay
         | ClassName::Sketch
         | ClassName::SketchProfile
         | ClassName::SketchPoint

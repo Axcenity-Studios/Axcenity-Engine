@@ -24,7 +24,9 @@ use glam::{Vec2, Vec3};
 
 use crate::signs::{INCH, Mesh, aluminium, galvanized, treated_wood};
 
+pub(crate) mod cabinet;
 pub(crate) mod pedestrian;
+pub(crate) mod work_zone;
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,
     vector3,
@@ -654,6 +656,8 @@ pub(crate) struct Signals {
     rigs: HashMap<InstanceId, Vec<LampPart>>,
     /// Every PedestrianSignal's lamps.
     walks: HashMap<InstanceId, pedestrian::WalkRig>,
+    /// Every WorkZoneDevice's warning lamps.
+    beacons: HashMap<InstanceId, Vec<work_zone::BeaconLamp>>,
     /// The lens models put in `assets`.
     lenses: HashSet<String>,
     assets: Option<Assets>,
@@ -663,6 +667,7 @@ impl Signals {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.rigs.remove(&id);
         self.walks.remove(&id);
+        self.beacons.remove(&id);
     }
 
     fn walk_rig(&mut self, id: InstanceId, rig: pedestrian::WalkRig) {
@@ -731,6 +736,9 @@ impl Signals {
         }) {
             soonest = Some(0.5 - now.rem_euclid(0.5));
         }
+        if let Some(wait) = self.beacons_wait(now) {
+            soonest = Some(soonest.map_or(wait, |s| s.min(wait)));
+        }
         for &id in self.rigs.keys() {
             let Some(instance) = world.get(id) else {
                 continue;
@@ -768,6 +776,7 @@ impl Signals {
     /// would be saved).
     pub(crate) fn run(&mut self, world: &mut World, now: f64, report: bool) {
         self.run_walks(world, now, report);
+        self.run_beacons(world, now);
         let on = flash_on(now);
         for (&id, lamps) in &mut self.rigs {
             let Some(instance) = world.get(id) else {

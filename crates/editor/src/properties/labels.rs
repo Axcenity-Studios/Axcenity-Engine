@@ -232,6 +232,9 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Height", tr_key("Height")),
                     ("Sill", tr_key("Above floor")),
                     ("Offset", tr_key("Along the wall")),
+                    ("Top", tr_key("Top shape")),
+                    ("TopRise", tr_key("Arch rise")),
+                    ("ShapePoints", tr_key("Shape points")),
                 ],
             ),
             (
@@ -447,6 +450,16 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanGutter,
+        sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::PlanDownspout,
+        sections: &[(tr_key("Downspout"), &[("Point", tr_key("Under the gutter at"))])],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanBeam,
         sections: &[
             (
@@ -505,6 +518,29 @@ pub const LAYOUTS: &[Layout] = &[
             ("DeckMaterialVariant", tr_key("Deck material file")),
             ("PostMaterialVariant", tr_key("Post material file")),
         ],
+    },
+    Layout {
+        class: ClassName::PlanUnderlay,
+        sections: &[
+            (
+                tr_key("Drawing"),
+                &[
+                    ("File", tr_key("Drawing file")),
+                    ("Opacity", tr_key("Opacity")),
+                    ("HiddenLayers", tr_key("Hidden layers")),
+                    ("Snap", tr_key("Walls snap to it")),
+                ],
+            ),
+            (
+                tr_key("Placement"),
+                &[
+                    ("Offset", tr_key("Origin at")),
+                    ("Rotation", tr_key("Turned")),
+                    ("Scale", tr_key("Units per drawing unit")),
+                ],
+            ),
+        ],
+        advanced: &[],
     },
     Layout {
         class: ClassName::PlanRoof,
@@ -795,6 +831,51 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A signal cabinet: which one, what stands beside it, its finish.
+    Layout {
+        class: ClassName::SignalCabinet,
+        sections: &[
+            (
+                tr_key("Cabinet"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("BatteryBackup", tr_key("Battery backup")),
+                    ("ServiceMeter", tr_key("Service meter")),
+                    ("Painted", tr_key("Painted")),
+                    ("PaintColor", tr_key("Paint color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A work zone device: which one, its lights, its stripes.
+    Layout {
+        class: ClassName::WorkZoneDevice,
+        sections: &[
+            (
+                tr_key("Device"),
+                &[
+                    ("Device", tr_key("Device")),
+                    ("WarningLight", tr_key("Warning light")),
+                    ("PassSide", tr_key("Traffic passes on")),
+                    ("RoadClosed", tr_key("ROAD CLOSED sign")),
+                    ("ArrowMode", tr_key("Arrow board shows")),
+                    ("Sign", tr_key("Sign")),
+                    ("Message", tr_key("Message")),
+                    ("SecondMessage", tr_key("Second message")),
+                    ("SpeedLimit", tr_key("Speed limit")),
+                    ("ShownSpeed", tr_key("Speed shown")),
+                    ("LimitSign", tr_key("SPEED LIMIT sign")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Reflectivity", tr_key("Reflects headlights")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
     },
     Layout {
         class: ClassName::Guide,

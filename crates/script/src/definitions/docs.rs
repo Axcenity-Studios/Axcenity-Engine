@@ -2610,7 +2610,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ReflectionProbe,
         "BlendDistance",
-        "How far inside the part's faces, in units, its reflection fades in from what's around it.",
+        "How far inside the part's faces, in units, its reflection fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so what's outside doesn't show in them; outdoors, where the sky is reflected all round, make it long (about a fifth of the box) so its edge doesn't show as a line across wet ground.",
     ),
     (
         ClassName::LightProbeVolume,
@@ -2625,7 +2625,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::LightProbeVolume,
         "BlendDistance",
-        "How far inside the part's faces, in units, its light fades in from what's around it.",
+        "How far inside the part's faces, in units, its light fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so the light outside doesn't leak in; outdoors, where the sky lights what's around it, make it long (about 2.5 times Spacing) so its edge doesn't show as a straight line across the ground.",
     ),
     (
         ClassName::Atmosphere,
@@ -4430,6 +4430,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Roundabout",
+        "Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Manholes",
+        "Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "CenterLine",
         "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
     ),
@@ -4526,7 +4536,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Barrier",
-        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
+        "What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.",
     ),
     (
         ClassName::TerrainPath,
@@ -4541,7 +4551,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "StreetLights",
-        "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.",
+        "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetLightBase",
+        "What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.",
     ),
     (
         ClassName::TerrainPath,
@@ -4602,6 +4617,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "BarrierEnds",
         "How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into a heap of earth on the ground and flares away from the road), `ExtruderHead` (an energy-absorbing crash terminal: a tapered steel housing on the rail's end with a rimmed yellow and black striped impact face, a striped marker on the rail behind it, and a post with a ground strut and anchor cable under it) or `Rounded` (a rounded end shoe: a flat steel sheet as tall as the rail, bolted over its end and bent round in a half turn away from the road).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BarrierCushions",
+        "What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.",
     ),
     (
         ClassName::GrassLayer,
@@ -5079,6 +5099,121 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its post and head are solid; its lamps and push button never are.",
     ),
     (
+        ClassName::SignalCabinet,
+        "Position",
+        "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Orientation",
+        "Its turn (degrees, as any part's): its door looks along its front (-Z turned by it). Keep it upright.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Kind",
+        "Which cabinet (Enum.SignalCabinetKind): BaseMounted (44 by 56 by 26 inches on a concrete pad), Tall (24 by 66 by 30, on a pad) or PoleMounted (24 by 40 by 16, 30 inches up on two band clamps round a 12 inch pole behind it). BaseMounted by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "BatteryBackup",
+        "If true, the battery backup cabinet that keeps the signals running in a power cut stands on its left (its +X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "ServiceMeter",
+        "If true, the power company's meter pedestal stands on its own pad on its right (its -X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Painted",
+        "If true, it's painted in PaintColor; false (the default) leaves it bare aluminium.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "PaintColor",
+        "Its paint when Painted: a dark green by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "CanCollide",
+        "If true (the default), it and its pad are solid.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Position",
+        "The ground under its middle, in units.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Orientation",
+        "Its turn (degrees, as any part's): its front, the side traffic sees, looks along its -Z. Keep it upright. A rumble strip runs along its X, across the lane.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Device",
+        "Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (a small white trailer with a white panel, SPEED over ShownSpeed in LED digits). Cone by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "WarningLight",
+        "Warning lights on a drum or barricade (Enum.WorkZoneLight): None, Flashing (about once a second, every one together) or Steady. A HazardBeacon always has its lamp: it flashes unless this is Steady. None by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "PassSide",
+        "The side traffic passes it on, seen from its front (Enum.RoadSignDirection Right or Left): a barricade's orange stripes slope down toward it. Right by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "RoadClosed",
+        "If true (the default), a TypeIIIBarricade carries the ROAD CLOSED sign (R11-2) on its rails.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "ArrowMode",
+        "What an ArrowBoard shows, its arrows pointing toward PassSide (Enum.WorkZoneArrowMode): FlashingArrow, SequentialArrow (its shaft lit a third at a time, then its head), SequentialChevron (three chevrons one after another), DoubleArrow (traffic passes either side) or Caution (the four corner lamps). Each shows 37.5 times a minute, every board together. FlashingArrow by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Sign",
+        "A RollUpSign's face (Enum.RoadSignKind), in its usual words, its arrow or figure toward PassSide. RoadWorkAhead by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Message",
+        "What a MessageBoard says: up to three lines of up to eight characters (letters, digits and - . , / ! ? : < > & '), split at |, each centred. ROAD|WORK|AHEAD by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SecondMessage",
+        "A second message a MessageBoard shows in turn with Message, each for 2.5 seconds, every board together. Empty (the default): Message stays.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SpeedLimit",
+        "A SpeedTrailer's limit, miles an hour (5 to 85): over it the speed flashes, and its SPEED LIMIT sign (LimitSign) shows it. 25 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "LimitSign",
+        "If true, a SpeedTrailer carries the SPEED LIMIT sign over its panel. False by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "ShownSpeed",
+        "The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Reflectivity",
+        "How brightly its white bands, rails and sign shine back at headlights, 0 to 1. 1 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "CanCollide",
+        "If true (the default), it's solid; its lamps never are.",
+    ),
+    (
         ClassName::FloorPlan,
         "Orientation",
         "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
@@ -5396,6 +5531,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.",
     ),
     (
+        ClassName::PlanOpening,
+        "Top",
+        "The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass. Free cuts the outline `ShapePoints` draws (a door keeps its box); a free-shaped window is fixed glass.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "TopRise",
+        "Units an arched Top rises over the opening's straight sides, up to its Height (a door's to half its Height, a Segmental arch's to half its Width). 0 (the default) is the shape's own: a sixth of the Width for Segmental, half for Round, three quarters for Pointed.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "ShapePoints",
+        "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
         ClassName::PlanStair,
         "Start",
         "The middle of its bottom step, on the plan (X across, Y deep, in units); for a spiral, the middle of its post.",
@@ -5624,6 +5774,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanSkylight, "Color", "Its curb's color."),
     (
+        ClassName::PlanGutter,
+        "Point",
+        "Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.",
+    ),
+    (
+        ClassName::PlanDownspout,
+        "Point",
+        "Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).",
+    ),
+    (
         ClassName::PlanPorch,
         "Start",
         "One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.",
@@ -5707,6 +5867,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanPorch,
         "RoofPitch",
         "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "File",
+        "The drawing to trace over, a project file such as \"assets/drawings/ground-floor.dxf\" (a DXF floor plan). Empty for none.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Offset",
+        "Where the drawing's origin is on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Rotation",
+        "Degrees the drawing is turned about its origin, counter-clockwise seen from above.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Scale",
+        "Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Opacity",
+        "How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "HiddenLayers",
+        "The drawing's layers left out, their names split at \";\" (furniture, dimensions...).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Snap",
+        "Wall corners snap to its lines' ends and along its lines (on by default).",
     ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
@@ -5876,7 +6071,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "GutterLayout",
-        "How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof.",
+        "How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.",
     ),
     (
         ClassName::Sketch,
@@ -6413,6 +6608,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
+    (
+        ClassName::PlanRoom,
+        "LabelOffset",
+        "Where its name and area sit in the Floor Plan panel's drawing, from the room's middle: (0, 0) is the middle. Dragging the label in the drawing sets it.",
+    ),
     (
         ClassName::PlanRoom,
         "Ceiling",
@@ -10289,6 +10489,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PedestrianSignal => {
             "A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
         }
+        ClassName::SignalCabinet => {
+            "A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::WorkZoneDevice => {
+            "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+        }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."
         }
@@ -10319,11 +10525,20 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanSkylight => {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanGutter => {
+            "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."
+        }
+        ClassName::PlanDownspout => {
+            "Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). It makes nothing itself: the roof runs the pipe down the wall to the ground."
+        }
         ClassName::PlanPorch => {
             "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanUnderlay => {
+            "Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one."
         }
         ClassName::Sketch => {
             "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."
