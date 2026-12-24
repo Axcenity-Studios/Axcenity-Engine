@@ -81,13 +81,53 @@ const HAIR_HASH_BAND: f32 = 0.6;
 const HAIR_WITHIN: f32 = 0.7;
 // A hair shell's terminator (`hair_shell`): its light is gone where the
 // surface faces this far away from the light (as n·l), and whole where it
-// faces it by this much.
+// faces it by this much. Whole only well toward the light: from a little
+// past the terminator to n·l 0.1 (until 2026-12-24) the lit crown ended on
+// a line, and read as a cap over the dark hair below it (Paul: "a glossy
+// cap"); real hair carries its light round past where it faces the sun.
 const HAIR_SHELL_WRAP: f32 = 0.05;
 // How far toward the sun a hair pixel's shadow is looked up
 // (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
 // scalp and its strands' lift, well inside the head's own width.
 const HAIR_SHADOW_REACH: f32 = 0.04;
-const HAIR_SHELL_FULL: f32 = 0.1;
+const HAIR_SHELL_FULL: f32 = 0.4;
+
+// How much of the white highlight off the cuticle (`hair_scatter`'s R) the
+// hairstyle's mesh under its strands keeps: it stands for hair deep under
+// the locks, shaded by the strands over it. Its colour alone was darkened
+// (`under_layer`), so it kept one broad glossy sheen over the crown that
+// the locks over it couldn't break up (Paul, 2026-12-24: "slightly
+// plastic-looking sheen... like a glossy cap"); the locks keep theirs.
+const HAIR_UNDER_GLOSS: f32 = 0.45;
+// How wide a lock is drawn where it's seen edge on, against its width
+// facing the camera (`strand_seen_width`): a lock lies on the head as a
+// flat bundle, so at the outline it's seen from its side. Drawn whole,
+// turned to the camera there, it stood half its width out past the
+// outline, a pale bump on the crown against the sky. Only strands wider
+// than about `LOCK_FLAT_WIDTH` (a lock; a hair is a tenth of a millimetre)
+// narrow: units, 1.5 mm.
+const LOCK_EDGE_ON: f32 = 0.3;
+const LOCK_FLAT_WIDTH: f32 = 0.0043;
+
+// The R lobe's share for this pixel (`HAIR_UNDER_GLOSS` on the mesh under
+// the strands), as the surface found it, for `hair_scatter`.
+var<private> hair_gloss: f32 = 1.0;
+
+// The width a strand `width` wide (units) is drawn at where its normal
+// (outward, from the shell under it) is `normal` and the camera is
+// `to_eye` away: narrower when it's a lock seen edge on. Every pass that
+// draws strands to the camera must place them with this, from the same
+// values, so their depths agree.
+fn strand_seen_width(width: f32, normal: vec3<f32>, to_eye: vec3<f32>) -> f32 {
+    let sizes = length(normal) * length(to_eye);
+    if sizes < 1e-8 {
+        return width;
+    }
+    let facing = abs(dot(normal, to_eye)) / sizes;
+    let flat_lock = smoothstep(0.5 * LOCK_FLAT_WIDTH, LOCK_FLAT_WIDTH, width);
+    let seen = mix(LOCK_EDGE_ON, 1.0, smoothstep(0.0, 0.5, facing));
+    return width * mix(1.0, seen, flat_lock);
+}
 
 fn hair_has_data() -> bool {
     return (u32(maps.shading.y + 0.5) & 1u) != 0u;
@@ -278,7 +318,7 @@ fn hair_scatter(
         + sa * sin_v);
     let r = hair_gaussian(b * 1.4142136 * cos_half_phi, sin_l + sin_v - offset)
         * 0.25 * cos_half_phi * hair_fresnel(sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)));
-    s += vec3<f32>(r);
+    s += vec3<f32>(r * hair_gloss);
 
     // TT: through the fibre, for light from behind.
     let a = 1.0 / refracted;

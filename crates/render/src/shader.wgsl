@@ -553,9 +553,11 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // Drawn a little nearer, over the hairstyle's own mesh.
         out.clip_position = frame.view_proj
             * vec4<f32>(strand_lifted(world_position.xyz, frame.camera_position.xyz), 1.0);
-        let spread = strand_spread(out.clip_position, along,
-            parts.x * length(instance.model_1.xyz), sign(vertex.tangent.w), frame.view_proj,
-            1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+        let width = strand_seen_width(parts.x * length(instance.model_1.xyz),
+            (model * vec4<f32>(posed.normal, 0.0)).xyz,
+            frame.camera_position.xyz - world_position.xyz);
+        let spread = strand_spread(out.clip_position, along, width, sign(vertex.tangent.w),
+            frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
         out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
         out.tangent = vec4<f32>(along, STRAND_MARK);
         out.slab = vec3<f32>(parts.y, spread.z, strand_value(vertex.uv));
@@ -1152,6 +1154,8 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // A lock darkens toward its edges, and the mesh under the locks is
     // drawn darker, so neighbouring locks part with shadow between them.
     shaded.base_color *= select(under_layer_shade(in), lock_edge_shade(in), strand);
+    // The mesh under the strands keeps less of the white highlight.
+    hair_gloss = select(1.0, HAIR_UNDER_GLOSS, !strand && under_layer_shade(in) < 1.0);
     // Its strand lines, for `hair_surface` (in uniform control flow: they
     // take the pixel's derivatives).
     lock_line = select(vec2<f32>(1.0, 0.5), lock_fibres(in), strand);
@@ -2227,12 +2231,14 @@ fn previous_corner(index: u32, skin: vec2<u32>, rest: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>,
-    @location(13) tangent: vec4<f32>, instance: MotionIn) -> MotionOut {
+    @location(1) normal: vec3<f32>, @location(13) tangent: vec4<f32>, instance: MotionIn)
+    -> MotionOut {
     let model = mat4x4<f32>(instance.model_0, instance.model_1, instance.model_2, instance.model_3);
     let previous = mat4x4<f32>(instance.previous_0, instance.previous_1, instance.previous_2,
         instance.previous_3);
-    // Placed as `item_vertex` places it, so the depth matches the prepass's.
-    let posed = pose_corner(index, instance.skin, position, vec3<f32>(0.0), tangent.xyz);
+    // Placed as `item_vertex` places it, so the depth matches the prepass's
+    // (the normal narrows a lock seen edge on, `strand_seen_width`).
+    let posed = pose_corner(index, instance.skin, position, normal, tangent.xyz);
     let foliage = corner_foliage(index, instance.skin);
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
@@ -2254,9 +2260,11 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
         // the strand's middle's).
         out.clip_position = frame.view_proj
             * vec4<f32>(strand_lifted(world.xyz, frame.camera_position.xyz), 1.0);
+        let width = strand_seen_width(strand_parts(tangent.w).x * length(instance.model_1.xyz),
+            (model * vec4<f32>(posed.normal, 0.0)).xyz, frame.camera_position.xyz - world.xyz);
         let spread = strand_spread(out.clip_position, (model * vec4<f32>(posed.tangent, 0.0)).xyz,
-            strand_parts(tangent.w).x * length(instance.model_1.xyz), sign(tangent.w),
-            frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+            width, sign(tangent.w), frame.view_proj,
+            1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
         out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
     }
     out.now = motion_view.view_proj * world;
