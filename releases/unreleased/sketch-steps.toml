@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Sketch panel shows one step at a time"
+details = "The Sketch panel now shows only what the step you're on needs: where to draw, then the drawing tools, then the solid's own settings after Finish. One sentence says what to do next. Everything else is under More options, which stays open once you open it."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1276]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

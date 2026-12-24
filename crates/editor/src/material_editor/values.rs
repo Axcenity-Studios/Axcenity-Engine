@@ -4,6 +4,7 @@
 
 use super::*;
 use axcenity_core::sound::ACOUSTIC_PRESETS;
+use axcenity_editor_kit::numeric;
 use axcenity_locale::{tr, tr_args, tr_key};
 
 /// The values of `file` (the material at `path`), each beside its base's
@@ -212,7 +213,7 @@ pub(super) fn values(
         ));
         ui.horizontal(|ui| {
             let mut value = file.hide_repeats.unwrap_or(base.hide_repeats);
-            if ui.add(egui::Slider::new(&mut value, 0.0..=1.0)).changed() {
+            if numeric::slider(ui, "hide repeats", &mut value, 0.0..=1.0, "").changed() {
                 changes.push((
                     "hide repeats",
                     Box::new(move |file| file.hide_repeats = Some(value)),
@@ -352,7 +353,7 @@ pub(super) fn number_row(
     value_label(ui, name, own.is_some());
     ui.horizontal(|ui| {
         let mut value = own.unwrap_or(base);
-        if ui.add(egui::Slider::new(&mut value, range)).changed() {
+        if numeric::slider(ui, field, &mut value, range, "").changed() {
             changes.push((field, Box::new(move |file| set(file, Some(value)))));
         }
         reset_button(ui, own.is_some(), field, changes, move |file| {
@@ -957,7 +958,8 @@ pub(super) fn map_rows(
             ui.label(format!("    {}", tr("Strength")));
             let mut strength = shown.strength.unwrap_or(1.0);
             if ui
-                .add(egui::Slider::new(&mut strength, 0.0..=2.0))
+                .scope(|ui| numeric::slider(ui, (field, "strength"), &mut strength, 0.0..=2.0, ""))
+                .inner
                 .changed()
             {
                 changes.push((
@@ -1098,7 +1100,7 @@ fn acoustics_rows(
             ui.horizontal(|ui| {
                 match row.own.or(row.inherited) {
                     Some(mut value) => {
-                        if ui.add(egui::Slider::new(&mut value, row.range)).changed() {
+                        if numeric::slider(ui, field, &mut value, row.range, "").changed() {
                             changes.push((field, Box::new(move |file| set(file, Some(value)))));
                         }
                     }

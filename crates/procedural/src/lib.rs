@@ -95,6 +95,7 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod wear_decals;
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
