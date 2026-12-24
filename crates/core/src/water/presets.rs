@@ -36,6 +36,13 @@ pub struct WaterPreset {
     /// How far the swell's way is turned from the wind's (`WaveDirection`),
     /// degrees: swell comes from a storm elsewhere.
     pub swell_turn: f64,
+    /// `WaterTurbidity` and `TurbidityColor`: what's held in the water.
+    pub turbidity: f64,
+    pub turbidity_color: [f32; 3],
+    /// `DepthTint`: how much what's under takes the water's colour with depth.
+    pub depth_tint: f64,
+    /// `Disturbance`: small rings now and then on calm water.
+    pub disturbance: f64,
 }
 
 /// The presets, in the order the editor shows them.
@@ -53,6 +60,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 0.0,
         swell_length: 160.0,
         swell_turn: 0.0,
+        turbidity: 0.03,
+        turbidity_color: [0.4, 0.38, 0.3],
+        depth_tint: 0.6,
+        disturbance: 0.35,
     },
     WaterPreset {
         name: "Sheltered Harbor",
@@ -68,6 +79,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 0.15,
         swell_length: 120.0,
         swell_turn: 30.0,
+        turbidity: 0.2,
+        turbidity_color: [0.3, 0.33, 0.29],
+        depth_tint: 0.5,
+        disturbance: 0.0,
     },
     WaterPreset {
         name: "River",
@@ -82,6 +97,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 0.0,
         swell_length: 160.0,
         swell_turn: 0.0,
+        turbidity: 0.25,
+        turbidity_color: [0.46, 0.4, 0.3],
+        depth_tint: 0.4,
+        disturbance: 0.1,
     },
     WaterPreset {
         name: "Coastal Sea",
@@ -96,6 +115,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 0.9,
         swell_length: 150.0,
         swell_turn: -25.0,
+        turbidity: 0.05,
+        turbidity_color: [0.62, 0.6, 0.5],
+        depth_tint: 0.8,
+        disturbance: 0.0,
     },
     WaterPreset {
         name: "Open Ocean",
@@ -110,6 +133,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 1.4,
         swell_length: 240.0,
         swell_turn: 20.0,
+        turbidity: 0.0,
+        turbidity_color: [0.42, 0.36, 0.26],
+        depth_tint: 0.8,
+        disturbance: 0.0,
     },
     WaterPreset {
         name: "Stormy Ocean",
@@ -124,6 +151,10 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         swell_height: 2.2,
         swell_length: 280.0,
         swell_turn: 15.0,
+        turbidity: 0.15,
+        turbidity_color: [0.5, 0.54, 0.5],
+        depth_tint: 0.5,
+        disturbance: 0.0,
     },
 ];
 
@@ -149,6 +180,8 @@ impl WaterPreset {
     pub fn apply(&self, world: &mut World, water: InstanceId) -> Result<(), PropertyError> {
         let [r, g, b] = self.color;
         world.set_property(water, "WaterColor", Value::Color3(Color3::new(r, g, b)))?;
+        let [r, g, b] = self.turbidity_color;
+        world.set_property(water, "TurbidityColor", Value::Color3(Color3::new(r, g, b)))?;
         for (name, value) in [
             ("WaterClarity", self.clarity),
             ("WaveHeight", self.wave_height),
@@ -157,6 +190,9 @@ impl WaterPreset {
             ("WaveVariation", self.wave_variation),
             ("SwellHeight", self.swell_height),
             ("SwellLength", self.swell_length),
+            ("WaterTurbidity", self.turbidity),
+            ("DepthTint", self.depth_tint),
+            ("Disturbance", self.disturbance),
         ] {
             world.set_property(water, name, Value::Number(value))?;
         }

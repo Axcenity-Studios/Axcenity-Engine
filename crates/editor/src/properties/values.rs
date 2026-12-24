@@ -338,6 +338,14 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Terrain | ClassName::WaterVolume, "WaveVariation") => {
             rule([0.0, 1.0], "", Linear)
         }
+        (
+            ClassName::Terrain | ClassName::WaterVolume,
+            "WaterTurbidity" | "DepthTint" | "Disturbance",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::TerrainLayer, "ShoreWetness") => ScrubRule {
+            length: true,
+            ..rule([0.0, 16.0], "", Linear)
+        },
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDensity") => rule([0.0, 10.0], "", Log),
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDrag" | "FluidAngularDrag") => {
             rule([0.0, 20.0], "", Log)

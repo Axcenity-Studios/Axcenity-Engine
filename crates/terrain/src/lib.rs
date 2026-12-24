@@ -12,6 +12,7 @@
 //! - [`materials`] lays layers down by height and slope, blended with paint.
 //! - [`mesh`] builds chunk meshes at several levels of detail.
 //! - [`raycast`] finds where a ray meets the terrain.
+//! - [`shore`] finds how high each sample lies over its nearest water.
 //! - [`tiles`] lays several Terrains side by side as one landscape.
 //! - [`files`] reads and writes the saved PNG and JSON files.
 //! - [`job`] runs slow work on another thread, with progress and cancel.
@@ -28,6 +29,7 @@ pub mod mesh;
 pub mod noise;
 pub mod pools;
 pub mod raycast;
+pub mod shore;
 pub mod surfaces;
 pub mod tiles;
 pub mod volume;

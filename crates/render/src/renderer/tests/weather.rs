@@ -819,6 +819,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         grid_cell: [100.0, 100.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let mut list = list_of(vec![DrawItem {
         shape: Shape::Mesh(std::sync::Arc::new(super::Ground)),
@@ -3400,6 +3401,7 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
             grid_cell: [8.0, 8.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         });
         DrawItem {
             shape: Shape::Mesh(Arc::new(FineGround::new(
