@@ -160,7 +160,7 @@ MOUTH_SIDE, MOUTH_ACROSS, MOUTH_UPDOWN = 0.0055, 0.024, 0.016
 JAW_FORWARD = 0.0045
 #: The smiling corner's move (out, up, back) and the spread of it over the
 #: lips and the skin round them.
-SMILE_CORNER, SMILE_SPREAD = np.array([0.0025, 0.004, -0.0045]), 0.014
+SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
@@ -171,6 +171,10 @@ LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.004, -0.0015]), 0.014
 #: The lower lip's middle lifted over the lower teeth, so that a smile shows
 #: the upper ones (none at the lip's foot), and the lip's height.
 LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.004, 0.001]), 0.012
+#: The whole upper lip and the skin over it to the nose lifted with the
+#: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
+#: sheet against his neutral), and how high above the corners it fades out.
+UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.0035, -0.001]), 0.022
 
 RACES = face.RACES
 SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
@@ -439,6 +443,12 @@ def sculpted(body, human, model):
     lower *= smooth((abs(corner[0]) - 0.004 - rest[:, 0]) / 0.01) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
     lower *= smooth(0.5 + rest[:, 0] / 0.012)
     smile += lip[:, None] * LIP_THIN
+    # The whole upper lip up, and the skin above it less toward the nose.
+    above = (rest[:, 1] - (corner[1] + 0.004)) / (UPPER_FADE - 0.004)
+    whole = smooth((rest[:, 1] - (corner[1] - 0.003)) / 0.002) * (1.0 - smooth(above))
+    whole *= (1.0 - body.jaw) ** 2 * smooth((abs(corner[0]) + 0.004 - rest[:, 0]) / 0.012)
+    whole *= smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004) * smooth(0.5 + rest[:, 0] / 0.012)
+    smile += whole[:, None] * UPPER_LIFT
     smile += lower[:, None] * LOWER_LIFT
     out["smile"] = smile
     # The jaw's skin forward, as far as the jaw holds it.
