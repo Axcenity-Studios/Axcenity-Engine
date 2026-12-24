@@ -66,6 +66,7 @@ sys.path.insert(0, HERE)
 from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
 from brows import write_positions  # noqa: E402
+from correctives import smooth  # noqa: E402
 
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
@@ -83,8 +84,8 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: average iris), how much lighter than the painting's lightness it is, and
 #: over what share of its radius past its edge it fades back.
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 0.55
-IRIS_EDGE = (1.05, 1.3)
+IRIS_LIGHT = 0.4
+IRIS_EDGE = (0.98, 1.3)
 #: The pupil drawn smaller: each iris texel at radius r takes the
 #: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
 #: MakeHuman's wide pupil is two thirds as wide and the iris round it
@@ -96,22 +97,47 @@ PUPIL_SQUEEZE = 0.72
 #: cornea; with none drawn, its rim showed as a hard-edged hole with a
 #: bright wall, and through a smile's narrowed lids the iris read as a box.
 IRIS_BACK = 0.0003
-RIM_FROM, RIM_DARK = 0.8, 0.45
+RIM_FROM, RIM_DARK = 0.8, 0.3
 #: The iris's edge softened: over this band of its radius each texel is
 #: mixed with the map blurred by `EDGE_BLUR` of the radius (the painting's
 #: edge is a hard line where a real limbus fades into the white).
 EDGE_BAND, EDGE_BLUR = (0.95, 1.2), 0.05
-#: The white's tint (linear) next to the iris and toward the eye's corners
-#: (from `WHITE_FROM` to `WHITE_TO` iris radii out): MakeHuman's white is a
-#: cool grey with a painted orange ring round the iris; Paul's reference is
-#: warmer, pinker toward the corners.
-WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.9, 0.86]), np.array([0.92, 0.76, 0.72])
-WHITE_FROM, WHITE_TO = 1.3, 3.0
+#: The iris's lightness drawn toward its mean (a power of its share of the
+#: mean: 1 keeps the painting), the pupil's least share of that mean, and
+#: from what share of its radius the rim goes to a dark neutral limbus in
+#: `LIMBUS_HUE`. Measured on Paul's Happy against the cheek's lightness:
+#: iris 0.27, pupil 0.15; ours were 0.33 and 0.11, with a tan ring where the
+#: brown blended into the white.
+IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.5, 0.35, 0.85
+LIMBUS_HUE = np.array([0.42, 0.33, 0.25])
+#: The white: its painting's lightness times `WHITE_LIGHT` (Paul's whites
+#: read 0.51 of the cheek, ours 0.72), its tint (linear) next to the iris
+#: and toward the corners (from `WHITE_FROM` to `WHITE_TO` iris radii
+#: out), and darker under the upper lid: by `LID_SHADE` at the ball's top,
+#: from `SHADE_FROM` of its radius above its middle (Paul's white above
+#: the iris is 0.59 as light as below it, ours was 0.72).
+WHITE_LIGHT = 0.42
+WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.78, 0.7]), np.array([0.95, 0.55, 0.48])
+WHITE_FROM, WHITE_TO = 1.1, 2.0
+LID_SHADE, SHADE_FROM = 0.4, 0.05
 #: The share of their opacity the lower lashes keep.
 LOWER_LASHES = 0.55
 #: The lashes' alpha cut-off (glTF's 0.5 by default): lower, the upper
 #: lashes read as one soft dark line instead of separate spikes.
 LASH_CUTOFF = 0.35
+#: The upper lid's crease: how far above the lid's edge over the iris
+#: (0.3 of it at the corners), how deep and how wide (metres).
+CREASE_UP, CREASE_DEPTH, CREASE_WIDTH = 0.0042, 0.0008, 0.0015
+#: The fold in the normal map: how deep (metres) and over how far below
+#: and above the line its slopes run.
+FOLD_DEPTH, FOLD_BELOW, FOLD_ABOVE = 0.0012, 0.0014, 0.0005
+#: The share of their opacity the lashes over the inner corners keep, and
+#: the share of the lashes' span from the nose that counts as inner.
+INNER_LASHES, INNER_LASHES_REACH = 0.4, 0.2
+#: The lashes drawn this share of their length from the lid (MakeHuman's
+#: are long separate spikes whose shadows mark the white; Paul's read as a
+#: dense dark line along the lid).
+LASH_LENGTH = 0.7
 
 
 def marked(model):
@@ -219,6 +245,29 @@ def to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - 0.055)
 
 
+def lid_shade(model, primitive, uv, position, size):
+    """Each texel's shade under the upper lid: 1 below `SHADE_FROM` of the
+    ball's radius above its middle, down to 1 - `LID_SHADE` at its top, by
+    the height of the ball's point that the texel paints."""
+    from scipy.interpolate import griddata
+    height, width = size
+    ys, xs = np.mgrid[0:height, 0:width]
+    shade = np.ones(size, np.float32)
+    for side in (1.0, -1.0):
+        ball = np.sign(position[:, 0]) == side
+        centre, radius = sphere(position[ball])
+        up = (position[ball, 1] - centre[1]) / radius
+        low, high = uv[ball].min(axis=0), uv[ball].max(axis=0)
+        x0, x1 = int(low[0] * width), int(np.ceil(high[0] * width))
+        y0, y1 = int(low[1] * height), int(np.ceil(high[1] * height))
+        gx, gy = (xs[y0:y1, x0:x1] + 0.5) / width, (ys[y0:y1, x0:x1] + 0.5) / height
+        h = griddata(uv[ball], up, (gx, gy), method="linear")
+        t = np.clip((np.nan_to_num(h, nan=-1.0) - SHADE_FROM) / (1.0 - SHADE_FROM), 0.0, 1.0)
+        t = np.sqrt(t)
+        shade[y0:y1, x0:x1] = np.minimum(shade[y0:y1, x0:x1], 1.0 - LID_SHADE * t)
+    return shade
+
+
 def brown_iris(model, report):
     """Version 4: each iris painted in `IRIS_HUE` at its own lightness."""
     mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
@@ -273,16 +322,36 @@ def brown_iris(model, report):
         band = np.clip(1.0 - np.abs(r - (EDGE_BAND[0] + EDGE_BAND[1]) / 2) / ((EDGE_BAND[1] - EDGE_BAND[0]) / 2), 0, 1)
         blurred = blurred * (1 - band[..., None]) + soft * band[..., None]
     linear = blurred
-    light = linear @ np.array([0.2126, 0.7152, 0.0722])
-    brown = (light * rim)[..., None] * IRIS_LIGHT * IRIS_HUE / (IRIS_HUE @ np.array([0.2126, 0.7152, 0.0722]))
-    # The white: its grey (the painting's lightness, no hue) in the warm tint.
+    luma = np.array([0.2126, 0.7152, 0.0722])
+    light = linear @ luma
+    # The iris: its painting's lightness drawn nearer its own mean (so the
+    # pupil and the fibres show less, as through a real cornea), the pupil
+    # no darker than `PUPIL_LIGHT` of that mean, and from `NEUTRAL_FROM` of
+    # its radius out its lightness and hue going to a dark neutral limbal
+    # ring, so the blend into the white passes through grey, not tan.
+    brown = np.zeros_like(linear)
+    for side in (1.0, -1.0):
+        middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        r = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
+        own = r < 1.4
+        mean = float(light[(r > 0.35) & (r < 0.85)].mean())
+        lit = mean * np.power(np.maximum(light, 1e-5) / mean, IRIS_CONTRAST)
+        lit = np.maximum(lit, PUPIL_LIGHT * mean)
+        t = np.clip((r - NEUTRAL_FROM) / (1.0 - NEUTRAL_FROM), 0.0, 1.0)
+        t = t * t * (3 - 2 * t)
+        lit = lit * (1 - t) + mean * t
+        hue = IRIS_HUE[None, None, :] * (1 - t[..., None]) + LIMBUS_HUE[None, None, :] * t[..., None]
+        colour = (lit * rim)[..., None] * IRIS_LIGHT * hue / (hue @ luma)[..., None]
+        brown = np.where(own[..., None], colour, brown)
+    # The white: its painting's lightness times `WHITE_LIGHT`, in a warm
+    # tint going pinker toward the eye's corners, shaded under the upper lid.
     out_r = np.full((height, width), 9.0, np.float32)
     for side in (1.0, -1.0):
         middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
         out_r = np.minimum(out_r, np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius)
     toward = np.clip((out_r - WHITE_FROM) / (WHITE_TO - WHITE_FROM), 0.0, 1.0)[..., None]
-    white = light[..., None] / (WHITE_NEAR @ np.array([0.2126, 0.7152, 0.0722])) * (WHITE_NEAR * (1 - toward) + WHITE_FAR * toward)
-    white = white * (WHITE_NEAR @ np.array([0.2126, 0.7152, 0.0722]))
+    tint = WHITE_NEAR * (1 - toward) + WHITE_FAR * toward
+    white = (light * WHITE_LIGHT * lid_shade(model, primitive, uv, position, (height, width)))[..., None] * tint / (tint @ luma)[..., None]
     sclera = (out_r < 9.0)[..., None]
     base = np.where(sclera, np.clip(white, 0, 1), linear)
     rgb = base * keep[..., None] + np.clip(brown, 0, 1) * (1 - keep[..., None])
@@ -337,6 +406,13 @@ def softer_lower_lashes(model, report):
     size = image.shape[:2]
     only_lower = triangle_mask(uv, triangles[lower], size) & ~triangle_mask(uv, triangles[~lower], size)
     image[..., 3] = np.where(only_lower, image[..., 3] * LOWER_LASHES, image[..., 3])
+    # The cards at the inner corners (nearest the nose), whose roots stood
+    # over the white as dark notches.
+    across = np.abs(position[triangles][:, :, 0]).mean(axis=1)
+    inner_x, outer_x = np.abs(position[:, 0]).min(), np.abs(position[:, 0]).max()
+    inner = across < inner_x + INNER_LASHES_REACH * (outer_x - inner_x)
+    only_inner = triangle_mask(uv, triangles[inner], size) & ~triangle_mask(uv, triangles[~inner], size)
+    image[..., 3] = np.where(only_inner, image[..., 3] * INNER_LASHES, image[..., 3])
     texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     record = model.json["images"][model.json["textures"][texture]["source"]]
     data = io.BytesIO()
@@ -346,7 +422,156 @@ def softer_lower_lashes(model, report):
     record["mimeType"] = "image/png"
     writer.done()
     model.json["materials"][primitive["material"]]["alphaCutoff"] = LASH_CUTOFF
+    # Shorter: each point drawn toward the skin point nearest it.
+    from scipy.spatial import cKDTree
+    body = next(m for m in model.json["meshes"] if m.get("name") == "Body")
+    skin = read(model, body["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
+    _, nearest = cKDTree(skin).query(position)
+    root = skin[nearest]
+    write_positions(model, primitive["attributes"]["POSITION"], root + (position - root) * LASH_LENGTH)
     report["lower_lash_texels"] = int(only_lower.sum())
+
+
+def vertex_normals(positions, triangles):
+    """Area-weighted corner normals, shared by corners at the same place
+    (so the map's seams don't show)."""
+    _, welded = np.unique(np.round(positions / 1e-6).astype(np.int64), axis=0, return_inverse=True)
+    welded = welded.ravel()
+    a, b, c = (positions[triangles[:, k]] for k in range(3))
+    face = np.cross(b - a, c - a)
+    sums = np.zeros((welded.max() + 1, 3))
+    for k in range(3):
+        np.add.at(sums, welded[triangles[:, k]], face)
+    sums /= np.maximum(np.linalg.norm(sums, axis=1), 1e-12)[:, None]
+    return sums[welded]
+
+
+def crease_lines(position, balls):
+    """The upper lids' creases, from the skin's corners `position` and the
+    eyeballs' `balls`: for each eye, (its middle, its radius, the lid's
+    edge as x and y samples across it, its inner and outer x)."""
+    lines = []
+    for side in (1.0, -1.0):
+        centre, radius = sphere(balls[np.sign(balls[:, 0]) == side])
+        reach = np.linalg.norm(position - centre, axis=1)
+        near = (reach < radius + 0.0015) & (position[:, 1] > centre[1]) & (position[:, 2] > centre[2]) \
+            & (np.sign(position[:, 0]) == side)
+        # The lid's edge: the lowest skin over the ball, across the eye.
+        xs = position[near, 0]
+        bins = np.linspace(xs.min(), xs.max(), 25)
+        at = np.digitize(xs, bins)
+        edge = np.array([(xs[at == k].mean(), position[near, 1][at == k].min()) for k in np.unique(at)])
+        edge = edge[np.argsort(edge[:, 0])]
+        # As one smooth arch (the bins' lowest corners zigzag between the
+        # lid's front and its inside).
+        fit = np.polyfit(edge[:, 0], edge[:, 1], 3)
+        edge = np.c_[edge[:, 0], np.polyval(fit, edge[:, 0])]
+        lines.append((centre, radius, edge, xs.min(), xs.max()))
+    return lines
+
+
+def crease_at(points, lines):
+    """For each point: how far above its eye's crease it is (metres) and
+    how much of the crease is there (none past the corners, behind the
+    eye's front or far from it)."""
+    above = np.full(len(points), 1.0)
+    share = np.zeros(len(points))
+    for centre, radius, edge, low, high in lines:
+        u = np.clip((points[:, 0] - low) / (high - low), 0.0, 1.0)
+        arch = np.sin(np.pi * u) ** 0.6
+        crease_y = np.interp(points[:, 0], edge[:, 0], edge[:, 1]) + CREASE_UP * (0.3 + 0.7 * arch)
+        inside = (points[:, 0] > low) & (points[:, 0] < high)
+        amount = np.clip(np.sin(np.pi * u) * 1.6, 0.0, 1.0) * smooth((points[:, 2] - centre[2]) / 0.003) * inside
+        amount *= np.linalg.norm(points - centre, axis=1) < radius + 0.01
+        mine = amount > share
+        above = np.where(mine, points[:, 1] - crease_y, above)
+        share = np.maximum(share, amount)
+    return above, share
+
+
+def lid_crease(model, report):
+    """Version 4: the upper lid's crease, `CREASE_UP` above the lid's edge
+    over the iris and nearer it toward the corners. In the skin's shape, a
+    soft groove `CREASE_DEPTH` deep and `CREASE_WIDTH` wide (the face's
+    corners are about a millimetre apart there, too far apart for a fold),
+    with the skin's normals made again; and in the normal map, which every
+    skin shares, the fold itself (`FOLD_DEPTH`): the lid's skin sloping in
+    to the line over `FOLD_BELOW` and the skin above it rising over
+    `FOLD_ABOVE`. MakeHuman's base has no crease, and Paul's pictures show
+    one in every face, a line following the lid's arch."""
+    from PIL import ImageDraw
+    from skin_detail import texel_size, normals as height_normals
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Body")
+    primitive = mesh["primitives"][0]
+    position = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    normals = read(model, primitive["attributes"]["NORMAL"]).astype(np.float64)
+    triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+    eyes = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    balls = read(model, eyes["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
+    lines = crease_lines(position, balls)
+    above, share = crease_at(position, lines)
+    groove = np.exp(-(above / CREASE_WIDTH) ** 2) * share
+    moved = position - (CREASE_DEPTH * groove)[:, None] * normals
+    # The normals turned as much as the groove turns the faces (made again
+    # outright, they no longer matched the smoother ones round them).
+    turn = vertex_normals(moved, triangles) - vertex_normals(position, triangles)
+    normals = normals + turn * (groove > 1e-4)[:, None]
+    normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
+    write_positions(model, primitive["attributes"]["POSITION"], moved)
+    write_positions(model, primitive["attributes"]["NORMAL"], normals)
+    # The fold in the normal map, at each texel's own point on the skin.
+    material = model.json["materials"][primitive["material"]]
+    texture = material["normalTexture"]["index"]
+    record = model.json["images"][model.json["textures"][texture]["source"]]
+    picture = Image.open(io.BytesIO(model.view(record["bufferView"]))).convert("RGB")
+    size = picture.size[0]
+    # Only the skin's outside faces near the crease, drawn into the map
+    # (the lid's inside, round onto the eyeball, shares texels with it).
+    uvs = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    points, tris = position, triangles
+    corner_normals = vertex_normals(position, triangles)
+    facing = corner_normals[tris].mean(axis=1)[:, 2] > 0.3
+    outside = np.ones(len(position), bool)
+    for centre, radius, *_ in lines:
+        outside &= np.linalg.norm(position - centre, axis=1) > radius + 0.0012
+    chosen = np.nonzero((np.abs(above[tris]).min(axis=1) < 0.006) & (share[tris].max(axis=1) > 0)
+                        & facing & outside[tris].all(axis=1))[0]
+    index = Image.new("I", (size, size), 0)
+    draw = ImageDraw.Draw(index)
+    for k in chosen:
+        draw.polygon([tuple(uvs[c] * size) for c in tris[k]], fill=int(k) + 1)
+    under = np.asarray(index, dtype=np.int64) - 1
+    texels = np.nonzero(under >= 0)
+    t = tris[under[texels]]
+    uv = np.c_[(texels[1] + 0.5) / size, (texels[0] + 0.5) / size]
+    a, b, c = uvs[t[:, 0]], uvs[t[:, 1]], uvs[t[:, 2]]
+    det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    det = np.where(np.abs(det) < 1e-14, 1e-14, det)
+    wb = ((uv[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (uv[:, 1] - a[:, 1])) / det
+    wc = ((b[:, 0] - a[:, 0]) * (uv[:, 1] - a[:, 1]) - (uv[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / det
+    at = position[t[:, 0]] * (1 - wb - wc)[:, None] + position[t[:, 1]] * wb[:, None] + position[t[:, 2]] * wc[:, None]
+    d, amount = crease_at(at, lines)
+    fold = np.where(d < 0, np.exp(-(d / FOLD_BELOW) ** 2), np.exp(-(d / FOLD_ABOVE) ** 2))
+    height = np.zeros((size, size))
+    height[texels] = -FOLD_DEPTH * 1000.0 * fold * amount
+    mm = np.ones((size, size))
+    mm[texels] = texel_size(points, uvs, tris, size)[under[texels]]
+    slope = height_normals(height, mm)
+    old = np.asarray(picture, dtype=np.float64) / 255.0 * 2.0 - 1.0
+    old_x, old_y = old[..., 0] / np.maximum(old[..., 2], 0.05), old[..., 1] / np.maximum(old[..., 2], 0.05)
+    new = np.stack([old_x + slope[..., 0] / slope[..., 2], old_y + slope[..., 1] / slope[..., 2], np.ones((size, size))], axis=-1)
+    new /= np.linalg.norm(new, axis=-1, keepdims=True)
+    changed = np.zeros((size, size), bool)
+    changed[texels] = True
+    out = np.where(changed[..., None], np.round((new * 0.5 + 0.5) * 255.0), np.asarray(picture)).astype(np.uint8)
+    data = io.BytesIO()
+    Image.fromarray(out, "RGB").save(data, "PNG")
+    writer = Writer(model)
+    record["bufferView"] = writer._view(data.getvalue())
+    record["mimeType"] = "image/png"
+    writer.done()
+    report["crease_corners"] = int((groove > 0.1).sum())
+    report["crease_texels"] = int(len(texels[0]))
 
 
 def drop_cornea(model, report):
@@ -379,6 +604,7 @@ def change(path, check=False):
         change_eyes(model, report)
     brown_iris(model, report)
     softer_lower_lashes(model, report)
+    lid_crease(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
     return report

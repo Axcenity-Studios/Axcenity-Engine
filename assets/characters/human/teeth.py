@@ -14,7 +14,7 @@ This step, in plain Python with NumPy:
 - **The upper crowns are longer.** Every upper tooth corner below the front
   gum line (`GUM`, read from the teeth's own map: the enamel's last texel)
   is moved down from it by `LONGER` times its distance, and the whole upper
-  set goes up by `DOWN`'s 2 mm, so the gum stays under the lifted lip and
+  set goes up by `DOWN`'s 3.5 mm, so the gum stays under the lifted lip and
   the edge ends lower: a smile that lifts the upper lip as far as
   Paul's shows teeth under it, not a strip of gum. (At 1.75 times the
   front two read as oversized, the coordinator beside his sheet.)
@@ -25,6 +25,14 @@ This step, in plain Python with NumPy:
   gap instead of resting on them.
 - **The sets widen behind the canines** (`WIDER`), so the teeth fill the
   smile toward its corners instead of ending in dark wedges.
+- **Smaller, rounder teeth** (from Paul's Happy close up): each tooth is
+  narrower and drawn nearer the middle along its arch (`NARROWER`,
+  `WIDTH_KEPT`), so ten to twelve show; each upper face curves back toward
+  its sides and widens toward its biting edge (`CONVEX`, `EDGE_WIDER`), so
+  no dark triangles show between neighbours; the arch bends back toward
+  the corners (`ARCH_BEND`); the dark marks painted where MakeHuman's
+  teeth touched are lifted (`SPOTS_KEPT`: moved, they showed as a slit
+  behind each canine); and the teeth darken further back (`BACK_DARKEST`).
 - **The lower teeth go down with them** (`LOWER`, the corners the jaw
   carries, and the tongue), so the bite stays as it was.
 
@@ -88,12 +96,12 @@ ENAMEL_TINT = np.array([0.92, 0.89, 0.84])
 #: The teeth further back darker (their share of light kept at
 #: `BACK_DEPTH` behind the front teeth, on top of `mouth.py`'s): Paul's
 #: smile darkens toward the corners, ours stayed bright to the last tooth.
-BACK_DARKEST, BACK_DEPTH = 0.62, 0.03
+BACK_DARKEST, BACK_DEPTH = 0.7, 0.03
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
 #: they read as flat blocks with a straight lower edge.
-ROUND, ROUND_HEIGHT = 0.0004, 0.35
+ROUND, ROUND_HEIGHT = 0.0002, 0.35
 #: Each tooth's share of its width kept, and of its place along the arch
 #: from the middle: MakeHuman's teeth are wide for the mouth, so a smile
 #: as wide as Paul's showed eight big teeth where his shows ten to twelve,
@@ -104,6 +112,17 @@ NARROWER = 0.86
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.93
+#: The enamel's painted dark marks: each texel kept at least this share of
+#: the enamel round it, blurred over this many texels (of 2048).
+SPOTS_KEPT, SPOTS_BLUR = 0.9, 14
+#: The arch bent back from `ARCH_FROM` of the middle: `ARCH_BEND` behind
+#: at 1 cm past it, growing as the square (Paul's Happy shows the laterals
+#: and canines two thirds as wide as the middle teeth, turned away; ours
+#: faced forward as wide as the middle ones).
+ARCH_FROM, ARCH_BEND = 0.008, 0.0005
+#: How far each upper tooth's sides are drawn back from its face's middle
+#: (metres), and how much wider it is at its biting edge than at its gum.
+CONVEX, EDGE_WIDER = 0.0007, 0.16
 
 
 def teeth_of(model, positions):
@@ -184,6 +203,60 @@ def round_edges(model, teeth, moved, lower):
     return done
 
 
+def rounder_crowns(model, teeth, moved, lower):
+    """Each upper tooth's face made rounder across (its sides drawn back
+    by up to `CONVEX`, as a real crown curves round from its middle) and
+    wider toward its biting edge (by up to `EDGE_WIDER` of its width there,
+    so neighbours touch near the edge as real incisors do and the dark
+    mouth no longer shows in triangles between their corners). In place on
+    `moved`; returns how many teeth."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    done = 0
+    for tooth in np.unique(piece):
+        at = (piece == tooth) & ~lower
+        if tooth == gums or at.sum() != sizes[tooth]:
+            continue
+        index = np.nonzero(at)[0]
+        xz = moved[at][:, [0, 2]]
+        middle = xz.mean(axis=0)
+        axes = np.linalg.svd(xz - middle, full_matrices=False)[2]
+        across, depth = axes[0], axes[1]
+        if depth @ middle < 0:
+            depth = -depth
+        side = (xz - middle) @ across
+        half = max(np.abs(side).max(), 1e-6)
+        front = (xz - middle) @ depth
+        front_share = smooth(front / max(front.max(), 1e-6))
+        y = moved[at, 1]
+        low = (y - y.min()) / max(y.max() - y.min(), 1e-6)
+        wider = 1.0 + EDGE_WIDER * (1.0 - smooth(low / 0.6))
+        xz = middle + np.outer(side * wider, across) + np.outer(front, depth)
+        xz -= np.outer(CONVEX * (side / half) ** 2 * front_share, depth)
+        moved[index, 0] = xz[:, 0]
+        moved[index, 2] = xz[:, 1]
+        done += 1
+    return done
+
+
+def without_spots(rgb):
+    """The enamel's painted dark marks lifted: MakeHuman paints each tooth
+    dark where it touched its neighbours, and with the teeth moved those
+    marks stood on their faces as dark slits (behind each canine). Each
+    enamel texel is kept at least `SPOTS_KEPT` of the enamel round it
+    (blurred over `SPOTS_BLUR` texels, gums and background left out)."""
+    from scipy.ndimage import gaussian_filter
+    value = rgb.max(axis=2)
+    saturation = (value - rgb.min(axis=2)) / np.maximum(value, 1.0)
+    enamel = ((value > 25) & (saturation < 0.35)).astype(np.float32)
+    weight = gaussian_filter(enamel, SPOTS_BLUR)
+    around = np.stack([gaussian_filter(rgb[..., k] * enamel, SPOTS_BLUR) for k in range(3)], axis=2)
+    around /= np.maximum(weight, 1e-3)[..., None]
+    lifted = np.maximum(rgb, SPOTS_KEPT * around)
+    return np.where(enamel[..., None] > 0, lifted, rgb)
+
+
 def jaw_share(model, name):
     """How much of each corner of the mesh named `name` the jaw carries."""
     for index in model.mesh_nodes():
@@ -222,6 +295,7 @@ def main():
     moved[~lower, 1] -= DOWN
     narrower(model, teeth, moved, lower)
     rounded = round_edges(model, teeth, moved, lower)
+    rounder_crowns(model, teeth, moved, lower)
     moved[lower, 1] -= LOWER
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)
     # Not into the skin over the upper gum.
@@ -229,11 +303,15 @@ def main():
     moved[:, 2] += forward
     out = np.abs(teeth[:, 0])
     moved[:, 0] += np.sign(teeth[:, 0]) * WIDER * smooth((out - WIDER_FROM) / WIDER_OVER)
+    # The arch bent back toward the corners, so the side teeth turn away.
+    bend = np.maximum(np.abs(moved[:, 0]) - ARCH_FROM, 0.0)
+    moved[:, 2] -= ARCH_BEND * (bend / 0.01) ** 2
     write_positions(model, teeth_primitive["attributes"]["POSITION"], moved)
     material = model.json["materials"][teeth_primitive["material"]]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     image = model.json["images"][model.json["textures"][texture]["source"]]
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
+    rgb = without_spots(rgb)
     depth = depth_map(model, "Teeth", float(moved[:, 2].max()))
     covered = depth >= 0
     kept = np.where(covered, 1.0 - (1.0 - BACK_DARKEST) * smooth(np.maximum(depth, 0) / BACK_DEPTH), 1.0)

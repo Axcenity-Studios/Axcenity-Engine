@@ -152,7 +152,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
-CHEEK_MOVE = np.array([0.0012, 0.0085, 0.0038])
+CHEEK_MOVE = np.array([0.0012, 0.0085, 0.005])
 CHEEK_SPREAD = 0.013
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
@@ -169,7 +169,11 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.006, 0.003, 0.01, 0.024
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.008, 0.003, 0.005, 0.024
+#: The fold's own line drawn into the skin (metres), and how wide it is:
+#: Paul's Happy has a clear fold from the nose's wing to past the corner,
+#: and ours was a soft slope.
+FOLD_IN, FOLD_WIDTH = 0.0012, 0.0025
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
@@ -433,6 +437,9 @@ def sculpted(body, human, model):
     fold *= smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
     fold *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
     smile += fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0]))
+    crease = np.exp(-(beside / FOLD_WIDTH) ** 2) * smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
+    crease *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
+    smile -= (FOLD_IN * crease)[:, None] * body.normals
     # The upper lip thins as it stretches over the teeth: its edge goes up
     # and back toward its top, which stays.
     # From below the lips' seam (which dips under the corners at the
