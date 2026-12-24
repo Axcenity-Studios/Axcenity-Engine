@@ -25,15 +25,17 @@ const CYLINDER_SIDES: u32 = 24;
 
 /// Each face of a box: its outward normal, and the directions its U and V
 /// run (u × v = normal), as the renderer's built-in block has them
-/// (`render::mesh::BLOCK_FACES`): on the sides U to the right seen from
-/// outside and V up; on the top and bottom U along +X.
+/// (`render::mesh::BLOCK_FACES`): a picture's U runs right and V down it,
+/// so u × v = -normal (not mirrored); on the sides U runs to the right seen
+/// from outside and V down, so the picture stands upright; on the top U
+/// runs along +X and V towards +Z, and the bottom has the same U.
 pub const BLOCK_FACES: [(Vec3, Vec3, Vec3); 6] = [
-    (Vec3::X, Vec3::NEG_Z, Vec3::Y),
-    (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-    (Vec3::Y, Vec3::X, Vec3::NEG_Z),
-    (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-    (Vec3::Z, Vec3::X, Vec3::Y),
-    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
+    (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+    (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+    (Vec3::Y, Vec3::X, Vec3::Z),
+    (Vec3::NEG_Y, Vec3::X, Vec3::NEG_Z),
+    (Vec3::Z, Vec3::X, Vec3::NEG_Y),
+    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::NEG_Y),
 ];
 
 /// The surface every built-in shape has: its part's one look.
@@ -46,10 +48,23 @@ impl Mesh {
         let half = size / 2.0;
         let mut mesh = Mesh::default();
         for (normal, u, v) in BLOCK_FACES {
-            let corners = [-u - v, u - v, u + v, -u + v].map(|corner| (normal + corner) * half);
-            mesh.push_face(&corners, &SQUARE_UVS);
+            mesh.push_square(normal * half, u * half, v * half);
         }
         mesh
+    }
+
+    /// Adds the rectangle `middle ± u ± v`, its uvs from 0 to 1 along `u`
+    /// and `v` from the `-u - v` corner, wound counter-clockwise seen from
+    /// the side away from the origin.
+    fn push_square(&mut self, middle: Vec3, u: Vec3, v: Vec3) {
+        let corners = [-u - v, u - v, u + v, -u + v].map(|corner| middle + corner);
+        if u.cross(v).dot(middle) >= 0.0 {
+            self.push_face(&corners, &SQUARE_UVS);
+        } else {
+            // A picture's U and V run clockwise seen from outside.
+            let order = [0, 3, 2, 1];
+            self.push_face(&order.map(|k| corners[k]), &order.map(|k| SQUARE_UVS[k]));
+        }
     }
 
     /// Axcenity's Wedge at `size`: the bottom and back (+Z) faces are full
@@ -59,19 +74,25 @@ impl Mesh {
         let half = size / 2.0;
         let corner = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * half;
         let mut mesh = Mesh::default();
-        // Bottom, back and slope.
-        let quads = [
-            [(1, -1, -1), (1, -1, 1), (-1, -1, 1), (-1, -1, -1)],
-            [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)],
-            [(1, -1, -1), (-1, -1, -1), (-1, 1, 1), (1, 1, 1)],
-        ];
-        for quad in quads {
-            let corners = quad.map(|(x, y, z)| corner(x as f32, y as f32, z as f32));
-            mesh.push_face(&corners, &SQUARE_UVS);
+        // Bottom and back as the block's, and the slope with U to the
+        // right seen from the front and V down it (`render::mesh::wedge`).
+        for (normal, u, v) in [BLOCK_FACES[3], BLOCK_FACES[4]] {
+            mesh.push_square(normal * half, u * half, v * half);
         }
-        // The two triangular sides, with uvs along Z and Y.
-        let uv = |p: Vec3| Vec2::new(p.z / size.z + 0.5, p.y / size.y + 0.5);
+        let slope = [(1, -1, -1), (-1, -1, -1), (-1, 1, 1), (1, 1, 1)]
+            .map(|(x, y, z)| corner(x as f32, y as f32, z as f32));
+        let slope_uvs = [
+            Vec2::new(0.0, 1.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(0.0, 0.0),
+        ];
+        mesh.push_face(&slope, &slope_uvs);
+        // The two triangular sides as the block's: U to the right seen from
+        // outside, V down.
         for (x, order) in [(1.0, [0, 1, 2]), (-1.0, [0, 2, 1])] {
+            let right = Vec3::Y.cross(Vec3::X * x);
+            let uv = |p: Vec3| Vec2::new((p / size).dot(right) + 0.5, 0.5 - p.y / size.y);
             let side = [
                 corner(x, -1.0, -1.0),
                 corner(x, 1.0, 1.0),
@@ -90,9 +111,8 @@ impl Mesh {
         let half = size / 2.0;
         let corner = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * half;
         let mut mesh = Mesh::default();
-        let bottom = [(1, -1, -1), (1, -1, 1), (-1, -1, 1), (-1, -1, -1)]
-            .map(|(x, y, z)| corner(x as f32, y as f32, z as f32));
-        mesh.push_face(&bottom, &SQUARE_UVS);
+        let (normal, u, v) = BLOCK_FACES[3];
+        mesh.push_square(normal * half, u * half, v * half);
         let [front_left, front_right, back_right, back_left] = [
             corner(-1.0, -1.0, -1.0),
             corner(1.0, -1.0, -1.0),
@@ -112,11 +132,12 @@ impl Mesh {
             if (b - a).cross(c - a).dot((a + b + c) / 3.0 - inside) < 0.0 {
                 corners.swap(1, 2);
             }
-            // Uvs across the unit box, along the face's first edge and up it.
+            // Uvs across the unit box: U level and to the right seen from
+            // outside, V down the face, as the block's sides.
             let [a, b, _] = corners;
-            let u = (b - a).normalize_or_zero();
             let normal = (b - a).cross(corners[2] - a).normalize_or_zero();
-            let v = normal.cross(u);
+            let u = Vec3::Y.cross(normal).normalize_or_zero();
+            let v = u.cross(normal);
             let span = size.max_element().max(f32::EPSILON);
             let uv = |p: Vec3| Vec2::new((p - a).dot(u) / span, (p - a).dot(v) / span);
             mesh.push_face(&corners, &corners.map(uv));
@@ -145,8 +166,9 @@ impl Mesh {
                         down.sin() * around.sin(),
                     ),
                 };
+                // U runs to the right seen from outside, V down.
                 let uv = Vec2::new(
-                    segment as f32 / BALL_SEGMENTS as f32,
+                    1.0 - segment as f32 / BALL_SEGMENTS as f32,
                     ring as f32 / BALL_RINGS as f32,
                 );
                 mesh.push_vertex(normal * radius, normal, uv);
@@ -245,7 +267,8 @@ impl Mesh {
         for segment in 0..=CYLINDER_SIDES {
             let normal = rim(segment);
             let u = segment as f32 / CYLINDER_SIDES as f32;
-            for (x, v) in [(-length, 0.0), (length, 1.0)] {
+            // V from the +X end, as `render::mesh::cylinder`.
+            for (x, v) in [(-length, 1.0), (length, 0.0)] {
                 let position = normal * radius + Vec3::X * x;
                 mesh.push_vertex(position, normal, Vec2::new(u, v));
             }
@@ -359,15 +382,43 @@ const SQUARE_UVS: [Vec2; 4] = [
 mod tests {
     use super::*;
 
+    /// Every face of the built-in shapes shows its picture unmirrored, as
+    /// the renderer's built-in meshes do: counter-clockwise corners seen
+    /// from outside run clockwise in the picture (V runs down it). A
+    /// cylinder's ends are left out, as there.
+    #[test]
+    fn the_shapes_show_their_pictures_unmirrored() {
+        let size = Vec3::new(4.0, 2.0, 3.0);
+        for (name, mesh) in [
+            ("block", Mesh::block(size)),
+            ("wedge", Mesh::wedge(size)),
+            ("corner wedge", Mesh::corner_wedge(size)),
+            ("ball", Mesh::ball(size)),
+            ("cylinder", Mesh::cylinder(size)),
+        ] {
+            for triangle in &mesh.triangles {
+                let [a, b, c] = triangle.corners.map(|k| k as usize);
+                let [pa, pb, pc] = [a, b, c].map(|k| mesh.positions[k]);
+                let [ta, tb, tc] = [a, b, c].map(|k| mesh.uvs[k]);
+                let facing = (pb - pa).cross(pc - pa);
+                let area = (tb - ta).perp_dot(tc - ta);
+                if facing.length() < 1e-6 || area.abs() < 1e-9 {
+                    continue;
+                }
+                if name == "cylinder" && facing.normalize().x.abs() > 0.99 {
+                    continue;
+                }
+                assert!(area < 0.0, "{name}: {:?} is mirrored", triangle.corners);
+            }
+        }
+    }
+
     #[test]
     fn a_box_stands_its_texture_the_same_way_on_every_side() {
         for (normal, u, v) in BLOCK_FACES {
-            assert!(
-                u.cross(v).abs_diff_eq(normal, 1e-6),
-                "{normal}: not mirrored"
-            );
+            assert!(u.cross(v).abs_diff_eq(-normal, 1e-6), "{normal}: mirrored");
             if normal.y == 0.0 {
-                assert_eq!(v, Vec3::Y, "{normal}");
+                assert_eq!(v, Vec3::NEG_Y, "{normal}");
                 assert_eq!(u, Vec3::Y.cross(normal), "{normal}");
             } else {
                 assert_eq!(u, Vec3::X, "{normal}");

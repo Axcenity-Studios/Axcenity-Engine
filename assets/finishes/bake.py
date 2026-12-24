@@ -13,12 +13,6 @@ For each finish it writes three 1024 x 1024 JPEGs:
   <name>_rough_ao.jpg  roughness in red, ambient occlusion in green, and
                        metalness in blue (linear)
 
-Each map is stored upside down (its top row is the picture's bottom): a
-part's sides read their texture with V running up from the bottom edge,
-so row 0 lands at the bottom of the wall and the picture stands upright.
-Normal maps flip with their picture and keep OpenGL's green, which a side
-reads as up the wall. `load` turns a written map back.
-
 One copy of a map covers a part's TileSize: 8 units, 2.8 m. Each set is
 repeated inside it a whole number of times (COPIES) so bricks, boards and
 tiles come out about their real size, and the map still repeats seamlessly.
@@ -149,15 +143,14 @@ def turned_normals(normal: np.ndarray) -> np.ndarray:
 
 
 def save(values: np.ndarray, path: Path, mode: str = "RGB") -> None:
-    """Writes `values` (drawn upright, row 0 the top) upside down, as the
-    module's note says."""
+    """Writes `values` (row 0 the top)."""
     pixels = np.clip(values * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    Image.fromarray(np.ascontiguousarray(pixels[::-1]), mode).save(path, quality=92)
+    Image.fromarray(pixels, mode).save(path, quality=92)
 
 
 def load(path: Path) -> np.ndarray:
-    """A map `save` wrote, upright again, from 0 to 1."""
-    return np.asarray(Image.open(path), np.float32)[::-1] / 255.0
+    """A map `save` wrote, from 0 to 1."""
+    return np.asarray(Image.open(path), np.float32) / 255.0
 
 
 def packed(rough: np.ndarray, mean: float, ao: np.ndarray, metal: float) -> np.ndarray:

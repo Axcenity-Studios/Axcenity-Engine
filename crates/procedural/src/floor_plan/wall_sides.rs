@@ -349,16 +349,17 @@ pub(super) fn rooms_and_faces<'a>(
 }
 
 /// `block` (a skin piece on a face running `along`, its visible face its
-/// +Z, whose texture starts at its -X -Y corner) with its texture placed
-/// so every piece on a line of faces shares one: across from where `along`
-/// crosses the plan's origin, up from the plan's ground.
+/// +Z, whose texture starts at its top -X corner and runs down, as
+/// `axcenity_mesh_edit::BLOCK_FACES` has it) with its texture placed so
+/// every piece on a line of faces shares one: across from where `along`
+/// crosses the plan's origin, down from the plan's ground.
 pub(super) fn lined_up_on_face(mut block: Block, along: Vec2) -> Block {
     if let Look::Part { place, .. } = &mut block.look {
-        let corner = block.center - block.rotation * (block.size / 2.0);
+        let corner = block.center + block.rotation * (block.size * Vec3::new(-0.5, 0.5, -0.5));
         let u = Vec2::new(corner.x, corner.z).dot(along);
         *place = Some(TexturePlace {
             degrees: 0.0,
-            offset: Vec2::new(u.rem_euclid(TILE_SIZE), corner.y.rem_euclid(TILE_SIZE)),
+            offset: Vec2::new(u.rem_euclid(TILE_SIZE), (-corner.y).rem_euclid(TILE_SIZE)),
         });
     }
     block
