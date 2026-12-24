@@ -790,6 +790,7 @@ pub use files::offer_material_files;
 use files::*;
 use groups::*;
 pub use groups::{is_advanced, is_map, sections};
+pub use presets::weather_values as weather_preset_values;
 use values::*;
 pub(crate) use values::{color_control, enum_items};
 

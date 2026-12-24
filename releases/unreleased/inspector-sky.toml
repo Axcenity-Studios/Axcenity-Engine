@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Presets and fewer rows for the sky, weather and color correction"
+details = "Atmosphere, Clouds, Weather and Color Correction now have a preset dropdown in their section header (Hazy, Dusty and Thin Air air; Fair to Overcast skies; the one-click weather list, which sets the wind too, as one undo step; Warm, Cool, Vivid, Faded and Black and White looks). Each shows a few main rows and folds the fine-tuning under an Advanced row: an Atmosphere's height fog is its own section, and a Weather's snow settings are their own Snow section. Settings that do nothing are hidden: the rain's strength and lightning while nothing falls, the footprint fade with footprints off, a depth of field's focus distance while it focuses by itself. With the Weather selected, the Weather & Surface Detection section keeps only the surface mask brush and the saved profiles, since the rest are the Weather's own rows."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

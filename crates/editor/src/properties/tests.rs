@@ -1543,4 +1543,109 @@ mod number_rule_tests {
             ref other => panic!("{other:?}"),
         }
     }
+
+    /// Batch (a) of the inspector overhaul: the sky and weather objects
+    /// show a preset and a few main rows per section, fold the fine-tuning
+    /// under Advanced (N) and hide what does nothing.
+    #[test]
+    fn sky_and_weather_objects_show_their_main_rows_and_fold_the_rest() {
+        // A section's title follows its icon.
+        let has = |shown: &[String], text: &str| {
+            shown
+                .iter()
+                .any(|t| t == text || t.ends_with(&format!("  {text}")))
+        };
+        let mut world = World::new();
+        let lighting = world.lighting();
+        let make = |world: &mut World, class| {
+            let id = world.create(class).unwrap();
+            world.set_parent(id, Some(lighting)).unwrap();
+            id
+        };
+
+        let air = make(&mut world, ClassName::Atmosphere);
+        let shown = shown_with_filter(&world, air, "");
+        for row in [
+            "Clear",
+            "Density",
+            "Haze",
+            "Glare",
+            "Aerial Perspective",
+            "Advanced (4)",
+            "Height Fog",
+            "Height",
+            "Advanced (2)",
+        ] {
+            assert!(has(&shown, row), "Atmosphere {row}: {shown:?}");
+        }
+        for folded in ["Sky Tint", "Night Glow", "Falloff", "Appearance"] {
+            assert!(!has(&shown, folded), "Atmosphere {folded}: {shown:?}");
+        }
+
+        let clouds = make(&mut world, ClassName::Clouds);
+        assert!(has(&shown_with_filter(&world, clouds, ""), "Partly Cloudy"));
+
+        let weather = make(&mut world, ClassName::Weather);
+        let shown = shown_with_filter(&world, weather, "");
+        for row in [
+            "Custom",
+            "Precipitation",
+            "Intensity",
+            "Wetness",
+            "Advanced (3)",
+            "Snow",
+            "Cover",
+            "Depth",
+            "Footprints",
+            "Advanced (5)",
+        ] {
+            assert!(has(&shown, row), "Weather {row}: {shown:?}");
+        }
+        for (name, value) in super::presets::weather_values("Wet After Rain").unwrap() {
+            world.set_property(weather, name, value).unwrap();
+        }
+        let shown = shown_with_filter(&world, weather, "");
+        assert!(has(&shown, "Wet After Rain"), "{shown:?}");
+        assert!(!has(&shown, "Intensity"), "nothing falls: {shown:?}");
+
+        let grade = make(&mut world, ClassName::ColorCorrectionEffect);
+        let shown = shown_with_filter(&world, grade, "");
+        for row in ["Neutral", "Brightness", "Tint", "Look File", "Advanced (7)"] {
+            assert!(has(&shown, row), "Color Correction {row}: {shown:?}");
+        }
+        assert!(!has(&shown, "Shadow Tint"), "{shown:?}");
+
+        let lens = make(&mut world, ClassName::DepthOfFieldEffect);
+        assert!(has(&shown_with_filter(&world, lens, ""), "Focus Distance"));
+        world
+            .set_property(lens, "AutoFocus", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, lens, "");
+        assert!(!has(&shown, "Focus Distance"), "{shown:?}");
+        assert!(
+            has(&shown, "Near Blur") && has(&shown, "Advanced (2)"),
+            "{shown:?}"
+        );
+
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            for (id, file) in [
+                (air, "properties-atmosphere.png"),
+                (weather, "properties-weather.png"),
+                (grade, "properties-color-correction.png"),
+                (lens, "properties-depth-of-field.png"),
+            ] {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(&folder).join(file),
+                    egui::vec2(300.0, 900.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ =
+                                show(ui, &world, &Assets::default(), Some(id), false, &[], |_| {});
+                        });
+                    },
+                );
+            }
+        }
+    }
 }

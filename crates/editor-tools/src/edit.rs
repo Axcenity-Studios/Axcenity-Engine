@@ -26,6 +26,10 @@ pub enum Edit {
         values: Vec<(&'static str, Value)>,
         whole: bool,
     },
+    /// Sets a Weather to one of the built-in weather presets
+    /// (`core::weather::WEATHER_PRESETS`, by name) and the Workspace's wind
+    /// to the preset's, as one undo step.
+    WeatherPreset(&'static str),
     /// Changes a number, Vector2 or Vector3 property of each selected
     /// Instance from its own value, one axis at a time (X, Y, Z; a number
     /// uses X; `None` leaves that axis as each one has it), then keeps it

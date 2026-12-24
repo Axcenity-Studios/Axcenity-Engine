@@ -3008,6 +3008,8 @@ mod imported_clip_tests;
 #[cfg(test)]
 mod insert_place_tests;
 #[cfg(test)]
+mod inspector_tests;
+#[cfg(test)]
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
