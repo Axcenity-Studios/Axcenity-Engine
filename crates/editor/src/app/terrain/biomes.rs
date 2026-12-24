@@ -5,16 +5,21 @@
 use super::layers::new_layer;
 use super::*;
 use crate::terrain_studio::BiomePreset;
+use axcenity_terrain::pools::{Pools, dig_pools};
 
 impl EditorApp {
     /// Adds a Biome like `preset` to the end of `terrain`'s children, its
     /// ground layer (unless the terrain has a layer of that name, or no
     /// room for one) and its rules inside it, as one undo step, and
-    /// selects it.
+    /// selects it. A preset with pools also digs them into the ground it
+    /// covers and fills them with painted water, in the same step.
     pub(super) fn add_biome(&mut self, terrain: InstanceId, preset: &BiomePreset) {
         let Some(instance) = self.world.get(terrain) else {
             return;
         };
+        // Pools change the landscape too, which a tree step can't undo, so
+        // that step is the whole world's.
+        let before = preset.pools.map(|_| self.world.clone());
         let height = instance
             .property("Size")
             .and_then(Value::as_vector3)
@@ -77,10 +82,34 @@ impl EditorApp {
         if moves.is_empty() {
             return;
         }
+        if let Some(pools) = &preset.pools {
+            self.dig_pools(terrain, biome, pools);
+        }
         self.write_built_in_files(terrain);
-        self.history
-            .record_tree(&mut self.world, format!("Add {} Biome", preset.name), moves);
+        let label = format!("Add {} Biome", preset.name);
+        match before {
+            Some(before) => self.history.record_world(&mut self.world, label, before),
+            None => self.history.record_tree(&mut self.world, label, moves),
+        }
         self.select_from_viewport(Some(biome));
         self.generate_frame();
+    }
+
+    /// Digs `pools` into where `biome` covers `terrain` and fills them
+    /// with painted water (`axcenity_terrain::pools`).
+    fn dig_pools(&mut self, terrain: InstanceId, biome: InstanceId, pools: &Pools) {
+        let Some(index) = axcenity_terrain::biomes::biomes(&self.world, terrain)
+            .iter()
+            .position(|&b| b == biome)
+        else {
+            return;
+        };
+        let rules = materials::MaterialRules::of(&self.world, terrain);
+        let Some(placement) = self.world.get(terrain).and_then(Placement::of) else {
+            return;
+        };
+        if let Some(data) = self.world.terrain_mut(terrain) {
+            dig_pools(data, &placement, &rules, index, pools);
+        }
     }
 }

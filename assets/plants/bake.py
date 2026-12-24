@@ -331,6 +331,106 @@ def moss_maps(src: Path, out: Path):
     return [(0.0, 0.5, 0.0, 1.0), (0.5, 1.0, 0.0, 1.0)]
 
 
+def moss_drift_maps(src: Path, out: Path):
+    """A drift of moss (the taiga's carpet, Paul's notes 2026-12-24: no
+    round, stamped pads): Moss 002's photograph in a long, lobed shape
+    whose outer part breaks up into tufts and specks, thinning out to
+    nothing, so drifts that overlap read as one irregular carpet."""
+    folder = src / "Moss002"
+    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (84, 104, 34))
+    normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
+    ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
+    rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
+    rng = np.random.default_rng(43)
+    height, width = 512, 1024
+    patches = noise(1024, 20, rng)[:height, :, None]
+    tint = np.concatenate([0.9 + 0.25 * patches, np.ones_like(patches), 1.1 - 0.4 * patches], axis=2)
+    rgb = np.clip(rgb[:height] * (0.75 + 0.5 * patches) * tint, 0, 1)
+    y, x = np.mgrid[0:height, 0:width].astype(np.float32)
+    x = x / (width - 1) * 2 - 1
+    y = y / (height - 1) * 2 - 1
+    # 0 in the middle, 1 at the ellipse's edge, pushed in and out by
+    # broad lobes.
+    lobes = noise(1024, 5, rng)[:height, :width]
+    distance = np.hypot(x, y) / (0.75 + 0.45 * lobes)
+    # Moss in tufts a centimetre or two across: clumpy fine noise.
+    tufts = 0.65 * noise(1024, 90, rng)[:height] + 0.35 * noise(1024, 40, rng)[:height]
+    solid = np.clip((0.55 - distance) / 0.15, 0, 1)
+    feather = np.clip((1.0 - distance) / 0.45, 0, 1)
+    alpha = np.where((solid > 0.5) | (tufts < feather * 0.75), 1.0, 0.0)
+    rgb = bleed(rgb, alpha, 8)
+    save_png(out / "mossdrift_color.png", rgb, alpha)
+    save_jpg(out / "mossdrift_normal.jpg", normal[:height])
+    save_jpg(out / "mossdrift_orm.jpg", orm(ao[:height], rough[:height]))
+    # The tips' shell, as the cushions have, reaching a little past the
+    # moss into the specks.
+    grown = np.asarray(
+        Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9)).filter(
+            ImageFilter.GaussianBlur(6)
+        ),
+        np.float32,
+    )[::2, ::2] / 255.0
+    tips = rng.random(grown.shape) < 0.4 * np.clip(grown * 1.4, 0, 1)
+    fuzz = np.where(tips, 1.0, 0.0)
+    tip_color = np.clip(rgb[::2, ::2] * np.array([1.55, 1.45, 0.75]), 0, 1)
+    save_png(out / "mossdriftfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
+    save_jpg(out / "mossdriftfuzz_normal.jpg", normal[:height:2, ::2])
+    save_jpg(out / "mossdriftfuzz_orm.jpg", orm(np.clip(ao[:height:2, ::2] * 0.5 + 0.5, 0, 1), rough[:height:2, ::2]))
+    # Where the drift is solid, for its hummocks: 1 inside, 0 at the specks.
+    return solid
+
+
+def needle_maps(src: Path, out: Path):
+    """Fallen pine needles, drawn: a 1024 card (15 cm across) of a few
+    hundred crossing needles, each a thin, slightly curved stroke in pairs
+    from a sheath, mostly warm russet and ochre with some grey-brown old
+    ones and a few still greenish."""
+    from PIL import ImageDraw
+
+    rng = np.random.default_rng(17)
+    size = 1024
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    # Near the needle ground's own colours, so a carpet deepens the floor
+    # rather than lying on it as a lighter patch.
+    looks = [
+        ((128, 78, 44), 0.40),  # russet
+        ((146, 100, 56), 0.28),  # ochre
+        ((96, 72, 52), 0.24),  # old grey-brown
+        ((104, 96, 52), 0.08),  # fresh, still greenish
+    ]
+    colours = [c for c, _ in looks]
+    weights = np.array([w for _, w in looks])
+    middle = size / 2
+    for _ in range(240):
+        base = colours[rng.choice(len(colours), p=weights / weights.sum())]
+        shade = rng.uniform(0.8, 1.15)
+        # Inside a round card, thinning out to its rim, so no straight
+        # card edge shows.
+        a, d = rng.uniform(0, math.tau), middle * 0.8 * math.sqrt(rng.random())
+        x, y = middle + d * math.cos(a), middle + d * math.sin(a)
+        angle = rng.uniform(0, math.tau)
+        length = rng.uniform(200, 340)
+        # Shorten a needle that would leave the card.
+        reach = middle * 0.97
+        while length > 60 and math.hypot(x + math.cos(angle) * length - middle, y + math.sin(angle) * length - middle) > reach:
+            length *= 0.85
+        bend = rng.uniform(-0.25, 0.25)
+        for pair in range(2):
+            spread = (pair - 0.5) * rng.uniform(0.05, 0.25)
+            points = []
+            for t in np.linspace(0, 1, 8):
+                a = angle + spread + bend * t
+                points.append((x + math.cos(a) * length * t, y + math.sin(a) * length * t))
+            colour = tuple(int(min(255, c * shade * rng.uniform(0.92, 1.08))) for c in base) + (255,)
+            draw.line(points, fill=colour, width=int(rng.uniform(5, 8)), joint="curve")
+        # The sheath where a pair meets: a darker dot.
+        draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(70, 48, 32, 255))
+    pixels = np.asarray(image, np.float32) / 255.0
+    alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
+    flat_maps(out, "needles", bleed(pixels[..., :3], alpha, 8), alpha, roughness=0.75)
+
+
 # Grass Medium 02's single blades (2048-texel boxes x0, x1, y0, y1), each
 # standing with its foot at the bottom.
 BLADE_BOXES = [
@@ -439,13 +539,15 @@ def duckweed_maps(src: Path, out: Path):
     size = 512
     density = noise(size, 6, rng)
     y, x = np.mgrid[0:size, 0:size] / (size - 1) * 2 - 1
-    edge = np.clip((0.95 - np.hypot(x, y) + (noise(size, 8, rng) - 0.5) * 0.35) / 0.3, 0, 1)
+    # A wide, broken rim: the film thins out over its outer third into
+    # loose fronds, so no mat ends in a line (Paul's notes, 2026-12-24).
+    edge = np.clip((0.95 - np.hypot(x, y) + (noise(size, 8, rng) - 0.5) * 0.45) / 0.6, 0, 1)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    for _ in range(5000):
+    for _ in range(6000):
         x, y = rng.uniform(0, size, 2)
         here = int(y) % size, int(x) % size
-        if rng.random() > density[here] ** 1.5 * 1.4 * edge[here]:
+        if rng.random() > density[here] ** 1.5 * 1.4 * edge[here] ** 1.5:
             continue
         r = rng.uniform(2.5, 6)
         shade = rng.uniform(0.75, 1.15)
@@ -453,7 +555,8 @@ def duckweed_maps(src: Path, out: Path):
         draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
     pixels = np.asarray(image, np.float32) / 255.0
     alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
-    flat_maps(out, "duckweed", bleed(pixels[..., :3], alpha, 6), alpha, roughness=0.35)
+    # Wet but not glassy: at 0.35 the fronds caught the sun as white.
+    flat_maps(out, "duckweed", bleed(pixels[..., :3], alpha, 6), alpha, roughness=0.6)
 
 
 def cone_maps(src: Path, out: Path):
@@ -786,14 +889,18 @@ def litter(name, maps, cells, leaves, radius, seed, spread=1.3):
     return objects
 
 
-def moss(name, maps, rect, size, seed):
+def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None):
     """A cushion of moss: a disc lifted into hummocks (clumps a few
     centimetres high, the way cushion moss grows), its rim cut out by the
     map, sunk a little at the edge so it meets the ground. Up close a
     second shell just above it shows scattered moss tips, which gives the
     cushion its velvet and softens its rim."""
-    mat = material("Moss", maps, "moss", {})
-    velvet = material("MossTips", maps, "mossfuzz", {})
+    # A drift (`aspect` 2: twice as long as wide) has its own maps and
+    # materials; `solid` (its map's solid part) keeps the hummocks off its
+    # thinning edge.
+    look = "Moss" if stem == "moss" else "MossDrift"
+    mat = material(look, maps, stem, {})
+    velvet = material(f"{look}Tips", maps, f"{stem}fuzz", {})
     u0, u1, v0, v1 = rect
     rng = random.Random(seed)
     half = size / 2
@@ -801,20 +908,26 @@ def moss(name, maps, rect, size, seed):
     clumps = [
         (
             rng.uniform(-0.8, 0.8) * half,
-            rng.uniform(-0.8, 0.8) * half,
+            rng.uniform(-0.8, 0.8) * half / aspect,
             rng.uniform(0.04, 0.10) * metre,
             rng.uniform(0.02, 0.055) * metre,
         )
-        for _ in range(int(14 * size / metre / 0.7) + 6)
+        for _ in range(int(14 * size / metre / 0.7 / aspect) + 6)
     ]
 
     def height(x, y):
-        d = math.hypot(x, y) / half
+        d = math.hypot(x, y * aspect) / half
         lift = max(0.0, 1 - d * d) * 0.03 * metre
         for cx, cy, radius, top in clumps:
             r = math.hypot(x - cx, y - cy) / radius
             if r < 1:
                 lift += top * (1 - r * r) ** 2
+        if solid is not None:
+            # Only the solid middle is lifted; the tufts lie low.
+            h, w = solid.shape
+            row = min(h - 1, max(0, int((y * aspect / size + 0.5) * (h - 1))))
+            col = min(w - 1, max(0, int((x / size + 0.5) * (w - 1))))
+            lift *= 0.25 + 0.75 * float(solid[row, col])
         # Sinks at the rim so no edge shows against the ground.
         return lift * min(1.0, (1 - d) * 4) - 0.004 * metre
 
@@ -822,16 +935,17 @@ def moss(name, maps, rect, size, seed):
     for level, cells in enumerate([22, 10, 4]):
         builder = Builder()
         rows = []
-        for r in range(cells + 1):
+        down = max(2, round(cells / aspect))
+        for r in range(down + 1):
             row = []
             for c in range(cells + 1):
                 x = (c / cells - 0.5) * size
-                y = (r / cells - 0.5) * size
+                y = (r / down - 0.5) * size / aspect
                 row.append((x, y, height(x, y)))
             rows.append(row)
 
         def uv_of(r, c):
-            return (u0 + (u1 - u0) * c / cells, v0 + (v1 - v0) * r / cells)
+            return (u0 + (u1 - u0) * c / cells, v0 + (v1 - v0) * r / down)
 
         builder.grid(rows, uv_of)
         suffix = "" if level == 0 else f"_LOD{level}"
@@ -854,7 +968,7 @@ def twig_maps(src: Path, out: Path):
     quarter is shaded by where the face looks: soil-dark and damp under
     the twig, a green film of moss along its top."""
     trees = HERE.parent / "trees" / "textures"
-    color = graded(load(trees / "bark_mossy_color.jpg", size=(512, 512)), (112, 98, 80))
+    color = graded(load(trees / "bark_mossy_color.jpg", size=(512, 512)), (130, 112, 88))
     x = np.arange(512)
     angle = (x % 128) / 128 * math.tau
     under = np.clip(-np.sin(angle), 0, 1)[None, :, None] ** 1.5
@@ -1259,6 +1373,47 @@ def duckweed(name, maps, size, cards, seed):
     return objects
 
 
+def needle_carpet(name, maps, cards, radius, seed):
+    """A carpet of fallen pine needles: overlapping cards of drawn needles
+    (each 15 to 25 cm across), lying a few millimetres to two centimetres
+    up, tipped a little, thickest in the middle and lower at the rim, so
+    the ground under them reads as a deep, loose layer of needles (Paul's
+    notes, 2026-12-24) rather than a flat texture."""
+    mat = material("Needles", maps, "needles", {})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, keep in enumerate([cards, cards // 2, cards // 5]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for i in range(cards):
+            # Gathered to the middle and thinning out (a normal spread, cut
+            # at the radius), so overlapping patches merge with no rim.
+            a = rng.uniform(0, math.tau)
+            d = min(radius, abs(rng.gauss(0.0, radius * 0.45)))
+            centre = (d * math.cos(a), d * math.sin(a))
+            half = rng.uniform(0.075, 0.125) * metre
+            turn = rng.uniform(0, math.tau)
+            rim = d / radius
+            lift = (0.002 + 0.014 * (1 - rim) * rng.random() + 0.0004 * i / cards) * metre
+            tip = (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12))
+            if i >= keep:
+                continue
+            rows = []
+            for r in range(2):
+                row = []
+                for c in range(2):
+                    u, v = c * 2 - 1, r * 2 - 1
+                    x = centre[0] + (u * math.cos(turn) - v * math.sin(turn)) * half
+                    y = centre[1] + (u * math.sin(turn) + v * math.cos(turn)) * half
+                    z = lift + (u * tip[0] + v * tip[1]) * half
+                    row.append((x, y, max(z, 0.001 * metre)))
+                rows.append(row)
+            builder.grid(rows, lambda r, c: (c, r))
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
 def pine_cones(name, maps, count, radius, seed):
     """Fallen pine cones lying on their sides: a tapering core with its
     woody scales set round it in the cone's spiral (the golden angle),
@@ -1418,6 +1573,8 @@ def build(src: Path) -> None:
     cattail_maps(src, maps)
     duckweed_maps(src, maps)
     cone_maps(src, maps)
+    drift = moss_drift_maps(src, maps)
+    needle_maps(src, maps)
     grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
@@ -1432,6 +1589,8 @@ def build(src: Path) -> None:
         ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 34, 0.42 * UNITS_PER_METRE, 41, (50, 84), (30, 80), 0.05 * UNITS_PER_METRE, grass_keys, 0.7)),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
+        ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),
+        ("NeedleCarpet", lambda: needle_carpet("NeedleCarpet", maps, 80, 0.7 * UNITS_PER_METRE, 71)),
         ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
         ("Bilberry", lambda: spray_plant("Bilberry", maps, "bilberry", sprays, 26, 0.38 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),
         ("SpruceSeedling", lambda: spruce_seedling("SpruceSeedling", maps, sprays, 0.45 * UNITS_PER_METRE, 61)),

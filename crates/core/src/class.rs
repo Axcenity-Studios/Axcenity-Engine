@@ -3585,6 +3585,9 @@ impl ClassName {
                 ("AvoidRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
+                // Whether it floats: it places only on water (the
+                // terrain's or painted), on the surface, such as duckweed.
+                ("Floats", Value::Bool(false)),
                 // Each is turned round its up a random number of degrees
                 // between these and scaled between these.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),

@@ -8520,6 +8520,8 @@ declare extern type ScatterRule extends Instance with
 	AvoidRadius: number
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
+	--- If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
+	Floats: boolean
 	--- Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each is its own size times a random number between X and Y. (0.85, 1.15) by default.

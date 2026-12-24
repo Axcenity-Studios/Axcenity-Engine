@@ -34,6 +34,10 @@ pub struct RulePreset {
     pub lean: f64,
     /// Units it sinks into the ground.
     pub sink: f64,
+    /// Whether it may stand under water (`Underwater`).
+    pub underwater: bool,
+    /// Whether it floats on water, and only there (`Floats`).
+    pub floats: bool,
 }
 
 impl RulePreset {
@@ -58,6 +62,8 @@ impl RulePreset {
             ("Seed", Value::Number(self.seed)),
             ("AlignToSlope", Value::Number(self.lean)),
             ("SinkDepth", Value::Number(self.sink)),
+            ("Underwater", Value::Bool(self.underwater)),
+            ("Floats", Value::Bool(self.floats)),
         ];
         if let Some(below) = self.below {
             properties.push((
@@ -93,6 +99,8 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     seed: 11.0,
     lean: 0.0,
     sink: 0.6,
+    underwater: false,
+    floats: false,
 };
 /// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
 /// tall, about 20 across), for mountains and the north.
@@ -122,6 +130,8 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     seed: 23.0,
     lean: 0.3,
     sink: 0.2,
+    underwater: false,
+    floats: false,
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -143,6 +153,8 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     seed: 61.0,
     lean: 0.35,
     sink: 2.5,
+    underwater: false,
+    floats: false,
 };
 /// Boulders on gentle and middling slopes, in groups, leaning with them.
 pub const BOULDERS: RulePreset = RulePreset {
@@ -162,6 +174,8 @@ pub const BOULDERS: RulePreset = RulePreset {
     seed: 67.0,
     lean: 0.8,
     sink: 0.6,
+    underwater: false,
+    floats: false,
 };
 /// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
 /// fallen oak leaves lying to the ground, cushions of moss, ferns in
@@ -187,6 +201,8 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     seed: 71.0,
     lean: 1.0,
     sink: 0.0,
+    underwater: false,
+    floats: false,
 };
 pub const MOSS_PATCHES: RulePreset = RulePreset {
     name: "Moss Patches",
@@ -257,9 +273,9 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
     spacing: 5.0,
-    density: 1.2,
+    density: 2.0,
     avoid: 1.5,
-    clumping: 0.6,
+    clumping: 0.5,
     clump_size: 30.0,
     scale: (0.6, 1.8),
     seed: 101.0,
@@ -271,10 +287,10 @@ pub const BILBERRY: RulePreset = RulePreset {
     name: "Bilberry",
     models: "assets/plants/Bilberry.glb",
     spacing: 2.5,
-    density: 6.0,
+    density: 12.0,
     avoid: 1.0,
-    clumping: 0.85,
-    clump_size: 18.0,
+    clumping: 0.55,
+    clump_size: 25.0,
     scale: (0.7, 1.4),
     seed: 103.0,
     lean: 0.5,
@@ -295,22 +311,45 @@ pub const PINE_CONES: RulePreset = RulePreset {
 };
 pub const TAIGA_MOSS: RulePreset = RulePreset {
     name: "Moss Carpet",
-    density: 3.0,
-    clumping: 0.7,
+    // Long drifts thinning out into tufts at their edges, turned every
+    // way, overlapping into irregular carpets (Paul's notes, 2026-12-24:
+    // no round, stamped pads).
+    models: "assets/plants/MossDrift.glb",
+    spacing: 3.5,
+    density: 6.0,
+    clumping: 0.5,
+    clump_size: 20.0,
+    scale: (0.6, 1.5),
     seed: 109.0,
     ..MOSS_PATCHES
+};
+/// A pine floor's deep, loose layer of fallen needles, over the needle
+/// ground texture: overlapping patches 1.4 m across, thinning out to
+/// their edges, nearly everywhere.
+pub const NEEDLE_CARPET: RulePreset = RulePreset {
+    name: "Needle Carpet",
+    models: "assets/plants/NeedleCarpet.glb",
+    spacing: 3.0,
+    density: 11.0,
+    clumping: 0.1,
+    clump_size: 30.0,
+    scale: (0.8, 1.3),
+    seed: 167.0,
+    lean: 0.9,
+    sink: 0.0,
+    ..LEAF_DRIFTS
 };
 pub const TAIGA_FERNS: RulePreset = RulePreset {
     name: "Ferns",
     models: "assets/plants/FernSmall.glb",
-    density: 0.8,
+    density: 1.2,
     seed: 113.0,
     ..FERNS
 };
 
-/// A swamp's water and mud edge (the Swamp biome): cattail stands, sedge
-/// tufts, films of duckweed on the flat, wet ground, moss, and a few
-/// willows and dead trees.
+/// A swamp's water and mud edge (the Swamp biome): cattails standing in
+/// its pools and on the mud, sedge tufts on the banks, films of duckweed
+/// floating on the water, moss, and a few willows and dead trees.
 pub const SWAMP_TREES: RulePreset = RulePreset {
     name: "Swamp Trees",
     models: "assets/trees/Willow.glb; assets/trees/DeadTree.glb",
@@ -331,6 +370,7 @@ pub const CATTAILS: RulePreset = RulePreset {
     seed: 131.0,
     lean: 0.0,
     sink: 0.05,
+    underwater: true,
     ..LEAF_DRIFTS
 };
 pub const SEDGES: RulePreset = RulePreset {
@@ -350,13 +390,14 @@ pub const SEDGES: RulePreset = RulePreset {
 pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
-    spacing: 4.0,
-    density: 3.0,
-    max_slope: 8.0,
-    clumping: 0.8,
-    clump_size: 25.0,
+    spacing: 3.0,
+    density: 6.0,
+    max_slope: 30.0,
+    clumping: 0.4,
+    clump_size: 10.0,
     scale: (0.8, 1.6),
     seed: 139.0,
+    floats: true,
     ..LEAF_DRIFTS
 };
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
@@ -390,7 +431,7 @@ pub const DESERT_STONES: RulePreset = RulePreset {
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
              assets/debris/DesertStone.glb; assets/debris/DesertStick.glb",
     spacing: 4.0,
-    density: 1.0,
+    density: 2.0,
     clumping: 0.6,
     seed: 157.0,
     sink: 0.03,
@@ -415,6 +456,8 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     seed: 1.0,
     lean: 0.0,
     sink: 0.0,
+    underwater: false,
+    floats: false,
 };
 
 /// The single rules the Add menu offers.
@@ -445,8 +488,9 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 ];
 
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
-/// a few ferns, cones and sticks and stones.
-pub const TAIGA_FLOOR_SET: [RulePreset; 7] = [
+/// a few ferns, cones and sticks and stones, and last the needle carpet
+/// (last, so nothing keeps clear of it).
+pub const TAIGA_FLOOR_SET: [RulePreset; 8] = [
     CONIFERS,
     SPRUCE_SAPLINGS,
     BILBERRY,
@@ -454,6 +498,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 7] = [
     TAIGA_FERNS,
     PINE_CONES,
     FOREST_DEBRIS,
+    NEEDLE_CARPET,
 ];
 
 /// A swamp: a few trees, then cattails, sedges, duckweed, moss and

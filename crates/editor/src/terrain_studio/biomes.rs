@@ -11,6 +11,7 @@ use super::scatter::{
 };
 use super::*;
 use axcenity_locale::{tr, tr_args};
+use axcenity_terrain::pools::Pools;
 
 /// A Biome to start from. Heights are fractions of the terrain's height
 /// range, so they suit any size.
@@ -30,6 +31,9 @@ pub struct BiomePreset {
     /// A GrassLayer made in the terrain growing on its ground layer (grass
     /// is drawn on the graphics card, never placed by a rule).
     pub grass: Option<GrassPreset>,
+    /// Shallow pools dug into its ground and filled with painted water
+    /// when it's added (the Swamp), if any.
+    pub pools: Option<Pools>,
 }
 
 impl BiomePreset {
@@ -91,6 +95,7 @@ pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     moisture: (0.45, 1.0),
     rules: &FOREST_SET,
     grass: Some(FOREST_GRASS),
+    pools: None,
 };
 /// Paul's reference sheet's deciduous forest floor (2026-12-23): oak,
 /// maple and birch over a floor of brown leaf litter, with drifts of
@@ -113,6 +118,7 @@ pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
     moisture: (0.4, 1.0),
     rules: &DECIDUOUS_FLOOR_SET,
     grass: Some(WOODLAND_GRASS),
+    pools: None,
 };
 /// A northern conifer forest (Paul's biome sheets, 2026-12-23): a floor of
 /// fallen needles under pines and spruces, with bilberry, moss, cones and
@@ -121,10 +127,10 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     name: "Taiga Forest",
     ground: Some(ground(
         "Needle Litter",
-        [0.33, 0.25, 0.17],
+        [0.45, 0.3, 0.19],
         0.9,
         "needle_litter",
-        [0.78, 0.72, 0.66],
+        [0.95, 0.92, 0.88],
     )),
     low: 0.2,
     high: 0.75,
@@ -132,9 +138,11 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     moisture: (0.3, 1.0),
     rules: &TAIGA_FLOOR_SET,
     grass: Some(WOODLAND_GRASS),
+    pools: None,
 };
-/// Low, wet, flat ground: dark mud with reeds and cattails, sedges and
-/// duckweed, a few willows and dead trees.
+/// Low, wet, flat ground: dark mud with shallow pools of its own, reeds
+/// and cattails standing in them, duckweed floating on them, sedges on
+/// the banks, a few willows and dead trees.
 pub const SWAMP: BiomePreset = BiomePreset {
     name: "Swamp",
     ground: Some(ground(
@@ -150,6 +158,15 @@ pub const SWAMP: BiomePreset = BiomePreset {
     moisture: (0.6, 1.0),
     rules: &SWAMP_SET,
     grass: Some(REEDS),
+    // Open water over about a third of it, in pools some 5 m across and
+    // 35 cm deep at their middles (Paul's notes, 2026-12-24: open water
+    // that catches the sky between the reeds).
+    pools: Some(Pools {
+        share: 0.35,
+        depth: 1.0,
+        size: 14.0,
+        seed: 163,
+    }),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
@@ -160,7 +177,7 @@ pub const DESERT_DUNES: BiomePreset = BiomePreset {
         tile: 20.0,
         ..ground(
             "Dune Sand",
-            [0.76, 0.62, 0.42],
+            [0.8, 0.66, 0.44],
             0.95,
             "dune_sand",
             [1.0, 0.97, 0.92],
@@ -172,6 +189,7 @@ pub const DESERT_DUNES: BiomePreset = BiomePreset {
     moisture: (0.0, 0.35),
     rules: &DUNE_SET,
     grass: None,
+    pools: None,
 };
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
@@ -188,6 +206,7 @@ pub const MEADOW: BiomePreset = BiomePreset {
     moisture: (0.0, 0.55),
     rules: &[],
     grass: Some(WILDFLOWERS),
+    pools: None,
 };
 pub const ALPINE: BiomePreset = BiomePreset {
     name: "Alpine",
@@ -204,6 +223,7 @@ pub const ALPINE: BiomePreset = BiomePreset {
     moisture: (0.0, 1.0),
     rules: &[],
     grass: Some(ALPINE_GRASS),
+    pools: None,
 };
 pub const BEACH: BiomePreset = BiomePreset {
     name: "Beach",
@@ -217,6 +237,7 @@ pub const BEACH: BiomePreset = BiomePreset {
     moisture: (0.0, 1.0),
     rules: &[],
     grass: None,
+    pools: None,
 };
 /// Covers nothing by itself until its settings are changed or its ground
 /// is painted; no rules yet.
@@ -229,6 +250,7 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
     moisture: (0.0, 1.0),
     rules: &[],
     grass: None,
+    pools: None,
 };
 
 /// The biomes the Add menu offers.

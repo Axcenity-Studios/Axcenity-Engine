@@ -164,6 +164,14 @@ ScatterRule.Underwater: boolean
 
 If true, it may place under the terrain's water too. False by default.
 
+#### Floats
+
+```luau
+ScatterRule.Floats: boolean
+```
+
+If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
+
 #### RotationRange
 
 ```luau
