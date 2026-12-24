@@ -1005,6 +1005,136 @@ fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
 }
 
 #[test]
+fn sign_gantries_span_the_road_on_frames_with_mounts_over_each_lane() {
+    let mm: f64 = 1.0 / 350.0;
+    for (kind, ways) in [("SignBridge", 2), ("Cantilever", 1)] {
+        let mut world = World::new();
+        let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+        country(&mut world, path);
+        set(&mut world, path, "Width", Value::Number(40.0));
+        set(&mut world, path, "LanesEachWay", Value::Number(2.0));
+        set(&mut world, path, "EdgeLines", Value::Bool(true));
+        set(
+            &mut world,
+            path,
+            "Gantries",
+            item("TerrainPathGantries", kind),
+        );
+        set(&mut world, path, "GantrySpacing", Value::Number(100.0));
+        set(&mut world, path, "GantryCatwalk", Value::Bool(true));
+        set(
+            &mut world,
+            path,
+            "StreetLights",
+            item("TerrainPathLights", "Arm"),
+        );
+        set(&mut world, path, "StreetLightSpacing", Value::Number(50.0));
+        let (path_settings, props) = settings(&world, path);
+        // Gantries alone are enough for the road to lay its props.
+        let only = PropSettings {
+            lights: road_props::Lights::None,
+            ..props.clone()
+        };
+        assert!(only.any());
+        let line = straight(-100.0, 100.0);
+        let pieces = road_props::pieces(
+            &path_settings,
+            &props,
+            &line,
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap();
+        let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+        let frames = find("GantryFrames");
+        assert!(frames.collides);
+        assert_eq!(frames.variant, road_props::GALVANIZED_MATERIAL);
+        // Two gantries, 100 units apart, half a spacing in.
+        let frame = points(frames);
+        for x in [-50.0, 50.0] {
+            assert!(frame.iter().any(|p| (p.x - x).abs() < 2.0), "{kind} at {x}");
+        }
+        // The truss tops out at 7.9 m, the columns just over it.
+        let top = frame.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+        assert!(
+            top > 7900.0 * mm && top < 8300.0 * mm,
+            "{kind} {}",
+            top / mm
+        );
+        // A frame each side (or one, on the right), its pedestal clear of
+        // the road's edge, and a cantilever reaching just past the middle.
+        let bases = points(find("GantryBases"));
+        assert!(bases.iter().all(|p| p.z.abs() > 20.0), "{kind}");
+        assert_eq!(bases.iter().any(|p| p.z < 0.0), ways == 2, "{kind}");
+        if ways == 1 {
+            assert!(frame.iter().all(|p| p.z > 0.5), "{kind}");
+        }
+        assert!(!find("GantryBolts").body.indices.is_empty());
+        let walks = points(find("GantryCatwalks"));
+        // The catwalk out in front (the side traffic going along the line
+        // comes from), its brackets back to the back chord, its floor 1 m
+        // under the bottom chord.
+        assert!(walks.iter().all(|p| {
+            let off = p.x - if p.x < 0.0 { -50.0 } else { 50.0 };
+            (-5.0..1.8).contains(&off)
+        }));
+        let floor = walks.iter().map(|p| p.y).fold(f64::MAX, f64::min) - 5.0;
+        assert!(floor > 5200.0 * mm && floor < 5400.0 * mm, "{}", floor / mm);
+        // Streetlights keep clear of the gantries.
+        let lights =
+            road_props::streetlights(&path_settings, &props, &line, false, &Cuts::default());
+        assert!(!lights.is_empty());
+        for light in &lights {
+            assert!((light.foot.x.abs() - 50.0).abs() > 7.9, "{:?}", light.foot);
+        }
+        // A mount over each lane each gantry serves: on the bottom chord's
+        // front face, 6.4 m clear, facing the lane's traffic.
+        let mounts =
+            road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
+        assert_eq!(mounts.len(), 2 * ways * 2, "{kind}");
+        for mount in &mounts {
+            assert!(
+                (mount.clearance - 6400.0 * mm).abs() < 0.05,
+                "{}",
+                mount.clearance
+            );
+            let chord = mount.at.y - 5.0 - 0.06;
+            assert!((chord - 6457.0 * mm).abs() < 0.01, "{}", chord / mm);
+            assert!((mount.at.z - mount.lane.centre).abs() < 1e-6);
+            let gantry_x = if mount.at.x < 0.0 { -50.0 } else { 50.0 };
+            let out = (mount.at - DVec3::new(gantry_x, mount.at.y, mount.at.z)).dot(mount.facing);
+            assert!((out - 600.0 * mm).abs() < 1e-6, "{}", out / mm);
+            let going = if mount.lane.way == 0 { 1.0 } else { -1.0 };
+            assert_eq!(mount.facing.x, -going);
+            assert!(mount.lane.centre * going > 0.0);
+            assert!(mount.along.z > 0.99);
+        }
+        let middle = |way: usize, index: usize| {
+            mounts
+                .iter()
+                .find(|m| m.lane.way == way && m.lane.index == index)
+                .unwrap()
+                .lane
+                .centre
+                .abs()
+        };
+        assert!(middle(0, 0) < middle(0, 1));
+        for piece in &pieces {
+            assert_eq!(backwards(piece), 0, "{kind}: {} faces inward", piece.name);
+        }
+        let triangles = |name: &str| find(name).body.indices.len() / 3 / 2;
+        eprintln!(
+            "triangles a {kind} gantry over a 14 m road: frame {}, pedestals {}, bolts {}, catwalk {}",
+            triangles("GantryFrames"),
+            triangles("GantryBases"),
+            triangles("GantryBolts"),
+            triangles("GantryCatwalks"),
+        );
+    }
+}
+
+#[test]
 fn cobra_heads_and_high_masts_stand_on_footings_at_real_heights() {
     let mm: f64 = 1.0 / 350.0;
     // Each kind, its base, its height, lamps a light, and half its base

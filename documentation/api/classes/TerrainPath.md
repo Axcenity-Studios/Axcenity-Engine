@@ -358,6 +358,30 @@ TerrainPath.DelineatorSpacing: number
 
 Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
 
+#### Gantries
+
+```luau
+TerrainPath.Gantries: any
+```
+
+The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.
+
+#### GantrySpacing
+
+```luau
+TerrainPath.GantrySpacing: number
+```
+
+Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.
+
+#### GantryCatwalk
+
+```luau
+TerrainPath.GantryCatwalk: boolean
+```
+
+On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
+
 #### RetainingWalls
 
 ```luau

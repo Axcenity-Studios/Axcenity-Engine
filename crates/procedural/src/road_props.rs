@@ -25,11 +25,13 @@ use crate::roads::{Piece, flat, kept};
 
 mod cables;
 mod cushions;
+mod gantries;
 mod guardrails;
 mod jersey;
 mod lights;
 mod water;
 pub use cushions::Cushions;
+pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
@@ -183,6 +185,11 @@ pub struct PropSettings {
     pub light_color: Color3,
     /// What a cobra head's pole stands on.
     pub light_base: LightBase,
+    /// The sign gantries over the road, units apart along it, and
+    /// whether each has a catwalk along its front.
+    pub gantries: Gantries,
+    pub gantry_spacing: f64,
+    pub gantry_catwalk: bool,
     pub walls: bool,
     /// The posts marking its edges where no barrier stands, on which
     /// sides, and units apart on the straight (closer on curves).
@@ -262,6 +269,18 @@ impl PropSettings {
                 "Plate" => LightBase::Plate,
                 _ => LightBase::Cover,
             },
+            gantries: match item("Gantries") {
+                "SignBridge" => Gantries::SignBridge,
+                "Cantilever" => Gantries::Cantilever,
+                _ => Gantries::None,
+            },
+            gantry_spacing: instance
+                .property("GantrySpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(400.0)
+                .clamp(60.0, 5000.0),
+            gantry_catwalk: on("GantryCatwalk"),
             walls: on("RetainingWalls"),
             delineators: match item("Delineators") {
                 "WhitePosts" => Delineators::WhitePosts,
@@ -288,6 +307,7 @@ impl PropSettings {
             || self.lights != Lights::None
             || self.walls
             || self.delineators != Delineators::None
+            || self.gantries != Gantries::None
     }
 
     /// The edges (0 right, 1 left) its barriers stand on.
@@ -311,6 +331,9 @@ pub(crate) fn reach(path: &PathSettings, props: &PropSettings, side: usize) -> f
     }
     if props.lights != Lights::None && on_side(props.light_sides, side) {
         out = out.max(pole_anchor(path, props, side) + 0.6);
+    }
+    if gantries::has_leg(props.gantries, side) {
+        out = out.max(gantries::reach(path, props, side));
     }
     out
 }
@@ -645,6 +668,9 @@ pub(crate) fn pieces(
     for light in &lights {
         light_pieces(props, light, &mut out)?;
     }
+    gantries::pieces(path, props, line, ring, cuts, &mut out);
+    let mut gaps = props.light_gaps.clone();
+    gaps.extend(gantry_gaps(props, length, cuts));
     delineators::delineators(
         path,
         props.delineators,
@@ -654,11 +680,20 @@ pub(crate) fn pieces(
         &open,
         length,
         cuts,
-        &props.light_gaps,
+        &gaps,
         &lights,
         &mut out,
     );
     Ok(out)
+}
+
+/// The stretches along the line streetlights and edge posts keep clear
+/// of, round each gantry.
+fn gantry_gaps(props: &PropSettings, length: f64, cuts: &Cuts) -> Vec<(f64, f64)> {
+    gantries::spots(props, length, cuts)
+        .into_iter()
+        .map(|at| (at - gantries::CLEAR, at + gantries::CLEAR))
+        .collect()
 }
 
 /// The stretches of the line (start, end along it) a prop on `side` runs.
@@ -1123,6 +1158,7 @@ pub(crate) fn streetlights(
         }
         let mut gone = side_cuts(cuts, side);
         gone.extend_from_slice(&props.light_gaps);
+        gone.extend(gantry_gaps(props, length, cuts));
         let out_x = pole_anchor(path, props, side);
         let foot_y = base(path, out_x);
         let sign = if side == 1 { -1.0 } else { 1.0 };
