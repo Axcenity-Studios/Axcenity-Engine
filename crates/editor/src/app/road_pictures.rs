@@ -759,23 +759,23 @@ pub(crate) fn draw_poles(painter: &Painter, rect: Rect, poles: Poles) {
             none_sign(painter, rect);
             return;
         }
-        Poles::Wood => (POLE_WOOD, ARM_WOOD, 0.3),
-        Poles::Concrete => (POLE_CONCRETE, STEEL, 0.34),
+        Poles::Wood => (POLE_WOOD, ARM_WOOD, 0.36),
+        Poles::Concrete => (POLE_CONCRETE, STEEL, 0.4),
     };
-    let (x, top) = (PROP_X + 1.0, 10.0);
+    let (x, top) = (PROP_X + 0.8, 7.4);
     scene.cuboid(
         Vec3::new(x - half, 0.0, -half),
         Vec3::new(x + half, top, half),
         pole,
     );
     // The crossarm runs across the road, the lines along it.
-    let arm_y = top - 0.9;
+    let arm_y = top - 0.7;
     scene.cuboid(
-        Vec3::new(x - 2.2, arm_y - 0.3, -0.18),
-        Vec3::new(x + 2.2, arm_y, 0.18),
+        Vec3::new(x - 1.9, arm_y - 0.35, -0.2),
+        Vec3::new(x + 1.9, arm_y, 0.2),
         arm,
     );
-    let wires = [x - 1.8, x + 1.8, x + 0.75];
+    let wires = [x - 1.55, x + 1.55, x + 0.6];
     for wx in wires {
         scene.cuboid(
             Vec3::new(wx - 0.14, arm_y, -0.14),
@@ -786,21 +786,21 @@ pub(crate) fn draw_poles(painter: &Painter, rect: Rect, poles: Poles) {
     if poles == Poles::Wood {
         // The transformer can, hung on the pole's road side.
         scene.cuboid(
-            Vec3::new(x - half - 0.9, arm_y - 3.0, -0.45),
-            Vec3::new(x - half, arm_y - 1.2, 0.45),
+            Vec3::new(x - half - 1.0, arm_y - 2.6, -0.5),
+            Vec3::new(x - half, arm_y - 1.0, 0.5),
             TRANSFORMER,
         );
     }
     // Each line dips away from the pole to the card's edges.
-    let along = SIDE_HALF.1;
-    let wire = Stroke::new(1.0, WIRE);
+    let along = SIDE_HALF.1 - 0.4;
+    let wire = Stroke::new(1.2, WIRE);
     let line_y = arm_y + 0.45;
     for wx in wires {
         for side in [-1.0f32, 1.0] {
             let points = (0..=6)
                 .map(|k| {
                     let t = k as f32 / 6.0;
-                    Vec3::new(wx, line_y - 0.9 * t * (2.0 - t), side * (0.15 + t * along))
+                    Vec3::new(wx, line_y - 0.7 * t * (2.0 - t), side * (0.15 + t * along))
                 })
                 .collect();
             scene.line(points, wire);

@@ -885,12 +885,12 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
     }
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         use axcenity_procedural::floor_plan::{RoofShape, StairShape};
-        use axcenity_procedural::road_props::{Barrier, Delineators, Lights};
+        use axcenity_procedural::road_props::{Barrier, Delineators, Lights, Poles};
         let pictures = super::option_pictures::PICTURE;
         let width = super::option_pictures::CARD_WIDTH;
         crate::snapshot::snapshot(
             &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
-            egui::vec2(560.0, 760.0),
+            egui::vec2(560.0, 820.0),
             vec![Vec::new(); 3],
             |ui| {
                 ui.ctx().set_pixels_per_point(2.0);
@@ -974,6 +974,16 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
                                 pictures,
                                 width,
                                 |p, r, _| super::road_pictures::draw_posts(p, r, posts),
+                            );
+                        }
+                        for poles in [Poles::None, Poles::Wood, Poles::Concrete] {
+                            super::option_pictures::card(
+                                ui,
+                                false,
+                                "",
+                                pictures,
+                                width,
+                                |p, r, _| super::road_pictures::draw_poles(p, r, poles),
                             );
                         }
                     });
