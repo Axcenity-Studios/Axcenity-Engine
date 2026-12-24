@@ -342,6 +342,28 @@ fn stumps_stand_on_the_ground_with_arching_roots_and_a_hollow_top() {
                 "seed {seed}: the pit's floor {middle} isn't well under its rim {rim}"
             );
         }
+        // A broken top is blunt: its rim's staves stand low, no needle
+        // spikes (Paul's 2026-12-24 note on the round-three pictures).
+        if trunk.end == super::wood::End::Broken {
+            let r = trunk.radii[trunk.radii.len() - 1];
+            let tallest = (0..64)
+                .flat_map(|k| [0.8, 0.9].map(|rho| (k, rho)))
+                .map(|(k, rho)| {
+                    super::wood::face_shape(
+                        trunk,
+                        false,
+                        trunk.end,
+                        rho,
+                        k as f32 / 64.0 * std::f32::consts::TAU,
+                    )
+                    .1
+                })
+                .fold(f32::MIN, f32::max);
+            assert!(
+                tallest < r * 0.35,
+                "seed {seed}: a splinter stands {tallest} over the break (radius {r})"
+            );
+        }
     }
 }
 

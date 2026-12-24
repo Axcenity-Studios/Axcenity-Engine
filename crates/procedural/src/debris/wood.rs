@@ -44,6 +44,9 @@ pub(super) struct Tube {
     pub seed: u64,
     /// How far a broken end's longest splinters reach, in radii.
     pub splinters: f32,
+    /// How spiky a broken end is: 1 for a snapped stick's needle
+    /// splinters, near 0 for a stump's blunt, stepped break.
+    pub spikes: f32,
     /// How much of the far end's face has rotted out, as a share of the
     /// radius: 0 for solid wood, about 0.6 for a hollow stump, whose rim
     /// stands round a pit.
@@ -357,9 +360,11 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
         shape.bend * 0.15,
         (End::Hidden, top),
     );
-    // A snapped stump's top is jagged, but not a spire, and one side of it
-    // has usually broken lower or fallen in.
-    trunk.splinters = 0.55;
+    // A stump's top broke long ago and has weathered blunt: a stepped rim
+    // of low broken staves, no needle spikes, and one side of it has
+    // usually broken lower or fallen in.
+    trunk.splinters = 0.4;
+    trunk.spikes = 0.15;
     trunk.hollow = hollow;
     if top == End::Broken {
         let band = height * rng.range(0.3, 0.45);
@@ -639,6 +644,7 @@ fn line(
         end,
         seed,
         splinters: 1.5,
+        spikes: 1.0,
         hollow: 0.0,
         collapse: Collapse::default(),
     }
@@ -995,7 +1001,7 @@ fn smooth_normals(mesh: &mut DebrisMesh, first: usize, rings: usize, row: usize)
 /// How far a broken end's face stands out along the limb at `(rho,
 /// angle)` (rho 0 in the middle to 1 at the bark), as a share of the
 /// radius: jagged splinters, longest in the middle.
-pub(super) fn splinter(seed: u64, rho: f32, angle: f32) -> f32 {
+pub(super) fn splinter(seed: u64, rho: f32, angle: f32, spikes: f32) -> f32 {
     // A snapped end isn't a point: an uneven, stepped plateau across most
     // of the face, long splinters standing out of it anywhere (near the
     // bark too), falling away only at the rim.
@@ -1003,7 +1009,9 @@ pub(super) fn splinter(seed: u64, rho: f32, angle: f32) -> f32 {
     let step = (noise(around * 0.7, seed ^ 0xB2) * 2.5).round() * 0.12;
     let jag = noise(around, seed ^ 0xB0).abs() * 1.3 + noise(around * 3.5, seed ^ 0xB1) * 0.3;
     let spike = smoothstep_f(0.55, 0.9, noise(around * 2.5, seed ^ 0xB3)) * 0.8;
-    (1.0 - rho.powi(6)) * (0.2 + step + jag * 0.6 + spike).max(0.0)
+    // A blunt break keeps the steps (broken staves) and loses the spikes.
+    let steps = step * (2.0 - spikes);
+    (1.0 - rho.powi(6)) * (0.2 + steps + (jag * 0.6 + spike) * spikes).max(0.0)
 }
 
 /// Where a point of an end's face is, at `(rho, angle)` of its chart (rho 0
@@ -1020,7 +1028,9 @@ pub(super) fn face_shape(
 ) -> (f32, f32) {
     let r = tube.radii[if at_start { 0 } else { tube.radii.len() - 1 }];
     let splinters = |rho: f32| match end {
-        End::Broken => splinter(tube.seed ^ at_start as u64, rho, angle) * r * tube.splinters,
+        End::Broken => {
+            splinter(tube.seed ^ at_start as u64, rho, angle, tube.spikes) * r * tube.splinters
+        }
         _ => 0.0,
     };
     let hollow = if at_start { 0.0 } else { tube.hollow };
