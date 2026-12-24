@@ -225,6 +225,23 @@ fn in_a_paver_strip_a_grate_lies_only_under_a_tree_with_benches_between() {
         );
         assert!((at.z.abs() - middle).abs() < size.x / 2.0, "{at}");
     }
+    // The grate's slots look down into a pit 75 mm under the pavers, and
+    // Apply lays the ground under the strip out of sight below its mulch.
+    let top = |name: &str| {
+        corners(&world, &assets, path, name)
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::MIN, f32::max)
+    };
+    let (pavers, pit, grate) = (top("Verge"), top("TreePits"), top("TreeGrates"));
+    assert!(
+        pavers - grate > 0.03 && pavers - grate < 0.06,
+        "{pavers} {grate}"
+    );
+    assert!(pavers - pit > 0.2, "{pavers} {pit}");
+    let settings = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let middle = 10.0 + crate::paths::CURB_WIDTH + 2.0;
+    assert!(settings.ground_offset(middle) < pit - 0.02);
     // The trunks collide; a bench in the strip, between trees.
     let trunk_piece = children(&world, path, "TreeTrunks")[0];
     assert_eq!(

@@ -643,11 +643,17 @@ fn pieces(
             } else {
                 Vec::new()
             };
+            // In a grate, a tree stands on the pit's mulch.
+            let foot = if pavers {
+                top - streetscape::PIT_DEPTH
+            } else {
+                top
+            };
             trees.extend(strip_furniture::trees(
                 &open,
                 &plan.trees,
                 middle,
-                top,
+                foot,
                 &mut pieces,
             ));
             strip_furniture::benches(&open, &plan.benches, middle, top, &mut pieces);

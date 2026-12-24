@@ -221,6 +221,11 @@ pub const GUTTER_FALL: f32 = 0.1;
 /// Units a mulch planting strip's top lies under the curb's
 /// ([`streetscape::verge_sink`](crate::streetscape)).
 pub const MULCH_SINK: f32 = 0.08;
+/// Units the ground Apply lays under a paver planting strip lies under
+/// the curb's top, out of sight below a tree pit's mulch
+/// ([`streetscape::PIT_DEPTH`](crate::streetscape)), which the grate's
+/// slots look down into. The strip's pavers are solid down past it.
+pub const PAVER_SINK: f32 = 0.24;
 /// Units a road's surface stands above its line (and the ground Apply
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
@@ -357,6 +362,13 @@ impl PathSettings {
                 && away < verge + self.verge
             {
                 return SURFACE_RISE + self.curb_height - MULCH_SINK - 0.02;
+            }
+            if self.sidewalk > 0.0
+                && self.verge_surface == VergeSurface::Pavers
+                && away > verge
+                && away < verge + self.verge
+            {
+                return SURFACE_RISE + self.curb_height - PAVER_SINK;
             }
             // A hair under the curb's top, so it shows its edge.
             return SURFACE_RISE + self.curb_height - 0.04;

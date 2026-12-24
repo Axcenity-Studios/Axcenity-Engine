@@ -10,7 +10,7 @@
 //!   grate ([`streetscape::tree_grates`](crate::streetscape::tree_grates)):
 //!   a grate is laid only under a tree.
 //! - **Benches** (`StripBenches`, in a paver strip): a backed bench of
-//!   wooden slats on cast iron ends, facing the sidewalk, in every third
+//!   wooden slats on bent steel ends with round-bent armrests, facing the sidewalk, in every third
 //!   gap between trees (or every 30 m with none).
 //!
 //! All of it keeps clear of the last 7.5 m before a junction (corners,
@@ -145,8 +145,8 @@ const BENCH_EVERY: usize = 3;
 const BENCH_SPACING: f64 = 30.0 / 0.35;
 
 /// A bench: 1.8 m long, its seat 450 mm high and 450 mm deep, its back up
-/// to 850 mm, its slats 90 mm wide and 30 mm thick, on two cast iron ends
-/// 60 mm thick.
+/// to 850 mm, its slats 90 mm wide and 30 mm thick, on two ends of bent
+/// steel tube.
 const BENCH_LONG: f64 = 1.8 / 0.35;
 const SEAT_HEIGHT: f64 = 0.45 / 0.35;
 const SEAT_DEEP: f64 = 0.45 / 0.35;
@@ -154,7 +154,15 @@ const BACK_TOP: f64 = 0.85 / 0.35;
 const SLAT: f64 = 0.09 / 0.35;
 const SLAT_THICK: f64 = 0.03 / 0.35;
 const SLAT_GAP: f64 = 0.012 / 0.35;
-const BENCH_END: f64 = 0.06 / 0.35;
+/// The bent steel tube each end is made of: 40 mm in its own plane, 50 mm
+/// along the bench (an armrest's width under the hand), corners rounded
+/// 8 mm.
+const FRAME_TUBE: (f64, f64) = (0.04 / 0.35, 0.05 / 0.35);
+const FRAME_CORNER: f64 = 0.008 / 0.35;
+/// The armrest's top (680 mm up), and the bend from the front leg into
+/// it, round as a hand holds it.
+const ARM_TOP: f64 = 0.68 / 0.35;
+const ARM_BEND: f64 = 0.08 / 0.35;
 /// How far the back leans from upright, as run over rise.
 const BACK_LEAN: f64 = 0.22;
 
@@ -368,8 +376,8 @@ pub(crate) fn benches(
 }
 
 /// A bench at `seat` (its X the way a sitter faces, its middle under the
-/// seat's middle): its wooden slats, and its cast iron ends (legs, arm
-/// and the bar the back's slats are fixed to).
+/// seat's middle): its wooden slats, and its steel ends (each a tube bent
+/// from the front foot into the armrest, one up the back, a rail and feet).
 fn bench(seat: &Seat) -> (Body, Body) {
     let (mut slats, mut ends) = (Body::default(), Body::default());
     let half_long = BENCH_LONG / 2.0;
@@ -407,52 +415,114 @@ fn bench(seat: &Seat) -> (Body, Body) {
         );
         y += SLAT + SLAT_GAP;
     }
-    // Each end: front and back legs, the rail under the seat, the arm and
-    // the leaning upright the back is fixed to.
-    let thick = BENCH_END;
-    let leg = 0.05 / 0.35;
+    // Each end: two bent steel tubes, one from the front foot up into
+    // the armrest and on back to the upright, one from the back foot up
+    // and leaning back behind the back's slats; the rail under the seat
+    // between them; and a foot plate under each leg.
+    let (tube_in, tube_along) = FRAME_TUBE;
+    let tube = profile::outline(&profile::Shape::Rectangle {
+        center: DVec2::ZERO,
+        size: DVec2::new(tube_in, tube_along),
+        corner_radius: FRAME_CORNER,
+        rotation: 0.0,
+    });
+    // The upright's middle at `height`, just behind the back's slats.
+    let upright = |height: f64| lean(height) - SLAT_THICK - tube_in / 2.0;
+    let leg_front = front - 0.03 / 0.35;
+    let arm = ARM_TOP - tube_in / 2.0;
+    let back_foot = upright(SEAT_HEIGHT) - 0.05 / 0.35;
+    let rail = 0.05 / 0.35;
     for z in [-half_long + 0.15 / 0.35, half_long - 0.15 / 0.35] {
-        let z = (z - thick / 2.0, z + thick / 2.0);
+        let bent = |points: &[(f64, f64)], radius: f64| {
+            let line: Vec<DVec3> = fillet(points, radius)
+                .into_iter()
+                .map(|p| seat.at(p.x, p.y, z))
+                .collect();
+            let how = Sweep {
+                up: seat.way,
+                tile: 1.0,
+                ..Sweep::default()
+            };
+            profile::sweep(&tube, &line, &how).unwrap_or_default()
+        };
         add(
             &mut ends,
-            block((front - leg, front), (0.0, SEAT_HEIGHT - SLAT_THICK), z),
-        );
-        add(
-            &mut ends,
-            block((back, back + leg), (0.0, SEAT_HEIGHT - SLAT_THICK), z),
-        );
-        add(
-            &mut ends,
-            block(
-                (back, front),
-                (SEAT_HEIGHT - SLAT_THICK - leg, SEAT_HEIGHT - SLAT_THICK),
-                z,
+            bent(
+                &[
+                    (leg_front + 0.02 / 0.35, 0.0),
+                    (leg_front, arm),
+                    // Up against the back's slats, which it's bolted to.
+                    (lean(arm) + 0.002 / 0.35, arm),
+                ],
+                ARM_BEND,
             ),
         );
         add(
             &mut ends,
-            block(
-                (back - 0.02, front + 0.05),
-                (0.68 / 0.35 - leg, 0.68 / 0.35),
-                z,
+            bent(
+                &[
+                    (back_foot, 0.0),
+                    (upright(SEAT_HEIGHT), SEAT_HEIGHT - SLAT_THICK),
+                    (upright(BACK_TOP), BACK_TOP),
+                ],
+                0.12 / 0.35,
             ),
         );
+        let z = (z - tube_along / 2.0, z + tube_along / 2.0);
         add(
             &mut ends,
-            block((front - leg, front), (SEAT_HEIGHT, 0.68 / 0.35), z),
+            block(
+                (back_foot, leg_front),
+                (SEAT_HEIGHT - SLAT_THICK - rail, SEAT_HEIGHT - SLAT_THICK),
+                (z.0 + 0.005 / 0.35, z.1 - 0.005 / 0.35),
+            ),
         );
-        // The upright: short boxes stepping back with the slats' lean.
-        let steps = 4;
-        for k in 0..steps {
-            let (y0, y1) = (
-                SEAT_HEIGHT + (BACK_TOP - SEAT_HEIGHT) * k as f64 / steps as f64,
-                SEAT_HEIGHT + (BACK_TOP - SEAT_HEIGHT) * (k + 1) as f64 / steps as f64,
+        for x in [leg_front + 0.02 / 0.35, back_foot] {
+            add(
+                &mut ends,
+                block(
+                    (x - 0.05 / 0.35, x + 0.05 / 0.35),
+                    (0.0, 0.01 / 0.35),
+                    (z.0 - 0.02 / 0.35, z.1 + 0.02 / 0.35),
+                ),
             );
-            let at = lean((y0 + y1) / 2.0) - SLAT_THICK;
-            add(&mut ends, block((at - leg, at), (y0, y1), z));
         }
     }
     (slats, ends)
+}
+
+/// `points` with each corner bent round an arc of `radius` (less where
+/// a stretch is too short), in steps small enough that a tube swept along
+/// it is shaded smooth round the bend.
+fn fillet(points: &[(f64, f64)], radius: f64) -> Vec<DVec2> {
+    const STEPS: usize = 12;
+    let points: Vec<DVec2> = points.iter().map(|&(x, y)| DVec2::new(x, y)).collect();
+    let mut out = Vec::with_capacity(points.len() * (STEPS + 1));
+    for (k, &corner) in points.iter().enumerate() {
+        if k == 0 || k + 1 == points.len() {
+            out.push(corner);
+            continue;
+        }
+        let (before, after) = (points[k - 1], points[k + 1]);
+        let (d0, d1) = ((corner - before).normalize(), (after - corner).normalize());
+        let turn = d0.angle_to(d1);
+        if turn.abs() < 1e-3 {
+            out.push(corner);
+            continue;
+        }
+        let half = (turn.abs() / 2.0).tan();
+        let back = (radius * half)
+            .min(corner.distance(before) / 2.0)
+            .min(corner.distance(after) / 2.0);
+        let (start, end) = (corner - d0 * back, corner + d1 * back);
+        // A quadratic Bezier from the bend's start to its end, its control
+        // at the corner: close to the arc and tangent to both stretches.
+        for i in 0..=STEPS {
+            let t = i as f64 / STEPS as f64;
+            out.push(start * (1.0 - t) * (1.0 - t) + corner * 2.0 * t * (1.0 - t) + end * t * t);
+        }
+    }
+    out
 }
 
 /// Adds `body` to the piece called `name` in `pieces`, or makes it.
