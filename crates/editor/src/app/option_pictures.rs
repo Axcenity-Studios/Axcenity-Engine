@@ -15,7 +15,7 @@ use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use super::*;
 
 /// Points across and up a button's picture.
-const PICTURE: egui::Vec2 = egui::vec2(56.0, 44.0);
+pub(super) const PICTURE: egui::Vec2 = egui::vec2(56.0, 44.0);
 
 // The pictures' own colours: they're illustrations, the same in either
 // theme, outlined so they read on a light card too.
@@ -37,7 +37,7 @@ pub(super) const RAIL: Color32 = Color32::from_rgb(58, 62, 68);
 
 /// Points across every option card: the same for all, so a row of them
 /// lines up, with a long name wrapping onto a second line.
-const CARD_WIDTH: f32 = 76.0;
+pub(super) const CARD_WIDTH: f32 = 76.0;
 
 /// A card with a picture over its name, lit when `on`.
 fn tile(
@@ -62,7 +62,7 @@ pub(super) fn card(
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
     let colors = theme::palette(ui.ctx());
-    let font = egui::FontId::proportional(10.5);
+    let font = egui::FontId::proportional(theme::type_scale::CAPTION);
     let mut job = egui::text::LayoutJob::simple(
         name.to_owned(),
         font.clone(),

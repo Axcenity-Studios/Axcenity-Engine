@@ -36,6 +36,15 @@ pub const LONGEST_SKIRT: f32 = 120.0;
 /// and the bridge's span starts: its abutment stands where the fill stops
 /// ([`structures`](crate::structures)).
 pub const BRIDGE_CLEAR: f32 = 3.0;
+/// Units above the ground a bridge's road must reach somewhere along a
+/// stretch more than [`BRIDGE_CLEAR`] up for that stretch to be a span
+/// (about 2 m): a span starts higher than it ends, so a road held just
+/// over [`BRIDGE_CLEAR`] above gently rolling ground stays on its fill
+/// instead of becoming a long low bridge wherever the ground dips.
+pub const BRIDGE_RISE: f32 = 6.0;
+/// The fewest units long (seen from above) a span is; shorter, the ground
+/// is filled up to the road instead (about 4 m).
+pub const SHORTEST_SPAN: f32 = 12.0;
 /// Units under the ground a tunnel's road may be and still have the ground
 /// cut away over it: the cutting leading in. Deeper, the ground is left,
 /// and the tunnel's bore starts, with a portal where the cutting stops.
@@ -177,6 +186,57 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
     }
 }
 
+/// How Apply shapes the ground beside each point of `line`, held up by
+/// `held`, with the ground under the line at `under` (one each): as
+/// [`shape`], but a run of points left alone under a bridge stays so only
+/// if it's a span ([`spans`]); otherwise it's filled like a ramp.
+pub(crate) fn shapes(line: &[Vec3], held: &[Held], under: &[Option<f32>]) -> Vec<Shape> {
+    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
+    let mut shapes: Vec<Shape> = line
+        .iter()
+        .enumerate()
+        .map(|(i, p)| shape(held_at(i), p.y, under[i]))
+        .collect();
+    let bridged: Vec<bool> = (0..line.len())
+        .map(|i| shapes[i] == Shape::Left && held_at(i).elevation == Elevation::Bridge)
+        .collect();
+    let kept = spans(line, under, &bridged);
+    for (i, shape) in shapes.iter_mut().enumerate() {
+        if bridged[i] && !kept[i] {
+            *shape = Shape::Skirted;
+        }
+    }
+    shapes
+}
+
+/// Which of `line`'s points (the ground under each at `under`) that a
+/// bridge holds more than [`BRIDGE_CLEAR`] up (`bridged`) stand on a span:
+/// those in a run of such points that reaches [`BRIDGE_RISE`] up somewhere
+/// (or leaves the terrain) and is at least [`SHORTEST_SPAN`] long.
+pub(crate) fn spans(line: &[Vec3], under: &[Option<f32>], bridged: &[bool]) -> Vec<bool> {
+    let mut kept = vec![false; line.len()];
+    let mut i = 0;
+    while i < line.len() {
+        if !bridged[i] {
+            i += 1;
+            continue;
+        }
+        let from = i;
+        while i + 1 < line.len() && bridged[i + 1] {
+            i += 1;
+        }
+        let rises = (from..=i).any(|k| under[k].is_none_or(|g| line[k].y - g >= BRIDGE_RISE));
+        let long: f32 = (from..i)
+            .map(|k| Vec2::new(line[k + 1].x - line[k].x, line[k + 1].z - line[k].z).length())
+            .sum();
+        if rises && long >= SHORTEST_SPAN {
+            kept[from..=i].fill(true);
+        }
+        i += 1;
+    }
+    kept
+}
+
 /// The ground's height `past` units out from a skirted road's edge, where
 /// the road's edge is at `edge` and the ground was at `ground`: up the
 /// embankment's side to the road where the ground is lower, down the
@@ -242,6 +302,36 @@ mod tests {
         let tunnel = Held::default().with(Elevation::Tunnel, 1.0);
         assert_eq!(shape(tunnel, -20.0, Some(0.0)), Shape::Left);
         assert_eq!(shape(tunnel, -5.0, Some(0.0)), Shape::Skirted);
+    }
+
+    #[test]
+    fn a_bridge_only_leaves_the_ground_where_it_spans_something() {
+        let bridge = Held::default().with(Elevation::Bridge, 1.0);
+        let line: Vec<Vec3> = (0..41)
+            .map(|i| Vec3::new(i as f32 * 2.0, 4.0, 0.0))
+            .collect();
+        let held = vec![bridge; line.len()];
+        // Gently rolling ground 3.5 to 5 under the road: no span anywhere,
+        // all filled.
+        let rolling: Vec<Option<f32>> = (0..41)
+            .map(|i| Some(-0.25 + 0.75 * (i as f32 / 3.0).cos()))
+            .collect();
+        let shaped = shapes(&line, &held, &rolling);
+        assert!(shaped.iter().all(|&s| s == Shape::Skirted), "{shaped:?}");
+        // A valley 10 down in the middle: one span, out to where the road
+        // stands 3 over the ground, filled beyond.
+        let valley: Vec<Option<f32>> = (0..41)
+            .map(|i| Some(4.0 - 10.0 * (1.0 - ((i as f32 - 20.0).abs() / 10.0)).max(0.0)))
+            .collect();
+        let shaped = shapes(&line, &held, &valley);
+        let left: Vec<usize> = (0..41).filter(|&i| shaped[i] == Shape::Left).collect();
+        assert_eq!(left, (14..=26).collect::<Vec<_>>());
+        // A dip too short to span: filled.
+        let dip: Vec<Option<f32>> = (0..41)
+            .map(|i| Some(if (19..=21).contains(&i) { -4.0 } else { 3.0 }))
+            .collect();
+        let shaped = shapes(&line, &held, &dip);
+        assert!(shaped.iter().all(|&s| s == Shape::Skirted), "{shaped:?}");
     }
 
     impl Held {

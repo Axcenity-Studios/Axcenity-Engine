@@ -95,6 +95,64 @@ fn parts_from_the_menu_start_as_blueprints_and_other_inserts_do_not() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// A new probe's fade suits its box: a room's stays short, so the light
+/// outside its walls doesn't leak in, and a street's is long, so its edge
+/// doesn't draw a line across the ground. Probes already saved keep
+/// theirs: the class's own default doesn't change.
+#[test]
+fn new_probes_fade_in_over_a_distance_that_suits_their_box() {
+    let folder = copy_of_example("touched", "probe-fades");
+    let mut app = EditorApp::new(Some(&folder));
+    let fade = |app: &EditorApp, id| {
+        app.world
+            .get(id)
+            .unwrap()
+            .property("BlendDistance")
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    app.selected = None;
+    let room = inserted(&mut app, Insertable::LightProbeVolume, None);
+    assert_eq!(fade(&app, room), 2.0, "the room-sized box it makes");
+
+    let street = inserted(&mut app, Insertable::Part(PartType::Block), None);
+    app.world
+        .set_property(
+            street,
+            "Size",
+            Value::Vector3(Vector3::new(150.0, 45.0, 170.0)),
+        )
+        .unwrap();
+    for what in [Insertable::LightProbeVolume, Insertable::ReflectionProbe] {
+        let probe = inserted(&mut app, what, Some(street));
+        assert_eq!(app.world.get(probe).unwrap().parent(), Some(street));
+        assert_eq!(fade(&app, probe), 19.0, "{what:?}: an eighth of 150");
+    }
+
+    let slab = inserted(&mut app, Insertable::Part(PartType::Block), None);
+    app.world
+        .set_property(
+            slab,
+            "Size",
+            Value::Vector3(Vector3::new(600.0, 20.0, 600.0)),
+        )
+        .unwrap();
+    let probe = inserted(&mut app, Insertable::LightProbeVolume, Some(slab));
+    assert_eq!(
+        fade(&app, probe),
+        10.0,
+        "half its height, so its middle is its own"
+    );
+
+    let made = app.world.create(ClassName::LightProbeVolume).unwrap();
+    assert_eq!(
+        fade(&app, made),
+        2.0,
+        "scripts and saved worlds keep the default"
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 #[test]
 fn locking_from_the_explorer_is_one_undo_step_and_stops_delete_until_unlocked() {
     let folder = copy_of_example("touched", "lock-part");
@@ -1521,39 +1579,42 @@ fn scripts_cannot_be_renamed_from_properties() {
 
 #[test]
 fn save_close_and_reopen_reproduces_the_edits_exactly() {
-    let folder = copy_of_example("touched", "save-reopen");
-    let mut app = EditorApp::new(Some(&folder));
-    edit_the_pad(&mut app);
-    assert!(app.save());
-    assert!(!app.unsaved());
-    assert_eq!(app.title(), "Hello Touched - Axcenity Editor");
-    assert!(last_line(&app).text.starts_with("Saved \"Hello Touched\""));
-    let saved = axcenity_project::write_world(&app.world);
-    drop(app);
+    // Two editors at once: more than the default stack holds unoptimized.
+    with_big_stack(|| {
+        let folder = copy_of_example("touched", "save-reopen");
+        let mut app = EditorApp::new(Some(&folder));
+        edit_the_pad(&mut app);
+        assert!(app.save());
+        assert!(!app.unsaved());
+        assert_eq!(app.title(), "Hello Touched - Axcenity Editor");
+        assert!(last_line(&app).text.starts_with("Saved \"Hello Touched\""));
+        let saved = axcenity_project::write_world(&app.world);
+        drop(app);
 
-    let reopened = EditorApp::new(Some(&folder));
-    // Same world file text means every Instance, name and property
-    // value came back exactly, down to the last bit of every number.
-    assert_eq!(axcenity_project::write_world(&reopened.world), saved);
-    let pad = part(&reopened, "Launch Pad");
-    let pad = reopened.world.get(pad).unwrap();
-    assert_eq!(pad.property("Position"), Some(&vector(1.25, 0.3, -7.1)));
-    assert_eq!(
-        pad.property("Color"),
-        Some(&Value::Color3(Color3::new(0.1, 0.725, 0.333)))
-    );
-    assert_eq!(
-        pad.property("Material"),
-        Some(&Value::Material(Material::Neon))
-    );
-    // The script file is left alone and still loads.
-    assert!(
-        reopened
-            .world
-            .find_first_child(reopened.world.server_script_service(), "pad")
-            .is_some()
-    );
-    let _ = std::fs::remove_dir_all(&folder);
+        let reopened = EditorApp::new(Some(&folder));
+        // Same world file text means every Instance, name and property
+        // value came back exactly, down to the last bit of every number.
+        assert_eq!(axcenity_project::write_world(&reopened.world), saved);
+        let pad = part(&reopened, "Launch Pad");
+        let pad = reopened.world.get(pad).unwrap();
+        assert_eq!(pad.property("Position"), Some(&vector(1.25, 0.3, -7.1)));
+        assert_eq!(
+            pad.property("Color"),
+            Some(&Value::Color3(Color3::new(0.1, 0.725, 0.333)))
+        );
+        assert_eq!(
+            pad.property("Material"),
+            Some(&Value::Material(Material::Neon))
+        );
+        // The script file is left alone and still loads.
+        assert!(
+            reopened
+                .world
+                .find_first_child(reopened.world.server_script_service(), "pad")
+                .is_some()
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+    });
 }
 
 #[test]

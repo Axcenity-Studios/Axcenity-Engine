@@ -548,6 +548,9 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
 /// `axcenity_draw_distance` (units) keeps what's painted with it on a
 /// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
+/// `axcenity_lowness` says its `COLOR_0` marks where water gathers on it
+/// ([`ModelMaterial::lowness_data`]: a road's gutters, wheel paths and the
+/// dip round a manhole).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -561,6 +564,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_evergreen: Option<serde_json::Value>,
         axcenity_season_shift: Option<serde_json::Value>,
         axcenity_draw_distance: Option<serde_json::Value>,
+        axcenity_lowness: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -585,6 +589,9 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         .and_then(|wind| number(&wind.axcenity_draw_distance))
         .filter(|v| v.is_finite() && *v > 0.0)
         .map_or(0.0, |v| v.min(MAX_DRAW_DISTANCE));
+    let lowness_data = wind
+        .as_ref()
+        .is_some_and(|wind| yes(&wind.axcenity_lowness));
     let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
         wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
@@ -612,6 +619,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data: lowness_data && !foliage_data,
         evergreen,
         season_shift,
         draw_distance,
@@ -952,6 +960,14 @@ pub struct ModelMaterial {
     /// writes them), which the renderer bends and shades it by, and not
     /// colours. From glTF `extras`: `axcenity_foliage: true`.
     pub foliage_data: bool,
+    /// Whether its primitives' [`Primitive::colors`] mark where water
+    /// gathers on it, not colours: red how low a corner lies (1 at a curb's
+    /// foot and in the dip round a manhole, about 0.3 in the wheel paths, 0
+    /// on the crown) and green how worn it is by wheels. Rain stands in
+    /// puddles where it's lowest first. From glTF `extras`:
+    /// `axcenity_lowness: true` (a road's surface and curbs). Never with
+    /// [`foliage_data`](Self::foliage_data).
+    pub lowness_data: bool,
     /// A leaf that stays on its plant all year (needles, holly): the
     /// Season neither turns it nor drops it. From glTF `extras`:
     /// `axcenity_evergreen: true`.
@@ -1102,6 +1118,7 @@ impl Default for ModelMaterial {
             hangs: false,
             glossy_leaf: false,
             foliage_data: false,
+            lowness_data: false,
             evergreen: false,
             season_shift: 0.0,
             draw_distance: 0.0,

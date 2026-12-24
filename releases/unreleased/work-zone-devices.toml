@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Cones, drums, barricades and flashing warning lights for road works"
+details = "Insert a Work Zone Device for road works: traffic cones, tall channelizer cones, tubular markers, drums, Type II, Type III ROAD CLOSED and folding barricades, a solar hazard beacon or a temporary rumble strip, at their real sizes with reflective bands. Drums and barricades can carry warning lights that flash together or stay lit."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1495]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
