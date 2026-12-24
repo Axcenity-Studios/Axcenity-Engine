@@ -304,10 +304,33 @@ impl Painter<'_> {
             } => {
                 // Thin twigs have finer bark.
                 let tile = self.bark.tile * (radius / 0.4).clamp(0.15, 1.0);
-                let read = self.bark.at(round / tile, along / tile);
+                // Round a stump's or a big log's trunk the photo repeats
+                // many times over, which reads as even, machined flutes:
+                // its grooves waver, a second copy at another scale is
+                // mixed in patches, and the relief is gentler.
+                let big = smoothstep(0.6, 1.4, radius);
+                let waver = noise(Vec3::new(along * 0.35, round * 0.12, 3.1), 0xBA4C) * tile * 0.6;
+                let mut read = self.bark.at((round + waver * big) / tile, along / tile);
+                if big > 0.0 {
+                    let other = self
+                        .bark
+                        .at(round * 0.63 / tile + 0.37, along * 0.81 / tile + 0.21);
+                    let patch = big
+                        * 0.5
+                        * smoothstep(
+                            -0.3,
+                            0.4,
+                            noise(Vec3::new(round * 0.3, along * 0.3, 7.7), 0x5EED),
+                        );
+                    read.color = read.color.lerp(other.color, patch);
+                    read.bump = read.bump.lerp(other.bump, patch);
+                    read.height += (other.height - read.height) * patch;
+                }
                 let bark = Look1 {
                     color: read.color * Vec3::from(look.bark_tint),
-                    lean: (grain_across * read.bump.x + grain_up * read.bump.y) * 1.2,
+                    lean: (grain_across * read.bump.x + grain_up * read.bump.y)
+                        * 1.2
+                        * (1.0 - 0.35 * big),
                     height: read.height,
                     roughness: read.roughness,
                     occlusion: read.occlusion,
