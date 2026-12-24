@@ -95,6 +95,10 @@ const PIT_DEPTH: f64 = 0.035;
 /// ramps are drawn with (the editor writes it into a project when a road
 /// first uses it; without it they're the built-in Concrete).
 pub const SIDEWALK_MATERIAL: &str = "assets/materials/SidewalkConcrete.material.json";
+/// The curb's formed, floated concrete (`assets/roads/textures/curb.py`):
+/// smoother and denser than the sidewalk's broomed slabs, its float's
+/// strokes along the curb. Written into a project as the sidewalk's is.
+pub const CURB_MATERIAL: &str = "assets/materials/CurbConcrete.material.json";
 /// The brick pavers' material file, for a planting strip of Pavers (the
 /// same way; without it they're the built-in Brick).
 pub const PAVER_MATERIAL: &str = "assets/materials/BrickPavers.material.json";
@@ -896,7 +900,13 @@ impl Seat {
 
     /// A bar from (x0, z0) to (x1, z1), `depth` deep from `from` below
     /// the top.
-    pub(crate) fn bar(&self, (x0, x1): (f64, f64), (z0, z1): (f64, f64), from: f64, depth: f64) -> Body {
+    pub(crate) fn bar(
+        &self,
+        (x0, x1): (f64, f64),
+        (z0, z1): (f64, f64),
+        from: f64,
+        depth: f64,
+    ) -> Body {
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hz) = ((x1 - x0).abs() / 2.0, (z1 - z0).abs() / 2.0);
         if hx < 1e-3 || hz < 1e-3 || depth < 1e-3 {
@@ -940,7 +950,13 @@ fn face(body: &mut Body, points: [DVec3; 3], facing: DVec3, smooth: Option<[DVec
 /// down to `bottom` (below the grate's top): its top, the wall along the
 /// rim facing away from the apex, smoothly shaded where `smooth`, and the
 /// two straight walls from the apex. One convex piece per fan triangle.
-pub(crate) fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smooth: bool) -> Body {
+pub(crate) fn fan(
+    seat: &Seat,
+    apex: DVec2,
+    rim: &[DVec2],
+    (top, bottom): (f64, f64),
+    smooth: bool,
+) -> Body {
     let mut body = Body::default();
     let up = |p: DVec2| seat.at(p.x, -top, p.y);
     let down = |p: DVec2| seat.at(p.x, -bottom, p.y);
