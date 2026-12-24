@@ -340,6 +340,7 @@ pub fn pad_mount() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -438,6 +439,7 @@ pub fn pedestal() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -517,6 +519,7 @@ pub fn splice_box() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
@@ -638,5 +641,6 @@ pub fn handhole() -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }

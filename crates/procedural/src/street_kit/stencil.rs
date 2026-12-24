@@ -23,7 +23,7 @@ const LETTER_GAP: f64 = 0.22;
 const STROKE: f64 = 0.15;
 
 /// A letter's strokes: polylines in a box `LETTER_WIDTH` wide and 1 tall,
-/// from its bottom left. Only the capitals the kit's stencils use.
+/// from its bottom left. Only the capitals and digits the kit's signs use.
 fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
     let w = LETTER_WIDTH;
     match letter {
@@ -44,6 +44,16 @@ fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
             (w, 0.12),
             (w * 0.75, 0.0),
             (0.0, 0.0),
+        ]],
+        'C' => vec![vec![
+            (w, 0.8),
+            (w * 0.75, 1.0),
+            (w * 0.25, 1.0),
+            (0.0, 0.8),
+            (0.0, 0.2),
+            (w * 0.25, 0.0),
+            (w * 0.75, 0.0),
+            (w, 0.2),
         ]],
         'E' => vec![
             vec![(w, 0.0), (0.0, 0.0), (0.0, 1.0), (w, 1.0)],
@@ -77,6 +87,13 @@ fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
             vec![(w * 0.3, 0.6), (w, 0.0)],
         ],
         'L' => vec![vec![(0.0, 1.0), (0.0, 0.0), (w, 0.0)]],
+        'M' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (w / 2.0, 0.45),
+            (w, 1.0),
+            (w, 0.0),
+        ]],
         'N' => vec![vec![(0.0, 0.0), (0.0, 1.0), (w, 0.0), (w, 1.0)]],
         'O' => vec![vec![
             (w * 0.25, 0.0),
@@ -136,7 +153,73 @@ fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
             (w, 0.2),
             (w, 1.0),
         ]],
+        '.' => vec![vec![(w * 0.4, 0.0), (w * 0.4, 0.12)]],
+        '0'..='9' => digit(letter, w),
         _ => Vec::new(),
+    }
+}
+
+/// A digit's strokes, drawn as a display's segments are (with a slant
+/// on 1, 4 and 7 so they don't read as letters).
+fn digit(letter: char, w: f64) -> Vec<Vec<(f64, f64)>> {
+    let p = |x: f64, y: f64| (x * w, y);
+    match letter {
+        '0' => vec![vec![
+            p(0.0, 0.0),
+            p(0.0, 1.0),
+            p(1.0, 1.0),
+            p(1.0, 0.0),
+            p(0.0, 0.0),
+        ]],
+        '1' => vec![vec![p(0.2, 0.8), p(0.55, 1.0), p(0.55, 0.0)]],
+        '2' => vec![vec![
+            p(0.0, 1.0),
+            p(1.0, 1.0),
+            p(1.0, 0.5),
+            p(0.0, 0.5),
+            p(0.0, 0.0),
+            p(1.0, 0.0),
+        ]],
+        '3' => vec![
+            vec![p(0.0, 1.0), p(1.0, 1.0), p(1.0, 0.0), p(0.0, 0.0)],
+            vec![p(0.2, 0.5), p(1.0, 0.5)],
+        ],
+        '4' => vec![vec![p(0.7, 0.0), p(0.7, 1.0), p(0.0, 0.35), p(1.0, 0.35)]],
+        '5' => vec![vec![
+            p(1.0, 1.0),
+            p(0.0, 1.0),
+            p(0.0, 0.5),
+            p(1.0, 0.5),
+            p(1.0, 0.0),
+            p(0.0, 0.0),
+        ]],
+        '6' => vec![vec![
+            p(1.0, 1.0),
+            p(0.0, 1.0),
+            p(0.0, 0.0),
+            p(1.0, 0.0),
+            p(1.0, 0.5),
+            p(0.0, 0.5),
+        ]],
+        '7' => vec![vec![p(0.0, 1.0), p(1.0, 1.0), p(0.35, 0.0)]],
+        '8' => vec![
+            vec![
+                p(0.0, 0.0),
+                p(0.0, 1.0),
+                p(1.0, 1.0),
+                p(1.0, 0.0),
+                p(0.0, 0.0),
+            ],
+            vec![p(0.0, 0.5), p(1.0, 0.5)],
+        ],
+        _ => vec![vec![
+            p(0.0, 0.0),
+            p(1.0, 0.0),
+            p(1.0, 1.0),
+            p(0.0, 1.0),
+            p(0.0, 0.5),
+            p(1.0, 0.5),
+        ]],
     }
 }
 
@@ -229,6 +312,7 @@ fn painted_curb(text: &str, long: f64, tall: f64) -> Fixture {
     Fixture {
         parts,
         points: Vec::new(),
+        lights: Vec::new(),
     }
 }
 
