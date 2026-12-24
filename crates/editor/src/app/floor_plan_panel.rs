@@ -232,6 +232,7 @@ struct Asks {
     roof_shape: Option<RoofShape>,
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
+    center_labels: bool,
 }
 
 impl EditorApp {
@@ -398,7 +399,9 @@ impl EditorApp {
                     .is_some_and(|i| Step::of_class(i.class()).is_some())
         });
         let tool = self.viewport.plan.tool;
-        let hint = if tool == PlanTool::Select {
+        let hint = if tool == PlanTool::Select && step == Step::Walls && !rooms.is_empty() {
+            "Double-click the room in the drawing to name it, and drag its name there to move the label. Its walls' and floor's finishes are in step 6."
+        } else if tool == PlanTool::Select {
             step.select_hint(anything_selected)
         } else {
             tool.hint()
@@ -437,6 +440,15 @@ impl EditorApp {
                                     ),
                                 ],
                             );
+                            let moved = rooms.iter().any(|r| label_moved(&self.world, r.id));
+                            if moved
+                                && ui
+                                    .button(theme::with_icon(icons::CROSSHAIR, "Center Label"))
+                                    .tip("Put the room's name and area back in the middle of the room in the drawing.")
+                                    .clicked()
+                            {
+                                asks.center_labels = true;
+                            }
                         },
                     );
                 }
@@ -733,6 +745,11 @@ impl EditorApp {
         if let Some((key, on)) = asks.finish {
             self.switch_rooms(rooms, key, on);
         }
+        if asks.center_labels {
+            for room in rooms {
+                self.move_room_label(room.id, axcenity_render::glam::Vec2::ZERO);
+            }
+        }
         if asks.own_roof {
             self.give_rooms_a_roof(plan, rooms);
         }
@@ -881,6 +898,14 @@ fn room_toggles(
             }
         }
     });
+}
+
+/// Whether a room's label has been moved off its middle.
+fn label_moved(world: &World, room: InstanceId) -> bool {
+    matches!(
+        world.get(room).and_then(|i| i.property("LabelOffset")),
+        Some(Value::Vector2(v)) if v.x != 0.0 || v.y != 0.0
+    )
 }
 
 fn kind_name(kind: OpeningKind) -> &'static str {
