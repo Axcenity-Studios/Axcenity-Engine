@@ -152,7 +152,7 @@ impl Orbit {
     /// corner may be an empty one).
     pub fn fit_drawn(&mut self, low: [f32; 2], high: [f32; 2], fill: f32) {
         let extent = (high[0] - low[0]).max(high[1] - low[1]);
-        if !(extent > 0.0) || extent >= fill {
+        if extent.is_nan() || extent <= 0.0 || extent >= fill {
             return;
         }
         let forward = -self.direction();

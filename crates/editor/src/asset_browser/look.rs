@@ -191,6 +191,11 @@ impl Default for Look {
     }
 }
 
+/// How much further back than its tile picture a live view stands
+/// (`ObjectViewer::set_drawn_room`): what's drawn fills about seven tenths
+/// of it rather than nearly all.
+const LIVE_ROOM: f32 = 1.2;
+
 impl Look {
     /// Where the next asset [`Self::show`]n was found in its tile picture
     /// (`Pictures::fit`), so a grass clump fills the live view as it fills
@@ -241,6 +246,7 @@ impl Look {
             self.state = State::Loading;
             self.viewer.set_floor(true);
             self.viewer.set_sky(false);
+            self.viewer.set_drawn_room(LIVE_ROOM);
         }
         if matches!(self.state, State::Loading) {
             self.state = match subject(asset.kind, &asset.path, &self.assets, false) {

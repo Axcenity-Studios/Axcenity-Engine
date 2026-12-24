@@ -137,6 +137,9 @@ pub struct ObjectViewer {
     /// picture's width and height (`set_drawn_fit`): the first view comes
     /// in on it.
     drawn_fit: Option<DrawnFit>,
+    /// How much further back than a tile picture a live view stands once
+    /// it has come in on what's drawn (`set_drawn_room`); 0 for none.
+    drawn_room: f32,
     /// The object's box, its middle, and how far its corners reach.
     low: Vec3,
     high: Vec3,
@@ -263,6 +266,20 @@ impl ObjectViewer {
         self.frame();
         for &(low, high) in self.drawn_fit.iter().flatten() {
             self.view.fit_drawn(low, high, DRAWN_FILL);
+        }
+        if self.drawn_fit.is_some() && self.drawn_room > 1.0 {
+            self.view.distance *= self.drawn_room;
+        }
+    }
+
+    /// Stands a live view `room` times further back than a tile picture
+    /// once it has come in on what's drawn ([`Self::set_drawn_fit`]): a
+    /// tile is small, so its picture can fill it edge to edge, but a big
+    /// view of a grass clump needs room round its base and blade tips.
+    pub fn set_drawn_room(&mut self, room: f32) {
+        if self.drawn_room != room {
+            self.drawn_room = room;
+            self.reset();
         }
     }
 
@@ -655,6 +672,26 @@ mod tests {
         assert!(way(framed).dot(way(moved)) > 0.999, "the same angle");
         viewer.reset();
         assert!(viewer.camera().position.distance(start.position) < 1e-3);
+    }
+
+    #[test]
+    fn a_live_view_stands_back_from_what_was_drawn_by_its_room() {
+        let (world, model) = world_with_a_tower();
+        let mut viewer = ObjectViewer::default();
+        viewer.show_instance(&world, model);
+        let reach = |viewer: &ObjectViewer| {
+            let camera = viewer.camera();
+            camera.position.distance(camera.look_at)
+        };
+        let boxed = reach(&viewer);
+        viewer.set_drawn_room(1.2);
+        assert!((reach(&viewer) - boxed).abs() < 1e-4, "no fit, no room");
+        viewer.set_drawn_fit(Some(vec![([0.4, 0.4], [0.6, 0.6])]));
+        let room = reach(&viewer);
+        viewer.set_drawn_room(0.0);
+        let tile = reach(&viewer);
+        assert!(tile < boxed, "it came in on what was drawn");
+        assert!((room / tile - 1.2).abs() < 1e-3, "{room} {tile}");
     }
 
     #[test]
