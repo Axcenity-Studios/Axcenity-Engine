@@ -134,7 +134,7 @@ impl RockShape {
             // About a centimetre on a boulder, less on a worn pebble.
             fine: (small * 0.03).clamp(0.006, 0.05) * (0.4 + roughness) * (1.0 - 0.6 * look.worn),
             moss,
-            cover: look.cover.clone(),
+            cover: look.cover,
             recipe_cover: recipe.cover,
             recipe_seed: recipe.seed,
             size: recipe.size,
