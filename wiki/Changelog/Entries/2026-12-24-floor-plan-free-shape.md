@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Floor plans: free-shaped windows** (`procedural` `floor_plan/openings/free_shape.rs`: `FreeShape`, `ShapePoint`; editor `viewport/floor_plan/opening_shape.rs` point and bend handles, `app/opening_tops.rs` Free card and Straighten Edges / Back to a Box; Paul's 2026-12-24 07:22Z ask to "completely shift the points around"). PlanOpening `Top` Free with `ShapePoints` ("x y bend" per point, in the opening's box): each edge a sketch-style Bezier stretch set to follow a circular arc of that bend. Points stay in the box and a shape never crosses itself (refused while editing, the box when read). Cut, filled back and glazed by the shaped-tops code, as one fixed light; doors keep their box. Tests: `floor_plan_free_shape_tests.rs` (7), `opening_shape.rs` (3), `opening_tops_tests.rs`.

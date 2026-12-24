@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Floor plans: arched, pointed and round windows and doors** (`procedural` `floor_plan/openings/shaped.rs`: `OpeningTop`, `Hole::outline`, `leftover`, `Sheet::push`, `Lights`; `wall_blocks` and `cladding::skin` one call each, `finish::Face::shapes`; `building::Swept::transparency`; editor `app/opening_tops.rs`, `viewport/floor_plan/opening_shape.rs`; Paul's 2026-12-24 07:22Z ask). PlanOpening `Top` (Flat, Segmental, Round, Pointed, Circle) and `TopRise`. The hole stays cut as its box and the box less the shape is filled back in as one mesh per layer (the wall, cladding, plinth, finishes), so Flat openings make exactly what they did. Arched windows and doors keep their rectangular self under the spring line with a curved frame and fixed fanlight over it; circles are one fixed light. Tests: `floor_plan_shaped_tests.rs` (9).

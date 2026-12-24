@@ -56,6 +56,8 @@ mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_gutter_layout_tests;
 #[cfg(test)]
+mod floor_plan_free_shape_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -67,6 +69,8 @@ mod floor_plan_roof_shape_tests;
 mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_roofing_tests;
+#[cfg(test)]
+mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -87,6 +91,7 @@ mod footprint;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -855,11 +860,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        base_color: [r, g, b, preset.opacity],
+        // As a part's Transparency takes from its material's opacity.
+        base_color: [
+            r,
+            g,
+            b,
+            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+        ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,
         emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
-        alpha_mode: if preset.opacity < 1.0 {
+        alpha_mode: if preset.opacity < 1.0 || swept.transparency > 0.0 {
             AlphaMode::Blend
         } else {
             AlphaMode::Opaque

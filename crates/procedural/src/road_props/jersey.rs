@@ -7,7 +7,9 @@
 //! each face and an orange barrier-top reflector at its middle; the
 //! segments are pinned together through steel loops at each joint. An
 //! edge barrier's runs flare away from the road over their last two
-//! segments, at about 10:1. Sizes in millimetres; a unit is 0.35 m.
+//! segments, at about 10:1. The taller F-shape and constant-slope
+//! barriers are laid the same way from their own [`Shape`]. Sizes in
+//! millimetres; a unit is 0.35 m.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -17,24 +19,86 @@ use super::steel::{self, MM, WEATHERED_MATERIAL};
 use super::{BURY, add, piece, point_at, put, right_of};
 use crate::roads::Piece;
 
-/// Millimetres the concrete reaches across, from its road-side toe.
-const ACROSS: f64 = 610.0;
-/// Its outline across, (out from its road-side toe, up from the ground),
-/// one side then the other: upright toe, 55° slope, 84° face, chamfered
-/// top edges. The foot reaches under the ground (see [`BURY`]).
-const OUTLINE: [(f64, f64); 8] = [
-    (0.0, 76.0),
-    (178.0, 330.0),
-    (226.0, 795.0),
-    (244.0, 813.0),
-    (366.0, 813.0),
-    (384.0, 795.0),
-    (432.0, 330.0),
-    (610.0, 76.0),
-];
-/// One segment's length (12.5 ft), and the joint between two.
-const SEGMENT: f64 = 3810.0;
-const JOINT: f64 = 25.0;
+/// A barrier's shape across and how it's cast (or moulded).
+pub(super) struct Shape {
+    /// Millimetres it reaches across, from its road-side toe.
+    pub across: f64,
+    /// Its outline across, (out from its road-side toe, up from the
+    /// ground), one side then the other, its top edges chamfered. The
+    /// foot reaches under the ground (see [`BURY`]).
+    pub outline: [(f64, f64); 8],
+    /// One segment's length, and the joint between two.
+    pub segment: f64,
+    pub joint: f64,
+    /// Precast: lifting holes and pins at the joints. Else cast in
+    /// place, in lengths between sawn joints.
+    pub precast: bool,
+    /// The slots through its foot: (middle, as a share of a segment's
+    /// length; length; height).
+    pub slots: &'static [(f64, f64, f64)],
+}
+
+/// The New Jersey shape: 810 mm tall, a 75 mm upright toe, a 55° slope
+/// to 330 mm and an 84° face; precast in 3.81 m (12.5 ft) segments.
+pub(super) const JERSEY: Shape = Shape {
+    across: 610.0,
+    outline: [
+        (0.0, 76.0),
+        (178.0, 330.0),
+        (226.0, 795.0),
+        (244.0, 813.0),
+        (366.0, 813.0),
+        (384.0, 795.0),
+        (432.0, 330.0),
+        (610.0, 76.0),
+    ],
+    segment: 3810.0,
+    joint: 25.0,
+    precast: true,
+    slots: &SLOTS,
+};
+
+/// The F-shape at its tall size (1070 mm, 42 in, for trucks): the same
+/// 75 mm toe and 55° slope, but breaking to the 84° face at 255 mm, so
+/// less of a wheel climbs it; precast in 6.1 m (20 ft) segments.
+pub(super) const F_SHAPE: Shape = Shape {
+    across: 686.0,
+    outline: [
+        (0.0, 76.0),
+        (125.0, 255.0),
+        (209.0, 1052.0),
+        (227.0, 1070.0),
+        (459.0, 1070.0),
+        (477.0, 1052.0),
+        (561.0, 255.0),
+        (686.0, 76.0),
+    ],
+    segment: 6100.0,
+    joint: 25.0,
+    precast: true,
+    slots: &SLOTS,
+};
+
+/// The constant (single) slope: 1070 mm tall, each face one plane 10.8°
+/// off upright from the ground to its top, about 200 mm across, so a resurfaced road
+/// doesn't change it; slip-formed in place, a sawn joint every 6.1 m.
+pub(super) const CONSTANT_SLOPE: Shape = Shape {
+    across: 610.0,
+    outline: [
+        (0.0, 0.0),
+        (100.0, 526.0),
+        (200.0, 1052.0),
+        (218.0, 1070.0),
+        (392.0, 1070.0),
+        (410.0, 1052.0),
+        (510.0, 526.0),
+        (610.0, 0.0),
+    ],
+    segment: 6100.0,
+    joint: 12.0,
+    precast: false,
+    slots: &[],
+};
 /// The slots through a segment's foot: (middle, as a share of its
 /// length; length; height): two for a forklift's tines and a scupper
 /// between them that lets water through.
@@ -62,6 +126,11 @@ const FLARE_SEGMENTS: f64 = 2.0;
 const FLARE_RATE: f64 = 10.0;
 
 const HOLE_DARK: Color3 = Color3::new(0.12, 0.12, 0.12);
+const JOINT_DARK: Color3 = Color3::new(0.07, 0.07, 0.07);
+/// How far a joint's dark band stands off the faces, and how far it
+/// reaches onto the segments each side (mm).
+const JOINT_BAND_OUT: f64 = 1.5;
+const JOINT_BAND_OVER: f64 = 8.0;
 const CLIP_ORANGE: Color3 = Color3::new(0.95, 0.42, 0.06);
 pub(super) const LENS_WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
 pub(super) const LENS_YELLOW: Color3 = Color3::new(0.98, 0.76, 0.1);
@@ -70,13 +139,21 @@ pub(super) const LENS_YELLOW: Color3 = Color3::new(0.98, 0.76, 0.1);
 pub const PRECAST_CONCRETE_MATERIAL: &str =
     "assets/materials/roadside/Precast concrete.material.json";
 
-/// Units the barrier takes across.
-pub(super) fn depth() -> f64 {
-    ACROSS * MM
+impl Shape {
+    /// Units the barrier takes across.
+    pub(super) fn depth(&self) -> f64 {
+        self.across * MM
+    }
+
+    /// Millimetres from the ground to its top.
+    pub(super) fn top(&self) -> f64 {
+        self.outline[3].1
+    }
 }
 
 /// Where one run of barrier stands and what it's called.
 pub(super) struct Run<'a> {
+    pub shape: &'static Shape,
     pub open: &'a [DVec3],
     /// From and to along the line (units), and whether it's a whole ring.
     pub from: f64,
@@ -87,8 +164,10 @@ pub(super) struct Run<'a> {
     pub face: f64,
     pub foot: &'a dyn Fn(f64) -> f64,
     pub sign: f64,
-    /// Whether its ends flare away from the road (an edge barrier's do).
-    pub flared: bool,
+    /// Whether its ends (at `from`, at `to`) flare away from the road (an
+    /// edge barrier's do, but where a crash cushion stands).
+    pub flare_from: bool,
+    pub flare_to: bool,
     /// The reflectors' colour, and whether they face both ways (a median
     /// barrier's, seen by both carriageways).
     pub lens: Color3,
@@ -101,8 +180,9 @@ pub(super) struct Run<'a> {
 /// ConcreteBarrierHoles, ConcreteBarrierPins, BarrierReflectorClips and
 /// BarrierReflectors.
 pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
-    let segment = SEGMENT * MM;
-    let joint = JOINT * MM;
+    let shape = run.shape;
+    let segment = shape.segment * MM;
+    let joint = shape.joint * MM;
     let length = run.to - run.from;
     if length < 1.0 {
         return;
@@ -113,16 +193,21 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
     let each = length / count;
     let flare_reach = FLARE_SEGMENTS * each;
     let flare = |along: f64| {
-        if !run.flared || run.closed {
+        let (from_end, flares) = if along - run.from < run.to - along {
+            (along - run.from, run.flare_from)
+        } else {
+            (run.to - along, run.flare_to)
+        };
+        if !flares || run.closed {
             return 0.0;
         }
-        let from_end = (along - run.from).min(run.to - along);
         let t = (1.0 - from_end / flare_reach).max(0.0);
         flare_reach / FLARE_RATE * t * t
     };
     let mut concrete = Body::default();
     let mut holes = Body::default();
     let mut pins = Body::default();
+    let mut joints = Body::default();
     let mut clips = Body::default();
     let mut lenses = Body::default();
     for k in 0..count as usize {
@@ -144,6 +229,7 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
         let way = flat.normalize();
         let right = DVec3::new(-way.z, 0.0, way.x) * run.sign;
         let frame = Frame {
+            shape,
             start,
             along,
             right,
@@ -151,18 +237,24 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
         };
         add(&mut concrete, segment_body(&frame));
         let size = along.length();
-        for share in HOLES {
-            for (x, normal) in faces_at(HOLE_UP) {
-                let at = frame.at(share, x, HOLE_UP) + frame.out(normal) * (2.0 * MM);
+        for share in if shape.precast { &HOLES[..] } else { &[] } {
+            for (x, normal) in faces_at(shape, HOLE_UP) {
+                let at = frame.at(*share, x, HOLE_UP) + frame.out(normal) * (2.0 * MM);
                 add(&mut holes, disc(at, frame.out(normal), HOLE / 2.0 * MM, 8));
             }
         }
-        // The pin at this segment's far joint, unless it's the run's end.
+        // The joint at its far end, unless it's the run's end: a dark band
+        // of sealant (or the shadow down a gap) round it, so it reads as a
+        // line.
         let last = k + 1 == count as usize;
         if !last || run.closed {
-            let middle = frame.at(1.0, ACROSS / 2.0, 0.0) + frame.forward() * (joint / 2.0);
+            add(&mut joints, joint_band(&frame, joint));
+        }
+        // The pin at this segment's far joint, unless it's the run's end.
+        if shape.precast && (!last || run.closed) {
+            let middle = frame.at(1.0, shape.across / 2.0, 0.0) + frame.forward() * (joint / 2.0);
             let bottom = middle + DVec3::Y * (PIN_FROM * MM);
-            let top = middle + DVec3::Y * ((OUTLINE[3].1 + 30.0) * MM);
+            let top = middle + DVec3::Y * ((shape.top() + 30.0) * MM);
             add(
                 &mut pins,
                 steel::bar(
@@ -214,6 +306,16 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
             false,
         ),
     );
+    put(
+        out,
+        piece(
+            "ConcreteBarrierJoints",
+            joints,
+            Material::Concrete,
+            JOINT_DARK,
+            false,
+        ),
+    );
     let mut pins = piece(
         "ConcreteBarrierPins",
         pins,
@@ -247,22 +349,23 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
 
 /// A straight segment's frame: its road-side toe's foot at `start`, the
 /// segment running `along` to its other end, `right` away from the road.
-struct Frame {
-    start: DVec3,
-    along: DVec3,
-    right: DVec3,
+pub(super) struct Frame {
+    pub shape: &'static Shape,
+    pub start: DVec3,
+    pub along: DVec3,
+    pub right: DVec3,
     /// Units along the road where it starts (for its texture).
-    u_from: f64,
+    pub u_from: f64,
 }
 
 impl Frame {
     /// The point `share` of the way along, `x` mm out from the toe and
     /// `y` mm up from the ground (which climbs with the segment).
-    fn at(&self, share: f64, x: f64, y: f64) -> DVec3 {
+    pub(super) fn at(&self, share: f64, x: f64, y: f64) -> DVec3 {
         self.start + self.along * share + self.right * (x * MM) + DVec3::Y * (y * MM)
     }
 
-    fn forward(&self) -> DVec3 {
+    pub(super) fn forward(&self) -> DVec3 {
         DVec3::new(self.along.x, 0.0, self.along.z).normalize_or_zero()
     }
 
@@ -274,19 +377,19 @@ impl Frame {
 
 /// The outline across at a slot `height` mm high (0 for none): the same,
 /// its foot raised to the slot's top. Bottom corners first and last.
-fn outline(height: f64) -> Vec<DVec2> {
+fn outline(shape: &Shape, height: f64) -> Vec<DVec2> {
     let bury = -BURY / MM;
     if height <= 0.0 {
         let mut points = vec![DVec2::new(0.0, bury)];
-        points.extend(OUTLINE.iter().map(|&(x, y)| DVec2::new(x, y)));
-        points.push(DVec2::new(ACROSS, bury));
+        points.extend(shape.outline.iter().map(|&(x, y)| DVec2::new(x, y)));
+        points.push(DVec2::new(shape.across, bury));
         return points;
     }
-    let (left, right) = (face_x(height, false), face_x(height, true));
+    let (left, right) = (face_x(shape, height, false), face_x(shape, height, true));
     let mut points = vec![DVec2::new(left, height)];
-    for &(x, y) in &OUTLINE {
+    for &(x, y) in &shape.outline {
         points.push(if y < height {
-            DVec2::new(if x < ACROSS / 2.0 { left } else { right }, height)
+            DVec2::new(if x < shape.across / 2.0 { left } else { right }, height)
         } else {
             DVec2::new(x, y)
         });
@@ -296,8 +399,8 @@ fn outline(height: f64) -> Vec<DVec2> {
 }
 
 /// Where the outline's road side (or far side) is `y` mm up.
-fn face_x(y: f64, far: bool) -> f64 {
-    let half = &OUTLINE[..4];
+fn face_x(shape: &Shape, y: f64, far: bool) -> f64 {
+    let half = &shape.outline[..4];
     let x = half
         .windows(2)
         .find(|pair| y >= pair[0].1 && y <= pair[1].1)
@@ -306,32 +409,33 @@ fn face_x(y: f64, far: bool) -> f64 {
             pair[0].0 + (pair[1].0 - pair[0].0) * t
         })
         .unwrap_or(0.0);
-    if far { ACROSS - x } else { x }
+    if far { shape.across - x } else { x }
 }
 
 /// Each face's point `y` mm up, and its normal there (out, up): the road
 /// side, then the far side.
-fn faces_at(y: f64) -> [(f64, DVec2); 2] {
-    let pair = OUTLINE[..4]
+fn faces_at(shape: &Shape, y: f64) -> [(f64, DVec2); 2] {
+    let pair = shape.outline[..4]
         .windows(2)
         .find(|pair| y >= pair[0].1 && y <= pair[1].1)
         .map(|pair| (pair[0], pair[1]))
-        .unwrap_or((OUTLINE[1], OUTLINE[2]));
+        .unwrap_or((shape.outline[1], shape.outline[2]));
     let rise = DVec2::new(pair.1.0 - pair.0.0, pair.1.1 - pair.0.1);
     let near = DVec2::new(-rise.y, rise.x).normalize();
-    let x = face_x(y, false);
-    [(x, near), (ACROSS - x, DVec2::new(-near.x, near.y))]
+    let x = face_x(shape, y, false);
+    [(x, near), (shape.across - x, DVec2::new(-near.x, near.y))]
 }
 
 /// One segment's concrete: its outline carried along it, raised where
 /// the slots go through its foot, closed at both ends, and a convex piece
 /// to collide each stretch between.
-fn segment_body(frame: &Frame) -> Body {
+pub(super) fn segment_body(frame: &Frame) -> Body {
+    let shape = frame.shape;
     let size = frame.along.length() / MM;
     // Where the outline changes along it: (share, slot height before,
     // slot height after).
     let mut breaks: Vec<(f64, f64, f64)> = Vec::new();
-    for (middle, long, high) in SLOTS {
+    for &(middle, long, high) in shape.slots {
         let half = long / 2.0 / size;
         if middle - half > 0.02 && middle + half < 0.98 {
             breaks.push((middle - half, 0.0, high));
@@ -339,16 +443,16 @@ fn segment_body(frame: &Frame) -> Body {
         }
     }
     // Rings along it: (share, outline).
-    let mut rings: Vec<(f64, Vec<DVec2>)> = vec![(0.0, outline(0.0))];
+    let mut rings: Vec<(f64, Vec<DVec2>)> = vec![(0.0, outline(shape, 0.0))];
     for &(share, before, after) in &breaks {
-        rings.push((share, outline(before)));
-        rings.push((share, outline(after)));
+        rings.push((share, outline(shape, before)));
+        rings.push((share, outline(shape, after)));
     }
-    rings.push((1.0, outline(0.0)));
+    rings.push((1.0, outline(shape, 0.0)));
     let place = |share: f64, q: DVec2| frame.at(share, q.x, q.y);
     let uv = |share: f64, q: DVec2| [frame.u_from + share * frame.along.length(), q.y * MM];
     let mut body = Body::default();
-    let middle = DVec2::new(ACROSS / 2.0, 400.0);
+    let middle = DVec2::new(shape.across / 2.0, shape.top() / 2.0);
     let forward = frame.forward();
     for pair in rings.windows(2) {
         let ((s0, r0), (s1, r1)) = (&pair[0], &pair[1]);
@@ -394,10 +498,53 @@ fn segment_body(frame: &Frame) -> Body {
         }
     }
     for (share, normal) in [(0.0, -forward), (1.0, forward)] {
-        let ring = outline(0.0);
+        let ring = outline(shape, 0.0);
         let points: Vec<DVec3> = ring.iter().map(|&q| place(share, q)).collect();
         let uvs: Vec<[f64; 2]> = ring.iter().map(|q| [q.x * MM, q.y * MM]).collect();
         steel::face(&mut body, &points, normal, &uvs);
+    }
+    body
+}
+
+/// A dark band round the outline over the joint after `frame`'s
+/// segment, `joint` units wide, standing just off the faces and reaching
+/// a little onto both segments.
+pub(super) fn joint_band(frame: &Frame, joint: f64) -> Body {
+    let shape = frame.shape;
+    let ring = outline(shape, 0.0);
+    let middle = DVec2::new(shape.across / 2.0, shape.top() / 2.0);
+    // Each edge's outward normal (out, up), then each corner's.
+    let edge_normal = |j: usize| {
+        let edge = ring[(j + 1) % ring.len()] - ring[j];
+        let across = DVec2::new(-edge.y, edge.x).normalize_or_zero();
+        let centre = (ring[j] + ring[(j + 1) % ring.len()]) / 2.0;
+        if across.dot(centre - middle) < 0.0 {
+            -across
+        } else {
+            across
+        }
+    };
+    let corner = |j: usize| {
+        let before = edge_normal((j + ring.len() - 1) % ring.len());
+        (before + edge_normal(j)).normalize_or_zero()
+    };
+    let forward = frame.forward();
+    let at = |j: usize, ahead: f64| {
+        let q = ring[j] + corner(j) * JOINT_BAND_OUT;
+        frame.at(1.0, q.x, q.y) + forward * ahead
+    };
+    let reach = JOINT_BAND_OVER * MM;
+    let mut body = Body::default();
+    for j in 0..ring.len() {
+        let n = (j + 1) % ring.len();
+        let quad = [
+            at(j, -reach),
+            at(n, -reach),
+            at(n, joint + reach),
+            at(j, joint + reach),
+        ];
+        let uv = [[0.0, 0.0]; 4];
+        polygon(&mut body, &quad, &uv, frame.out(edge_normal(j)));
     }
     body
 }
@@ -442,8 +589,8 @@ fn disc(at: DVec3, out: DVec3, radius: f64, sides: usize) -> Body {
 /// top holding a plate up, and on it a round lens facing the road (and the
 /// other way, for `both_ways`). Gives the clip and the lens.
 fn reflector(frame: &Frame, both_ways: bool) -> (Body, Body) {
-    let top = OUTLINE[3].1;
-    let middle = ACROSS / 2.0;
+    let top = frame.shape.top();
+    let middle = frame.shape.across / 2.0;
     let forward = frame.forward();
     let right = frame.right;
     let base = frame.at(0.5, middle, top);
@@ -493,16 +640,37 @@ mod tests {
 
     #[test]
     fn the_new_jersey_outline_is_to_its_real_sizes() {
-        assert!((depth() * 0.35 - 0.61).abs() < 1e-9);
+        assert!((JERSEY.depth() * 0.35 - 0.61).abs() < 1e-9);
+        let angle = |shape: &Shape, k: usize| {
+            let (a, b) = (shape.outline[k], shape.outline[k + 1]);
+            (b.1 - a.1).atan2(b.0 - a.0).to_degrees()
+        };
         // The slope's break at 330 mm, 178 mm in: 55° up from the toe.
-        let slope = (OUTLINE[1].1 - OUTLINE[0].1).atan2(OUTLINE[1].0 - OUTLINE[0].0);
-        assert!((slope.to_degrees() - 55.0).abs() < 0.5);
-        let face = (OUTLINE[2].1 - OUTLINE[1].1).atan2(OUTLINE[2].0 - OUTLINE[1].0);
-        assert!((face.to_degrees() - 84.0).abs() < 0.5);
+        assert!((angle(&JERSEY, 0) - 55.0).abs() < 0.5);
+        assert!((angle(&JERSEY, 1) - 84.0).abs() < 0.5);
+        // The F-shape's break is lower, at 255 mm, and it stands 1070 mm.
+        assert_eq!(F_SHAPE.outline[1].1, 255.0);
+        assert!((angle(&F_SHAPE, 0) - 55.0).abs() < 0.5);
+        assert!((angle(&F_SHAPE, 1) - 84.0).abs() < 0.5);
+        assert_eq!(F_SHAPE.top(), 1070.0);
+        // The constant slope is one plane 10.8° off upright, up to its top
+        // 200 mm across.
+        for k in 0..2 {
+            assert!((90.0 - angle(&CONSTANT_SLOPE, k) - 10.8).abs() < 0.2);
+        }
+        let top = CONSTANT_SLOPE.outline[4].0 - CONSTANT_SLOPE.outline[3].0;
+        assert!((top + 36.0 - 210.0).abs() < 1.0);
+        for shape in [&JERSEY, &F_SHAPE, &CONSTANT_SLOPE] {
+            // Symmetric about its middle.
+            for k in 0..4 {
+                let (a, b) = (shape.outline[k], shape.outline[7 - k]);
+                assert!((a.0 + b.0 - shape.across).abs() < 1e-9 && a.1 == b.1);
+            }
+        }
         // A slot raises the foot to its top on both faces, symmetrically.
-        let slot = outline(100.0);
-        assert_eq!(slot.len(), outline(0.0).len());
-        assert!((slot[0].x - (ACROSS - slot[slot.len() - 1].x)).abs() < 1e-9);
+        let slot = outline(&JERSEY, 100.0);
+        assert_eq!(slot.len(), outline(&JERSEY, 0.0).len());
+        assert!((slot[0].x - (JERSEY.across - slot[slot.len() - 1].x)).abs() < 1e-9);
         assert!(slot.iter().all(|q| q.y >= 100.0 - 1e-9));
     }
 }

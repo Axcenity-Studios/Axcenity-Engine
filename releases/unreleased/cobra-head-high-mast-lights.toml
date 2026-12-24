@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Cobra-head streetlights and high masts along roads"
+details = "A road's tall streetlight is now a real cobra-head light: a tapered galvanized pole 9 m tall on a concrete footing, with a tapered base cover (or the bare bolted plate, StreetLightBase = Plate), a trussed bracket arm, and a rounded light grey cobra-head luminaire with a flat lens. A new high mast, 30 m tall with a ring of six floodlights, lights wide highways and interchanges from far apart. Pick them in the Roads panel; scripts set TerrainPath.StreetLights = Arm or HighMast."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

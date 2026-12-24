@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Save your own door, window, stair and building style presets"
+details = "Save as Preset in the Floor Plan panel keeps the selected door, window, opening or stairs under a name, and Save Style keeps the whole building's look. Each is a small file in the project's presets folder, so it travels with the project. Its card sits beside the built-in ones: click it to build the selection that way in one undo step, or pick it in the Door, Window, Opening or Stairs tool so the next ones are built that way. Right-click a card to delete it."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1509]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

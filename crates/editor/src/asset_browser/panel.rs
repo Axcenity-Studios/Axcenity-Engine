@@ -1273,6 +1273,16 @@ impl AssetBrowser {
             None
         };
         let in_3d = look::in_3d(entry.kind);
+        // A 3D asset whose picture couldn't be drawn says why.
+        let broken = (in_3d && thumbnail.is_none() && ui.is_rect_visible(rect))
+            .then(|| self.picture_failed(entry))
+            .flatten();
+        if let Some(why) = &broken {
+            hover.push_str(&tr_args(
+                "\nIts picture couldn't be drawn: {why}",
+                &[("why", why)],
+            ));
+        }
         // Space over a 3D tile opens it in Quick Look (and closes it again).
         if in_3d
             && response.hovered()
@@ -1287,8 +1297,10 @@ impl AssetBrowser {
         let live = in_3d && !self.look.quick_open();
         let response = match (&thumbnail, self.render_state.clone(), self.look_at(entry)) {
             (_, Some(render_state), Some(shown)) if live => {
+                let fit = self.pictures.fit(&shown.root, &shown.path);
                 let look = &mut self.look;
                 response.on_hover_ui(|ui| {
+                    look.set_fit(fit);
                     look.show(ui.ctx(), &render_state, &shown);
                     if look.ready_to_draw() {
                         look.hover_view(ui, &render_state);
@@ -1344,6 +1356,9 @@ impl AssetBrowser {
         self.paint_picture(ui, picture, entry, thumbnail.as_ref());
         if global {
             global_badge(ui, picture);
+        }
+        if broken.is_some() {
+            broken_badge(ui, picture);
         }
         if !list {
             kind_badge(ui, picture, entry.kind);
