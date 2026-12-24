@@ -85,7 +85,7 @@ fn a_saved_door_preset_builds_another_door_and_the_next_new_one() {
     let label = app.history.undo_label().unwrap().to_owned();
     assert!(label.ends_with("Blue Front Door"), "{label}");
     app.undo();
-    assert_eq!(number(&app, doors[1], "Width"), 4.0);
+    assert_eq!(number(&app, doors[1], "Width"), 2.95);
     assert_eq!(app.history.undo_label().map(str::to_owned), before);
 
     // Saving picked it for the Door tool: the next door is built so.
@@ -117,7 +117,7 @@ fn a_saved_door_preset_builds_another_door_and_the_next_new_one() {
         kind: axcenity_procedural::floor_plan::OpeningKind::Door,
         offset: 14.0,
     });
-    assert_eq!(number(&app, app.selected.unwrap(), "Width"), 4.0);
+    assert_eq!(number(&app, app.selected.unwrap(), "Width"), 2.95);
 
     // Deleting it removes the file and the card.
     app.do_saved_ask(SavedAsk::Delete(file.clone()));

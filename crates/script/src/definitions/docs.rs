@@ -4501,7 +4501,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "BikeLanes",
-        "Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).",
+        "Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).",
     ),
     (
         ClassName::TerrainPath,
@@ -4510,8 +4510,23 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "BikeLaneJunctions",
+        "Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Crosswalks",
         "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "JunctionControl",
+        "What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetName",
+        "Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).",
     ),
     (
         ClassName::TerrainPath,
@@ -4582,6 +4597,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "DelineatorSpacing",
         "Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Gantries",
+        "The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantrySpacing",
+        "Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryCatwalk",
+        "On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Mileposts",
+        "The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "MilepostStart",
+        "The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4782,6 +4822,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::GrassLayer,
         "Seed",
         "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Piece",
+        "The street kit piece it is, by its name in the kit: the poles \"WoodUtilityPole\", \"WoodUtilityPoleTransformer\", \"ConcreteUtilityPole\" and \"ConcreteUtilityPoleTransformer\", and the utility boxes \"PadMountTransformer\", \"TelecomPedestal\", \"SpliceBox\" and \"FiberHandhole\", and \"FireHydrant\", \"HydrantMarker\", \"ValveLid\", \"CurbPaintFireLane\" and \"CurbPaintNoParking\", and the bus stop's \"BusShelter\", \"BusStopSign\", \"ArrivalSign\", \"BusStopPad\" and \"LitterBin\", and the parking lot's \"WheelStop\", \"CartCorral\", \"PayStation\", \"EvCharger\", \"LotLight\", \"SpeedHump\", \"SpeedTable\", \"ClearanceBar\" and \"PipeGuard\", and the railroad crossing's \"RailCrossing\", \"CrossingSignal\", \"CrossingSignalGateDown\" and \"RelayBungalow\". A name the kit doesn't have makes nothing and says so in Output.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Position",
+        "The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Orientation",
+        "How it's turned, in degrees round X, Y and Z, as a part's. A pole's crossarm runs along its X and its lines along its Z.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Size",
+        "Its box, in units, which its model is stretched to fill. A new one is the piece's real size (a wooden pole is 6.971 by 31.266 by 1.179 units).",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LinesTo",
+        "Another StreetFixture its lines run to: each line from one of its points (Primary1, Neutral, Secondary1, Telecom1…) to the point of the same name on that pole, sagging as real lines do. They're strung again whenever either pole moves, turns or changes. nil strings nothing.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "CanCollide",
+        "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -5007,6 +5077,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TrafficSignal,
         "PreemptionDetector",
         "If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "StreetName",
+        "On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.",
     ),
     (
         ClassName::TrafficSignal,
@@ -6506,6 +6581,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "PatternAngle",
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Extrude,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Sweep,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Revolve,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Loft,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Enabled",
+        "Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.",
     ),
     (
         ClassName::SketchPoint,
@@ -10504,6 +10604,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WorkZoneDevice => {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::StreetFixture => {
+            "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

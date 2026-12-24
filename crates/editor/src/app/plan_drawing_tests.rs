@@ -322,3 +322,30 @@ fn dragging_a_room_label_in_the_drawing_moves_it_and_near_the_middle_snaps_back(
         });
     }
 }
+
+#[test]
+fn a_room_label_sits_in_the_middle_unless_a_door_swings_through_it() {
+    use super::plan_sheet::{Swing, label_middle};
+    use axcenity_render::glam::Vec2;
+    let square = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(20.0, 0.0),
+        Vec2::new(20.0, 20.0),
+        Vec2::new(0.0, 20.0),
+    ];
+    let plain = label_middle(&square, &[], &[]);
+    assert!(plain.distance(Vec2::new(10.0, 10.0)) < 0.01, "{plain}");
+    // A door hung near the middle, swinging over it.
+    let swing = Swing {
+        id: axcenity_core::World::new().root(),
+        centre: Vec2::new(8.0, 8.0),
+        radius: 6.0,
+        from: Vec2::X,
+        to: Vec2::Y,
+    };
+    let moved = label_middle(&square, std::slice::from_ref(&swing), &[]);
+    let off = moved - swing.centre;
+    let in_arc = off.length() < swing.radius && off.x >= 0.0 && off.y >= 0.0;
+    assert!(!in_arc, "the label moved off the swing: {moved}");
+    assert!(super::plan_sheet::inside(&square, moved));
+}

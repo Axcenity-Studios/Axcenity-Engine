@@ -60,6 +60,13 @@ const HAIR_TIP_START: f32 = 0.4;
 // value), so highlights break up as real ones do.
 const HAIR_SCATTER: f32 = 0.25;
 const HAIR_SHIFT_SPREAD: f32 = 0.3;
+// How much rougher or smoother one drawn strand of a card or cap is than
+// the next (by the same value): from 30% smoother to 30% rougher, so a
+// flat card's highlight lies along its strands, brighter on some and
+// fainter on others, instead of lighting the whole card as one rectangle
+// (bob02's crown, once its strands ran root to tip: PC pictures,
+// 2026-12-24). A strand drawn on its own varies by its tilt alone.
+const HAIR_ROUGH_SPREAD: f32 = 0.3;
 // The atlas's data where a material has none: halfway along every strand,
 // a middle per-strand value, no streak, no occlusion of its own.
 const HAIR_NO_DATA: vec4<f32> = vec4<f32>(0.5, 0.5, 0.0, 1.0);
@@ -397,17 +404,19 @@ fn hair_surface(
     let v = normalize(frame.camera_position.xyz - world_position);
     let tilt = HAIR_TILT * maps.shading.z * (1.0 + HAIR_SHIFT_SPREAD * (2.0 * data.g - 1.0));
     let secondary = maps.shading.w;
+    let rough = select(roughness * (1.0 + HAIR_ROUGH_SPREAD * (2.0 * data.g - 1.0)), roughness,
+        is_strand_pixel(in));
 
     let sun_parts = sun_arrival_parts(hair_shadow_point(world_position), geometric, pixel,
         solid);
     let sun = sun_parts.arrival;
     let sun_visible = sun.visible * hair_shell(outward, sun.l);
-    var lit = hair_scatter(t, v, sun.l, colour, roughness, tilt, secondary, sun_visible)
+    var lit = hair_scatter(t, v, sun.l, colour, rough, tilt, secondary, sun_visible)
         * sun.radiance * sun_visible;
     let flash = lightning_arrival(world_position, sun.l, sun_parts.shadow);
     if flash.radiance.b > 0.0 {
         let flash_visible = flash.visible * hair_shell(outward, flash.l);
-        lit += hair_scatter(t, v, flash.l, colour, roughness, tilt, secondary, flash_visible)
+        lit += hair_scatter(t, v, flash.l, colour, rough, tilt, secondary, flash_visible)
             * flash.radiance * flash_visible
             + lightning_fill(world_position, outward, colour, flash);
     }
@@ -418,7 +427,7 @@ fn hair_surface(
         slot += lamp_slots(lamps, i);
         let visible = lamp.visible * hair_shell(outward, lamp.l);
         if visible > 0.0 {
-            lit += hair_scatter(t, v, lamp.l, colour, roughness, tilt, secondary, visible)
+            lit += hair_scatter(t, v, lamp.l, colour, rough, tilt, secondary, visible)
                 * lamp.radiance * visible;
         }
     }

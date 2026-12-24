@@ -346,3 +346,60 @@ fn a_capture_gives_each_pixels_depth_normal_and_item_lined_up_with_the_picture()
         .unwrap();
     assert!(most <= 2, "the picture changed by up to {most}");
 }
+
+/// The Sketch view: white clay on paper, inked along the block's outline,
+/// with each outline carried a few pixels past the block's corners.
+#[test]
+fn the_sketch_inks_outlines_on_white_clay_and_runs_them_past_corners() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    // A block in the middle, so its outline has paper all round it.
+    let mut list = list_of(vec![big_block_at(Vec3::new(0.0, 0.0, -12.0))]);
+    list.ambient.intensity = 0.5;
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let path = std::path::Path::new(&folder).join("sketch-block.rgba");
+        std::fs::write(path, &pixels).unwrap();
+    }
+    let at = |x: u32, y: u32| -> [u8; 3] {
+        pixels[((y * size + x) * 4) as usize..][..3]
+            .try_into()
+            .unwrap()
+    };
+    let brightness = |color: [u8; 3]| color.iter().map(|&c| u32::from(c)).sum::<u32>() / 3;
+    // The corner is paper, the middle light clay.
+    let paper = at(2, 2);
+    assert!(brightness(paper) > 235, "paper came back {paper:?}");
+    let clay = at(64, 64);
+    assert!(brightness(clay) > 170, "clay came back {clay:?}");
+    // Find the block's top edge along the middle column: the darkest pixel.
+    let (top, darkest) = (0..64)
+        .map(|y| (y, brightness(at(64, y))))
+        .min_by_key(|&(_, b)| b)
+        .unwrap();
+    assert!(
+        darkest < 120,
+        "no ink along the top edge: darkest {darkest}"
+    );
+    // The same edge's left end, and a few pixels past it on the paper.
+    let left = (0..64)
+        .find(|&x| brightness(at(x, top)) < 200 && brightness(at(x, top + 4)) < 235)
+        .expect("the block's left side");
+    let past = (1..=4)
+        .map(|by| brightness(at(left.saturating_sub(by), top)))
+        .min()
+        .unwrap();
+    assert!(
+        past < 225,
+        "the top edge stops at its corner ({past} past it)"
+    );
+    // But not far beyond.
+    let far = brightness(at(left.saturating_sub(16), top));
+    assert!(far > 235, "the top edge runs on too far ({far})");
+}

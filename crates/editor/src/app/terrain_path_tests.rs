@@ -101,6 +101,63 @@ fn apply_flattens_and_paints_under_the_path_as_one_step() {
 }
 
 #[test]
+fn a_road_changes_the_ground_only_along_itself() {
+    // Paul 2026-12-24: the road tool should change the ground round the
+    // road, not the whole terrain. The Gravel it adds for its shoulder grew
+    // in patches all over the terrain by itself.
+    let (mut app, terrain, spline, path) = road(
+        |x, z| 20.0 + (x * 0.15).sin() * 2.0 + (z * 0.11).cos() * 1.5,
+        Vec2::new(100.0, 30.0),
+    );
+    app.set_path_preset(path, axcenity_procedural::PathPreset::Road);
+    let layers = axcenity_terrain::materials::layers(&app.world, terrain);
+    let names: Vec<String> = layers
+        .iter()
+        .map(|&layer| app.world.get(layer).unwrap().name().to_owned())
+        .collect();
+    assert!(names.iter().any(|name| name == "Gravel"), "{names:?}");
+    for &layer in &layers {
+        let layer = app.world.get(layer).unwrap();
+        assert_ne!(
+            layer.property("AutoEnabled"),
+            Some(&Value::Bool(true)),
+            "{} grows by itself",
+            layer.name()
+        );
+    }
+    app.history.seal();
+    let settings = axcenity_procedural::PathSettings::of(app.world.get(path).unwrap()).unwrap();
+    // As far out as Apply may reach, and a sample more.
+    let reach = settings
+        .paint_reach()
+        .max(settings.span() + settings.falloff)
+        + 2.0;
+    let was = app.world.terrain(terrain).unwrap().clone();
+    app.apply(path, Edit::ApplyTerrainPath);
+    let data = app.world.terrain(terrain).unwrap();
+    assert_ne!(data.heights(), was.heights(), "Apply changed nothing");
+    let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let curve = axcenity_core::spline::SplineCurve::of(&app.world, spline).unwrap();
+    let mut beyond = 0;
+    let (width, depth) = data.size();
+    for z in 0..depth {
+        for x in 0..width {
+            let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let on =
+                curve.position_at_distance(curve.closest_distance(Vector3::new(at.x, 0.0, at.y)));
+            if Vec2::new(on.x, on.z).distance(at) <= reach {
+                continue;
+            }
+            let i = data.index(x, z);
+            assert_eq!(data.heights()[i], was.heights()[i], "height at {at}");
+            assert_eq!(data.paint()[i], was.paint()[i], "paint at {at}");
+            beyond += 1;
+        }
+    }
+    assert!(beyond > 10_000, "{beyond} samples beyond the road");
+}
+
+#[test]
 fn route_lays_points_up_a_hill_within_max_grade_as_one_step() {
     let cone = |x: f32, z: f32| (50.0 - Vec2::new(x, z).length() * 0.4).clamp(5.0, 45.0);
     let (mut app, _, spline, path) = road(cone, Vec2::ZERO);

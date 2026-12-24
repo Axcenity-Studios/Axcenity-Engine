@@ -67,6 +67,7 @@ mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -101,8 +102,10 @@ mod opening_tops;
 mod opening_tops_tests;
 mod option_pictures;
 mod organize;
+mod overlaps;
 mod people_history;
 mod plan_tool_icons;
+mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -157,12 +160,14 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod road_panel;
+mod road_pictures;
 mod roads;
 mod sketches;
 mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod street_kit;
 mod surface_brush;
 mod tags;
 pub(crate) mod team;
@@ -192,6 +197,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -594,6 +600,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The road the Draw Road tool is laying as it's drawn (its
+    /// TerrainPath), while more legs may come.
+    laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
@@ -898,14 +907,20 @@ struct RibbonClicks {
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
+    /// Terrain ▸ Street kit: the piece to insert.
+    street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Overlaps.
+    check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
+    /// Model ▸ Measure ▸ Phases.
+    phases: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
     /// Shape ▸ Measure ▸ Review Panel.
@@ -1494,6 +1509,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
@@ -2927,8 +2943,10 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
+        self.overlaps_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
+        self.phases_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
@@ -3064,6 +3082,8 @@ mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
 #[cfg(test)]
+mod fit_to_face_tests;
+#[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
@@ -3099,6 +3119,8 @@ mod inspector_tests;
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
+#[cfg(test)]
+mod phases_tests;
 #[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
@@ -3163,6 +3185,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod street_kit_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
