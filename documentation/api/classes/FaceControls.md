@@ -614,6 +614,46 @@ FaceControls.Neck_Tense: number
 
 Draws the neck's cords tight, 0 to 1, as in terror or strain.
 
+#### Lip_Roll_Lower
+
+```luau
+FaceControls.Lip_Roll_Lower: number
+```
+
+Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.
+
+#### Lip_Roll_Upper
+
+```luau
+FaceControls.Lip_Roll_Upper: number
+```
+
+Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.
+
+#### Mouth_Funnel
+
+```luau
+FaceControls.Mouth_Funnel: number
+```
+
+Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.
+
+#### Smile_Fold_Left
+
+```luau
+FaceControls.Smile_Fold_Left: number
+```
+
+Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+
+#### Smile_Fold_Right
+
+```luau
+FaceControls.Smile_Fold_Right: number
+```
+
+Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+
 ### Functions
 
 #### SetExpression

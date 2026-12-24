@@ -196,6 +196,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Cheeks,
+        tr_key("Smile fold"),
+        tr_key("Rounds the fold from the nose to past the mouth's corners in a broad smile"),
+        Pair("Smile_Fold"),
+    ),
+    row(
+        Cheeks,
         tr_key("Puff"),
         tr_key("Puffs both cheeks out"),
         One("Cheek_Puff"),
@@ -280,6 +286,24 @@ pub const ROWS: &[Row] = &[
         tr_key("Chin up"),
         tr_key("Pushes the chin up into the lower lip, as in a pout"),
         One("Chin_Raise"),
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip in"),
+        tr_key("Rolls the lower lip in under the upper teeth, as in F and V"),
+        One("Lip_Roll_Lower"),
+    ),
+    row(
+        Mouth,
+        tr_key("Upper lip in"),
+        tr_key("Rolls the upper lip in, as the lips meet for M, B and P"),
+        One("Lip_Roll_Upper"),
+    ),
+    row(
+        Mouth,
+        tr_key("Funnel"),
+        tr_key("Pushes the lips forward in a round funnel, as in SH and CH"),
+        One("Mouth_Funnel"),
     ),
     row(
         Jaw,

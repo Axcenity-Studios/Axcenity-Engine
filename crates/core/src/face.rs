@@ -274,6 +274,33 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         Neck,
         "Draws the neck's cords tight, 0 to 1, as in terror or strain.",
     ),
+    // Added 2026-12-24, after the others for the same reason: speech's
+    // lip shapes (lip sync asked for them) and the broad smile's fold.
+    control(
+        "Lip_Roll_Lower",
+        Mouth,
+        "Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.",
+    ),
+    control(
+        "Lip_Roll_Upper",
+        Mouth,
+        "Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.",
+    ),
+    control(
+        "Mouth_Funnel",
+        Mouth,
+        "Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.",
+    ),
+    control(
+        "Smile_Fold_Left",
+        CheeksAndNose,
+        "Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.",
+    ),
+    control(
+        "Smile_Fold_Right",
+        CheeksAndNose,
+        "Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -532,7 +559,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 51);
+        assert_eq!(FACE_CONTROLS.len(), 56);
         assert_eq!(face_control("Blink"), None);
     }
 

@@ -7291,6 +7291,16 @@ declare extern type FaceControls extends Instance with
 	Chin_Raise: number
 	--- Draws the neck's cords tight, 0 to 1, as in terror or strain.
 	Neck_Tense: number
+	--- Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.
+	Lip_Roll_Lower: number
+	--- Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.
+	Lip_Roll_Upper: number
+	--- Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.
+	Mouth_Funnel: number
+	--- Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+	Smile_Fold_Left: number
+	--- Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+	Smile_Fold_Right: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
