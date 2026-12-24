@@ -429,6 +429,7 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
         [
             "ConcreteBarriers",
             "ConcreteBarrierHoles",
+            "ConcreteBarrierJoints",
             "ConcreteBarrierPins",
             "BarrierReflectorClips",
             "BarrierReflectors"

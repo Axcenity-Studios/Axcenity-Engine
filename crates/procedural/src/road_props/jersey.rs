@@ -91,7 +91,7 @@ pub(super) const CONSTANT_SLOPE: Shape = Shape {
         (610.0, 0.0),
     ],
     segment: 6100.0,
-    joint: 8.0,
+    joint: 12.0,
     precast: false,
 };
 /// The slots through a segment's foot: (middle, as a share of its
@@ -121,6 +121,11 @@ const FLARE_SEGMENTS: f64 = 2.0;
 const FLARE_RATE: f64 = 10.0;
 
 const HOLE_DARK: Color3 = Color3::new(0.12, 0.12, 0.12);
+const JOINT_DARK: Color3 = Color3::new(0.07, 0.07, 0.07);
+/// How far a joint's dark band stands off the faces, and how far it
+/// reaches onto the segments each side (mm).
+const JOINT_BAND_OUT: f64 = 1.5;
+const JOINT_BAND_OVER: f64 = 8.0;
 const CLIP_ORANGE: Color3 = Color3::new(0.95, 0.42, 0.06);
 pub(super) const LENS_WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
 pub(super) const LENS_YELLOW: Color3 = Color3::new(0.98, 0.76, 0.1);
@@ -197,6 +202,7 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
     let mut concrete = Body::default();
     let mut holes = Body::default();
     let mut pins = Body::default();
+    let mut joints = Body::default();
     let mut clips = Body::default();
     let mut lenses = Body::default();
     for k in 0..count as usize {
@@ -232,8 +238,14 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
                 add(&mut holes, disc(at, frame.out(normal), HOLE / 2.0 * MM, 8));
             }
         }
-        // The pin at this segment's far joint, unless it's the run's end.
+        // The joint at its far end, unless it's the run's end: a dark band
+        // of sealant (or the shadow down a gap) round it, so it reads as a
+        // line.
         let last = k + 1 == count as usize;
+        if !last || run.closed {
+            add(&mut joints, joint_band(&frame, joint));
+        }
+        // The pin at this segment's far joint, unless it's the run's end.
         if shape.precast && (!last || run.closed) {
             let middle = frame.at(1.0, shape.across / 2.0, 0.0) + frame.forward() * (joint / 2.0);
             let bottom = middle + DVec3::Y * (PIN_FROM * MM);
@@ -286,6 +298,16 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
             holes,
             Material::Concrete,
             HOLE_DARK,
+            false,
+        ),
+    );
+    put(
+        out,
+        piece(
+            "ConcreteBarrierJoints",
+            joints,
+            Material::Concrete,
+            JOINT_DARK,
             false,
         ),
     );
@@ -476,6 +498,49 @@ fn segment_body(frame: &Frame) -> Body {
         let points: Vec<DVec3> = ring.iter().map(|&q| place(share, q)).collect();
         let uvs: Vec<[f64; 2]> = ring.iter().map(|q| [q.x * MM, q.y * MM]).collect();
         steel::face(&mut body, &points, normal, &uvs);
+    }
+    body
+}
+
+/// A dark band round the outline over the joint after `frame`'s
+/// segment, `joint` units wide, standing just off the faces and reaching
+/// a little onto both segments.
+fn joint_band(frame: &Frame, joint: f64) -> Body {
+    let shape = frame.shape;
+    let ring = outline(shape, 0.0);
+    let middle = DVec2::new(shape.across / 2.0, shape.top() / 2.0);
+    // Each edge's outward normal (out, up), then each corner's.
+    let edge_normal = |j: usize| {
+        let edge = ring[(j + 1) % ring.len()] - ring[j];
+        let across = DVec2::new(-edge.y, edge.x).normalize_or_zero();
+        let centre = (ring[j] + ring[(j + 1) % ring.len()]) / 2.0;
+        if across.dot(centre - middle) < 0.0 {
+            -across
+        } else {
+            across
+        }
+    };
+    let corner = |j: usize| {
+        let before = edge_normal((j + ring.len() - 1) % ring.len());
+        (before + edge_normal(j)).normalize_or_zero()
+    };
+    let forward = frame.forward();
+    let at = |j: usize, ahead: f64| {
+        let q = ring[j] + corner(j) * JOINT_BAND_OUT;
+        frame.at(1.0, q.x, q.y) + forward * ahead
+    };
+    let reach = JOINT_BAND_OVER * MM;
+    let mut body = Body::default();
+    for j in 0..ring.len() {
+        let n = (j + 1) % ring.len();
+        let quad = [
+            at(j, -reach),
+            at(n, -reach),
+            at(n, joint + reach),
+            at(j, joint + reach),
+        ];
+        let uv = [[0.0, 0.0]; 4];
+        polygon(&mut body, &quad, &uv, frame.out(edge_normal(j)));
     }
     body
 }
