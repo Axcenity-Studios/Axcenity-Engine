@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Assets panel: small models fill their pictures, and a model that can't load says so"
+details = "Small, flat and sparse models such as grass tufts and clumps are now framed closely in their Assets panel pictures, the hover view, Quick Look and the Object Viewer, instead of sitting small in the middle. A model whose picture can't be drawn shows a warning sign on its tile, and its tooltip says why, so it no longer looks like a picture still on its way."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

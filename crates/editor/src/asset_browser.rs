@@ -840,6 +840,13 @@ impl AssetBrowser {
             .get(ctx, gpu.as_ref(), &root, &entry.path, entry.kind)
     }
 
+    /// Why a 3D asset's tile has no picture, once it was tried and
+    /// couldn't be drawn (a model that doesn't load).
+    fn picture_failed(&self, entry: &AssetEntry) -> Option<String> {
+        let root = self.root_of(entry)?;
+        self.pictures.failed(&root, &entry.path).map(str::to_owned)
+    }
+
     /// `entry` as the live view names it.
     fn look_at(&self, entry: &AssetEntry) -> Option<look::Shown> {
         Some(look::Shown {
@@ -877,6 +884,11 @@ impl AssetBrowser {
             self.look.close_quick();
         }
         let render_state = self.render_state.clone();
+        let fit = self
+            .look
+            .quick_shown()
+            .and_then(|shown| self.pictures.fit(&shown.root, &shown.path));
+        self.look.set_fit(fit);
         self.look.quick_window(ctx, render_state.as_ref());
     }
 
@@ -1235,6 +1247,24 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, color);
+}
+
+/// A warning sign at the top left of a 3D asset's picture when it
+/// couldn't be drawn, so a model that doesn't load doesn't look like one
+/// whose picture is still on its way.
+pub(super) fn broken_badge(ui: &egui::Ui, picture: egui::Rect) {
+    let palette = theme::palette(ui.ctx());
+    let radius = (picture.width() * 0.17).max(6.0);
+    let center = picture.left_top() + egui::vec2(radius + 1.0, radius + 1.0);
+    let painter = ui.painter();
+    painter.circle_filled(center, radius, palette.warning);
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        icons::WARNING,
+        egui::FontId::proportional(radius * 1.3),
+        palette.elevated,
+    );
 }
 
 /// A globe at the top right of a global asset's picture.

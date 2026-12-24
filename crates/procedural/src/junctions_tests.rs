@@ -632,6 +632,120 @@ fn stop_lines_stand_where_they_are_painted_across_the_lanes_coming_in() {
     assert!(junctions::stop_lines(&world, minor).is_empty());
 }
 
+/// A roundabout's ring, `radius` units from its middle at the origin to
+/// its line, through 16 points.
+fn roundabout(world: &mut World, radius: f32, width: f32) -> InstanceId {
+    let points: Vec<(f32, f32, f32)> = (0..16)
+        .map(|k| {
+            let angle = std::f32::consts::TAU * k as f32 / 16.0;
+            (radius * angle.cos(), 0.0, radius * angle.sin())
+        })
+        .collect();
+    let ring = road(world, &points, width, true);
+    let spline = world.get(ring).unwrap().parent().unwrap();
+    set(world, spline, "Closed", Value::Bool(true));
+    set(world, ring, "Roundabout", Value::Bool(true));
+    set(world, ring, "CenterLine", item("TerrainPathLine", "None"));
+    ring
+}
+
+#[test]
+fn roads_coming_into_a_roundabout_give_way_to_it_at_a_dashed_line() {
+    let mut world = World::new();
+    let ring = roundabout(&mut world, 40.0, 18.0);
+    // Four streets, each wider than the ring, ending on its line; one
+    // without a centre line, which still paints its give-way line.
+    let ways = [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)];
+    let streets: Vec<InstanceId> = ways
+        .iter()
+        .map(|&(x, z)| {
+            road(
+                &mut world,
+                &[(x * 140.0, 0.0, z * 140.0), (x * 40.0, 0.0, z * 40.0)],
+                22.0,
+                true,
+            )
+        })
+        .collect();
+    set(
+        &mut world,
+        streets[3],
+        "CenterLine",
+        item("TerrainPathLine", "None"),
+    );
+    let circle = paved(&world, ring);
+    for &street in &streets {
+        assert!(circle.outranks(&paved(&world, street)));
+    }
+    // The ring carries round without stopping.
+    assert!(junctions::stop_lines(&world, ring).is_empty());
+    let mut generators = Generators::default();
+    let assets = Assets::new(std::env::temp_dir());
+    assert!(generators.update(&mut world, &assets).is_empty());
+    for (&street, &(x, z)) in streets.iter().zip(&ways) {
+        let stops = junctions::stop_lines(&world, street);
+        assert_eq!(stops.len(), 1, "{stops:?}");
+        let stop = stops[0];
+        assert!(stop.gives_way && stop.roundabout, "{stop:?}");
+        // Coming in towards the middle, outside the ring's outer edge.
+        let inward = glam::Vec2::new(-x, -z);
+        assert!(stop.arriving.distance(inward) < 1e-3, "{stop:?}");
+        let out = glam::Vec2::new(stop.middle.x, stop.middle.z).dot(-inward);
+        assert!(out > 40.0 + 9.0 && out < 40.0 + 9.0 + 6.0, "{out} {stop:?}");
+        // Painted as two rows of dashes: the paint's corners near the line
+        // stand in more than two places across the lanes, and two rows
+        // deep.
+        let near: Vec<Vec3> = corners_of(&world, &assets, street, "WhiteLines")
+            .into_iter()
+            .filter(|p| {
+                let along = glam::Vec2::new(p.x, p.z).dot(-inward);
+                (along - out).abs() < 3.0
+            })
+            .collect();
+        let across = |p: &Vec3| glam::Vec2::new(p.x, p.z).dot(glam::Vec2::new(-z, x));
+        let mut places: Vec<i32> = near
+            .iter()
+            .map(|p| (across(p) * 20.0).round() as i32)
+            .collect();
+        places.sort_unstable();
+        places.dedup();
+        assert!(places.len() >= 8, "{places:?}");
+        let mut rows: Vec<i32> = near
+            .iter()
+            .map(|p| (glam::Vec2::new(p.x, p.z).dot(-inward) * 20.0).round() as i32)
+            .collect();
+        rows.sort_unstable();
+        rows.dedup();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        // Its curbs stop at the ring's edge on both sides: the corner
+        // between two streets coming in beside each other isn't taken
+        // for one across the ring, in its middle.
+        let curbs = corners_of(&world, &assets, street, "Curbs");
+        assert!(!curbs.is_empty());
+        let inside = curbs
+            .iter()
+            .find(|p| glam::Vec2::new(p.x, p.z).length() < 40.0 + 9.0 - 4.0);
+        assert!(inside.is_none(), "{inside:?}");
+    }
+    // The ring keeps its outer curb between them (one street comes in
+    // across where its line starts and ends), and cuts it where each
+    // comes in.
+    let curbs = corners_of(&world, &assets, ring, "Curbs");
+    let outer_at = |degrees: f32| {
+        let way = glam::Vec2::from_angle(degrees.to_radians());
+        curbs.iter().any(|p| {
+            let at = glam::Vec2::new(p.x, p.z);
+            at.length() > 40.0 + 9.0 && at.normalize().dot(way) > 0.999
+        })
+    };
+    for between in [45.0, 135.0, 225.0, 315.0, 38.0, 322.0] {
+        assert!(outer_at(between), "{between}");
+    }
+    for coming_in in [0.0, 90.0, 180.0, 270.0] {
+        assert!(!outer_at(coming_in), "{coming_in}");
+    }
+}
+
 /// Every corner of `path`'s pieces named `name`, in world units.
 fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
     let mut out = Vec::new();
