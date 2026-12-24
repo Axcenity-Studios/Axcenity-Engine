@@ -148,6 +148,11 @@ pub const CURB_WIDTH: f32 = 0.45;
 /// width: about 450 mm, the wide end of a street's 300 to 450 mm pan, so
 /// a catch basin's grate fits in it.
 pub const GUTTER: f32 = 1.3;
+/// Units the gutter pan's edge at the curb sinks below its lip at the
+/// surface, so water runs to the curb: 35 mm over its 450 mm, about 1 in
+/// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
+/// the ground under the pan to keep it out of sight.
+pub const GUTTER_FALL: f32 = 0.1;
 /// Units a road's surface stands above its line (and the ground Apply
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
@@ -262,13 +267,18 @@ impl PathSettings {
 
     /// Units above its line the ground goes `away` units from it when
     /// Apply flattens: level under its surface, sunk by `Dip` towards the
-    /// middle, and up at the curbs' top behind them, so a verge or a
-    /// sidewalk meets the ground.
+    /// middle, a little below the gutter pan in front of each curb, and up
+    /// at the curbs' top behind them, so a verge or a sidewalk meets the
+    /// ground.
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
         if self.curbs && away > half {
             // A hair under the curb's top, so it shows its edge.
             return SURFACE_RISE + self.curb_height - 0.04;
+        }
+        if self.curbs && away > half - GUTTER.min(half) {
+            // Under the gutter pan, a little below its foot at the curb.
+            return SURFACE_RISE - GUTTER_FALL - 0.02;
         }
         if self.dip > 0.0 && half > 0.0 {
             return -self.dip * (1.0 - smoothstep(0.0, half, away));
