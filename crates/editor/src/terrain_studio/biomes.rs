@@ -428,8 +428,7 @@ impl TerrainStudio {
                 ui.horizontal(|ui| {
                     let mut on =
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if ui
-                        .checkbox(&mut on, "")
+                    if crate::widgets::toggle(ui, &mut on)
                         .on_hover_text(tr("Switch this biome on or off"))
                         .changed()
                     {
@@ -601,8 +600,7 @@ impl TerrainStudio {
                 ui.end_row();
                 field(ui, tr("Max slope"));
                 let mut slope = number("MaxSlope", 90.0);
-                if ui
-                    .add(egui::Slider::new(&mut slope, 0.0..=90.0).suffix("°"))
+                if numeric::slider(ui, "slope", &mut slope, 0.0..=90.0, "°")
                     .on_hover_text(tr("It doesn't cover ground steeper than this"))
                     .changed()
                 {
@@ -631,8 +629,7 @@ impl TerrainStudio {
                 ] {
                     field(ui, label);
                     let mut value = number(name, otherwise);
-                    if ui
-                        .add(egui::Slider::new(&mut value, 0.0..=1.0))
+                    if numeric::slider(ui, name, &mut value, 0.0..=1.0, "")
                         .on_hover_text(tip)
                         .changed()
                     {
