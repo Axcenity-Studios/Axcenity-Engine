@@ -120,6 +120,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain;
 mod terrain_blend;
+mod terrain_grass;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;

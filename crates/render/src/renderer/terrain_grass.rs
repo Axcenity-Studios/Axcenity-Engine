@@ -1,0 +1,468 @@
+//! The ground under a terrain's grass layers as it looks from afar
+//! (`under_grass` in terrain.wgsl).
+//!
+//! Grass is drawn only round the camera and thins out with distance
+//! (grass_place.wgsl), and its blades are darker and greener than most
+//! ground textures under them, so where it ended the ground went a step
+//! lighter: from up high a dark patch with a hard edge that moved with the
+//! camera (Overgrown Street, Paul 2026-12-24). So the ground where grass
+//! grows takes on the grass's own colour, more of it as the grass thins
+//! out, and all of it past where the grass ends: a field reads as grass at
+//! every distance.
+//!
+//! Each terrain's layers' ground (where each grows, [`GrassGround`]) goes
+//! up once as one texture, a channel a layer (four at most), with its
+//! mipmaps, and is made again only when a layer's ground changes. Each
+//! layer's colour from afar and its reach go in the terrain's uniform
+//! ([`GrassFarRaw`]), since the time of year and the graphics settings
+//! change them.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::draw_list::{GrassField, GrassGround, GrassLook};
+use crate::graphics::GrassReach;
+
+use super::gpu::mip_levels;
+use super::grass::{full_distance, seasoned_straw, toned};
+use super::{Cached, Counted, GpuBytes};
+
+/// The most grass layers of one terrain its ground takes the colour of.
+/// Must match `grass` in terrain.wgsl.
+pub(super) const GRASS_LAYERS: usize = 4;
+
+/// A grass layer as the ground under it reads it. Must match `GrassFar` in
+/// terrain.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub(super) struct GrassFarRaw {
+    /// The grass's colour seen from afar (linear, lit as ground), and how
+    /// much of the ground it hides where it grows fully (0 to 1).
+    pub(super) color: [f32; 4],
+    /// x: the distance it starts to thin out at, y: where it's all gone,
+    /// z: the share of its colour the ground takes nearer than x.
+    pub(super) reach: [f32; 4],
+}
+
+/// A terrain's grass as its uniform holds it: the layers, then the world
+/// X and Z to texture coordinates (`u = x * place.x + place.z`, `v = z *
+/// place.y + place.w`); all 0 for none.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct GrassUnder {
+    pub(super) layers: [GrassFarRaw; GRASS_LAYERS],
+    pub(super) place: [f32; 4],
+}
+
+/// How much of a blade's colour from root to tip shows from afar: mostly
+/// the upper part, which hides the rest (the blade's own gradient is
+/// `mix(root, tip, pow(t, 0.8))`, grass.wgsl).
+const FAR_TIP: f32 = 0.65;
+/// How dark grass seen from afar is against its blades' own colour: the
+/// blades shade one another and the ground between them (`grass_cover_light`,
+/// down to half the sky at the foot), and lit as leaves from above.
+const FAR_SHADE: f32 = 0.72;
+/// How much of the ground a layer hides for each unit of its blades' area
+/// over a square unit of ground (`Density` × 6 blades × `BladeWidth` ×
+/// `BladeHeight`, half facing up).
+const FAR_COVER: f32 = 2.5;
+/// The share of the grass's colour the ground under it takes near the
+/// camera, where the grass's own blades and thatch hide it anyway: a
+/// little, so bare spots between clumps keep the ground's own look up close.
+const NEAR_SHARE: f32 = 0.35;
+/// Where the grass starts to thin out, as a share of its first level's
+/// reach and of where it ends: about where its thatch narrows away
+/// (`GRASS_THATCH_FADE`, grass.wgsl, 0.35 of `MaxDistance`).
+const THIN_FROM: f32 = 0.3;
+
+/// The share of the year's dryness (`Season::uniform`'s z) the grass's
+/// blades are dried by on average (`grass_season_dry` in grass.wgsl: its
+/// drifts and each blade's own pick, at their middles).
+const SEASON_DRY_MEAN: f32 = 0.9;
+
+/// `color` at the luminance of `like` times `brightness` (lighting.wgsl's
+/// `season_colour`).
+fn season_colour(color: [f32; 3], like: [f32; 3], brightness: f32) -> [f32; 3] {
+    let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let scale = luminance(like) * brightness / luminance(color).max(1e-4);
+    color.map(|c| c * scale)
+}
+
+fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+/// A living blade's `color` (linear) dried `dry` and freshened `fresh` by
+/// the time of year, its root (`root` 1) or tip (0), toward `straw`: what
+/// `seasoned_grass` in grass.wgsl does at the middle of its drifts.
+fn seasoned(color: [f32; 3], dry: f32, fresh: f32, root: f32, straw: [f32; 3]) -> [f32; 3] {
+    // lighting.wgsl's SEASON_FRESH, SEASON_BRIGHTNESS.z and SEASON_STRAW;
+    // grass.wgsl's GRASS_SEASON_FRESH, GRASS_SEASON_STRAW, GRASS_SEASON_DRY.
+    const SEASON_FRESH: [f32; 3] = [0.42, 0.6, 0.1];
+    const SEASON_STRAW: [f32; 3] = [0.42, 0.33, 0.15];
+    let spring = mix(
+        color,
+        season_colour(SEASON_FRESH, color, 1.3),
+        0.4 * fresh * (1.0 - dry),
+    );
+    let straw = season_colour(SEASON_STRAW, straw, 1.05).map(|c| c * (1.0 + (0.6 - 1.0) * root));
+    mix(spring, straw, (0.9 + (0.7 - 0.9) * root) * dry)
+}
+
+/// `look`'s colour seen from afar (linear), at the time of year `season`
+/// (`Season::uniform`: turned, bare, dry, fresh), as its blades are
+/// coloured in grass.wgsl's `tuft_blade` on average: root to tip, the tips
+/// browned by the layer's dryness, then the time of year's straw and green.
+pub(super) fn far_color(look: &GrassLook, season: [f32; 4]) -> [f32; 3] {
+    let [_, _, year, fresh] = season.map(|value| value.clamp(0.0, 1.0));
+    let saturation = look.saturation;
+    let kept = 1.0 - (1.0 - saturation) * 0.4;
+    let linear = |c: [f32; 3], s: f32| {
+        let [r, g, b, _] = toned(c, s, look.brightness, 0.0);
+        [r, g, b]
+    };
+    let own = look.dryness.clamp(0.0, 1.0);
+    let dryness = own + (1.0 - own) * year;
+    let straw = linear(seasoned_straw(look.dry_color, year), kept);
+    let root = linear(look.root_color, saturation);
+    let tip = mix(linear(look.tip_color, saturation), straw, 0.45 * dryness);
+    let year_dry = (year * SEASON_DRY_MEAN).clamp(0.0, 1.0);
+    let root = seasoned(root, year_dry, fresh, 1.0, straw);
+    let tip = seasoned(tip, year_dry, fresh, 0.0, straw);
+    mix(root, tip, FAR_TIP).map(|c| c * FAR_SHADE)
+}
+
+/// How much of the ground `look` hides where it grows fully, seen from
+/// afar: by its blades' area over the ground, and less the more it's
+/// gathered into clumps with bare ground between (`Clumping`; a clump's
+/// noise is under its middle, `smoothstep(0.28, 0.62, n)`, about 0.65 of
+/// the ground on average).
+pub(super) fn far_strength(look: &GrassLook) -> f32 {
+    let area = 0.5
+        * look.density.clamp(0.05, 64.0)
+        * 6.0
+        * look.blade_width.max(0.002)
+        * look.blade_height.max(0.01);
+    let hides = 1.0 - (-FAR_COVER * area).exp();
+    let fill = 1.0 - 0.35 * look.clumping.clamp(0.0, 1.0);
+    (hides * fill).clamp(0.0, 1.0)
+}
+
+/// A layer as the ground reads it, at the time of year `season` and the
+/// Grass Detail's `reach`.
+pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> GrassFarRaw {
+    let ends = (look.max_distance * reach.farthest).max(1.0);
+    let full = full_distance(ends, reach.full);
+    let color = far_color(look, season);
+    GrassFarRaw {
+        color: [color[0], color[1], color[2], far_strength(look)],
+        reach: [
+            (full.max(THIN_FROM * ends)).min(ends * 0.9),
+            ends,
+            NEAR_SHARE,
+            0.0,
+        ],
+    }
+}
+
+/// One terrain's grass ground on the GPU.
+pub(super) struct GrassCover {
+    /// Its layers' grounds' keys, hashed: made again when it changes.
+    pub(super) key: u64,
+    _texture: wgpu::Texture,
+    pub(super) view: wgpu::TextureView,
+    _bytes: Counted,
+    /// World X and Z to texture coordinates ([`GrassUnder::place`]).
+    place: [f32; 4],
+    /// Which of the frame's grass fields are its layers, in channel order.
+    fields: Vec<usize>,
+}
+
+/// Every terrain's grass ground, by its [`crate::TerrainLayers::id`].
+pub(super) struct GrassCovers {
+    covers: HashMap<u64, Cached<GrassCover>>,
+    /// Each terrain's uniform part this frame.
+    under: HashMap<u64, GrassUnder>,
+    /// For terrains with no grass: nothing grows.
+    pub(super) none: wgpu::TextureView,
+    _none: wgpu::Texture,
+    bytes: GpuBytes,
+}
+
+impl GrassCovers {
+    pub(super) fn new(device: &wgpu::Device, queue: &wgpu::Queue, bytes: GpuBytes) -> Self {
+        let (texture, view) = cover_texture(device, queue, 1, 1, &[0, 0, 0, 0]);
+        Self {
+            covers: HashMap::new(),
+            under: HashMap::new(),
+            none: view,
+            _none: texture,
+            bytes,
+        }
+    }
+
+    /// Gets every terrain's grass ground in `fields` ready for this frame,
+    /// at the time of year `season` and the Grass Detail's `reach`.
+    pub(super) fn prepare(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        fields: &[GrassField],
+        reach: GrassReach,
+        season: [f32; 4],
+        frame: u64,
+    ) {
+        self.under.clear();
+        // Each terrain's layers, in the frame's order, that share the
+        // first one's samples.
+        let mut by_terrain: Vec<(u64, Vec<usize>)> = Vec::new();
+        for (index, field) in fields.iter().enumerate() {
+            if field.terrain == 0 {
+                continue;
+            }
+            match by_terrain.iter_mut().find(|(id, _)| *id == field.terrain) {
+                Some((_, layers)) => {
+                    let first = &fields[layers[0]].ground;
+                    if layers.len() < GRASS_LAYERS && same_grid(first, &field.ground) {
+                        layers.push(index);
+                    }
+                }
+                None => by_terrain.push((field.terrain, vec![index])),
+            }
+        }
+        for (terrain, layers) in by_terrain {
+            let mut hasher = DefaultHasher::new();
+            for &index in &layers {
+                fields[index].ground.key.hash(&mut hasher);
+            }
+            let key = hasher.finish();
+            let made = self
+                .covers
+                .get(&terrain)
+                .and_then(|cached| cached.gpu.as_ref())
+                .is_some_and(|cover| cover.key == key);
+            if !made {
+                let grounds: Vec<&GrassGround> =
+                    layers.iter().map(|&i| fields[i].ground.as_ref()).collect();
+                let cover = make_cover(device, queue, &self.bytes, key, &grounds, layers.clone());
+                self.covers.insert(
+                    terrain,
+                    Cached {
+                        gpu: Some(cover),
+                        last_drawn: frame,
+                    },
+                );
+            }
+            let Some(cached) = self.covers.get_mut(&terrain) else {
+                continue;
+            };
+            cached.last_drawn = frame;
+            let Some(cover) = cached.gpu.as_mut() else {
+                continue;
+            };
+            cover.fields = layers;
+            let mut under = GrassUnder {
+                place: cover.place,
+                ..GrassUnder::default()
+            };
+            for (slot, &index) in under.layers.iter_mut().zip(&cover.fields) {
+                *slot = far_raw(&fields[index].look, season, reach);
+            }
+            self.under.insert(terrain, under);
+        }
+    }
+
+    /// Terrain `terrain`'s grass this frame, if it has any.
+    pub(super) fn of(&self, terrain: u64) -> Option<(&GrassCover, GrassUnder)> {
+        let under = *self.under.get(&terrain)?;
+        let cover = self.covers.get(&terrain)?.gpu.as_ref()?;
+        Some((cover, under))
+    }
+
+    /// Frees the ground of terrains not drawn lately.
+    pub(super) fn forget(&mut self, frame: u64, keep: u64) {
+        self.covers
+            .retain(|_, cached| frame - cached.last_drawn < keep);
+    }
+}
+
+/// Whether `a` and `b` are the same grid of samples.
+fn same_grid(a: &GrassGround, b: &GrassGround) -> bool {
+    a.samples_x == b.samples_x
+        && a.samples_z == b.samples_z
+        && a.origin == b.origin
+        && a.cell == b.cell
+}
+
+/// The texel values for `grounds` (sharing one grid): each sample's share
+/// that grows, a channel a ground (0 over holes and past the fourth).
+pub(super) fn cover_texels(grounds: &[&GrassGround]) -> Vec<u8> {
+    let Some(first) = grounds.first() else {
+        return Vec::new();
+    };
+    let count = (first.samples_x * first.samples_z) as usize;
+    let mut texels = vec![0u8; count * 4];
+    for (channel, ground) in grounds.iter().take(GRASS_LAYERS).enumerate() {
+        for (texel, sample) in ground.samples.iter().take(count).enumerate() {
+            // Below 0 is over a hole: none grows there.
+            let grows = sample[1].clamp(0.0, 1.0);
+            texels[texel * 4 + channel] = (grows * 255.0).round() as u8;
+        }
+    }
+    texels
+}
+
+fn make_cover(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    bytes: &GpuBytes,
+    key: u64,
+    grounds: &[&GrassGround],
+    fields: Vec<usize>,
+) -> GrassCover {
+    let first = grounds[0];
+    let (width, height) = (first.samples_x.max(1), first.samples_z.max(1));
+    let texels = cover_texels(grounds);
+    let (texture, view) = cover_texture(device, queue, width, height, &texels);
+    let levels: u64 = mip_levels(width, height, &texels)
+        .iter()
+        .map(|(w, h, _)| u64::from(*w) * u64::from(*h) * 4)
+        .sum();
+    // Texel (i, j) is sample (i, j): its middle at the sample.
+    let span = [
+        first.cell[0].max(1e-4) * width as f32,
+        first.cell[1].max(1e-4) * height as f32,
+    ];
+    let scale = [1.0 / span[0], 1.0 / span[1]];
+    let place = [
+        scale[0],
+        scale[1],
+        (0.5 * first.cell[0] - first.origin[0]) * scale[0],
+        (0.5 * first.cell[1] - first.origin[1]) * scale[1],
+    ];
+    GrassCover {
+        key,
+        _texture: texture,
+        view,
+        _bytes: bytes.count(levels),
+        place,
+        fields,
+    }
+}
+
+/// An Rgba8 texture of `width` × `height` `texels` with its mipmaps.
+fn cover_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    width: u32,
+    height: u32,
+    texels: &[u8],
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let levels = mip_levels(width, height, texels);
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("grass under terrain"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (level, (w, h, pixels)) in levels.iter().enumerate() {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(*h),
+            },
+            wgpu::Extent3d {
+                width: *w,
+                height: *h,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_layers_colour_from_afar_is_its_blades_shaded_and_dries_with_the_year() {
+        let look = GrassLook::default();
+        let summer = far_color(&look, [0.0; 4]);
+        let autumn = far_color(&look, [0.0, 0.0, 1.0, 0.0]);
+        // Green in summer, darker than its tips.
+        assert!(summer[1] > summer[0] && summer[1] > summer[2], "{summer:?}");
+        // Browner as the year dries: red catches up with green.
+        assert!(
+            autumn[0] / autumn[1] > summer[0] / summer[1] + 0.2,
+            "{summer:?} {autumn:?}"
+        );
+    }
+
+    #[test]
+    fn thin_or_clumped_grass_hides_less_of_the_ground() {
+        let full = far_strength(&GrassLook::default());
+        let thin = far_strength(&GrassLook {
+            density: 0.5,
+            ..GrassLook::default()
+        });
+        let clumped = far_strength(&GrassLook {
+            clumping: 1.0,
+            ..GrassLook::default()
+        });
+        assert!(full > 0.5 && full <= 1.0, "{full}");
+        assert!(thin < 0.5 * full, "{thin} vs {full}");
+        assert!(clumped < full, "{clumped} vs {full}");
+    }
+
+    #[test]
+    fn the_ground_takes_on_the_grass_from_where_it_thins_out_to_where_it_ends() {
+        let look = GrassLook {
+            max_distance: 200.0,
+            ..GrassLook::default()
+        };
+        let high = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::High.reach());
+        let low = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::Low.reach());
+        assert_eq!(high.reach[1], 200.0);
+        assert!((low.reach[1] - 120.0).abs() < 1e-3, "{:?}", low.reach);
+        assert!(
+            high.reach[0] >= 60.0 && high.reach[0] < 180.0,
+            "{:?}",
+            high.reach
+        );
+        assert!(low.reach[0] < high.reach[0]);
+    }
+
+    #[test]
+    fn each_layer_is_a_channel_and_holes_grow_nothing() {
+        let ground = |key, values: Vec<[f32; 2]>| GrassGround {
+            key,
+            samples_x: 2,
+            samples_z: 1,
+            origin: [0.0, 0.0],
+            cell: [1.0, 1.0],
+            height_range: [0.0, 0.0],
+            samples: values,
+        };
+        let a = ground(1, vec![[0.0, 1.0], [0.0, -1.5]]);
+        let b = ground(2, vec![[0.0, 0.5], [0.0, 0.0]]);
+        assert_eq!(cover_texels(&[&a, &b]), vec![255, 128, 0, 0, 0, 0, 0, 0]);
+    }
+}
