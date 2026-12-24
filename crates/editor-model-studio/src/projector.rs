@@ -194,7 +194,7 @@ impl ModelStudio {
         let mut use_in_paint = false;
         responsive::form(ui, "studio sculpt projector", |ui| {
             ui.label(tr("Image")).on_hover_text(tr(
-                "An image over the view that strokes go through: its grey shapes them, and \
+                "An image over the view that strokes go through: its gray shapes them, and \
                  Vertex Paint takes its colors",
             ));
             egui::ComboBox::from_id_salt("studio sculpt projector image")
@@ -228,7 +228,7 @@ impl ModelStudio {
         }
         ui.checkbox(&mut projector.shape, tr("Shapes strokes"))
             .on_hover_text(tr(
-                "Its grey sets how much brushes and Mask do: black holds them back, white lets \
+                "Its gray sets how much brushes and Mask do: black holds them back, white lets \
                  them through",
             ));
         ui.checkbox(&mut projector.color, tr("Paints its colors"))

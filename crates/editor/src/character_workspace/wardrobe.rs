@@ -278,9 +278,9 @@ pub fn state_of(root: &Path, library: &Library, item: &PackItem) -> State {
 /// Reads the library's catalogue.
 fn read_catalogue(root: &Path) -> Result<Catalogue, String> {
     let text = fs::read_to_string(root.join("catalogue.json"))
-        .map_err(|err| format!("the character library's catalogue can't be read: {err}"))?;
+        .map_err(|err| format!("the character library's catalog can't be read: {err}"))?;
     Catalogue::from_json(&text)
-        .map_err(|err| format!("the character library's catalogue can't be read: {err}"))
+        .map_err(|err| format!("the character library's catalog can't be read: {err}"))
 }
 
 /// Writes the library's catalogue, whole or not at all (the workspace
@@ -290,7 +290,7 @@ fn write_catalogue(root: &Path, catalogue: &Catalogue) -> Result<(), String> {
     let part = root.join("catalogue.json.part");
     fs::write(&part, catalogue.to_json())
         .and_then(|()| fs::rename(&part, &file))
-        .map_err(|err| format!("the character library's catalogue can't be written: {err}"))
+        .map_err(|err| format!("the character library's catalog can't be written: {err}"))
 }
 
 /// Puts the item downloaded and checked in `staging` into the library in
@@ -666,7 +666,7 @@ impl CharacterWorkspace {
             }
             Err(Failure::Cancelled) => {
                 self.notice = Some(format!(
-                    "The download of {} was cancelled. What came is kept, so it goes on from \
+                    "The download of {} was canceled. What came is kept, so it goes on from \
                      there next time.",
                     job.label
                 ));

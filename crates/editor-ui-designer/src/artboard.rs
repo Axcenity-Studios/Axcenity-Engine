@@ -1383,7 +1383,7 @@ fn format_bar(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Format> {
                 let swatch = egui::Button::new("")
                     .fill(egui::Color32::from_rgb(r, g, b))
                     .min_size(egui::vec2(16.0, 16.0));
-                let hint = format!("Colour: <font color=\"#{r:02x}{g:02x}{b:02x}\">");
+                let hint = format!("Color: <font color=\"#{r:02x}{g:02x}{b:02x}\">");
                 let response = ui.add(swatch);
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hint)

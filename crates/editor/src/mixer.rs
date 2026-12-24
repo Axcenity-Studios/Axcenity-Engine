@@ -74,7 +74,7 @@ impl Mixer {
                 ui,
                 icons::FADERS,
                 "No SoundGroups",
-                "Insert ▸ SoundGroup puts one in SoundService; set a Sound's SoundGroup to play \
+                "Insert › SoundGroup puts one in SoundService; set a Sound's SoundGroup to play \
                  it through one.",
                 None,
             );

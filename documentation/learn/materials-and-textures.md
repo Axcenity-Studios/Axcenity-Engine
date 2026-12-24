@@ -1,5 +1,5 @@
 ---
-description: Give parts a look with colours, built-in materials, PBR texture maps, material files, the Material tab and material graphs.
+description: Give parts a look with colors, built-in materials, PBR texture maps, material files, the Material tab and material graphs.
 icon: palette
 samples: [pbr, graphics, material-graph, surface-paint]
 ---
@@ -9,15 +9,15 @@ samples: [pbr, graphics, material-graph, surface-paint]
 A part's look comes from four layers, each optional, from simplest to most flexible:
 
 1. Its **Color**, **Material**, **Metalness**, **Roughness**, **Transparency** and **Emission** properties.
-2. A **SurfaceAppearance** inside it: texture maps (colour, normal, roughness, metalness, ambient occlusion, emission) and tiling.
+2. A **SurfaceAppearance** inside it: texture maps (color, normal, roughness, metalness, ambient occlusion, emission) and tiling.
 3. A **material file** (`*.material.json`) named by its **MaterialVariant**: a reusable look many parts share.
 4. A **surface shader** or **material graph** in that file, for looks the standard surface can't make.
 
-## Colour and built-in materials
+## Color and built-in materials
 
-Select parts and use the **Paint** tool (**V**) for colour, or the **Material** tool (**N**) for a material. The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also sets how a part behaves in physics: Metal is heavy, Ice is slippery and Rubber is bouncy (see [Physics and collisions](physics.md)). **Neon** glows.
+Select parts and use the **Paint** tool (**V**) for color, or the **Material** tool (**N**) for a material. The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also sets how a part behaves in physics: Metal is heavy, Ice is slippery and Rubber is bouncy (see [Physics and collisions](physics.md)). **Neon** glows.
 
-The Material tool's **Prototype** section has grid textures in six colour families, handy for blocking out a level. Picking one copies its image and material file into your project, so the project stays self-contained.
+The Material tool's **Prototype** section has grid textures in six color families, handy for blocking out a level. Picking one copies its image and material file into your project, so the project stays self-contained.
 
 ## Texture maps
 
@@ -28,13 +28,13 @@ Maps are recognised by their file names too (`_BaseColor`, `_Normal`, `_Roughnes
 ## Material files and the Material tab
 
 - **Save as Material** in a part's Explorer menu saves its look as `assets/materials/<name>.material.json`. Drag a material from the Assets panel onto parts to use it.
-- The Material tool's **Custom** section lists your project's materials, makes a **New…** one from colour, normal and roughness images, or **Load…**s one from anywhere (its images come too).
+- The Material tool's **Custom** section lists your project's materials, makes a **New…** one from color, normal and roughness images, or **Load…**s one from anywhere (its images come too).
 - **Edit material** (a material's right-click menu in Assets) opens the **Material** tab: every value and map, a live preview, presets, and **Builds on**, which makes a material a variant of another so it only stores what differs.
-- The Depot can download free textures from ambientCG and Poly Haven straight into the project, with their licence recorded. See [Assets: import and manage](assets.md).
+- The Depot can download free textures from ambientCG and Poly Haven straight into the project, with their license recorded. See [Assets: import and manage](assets.md).
 
 ## Shading models and special materials
 
-A material file can choose its shading: **Standard**, **Unlit** (flat colour, no lighting) or **Toon** (banded light), add an **outline**, be **translucent** like leaves, or be **water**. The **toon**, **outlines** and **water** samples show each.
+A material file can choose its shading: **Standard**, **Unlit** (flat color, no lighting) or **Toon** (banded light), add an **outline**, be **translucent** like leaves, or be **water**. The **toon**, **outlines** and **water** samples show each.
 
 ## Shaders and material graphs
 
@@ -59,4 +59,4 @@ A **Decal** inside a part projects an image onto whatever surfaces its box cover
 
 Paint is kept in a **SurfacePaint** inside the part, with one **PaintLayer** for each material. Change a layer's Material, Color or texture in Properties and everywhere it's painted changes with it. Paint stays the same size when the part is resized, so it doesn't stretch.
 
-On a floor plan, paint a wall and it stays when the walls are remade or baked. A room's **Paint Walls** colour lies underneath anything brushed on. A **Weathering** ages each painted layer by its own material, so moss grows thickest on painted brick and rust shows only on painted metal. Scripts can paint too, with `SurfacePaint:PaintAt`, `Fill` and `Clear`. The **surface-paint** sample has a painted wall and a house, and a script that grows moss.
+On a floor plan, paint a wall and it stays when the walls are remade or baked. A room's **Paint Walls** color lies underneath anything brushed on. A **Weathering** ages each painted layer by its own material, so moss grows thickest on painted brick and rust shows only on painted metal. Scripts can paint too, with `SurfacePaint:PaintAt`, `Fill` and `Clear`. The **surface-paint** sample has a painted wall and a house, and a script that grows moss.

@@ -11,7 +11,7 @@ Game UI is Instances, laid out by the engine and styled with CSS. The editor's U
 ## Layout
 
 - A **Screen** in the World is a layer drawn over the game. Several can be on at once; `Screen.DisplayOrder` stacks them and `Screen.Enabled` hides one.
-- Elements are placed with **Span2** `Position` and `Size`: a scale of the parent plus pixels. Pinned right is X scale 1 with a negative offset; centred is scale 0.5; stretched is position scale 0 and size scale 1.
+- Elements are placed with **Span2** `Position` and `Size`: a scale of the parent plus pixels. Pinned right is X scale 1 with a negative offset; centered is scale 0.5; stretched is position scale 0 and size scale 1.
 - A Screen's scale mode (**Fixed**, **Fit** or **Scale**) says how a design made at one size fills other screens. `Screen.ScreenInsets` keeps UI out of a phone's notch.
 - `ZIndex` orders siblings (CSS `z-index` wins over it); `Rotation` turns an element and its children around its middle.
 - CSS flex layout (`display: flex`, `flex-direction`, `gap`, `justify-content`, `align-items`) arranges children automatically.

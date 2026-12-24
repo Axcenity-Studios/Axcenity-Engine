@@ -84,5 +84,5 @@ A material file it's drawn with instead of Material. Empty for none.
 PlanColumn.Color: Color
 ```
 
-Its colour.
+Its color.
 

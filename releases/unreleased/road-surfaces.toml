@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Highway, cobblestone street, alley and boardwalk roads"
+details = "The Roads panel has four new kinds of road. A highway is divided by a concrete barrier down its middle, with two lanes each way. A cobblestone street is paved with photographed stone setts and has curbs and sidewalks. An alley is a narrow concrete lane with no markings. A boardwalk is made of separate wooden boards laid across it. Footsteps sound like stone on the cobblestones and like wood on the boards."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

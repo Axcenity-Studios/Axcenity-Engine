@@ -128,6 +128,8 @@ pub enum Edit {
     /// Bakes the selected floor plan's whole building, then merges each
     /// level's parts into one MeshPart (Bake as Meshes).
     BakeAsMeshes,
+    /// Bake every light probe volume and reflection probe (Bake Probes).
+    BakeProbes,
     /// Flattens the Terrain under the selected Spline (or the one the
     /// selection is in), road-wide (Phase 74).
     FlattenTerrainAlong,

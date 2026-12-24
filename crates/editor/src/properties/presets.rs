@@ -195,7 +195,7 @@ pub const CLOUDS: &[Preset] = &[
     },
     Preset {
         name: tr_key("Partly Cloudy"),
-        about: tr_key("Half the sky, white on top and grey below."),
+        about: tr_key("Half the sky, white on top and gray below."),
         values: &[
             ("Cover", Setting::Number(0.5)),
             ("Density", Setting::Number(0.7)),
@@ -211,7 +211,7 @@ pub const CLOUDS: &[Preset] = &[
     },
     Preset {
         name: tr_key("Overcast"),
-        about: tr_key("One thick grey layer: soft light and no sun."),
+        about: tr_key("One thick gray layer: soft light and no sun."),
         values: &[
             ("Cover", Setting::Number(1.0)),
             ("Density", Setting::Number(0.9)),

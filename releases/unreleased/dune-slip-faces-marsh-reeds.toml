@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "terrain"
+title = "More natural dune fields, connected swamp channels, a richer taiga floor, still water without shore foam"
+details = "New desert landscapes' steep dune faces no longer turn to rock: they stop at the angle sand stands at, and the dunes are longer and taller. The Taiga Forest biome no longer grows grass over its needle floor, and the Swamp grows its reeds in beds with open mud between. Still water no longer draws a white band of foam round its shore (foam now follows the waves), and the Desert world is all sand with sparse dry tufts, no trees or bushes. New desert dunes branch and fold, rise and fall along their crests and roll on broad swells, and their ripples look crisper close up. The Swamp's open water winds in connected channels between its pools, with lower, thinner reeds and duller duckweed. The Taiga floor is browner, with more cones, bark, twigs and stones."
+features = ["terrain.studio"]
+prs = [1359]

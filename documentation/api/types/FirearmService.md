@@ -1,10 +1,10 @@
 ---
-description: "Firearm physics for scripts, from game:GetService(\"FirearmService\"): a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has travelled and dulled by the air."
+description: "Firearm physics for scripts, from game:GetService(\"FirearmService\"): a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has traveled and dulled by the air."
 ---
 
 # FirearmService
 
-Firearm physics for scripts, from `game:GetService("FirearmService")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has travelled and dulled by the air. A gun's spec is `{ Cartridge = "9x19mm", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = "ShortRecoil", Hands = "TwoHands" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `"Fixed"` (a revolver), `"ShortRecoil"`, `"Blowback"` or `"Gas"`; Hands `"TwoHands"` or `"OneHand"`. Both sides have it.
+Firearm physics for scripts, from `game:GetService("FirearmService")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has traveled and dulled by the air. A gun's spec is `{ Cartridge = "9x19mm", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = "ShortRecoil", Hands = "TwoHands" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `"Fixed"` (a revolver), `"ShortRecoil"`, `"Blowback"` or `"Gas"`; Hands `"TwoHands"` or `"OneHand"`. Both sides have it.
 
 ### Functions
 
@@ -46,7 +46,7 @@ A `Recoil` for the gun `spec` describes: call `Fire` at each shot and `Step` eac
 FirearmService:Cast(origin: Vector3, direction: Vector3, load: string | { [string]: any }, params: RaycastParams?): { [string]: any }?
 ```
 
-Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Travelled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).
+Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Traveled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).
 
 #### PlayShot
 

@@ -98,7 +98,7 @@ impl fmt::Display for AskError {
             AskError::Status { status, message } => {
                 let hint = match status {
                     401 | 403 => {
-                        "The provider didn't accept the key. Check it in Settings ▸ AI assistant."
+                        "The provider didn't accept the key. Check it in Settings › AI assistant."
                     }
                     404 => {
                         "Not found. Check the address and the model's name (Get models lists them)."

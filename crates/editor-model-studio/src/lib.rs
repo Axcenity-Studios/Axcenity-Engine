@@ -123,7 +123,7 @@ pub enum Mode {
 const MODE_TIPS: [&str; 5] = [
     tr_key("Object: pick, move, turn and scale whole objects (Tab goes to Edit)"),
     tr_key("Edit: change the active object's shape, its vertices, edges and faces (Tab)"),
-    tr_key("Paint: paint colour and surface maps onto the active object"),
+    tr_key("Paint: paint color and surface maps onto the active object"),
     tr_key("Sculpt: push, pull and smooth the surface like clay"),
     tr_key(
         "Rig: give the model bones so it can be animated, paint how much each bone moves, and test a pose",

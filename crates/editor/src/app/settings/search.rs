@@ -68,8 +68,8 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Appearance,
             tr_key("Accent"),
-            &["Accent colour", "Highlight colour", "Selection colour"],
-            tr_key("The colour of selections, focus rings and primary buttons."),
+            &["Accent color", "Highlight color", "Selection color"],
+            tr_key("The color of selections, focus rings and primary buttons."),
         ),
         setting(
             Appearance,
@@ -308,7 +308,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
                 "Millimetres",
                 "Measurement",
             ],
-            tr_key("The unit lengths are shown in: units, metres, feet and inches."),
+            tr_key("The unit lengths are shown in: units, meters, feet and inches."),
         ),
         setting(
             Viewport,
@@ -802,8 +802,8 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Graphics,
             tr_key("Chromatic aberration"),
-            &["Colour fringing", "Lens effect"],
-            tr_key("Colour fringes towards the screen's edges (Advanced)."),
+            &["Color fringing", "Lens effect"],
+            tr_key("Color fringes towards the screen's edges (Advanced)."),
         ),
         setting(
             Graphics,
@@ -968,10 +968,10 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             TeamCreate,
-            tr_key("Your name and colour"),
+            tr_key("Your name and color"),
             &[
                 "Your name in Collaborate",
-                "Collaborator colour",
+                "Collaborator color",
                 "Identity",
                 "Device key",
             ],

@@ -36,7 +36,7 @@ How high above the ground the sky is seen from, from 0 to 1 (one height of the a
 Atmosphere.Color: Color
 ```
 
-Tints the whole sky. The default grey leaves it as the air scatters it.
+Tints the whole sky. The default gray leaves it as the air scatters it.
 
 #### Decay
 
@@ -44,7 +44,7 @@ Tints the whole sky. The default grey leaves it as the air scatters it.
 Atmosphere.Decay: Color
 ```
 
-Tints the sky away from the sun. The default blue-grey leaves it as the air scatters it.
+Tints the sky away from the sun. The default blue-gray leaves it as the air scatters it.
 
 #### Glare
 
@@ -74,7 +74,7 @@ atmosphere.Density = 0.4
 Atmosphere.AerialPerspective: number
 ```
 
-How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.
+How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into gray. 0.5 by default.
 
 #### NightGlow
 
@@ -82,7 +82,7 @@ How thick the air between the camera and what it sees is, from 0 (none) to 10: f
 Atmosphere.NightGlow: Color
 ```
 
-Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
+Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
 
 #### FogDensity
 

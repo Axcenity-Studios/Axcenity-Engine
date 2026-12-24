@@ -34,6 +34,9 @@ pub(super) struct Canvas {
     /// A photograph's normal map's lean (across, up the picture), added to
     /// the bumps' own.
     pub detail: Vec<Vec2>,
+    /// Metres a real mesh of heaped dirt stands up here (`bank.rs`): empty
+    /// but for what heaps one.
+    pub heap: Vec<f32>,
     /// The next noise's own numbers.
     salt: u64,
 }
@@ -57,6 +60,7 @@ impl Canvas {
             bump: vec![0.0; n],
             rough: vec![0.85; n],
             detail: vec![Vec2::ZERO; n],
+            heap: Vec::new(),
             salt: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
         }
     }
@@ -686,6 +690,9 @@ pub struct WearMaps {
     pub roughness: Vec<u8>,
     /// Light at the surface, black at the decal's `Depth` below it.
     pub height_map: Vec<u8>,
+    /// A bank of dirt heaped against the curb, as a real mesh's levels of
+    /// detail (finest first); empty for most kinds.
+    pub bank: Vec<super::bank::BankLevel>,
 }
 
 /// The steepest slope the normal map leans to (about 72°).
@@ -770,6 +777,7 @@ impl Canvas {
             normal,
             roughness,
             height_map,
+            bank: Vec::new(),
         }
     }
 }

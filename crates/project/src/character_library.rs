@@ -286,7 +286,7 @@ fn copy_packages(
 /// Whether files `a` and `b` hold the same bytes (a missing one doesn't).
 /// The sizes are compared first, so a changed model is usually told
 /// without reading it.
-fn same_contents(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_contents(a: &Path, b: &Path) -> bool {
     use std::io::Read;
     let size = |file: &Path| fs::metadata(file).ok().map(|meta| meta.len());
     if size(a).is_none() || size(a) != size(b) {

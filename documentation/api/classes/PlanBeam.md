@@ -76,5 +76,5 @@ A material file it's drawn with instead of Material. Empty for none.
 PlanBeam.Color: Color
 ```
 
-Its colour.
+Its color.
 
