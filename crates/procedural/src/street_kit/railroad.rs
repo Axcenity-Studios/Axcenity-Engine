@@ -424,69 +424,43 @@ fn lamp(centre: DVec3, toward: f64, black: &mut Body, lenses: &mut Body) {
     }
 }
 
-/// The crossbuck's two blades, 1.22 m by 0.23 m crossed square at
-/// `centre`, RAILROAD and CROSSING in black on white facing -Z with a
-/// black border, aluminium behind.
-fn crossbuck(centre: DVec3, metal: &mut Body, white: &mut Body, ink: &mut Body) {
-    let (long, wide) = (1.22, 0.23);
-    let s = std::f64::consts::FRAC_1_SQRT_2;
-    for (k, (right, up, text)) in [
-        (DVec3::new(-s, s, 0.0), DVec3::new(s, s, 0.0), "RAILROAD"),
-        (DVec3::new(-s, -s, 0.0), DVec3::new(-s, s, 0.0), "CROSSING"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        // The second blade lies in front of the first.
-        let z = centre.z - 0.012 * (k as f64 + 1.0);
-        let c = DVec3::new(centre.x, centre.y, z);
-        shapes::add(
-            metal,
-            bevel_box(
-                c / 0.35,
-                [right, up, DVec3::Z],
-                [m(long / 2.0), m(wide / 2.0), m(0.004)],
-                m(0.002),
-                false,
-            ),
-        );
-        let face = c - DVec3::Z * 0.0045;
-        shapes::add(
-            white,
-            bevel_box(
-                face / 0.35,
-                [right, up, DVec3::Z],
-                [m(long / 2.0 - 0.004), m(wide / 2.0 - 0.004), m(0.0005)],
-                0.0,
-                false,
-            ),
-        );
-        let line = 0.012;
-        let ink_z = -0.0055;
-        for (a, b) in [
-            ((-1.0, -1.0), (1.0, -1.0)),
-            ((1.0, -1.0), (1.0, 1.0)),
-            ((1.0, 1.0), (-1.0, 1.0)),
-            ((-1.0, 1.0), (-1.0, -1.0)),
-        ] {
-            let p = |(sx, sy): (f64, f64)| {
-                c + right * (sx * (long / 2.0 - 0.02))
-                    + up * (sy * (wide / 2.0 - 0.02))
-                    + DVec3::Z * ink_z
-            };
-            shapes::add(
-                ink,
-                bar(p(a) / 0.35, p(b) / 0.35, m(line), m(0.001), DVec3::Z, 0.0),
-            );
-        }
-        let height = 0.1;
-        let length = text_length(text) * height;
-        let origin = c - right * (length / 2.0) - up * (height / 2.0) + DVec3::Z * (ink_z - 0.0005);
-        shapes::add(
-            ink,
-            letters(text, m(height), origin / 0.35, right, up, m(0.001)),
-        );
+/// The crossbuck (R15-1): the road signs' own two blades, 48 by 9 inches
+/// (1.22 m by 0.23 m) crossed square at `centre` with RAILROAD and
+/// CROSSING on retroreflective sheeting facing -Z, their aluminium backs
+/// on the mast's front, and the bolt through their middle.
+fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
+    use crate::signs::{self, faces};
+    let stack = faces::stack(&faces::Spec {
+        kind: faces::Kind::Crossbuck,
+        text: String::new(),
+        cross_street: String::new(),
+        left: false,
+        plaque: faces::Plaque::None,
+        plaque_text: String::new(),
+        fluorescent: false,
+    });
+    // Both blades cross at the same point below the stack's top.
+    let middle = stack.plates.first().map_or(0.0, |plate| plate.at.y);
+    let top = centre / 0.35 - DVec3::Y * f64::from(middle * signs::INCH);
+    for (finish, body) in signs::plates_alone(&stack, 1.0, top.as_vec3()) {
+        let name = if finish.base_color_texture.is_some() && finish.name == "RoadSignSheeting" {
+            "CrossbuckFaces"
+        } else {
+            "CrossbuckBacks"
+        };
+        parts.push(Part::finished(name, body, finish));
     }
+    // The bolt's head on the front blade and its washer.
+    shapes::add(
+        metal,
+        lathe(
+            centre / 0.35 - DVec3::Z * m(0.008),
+            -DVec3::Z,
+            &[(0.0, m(0.02)), (m(0.006), m(0.018)), (m(0.012), m(0.0))],
+            12,
+            true,
+        ),
+    );
 }
 
 /// The flashing-light signal: a 114 mm aluminium mast on its foundation,
@@ -527,14 +501,7 @@ fn crossing_signal(down: bool) -> Fixture {
     );
     let mut black = Body::default();
     let mut lenses = Body::default();
-    let mut white = Body::default();
-    let mut ink = Body::default();
-    crossbuck(
-        DVec3::new(0.0, 4.05, -0.07),
-        &mut metal,
-        &mut white,
-        &mut ink,
-    );
+    crossbuck(DVec3::new(0.0, 4.05, -0.07), &mut metal, &mut parts);
     // The bell on top.
     shapes::add(
         &mut black,
@@ -685,14 +652,6 @@ fn crossing_signal(down: bool) -> Fixture {
     );
     put(&mut parts, lens(lenses));
     put(&mut parts, lens(arm_lenses));
-    put(
-        &mut parts,
-        Part::new("CrossbuckFaces", white, Material::SmoothPlastic, WHITE),
-    );
-    put(
-        &mut parts,
-        Part::new("CrossbuckInk", ink, Material::SmoothPlastic, BLACK),
-    );
     put(
         &mut parts,
         Part::new("CrossingGateRed", red, Material::Plastic, GATE_RED),
