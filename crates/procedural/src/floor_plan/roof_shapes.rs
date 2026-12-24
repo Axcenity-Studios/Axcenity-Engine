@@ -24,7 +24,7 @@ use super::*;
 /// left at 0, as a share of its peak's time in (`t`).
 const GAMBREL_BREAK: f32 = 0.4;
 const MANSARD_BREAK: f32 = 0.2;
-const DUTCH_BREAK: f32 = 0.3;
+const DUTCH_BREAK: f32 = 0.2;
 const CLIPPED_BREAK: f32 = 0.65;
 /// Degrees a gambrel's and a mansard's lower slopes rise when their
 /// `LowerPitch` is left at 0.

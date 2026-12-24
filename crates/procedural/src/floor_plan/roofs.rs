@@ -600,6 +600,68 @@ pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
     }
 }
 
+/// A shed roof's edges: its low eave like a gable roof's (fascia, gutter,
+/// downspouts, soffit, `roof_edges::Eaves`), and a fascia board up each
+/// rake and along the high side, its feet cut upright against the back
+/// of the eave's fascia. `outline` is the walls' middles, `over` the
+/// slab's edge (the outline out past the walls by the overhang), `low`
+/// the eave's edge, `base` the walls' tops; `on_top` is how high the
+/// roof's top is over a point.
+fn shed_edges(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    roof: &Roof,
+    (outline, over, low, base): (&[Vec2], &[Vec2], usize, f32),
+    on_top: impl Fn(Vec2) -> f32,
+) {
+    let n = outline.len();
+    let half = plan.settings.wall_thickness / 2.0;
+    let o = roof.overhang.max(0.0);
+    if o <= 0.01 || over.len() != n {
+        return;
+    }
+    // Every edge but the low one ends at a rake, out past its wall by the
+    // overhang.
+    let ends: Vec<bool> = (0..n).map(|i| i != low).collect();
+    let amounts: Vec<f32> = ends
+        .iter()
+        .map(|&end| if end { half + o } else { half })
+        .collect();
+    let outer = grown(outline, &amounts);
+    let (a, b) = (outer[low], outer[(low + 1) % n]);
+    let inward = (b - a).normalize_or_zero().perp();
+    let edge_top = on_top(a - inward * o);
+    let rise = (on_top(a + inward) - on_top(a)).max(0.0);
+    let eaves = super::roof_edges::Eaves {
+        outer: &outer,
+        ends: &ends,
+        overhang: o,
+        top: edge_top,
+        base,
+        pitch: rise.atan(),
+        porch: false,
+    };
+    eaves.blocks(out, plan, roof);
+    if !roof.fascia {
+        return;
+    }
+    // Up the rake from the eave's end, along the high side and down the
+    // other rake: the slab's edge, the far way round from the eave.
+    let path: Vec<Vec3> = (1..=n)
+        .map(|k| over[(low + k) % n])
+        .map(|p| lift(p, on_top(p)))
+        .collect();
+    let cut = Vec3::new(inward.x, 0.0, inward.y).as_dvec3();
+    let how = axcenity_mesh_edit::profile::Sweep {
+        flip: true,
+        ends: Some([cut, cut]),
+        ..super::sweeps::open()
+    };
+    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let fascia = super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
+    out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
+}
+
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
 fn triangle(out: &mut Vec<Block>, name: &'static str, corners: [Vec3; 3], thick: f32, look: &Look) {
     let [a, b, c] = corners;
@@ -702,6 +764,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         &wall,
                     );
                 }
+                shed_edges(&mut out, plan, roof, (&outline, &over, low, top), |p| {
+                    height(inwards(p)) + lift_off
+                });
             }
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
