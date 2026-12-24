@@ -3424,25 +3424,6 @@ impl ClassName {
                 ("Height", Value::Number(4.0)),
                 // How far above the floor it starts (a door's is 0).
                 ("Sill", Value::Number(3.0)),
-                // A door's leaves: 0 (an open doorway), 1 or 2 (a pair).
-                ("Leaves", Value::Number(1.0)),
-                // A door's leaves have glass in them.
-                ("Glazed", Value::Bool(false)),
-                // The glass is split into panes this many across and up.
-                ("PanesAcross", Value::Number(1.0)),
-                ("PanesUp", Value::Number(1.0)),
-                // Which side a single leaf hangs on, seen from the side it
-                // opens away from.
-                ("Hinge", enum_item("PlanOpeningHinge", "Left")),
-                // Degrees a door's leaves stand open, into the room.
-                ("Open", Value::Number(0.0)),
-                // Swaps its inside and outside: which way a door opens and
-                // which side a window's ledge is on.
-                ("Flip", Value::Bool(false)),
-                ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
-                // A model file stretched over the opening instead of the
-                // built-in frame, leaves and glass.
-                ("Model", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space

@@ -8,7 +8,7 @@ description: "Inside a FloorPlan: a door, window or plain opening cut into its W
 Instance.new("PlanOpening")
 ```
 
-Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame, a window a frame, a sill and glass. Its parts are made again on every device whenever the plan changes and are never saved.
 
 It also has every member of [Instance](Instance.md).
 
@@ -61,76 +61,4 @@ PlanOpening.Sill: number
 ```
 
 How far above the floor its hole starts, in units. A door's is 0.
-
-#### Leaves
-
-```luau
-PlanOpening.Leaves: number
-```
-
-A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
-
-#### Glazed
-
-```luau
-PlanOpening.Glazed: boolean
-```
-
-Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
-
-#### PanesAcross
-
-```luau
-PlanOpening.PanesAcross: number
-```
-
-How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.
-
-#### PanesUp
-
-```luau
-PlanOpening.PanesUp: number
-```
-
-How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
-
-#### Hinge
-
-```luau
-PlanOpening.Hinge: any
-```
-
-Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
-
-#### Open
-
-```luau
-PlanOpening.Open: number
-```
-
-Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.
-
-#### Flip
-
-```luau
-PlanOpening.Flip: boolean
-```
-
-Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
-
-#### LeafColor
-
-```luau
-PlanOpening.LeafColor: Color
-```
-
-The colour of a door's leaves.
-
-#### Model
-
-```luau
-PlanOpening.Model: string
-```
-
-A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 

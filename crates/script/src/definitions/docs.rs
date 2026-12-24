@@ -4174,51 +4174,6 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How far above the floor its hole starts, in units. A door's is 0.",
     ),
     (
-        ClassName::PlanOpening,
-        "Leaves",
-        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Glazed",
-        "Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "PanesAcross",
-        "How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "PanesUp",
-        "How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Hinge",
-        "Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Open",
-        "Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Flip",
-        "Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "LeafColor",
-        "The colour of a door's leaves.",
-    ),
-    (
-        ClassName::PlanOpening,
-        "Model",
-        "A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.",
-    ),
-    (
         ClassName::PlanRoom,
         "Point",
         "A point inside the room on its FloorPlan, in units: the room is the smallest space the walls close round it. Where no walls close round it, it makes nothing.",
@@ -7620,7 +7575,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanOpening => {
-            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame, a window a frame, a sill and glass. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoom => {
             "Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on. Its parts are made again on every device whenever the plan changes and are never saved."

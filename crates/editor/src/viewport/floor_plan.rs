@@ -20,9 +20,7 @@
 //! to corners. The app makes each change ([`PlanAction`]) one undo step.
 
 use axcenity_core::{ClassName, InstanceId, World};
-use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, inside_side, plan_of,
-};
+use axcenity_procedural::floor_plan::{OpeningKind, Plan, plan_of};
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
@@ -184,9 +182,6 @@ pub struct PlanInput {
     hover_opening: Option<(InstanceId, f32)>,
     /// A drag was let go this frame, which ends its undo step.
     released: bool,
-    /// The preset (its place in `PRESETS`) the Door, Window and Opening
-    /// tools make, in that order.
-    pub presets: [usize; 3],
 }
 
 impl Default for PlanInput {
@@ -201,8 +196,6 @@ impl Default for PlanInput {
             hover: None,
             hover_opening: None,
             released: false,
-            presets: [OpeningKind::Door, OpeningKind::Window, OpeningKind::Opening]
-                .map(|kind| Preset::of_kind(kind).next().map_or(0, |(i, _)| i)),
         }
     }
 }
@@ -252,24 +245,6 @@ fn distance_to_segment(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
 }
 
 impl PlanInput {
-    /// The preset the `kind` tool makes.
-    pub fn preset(&self, kind: OpeningKind) -> &'static Preset {
-        let picked = &PRESETS[self.presets[slot(kind)].min(PRESETS.len() - 1)];
-        if picked.kind == kind {
-            picked
-        } else {
-            Preset::of_kind(kind)
-                .next()
-                .expect("every kind has presets")
-                .1
-        }
-    }
-
-    /// Makes the `kind` tool make `PRESETS[index]`.
-    pub fn pick_preset(&mut self, kind: OpeningKind, index: usize) {
-        self.presets[slot(kind)] = index;
-    }
-
     /// Forgets a run of walls or a drag, as when the tool changes.
     pub fn stop(&mut self) {
         self.chain = None;
@@ -725,47 +700,6 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     );
 }
 
-/// Where `kind`'s tool keeps its preset in `PlanInput::presets`.
-fn slot(kind: OpeningKind) -> usize {
-    match kind {
-        OpeningKind::Door => 0,
-        OpeningKind::Window => 1,
-        OpeningKind::Opening => 2,
-    }
-}
-
-/// Each leaf of the door `opening` as drawn on the plan: its hinge (on the
-/// inside face of the wall), the way it reaches when shut, how far, and
-/// the way it opens.
-pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<(Vec2, Vec2, f32, Vec2)> {
-    let (Some(hole), Some(wall)) = (
-        plan.hole(opening),
-        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
-    ) else {
-        return Vec::new();
-    };
-    let leaves = opening.leaves.min(2);
-    if leaves == 0 {
-        return Vec::new();
-    }
-    let d = wall.direction();
-    let side = inside_side(plan, layout, opening);
-    let n = d.perp() * side;
-    let width = hole.to - hole.from;
-    let reach = width / f32::from(leaves);
-    let face = wall.start + d * (hole.from + hole.to) / 2.0 + n * (wall.thickness / 2.0);
-    // Seen from outside, looking in, its left is this way.
-    let left = d * side;
-    let mut out = Vec::new();
-    if leaves == 2 || !opening.hinge_right {
-        out.push((face + left * width / 2.0, -left, reach, n));
-    }
-    if leaves == 2 || opening.hinge_right {
-        out.push((face - left * width / 2.0, left, reach, n));
-    }
-    out
-}
-
 fn length_text(length: f32) -> String {
     let text = format!("{length:.2}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -830,28 +764,6 @@ pub fn paint(
         {
             painter.circle_filled(at, 4.0, color);
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
-        }
-    }
-    // Doors: each leaf's swing, as on a drawn plan.
-    let layout = Layout::of(&plan);
-    for opening in &plan.openings {
-        if opening.kind != OpeningKind::Door || opening.model.is_some() {
-            continue;
-        }
-        for (hinge, towards, reach, n) in swings(&plan, &layout, opening) {
-            let points: Vec<egui::Pos2> = (0..=12)
-                .filter_map(|step| {
-                    let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 12.0;
-                    let (sin, cos) = angle.sin_cos();
-                    let at = hinge + (towards * cos + n * sin) * reach;
-                    screen.point(plan.to_world(at, lift))
-                })
-                .collect();
-            let stroke = egui::Stroke::new(1.5, DOOR_COLOR);
-            painter.add(egui::Shape::line(points, stroke));
-            if let Some(segment) = line(hinge, hinge + n * reach) {
-                painter.line_segment(segment, stroke);
-            }
         }
     }
     // Corners.
@@ -920,8 +832,7 @@ pub fn paint(
     if let (Some((wall_id, offset)), Some(kind)) = (input.hover_opening, input.tool.opening())
         && let Some(wall) = plan.walls.iter().find(|w| w.id == wall_id)
     {
-        let preset = input.preset(kind);
-        let (width, height, sill) = (preset.width, preset.height, preset.sill);
+        let (width, height, sill) = kind.defaults();
         let width = width.min(wall.length());
         let middle = offset.clamp(width / 2.0, wall.length() - width / 2.0);
         let top = (sill + height).min(wall.height);
@@ -1138,53 +1049,5 @@ mod tests {
         assert!(moves.iter().all(|(_, at)| *at == Vec2::new(14.0, 2.0)));
         frame(&ctx, &mut input, &world, plan, vec![button(to, false)]);
         assert!(input.take_released());
-    }
-
-    #[test]
-    fn a_doors_swing_is_drawn_into_the_room_from_its_hinge() {
-        let mut world = World::new();
-        let plan = world.create(ClassName::FloorPlan).unwrap();
-        world.set_parent(plan, Some(world.workspace())).unwrap();
-        let corners = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)];
-        let mut walls = Vec::new();
-        for i in 0..4 {
-            let (a, b) = (corners[i], corners[(i + 1) % 4]);
-            let wall = world.create(ClassName::PlanWall).unwrap();
-            world
-                .set_property(wall, "Start", Value::Vector2(Vector2::new(a.0, a.1)))
-                .unwrap();
-            world
-                .set_property(wall, "End", Value::Vector2(Vector2::new(b.0, b.1)))
-                .unwrap();
-            world.set_parent(wall, Some(plan)).unwrap();
-            walls.push(wall);
-        }
-        let door = world.create(ClassName::PlanOpening).unwrap();
-        world.set_parent(door, Some(plan)).unwrap();
-        world
-            .set_property(door, "Wall", Value::Instance(Some(walls[0])))
-            .unwrap();
-        for (name, value) in Preset::of_kind(OpeningKind::Door)
-            .next()
-            .unwrap()
-            .1
-            .properties()
-        {
-            world.set_property(door, name, value).unwrap();
-        }
-        world
-            .set_property(door, "Offset", Value::Number(10.0))
-            .unwrap();
-        let read = Plan::of(&world, plan).unwrap();
-        let layout = Layout::of(&read);
-        let swings = swings(&read, &layout, &read.openings[0]);
-        assert_eq!(swings.len(), 1);
-        let (hinge, towards, reach, n) = swings[0];
-        // Hung on the left seen from outside (+x looking in), opening
-        // into the house (+y on the plan).
-        assert!((hinge - Vec2::new(12.0, 0.5)).length() < 1e-3, "{hinge}");
-        assert!((towards - Vec2::NEG_X).length() < 1e-3, "{towards}");
-        assert!((n - Vec2::Y).length() < 1e-3, "{n}");
-        assert!((reach - 4.0).abs() < 1e-3);
     }
 }

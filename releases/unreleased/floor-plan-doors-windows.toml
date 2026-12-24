@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: proper doors and windows with presets"
-details = "Doors on a Floor Plan get real leaves: one or a pair, solid with panels or glazed, hung on the side you pick and standing open into the room as far as you like. Windows split into panes and get a ledge outside. Pick a preset (Panel Door, French Doors, Six Panes, Picture window and more) before you click a wall, or select openings and click a preset, Flip or Swap Hinge to rebuild them. Set an opening's Model to stretch your own model file over it instead."
-features = ["editor.floor-plans"]
-prs = [1016]

@@ -2,16 +2,13 @@
 //! Floor Plan panel over the Scene view, what its tools do
 //! (`viewport::floor_plan`), and Bake. Each change is one undo step: the
 //! walls a click or a Room drag adds (with the rooms they close), a
-//! corner's or wall's drag, an opening added or slid, a preset, Flip or
-//! Swap Hinge on the selected openings.
+//! corner's or wall's drag, an opening added or slid.
 
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
-use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, inner_point, smallest_round,
-};
+use axcenity_procedural::floor_plan::{Layout, OpeningKind, Plan, inner_point, smallest_round};
 use axcenity_render::glam::Vec2;
 
 impl EditorApp {
@@ -213,8 +210,7 @@ impl EditorApp {
     }
 
     /// A door, window or opening cut into `wall`, `offset` units along it,
-    /// built as the tool's preset, as one step. It's selected, so its size
-    /// can be changed.
+    /// as one step. It's selected, so its size can be changed.
     pub(super) fn add_plan_opening(
         &mut self,
         plan: InstanceId,
@@ -222,14 +218,26 @@ impl EditorApp {
         kind: OpeningKind,
         offset: f32,
     ) {
-        let preset = self.viewport.plan.preset(kind);
+        let (width, height, sill) = kind.defaults();
         let name = tree::unique_name(&self.world, plan, kind.name());
-        let mut properties = vec![
-            ("Wall", Value::Instance(Some(wall))),
-            ("Offset", Value::Number(f64::from(tidy(offset)))),
-        ];
-        properties.extend(preset.properties());
-        let opening = self.new_plan_item(ClassName::PlanOpening, &name, properties);
+        let opening = self.new_plan_item(
+            ClassName::PlanOpening,
+            &name,
+            vec![
+                ("Wall", Value::Instance(Some(wall))),
+                (
+                    "Kind",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "PlanOpeningKind".to_owned(),
+                        item: kind.name().to_owned(),
+                    }),
+                ),
+                ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ("Width", Value::Number(f64::from(width))),
+                ("Height", Value::Number(f64::from(height))),
+                ("Sill", Value::Number(f64::from(sill))),
+            ],
+        );
         self.place_in_plan(plan, vec![opening], format!("Add {name}"));
         self.select_from_viewport(Some(opening));
     }
@@ -292,16 +300,6 @@ impl EditorApp {
             return;
         };
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        // The selected openings, which the presets and Flip change.
-        let chosen: Vec<Opening> = Plan::of(&self.world, plan)
-            .map(|read| {
-                read.openings
-                    .into_iter()
-                    .filter(|opening| self.selection.contains(&opening.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut change = None;
         let input = &mut self.viewport.plan;
         let mut top_view = false;
         egui::Area::new(egui::Id::new("floor plan panel"))
@@ -355,51 +353,6 @@ impl EditorApp {
                                 top_view = true;
                             }
                         });
-                        if let Some(kind) = input.tool.opening() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Make");
-                                for (index, preset) in Preset::of_kind(kind) {
-                                    let on = std::ptr::eq(input.preset(kind), preset);
-                                    if ui.selectable_label(on, preset.name).clicked() {
-                                        input.pick_preset(kind, index);
-                                    }
-                                }
-                            });
-                        } else if input.tool == PlanTool::Select
-                            && let Some(first) = chosen.first()
-                        {
-                            ui.horizontal_wrapped(|ui| {
-                                for (index, preset) in Preset::of_kind(first.kind) {
-                                    let on = chosen
-                                        .iter()
-                                        .filter(|o| o.kind == first.kind)
-                                        .all(|o| preset.matches(o));
-                                    if ui
-                                        .selectable_label(on, preset.name)
-                                        .tip("Build the selected openings this way.")
-                                        .clicked()
-                                    {
-                                        change = Some(OpeningChange::Preset(index));
-                                    }
-                                }
-                                ui.separator();
-                                if ui
-                                    .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
-                                    .tip("Swap inside and outside: which way a door opens, which side a window's ledge is on.")
-                                    .clicked()
-                                {
-                                    change = Some(OpeningChange::Flip);
-                                }
-                                if first.kind == OpeningKind::Door
-                                    && ui
-                                        .button(theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Swap Hinge"))
-                                        .tip("Hang a single door leaf on its other side.")
-                                        .clicked()
-                                {
-                                    change = Some(OpeningChange::SwapHinge);
-                                }
-                            });
-                        }
                         ui.label(
                             egui::RichText::new(input.tool.hint())
                                 .small()
@@ -410,52 +363,6 @@ impl EditorApp {
         if top_view {
             self.look_down_at_plan(plan);
         }
-        if let Some(change) = change {
-            self.change_openings(&chosen, change);
-        }
-    }
-
-    /// Builds `openings` as a preset, or flips them or swaps their hinge,
-    /// as one undo step.
-    pub(super) fn change_openings(&mut self, openings: &[Opening], change: OpeningChange) {
-        let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-        for opening in openings {
-            let list: Vec<Edit> = match change {
-                OpeningChange::Preset(index) if PRESETS[index].kind == opening.kind => PRESETS
-                    [index]
-                    .properties()
-                    .into_iter()
-                    .map(|(name, value)| Edit::Property(name, value))
-                    .collect(),
-                OpeningChange::Preset(_) => continue,
-                OpeningChange::Flip => vec![Edit::Property("Flip", Value::Bool(!opening.flip))],
-                OpeningChange::SwapHinge => vec![Edit::Property(
-                    "Hinge",
-                    Value::EnumItem(axcenity_core::EnumItem {
-                        enum_name: "PlanOpeningHinge".to_owned(),
-                        item: if opening.hinge_right { "Left" } else { "Right" }.to_owned(),
-                    }),
-                )],
-            };
-            edits.push((opening.id, list));
-        }
-        let Some(&(first, _)) = edits.first() else {
-            return;
-        };
-        let who = if edits.len() == 1 {
-            self.world
-                .get(first)
-                .map_or(String::new(), |i| i.name().to_owned())
-        } else {
-            format!("{} Openings", edits.len())
-        };
-        let (key, label) = match change {
-            OpeningChange::Preset(index) => ("Kind", format!("Make {who} {}", PRESETS[index].name)),
-            OpeningChange::Flip => ("Flip", format!("Flip {who}")),
-            OpeningChange::SwapHinge => ("Hinge", format!("Swap Hinge of {who}")),
-        };
-        self.change_many(Field::Property(key), label, edits);
-        self.generate_frame();
     }
 
     /// Turns the camera to look straight down at all of `plan`.
@@ -481,15 +388,6 @@ impl EditorApp {
         let eye = center + axcenity_render::glam::Vec3::new(0.0, size * 1.2, 0.01);
         self.viewport.look_at(eye, center);
     }
-}
-
-/// What the Floor Plan panel does to the selected openings.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum OpeningChange {
-    /// Builds them as `PRESETS[index]` (those of its kind).
-    Preset(usize),
-    Flip,
-    SwapHinge,
 }
 
 fn tidy(value: f32) -> f32 {

@@ -9,9 +9,7 @@ use super::tests::inserted;
 use super::*;
 use crate::properties::Edit;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
-use axcenity_procedural::floor_plan::{OpeningKind, PRESETS, Plan};
-
-use super::floor_plans::OpeningChange;
+use axcenity_procedural::floor_plan::OpeningKind;
 
 fn children_of(app: &EditorApp, plan: InstanceId, class: ClassName) -> Vec<InstanceId> {
     app.world
@@ -133,15 +131,8 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
         instance.property("Wall"),
         Some(&Value::Instance(Some(walls[0])))
     );
-    // Its frame (two sides and a head) and the first preset's leaf.
-    let named = |name: &str| {
-        instance
-            .children()
-            .iter()
-            .filter(|&&id| app.world.get(id).unwrap().name() == name)
-            .count()
-    };
-    assert_eq!((named("Frame"), named("Leaf")), (3, 1));
+    // Its frame: two sides and a head.
+    assert_eq!(instance.children().len(), 3);
     assert_eq!(app.floor_plan_editing(), Some(plan));
     // A part a wall made edits the plan too.
     let part = app.world.get(walls[1]).unwrap().children()[0];
@@ -174,86 +165,4 @@ fn baking_any_wall_bakes_the_whole_plan_into_one_model() {
     app.undo();
     app.generate_frame();
     assert_eq!(children_of(&app, plan, ClassName::PlanWall).len(), 4);
-}
-
-fn preset_index(name: &str) -> usize {
-    PRESETS.iter().position(|p| p.name == name).unwrap()
-}
-
-#[test]
-fn the_door_tool_makes_the_preset_picked_in_the_panel() {
-    let mut app = EditorApp::new(None);
-    let plan = inserted(&mut app, Insertable::FloorPlan, None);
-    square(&mut app, plan);
-    let walls = children_of(&app, plan, ClassName::PlanWall);
-    app.viewport
-        .plan
-        .pick_preset(OpeningKind::Door, preset_index("Double Doors"));
-    app.plan_action(PlanAction::AddOpening {
-        plan,
-        wall: walls[0],
-        kind: OpeningKind::Door,
-        offset: 10.0,
-    });
-    let door = app.selected.unwrap();
-    let instance = app.world.get(door).unwrap();
-    assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
-    assert_eq!(instance.property("Width"), Some(&Value::Number(6.0)));
-    // A window tool keeps its own preset.
-    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Single");
-}
-
-#[test]
-fn a_preset_or_a_flip_changes_the_selected_openings_in_one_step() {
-    let mut app = EditorApp::new(None);
-    let plan = inserted(&mut app, Insertable::FloorPlan, None);
-    square(&mut app, plan);
-    let walls = children_of(&app, plan, ClassName::PlanWall);
-    for wall in [walls[0], walls[2]] {
-        app.plan_action(PlanAction::AddOpening {
-            plan,
-            wall,
-            kind: OpeningKind::Door,
-            offset: 10.0,
-        });
-        app.history.seal();
-    }
-    let doors = children_of(&app, plan, ClassName::PlanOpening);
-    let read = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().openings;
-    app.change_openings(
-        &read(&app),
-        OpeningChange::Preset(preset_index("French Doors")),
-    );
-    app.history.seal();
-    assert_eq!(
-        app.history.undo_label(),
-        Some("Make 2 Openings French Doors")
-    );
-    assert!(read(&app).iter().all(|o| o.glazed && o.leaves == 2));
-    let glass = |app: &EditorApp| {
-        app.world
-            .get(doors[0])
-            .unwrap()
-            .children()
-            .iter()
-            .filter(|&&id| app.world.get(id).unwrap().name() == "Glass")
-            .count()
-    };
-    // Two leaves, four panes up each.
-    assert_eq!(glass(&app), 8);
-
-    let first = read(&app)[0].clone();
-    app.change_openings(&[first], OpeningChange::Flip);
-    app.history.seal();
-    assert_eq!(app.history.undo_label(), Some("Flip Door"));
-    assert!(read(&app)[0].flip && !read(&app)[1].flip);
-
-    app.undo();
-    app.undo();
-    assert!(
-        read(&app)
-            .iter()
-            .all(|o| !o.glazed && o.leaves == 1 && !o.flip)
-    );
-    assert_eq!(glass(&app), 0);
 }

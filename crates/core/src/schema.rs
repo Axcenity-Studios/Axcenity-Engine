@@ -137,11 +137,6 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningKind",
         items: &["Door", "Window", "Opening"],
     },
-    // Which side a PlanOpening's door leaf hangs on (world building).
-    PropertyEnum {
-        name: "PlanOpeningHinge",
-        items: &["Left", "Right"],
-    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

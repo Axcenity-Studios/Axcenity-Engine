@@ -147,8 +147,7 @@
               "Offset": 6,
               "Width": 4,
               "Height": 7.5,
-              "Sill": 0,
-              "Open": 55
+              "Sill": 0
             }
           },
           {
@@ -164,9 +163,7 @@
               "Offset": 19,
               "Width": 5,
               "Height": 4,
-              "Sill": 3,
-              "PanesAcross": 3,
-              "PanesUp": 2
+              "Sill": 3
             }
           },
           {
@@ -182,8 +179,7 @@
               "Offset": 26,
               "Width": 3,
               "Height": 4,
-              "Sill": 3,
-              "PanesAcross": 2
+              "Sill": 3
             }
           },
           {
@@ -199,9 +195,7 @@
               "Offset": 15,
               "Width": 4,
               "Height": 4,
-              "Sill": 3,
-              "PanesAcross": 2,
-              "PanesUp": 2
+              "Sill": 3
             }
           },
           {
@@ -233,10 +227,7 @@
               "Offset": 5,
               "Width": 3.5,
               "Height": 7.5,
-              "Sill": 0,
-              "Glazed": true,
-              "PanesUp": 3,
-              "Open": 30
+              "Sill": 0
             }
           },
           {
@@ -252,8 +243,7 @@
               "Offset": 15,
               "Width": 3.5,
               "Height": 7.5,
-              "Sill": 0,
-              "Open": 90
+              "Sill": 0
             }
           },
           {
@@ -270,25 +260,6 @@
               "Width": 5,
               "Height": 8,
               "Sill": 0
-            }
-          },
-          {
-            "class": "PlanOpening",
-            "name": "GardenDoors",
-            "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Back"
-              ],
-              "Kind": "PlanOpeningKind.Door",
-              "Offset": 8,
-              "Width": 6,
-              "Height": 7.5,
-              "Sill": 0,
-              "Leaves": 2,
-              "Glazed": true,
-              "PanesUp": 4
             }
           },
           {

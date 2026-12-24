@@ -12,8 +12,8 @@
 //! triangles its mitred ends add); a hub is wedge pairs.
 //!
 //! A PlanOpening cuts a hole `Width` by `Height` from `Sill` above the
-//! floor in its `Wall`, `Offset` units along it, and makes a frame with
-//! door leaves or window panes in it ([`openings`]). A PlanRoom finds the smallest space the
+//! floor in its `Wall`, `Offset` units along it, and makes a frame (and a
+//! pane of glass, for a window). A PlanRoom finds the smallest space the
 //! walls close round its `Point` ([`Layout::room`]) and lays a floor
 //! there, and a ceiling if asked.
 //!
@@ -27,9 +27,6 @@ use glam::{Quat, Vec2, Vec3};
 use crate::building::{Block, Look, area, shrink, slab_blocks, triangle_wedges, triangulate};
 use crate::rotation_from_orientation;
 use crate::v3;
-
-mod openings;
-pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -134,19 +131,6 @@ pub struct Opening {
     pub width: f32,
     pub height: f32,
     pub sill: f32,
-    /// A door's leaves: 0, 1 or 2.
-    pub leaves: u8,
-    pub glazed: bool,
-    /// Panes of glass across and up.
-    pub panes: (u32, u32),
-    /// A single leaf hangs on the right, seen from outside.
-    pub hinge_right: bool,
-    /// Radians a door's leaves stand open.
-    pub open: f32,
-    pub flip: bool,
-    pub leaf_color: Color3,
-    /// A model file stretched over it instead of its frame.
-    pub model: Option<String>,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -290,25 +274,6 @@ impl Plan {
                     width: number(item, "Width", 4.0).max(0.1),
                     height: number(item, "Height", 4.0).max(0.1),
                     sill: number(item, "Sill", 0.0).max(0.0),
-                    leaves: number(item, "Leaves", 1.0).clamp(0.0, 2.0).round() as u8,
-                    glazed: flag(item, "Glazed", false),
-                    panes: (
-                        number(item, "PanesAcross", 1.0).clamp(1.0, 12.0).round() as u32,
-                        number(item, "PanesUp", 1.0).clamp(1.0, 12.0).round() as u32,
-                    ),
-                    hinge_right: matches!(
-                        item.property("Hinge"),
-                        Some(Value::EnumItem(hinge)) if hinge.item == "Right"
-                    ),
-                    open: number(item, "Open", 0.0).clamp(0.0, 120.0).to_radians(),
-                    flip: flag(item, "Flip", false),
-                    leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
-                    model: match item.property("Model") {
-                        Some(Value::String(model)) if !model.trim().is_empty() => {
-                            Some(model.trim().to_owned())
-                        }
-                        _ => None,
-                    },
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -942,6 +907,63 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         }
     }
     out.truncate(MAX_BLOCKS);
+    out
+}
+
+/// What `opening` makes, on the plan: a frame round its hole, and glass
+/// for a window. A plain opening makes nothing; it only cuts its hole.
+pub fn opening_blocks(plan: &Plan, opening: &Opening) -> Vec<Block> {
+    let Some(hole) = plan.hole(opening) else {
+        return Vec::new();
+    };
+    let Some(index) = opening.wall.and_then(|id| plan.wall_index(id)) else {
+        return Vec::new();
+    };
+    if opening.kind == OpeningKind::Opening {
+        return Vec::new();
+    }
+    let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
+    let depth = plan.walls[index].thickness + FRAME_PROUD * 2.0;
+    let frame = FRAME.min((hole.to - hole.from) / 4.0);
+    let mut out = Vec::new();
+    let mut piece =
+        |name: &'static str, span: (f32, f32), height: (f32, f32), depth: f32, look: &Look| {
+            let ((from, to), (bottom, top)) = (span, height);
+            if to - from < 0.01 || top - bottom < 0.01 {
+                return;
+            }
+            let (center, rotation) = plan.on_wall(index, (from + to) / 2.0, (bottom + top) / 2.0);
+            out.push(Block {
+                name,
+                center,
+                rotation,
+                size: Vec3::new(to - from, top - bottom, depth),
+                look: look.clone(),
+            });
+        };
+    let (from, to) = (hole.from, hole.to);
+    let head = (hole.top - frame).max(hole.sill);
+    piece(
+        "Frame",
+        (from, from + frame),
+        (hole.sill, head),
+        depth,
+        &trim,
+    );
+    piece("Frame", (to - frame, to), (hole.sill, head), depth, &trim);
+    piece("Frame", (from, to), (head, hole.top), depth, &trim);
+    if opening.kind == OpeningKind::Window {
+        let bottom = (hole.sill + frame).min(head);
+        piece("Frame", (from, to), (hole.sill, bottom), depth, &trim);
+        let glass = part(Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6);
+        piece(
+            "Glass",
+            (from + frame, to - frame),
+            (bottom, head),
+            GLASS,
+            &glass,
+        );
+    }
     out
 }
 
