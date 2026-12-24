@@ -120,6 +120,9 @@ faer = { version = "0.22", default-features = false, features = ["std", "sparse"
 # Draws text into Axcenity XR's in-headset panel (CPU, pure Rust), Apache-2.0.
 # The release egui already uses.
 ab_glyph = "0.2"
+# Fills road sign faces' shapes with smooth edges (`procedural`'s signs);
+# the coverage rasterizer ab_glyph draws glyphs with, Apache-2.0.
+ab_glyph_rasterizer = "0.1"
 glam = "0.34"
 # GPU text for the game's UI. 0.12 is the release for wgpu 30: upgrade it with wgpu.
 glyphon = "0.12"

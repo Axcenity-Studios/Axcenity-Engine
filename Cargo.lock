@@ -1307,6 +1307,8 @@ dependencies = [
 name = "axcenity-procedural"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "ab_glyph",
+ "ab_glyph_rasterizer",
  "axcenity-assets",
  "axcenity-core",
  "axcenity-mesh-edit",

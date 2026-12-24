@@ -54,6 +54,8 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_gutter_layout_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -102,6 +104,9 @@ mod roads;
 mod roads_tests;
 pub mod route;
 mod scatter;
+pub mod signs;
+#[cfg(test)]
+mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
@@ -286,6 +291,7 @@ impl Generators {
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 ClassName::TerrainPath => roads::make_road(world, assets, id),
+                ClassName::RoadSign => signs::make_sign(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),

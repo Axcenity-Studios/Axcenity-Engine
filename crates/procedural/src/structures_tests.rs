@@ -517,7 +517,10 @@ fn a_road_on_the_ground_lays_no_structure() {
     assert!(structure(&world, path).is_empty());
     assert!(!structures::reads_ground(&world, path));
     update(&mut world);
-    assert_eq!(made(&world, path), ["Surface"]);
+    // (Its 240 units are cut into stretches, all of them surface.)
+    let mut names = made(&world, path);
+    names.dedup();
+    assert_eq!(names, ["Surface"]);
 }
 
 #[test]

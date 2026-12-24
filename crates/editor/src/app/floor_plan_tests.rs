@@ -908,8 +908,9 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     assert_eq!(app.history.undo_label(), Some("Add Skylight"));
     let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
     assert_eq!(app.selected, Some(light));
-    // A curb of four sides and its glass.
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    // A curb of four sides, its glass and the eight flashing sheets
+    // round it.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
     app.plan_action(PlanAction::SetStairPoints(vec![(
         (light, true),
         Vec2::new(10.0, 16.0),
@@ -920,7 +921,7 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         app.world.get(light).unwrap().property("Point"),
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
 }
 
 #[test]
@@ -1044,7 +1045,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
             .collect()
     };
     let made = names(&app);
-    for name in ["Deck", "Column", "Beam", "Roof", "Gutter"] {
+    // No Gutter: under Automatic a porch's eave this short drips off.
+    for name in ["Deck", "Column", "Beam", "Roof"] {
         assert!(made.iter().any(|n| n == name), "{name}: {made:?}");
     }
     app.plan_action(PlanAction::SetStairPoints(vec![(
