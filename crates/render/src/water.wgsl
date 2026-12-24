@@ -923,7 +923,10 @@ fn stir_hash(cell: vec2<i32>) -> f32 {
     return 0.5 + 0.5 * water_hash(cell);
 }
 fn water_stirs(rest: vec2<f32>, time: f32, look: WaterLook, footprint: f32) -> vec2<f32> {
-    let fine = smoothstep(1.5 * footprint, 4.0 * footprint, WATER_STIR_WAVE);
+    // Gone before a ripple is only a few pixels long: drawn down to 1.5
+    // footprints, their crests flickered between pixels as sun glints over
+    // the swamp's mid-ground (the round 10 shots).
+    let fine = smoothstep(3.0 * footprint, 8.0 * footprint, WATER_STIR_WAVE);
     if look.disturbance <= 0.0 || fine <= 0.0 {
         return vec2<f32>(0.0);
     }
