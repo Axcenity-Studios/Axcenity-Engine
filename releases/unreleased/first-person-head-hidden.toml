@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "In first person you no longer see the inside of your own head"
+details = "With the camera at the character's eyes (a first-person controller, or a third-person camera zoomed all the way in), looking up or around showed the inside of the forehead, the brows and the hair. Your own head is now hidden from your camera while your arms, body and legs stay in view. Your shadow and reflections still have a head, and other players still see all of you. Games whose scripts hold the camera, and VR, are unchanged."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

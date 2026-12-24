@@ -2062,7 +2062,9 @@ fn plan_part<'a>(
         let (center, radius) = shape_bounds.sphere(item.transform);
         // A swaying plant reaches past where it rests.
         let sphere = (center, radius + item.sway.map_or(0.0, |sway| sway.reach()));
-        let mut visible = view.touches(sphere);
+        // One drawn only into shadows is planned as a caster alone
+        // (`DrawList::shadow_only`).
+        let mut visible = draw.seen && view.touches(sphere);
         if visible && occluders.is_some_and(|depth| depth.hides(sphere)) {
             visible = false;
             part.hidden += 1;
