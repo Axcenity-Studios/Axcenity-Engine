@@ -462,3 +462,61 @@ fn the_sketch_draws_no_lines_among_leaves_but_their_outline() {
         "the leaves' lines over each other are still drawn ({leaves} dark pixels, {solid} solid)"
     );
 }
+
+/// Specks draw no line: a row of studs a few pixels across, far off, is
+/// left as clay, as the tiny sides of road paint are, while a block beside
+/// them keeps its outline.
+#[test]
+fn the_sketch_draws_no_lines_round_specks() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let mut items = vec![big_block_at(Vec3::new(0.0, 2.0, -14.0))];
+    // Studs 0.4 units across, about three pixels each, five or so apart:
+    // a row of specks, not a line.
+    for i in -4..=4 {
+        let at = Vec3::new(i as f32 * 1.2, -2.6, -14.0);
+        items.push(DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::splat(0.4),
+                glam::Quat::IDENTITY,
+                at,
+            ),
+            ..big_block_at(at)
+        });
+    }
+    let mut list = list_of(items);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-specks.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    // The block's outline: its top edge down the middle column.
+    let darkest = (0..64).map(|y| brightness(64, y)).min().unwrap();
+    assert!(
+        darkest < 120,
+        "the block lost its outline: darkest {darkest}"
+    );
+    // The studs, below it: clay, never ink.
+    let band = || (74..90).flat_map(|y| (16..112).map(move |x| (x, y)));
+    let studs = band().map(|(x, y)| brightness(x, y)).min().unwrap();
+    let clay = band().filter(|&(x, y)| brightness(x, y) < 235).count();
+    assert!(
+        clay > 20,
+        "no studs in the picture ({clay} pixels off the paper)"
+    );
+    assert!(studs > 150, "the studs are inked: darkest {studs}");
+}

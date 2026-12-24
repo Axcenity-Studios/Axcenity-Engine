@@ -46,6 +46,15 @@ const DIRECTIONS: i32 = 32;
 // (leaves, grass cards), 0 where nothing was drawn.
 const DRAWN: f32 = 0.25;
 const LEAF: f32 = 0.5;
+// The smallest gap between leaves, in pixels, that a line is drawn round.
+const GAP: i32 = 4;
+// The narrowest crack, in pixels, a line is drawn round: a seam a pixel
+// wide between two pieces of road, seen far off, isn't an edge.
+const CRACK: i32 = 2;
+// How far, in pixels, a line must run on from any of its pixels: shorter,
+// it's a speck (the edge of a road paint seam far off, a stud) and draws
+// nothing.
+const SPECK: i32 = 6;
 const TAU: f32 = 6.2831853;
 
 // One triangle that covers the whole target.
@@ -77,15 +86,47 @@ fn facing(pixel: vec2<i32>) -> vec4<f32> {
     return textureLoad(capture_normal, clamp(pixel, vec2<i32>(0), last), 0);
 }
 
-// Whether the face at `next` turns away from `normal` and is still that
-// face at `beyond`, a few pixels on: a second face, not a sliver.
-fn crease_to(normal: vec4<f32>, next: vec4<f32>, beyond: vec4<f32>) -> bool {
-    if next.w < DRAWN || beyond.w < DRAWN || leafy(next) {
+// Whether the face at `next` turns away from `normal` and both are real
+// faces, not slivers: this pixel's face is still there at `own`, a couple
+// of pixels back, and the next one at `beyond`, a few pixels on. A sliver
+// a pixel or two across (the side of road paint, a far sidewalk joint, a
+// shingle step) draws no line.
+fn crease_to(normal: vec4<f32>, own: vec4<f32>, next: vec4<f32>, beyond: vec4<f32>) -> bool {
+    if own.w < DRAWN || next.w < DRAWN || beyond.w < DRAWN || leafy(next) {
         return false;
     }
     let turn = 1.0 - dot(normal.xyz, next.xyz);
-    let same_face = dot(next.xyz, beyond.xyz) > 1.0 - CREASE * 0.5;
-    return turn > CREASE && same_face;
+    let keeps = dot(normal.xyz, own.xyz) > 1.0 - CREASE * 0.5;
+    let goes_on = dot(next.xyz, beyond.xyz) > 1.0 - CREASE * 0.5;
+    return turn > CREASE && keeps && goes_on;
+}
+
+// Whether what lies past a leaf at `pixel`, `away` from it, is a real
+// gap: sky or a solid surface for GAP pixels on end. A tree's foliage
+// is drawn as one shape, outlined only round its outside and its big
+// gaps, never round the small holes between its leaves.
+fn clear_beyond(pixel: vec2<i32>, away: vec2<i32>) -> bool {
+    // As many pixels on a bigger picture as on a 1080 one.
+    let gap = max(GAP, i32(round(f32(GAP) * sketch.settings.w)));
+    for (var step = 1; step <= gap; step++) {
+        if leafy(facing(pixel + away * step)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether what's behind the outline at `pixel`, toward `away`, stays far
+// behind for CRACK pixels: a crack a pixel wide shows something far off
+// through it, then the same surface again.
+fn far_beyond(pixel: vec2<i32>, away: vec2<i32>, center: f32) -> bool {
+    let crack = max(CRACK, i32(round(f32(CRACK) * sketch.settings.w)));
+    for (var step = 2; step <= crack; step++) {
+        if nearness(pixel + away * step) > center * (1.0 - DEPTH_EDGE) {
+            return false;
+        }
+    }
+    return true;
 }
 
 @fragment
@@ -110,35 +151,76 @@ fn fs_lines(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         let bend = ahead + behind - 2.0 * center;
         // Leaves in front of leaves draw no line, or a tree would be
         // nothing but ink: a tree's outline is against the sky or a
-        // solid surface behind it.
-        let far = select(pixel - axes[i], pixel + axes[i], ahead < behind);
-        let among_leaves = leafy(normal) && leafy(facing(far));
-        if bend < -DEPTH_EDGE * center && !among_leaves {
+        // solid surface behind it, round its outside and its big gaps.
+        let away = select(-axes[i], axes[i], ahead < behind);
+        let among_leaves = leafy(normal) && !clear_beyond(pixel, away);
+        let crack = !far_beyond(pixel, away, center);
+        if bend < -DEPTH_EDGE * center && !among_leaves && !crack {
             line = OUTLINE_INK;
         }
     }
     if line < OUTLINE_INK && !leafy(normal) {
         // Creases against the four neighbors, marked on both sides: a
         // line's two pixels, so it never breaks up where the two faces
-        // turn to the camera about evenly. Only between two real faces:
-        // a sliver a pixel or so across (the side of road paint, a joint
-        // in a sidewalk, far away) has the same face on both sides of it,
-        // and drawing it would leave a dotted line.
+        // turn to the camera about evenly. Only between two real faces
+        // (`crease_to`).
         for (var i = 0; i < 4; i++) {
-            let next = facing(pixel + axes[i]);
-            let before = facing(pixel - axes[i]);
-            let beyond = facing(pixel + axes[i] * 3);
-            let behind = facing(pixel - axes[i] * 3);
-            // On the sliver itself, both sides are the one face it's cut in.
-            let sliver = next.w > DRAWN && before.w > DRAWN
-                && dot(next.xyz, before.xyz) > 1.0 - CREASE * 0.5
-                && 1.0 - dot(normal.xyz, next.xyz) > CREASE;
-            if !sliver && (crease_to(normal, next, beyond) || crease_to(normal, before, behind)) {
+            let axis = axes[i];
+            let ahead = crease_to(normal, facing(pixel - axis * 2), facing(pixel + axis), facing(pixel + axis * 3));
+            let behind = crease_to(normal, facing(pixel + axis * 2), facing(pixel - axis), facing(pixel - axis * 3));
+            if ahead || behind {
                 line = max(line, CREASE_INK);
             }
         }
     }
     return vec4<f32>(line, 0.0, 0.0, 0.0);
+}
+
+// Whether the mask is on a line at `pixel`.
+fn marked(pixel: vec2<i32>) -> bool {
+    let last = vec2<i32>(textureDimensions(line_mask)) - 1;
+    return textureLoad(line_mask, clamp(pixel, vec2<i32>(0), last), 0).r >= ON_LINE;
+}
+
+// The lines pass's mask without its specks: a pixel of a line is kept only
+// if the line runs on unbroken SPECK pixels from it, some way. A speck (the
+// tiny side of road paint seen far off, a stud) or a row of them doesn't,
+// and its ink would only be a row of blots.
+@fragment
+fn fs_specks(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let pixel = vec2<i32>(position.xy);
+    let own = textureLoad(line_mask, pixel, 0).r;
+    if own < ON_LINE {
+        return vec4<f32>(own, 0.0, 0.0, 0.0);
+    }
+    let speck = max(SPECK, i32(round(f32(SPECK) * sketch.settings.w)));
+    // Half the directions: a line runs both ways, so the walk goes both.
+    for (var i = 0; i < DIRECTIONS / 2; i++) {
+        let angle = f32(i) * TAU / f32(DIRECTIONS);
+        // Each step a whole row or column on, so SPECK steps reach SPECK
+        // pixels away whichever way the line slants.
+        let slant = vec2<f32>(cos(angle), sin(angle));
+        let way = slant / max(abs(slant.x), abs(slant.y));
+        let across = vec2<i32>(round(vec2<f32>(-slant.y, slant.x)));
+        var ahead = 0;
+        var behind = 0;
+        for (var k = 1; k <= speck; k++) {
+            // A pixel to either side counts too: a slanting line one
+            // pixel wide steps sideways as it goes.
+            let on = vec2<i32>(round(position.xy - 0.5 + way * f32(k)));
+            if ahead == k - 1 && (marked(on) || marked(on + across) || marked(on - across)) {
+                ahead = k;
+            }
+            let back = vec2<i32>(round(position.xy - 0.5 - way * f32(k)));
+            if behind == k - 1 && (marked(back) || marked(back + across) || marked(back - across)) {
+                behind = k;
+            }
+        }
+        if ahead + behind >= speck {
+            return vec4<f32>(own, 0.0, 0.0, 0.0);
+        }
+    }
+    return vec4<f32>(0.0);
 }
 
 // The mask at a point in pixels, blended between pixels.
