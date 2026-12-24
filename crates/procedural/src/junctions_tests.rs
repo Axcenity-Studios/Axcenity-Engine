@@ -631,3 +631,116 @@ fn stop_lines_stand_where_they_are_painted_across_the_lanes_coming_in() {
     );
     assert!(junctions::stop_lines(&world, minor).is_empty());
 }
+
+/// Every corner of `path`'s pieces named `name`, in world units.
+fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
+    let mut out = Vec::new();
+    for &child in world.get(path).unwrap().children() {
+        let part = world.get(child).unwrap();
+        if part.name() != name {
+            continue;
+        }
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            continue;
+        };
+        let model = assets.model_blocking(mesh).unwrap();
+        let vector = |n: &str| {
+            let v = part.property(n).and_then(Value::as_vector3).unwrap();
+            Vec3::new(v.x, v.y, v.z)
+        };
+        let (at, size) = (vector("Position"), vector("Size"));
+        for primitive in &model.primitives {
+            out.extend(
+                primitive
+                    .positions
+                    .iter()
+                    .map(|&p| Vec3::from(p) * size + at),
+            );
+        }
+    }
+    out
+}
+
+#[test]
+fn where_many_roads_meet_the_smaller_ones_share_corners_and_lay_none_inside_the_biggest() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let at = |degrees: f32| {
+        let r = degrees.to_radians();
+        (100.0 * r.cos(), 0.0, 100.0 * r.sin())
+    };
+    // Two streets crossing an avenue at one point: six legs, 60 degrees
+    // apart.
+    let major = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        30.0,
+        true,
+    );
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    let minors = [
+        road(&mut world, &[at(60.0), at(240.0)], 20.0, true),
+        road(&mut world, &[at(120.0), at(300.0)], 20.0, true),
+    ];
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The avenue stops for one crossing either side of them all.
+    let all = Paved::all(&world, SPACING);
+    let (cuts, _) = junctions::layout(&paved(&world, major), &all, |_, _| 0.0);
+    assert_eq!(cuts.crossings.len(), 1, "{cuts:?}");
+    let plans: Vec<Paved> = minors.iter().map(|&m| paved(&world, m)).collect();
+    for (k, &minor) in minors.iter().enumerate() {
+        for name in ["Curbs", "Sidewalks", "Corners"] {
+            for p in corners_of(&world, &assets, minor, name) {
+                // No island of curb in the middle of the avenue, where the
+                // two streets cross each other.
+                if name != "Corners" {
+                    assert!(
+                        p.z.abs() > 12.0,
+                        "{name} of street {k} inside the avenue at {p}"
+                    );
+                }
+                // And none on the other street's asphalt: between two legs
+                // side by side, one corner joins them.
+                let other = &plans[1 - k];
+                let near = junctions::nearest(
+                    &other.plan,
+                    &other.along,
+                    DVec2::new(f64::from(p.x), f64::from(p.z)),
+                )
+                .unwrap();
+                if name != "Corners" {
+                    assert!(
+                        !near.beside
+                            || near.offset.abs() > 10.0 - f64::from(crate::paths::GUTTER) - 0.2,
+                        "{name} of street {k} on the other's asphalt at {p}"
+                    );
+                }
+            }
+        }
+    }
+    // Each corner between two neighbouring legs is laid once: the four
+    // such corners (two above the avenue, two below) and none doubled.
+    let between: Vec<Vec3> = minors
+        .iter()
+        .flat_map(|&m| corners_of(&world, &assets, m, "Curbs"))
+        .filter(|p| p.x.abs() < 1.0 && p.z.abs() > 15.0 && p.z.abs() < 40.0)
+        .collect();
+    assert!(!between.is_empty());
+    for side in [-1.0_f32, 1.0] {
+        let laid: Vec<usize> = minors
+            .iter()
+            .map(|&m| {
+                corners_of(&world, &assets, m, "Curbs")
+                    .iter()
+                    .filter(|p| p.x.abs() < 1.0 && p.z * side > 15.0 && p.z * side < 40.0)
+                    .count()
+            })
+            .collect();
+        assert!(
+            laid.iter().filter(|&&n| n > 0).count() == 1,
+            "side {side}: {laid:?}"
+        );
+    }
+}

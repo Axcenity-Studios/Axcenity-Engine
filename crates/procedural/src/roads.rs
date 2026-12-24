@@ -592,6 +592,10 @@ fn junction_pieces(
     let gutter = corner_gutter(path, major);
     let curbed = path.curbs && major.curbs;
     for &(side, corner) in &mouth.corners {
+        if meeting.shared.contains(&side) {
+            // The neighbour coming out beside it lays this one.
+            continue;
+        }
         // The surface between the two roads' surfaces and the arc.
         let inner = surface_corner(mouth.out, side, &corner, gutter);
         let arc = corner.arc(gutter, 1.0);
