@@ -569,7 +569,10 @@ fn pieces(
                     closed: false,
                     ..how(flip)
                 };
-                let part = profile::sweep(&outline, &run, &how)?;
+                let mut part = profile::sweep(&outline, &run, &how)?;
+                if path.verge_surface == VergeSurface::Pavers {
+                    streetscape::lay_pavers(&mut part, &open, &run, a, flip);
+                }
                 put(&mut pieces, name, part, || solid_piece(path, name));
             }
             continue;

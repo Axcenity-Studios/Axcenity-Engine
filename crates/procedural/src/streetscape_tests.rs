@@ -328,9 +328,27 @@ fn a_round_grate_sits_in_a_round_frame_with_pavers_round_it() {
     let rim = frame.iter().copied().fold(f32::MIN, f32::max);
     assert!((rim - (half + 0.05 / 0.35)).abs() < 0.01, "{rim}");
     // Pavers fill the square round it right up to the frame.
-    let pavers = ring(child(&world, path, "Verge").unwrap());
+    let verge = child(&world, path, "Verge").unwrap();
+    let pavers = ring(verge);
     let nearest = pavers.iter().copied().fold(f32::MAX, f32::min);
     assert!((nearest - rim).abs() < 0.01, "{nearest}");
+    // Every paver, in the strip and round the grate, lies in the same
+    // courses: its texture is where it is along the road and out from it.
+    let Some(Value::String(mesh)) = world.get(verge).unwrap().property("MeshId") else {
+        panic!("no mesh");
+    };
+    let model = assets.model_blocking(mesh).unwrap();
+    let (at, size) = (
+        vector(&world, verge, "Position"),
+        vector(&world, verge, "Size"),
+    );
+    for primitive in &model.primitives {
+        for (q, uv) in primitive.positions.iter().zip(&primitive.uvs) {
+            let p = at + Vec3::from(*q) * size;
+            assert!((uv[0] * 8.0 - (p.x + 60.0)).abs() < 0.01, "{p} at {uv:?}");
+            assert!((uv[1] * 8.0 - p.z.abs()).abs() < 0.01, "{p} at {uv:?}");
+        }
+    }
 }
 
 #[test]

@@ -432,6 +432,49 @@ fn wobble(d: f64, seed: u64) -> f64 {
     row(d, 0.9, 0) * 0.7 + row(d, 0.45, 7) * 0.3
 }
 
+/// Where on a paver strip's texture the point `p` is, `along` units along
+/// `line` (the road's line; on the left if `left`): units along the line
+/// and out from it, 8 a copy, so every piece of a strip, and the pavers
+/// round its tree grates, lie in the same courses.
+pub(crate) fn paver_uv(line: &[DVec3], along: f64, p: DVec3, left: bool) -> [f32; 2] {
+    let (at, way) = at_along(line, along);
+    let side = if left { -1.0 } else { 1.0 };
+    let out = (p - at).dot(right_of(way)) * side;
+    [(along / 8.0) as f32, (out / 8.0) as f32]
+}
+
+/// Lays `part`, a stretch of a paver strip swept along `run` (the part
+/// of `line` from `from` units along it), in the strip's courses
+/// ([`paver_uv`]): each corner where it is along the run, seen from above.
+pub(crate) fn lay_pavers(part: &mut Body, line: &[DVec3], run: &[DVec3], from: f64, left: bool) {
+    for (uv, p) in part.uvs.iter_mut().zip(&part.positions) {
+        let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+        *uv = paver_uv(line, from + along_nearest(run, p), p, left);
+    }
+}
+
+/// How far along `run` (seen from above) the point nearest `p` is.
+fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
+    let flat2 = |v: DVec3| DVec2::new(v.x, v.z);
+    let q = flat2(p);
+    let (mut best, mut best_along, mut walked) = (f64::MAX, 0.0, 0.0);
+    for pair in run.windows(2) {
+        let (a, b) = (flat2(pair[0]), flat2(pair[1]));
+        let length = a.distance(b);
+        let t = if length > 0.0 {
+            ((q - a).dot(b - a) / (length * length)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let d = q.distance(a + (b - a) * t);
+        if d < best {
+            (best, best_along) = (d, walked + length * t);
+        }
+        walked += length;
+    }
+    best_along
+}
+
 /// A hash of where `at` is seen from above, to a tenth of a unit.
 fn place_hash(at: DVec3) -> u64 {
     let key = [(at.x * 10.0).round() as i64, (at.z * 10.0).round() as i64];
@@ -1075,17 +1118,14 @@ pub(crate) fn tree_grates(
             for (from, to) in [(-width / 2.0, -hole), (hole, width / 2.0)] {
                 add(&mut fill, seat.bar((from, to), (-hole, hole), 0.0, depth));
             }
-            // Laid as the strip's are: along it, 8 units a copy.
+            // Laid as the strip's are ([`paver_uv`]), so their courses run
+            // straight on through and the frame cuts them.
             fill.uvs = fill
                 .positions
                 .iter()
                 .map(|p| {
-                    let off =
-                        DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) - seat.top;
-                    [
-                        (off.dot(seat.way) / 8.0) as f32,
-                        (off.dot(seat.right) / 8.0) as f32,
-                    ]
+                    let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+                    paver_uv(open, along + (p - seat.top).dot(way), p, left)
                 })
                 .collect();
             put(pieces, "Verge", fill, pavers, paver_color, true);
