@@ -534,6 +534,8 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
+            // Roofing materials.
+            (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),

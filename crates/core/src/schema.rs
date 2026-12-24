@@ -228,6 +228,23 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofEaves",
         items: &["Boxed", "Open", "Plain"],
     },
+    // What covers a PlanRoof (roofing materials).
+    PropertyEnum {
+        name: "PlanRoofCovering",
+        items: &[
+            "Plain",
+            "AsphaltShingles",
+            "ClayTiles",
+            "ConcreteTiles",
+            "Slate",
+            "SyntheticSlate",
+            "StandingSeam",
+            "Corrugated",
+            "CedarShakes",
+            "Copper",
+            "Gravel",
+        ],
+    },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
         name: "PlanStairTurn",

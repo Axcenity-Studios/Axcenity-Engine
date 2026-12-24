@@ -104,6 +104,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roof_coverings;
 mod save_template;
 mod scatter_pane;
 mod search;

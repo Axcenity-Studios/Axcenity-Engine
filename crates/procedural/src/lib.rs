@@ -59,6 +59,8 @@ mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
+mod floor_plan_roofing_tests;
+#[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
 mod floor_plan_stair_tests;
@@ -664,7 +666,7 @@ fn make_plan_item(
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
                 if let Some(variant) = &swept.variant {
-                    variants.push((id.clone(), variant.clone()));
+                    variants.push((id.clone(), variant.clone(), swept.clone()));
                 }
                 models.push(id);
             }
@@ -685,9 +687,15 @@ fn make_plan_item(
             .and_then(|part| part.property("MeshId"))
             .cloned();
         if let Some(Value::String(mesh)) = mesh
-            && let Some((_, variant)) = variants.iter().find(|(model, _)| *model == mesh)
+            && let Some((_, variant, swept)) = variants.iter().find(|(model, ..)| *model == mesh)
         {
             let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+            // Its colour tints the file's, as a Part's Color does.
+            let tint = axcenity_core::material_value_attribute(
+                &swept.material.model_material_name(),
+                "tint",
+            );
+            let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
         }
     }
     // Shutters are painted their opening's ShutterColor: it tints their

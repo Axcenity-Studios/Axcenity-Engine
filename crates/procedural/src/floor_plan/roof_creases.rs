@@ -202,7 +202,8 @@ impl Creases<'_> {
             closed,
             ..sweeps::open()
         };
-        if roof.ridge_caps {
+        // Roofing materials: a covering has ridge and hip caps of its own.
+        if roof.ridge_caps && !roof.covering.caps_ridges() {
             for (points, closed, fall) in runs(Kind::Ridge) {
                 // A shallow upside-down V on the crease, its wings lying
                 // on the slopes.
