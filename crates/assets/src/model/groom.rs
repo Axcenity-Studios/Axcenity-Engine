@@ -1,0 +1,603 @@
+//! A hairstyle's strands: the groom file (`*.groom`,
+//! `docs/development/character-studio/architecture.md` section 11, ADR-0037)
+//! read, and grown onto the hairstyle's model as drawable strands
+//! (`docs/rendering/hair.md`, "Strands").
+//!
+//! A strand is drawn as a ribbon: two corners at each of its points, at the
+//! same place, which the renderer's vertex shader moves apart across the
+//! strand as the camera sees it, at least about a pixel wide
+//! (`strand_expand` in shader.wgsl). What the shader needs is in the
+//! corners' tangent: its direction is the strand's (root to tip), and its
+//! `w` says it is a strand corner ([`STRAND_CODE`]) and which side of the
+//! ribbon it is, how wide the strand is and how far along it the corner is
+//! ([`strand_code`]).
+//!
+//! The strands follow the body as the hairstyle's own mesh (its shell or
+//! cards) does: each point takes the joints and weights of the shell's
+//! corner nearest it, and moves with that corner's blend shapes
+//! ([`Primitive::anchors`]). The shell's corners are put first in the
+//! strands' primitive for that, with its triangles: the shell is drawn
+//! under the strands, covering the scalp between them and giving the hair
+//! its body (strands alone read as thin and see-through, the PC pictures
+//! of 2026-12-24), sunk below most of them so they show
+//! ([`sunk_shell`]: as grown they lie in it, and it hid nearly all of
+//! them). The shell itself is drawn farther off, and is what everything
+//! but drawing reads.
+
+use glam::Vec3;
+use std::collections::HashMap;
+
+use super::{ModelShading, Primitive, new_key};
+use crate::Model;
+
+/// [`Primitive::anchors`] for a corner that moves with its own blend
+/// shapes (or none).
+pub const NO_ANCHOR: u32 = u32::MAX;
+
+/// The file's first bytes.
+const MAGIC: &[u8; 8] = b"AXGROOM\0";
+/// The version this reads.
+pub const GROOM_VERSION: u32 = 1;
+/// The most strands and points a file may hold (a dense hero groom is
+/// about 100,000 strands of 30 points).
+const MOST_STRANDS: usize = 1 << 21;
+const MOST_POINTS: usize = 1 << 25;
+
+/// A strand corner's tangent `w` is this or more (ordinary corners' is 1 or
+/// -1). Must match `STRAND_CODE` in shader.wgsl.
+pub const STRAND_CODE: f32 = 2.0;
+/// A strand's width in a corner's code: in millionths of its model's height.
+const WIDTH_STEPS: f32 = 1.0e6;
+
+/// The share of the strands the first simpler copy draws, each made wider
+/// by as much again, so the hair covers about as much of the picture.
+const SPARSE_SHARE: f32 = 0.3;
+
+/// The cells corners are found nearest in (metres).
+const CELL: f32 = 0.006;
+
+/// A groom file's strands, in the file's units (metres), its model's rest
+/// pose and glTF axes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Groom {
+    /// Each strand's first point, and after the last, the point count.
+    pub first: Vec<u32>,
+    pub points: Vec<[f32; 3]>,
+    /// Each point's width.
+    pub widths: Vec<f32>,
+    /// Each strand's clump.
+    pub clumps: Vec<u16>,
+    /// Each strand's melanin, added to its material's.
+    pub melanin: Vec<f32>,
+}
+
+impl Groom {
+    /// How many strands it has.
+    pub fn strand_count(&self) -> usize {
+        self.first.len().saturating_sub(1)
+    }
+
+    /// Strand `index`'s points and widths.
+    pub fn strand(&self, index: usize) -> (&[[f32; 3]], &[f32]) {
+        let (start, end) = (self.first[index] as usize, self.first[index + 1] as usize);
+        (&self.points[start..end], &self.widths[start..end])
+    }
+}
+
+/// Why a groom file can't be read.
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum GroomError {
+    #[error("not a groom file")]
+    NotAGroom,
+    #[error("groom file version {0} (this engine reads {GROOM_VERSION})")]
+    Version(u32),
+    #[error("the groom file is cut short or holds more than it says")]
+    WrongSize,
+    #[error("the groom file holds too many strands or points")]
+    TooBig,
+    #[error("the groom file's strands don't add up")]
+    Broken,
+}
+
+/// A little-endian reader that fails rather than reading past the end.
+struct Input<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Input<'_> {
+    fn take(&mut self, count: usize) -> Result<&[u8], GroomError> {
+        let end = self.at.checked_add(count).ok_or(GroomError::WrongSize)?;
+        let taken = self.bytes.get(self.at..end).ok_or(GroomError::WrongSize)?;
+        self.at = end;
+        Ok(taken)
+    }
+
+    fn u32(&mut self) -> Result<u32, GroomError> {
+        let bytes = self.take(4)?;
+        Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    }
+
+    fn f32(&mut self) -> Result<f32, GroomError> {
+        self.u32().map(f32::from_bits)
+    }
+
+    fn u16(&mut self) -> Result<u16, GroomError> {
+        let bytes = self.take(2)?;
+        Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+}
+
+/// Reads a groom file. Its roots' body triangles and its guides aren't
+/// kept: the strands are bound to their hairstyle's own model when it's
+/// loaded ([`attach`]), and nothing simulates guides yet.
+pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
+    let mut input = Input { bytes, at: 0 };
+    if input.take(MAGIC.len()).ok() != Some(MAGIC.as_slice()) {
+        return Err(GroomError::NotAGroom);
+    }
+    let version = input.u32()?;
+    if version != GROOM_VERSION {
+        return Err(GroomError::Version(version));
+    }
+    let _flags = input.u32()?;
+    let strands = input.u32()? as usize;
+    let points = input.u32()? as usize;
+    let guides = input.u32()? as usize;
+    if strands > MOST_STRANDS || points > MOST_POINTS || guides > strands {
+        return Err(GroomError::TooBig);
+    }
+    // Bounds (min, max): read past, they follow from the points.
+    input.take(24)?;
+    // Everything after the header, so a short file fails before reading it.
+    let rest = 4 * (strands + 1) + 16 * points + 12 * strands + 8 * strands + 4 * guides;
+    if bytes.len() - input.at != rest {
+        return Err(GroomError::WrongSize);
+    }
+    let first = (0..=strands)
+        .map(|_| input.u32())
+        .collect::<Result<Vec<_>, _>>()?;
+    let joined = first.first() == Some(&0)
+        && first.last().copied() == Some(points as u32)
+        && first.windows(2).all(|pair| pair[0] < pair[1]);
+    if !joined {
+        return Err(GroomError::Broken);
+    }
+    let positions = (0..points)
+        .map(|_| Ok([input.f32()?, input.f32()?, input.f32()?]))
+        .collect::<Result<Vec<_>, GroomError>>()?;
+    let widths = (0..points)
+        .map(|_| input.f32())
+        .collect::<Result<Vec<_>, _>>()?;
+    if !positions
+        .iter()
+        .flatten()
+        .chain(&widths)
+        .all(|value| value.is_finite())
+    {
+        return Err(GroomError::Broken);
+    }
+    // Roots: a body triangle and where in it (not used, above).
+    input.take(12 * strands)?;
+    let mut clumps = Vec::with_capacity(strands);
+    let mut melanin = Vec::with_capacity(strands);
+    for _ in 0..strands {
+        clumps.push(input.u16()?);
+        let _reserved = input.u16()?;
+        let value = input.f32()?;
+        melanin.push(if value.is_finite() { value } else { 0.0 });
+    }
+    Ok(Groom {
+        first,
+        points: positions,
+        widths: widths.into_iter().map(|width| width.max(0.0)).collect(),
+        clumps,
+        melanin,
+    })
+}
+
+/// A strand corner's tangent `w`: [`STRAND_CODE`] and up, its sign the side
+/// of the ribbon it is on, holding the strand's width (a share of its
+/// model's height, in [`WIDTH_STEPS`]) and how far along the strand the
+/// corner is (0 at the root, under 1 at the tip). Must match `strand_code`
+/// in shader.wgsl.
+pub fn strand_code(side: f32, width: f32, along: f32) -> f32 {
+    let steps = (width * WIDTH_STEPS).round().clamp(0.0, 100_000.0);
+    side.signum() * (STRAND_CODE + 2.0 * steps + along.clamp(0.0, 0.999))
+}
+
+/// The width (a share of its model's height) and how far along its strand
+/// a corner is, from its tangent `w` ([`strand_code`]), or `None` for a
+/// corner that isn't a strand's.
+pub fn decode_strand(w: f32) -> Option<(f32, f32)> {
+    let size = w.abs();
+    if size < STRAND_CODE {
+        return None;
+    }
+    let rest = size - STRAND_CODE;
+    let steps = (rest * 0.5).floor();
+    Some((steps / WIDTH_STEPS, rest - 2.0 * steps))
+}
+
+/// Whether `primitive` is a hairstyle's strands (one of another's
+/// [`Primitive::strands`], made by [`attach`]).
+pub fn is_strands(primitive: &Primitive) -> bool {
+    !primitive.anchors.is_empty()
+}
+
+/// Grows `groom`'s strands onto `model`, a hairstyle: its first hair
+/// primitive gets them ([`Primitive::strands`]), drawn in its place up
+/// close: all of them, then a share of them drawn wider. False (and
+/// nothing changed) if the model has no hair primitive without strands,
+/// or the groom no strands.
+pub fn attach(model: &mut Model, groom: &Groom) -> bool {
+    let Some(index) = model.primitives.iter().position(|primitive| {
+        primitive.material.shading == ModelShading::Hair
+            && !primitive.positions.is_empty()
+            && primitive.strands.is_empty()
+    }) else {
+        return false;
+    };
+    if groom.strand_count() == 0 {
+        return false;
+    }
+    let to_fitted = super::fit_matrix(model);
+    let from_fitted = to_fitted.inverse();
+    // How much a file metre stretches along each axis when fitted.
+    let stretch = to_fitted.transform_vector3(Vec3::ONE);
+    let height = if model.size[1] > 0.0 {
+        model.size[1]
+    } else {
+        1.0
+    };
+    let shell = &model.primitives[index];
+    let places: Vec<Vec3> = shell
+        .positions
+        .iter()
+        .map(|&position| from_fitted.transform_point3(Vec3::from(position)))
+        .collect();
+    let nearest = Nearest::new(&places);
+    // The middle of the roots (about the head's): which way is out.
+    let roots = (0..groom.strand_count()).map(|strand| Vec3::from(groom.strand(strand).0[0]));
+    let middle = to_fitted.transform_point3(roots.sum::<Vec3>() / groom.strand_count() as f32);
+    let grow = |strands: usize, widen: f32| {
+        strands_primitive(
+            shell,
+            groom,
+            strands,
+            widen,
+            (&nearest, middle),
+            (to_fitted, stretch, height),
+        )
+    };
+    let all = groom.strand_count();
+    let sparse = ((all as f32 * SPARSE_SHARE).round() as usize).clamp(1, all);
+    let mut strands = vec![grow(all, 1.0), grow(sparse, 1.0 / SPARSE_SHARE)];
+    // The shell drawn under the strands sinks below most of them, so
+    // they lie on it instead of in it.
+    let metre = stretch.length() / 3f32.sqrt();
+    let sunk = sunk_shell(
+        shell,
+        &strands[0],
+        middle,
+        (RISE * metre, MOST_SINK * metre),
+    );
+    for level in &mut strands {
+        level.positions[..sunk.len()].copy_from_slice(&sunk);
+    }
+    model.primitives[index].strands = strands;
+    true
+}
+
+/// Metres (in a groom file's units) a strand takes to rise from its root
+/// on the scalp to its place in the hair (`RISE` in hair_strands.py, and
+/// a little more).
+const RISE: f32 = 0.015;
+/// The share of the strands over each of the shell's corners the shell
+/// sinks below, and the farthest it sinks (a groom file's units, metres):
+/// the grower lays strands at most 7 mm under the shell, and a corner
+/// whose normal runs along its strands rather than across them would
+/// otherwise sink several centimetres (up to 83 mm on the long hair).
+const SINK_SHARE: f32 = 0.85;
+const MOST_SINK: f32 = 0.01;
+
+/// `shell`'s corners sunk along their normals (turned out from `middle`)
+/// below [`SINK_SHARE`] of the strand corners of `strands` anchored to
+/// each: the grower lays strands from on the shell to a few millimetres
+/// under it, so the shell as it is hides nearly all of them. Corners
+/// within `rise` (fitted) of their root, which run down to the scalp,
+/// don't count, and none sinks further than `most` (fitted). A corner with
+/// none over it sinks as its neighbours do along its triangles.
+fn sunk_shell(
+    shell: &Primitive,
+    strands: &Primitive,
+    middle: Vec3,
+    (rise, most): (f32, f32),
+) -> Vec<[f32; 3]> {
+    let count = shell.positions.len();
+    let outward: Vec<Vec3> = (0..count)
+        .map(|at| {
+            let place = Vec3::from(shell.positions[at]);
+            let normal = Vec3::from(shell.normals.get(at).copied().unwrap_or([0.0, 1.0, 0.0]));
+            if normal.dot(place - middle) < 0.0 {
+                -normal
+            } else {
+                normal
+            }
+        })
+        .collect();
+    let mut depths: Vec<Vec<f32>> = vec![Vec::new(); count];
+    let mut reach = 0.0f32;
+    let mut last = Vec3::ZERO;
+    for corner in count..strands.positions.len() {
+        let place = Vec3::from(strands.positions[corner]);
+        match decode_strand(strands.tangents[corner][3]) {
+            Some((_, along)) if along == 0.0 => reach = 0.0,
+            Some(_) => reach += place.distance(last),
+            None => continue,
+        }
+        last = place;
+        let anchor = strands.anchors[corner] as usize;
+        if reach < rise || anchor >= count || (corner - count) % 2 == 1 {
+            continue;
+        }
+        let depth = (Vec3::from(shell.positions[anchor]) - place).dot(outward[anchor]);
+        depths[anchor].push(depth.max(0.0));
+    }
+    let sinks: Vec<Option<f32>> = depths
+        .into_iter()
+        .map(|mut depths| {
+            if depths.is_empty() {
+                return None;
+            }
+            depths.sort_by(f32::total_cmp);
+            let at = ((depths.len() - 1) as f32 * SINK_SHARE).round() as usize;
+            Some(depths[at].min(most))
+        })
+        .collect();
+    let sinks = spread_over(shell, sinks);
+    (0..count)
+        .map(|at| (Vec3::from(shell.positions[at]) - outward[at] * sinks[at]).to_array())
+        .collect()
+}
+
+/// `values` (one per corner of `shell`) with each missing one taken from
+/// its neighbours along the triangles, a ring at a time; 0 where none is
+/// near.
+fn spread_over(shell: &Primitive, mut values: Vec<Option<f32>>) -> Vec<f32> {
+    let count = values.len();
+    for _ in 0..16 {
+        let mut near = vec![(0.0f32, 0u32); count];
+        for triangle in shell.indices.chunks_exact(3) {
+            for (a, b) in [(0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)] {
+                let (a, b) = (triangle[a] as usize, triangle[b] as usize);
+                if a < count
+                    && b < count
+                    && values[a].is_none()
+                    && let Some(value) = values[b]
+                {
+                    near[a].0 += value;
+                    near[a].1 += 1;
+                }
+            }
+        }
+        let mut added = false;
+        for (at, (total, many)) in near.into_iter().enumerate() {
+            if many > 0 {
+                values[at] = Some(total / many as f32);
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    values
+        .into_iter()
+        .map(|value| value.unwrap_or(0.0))
+        .collect()
+}
+
+/// The shell (its corners and triangles) and then the first `strands`
+/// strands of `groom`, as ribbons of two corners a point, each `widen` times as wide as the file
+/// says. `near` finds the shell's corner nearest a place in the file's
+/// units, `middle` is the inside of the hair (fitted), and `fit` turns the
+/// file's units into the model's fitted space (with how much it stretches
+/// each axis and the model's height in the file's units).
+fn strands_primitive(
+    shell: &Primitive,
+    groom: &Groom,
+    strands: usize,
+    widen: f32,
+    (near, middle): (&Nearest, Vec3),
+    (to_fitted, stretch, height): (glam::Mat4, Vec3, f32),
+) -> Primitive {
+    let shell_count = shell.positions.len();
+    let corners = shell_count + 2 * groom.first[strands] as usize;
+    let mut out = Primitive::new(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        shell.material.clone(),
+    );
+    out.key = new_key();
+    out.material = shell.material.clone();
+    out.positions.reserve(corners);
+    out.positions.extend_from_slice(&shell.positions);
+    out.normals.extend_from_slice(&shell.normals);
+    out.normals.resize(shell_count, [0.0, 1.0, 0.0]);
+    let has_uvs = shell.uvs.len() == shell_count;
+    if has_uvs {
+        out.uvs.extend_from_slice(&shell.uvs);
+    }
+    out.tangents.extend_from_slice(&shell.tangents);
+    out.tangents.resize(shell_count, [1.0, 0.0, 0.0, 1.0]);
+    let jointed = shell.joints.len() == shell_count && shell.weights.len() == shell_count;
+    if jointed {
+        out.joints.extend_from_slice(&shell.joints);
+        out.weights.extend_from_slice(&shell.weights);
+    }
+    out.morphs = shell.morphs.clone();
+    out.anchors = vec![NO_ANCHOR; shell_count];
+    // The shell itself is drawn under the strands (sunk below most of
+    // them, `sunk_shell`): it covers the scalp between them and gives the
+    // hair its body, the strands its fibres up close.
+    out.indices.extend_from_slice(&shell.indices);
+
+    for strand in 0..strands {
+        let (points, widths) = groom.strand(strand);
+        let count = points.len();
+        let first = out.positions.len() as u32;
+        let root_anchor = near.find(Vec3::from(points[0]));
+        // The root's colour on the shell, nudged a little from strand to
+        // strand (well inside a texel) so each strand's corners share
+        // texture coordinates no other strand has: the renderer's value
+        // for the strand is made from them (`strand_value` in hair.wgsl).
+        let [u, v] = shell
+            .uvs
+            .get(root_anchor as usize)
+            .copied()
+            .unwrap_or([0.5, 0.5]);
+        let nudge = |salt: u32| (unit_hash(strand as u32, salt) - 0.5) * UV_NUDGE;
+        let uv = [u + nudge(1), v + nudge(2)];
+        for (k, (&point, &width)) in points.iter().zip(widths).enumerate() {
+            let place = Vec3::from(point);
+            let anchor = near.find(place);
+            // Along the strand, root to tip, as the fitted space bends it.
+            let before = Vec3::from(points[k.saturating_sub(1)]);
+            let after = Vec3::from(points[(k + 1).min(count - 1)]);
+            let along = ((after - before) * stretch).normalize_or(Vec3::Y);
+            let fitted = to_fitted.transform_point3(place);
+            // Out from the inside of the hair, as the shell's normal there.
+            let mut normal = Vec3::from(
+                shell
+                    .normals
+                    .get(anchor as usize)
+                    .copied()
+                    .unwrap_or([0.0, 1.0, 0.0]),
+            );
+            if normal.dot(fitted - middle) < 0.0 {
+                normal = -normal;
+            }
+            let share = k as f32 / (count - 1).max(1) as f32;
+            let width = width * widen / height;
+            for side in [-1.0, 1.0] {
+                out.positions.push(fitted.to_array());
+                out.normals.push(normal.to_array());
+                if has_uvs {
+                    out.uvs.push(uv);
+                }
+                out.tangents
+                    .push([along.x, along.y, along.z, strand_code(side, width, share)]);
+                if jointed {
+                    out.joints.push(shell.joints[anchor as usize]);
+                    out.weights.push(shell.weights[anchor as usize]);
+                }
+                out.anchors.push(anchor);
+            }
+        }
+        for k in 0..count as u32 - 1 {
+            let (a, b, c, d) = (
+                first + 2 * k,
+                first + 2 * k + 1,
+                first + 2 * k + 2,
+                first + 2 * k + 3,
+            );
+            out.indices.extend([a, b, c, b, d, c]);
+        }
+    }
+    if !has_uvs {
+        out.uvs.clear();
+    }
+    out
+}
+
+/// A strand corner moves as its anchor did: `positions` (the primitive's,
+/// leaned toward its blend shapes) get each anchor's move added
+/// ([`Primitive::anchors`]).
+pub(crate) fn anchor_moves(primitive: &Primitive, positions: &mut [[f32; 3]]) {
+    if primitive.anchors.is_empty() {
+        return;
+    }
+    for (corner, &anchor) in primitive.anchors.iter().enumerate() {
+        let anchor = anchor as usize;
+        if anchor >= positions.len() || corner >= positions.len() || anchor == NO_ANCHOR as usize {
+            continue;
+        }
+        let moved = Vec3::from(positions[anchor]) - Vec3::from(primitive.positions[anchor]);
+        if moved != Vec3::ZERO {
+            positions[corner] = (Vec3::from(positions[corner]) + moved).to_array();
+        }
+    }
+}
+
+/// How far a strand's texture coordinates are nudged from its root's (a
+/// fifth of a texel of a 2048 texture).
+const UV_NUDGE: f32 = 1.0e-4;
+
+/// A value from 0 to 1 for `index` (and `salt`), the same every time.
+fn unit_hash(index: u32, salt: u32) -> f32 {
+    let mut h = index.wrapping_mul(0x9e37_79b9) ^ salt.wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^= h >> 16;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// The corner nearest a place, through a grid of cells.
+struct Nearest<'a> {
+    places: &'a [Vec3],
+    cells: HashMap<[i32; 3], Vec<u32>>,
+}
+
+impl<'a> Nearest<'a> {
+    fn new(places: &'a [Vec3]) -> Self {
+        let mut cells: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
+        for (index, place) in places.iter().enumerate() {
+            if place.is_finite() {
+                cells.entry(cell_of(*place)).or_default().push(index as u32);
+            }
+        }
+        Self { places, cells }
+    }
+
+    /// The nearest corner to `place` (0 when there are none).
+    fn find(&self, place: Vec3) -> u32 {
+        let middle = cell_of(place);
+        let mut best = (f32::INFINITY, 0u32);
+        // Rings of cells outward, until the next ring can't be nearer.
+        for ring in 0..64i32 {
+            if best.0.sqrt() < (ring - 1).max(0) as f32 * CELL {
+                break;
+            }
+            for x in -ring..=ring {
+                for y in -ring..=ring {
+                    for z in -ring..=ring {
+                        if x.abs().max(y.abs()).max(z.abs()) != ring {
+                            continue;
+                        }
+                        let cell = [middle[0] + x, middle[1] + y, middle[2] + z];
+                        for &index in self.cells.get(&cell).into_iter().flatten() {
+                            let distance = self.places[index as usize].distance_squared(place);
+                            if distance < best.0 {
+                                best = (distance, index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        best.1
+    }
+}
+
+fn cell_of(place: Vec3) -> [i32; 3] {
+    (place / CELL).floor().as_ivec3().to_array()
+}
+
+#[cfg(test)]
+#[path = "groom_tests.rs"]
+mod tests;

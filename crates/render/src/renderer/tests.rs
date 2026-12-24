@@ -44,6 +44,7 @@ mod grass;
 mod grid;
 mod grouped_items;
 mod hair;
+mod hair_strands;
 mod index_widths;
 mod leaf_light;
 mod lens;
