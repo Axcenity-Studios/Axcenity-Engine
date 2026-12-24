@@ -81,77 +81,106 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                 });
 
                 ui.add_space(4.0);
-                egui::Grid::new("studio surface grid")
-                    .num_columns(3)
-                    .spacing([8.0, 4.0])
-                    .show(ui, |ui| {
-                        // Mass (auto-computed or manual override)
-                        ui.label(tr("Mass"));
-                        let mut override_mass = surface.mass_override.is_some();
-                        if ui
-                            .checkbox(&mut override_mass, tr("Override"))
-                            .on_hover_text(tr("Override auto-calculated mass (volume × density)"))
-                            .changed()
-                        {
-                            surface.mass_override = override_mass.then_some(auto_mass);
-                        }
-                        if let Some(mass) = &mut surface.mass_override {
-                            ui.add(
-                                egui::DragValue::new(mass)
-                                    .speed(0.1)
-                                    .range(0.01..=100_000.0)
-                                    .suffix(" kg"),
-                            );
-                        } else {
-                            ui.label(tr_args(
+                // One row each: its name, the value in use and Override,
+                // which wraps under the value in a narrow panel rather than
+                // running past its edge.
+                let name_width = 76.0;
+                let value_width = 112.0;
+                let row = |ui: &mut egui::Ui, name: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+                    ui.horizontal_wrapped(|ui| {
+                        fixed(ui, name_width, egui::Label::new(name).truncate());
+                        add(ui);
+                    });
+                };
+
+                // Mass (auto-computed or manual override)
+                row(ui, tr("Mass"), &mut |ui| {
+                    if let Some(mass) = &mut surface.mass_override {
+                        ui.add_sized(
+                            [value_width, ui.spacing().interact_size.y],
+                            egui::DragValue::new(mass)
+                                .speed(0.1)
+                                .range(0.01..=100_000.0)
+                                .suffix(" kg"),
+                        );
+                    } else {
+                        fixed(
+                            ui,
+                            value_width,
+                            egui::Label::new(tr_args(
                                 "{auto_mass} kg (auto)",
                                 &[("auto_mass", &format!("{:.1}", auto_mass))],
-                            ));
-                        }
-                        ui.end_row();
+                            ))
+                            .truncate(),
+                        );
+                    }
+                    let mut override_mass = surface.mass_override.is_some();
+                    if ui
+                        .checkbox(&mut override_mass, tr("Override"))
+                        .on_hover_text(tr("Override auto-calculated mass (volume × density)"))
+                        .changed()
+                    {
+                        surface.mass_override = override_mass.then_some(auto_mass);
+                    }
+                });
 
-                        // Friction
-                        ui.label(tr("Friction"));
-                        let mut override_friction = surface.friction_override.is_some();
-                        if ui
-                            .checkbox(&mut override_friction, tr("Override"))
-                            .on_hover_text(tr("Override the preset's friction coefficient"))
-                            .changed()
-                        {
-                            surface.friction_override =
-                                override_friction.then_some(surface.preset.friction());
-                        }
-                        if let Some(friction) = &mut surface.friction_override {
-                            ui.add(egui::DragValue::new(friction).speed(0.01).range(0.0..=2.0));
-                        } else {
-                            ui.label(tr_args(
+                // Friction
+                row(ui, tr("Friction"), &mut |ui| {
+                    if let Some(friction) = &mut surface.friction_override {
+                        ui.add_sized(
+                            [value_width, ui.spacing().interact_size.y],
+                            egui::DragValue::new(friction).speed(0.01).range(0.0..=2.0),
+                        );
+                    } else {
+                        fixed(
+                            ui,
+                            value_width,
+                            egui::Label::new(tr_args(
                                 "{value} (preset)",
                                 &[("value", &format!("{:.2}", surface.preset.friction()))],
-                            ));
-                        }
-                        ui.end_row();
+                            ))
+                            .truncate(),
+                        );
+                    }
+                    let mut override_friction = surface.friction_override.is_some();
+                    if ui
+                        .checkbox(&mut override_friction, tr("Override"))
+                        .on_hover_text(tr("Override the preset's friction coefficient"))
+                        .changed()
+                    {
+                        surface.friction_override =
+                            override_friction.then_some(surface.preset.friction());
+                    }
+                });
 
-                        // Bounciness / Restitution
-                        ui.label(tr("Bounciness"));
-                        let mut override_bounce = surface.bounciness_override.is_some();
-                        if ui
-                            .checkbox(&mut override_bounce, tr("Override"))
-                            .on_hover_text(tr("Override the preset's restitution / bounciness"))
-                            .changed()
-                        {
-                            surface.bounciness_override =
-                                override_bounce.then_some(surface.preset.bounciness());
-                        }
-                        if let Some(bounce) = &mut surface.bounciness_override {
-                            ui.add(egui::DragValue::new(bounce).speed(0.01).range(0.0..=1.0));
-                        } else {
-                            ui.label(tr_args(
+                // Bounciness / Restitution
+                row(ui, tr("Bounciness"), &mut |ui| {
+                    if let Some(bounce) = &mut surface.bounciness_override {
+                        ui.add_sized(
+                            [value_width, ui.spacing().interact_size.y],
+                            egui::DragValue::new(bounce).speed(0.01).range(0.0..=1.0),
+                        );
+                    } else {
+                        fixed(
+                            ui,
+                            value_width,
+                            egui::Label::new(tr_args(
                                 "{value} (preset)",
                                 &[("value", &format!("{:.2}", surface.preset.bounciness()))],
-                            ));
-                        }
-                        ui.end_row();
-                    });
+                            ))
+                            .truncate(),
+                        );
+                    }
+                    let mut override_bounce = surface.bounciness_override.is_some();
+                    if ui
+                        .checkbox(&mut override_bounce, tr("Override"))
+                        .on_hover_text(tr("Override the preset's restitution / bounciness"))
+                        .changed()
+                    {
+                        surface.bounciness_override =
+                            override_bounce.then_some(surface.preset.bounciness());
+                    }
+                });
 
                 ui.add_space(4.0);
                 // Impact Decals & Sound Sets (collapsible sub-section)
@@ -213,4 +242,17 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
     if surface != original {
         doc.set_surface_properties(surface);
     }
+}
+
+/// `widget` left-aligned in a box `width` points wide, so the rows' names
+/// and values line up whatever their length.
+fn fixed(ui: &mut egui::Ui, width: f32, widget: impl egui::Widget) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, ui.spacing().interact_size.y),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            ui.add(widget)
+        },
+    );
 }

@@ -110,6 +110,7 @@ fn offsetting_a_flat_shape_in_leaves_a_ring_round_a_new_inner_shape() {
             rotation: 0.0,
         },
         name: None,
+        host: None,
     });
     let first = sketches_in(&app)[0];
     app.toggle_offset_tool();
@@ -153,6 +154,7 @@ fn sweep_around_runs_a_sketchs_shape_round_a_faces_edge_on_the_outside() {
             rotation: 0.0,
         },
         name: None,
+        host: None,
     });
     let profile = sketches_in(&app)[0];
     app.start_sweep_around(profile);

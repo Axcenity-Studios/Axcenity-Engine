@@ -169,6 +169,7 @@ fn grass_grows_only_where_its_ground_says() {
     let mut grassy = bare.clone();
     grassy.grass.push(GrassField {
         id: 1,
+        terrain: 0,
         ground,
         look: GrassLook {
             clumping: 0.0,
@@ -202,6 +203,7 @@ fn grass_is_in_the_depth_prepass() {
     let mut list = daylight(Vec3::new(0.0, 2.0, 12.0), Vec3::new(0.0, 0.5, 0.0));
     list.grass.push(GrassField {
         id: 2,
+        terrain: 0,
         ground: flat_ground(2, 20.0, |_, _| 1.0),
         look: GrassLook::default(),
     });
@@ -250,6 +252,7 @@ fn lying_snow_buries_the_grass_and_mats_most_of_it_down() {
         if grass {
             list.grass.push(GrassField {
                 id: 4,
+                terrain: 0,
                 ground: flat_ground(4, 30.0, |_, _| 1.0),
                 look: GrassLook {
                     blade_height: 0.9,
@@ -298,6 +301,7 @@ fn grass_under_what_stands_in_it_is_pressed_over() {
         if grass {
             list.grass.push(GrassField {
                 id: 5,
+                terrain: 0,
                 ground: flat_ground(5, 30.0, |_, _| 1.0),
                 look: GrassLook {
                     blade_height: 0.9,
@@ -374,6 +378,7 @@ fn wet_ground_soaks_the_thatch_away() {
         if grass {
             list.grass.push(GrassField {
                 id: 4,
+                terrain: 0,
                 ground: flat_ground(4, 30.0, |_, _| 1.0),
                 look: GrassLook {
                     blade_height: 0.5,
@@ -439,6 +444,7 @@ fn the_grass_browns_through_autumn_and_freshens_in_spring() {
         let look = GrassLook::default();
         list.grass.push(GrassField {
             id: 4,
+            terrain: 0,
             ground: flat_ground(4, 30.0, |_, _| 1.0),
             look: GrassLook {
                 blade_height: 0.9,
@@ -564,6 +570,7 @@ fn grass_stills() {
         list.post.enabled = true;
         list.grass.push(GrassField {
             id: 3,
+            terrain: 0,
             ground: ground.clone(),
             look,
         });
@@ -639,4 +646,99 @@ fn grass_stills() {
         write_ppm(&folder.join(format!("{name}.ppm")), &pixels, size);
         eprintln!("{name}: {} draws", renderer.stats().batches);
     }
+}
+
+/// The mean colour (0 to 255 a channel) of the pixels of `pixels` (`size`,
+/// seen from `list`'s camera) whose ground (Y 0) lies between `near` and
+/// `far` units from the camera.
+fn ground_colour(
+    list: &DrawList,
+    pixels: &[u8],
+    size: (u32, u32),
+    (near, far): (f32, f32),
+) -> Vec3 {
+    let camera = &list.camera;
+    let forward = (camera.look_at - camera.position).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward);
+    let half = (camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let aspect = size.0 as f32 / size.1 as f32;
+    let (mut sum, mut count) = (Vec3::ZERO, 0u32);
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let ndc_x = 2.0 * (x as f32 + 0.5) / size.0 as f32 - 1.0;
+            let ndc_y = 1.0 - 2.0 * (y as f32 + 0.5) / size.1 as f32;
+            let toward = forward + right * (ndc_x * half * aspect) + up * (ndc_y * half);
+            if toward.y >= -1e-4 {
+                continue;
+            }
+            let t = -camera.position.y / toward.y;
+            let distance = (toward * t).length();
+            if distance < near || distance > far {
+                continue;
+            }
+            let i = ((y * size.0 + x) * 4) as usize;
+            let [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]].map(f32::from);
+            sum += Vec3::new(r, g, b);
+            count += 1;
+        }
+    }
+    assert!(count > 50, "pixels between {near} and {far}: {count}");
+    sum / count as f32
+}
+
+/// Seen from up high, the ground past where grass ends takes on the
+/// grass's colour (`under_grass` in terrain.wgsl), so its blades don't
+/// stop at their reach on bare soil. Before 2026-12-24 they left a patch
+/// round the camera with an edge that moved with it (Overgrown Street,
+/// Paul: "there shouldn't be an edge"). Only the colour is checked here:
+/// how bright the far grass should be next to the blades depends on the
+/// light and the blades (`FAR_SHADE` was matched to Overgrown Street's on
+/// the PC), and in this test's meadow it comes out greener and lighter
+/// than the blades seen from here.
+#[test]
+fn the_ground_past_where_grass_ends_takes_on_its_colour() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let reach = 60.0;
+    let meadow = |terrain: u64| {
+        let mut list = daylight(Vec3::new(0.0, 15.0, 0.0), Vec3::new(0.0, 0.0, -30.0));
+        list.camera.fov_y_degrees = 60.0;
+        list.grass.push(GrassField {
+            id: 6,
+            terrain,
+            ground: flat_ground(6, 100.0, |_, _| 1.0),
+            look: GrassLook {
+                max_distance: reach,
+                clumping: 0.0,
+                ..GrassLook::default()
+            },
+        });
+        list
+    };
+    let size = (128, 96);
+    let green = |c: Vec3| c.y / c.element_sum().max(1.0);
+    // The soil's own key is 77 (`soil`); 0 grows the grass on no terrain.
+    let past = |terrain: u64| {
+        let list = meadow(terrain);
+        let pixels = draw(&device, &queue, &list, size);
+        let inside = ground_colour(&list, &pixels, size, (0.3 * reach, 0.55 * reach));
+        let past = ground_colour(&list, &pixels, size, (1.1 * reach, 1.5 * reach));
+        eprintln!("terrain {terrain}: in the grass {inside:.1}, past it {past:.1}");
+        past
+    };
+    let bare = past(0);
+    let covered = past(77);
+    // Measured 2026-12-24 on lavapipe: soil 104, 92, 80 (a green share of
+    // 0.33); taking on the grass, 92, 108, 76 (0.39).
+    assert!(
+        green(covered) > green(bare) + 0.03,
+        "the ground past the grass: {covered} (bare {bare})"
+    );
+    assert!(
+        covered.element_sum() < 1.15 * bare.element_sum(),
+        "no brighter than the soil: {covered} (bare {bare})"
+    );
 }

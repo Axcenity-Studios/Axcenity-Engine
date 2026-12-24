@@ -66,6 +66,7 @@ mod acoustics_view;
 pub mod annotations;
 mod box_select;
 pub mod clearance;
+pub mod exact;
 pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
@@ -90,6 +91,7 @@ pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
+pub mod underlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -170,6 +172,19 @@ pub struct Clicked {
     /// True when a selected part was grabbed to drag the whole selection,
     /// which keeps the rest of the selection.
     pub keep_group: bool,
+}
+
+/// What's being dragged in the Scene view (see `Viewport::dragged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dragged {
+    /// A Move, Resize or Rotate handle.
+    Handle(Handle),
+    /// The pivot point, in Edit Pivot.
+    Pivot,
+    /// A part, a light or an emitter, by its body.
+    Body,
+    /// A UI element.
+    Ui,
 }
 
 /// What a drag in the viewport does to a part, which names its undo step.
@@ -901,6 +916,9 @@ pub struct Viewport {
     /// The left button went down over the view (a press egui reported) and
     /// nothing has ended it since: see [`Self::track_left_press`].
     left_press: bool,
+    /// A number typed over the drag under way, and the drag let go last,
+    /// for exact moves, sizes and turns (`exact.rs`).
+    pub exact: exact::ExactEntry,
     /// The ParticleEmitters' particles, shown while editing and during Play.
     particles: Particles,
     /// True from the left button going down with a terrain brush until
@@ -986,6 +1004,9 @@ pub struct Viewport {
     handle_drag: Option<plugin_handles::HandleDrag>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
+    /// Drawings laid under floor plans to trace over, as the app last
+    /// worked them out (`app/floor_plan_underlay.rs`).
+    pub underlays: underlay::Shown,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
     /// The Pull tool: the face under the mouse or being pulled, a typed
@@ -1146,10 +1167,12 @@ impl Viewport {
             speed_changed_at: None,
             drag: None,
             left_press: false,
+            exact: exact::ExactEntry::default(),
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
+            underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
@@ -1452,6 +1475,45 @@ impl Viewport {
             Dragging::Icon(drag, _) => drag.report.as_deref(),
             Dragging::Ui(_) => None,
         }
+    }
+
+    /// The Measurements box's reading (`exact.rs`): what a typed number
+    /// means and the amount so far, and what's typed, while a move, a
+    /// resize or a turn is dragged (`live`), else for the drag let go last.
+    pub fn measurements(&self) -> Option<exact::Reading<'_>> {
+        let typed = Some(self.exact.typed.as_str()).filter(|typed| !typed.is_empty());
+        let live = |measure, amount| exact::Reading {
+            measure,
+            amount,
+            typed,
+            live: true,
+        };
+        match self.drag.as_ref() {
+            Some(Dragging::Handle(drag)) => Some(live(drag.handle.measure(), drag.amount())),
+            Some(Dragging::Body(..) | Dragging::Icon(..)) => {
+                let moved = self
+                    .drag_report()
+                    .map_or(0.0, |report| report.moved.length());
+                Some(live(gizmo::Measure::Distance, moved))
+            }
+            Some(_) => None,
+            None => self.exact.last.as_ref().map(|last| exact::Reading {
+                measure: last.redo.measure(),
+                amount: last.redo.amount(),
+                typed: None,
+                live: false,
+            }),
+        }
+    }
+
+    /// What's being dragged now, for the status bar's next step.
+    pub fn dragged(&self) -> Option<Dragged> {
+        Some(match self.drag.as_ref()? {
+            Dragging::Handle(drag) => Dragged::Handle(drag.handle),
+            Dragging::Pivot(_) => Dragged::Pivot,
+            Dragging::Body(..) | Dragging::Icon(..) => Dragged::Body,
+            Dragging::Ui(_) => Dragged::Ui,
+        })
     }
 
     /// True while a part or a handle is being dragged, or a terrain stroke
@@ -1817,8 +1879,12 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
-        // The Floor Plan tools take the left button while a plan is edited.
+        // The Floor Plan tools take the left button while a plan is edited,
+        // but for a Sketch drawing tool or New Sketch, which draw on its
+        // walls and floors.
+        let sketch_drawing = self.sketch.anywhere || self.sketch.placing;
         let (plan, plan_taken) = if editing
+            && !sketch_drawing
             && brush.is_none()
             && picking.is_none()
             && !plugin_button
@@ -2189,6 +2255,9 @@ impl Viewport {
             overlays.constraints,
         );
         if !game_playing {
+            underlay::paint(&ui.painter_at(rect), &screen, &self.underlays, floor_plan);
+        }
+        if !game_playing {
             // Every Fracture in the selection, so a Model just made
             // breakable shows its pieces without picking a part.
             let fractures = crate::fracture_view::all_shown(world, selection);
@@ -2367,6 +2436,13 @@ impl Viewport {
         }
         if move_guide && let Some(report) = self.drag_report() {
             move_overlay::paint(&ui.painter_at(rect), &screen, rect, report);
+        }
+        // A number typed over the drag, by the cursor (`exact.rs`).
+        if let Some(reading) = self.measurements().filter(|reading| reading.live)
+            && let Some(typed) = reading.typed
+            && let Some(at) = ui.input(|input| input.pointer.latest_pos())
+        {
+            exact::paint_label(&ui.painter_at(rect), rect, at, reading.measure, typed);
         }
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);

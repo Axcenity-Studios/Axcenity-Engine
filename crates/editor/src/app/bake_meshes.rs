@@ -13,15 +13,22 @@
 //! doesn't collide stays one that doesn't. Parts that aren't anchored or
 //! hold anything (a script, a prompt, a constraint, a breakable plan's
 //! Fracture) stay as they are, so a door that opens in Play keeps working
-//! and glass that shatters still does.
+//! and glass that shatters still does. Paint is the exception: a part
+//! holding only a SurfacePaint (a painted wall, a room's wall paint) goes
+//! in, and the mesh gets one SurfacePaint with all their looks, its mask
+//! laid where their sides now are (`paint_frame::merge_paint`); parts
+//! with more looks between them than a SurfacePaint holds go into
+//! separate meshes.
 //!
 //! The whole of it is one undo step: Bake's own step is dropped and one
 //! step from the world as it was before the bake is recorded instead.
 
 use std::path::Path;
 
+use axcenity_core::surface_paint::MAX_PAINT_LAYERS;
 use axcenity_core::{ClassName, InstanceId, Value};
 use axcenity_mesh_edit::{GroupMode, Grouped};
+use axcenity_procedural::paint_frame;
 
 use super::EditorApp;
 use super::group_mesh::{FROM_FIRST, built_in_embedded, grouped_mesh_part, precise_collision};
@@ -171,6 +178,7 @@ impl EditorApp {
             let mesh =
                 grouped_mesh_part(&mut self.world, &grouped, &path, &mesh_name, batch.parts[0]);
             let _ = self.world.set_parent_at(mesh, batch.level, 0);
+            paint_frame::merge_paint(&mut self.world, &batch.parts, mesh);
             for part in batch.parts {
                 let _ = self.world.destroy(part);
             }
@@ -198,7 +206,10 @@ impl EditorApp {
                 continue;
             }
             let anchored = instance.property("Anchored").and_then(Value::as_bool) == Some(true);
-            if class == ClassName::NegateOperation || !anchored || !instance.children().is_empty() {
+            // A painted wall goes in, its paint carried onto the mesh.
+            let holds = !instance.children().is_empty()
+                && !paint_frame::holds_only_paint(&self.world, child);
+            if class == ClassName::NegateOperation || !anchored || holds {
                 kept += 1;
                 continue;
             }
@@ -213,12 +224,41 @@ impl EditorApp {
         }
         let mut batches = Vec::new();
         for (_, parts) in kinds {
-            if parts.len() < 2 {
-                kept += parts.len();
-            } else {
-                batches.push(Batch { level, parts });
+            for parts in self.within_paint_layers(parts) {
+                if parts.len() < 2 {
+                    kept += parts.len();
+                } else {
+                    batches.push(Batch { level, parts });
+                }
             }
         }
         (batches, kept)
+    }
+
+    /// `parts` split, in order, so the looks painted on each group's parts
+    /// fit one SurfacePaint's layers (a merged mesh's paint).
+    fn within_paint_layers(&self, parts: Vec<InstanceId>) -> Vec<Vec<InstanceId>> {
+        let mut groups: Vec<(Vec<InstanceId>, Vec<String>)> = Vec::new();
+        for part in parts {
+            let looks = paint_frame::paint_looks(&self.world, part);
+            let fits = |seen: &Vec<String>| {
+                let new = looks.iter().filter(|look| !seen.contains(look)).count();
+                seen.len() + new <= MAX_PAINT_LAYERS
+            };
+            let group = match groups.iter_mut().find(|(_, seen)| fits(seen)) {
+                Some(group) => group,
+                None => {
+                    groups.push((Vec::new(), Vec::new()));
+                    groups.last_mut().unwrap()
+                }
+            };
+            for look in looks {
+                if !group.1.contains(&look) {
+                    group.1.push(look);
+                }
+            }
+            group.0.push(part);
+        }
+        groups.into_iter().map(|(parts, _)| parts).collect()
     }
 }

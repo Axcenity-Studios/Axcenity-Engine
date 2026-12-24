@@ -39,10 +39,12 @@ pub enum Workload {
     Terrain,
     Rocks,
     Textured,
+    Houses,
+    Causeways,
 }
 
 impl Workload {
-    pub const ALL: [Workload; 9] = [
+    pub const ALL: [Workload; 11] = [
         Workload::Parts,
         Workload::Lights,
         Workload::Bodies,
@@ -52,6 +54,8 @@ impl Workload {
         Workload::Terrain,
         Workload::Rocks,
         Workload::Textured,
+        Workload::Houses,
+        Workload::Causeways,
     ];
 
     pub fn name(self) -> &'static str {
@@ -65,6 +69,8 @@ impl Workload {
             Workload::Terrain => "terrain",
             Workload::Rocks => "rocks",
             Workload::Textured => "textured",
+            Workload::Houses => "houses",
+            Workload::Causeways => "causeways",
         }
     }
 
@@ -86,6 +92,8 @@ impl Workload {
             Workload::Terrain => [GROUND_SIDE as usize; 3],
             Workload::Rocks => [100, 400, 1_600],
             Workload::Textured => [4, 8, 16],
+            Workload::Houses => [10, 40, 100],
+            Workload::Causeways => [1, 4, 8],
         };
         match level {
             Level::Low => low,
@@ -105,6 +113,8 @@ impl Workload {
             Workload::Terrain => "units square of bare rolling terrain",
             Workload::Rocks => "copies of a 250,000-triangle rock",
             Workload::Textured => "8K texture sets on rocks",
+            Workload::Houses => "floor plan houses along a street",
+            Workload::Causeways => "causeways 240 units long with riprap sides",
         }
     }
 }
@@ -148,6 +158,15 @@ const GROUND_SAMPLES: usize = 257;
 const GROUND_FOLDER: &str = "assets/terrain/Meadow";
 /// Units from its lowest to its highest possible ground.
 const GROUND_RANGE: f32 = 16.0;
+
+/// The `houses` workload's house (the floor-plans sample's), and units
+/// between houses along the street.
+const HOUSE_SAMPLE: &str = include_str!("../../samples/projects/floor-plans/world.json");
+const HOUSE_SPACING: f32 = 40.0;
+/// The `causeways` workload's flat ground: its height, and the terrain's
+/// height range.
+const CAUSEWAY_GROUND: f32 = 10.0;
+const CAUSEWAY_RANGE: f32 = 100.0;
 
 /// Units between the `rocks` workload's rocks, and where its rock is
 /// saved.
@@ -280,9 +299,13 @@ pub fn world(workload: Workload, level: Level) -> World {
         Workload::Characters => side(count) as f32 * 8.0 + 8.0,
         Workload::Rocks => side(count) as f32 * ROCK_SPACING + 8.0,
         Workload::Textured => side(count * ROCKS_PER_SET) as f32 * ROCK_SPACING + 8.0,
-        Workload::Grass | Workload::Terrain => GROUND_SIDE,
+        Workload::Houses => (count / 2 + 1) as f32 * HOUSE_SPACING + 40.0,
+        Workload::Grass | Workload::Terrain | Workload::Causeways => GROUND_SIDE,
     };
-    let on_ground = matches!(workload, Workload::Grass | Workload::Terrain);
+    let on_ground = matches!(
+        workload,
+        Workload::Grass | Workload::Terrain | Workload::Causeways
+    );
     if !on_ground {
         add(
             &mut world,
@@ -306,7 +329,10 @@ pub fn world(workload: Workload, level: Level) -> World {
             ("Anchored", Value::Bool(true)),
             (
                 "Position",
-                if on_ground {
+                if workload == Workload::Causeways {
+                    // Beside the first causeway's foot, on the flat ground.
+                    vector(-200.0, CAUSEWAY_GROUND + 0.5, 0.0)
+                } else if on_ground {
                     // In the middle, where the ground is at Y 0.
                     vector(0.0, 0.5, 0.0)
                 } else {
@@ -534,6 +560,101 @@ pub fn world(workload: Workload, level: Level) -> World {
                         ("ColorMap", color),
                         ("NormalMap", normal),
                         ("RoughnessMap", roughness),
+                    ],
+                );
+            }
+        }
+        Workload::Houses => {
+            // The floor-plans sample's house, again and again down both
+            // sides of a street along X.
+            let sample = axcenity_project::parse_world(HOUSE_SAMPLE).expect("the sample's world");
+            let house = sample
+                .all_below(sample.workspace(), |class| class == ClassName::FloorPlan)
+                .into_iter()
+                .find(|&id| sample.get(id).is_some_and(|i| i.name() == "House"))
+                .expect("the sample's house");
+            let street = add(&mut world, ClassName::Folder, workspace, "Street", &[]);
+            for index in 0..count {
+                let copy = world.copy_from(&sample, house).expect("a house");
+                world.set_parent(copy, Some(street)).expect("a fresh copy");
+                world
+                    .set_name(copy, format!("House{index}"))
+                    .expect("a fresh copy");
+                let along = (index / 2) as f32 * HOUSE_SPACING - floor_side / 2.0 + 20.0;
+                let side = if index % 2 == 0 { -24.0 } else { 6.0 };
+                world
+                    .set_property(copy, "Position", vector(along, 0.0, side))
+                    .expect("a FloorPlan's Position");
+            }
+        }
+        Workload::Causeways => {
+            let terrain = add(
+                &mut world,
+                ClassName::Terrain,
+                workspace,
+                "Flats",
+                &[
+                    ("Position", vector(0.0, 0.0, 0.0)),
+                    ("Size", vector(GROUND_SIDE, CAUSEWAY_RANGE, GROUND_SIDE)),
+                    ("DataFolder", Value::String(GROUND_FOLDER.into())),
+                ],
+            );
+            let flat = axcenity_core::TerrainData::flat(
+                GROUND_SAMPLES,
+                GROUND_SAMPLES,
+                CAUSEWAY_GROUND / CAUSEWAY_RANGE,
+            )
+            .expect("a valid size");
+            world.set_terrain(terrain, std::sync::Arc::new(flat));
+            // Each an embankment 10 over the ground for 240 along X, its
+            // sides in riprap, as `riprap_lines_an_embankments_sides_only_when_asked`
+            // (procedural) lays, 100 apart along Z.
+            let item = |enum_name: &str, item: &str| {
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: enum_name.to_owned(),
+                    item: item.to_owned(),
+                })
+            };
+            for index in 0..count {
+                let z = index as f32 * 100.0 - (count - 1) as f32 * 50.0;
+                let spline = add(
+                    &mut world,
+                    ClassName::Spline,
+                    workspace,
+                    &format!("Causeway{index}"),
+                    &[],
+                );
+                let (low, high) = (CAUSEWAY_GROUND, CAUSEWAY_GROUND + 10.0);
+                for (at, (x, y, elevation)) in [
+                    (-180.0, low, "Ground"),
+                    (-120.0, high, "Embankment"),
+                    (120.0, high, "Embankment"),
+                    (180.0, low, "Ground"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    add(
+                        &mut world,
+                        ClassName::SplinePoint,
+                        spline,
+                        &format!("Point{at}"),
+                        &[
+                            ("Position", vector(x, y, z)),
+                            ("Elevation", item("RoadElevation", elevation)),
+                        ],
+                    );
+                }
+                add(
+                    &mut world,
+                    ClassName::TerrainPath,
+                    spline,
+                    "Road",
+                    &[
+                        ("Width", Value::Number(20.0)),
+                        ("Surface", item("TerrainPathSurface", "Asphalt")),
+                        ("FollowGround", Value::Bool(true)),
+                        ("EmbankmentSides", item("TerrainPathEmbankment", "Riprap")),
                     ],
                 );
             }
@@ -771,6 +892,38 @@ mod tests {
         );
         // Each write replaces the scripts: the bodies' lifter went.
         assert!(!folder.join("scripts/lift.server.lua").exists());
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_street_and_causeway_scenes_open_with_their_counts() {
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-stress-built-{}", std::process::id()));
+        write(&folder, Workload::Houses, Level::Low).unwrap();
+        let project = axcenity_project::load(&folder).unwrap();
+        let world = &project.world;
+        let street = world.find_first_child(world.workspace(), "Street").unwrap();
+        assert_eq!(
+            world.get(street).unwrap().children().len(),
+            Workload::Houses.count(Level::Low)
+        );
+        // Each house keeps its upper floor and roof.
+        assert_eq!(
+            count(world, ClassName::PlanRoof),
+            Workload::Houses.count(Level::Low)
+        );
+        write(&folder, Workload::Causeways, Level::Mainstream).unwrap();
+        let project = axcenity_project::load(&folder).unwrap();
+        let world = &project.world;
+        let paths = world.all_below(world.workspace(), |class| class == ClassName::TerrainPath);
+        assert_eq!(paths.len(), Workload::Causeways.count(Level::Mainstream));
+        assert_eq!(
+            world.get(paths[0]).unwrap().property("EmbankmentSides"),
+            Some(&Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "TerrainPathEmbankment".into(),
+                item: "Riprap".into(),
+            }))
+        );
         let _ = fs::remove_dir_all(&folder);
     }
 

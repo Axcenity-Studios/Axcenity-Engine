@@ -65,6 +65,12 @@ impl EditorApp {
             }
             Action::Animate(id) => self.animate(id),
             Action::ExportPackage(id) => self.export_object_package_with_dialog(id),
+            Action::ExportModel(id) => {
+                if !self.selection.contains(&id) {
+                    self.select_from_viewport(Some(id));
+                }
+                self.export_model_with_dialog();
+            }
             Action::SaveMaterial(id) => self.save_material(id),
             Action::MakeUnique(id) => self.make_unique(id),
             Action::Prefab(action) => self.prefab_action(action),
@@ -235,6 +241,17 @@ impl EditorApp {
         }
         if what == Insertable::BuildingGenerator {
             self.insert_building(near.or(self.selected));
+            return;
+        }
+        if matches!(
+            what,
+            Insertable::RoadSign
+                | Insertable::TrafficSignal
+                | Insertable::PedestrianSignal
+                | Insertable::SignalCabinet
+                | Insertable::WorkZoneDevice
+        ) {
+            self.insert_road_sign(what);
             return;
         }
         if what == Insertable::FloorPlan {
@@ -416,7 +433,8 @@ impl EditorApp {
                 ],
             );
             let holder = self.selected;
-            self.insert_named(what, holder, what.class().as_str(), Vec::new());
+            let fade = probe_fade_for(Vector3::new(16.0, 10.0, 16.0));
+            self.insert_named(what, holder, what.class().as_str(), fade);
             return;
         }
         if what == Insertable::Page {
@@ -526,6 +544,15 @@ impl EditorApp {
         // Parts from the menus start as blueprints to build with.
         let look = match what {
             Insertable::Part(_) => vec![("BlueprintTexture", Value::Bool(true))],
+            // A probe in a part fades in over a distance that suits the
+            // part's box.
+            Insertable::ReflectionProbe | Insertable::LightProbeVolume => {
+                let parent = tree::insert_parent(&self.world, near, what);
+                match self.world.get(parent).and_then(|p| p.property("Size")) {
+                    Some(Value::Vector3(size)) => probe_fade_for(*size),
+                    _ => Vec::new(),
+                }
+            }
             _ => Vec::new(),
         };
         self.insert_named(what, near, what.class().as_str(), look);
@@ -924,9 +951,63 @@ impl EditorApp {
         let Some(name) = self.editable_name(id, "delete") else {
             return;
         };
+        if self.delete_keeping_sketches(id, &name) {
+            return;
+        }
         if self.place(id, None, format!("Delete {name}")) {
             self.forget_selection_outside_tree();
         }
+    }
+
+    /// Deletes a floor plan wall or floor with sketches drawn on it
+    /// (`procedural::plan_sketches`) as one step, keeping the sketches:
+    /// they go into the plan, where they stand still and cut nothing, and
+    /// a note says so. False (nothing done) when `id` has none.
+    fn delete_keeping_sketches(&mut self, id: InstanceId, name: &str) -> bool {
+        let sketches = axcenity_procedural::plan_sketches::sketches_on(&self.world, id);
+        let plan =
+            axcenity_procedural::floor_plan::plan_of(&self.world, id).filter(|&plan| plan != id);
+        let (Some(plan), false) = (plan, sketches.is_empty()) else {
+            return false;
+        };
+        let mut moves = Vec::new();
+        let mut names = Vec::new();
+        for sketch in sketches {
+            let before = history::place_of(&self.world, sketch);
+            let end = self.world.get(plan).map_or(0, |p| p.children().len());
+            let after = Some(Place {
+                parent: plan,
+                index: end,
+            });
+            if history::put(&mut self.world, sketch, after).is_ok() {
+                moves.push(Move {
+                    id: sketch,
+                    before,
+                    after,
+                });
+                names.push(self.world.get(sketch).map_or("", |s| s.name()).to_owned());
+            }
+        }
+        let before = history::place_of(&self.world, id);
+        if let Err(err) = history::put(&mut self.world, id, None) {
+            self.output.error(format!("Could not do that: {err}"));
+        } else {
+            moves.push(Move {
+                id,
+                before,
+                after: None,
+            });
+        }
+        self.history
+            .record_tree(&mut self.world, format!("Delete {name}"), moves);
+        self.forget_selection_outside_tree();
+        let plan_name = self.world.get(plan).map_or("", |p| p.name()).to_owned();
+        self.output.info(format!(
+            "{name} had {} drawn on it: kept in {plan_name}, where it no longer cuts or follows \
+             anything. Drag it onto another wall or floor in the Explorer to put it on that one.",
+            names.join(", ")
+        ));
+        true
     }
     /// Copies `id` and everything inside it, puts the copy right after it
     /// with a name no sibling has, and selects the copy.
@@ -1202,4 +1283,19 @@ impl EditorApp {
             self.select_from_viewport(Some(paint));
         }
     }
+}
+
+/// The `BlendDistance` a new ReflectionProbe or LightProbeVolume starts
+/// with in a box `size` across: an eighth of its narrower side along the
+/// ground, rounded to half a unit, from the default 2 (a room's box,
+/// which ends at its walls, so light from outside doesn't leak in) up to
+/// 32 (a street's, which the sky lights all round, so its edge fades out
+/// instead of drawing a line across the ground). It's never more than half
+/// the box's smallest side, so the middle is the box's own light.
+fn probe_fade_for(size: Vector3) -> Vec<(&'static str, Value)> {
+    let across = size.x.min(size.z);
+    let smallest = across.min(size.y);
+    let fade = ((across / 8.0).clamp(2.0, 32.0) * 2.0).round() / 2.0;
+    let fade = fade.min(smallest / 2.0).max(0.0);
+    vec![("BlendDistance", Value::Number(f64::from(fade)))]
 }

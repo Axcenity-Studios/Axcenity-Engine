@@ -286,6 +286,14 @@ Lighting.NorthOffset: number
 
 Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 
+#### SunDeclination
+
+```luau
+Lighting.SunDeclination: number
+```
+
+How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.
+
 #### LightUnits
 
 ```luau
