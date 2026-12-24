@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Offset and Sweep Around on floor plan walls before baking"
+details = "The Offset tool and Sweep Around now work on a floor plan's walls and floors before Bake. An offset outline drawn on a wall belongs to that wall and can be pulled into it at once; a trim swept round a wall's face belongs to the wall and moves with it when the plan changes."
+features = ["editor.floor-plans", "editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

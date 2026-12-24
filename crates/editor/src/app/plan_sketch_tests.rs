@@ -197,3 +197,86 @@ fn pulling_a_plain_wall_face_moves_the_wall_and_pulling_its_top_makes_it_taller(
     app.pull(top, 2.0, false);
     assert_eq!(point(&app, "Height"), Some(Value::Number(12.0)));
 }
+
+#[test]
+fn offset_and_sweep_around_on_a_wall_face_go_in_the_wall_and_follow_it() {
+    use crate::viewport::face_tool::FaceAction;
+    let mut app = EditorApp::new(None);
+    let (_, wall) = plan_with_wall(&mut app);
+    // Offset the wall's side in by 1: a panel drawn flat on it, in it.
+    app.toggle_offset_tool();
+    let surface = crate::viewport::sketch::surface_under(&app.world, ray_at(10.0, 4.0), None, 0.0)
+        .expect("the wall's side");
+    assert_eq!(surface.host, Some(wall));
+    let outer: Vec<DVec2> = surface.loops[0]
+        .iter()
+        .map(|&p| {
+            let local = surface.turn.inverse() * (p - surface.origin);
+            DVec2::new(local.x.into(), local.z.into())
+        })
+        .collect();
+    app.face_action(FaceAction::Offset {
+        surface,
+        outer,
+        distance: -1.0,
+    });
+    let panels = axcenity_procedural::plan_sketches::sketches_on(&app.world, wall);
+    assert_eq!(panels.len(), 1, "the offset panel is in the wall");
+    // Sweep a small square round the wall's side: it goes in the wall too.
+    app.sketch_action(SketchAction::DrawOn {
+        into: None,
+        origin: Vec3::new(40.0, 0.0, 0.0),
+        turn: axcenity_render::glam::Quat::IDENTITY,
+        shape: Shape::Rectangle {
+            center: DVec2::new(0.25, 0.25),
+            size: DVec2::new(0.5, 0.5),
+            corner_radius: 0.0,
+            rotation: 0.0,
+        },
+        name: Some("Trim"),
+        host: None,
+    });
+    let trim = app
+        .world
+        .all_below(app.world.workspace(), |c| c == ClassName::Sketch)
+        .into_iter()
+        .find(|&s| axcenity_procedural::plan_sketches::host_of(&app.world, s).is_none())
+        .expect("the trim's sketch, loose");
+    app.start_sweep_around(trim);
+    let side = face_under(&app.world, ray_at(0.5, 9.5), None).expect("the wall's side");
+    assert!(matches!(side.target, Target::PlanWall { .. }), "{side:?}");
+    app.face_action(FaceAction::SweepAround { face: side });
+    assert_eq!(app.world.get(trim).unwrap().parent(), Some(wall));
+    let sweep = app.selected.expect("the Sweep is selected");
+    let Some(Value::Instance(Some(spline))) =
+        app.world.get(sweep).unwrap().property("Path").cloned()
+    else {
+        panic!("it follows a Spline");
+    };
+    assert_eq!(app.world.get(spline).unwrap().parent(), Some(trim));
+    let first = |app: &EditorApp| {
+        let point = app.world.get(spline).unwrap().children()[0];
+        app.world.get(point).unwrap().property("Position").cloned()
+    };
+    let Some(Value::Vector3(before)) = first(&app) else {
+        panic!()
+    };
+    // Moving the wall 2 out carries the path with it.
+    for name in ["Start", "End"] {
+        let Some(Value::Vector2(v)) = app.world.get(wall).unwrap().property(name).cloned() else {
+            panic!()
+        };
+        app.world
+            .set_property(wall, name, Value::Vector2(Vector2::new(v.x, v.y - 2.0)))
+            .unwrap();
+    }
+    app.generate_frame();
+    let Some(Value::Vector3(after)) = first(&app) else {
+        panic!()
+    };
+    assert!(
+        (after.z - (before.z - 2.0)).abs() < 1e-3,
+        "{before:?} {after:?}"
+    );
+    assert!((after.x - before.x).abs() < 1e-3 && (after.y - before.y).abs() < 1e-3);
+}
