@@ -142,6 +142,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
     },
+    // What a TerrainPath's planting strip is.
+    PropertyEnum {
+        name: "TerrainPathVerge",
+        items: &["Grass", "Mulch", "Pavers"],
+    },
+    // The shape of a TerrainPath's tree grates.
+    PropertyEnum {
+        name: "TerrainPathTreeGrate",
+        items: &["Square", "Round"],
+    },
+    // A TerrainPath's bike lanes.
+    PropertyEnum {
+        name: "TerrainPathBikeLane",
+        items: &["None", "Painted", "Buffered"],
+    },
     // What stands along a TerrainPath's edges, which edges, and its
     // streetlights.
     PropertyEnum {
@@ -159,6 +174,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "TerrainPathLights",
         items: &["None", "Arm", "Lantern"],
+    },
+    // The posts marking a TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathDelineators",
+        items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
     },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
@@ -280,6 +300,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Copper",
             "Gravel",
         ],
+    },
+    // How a PlanRoof's gutters and downspouts are laid out (world building).
+    PropertyEnum {
+        name: "PlanRoofGutterLayout",
+        items: &["Automatic", "AtEveryEnd"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
@@ -479,6 +504,73 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RoadSignPost",
         items: &["UChannel", "SquareTube", "RoundPipe", "Wood", "None"],
     },
+    // What holds a TrafficSignal's heads up, its left turn head, what it
+    // does and what it shows (`procedural`'s `signals`).
+    PropertyEnum {
+        name: "TrafficSignalMount",
+        items: &["MastArm", "Pedestal", "SpanWire"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalTurnHead",
+        items: &["None", "Arrows", "FlashingYellowArrow"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalMode",
+        items: &["Cycle", "FlashingYellow", "FlashingRed", "Dark", "Manual"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalLight",
+        items: &["Green", "Yellow", "Red", "GreenArrow", "YellowArrow"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMount",
+        items: &["Post", "Pole"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMode",
+        items: &["Follow", "Manual", "Dark"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalLight",
+        items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
+    PropertyEnum {
+        name: "SignalCabinetKind",
+        items: &["BaseMounted", "Tall", "PoleMounted"],
+    },
+    PropertyEnum {
+        name: "WorkZoneDeviceKind",
+        items: &[
+            "Cone",
+            "SmallCone",
+            "ChannelizerCone",
+            "TubularMarker",
+            "Drum",
+            "TypeIIBarricade",
+            "TypeIIIBarricade",
+            "FoldingBarricade",
+            "HazardBeacon",
+            "RumbleStrip",
+            "ArrowBoard",
+            "RollUpSign",
+            "MessageBoard",
+            "SpeedTrailer",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneArrowMode",
+        items: &[
+            "FlashingArrow",
+            "SequentialArrow",
+            "SequentialChevron",
+            "DoubleArrow",
+            "Caution",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneLight",
+        items: &["None", "Flashing", "Steady"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
@@ -663,6 +755,41 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "Storming",
         "Climate.Storming is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "Year",
+        "Climate.Year is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfYear",
+        "Climate.DayOfYear is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfSeason",
+        "Climate.DayOfSeason is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "IsDaytime",
+        "Climate.IsDaytime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunriseTime",
+        "Climate.SunriseTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunsetTime",
+        "Climate.SunsetTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DaylightHours",
+        "Climate.DaylightHours is read-only: the climate works it out during Play",
     ),
     (
         ClassName::Climate,

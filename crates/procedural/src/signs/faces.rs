@@ -475,7 +475,7 @@ fn arrow(c: &mut Canvas, path: &[Vec2], width: f32, head: f32, spread: f32, colo
 
 /// A walking figure `scale` times a 22 inch one, its middle at `at`,
 /// facing right (left when `left`).
-fn walker(c: &mut Canvas, at: Vec2, scale: f32, left: bool, color: Rgb) {
+pub(crate) fn walker(c: &mut Canvas, at: Vec2, scale: f32, left: bool, color: Rgb) {
     let place = |p: Vec2| {
         let p = if left { Vec2::new(-p.x, p.y) } else { p };
         at + p * scale

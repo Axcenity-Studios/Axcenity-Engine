@@ -281,7 +281,7 @@ impl Eaves<'_> {
                     }
                 }
             }
-            if !roof.gutters {
+            if !roof.gutters || !roof.gutter_layout.guttered(&points, closed) {
                 continue;
             }
             // On the fascia's face, its rim a little under the fascia's
@@ -316,7 +316,7 @@ impl Eaves<'_> {
             } else {
                 self.overhang + FASCIA + SPOUT_IN
             };
-            for (at, out_dir) in spout_spots(&on_fascia, closed, inside) {
+            for (at, out_dir) in roof.gutter_layout.spots(&on_fascia, closed, inside) {
                 // Under the gutter's middle, out of its bottom straight down
                 // past the fascia's foot, bent back to the wall at 45°
                 // just under the eaves, down it to just over the ground
@@ -905,6 +905,120 @@ fn splash_block(plan: &Plan, face: Vec2, out: Vec2) -> Vec<Block> {
 /// Where a run of gutter (on the fascia's face, `points`) has its
 /// downspouts, with the outward way there: `inside` in from each end of
 /// an open run, and past each outside corner of a closed one.
+/// How a roof's gutters and downspouts are laid out (`PlanRoofGutterLayout`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GutterLayout {
+    /// As a builder would: a gutter on each run of eaves long enough to
+    /// need one (none on a small roof's), and a downspout for every
+    /// [`SPOUT_SPAN`] of it, at the run's ends and corners first.
+    Automatic,
+    /// As houses saved before the layout was a choice: a gutter on every
+    /// run of eaves and a downspout at both ends of each (and at every
+    /// outside corner round a hip roof).
+    AtEveryEnd,
+}
+
+/// The longest stretch of eaves a run needs before it gets a gutter
+/// (Automatic): 18 units, about 6 m. Shorter runs (a bay's, a small
+/// porch's, a wing's narrow end) drip as they are.
+pub const SHORT_RUN: f32 = 18.0;
+/// How much gutter one downspout drains (Automatic): 34 units, about
+/// 12 m.
+pub const SPOUT_SPAN: f32 = 34.0;
+
+impl GutterLayout {
+    pub const ALL: [GutterLayout; 2] = [GutterLayout::Automatic, GutterLayout::AtEveryEnd];
+
+    /// Its name, as `PlanRoofGutterLayout` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GutterLayout::Automatic => "Automatic",
+            GutterLayout::AtEveryEnd => "AtEveryEnd",
+        }
+    }
+
+    pub(crate) fn of(value: Option<&axcenity_core::Value>) -> GutterLayout {
+        match value {
+            Some(axcenity_core::Value::EnumItem(item)) => GutterLayout::ALL
+                .into_iter()
+                .find(|layout| layout.name() == item.item)
+                .unwrap_or(GutterLayout::Automatic),
+            _ => GutterLayout::Automatic,
+        }
+    }
+
+    /// Whether the run of eaves `points` (round to the start if `closed`)
+    /// gets a gutter.
+    fn guttered(self, points: &[Vec2], closed: bool) -> bool {
+        match self {
+            GutterLayout::AtEveryEnd => true,
+            GutterLayout::Automatic => {
+                let n = points.len();
+                let stretches = if closed { n } else { n.saturating_sub(1) };
+                (0..stretches)
+                    .map(|k| points[k].distance(points[(k + 1) % n]))
+                    .fold(0.0, f32::max)
+                    >= SHORT_RUN
+            }
+        }
+    }
+
+    /// Where the downspouts go along a run's gutter `points` (on the
+    /// fascia's face), each `inside` in from its end or corner, with the
+    /// outward direction there.
+    fn spots(self, points: &[Vec2], closed: bool, inside: f32) -> Vec<(Vec2, Vec2)> {
+        let every = spout_spots(points, closed, inside);
+        if self == GutterLayout::AtEveryEnd || every.is_empty() {
+            return every;
+        }
+        let n = points.len();
+        let stretches = if closed { n } else { n.saturating_sub(1) };
+        let length: f32 = (0..stretches)
+            .map(|k| points[k].distance(points[(k + 1) % n]))
+            .sum();
+        let wanted = ((length / SPOUT_SPAN).ceil() as usize).max(1);
+        if !closed {
+            return match wanted {
+                // Drained at its far end.
+                1 => vec![every[1]],
+                2 => every,
+                _ => {
+                    // Both ends, and the rest evenly between them.
+                    let mut spots = vec![every[0]];
+                    spots.extend(
+                        (1..wanted - 1)
+                            .map(|i| point_along(points, length * i as f32 / (wanted - 1) as f32)),
+                    );
+                    spots.push(every[1]);
+                    spots
+                }
+            };
+        }
+        // Round a hip roof: as many of its outside corners as it needs,
+        // spread evenly round it.
+        if wanted >= every.len() {
+            return every;
+        }
+        (0..wanted)
+            .map(|i| every[i * every.len() / wanted])
+            .collect()
+    }
+}
+
+/// The point `at` along the open line `points` and the outward direction
+/// there (to the line's right, as `spout_spots`).
+fn point_along(points: &[Vec2], mut at: f32) -> (Vec2, Vec2) {
+    for pair in points.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        let d = (pair[1] - pair[0]).normalize_or_zero();
+        if at <= length || pair[1] == points[points.len() - 1] {
+            return (pair[0] + d * at.min(length), -d.perp());
+        }
+        at -= length;
+    }
+    (points[0], Vec2::ZERO)
+}
+
 fn spout_spots(points: &[Vec2], closed: bool, inside: f32) -> Vec<(Vec2, Vec2)> {
     let n = points.len();
     let outward = |a: Vec2, b: Vec2| -(b - a).normalize_or_zero().perp();

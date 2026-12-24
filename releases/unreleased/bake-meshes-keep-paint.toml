@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Bake as Meshes merges painted walls again"
+details = "Bake as Meshes left every painted wall of a floor plan as its own part, so a house with painted rooms stayed as about a hundred objects. Painted walls now go into the merged mesh, which keeps their paint."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = [1460]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

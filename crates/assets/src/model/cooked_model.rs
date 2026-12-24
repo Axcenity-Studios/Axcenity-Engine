@@ -1584,6 +1584,53 @@ mod tests {
         let _ = fs::remove_dir_all(project);
     }
 
+    /// A model cooked before its format grew a field (as `lowness_data`
+    /// did, 2026-12-24) isn't misread: its file names the loading code that
+    /// made it (`build`, a hash of this crate's source, which a new field
+    /// changes), so with other code it isn't read, and the next load cooks
+    /// it again with the field.
+    #[test]
+    fn a_model_cooked_by_older_loading_code_is_cooked_again() {
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-older-code-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_lowness": true}"#,
+            "",
+        ))
+        .unwrap();
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("road.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/road.gltf";
+        Assets::new(&project).model_blocking(model).unwrap();
+        assert!(is_cooked(&project, model, ""));
+        // As older code left it: the same source, another build, and a
+        // shorter material (without the flag's byte).
+        let at = path(&project, model, "");
+        let mut older = fs::read(&at).unwrap();
+        older[CACHE.header_len()] ^= 0x5a;
+        older.pop();
+        fs::write(&at, &older).unwrap();
+        assert!(!is_cooked(&project, model, ""));
+        assert!(read(&project, model, "").is_none());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(again.primitives[0].material.lowness_data);
+        assert!(is_cooked(&project, model, ""));
+        assert!(
+            read(&project, model, "").unwrap().primitives[0]
+                .material
+                .lowness_data
+        );
+        let _ = fs::remove_dir_all(project);
+    }
+
     #[test]
     fn a_season_shift_packs_into_four_bits() {
         for sevenths in -7i8..=7 {
