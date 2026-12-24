@@ -103,9 +103,69 @@ fn photographed_material(
     }
 }
 
-/// The asphalt material file: the photograph covers 2.1 m (6 units).
+/// The asphalt material file: the photograph (fine stones a few
+/// millimetres across) covers about 1.2 m (3.4 units).
 fn asphalt_material() -> axcenity_assets::MaterialFile {
-    photographed_material(&ASPHALT_MAPS, 6.0, None)
+    photographed_material(&ASPHALT_MAPS, ASPHALT_COVERS, None)
+}
+
+/// Units one copy of the asphalt photograph covers.
+pub(in crate::app) const ASPHALT_COVERS: f32 = 1.2 / 0.35;
+
+/// The asphalt older engines wrote into a project (a smoother photo,
+/// "Clean Asphalt", 2.1 m a copy): each map's file, length and FNV-1a
+/// hash, so an unchanged copy is replaced by today's.
+const OLD_ASPHALT_MAPS: [(&str, usize, u64); 3] = [
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        311_310,
+        0x46b8_d4cc_761f_c9ec,
+    ),
+    (
+        "assets/roads/textures/asphalt_normal.jpg",
+        275_596,
+        0xcee2_9f40_b286_58b4,
+    ),
+    (
+        "assets/roads/textures/asphalt_rough_ao.jpg",
+        244_493,
+        0xf0f4_fcdc_4a4c_db82,
+    ),
+];
+
+/// The asphalt's material file as older engines wrote it: the smoother
+/// photo every 6 units.
+pub(in crate::app) fn old_asphalt_json() -> String {
+    axcenity_assets::material_json(&photographed_material(&ASPHALT_MAPS, 6.0, None))
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Replaces the asphalt an older engine wrote into the project in
+/// `folder` with today's where it's unchanged (its maps as written, its
+/// material file as written): a project's own edits are kept. Returns
+/// the project paths it replaced (they need reading again).
+pub(in crate::app) fn refresh_old_asphalt(folder: &Path) -> Vec<String> {
+    let mut replaced = Vec::new();
+    for ((file, length, hash), (_, bytes)) in OLD_ASPHALT_MAPS.iter().zip(ASPHALT_MAPS) {
+        let path = folder.join(file);
+        let old = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == *length as u64)
+            && std::fs::read(&path).is_ok_and(|read| fnv1a(&read) == *hash);
+        if old && std::fs::write(&path, bytes).is_ok() {
+            replaced.push((*file).to_owned());
+        }
+    }
+    let path = folder.join(ASPHALT_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_asphalt_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
+    {
+        replaced.push(ASPHALT_MATERIAL.to_owned());
+    }
+    replaced
 }
 
 /// The cobblestone material file: the photograph covers 2.4 m (6.9
