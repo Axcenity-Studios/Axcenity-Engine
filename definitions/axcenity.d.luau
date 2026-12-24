@@ -9325,6 +9325,25 @@ declare extern type PlanPorch extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
+declare extern type PlanUnderlay extends Instance with
+	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
+	File: string
+	--- Where the drawing's origin is on the plan (X across, Y deep, in units).
+	Offset: Vector2
+	--- Degrees the drawing is turned about its origin, counter-clockwise seen from above.
+	Rotation: number
+	--- Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).
+	Scale: number
+	--- How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).
+	Opacity: number
+	--- The drawing's layers left out, their names split at ";" (furniture, dimensions...).
+	HiddenLayers: string
+	--- Wall corners snap to its lines' ends and along its lines (on by default).
+	Snap: boolean
+	[string]: any
+end
+
 --- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
 declare extern type Sketch extends Instance with
 	--- Where its plane's origin is, in world units.
@@ -9953,6 +9972,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "PlanPorch") -> PlanPorch)
+		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

@@ -138,6 +138,9 @@ mod export_model;
 #[cfg(test)]
 mod export_model_tests;
 mod floor_plan_panel;
+mod floor_plan_underlay;
+#[cfg(test)]
+mod floor_plan_underlay_tests;
 mod floor_plans;
 mod plan_gutters;
 mod group_mesh;
@@ -557,6 +560,8 @@ pub struct EditorApp {
     build_window: files::BuildWindow,
     /// File ▸ Export as Model's window (`app/export_model.rs`).
     export_model: export_model::ExportModelWindow,
+    /// Drawings laid under floor plans, read once (`floor_plan_underlay.rs`).
+    underlays: floor_plan_underlay::UnderlayState,
     /// The Play menu's Play in Browser: its build, then the page it serves
     /// (`app/files/play_in_browser.rs`).
     browser_play: files::BrowserPlay,
@@ -1465,6 +1470,7 @@ impl EditorApp {
             build_job: None,
             build_window: files::BuildWindow::default(),
             export_model: export_model::ExportModelWindow::default(),
+            underlays: Default::default(),
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
@@ -2966,6 +2972,7 @@ impl EditorApp {
             }
         });
         self.export_model_frame(ctx);
+        self.underlay_frame();
         let building = self.build_game_frame(ctx);
         let browser = self.browser_play_frame(ctx);
         let busy = building

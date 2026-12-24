@@ -507,6 +507,29 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanUnderlay,
+        sections: &[
+            (
+                tr_key("Drawing"),
+                &[
+                    ("File", tr_key("Drawing file")),
+                    ("Opacity", tr_key("Opacity")),
+                    ("HiddenLayers", tr_key("Hidden layers")),
+                    ("Snap", tr_key("Walls snap to it")),
+                ],
+            ),
+            (
+                tr_key("Placement"),
+                &[
+                    ("Offset", tr_key("Origin at")),
+                    ("Rotation", tr_key("Turned")),
+                    ("Scale", tr_key("Units per drawing unit")),
+                ],
+            ),
+        ],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (

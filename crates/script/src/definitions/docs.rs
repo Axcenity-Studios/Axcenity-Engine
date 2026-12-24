@@ -5818,6 +5818,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "RoofPitch",
         "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
     ),
+    (
+        ClassName::PlanUnderlay,
+        "File",
+        "The drawing to trace over, a project file such as \"assets/drawings/ground-floor.dxf\" (a DXF floor plan). Empty for none.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Offset",
+        "Where the drawing's origin is on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Rotation",
+        "Degrees the drawing is turned about its origin, counter-clockwise seen from above.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Scale",
+        "Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Opacity",
+        "How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "HiddenLayers",
+        "The drawing's layers left out, their names split at \";\" (furniture, dimensions...).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Snap",
+        "Wall corners snap to its lines' ends and along its lines (on by default).",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -10445,6 +10480,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanUnderlay => {
+            "Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one."
         }
         ClassName::Sketch => {
             "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."

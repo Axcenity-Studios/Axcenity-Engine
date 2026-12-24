@@ -647,6 +647,11 @@ pub enum ClassName {
     /// under the main roof's eaves with its own gutter. Made again
     /// whenever the plan changes and never saved.
     PlanPorch,
+    /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
+    /// the plan's ground to trace walls over, `File` in the project, placed
+    /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
+    /// the editor draws it; walls snap to its lines when `Snap` is on.
+    PlanUnderlay,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -911,6 +916,7 @@ impl ClassName {
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
         ClassName::PlanPorch,
+        ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -1105,6 +1111,7 @@ impl ClassName {
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanPorch => "PlanPorch",
+            ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -4308,6 +4315,24 @@ impl ClassName {
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
             ],
+            ClassName::PlanUnderlay => vec![
+                // The drawing, a project file such as
+                // "assets/drawings/ground-floor.dxf". "" for none.
+                ("File", Value::String(String::new())),
+                // Where the drawing's origin is on the plan, in units, and
+                // its turn in degrees about it (counter-clockwise seen from
+                // above).
+                ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("Rotation", Value::Number(0.0)),
+                // Units per drawing unit: 1000 mm is 2.857 units.
+                ("Scale", Value::Number(1.0)),
+                // How strongly its lines show, 0 (hidden) to 1.
+                ("Opacity", Value::Number(0.6)),
+                // The drawing's layers left out, their names split at ";".
+                ("HiddenLayers", Value::String(String::new())),
+                // Wall corners snap to its lines' ends and along them.
+                ("Snap", Value::Bool(true)),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise (a gambrel's or mansard's upper
@@ -5661,6 +5686,7 @@ impl ClassName {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanPorch
+            | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

@@ -455,6 +455,8 @@ impl EditorApp {
                         },
                     );
                 }
+                // A DXF drawing to trace the walls over.
+                self.underlay_section(ui, plan);
             }
             Step::Openings => {
                 if input.tool == PlanTool::Select
