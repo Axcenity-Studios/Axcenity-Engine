@@ -114,7 +114,7 @@ pub(in crate::app) const ASPHALT_COVERS: f32 = 1.2 / 0.35;
 
 /// The asphalt maps older engines wrote into a project: each one's file,
 /// length and FNV-1a hash, so an unchanged copy is replaced by today's.
-pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 5] = [
+pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 6] = [
     // The smoother Clean Asphalt photo, before 2026-12-24.
     (
         "assets/roads/textures/asphalt_color.jpg",
@@ -142,6 +142,13 @@ pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 5] = [
         "assets/roads/textures/asphalt_rough_ao.jpg",
         404_208,
         0x2412_9fbd_895f_4602,
+    ),
+    // Its pale stones toned down, in the photo's darker grey (its other
+    // maps are unchanged since).
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        457_871,
+        0x4492_7859_eca5_e91c,
     ),
 ];
 

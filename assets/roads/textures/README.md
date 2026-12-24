@@ -8,7 +8,7 @@ The sets are from ambientCG and Poly Haven, CC0 1.0 Universal (see `LICENSE.txt`
 python3 -I assets/roads/textures/bake.py --fetch <empty download folder>
 ```
 
-- `<surface>_color.jpg`: the colour (sRGB), with its broad light and dark patches taken out (they show as a grid where the map repeats), less of them for the stones. The asphalt's pale stones are toned down a fifth against their surroundings (and their glint in the roughness with them): at full contrast they read as salt-and-pepper speckle up close in a low sun.
+- `<surface>_color.jpg`: the colour (sRGB), with its broad light and dark patches taken out (they show as a grid where the map repeats), less of them for the stones. The asphalt's pale stones are toned down a fifth against their surroundings (and their glint in the roughness with them): at full contrast they read as salt-and-pepper speckle up close in a low sun. The asphalt is brought to an average of 0.37 (sRGB; about 0.12 of the light it gets is reflected, as old, sun-bleached asphalt does) and warmed a touch (green ×0.99, blue ×0.97): the lighter, dusty grey of an old town road, as Paul's road sheet shows it, where the photo's darker grey read bluish under the sky.
 - `<surface>_normal.jpg`: the OpenGL normal map (`nor_gl`, `NormalGL`).
 - `<surface>_rough_ao.jpg`: roughness in red and ambient occlusion in green: the cobblestones' from Poly Haven's `arm` (its green and red); the asphalt's made from its stones, as its set has no occlusion and a striped roughness scan (the binder matte, the stones' tops a little smoother, darker and rougher in the gaps found from its height map).
 
