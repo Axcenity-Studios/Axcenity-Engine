@@ -928,8 +928,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             piece.body.indices,
             material_look(piece.material, piece.color),
         );
-        let model = match Model::from_primitives_with_collision(vec![primitive], piece.body.pieces)
-        {
+        let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
             Ok(model) => model,
             Err(err) => {
                 return (
