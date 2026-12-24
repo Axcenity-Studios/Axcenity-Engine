@@ -314,7 +314,9 @@ fn inserted_stone_blends_into_the_terrain_and_wood_lies_on_it() {
     assert!(blend < 0.1);
     let (blend, _) = blend_of("assets/debris/ForestLog.glb");
     assert_eq!(blend, 0.0);
-    assert_eq!(terrain_blend(Kind::Stick, 1.0), 0.0);
+    // Sticks and branches settle into the soil a little: 2 to 6 cm.
+    assert_eq!(terrain_blend(Kind::Stick, 0.1), 0.06);
+    assert_eq!(terrain_blend(Kind::Branch, 1.0), 0.17);
     // A stump stands in the ground like a rock.
     assert!(terrain_blend(Kind::Stump, 2.0) > 0.0);
 }

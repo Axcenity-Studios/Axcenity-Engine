@@ -358,6 +358,9 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
             emissive: material.emissive_texture.as_ref().map(texture),
             opacity: material.opacity_texture.as_ref().map(channel_map),
             specular: material.specular_texture.as_ref().map(texture),
+            // The renderer draws it only without an opacity map.
+            height: material.height_texture.as_ref().map(channel_map),
+            parallax_depth: material.parallax_depth,
             ..TextureMaps::default()
         },
         uv_scale: material.uv_scale,

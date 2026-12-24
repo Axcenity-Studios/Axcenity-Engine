@@ -9,6 +9,7 @@ use std::f32::consts::TAU;
 use glam::{Vec2, Vec3};
 
 use super::DebrisMesh;
+use super::fungi::{self, Fungus};
 use super::noise::{fbm, noise};
 use super::recipe::{DebrisRecipe, Environment, Kind};
 use crate::rng::Rng;
@@ -107,7 +108,12 @@ impl Tube {
         let along = t * length / (r * 6.0);
         let p = around + Vec3::new(0.0, 0.0, along);
         // Ridges and knobs, and a cross-section that isn't a circle.
-        0.07 * fbm(p, self.seed, 3) + 0.05 * noise(p * 0.35, self.seed ^ 0x0FA1)
+        // Ridges run along the grain, wavering, a few round the limb.
+        let ridge = (angle * 5.0
+            + 1.5 * noise(Vec3::new(0.0, 0.0, along * 0.5), self.seed ^ 0x2D6E))
+        .sin()
+        .abs();
+        0.07 * fbm(p, self.seed, 3) + 0.05 * noise(p * 0.35, self.seed ^ 0x0FA1) + 0.035 * ridge
     }
 }
 
@@ -138,15 +144,17 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
             },
             End::Broken,
         ),
+        // A fallen branch snapped off at both ends: its fine tip broke
+        // away in the fall.
         Kind::Branch => (
             length * (0.012 + 0.016 * thick),
-            0.75,
+            0.7,
             End::Broken,
-            End::Tip,
+            End::Broken,
         ),
         _ => (
             length * (0.01 + 0.018 * thick),
-            0.35,
+            0.5,
             End::Broken,
             End::Broken,
         ),
@@ -190,7 +198,7 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
             _ => (
                 length * rng.range(0.22, 0.5) * (1.0 - 0.5 * t),
                 r * rng.range(0.55, 0.75),
-                if rng.unit() < 0.7 {
+                if rng.unit() < 0.35 {
                     End::Tip
                 } else {
                     End::Broken
@@ -233,6 +241,32 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
             }
         }
         tubes.push(fork);
+    }
+    // Snapped-off twigs: short broken nubs along a stick or branch, where
+    // side shoots died and broke away.
+    if matches!(recipe.kind, Kind::Stick | Kind::Branch) {
+        let main = tubes[0].clone();
+        let stubs = 2 + rng.below(3);
+        for k in 0..stubs {
+            let t = 0.12 + 0.76 * (k as f32 + rng.range(0.2, 0.8)) / stubs as f32;
+            let (p, _, r, dir) = main.at(t);
+            let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let sideways = dir.cross(Vec3::Y).normalize_or(Vec3::Z) * side;
+            let out = (dir * 0.55 + sideways * 0.8 + Vec3::Y * rng.range(-0.1, 0.35)).normalize();
+            let stub_radius = r * rng.range(0.3, 0.5);
+            let stub_length = r * 0.6 + stub_radius * rng.range(2.0, 5.0);
+            let stub = line(
+                &mut rng,
+                p - out * r * 0.6,
+                out,
+                stub_length,
+                stub_radius,
+                0.3,
+                0.0,
+                (End::Hidden, End::Broken),
+            );
+            tubes.push(stub);
+        }
     }
     tubes
 }
@@ -358,10 +392,25 @@ fn line(
     let mut p = foot;
     let step = length / (LINE_SAMPLES - 1) as f32;
     let side = heading.cross(Vec3::Y).normalize_or(Vec3::Z);
-    // Knots: a few swellings along it.
-    let knots: Vec<(f32, f32)> = (0..rng.below(3) + 1)
-        .map(|_| (rng.range(0.1, 0.9), rng.range(0.05, 0.18)))
+    // Knots: a few swellings along it, more and bigger on thin wood
+    // (where each old side shoot left a knob).
+    let thin = smoothstep_f(0.08, 0.02, radius / length.max(1e-4));
+    let knots: Vec<(f32, f32)> = (0..rng.below(3) + 1 + (thin * 3.0) as usize)
+        .map(|_| (rng.range(0.1, 0.9), rng.range(0.05, 0.18 + 0.12 * thin)))
         .collect();
+    // Kinks: wood grows in yearly lengths, each heading off a little from
+    // the last, so a stick turns at its nodes instead of curving evenly.
+    let kinks: Vec<(f32, f32, f32)> = (0..(rng.below(3) + 1) * usize::from(bend > 0.05))
+        .map(|_| {
+            let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            (
+                rng.range(0.15, 0.85),
+                side * rng.range(0.1, 0.32) * bend.min(1.0) * (0.5 + thin),
+                rng.range(-0.05, 0.05),
+            )
+        })
+        .collect();
+    let mut heading = heading;
     for k in 0..LINE_SAMPLES {
         let t = k as f32 / (LINE_SAMPLES - 1) as f32;
         points.push(p);
@@ -378,6 +427,12 @@ fn line(
         let dip = noise(wander + Vec3::Y * 7.3, seed) * bend * 0.12;
         let dir = (heading + side * sway + Vec3::Y * dip).normalize();
         p += dir * step;
+        let next = (k + 1) as f32 / (LINE_SAMPLES - 1) as f32;
+        for &(at, turn, rise) in &kinks {
+            if t < at && next >= at {
+                heading = (heading + side * turn + Vec3::Y * rise).normalize();
+            }
+        }
     }
     // Rotation-minimizing frames (each the last turned onto the next
     // direction).
@@ -435,14 +490,46 @@ impl Chart {
     }
 }
 
-/// A tube's charts: its bark (`s` round it, `t` along it) and its two
-/// ends' faces (`s`, `t` across the face).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A tube's charts: its bark (`s` round it, `t` along it), in pieces
+/// along it, and its two ends' faces (`s`, `t` across the face).
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct TubeCharts {
-    pub bark: Chart,
+    pub bark: Vec<BarkPiece>,
     pub start: Option<Chart>,
     pub end: Option<Chart>,
 }
+
+/// One stretch of a tube's bark, from `from` to `to` along it (shares, 0
+/// to 1), and its chart. A long, thin limb's bark is cut into several so
+/// it packs into a square texture instead of one strip across it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct BarkPiece {
+    pub chart: Chart,
+    pub from: f32,
+    pub to: f32,
+}
+
+impl TubeCharts {
+    /// The bark piece a texel at `(x, y)` is in or nearest, and the chart
+    /// point it shows, `t` along the whole tube.
+    pub(super) fn bark_point(&self, x: f32, y: f32) -> (f32, f32) {
+        let distance = |c: &Chart| {
+            let dx = (c.x - x).max(x - (c.x + c.w)).max(0.0);
+            let dy = (c.y - y).max(y - (c.y + c.h)).max(0.0);
+            dx * dx + dy * dy
+        };
+        let piece = self
+            .bark
+            .iter()
+            .min_by(|a, b| distance(&a.chart).total_cmp(&distance(&b.chart)))
+            .expect("every tube has bark");
+        let (s, t) = piece.chart.point(x, y);
+        (s, piece.from + t * (piece.to - piece.from))
+    }
+}
+
+/// The most a bark piece is long for its girth, so it packs well.
+const BARK_PIECE_ASPECT: f32 = 4.0;
 
 /// Every chart of the texture, which is `size` texels square.
 #[derive(Clone, Debug, PartialEq)]
@@ -450,17 +537,28 @@ pub(super) struct Layout {
     pub size: u32,
     pub gutter: f32,
     pub tubes: Vec<TubeCharts>,
+    /// The fungi's charts, in [`fungi::Part::ALL`]'s order, when it has
+    /// any.
+    pub fungi: Option<[Chart; 3]>,
 }
 
 /// Packs the charts in rows, at about the detail's texels per unit, as
 /// small a square as holds them.
-pub(super) fn layout(recipe: &DebrisRecipe, tubes: &[Tube]) -> Layout {
+pub(super) fn layout(recipe: &DebrisRecipe, tubes: &[Tube], fungi: &[Fungus]) -> Layout {
     let face = |end: End| matches!(end, End::Broken | End::Sawn);
     // Each chart's size in units: (width, height), and which tube and part.
     let mut wanted: Vec<(usize, u8, Vec2)> = Vec::new();
+    // Each bark piece's stretch along its tube, in the order wanted.
+    let mut stretches: Vec<(f32, f32)> = Vec::new();
     for (k, tube) in tubes.iter().enumerate() {
         let r = tube.mean_radius();
-        wanted.push((k, 0, Vec2::new(TAU * r, tube.length())));
+        let girth = TAU * r;
+        let pieces = ((tube.length() / (girth * BARK_PIECE_ASPECT)).ceil() as usize).clamp(1, 8);
+        for j in 0..pieces {
+            let (from, to) = (j as f32 / pieces as f32, (j + 1) as f32 / pieces as f32);
+            wanted.push((k, 0, Vec2::new(girth, tube.length() / pieces as f32)));
+            stretches.push((from, to));
+        }
         if face(tube.start) {
             let r = tube.radii[0];
             wanted.push((k, 1, Vec2::splat(2.0 * r)));
@@ -468,6 +566,12 @@ pub(super) fn layout(recipe: &DebrisRecipe, tubes: &[Tube]) -> Layout {
         if face(tube.end) {
             let r = *tube.radii.last().unwrap();
             wanted.push((k, 2, Vec2::splat(2.0 * r)));
+        }
+    }
+    if !fungi.is_empty() {
+        let side = fungi::chart_size(fungi);
+        for part in 3..6 {
+            wanted.push((usize::MAX, part, Vec2::splat(side)));
         }
     }
     let area: f32 = wanted.iter().map(|(_, _, s)| s.x * s.y).sum();
@@ -489,28 +593,35 @@ pub(super) fn layout(recipe: &DebrisRecipe, tubes: &[Tube]) -> Layout {
     let mut out: Vec<TubeCharts> = tubes
         .iter()
         .map(|_| TubeCharts {
-            bark: Chart {
-                x: 0.0,
-                y: 0.0,
-                w: 1.0,
-                h: 1.0,
-                turned: false,
-            },
+            bark: Vec::new(),
             start: None,
             end: None,
         })
         .collect();
+    let mut stretches = stretches.into_iter();
+    let mut fungus_charts = [Chart {
+        x: 0.0,
+        y: 0.0,
+        w: 1.0,
+        h: 1.0,
+        turned: false,
+    }; 3];
     for ((tube, part, _), chart) in wanted.iter().zip(packed) {
         match part {
-            0 => out[*tube].bark = chart,
+            0 => {
+                let (from, to) = stretches.next().expect("one stretch for each piece");
+                out[*tube].bark.push(BarkPiece { chart, from, to });
+            }
             1 => out[*tube].start = Some(chart),
-            _ => out[*tube].end = Some(chart),
+            2 => out[*tube].end = Some(chart),
+            _ => fungus_charts[*part as usize - 3] = chart,
         }
     }
     Layout {
         size: side,
         gutter,
         tubes: out,
+        fungi: (!fungi.is_empty()).then_some(fungus_charts),
     }
 }
 
@@ -587,38 +698,63 @@ pub(super) fn mesh(tubes: &[Tube], layout: &Layout, density: f32) -> DebrisMesh 
     let mut mesh = DebrisMesh::default();
     for (tube, charts) in tubes.iter().zip(&layout.tubes) {
         let (rings, sides) = rings_and_sides(tube, density);
-        let first = mesh.positions.len() as u32;
-        for ring in 0..=rings {
-            let t = ring as f32 / rings as f32;
-            let (p, (n, b), r, _) = tube.at(t);
-            // A tip narrows to a point over the last few rings.
-            let tip = if tube.end == End::Tip {
-                tip_shape(t)
-            } else {
-                1.0
-            };
-            for side in 0..=sides {
-                let s = side as f32 / sides as f32;
-                let angle = s * TAU;
-                let radial = n * angle.cos() + b * angle.sin();
-                let relief = 1.0 + tube.bark_relief(t, angle);
-                mesh.positions
-                    .push((p + radial * r * relief * tip).to_array());
-                mesh.normals.push(radial.to_array());
-                mesh.uvs.push(charts.bark.uv(s, t, size));
+        let row = sides + 1;
+        // Each bark piece is its own run of rings (the rings where two
+        // meet are doubled, each with its own texture places), its normals
+        // smoothed over its triangles; then the doubled rings share theirs.
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for piece in &charts.bark {
+            let piece_rings = ((rings as f32 * (piece.to - piece.from)).round() as usize).max(1);
+            let first = mesh.positions.len();
+            for ring in 0..=piece_rings {
+                let t = piece.from + (piece.to - piece.from) * ring as f32 / piece_rings as f32;
+                let (p, (n, b), r, _) = tube.at(t);
+                // A tip narrows to a point over the last few rings.
+                let tip = if tube.end == End::Tip {
+                    tip_shape(t)
+                } else {
+                    1.0
+                };
+                let local = ring as f32 / piece_rings as f32;
+                for side in 0..=sides {
+                    let s = side as f32 / sides as f32;
+                    let angle = s * TAU;
+                    let radial = n * angle.cos() + b * angle.sin();
+                    let relief = 1.0 + tube.bark_relief(t, angle);
+                    mesh.positions
+                        .push((p + radial * r * relief * tip).to_array());
+                    mesh.normals.push(radial.to_array());
+                    mesh.uvs.push(piece.chart.uv(s, local, size));
+                }
+            }
+            let first_index = first as u32;
+            let row_u = row as u32;
+            for ring in 0..piece_rings as u32 {
+                for side in 0..sides as u32 {
+                    let a = first_index + ring * row_u + side;
+                    let (b, c, d) = (a + 1, a + row_u, a + row_u + 1);
+                    // Counter-clockwise seen from outside: round the limb
+                    // (side) crossed with along it (ring) points out.
+                    mesh.indices.extend([a, b, c, b, d, c]);
+                }
+            }
+            // Smooth normals over the bark, from its triangles (so tapers
+            // and knots shade right), seams kept together.
+            smooth_normals(&mut mesh, first, piece_rings + 1, row);
+            runs.push((first, piece_rings));
+        }
+        for pair in runs.windows(2) {
+            let (before, before_rings) = pair[0];
+            let (after, _) = pair[1];
+            for side in 0..row {
+                let i = before + before_rings * row + side;
+                let j = after + side;
+                let shared = (Vec3::from(mesh.normals[i]) + Vec3::from(mesh.normals[j]))
+                    .normalize_or(Vec3::from(mesh.normals[i]));
+                mesh.normals[i] = shared.to_array();
+                mesh.normals[j] = shared.to_array();
             }
         }
-        let row = (sides + 1) as u32;
-        for ring in 0..rings as u32 {
-            for side in 0..sides as u32 {
-                let a = first + ring * row + side;
-                let (b, c, d) = (a + 1, a + row, a + row + 1);
-                mesh.indices.extend([a, c, b, b, c, d]);
-            }
-        }
-        // Smooth normals over the bark, from its triangles (so tapers and
-        // knots shade right), seams kept together.
-        smooth_normals(&mut mesh, first as usize, rings + 1, sides + 1);
         for (at_start, end, chart) in [
             (true, tube.start, charts.start),
             (false, tube.end, charts.end),
@@ -650,7 +786,7 @@ fn smooth_normals(mesh: &mut DebrisMesh, first: usize, rings: usize, row: usize)
         for side in 0..row - 1 {
             let a = ring * row + side;
             let (b, c, d) = (a + 1, a + row, a + row + 1);
-            for [i, j, k] in [[a, c, b], [b, c, d]] {
+            for [i, j, k] in [[a, b, c], [b, d, c]] {
                 let n = (p(j) - p(i)).cross(p(k) - p(i));
                 sums[i] += n;
                 sums[j] += n;

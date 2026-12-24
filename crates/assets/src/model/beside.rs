@@ -10,9 +10,12 @@
 //! roles it has no map for yet, as if the file had linked them.
 //!
 //! Some files in a pack say the same thing twice, so one of each is used:
-//! roughness over gloss, displacement over bump, and the gloss and
+//! roughness over gloss, displacement and never bump (the normal map has
+//! a bump map's detail, as for FBX links), and the gloss and
 //! specular pair of the older specular workflow only when there's no
 //! roughness map. A cavity map isn't used: the occlusion map does its work.
+//! The height map is drawn as parallax depth, but not on a material with
+//! an opacity map (a leaf's), whose place it takes in the shader.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -48,7 +51,10 @@ pub enum MapLeftOut {
     SpecularWorkflow,
     /// A cavity map: the occlusion map does its work.
     Cavity,
-    /// A height map, which a model's material can't use yet.
+    /// A bump map: finer detail, which the normal map gives.
+    Bump,
+    /// A height map on a material with an opacity map, whose place it
+    /// would take when drawn.
     Height,
     /// The material has that map from its file already.
     Linked,
@@ -140,13 +146,14 @@ fn image_files(folder: &Path, prefix: &str) -> Vec<String> {
 fn sort_out(pack: &mut Pack) {
     let has_roughness = pack.maps.iter().any(|(_, role)| *role == Role::Roughness);
     let mut maps = std::mem::take(&mut pack.maps);
-    maps.sort_by_key(|(file, role)| (rank(*role, file), file.clone()));
+    maps.sort_by_key(|(file, role)| (rank(*role), file.clone()));
     let mut taken: Vec<Role> = Vec::new();
     for (file, role) in maps {
         let reason = match role {
             Role::Cavity => Some(MapLeftOut::Cavity),
             Role::Specular if has_roughness => Some(MapLeftOut::SpecularWorkflow),
             Role::Glossiness if has_roughness => Some(MapLeftOut::SameAs),
+            Role::Height if maps::name_key(&file).contains("bump") => Some(MapLeftOut::Bump),
             // One map for each role (a second height map, a second normal).
             _ if taken.iter().any(|other| same_map(*other, role)) => Some(MapLeftOut::SameAs),
             _ => None,
@@ -172,11 +179,9 @@ fn same_map(a: Role, b: Role) -> bool {
 }
 
 /// Which of a pack's maps go first: the base colour, the normal, packed
-/// maps before the single ones they hold, roughness before gloss, and a
-/// displacement map before a bump map (a bump map is finer detail the
-/// normal map already has).
-fn rank(role: Role, file: &str) -> (u8, u8) {
-    let first = match role {
+/// maps before the single ones they hold, roughness before gloss.
+fn rank(role: Role) -> u8 {
+    match role {
         Role::BaseColor => 0,
         Role::Packed(maps::Packing::ColorAlpha) => 1,
         Role::Normal { .. } => 2,
@@ -190,9 +195,7 @@ fn rank(role: Role, file: &str) -> (u8, u8) {
         Role::Specular => 10,
         Role::Height => 11,
         Role::Cavity => 12,
-    };
-    let bump = u8::from(role == Role::Height && maps::name_key(file).contains("bump"));
-    (first, bump)
+    }
 }
 
 impl Pack {
@@ -211,7 +214,8 @@ impl Pack {
             left_out: self.left_out.clone(),
         };
         for (file, role) in &self.maps {
-            let reason = if *role == Role::Height {
+            let reason = if *role == Role::Height && material.opacity_texture.is_some() {
+                // It's drawn in the opacity map's place.
                 Some(MapLeftOut::Height)
             } else if material.has(*role) {
                 Some(MapLeftOut::Linked)
@@ -354,7 +358,7 @@ mod tests {
                     "Scan_Rock_ab12cd_High_4K_Specular.jpg",
                     MapLeftOut::SpecularWorkflow
                 ),
-                ("Scan_Rock_ab12cd_High_4K_Bump.jpg", MapLeftOut::SameAs),
+                ("Scan_Rock_ab12cd_High_4K_Bump.jpg", MapLeftOut::Bump),
                 ("Scan_Rock_ab12cd_High_4K_Cavity.jpg", MapLeftOut::Cavity),
             ]
         );

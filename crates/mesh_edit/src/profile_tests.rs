@@ -613,3 +613,25 @@ fn an_offset_keeps_each_side_parallel_and_the_set_distance_off() {
     );
     assert!((signed_area(&thin) - (3.0 * 1.0 + 1.0 * 2.0)).abs() < 1e-9);
 }
+
+#[test]
+fn an_extrudes_faces_show_their_pictures_upright_and_unmirrored() {
+    let sides = arrange(vec![outline(&rectangle((0.0, 0.0), (4.0, 2.0)))]);
+    let body = extrude(&sides, &up(3.0)).unwrap();
+    for t in body.indices.chunks_exact(3) {
+        let p = [t[0], t[1], t[2]].map(|k| glam::Vec3::from(body.positions[k as usize]));
+        let uv = [t[0], t[1], t[2]].map(|k| glam::Vec2::from(body.uvs[k as usize]));
+        let facing = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
+        // Anticlockwise from outside, a picture's U (right) and V (down)
+        // turn the other way round.
+        let area = (uv[1] - uv[0]).perp_dot(uv[2] - uv[0]);
+        assert!(area < 0.0, "{facing}: mirrored");
+        if facing.y.abs() < 0.5 {
+            // Down the picture is down the wall.
+            let (e1, e2) = (p[1] - p[0], p[2] - p[0]);
+            let (d1, d2) = (uv[1] - uv[0], uv[2] - uv[0]);
+            let down = (e2 * d1.x - e1 * d2.x) / (d1.x * d2.y - d2.x * d1.y);
+            assert!(down.normalize().y < -0.99, "{facing}: {down}");
+        }
+    }
+}

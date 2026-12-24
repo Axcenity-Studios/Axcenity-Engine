@@ -91,16 +91,17 @@ pub fn cut(
     Ok(Some(result))
 }
 
-/// The uv a Part's face facing `normal` gives the point `p`: its two
-/// other axes, in units over `tile`.
+/// The uv a Part's face facing `normal` gives the point `p`, laid out as
+/// [`crate::BLOCK_FACES`] has it (a side's picture upright and unmirrored
+/// from outside), in units over `tile`.
 fn box_uv(p: Vec3, normal: Vec3, tile: f32) -> [f32; 2] {
     let a = normal.abs();
     let uv = if a.y >= a.x && a.y >= a.z {
-        Vec2::new(p.x, p.z)
+        Vec2::new(p.x, p.z * normal.y.signum())
     } else if a.x >= a.z {
-        Vec2::new(p.z, p.y)
+        Vec2::new(-p.z * normal.x.signum(), -p.y)
     } else {
-        Vec2::new(p.x, p.y)
+        Vec2::new(p.x * normal.z.signum(), -p.y)
     };
     (uv / tile).to_array()
 }

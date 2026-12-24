@@ -42,7 +42,10 @@ pub struct MeshData {
 
 impl MeshData {
     /// `tangent` is a unit direction along increasing U. `w` makes
-    /// `cross(normal, tangent) * w` point along increasing V.
+    /// `cross(normal, tangent) * w` point along increasing V; it's stored
+    /// the other way round, so the bitangent points up the picture
+    /// (decreasing V), as glTF's tangents and `assets::tangents` have it
+    /// and the shader reads a normal map's green (OpenGL: up the picture).
     fn push_vertex(
         &mut self,
         position: Vec3,
@@ -56,15 +59,15 @@ impl MeshData {
             position: position.to_array(),
             normal: normal.to_array(),
             uv,
-            tangent: tangent.extend(w).to_array(),
+            tangent: tangent.extend(-w).to_array(),
         });
         index
     }
 
-    /// A flat four-cornered face. Its corners are `center ± u ± v`, and
-    /// `u × v` must point the same way as `normal` so the corners go
-    /// counter-clockwise. Texture coordinates run the length of `u` and
-    /// `v` across the unit mesh, from the `-u - v` corner.
+    /// A flat four-cornered face. Its corners are `center ± u ± v`, wound
+    /// counter-clockwise seen from the side `normal` points to. Texture
+    /// coordinates run the length of `u` and `v` across the unit mesh, from
+    /// the `-u - v` corner.
     fn push_quad(&mut self, normal: Vec3, center: Vec3, u: Vec3, v: Vec3) {
         let u_len = u.length() * 2.0;
         let v_len = v.length() * 2.0;
@@ -82,26 +85,36 @@ impl MeshData {
             (center - u + v, [0.0, v_len]),
         ];
         let ids = corners.map(|(position, uv)| self.push_vertex(position, normal, uv, u_dir, w));
-        self.indices
-            .extend([ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]]);
+        // A picture's U and V (right and down) run clockwise seen from
+        // outside, so most faces take their corners the other way round.
+        if u.cross(v).dot(normal) > 0.0 {
+            self.indices
+                .extend([ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]]);
+        } else {
+            self.indices
+                .extend([ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]]);
+        }
     }
 }
 
 /// How the built-in block lays its texture on each face: the outward
-/// normal, and the directions `u` and `v` its U and V run, with
-/// u × v = normal. On the four sides U runs to the right as seen from
-/// outside and V runs up, so a texture stands the same way all round (wood
-/// grain and planks along the part, bricks level). On the top U runs
-/// along +X and V towards -Z; the bottom has the same U, so grain runs the
-/// same way through a slab. Copies: `mesh_edit`'s `BLOCK_FACES` (grouped
-/// parts), and `procedural`'s `lined_up` reads that one.
+/// normal, and the directions `u` and `v` its U and V run. A picture's U
+/// runs right and V down it, so u × v = -normal on every face: the picture
+/// is seen the right way round, not mirrored. On the four sides U runs to
+/// the right as seen from outside and V down, so a picture stands upright
+/// all round (wood grain and planks along the part, bricks level,
+/// wainscoting at the foot). On the top U runs along +X and V towards +Z,
+/// so a picture is upright seen from above looking towards -Z; the bottom
+/// has the same U, so grain runs the same way through a slab. Copies:
+/// `mesh_edit`'s `BLOCK_FACES` (grouped parts), and `procedural`'s
+/// `lined_up` reads that one.
 pub const BLOCK_FACES: [(Vec3, Vec3, Vec3); 6] = [
-    (Vec3::X, Vec3::NEG_Z, Vec3::Y),
-    (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-    (Vec3::Y, Vec3::X, Vec3::NEG_Z),
-    (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-    (Vec3::Z, Vec3::X, Vec3::Y),
-    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
+    (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+    (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+    (Vec3::Y, Vec3::X, Vec3::Z),
+    (Vec3::NEG_Y, Vec3::X, Vec3::NEG_Z),
+    (Vec3::Z, Vec3::X, Vec3::NEG_Y),
+    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::NEG_Y),
 ];
 
 /// A cube. Each face has its own four corners so the edges stay sharp
@@ -130,14 +143,17 @@ pub fn sphere() -> MeshData {
             let (sin_down, cos_down) = (down.sin(), down.cos());
             let (sin_around, cos_around) = (around.sin(), around.cos());
             let normal = Vec3::new(sin_down * cos_around, cos_down, sin_down * sin_around);
-            let tangent = Vec3::new(-sin_around, 0.0, cos_around);
+            // Seen from outside, U runs to the right (east to west would
+            // mirror it).
+            let tangent = Vec3::new(sin_around, 0.0, -cos_around);
             let down_dir = Vec3::new(cos_down * cos_around, -sin_down, cos_down * sin_around);
             let w = if normal.cross(tangent).dot(down_dir) < 0.0 {
                 -1.0
             } else {
                 1.0
             };
-            mesh.push_vertex(normal * 0.5, normal, [around * 0.5, down * 0.5], tangent, w);
+            let u = (TAU - around) * 0.5;
+            mesh.push_vertex(normal * 0.5, normal, [u, down * 0.5], tangent, w);
         }
     }
 
@@ -169,7 +185,9 @@ pub fn cylinder() -> MeshData {
     };
 
     // The curved side: pairs of corners, one at each end, with smooth normals.
-    // U runs around (the unit mesh's circumference is π) and V along its length.
+    // U runs around (the unit mesh's circumference is π) and V along its
+    // length from the +X end, so a cylinder stood on its -X end (turned 90°
+    // about Z) shows its picture upright.
     for segment in 0..=ROUND_SEGMENTS {
         let around = TAU * f32::from(segment) / f32::from(ROUND_SEGMENTS);
         let normal = rim(segment);
@@ -178,16 +196,16 @@ pub fn cylinder() -> MeshData {
         mesh.push_vertex(
             normal * 0.5 - Vec3::X * 0.5,
             normal,
-            [uv, 0.0],
+            [uv, 1.0],
             tangent,
-            1.0,
+            -1.0,
         );
         mesh.push_vertex(
             normal * 0.5 + Vec3::X * 0.5,
             normal,
-            [uv, 1.0],
+            [uv, 0.0],
             tangent,
-            1.0,
+            -1.0,
         );
     }
     for segment in 0..ROUND_SEGMENTS {
@@ -230,26 +248,30 @@ pub fn cylinder() -> MeshData {
 /// bottom front edge to the top back edge.
 pub fn wedge() -> MeshData {
     let mut mesh = MeshData::default();
-    mesh.push_quad(Vec3::NEG_Y, Vec3::NEG_Y * 0.5, Vec3::X * 0.5, Vec3::Z * 0.5);
-    mesh.push_quad(Vec3::Z, Vec3::Z * 0.5, Vec3::X * 0.5, Vec3::Y * 0.5);
+    // The bottom and back as the block's (`BLOCK_FACES`), and the slope
+    // with U to the right seen from the front and V down it.
+    let [_, _, _, bottom, back, _] = BLOCK_FACES;
+    for (normal, u, v) in [bottom, back] {
+        mesh.push_quad(normal, normal * 0.5, u * 0.5, v * 0.5);
+    }
     mesh.push_quad(
         Vec3::new(0.0, 1.0, -1.0).normalize(),
         Vec3::ZERO,
         Vec3::NEG_X * 0.5,
-        Vec3::new(0.0, 0.5, 0.5),
+        Vec3::new(0.0, -0.5, -0.5),
     );
 
-    // The two triangular sides. U runs along Z and V along Y, 0 to 1
-    // across the unit mesh, from the front bottom corner.
+    // The two triangular sides, as the block's sides: U to the right seen
+    // from outside and V down, 0 to 1 across the unit mesh.
     let front_bottom = Vec3::new(0.0, -0.5, -0.5);
     let back_bottom = Vec3::new(0.0, -0.5, 0.5);
     let back_top = Vec3::new(0.0, 0.5, 0.5);
     let [a, b, c] = [front_bottom, back_top, back_bottom];
-    let uv = |point: Vec3| [point.z + 0.5, point.y + 0.5];
-    let u_dir = Vec3::Z;
     let right = Vec3::X * 0.5;
     let side = |mesh: &mut MeshData, normal: Vec3, corners: [Vec3; 3]| {
-        let w = if normal.cross(u_dir).dot(Vec3::Y) < 0.0 {
+        let u_dir = Vec3::Y.cross(normal);
+        let uv = |point: Vec3| [point.dot(u_dir) + 0.5, 0.5 - point.y];
+        let w = if normal.cross(u_dir).dot(Vec3::NEG_Y) < 0.0 {
             -1.0
         } else {
             1.0
@@ -268,7 +290,8 @@ pub fn wedge() -> MeshData {
 /// sloping ones running up to that point.
 pub fn corner_wedge() -> MeshData {
     let mut mesh = MeshData::default();
-    mesh.push_quad(Vec3::NEG_Y, Vec3::NEG_Y * 0.5, Vec3::X * 0.5, Vec3::Z * 0.5);
+    let (normal, u, v) = BLOCK_FACES[3];
+    mesh.push_quad(normal, normal * 0.5, u * 0.5, v * 0.5);
     let [front_left, front_right, back_right, back_left] = [
         Vec3::new(-0.5, -0.5, -0.5),
         Vec3::new(0.5, -0.5, -0.5),
@@ -291,11 +314,13 @@ pub fn corner_wedge() -> MeshData {
         }
         let [a, b, c] = corners;
         let normal = (b - a).cross(c - a).normalize();
-        // Texture coordinates in units across the face, from its first corner.
-        let u_dir = (b - a).normalize();
-        let v_dir = normal.cross(u_dir);
+        // Texture coordinates in units across the face: U level and to the
+        // right seen from outside, V down it, as the block's sides.
+        let u_dir = Vec3::Y.cross(normal).normalize();
+        let v_dir = u_dir.cross(normal);
         let uv = |point: Vec3| [(point - a).dot(u_dir), (point - a).dot(v_dir)];
-        let ids = corners.map(|corner| mesh.push_vertex(corner, normal, uv(corner), u_dir, 1.0));
+        // cross(normal, u_dir) is up the face, against V.
+        let ids = corners.map(|corner| mesh.push_vertex(corner, normal, uv(corner), u_dir, -1.0));
         mesh.indices.extend(ids);
     }
     mesh
@@ -328,17 +353,71 @@ mod tests {
     #[test]
     fn a_block_stands_its_texture_the_same_way_on_every_side() {
         for (normal, u, v) in BLOCK_FACES {
-            assert!(
-                u.cross(v).abs_diff_eq(normal, 1e-6),
-                "{normal}: not mirrored"
-            );
+            assert!(u.cross(v).abs_diff_eq(-normal, 1e-6), "{normal}: mirrored");
             if normal.y == 0.0 {
-                // U level and to the right seen from outside, V up.
-                assert_eq!(v, Vec3::Y, "{normal}");
+                // U level and to the right seen from outside, V down.
+                assert_eq!(v, Vec3::NEG_Y, "{normal}");
                 assert_eq!(u, Vec3::Y.cross(normal), "{normal}");
             } else {
                 // Top and bottom: U along X, so grain runs one way.
                 assert_eq!(u, Vec3::X, "{normal}");
+            }
+        }
+    }
+
+    /// Each triangle's picture and frame, in every built-in shape: the
+    /// picture isn't mirrored (corners counter-clockwise seen from outside
+    /// run clockwise in the picture, whose V runs down it), and the
+    /// bitangent, `cross(normal, tangent) * w`, points up the picture as
+    /// model files' do, so a normal map tips the surface the way its
+    /// picture shows. (A cylinder's ends are left out: one of them shows
+    /// its picture mirrored.)
+    #[test]
+    fn every_shape_shows_its_picture_unmirrored_with_the_bitangent_up_it() {
+        for (name, mesh, _) in all_meshes() {
+            for triangle in mesh.indices.chunks(3) {
+                let corners = [0, 1, 2].map(|i| mesh.vertices[triangle[i] as usize]);
+                let [pa, pb, pc] = corners.map(|v| Vec3::from(v.position));
+                let [ta, tb, tc] = corners.map(|v| glam::Vec2::from(v.uv));
+                let (e1, e2) = (pb - pa, pc - pa);
+                let (d1, d2) = (tb - ta, tc - ta);
+                let area = d1.perp_dot(d2);
+                if area.abs() < 1e-9 {
+                    continue;
+                }
+                let n = Vec3::from(corners[0].normal);
+                if name == "cylinder" && n.x.abs() > 0.99 {
+                    continue;
+                }
+                assert!(
+                    area < 0.0,
+                    "{name}: {triangle:?} shows its picture mirrored"
+                );
+                // Where the triangle goes as V grows.
+                let along_v = (e2 * d1.x - e1 * d2.x) / area;
+                for corner in corners {
+                    let normal = Vec3::from(corner.normal);
+                    let [x, y, z, w] = corner.tangent;
+                    let bitangent = normal.cross(Vec3::new(x, y, z)) * w;
+                    assert!(
+                        bitangent.dot(along_v) < 0.0,
+                        "{name}: {triangle:?}'s bitangent points down its picture"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_blocks_sides_show_the_top_of_their_picture_at_the_top() {
+        let mesh = block();
+        for face in mesh.vertices.chunks(4) {
+            if face[0].normal[1] != 0.0 {
+                continue;
+            }
+            for corner in face {
+                // V = 0 (the picture's top row) along the top edge.
+                assert_eq!(corner.uv[1] == 0.0, corner.position[1] > 0.0, "{face:?}");
             }
         }
     }

@@ -734,8 +734,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::ObjectViewer => app.object_viewer.ui(ui, None, &app.assets),
                         Pane::Effect => app.effect_pane(ui, None),
                         Pane::CharacterStudio => app.character_studio_pane(ui, None),
-                        Pane::Toolbox => app.toolbox_pane(ui),
-                        Pane::Inventory => app.inventory_pane(ui),
+                        Pane::Toolbox => app.depot_pane(ui),
                         Pane::VersionExplorer => app
                             .version_explorer
                             .show(ui, &axcenity_release::BuildInfo::current()),

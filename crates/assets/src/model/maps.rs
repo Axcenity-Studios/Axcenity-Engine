@@ -26,7 +26,7 @@ pub(crate) enum Role {
     Emissive,
     Opacity,
     Occlusion,
-    /// A height (displacement or bump) map, which the engine can't use.
+    /// A height (displacement or bump) map, drawn as parallax depth.
     Height,
     /// A cavity map (dark in cracks), which the occlusion map stands in for.
     Cavity,
@@ -51,8 +51,14 @@ pub(crate) enum Packing {
     MaskMap,
     /// Unity's specular setup: specular color, smoothness in alpha.
     SpecularSmoothness,
-    /// Base color with opacity in alpha (`_AlbedoTransparency`).
+    /// Base color with opacity in alpha (`_AlbedoTransparency`, Megascans'
+    /// `_B-O`).
     ColorAlpha,
+    /// Megascans plants' `_ORT`: opacity, roughness, translucency in red,
+    /// green, blue.
+    Ort,
+    /// A normal map with translucency in alpha (Megascans' `_N-T`).
+    NormalTranslucency,
 }
 
 /// Words (lowercase, run together) and the role they name. Longer names
@@ -86,6 +92,7 @@ const WORDS: &[(&str, Role)] = &[
         Role::Packed(Packing::SpecularSmoothness),
     ),
     ("specgloss", Role::Packed(Packing::SpecularSmoothness)),
+    ("ort", Role::Packed(Packing::Ort)),
     ("albedotransparency", Role::Packed(Packing::ColorAlpha)),
     ("albedoalpha", Role::Packed(Packing::ColorAlpha)),
     ("basecoloralpha", Role::Packed(Packing::ColorAlpha)),
@@ -148,12 +155,20 @@ const WORDS: &[(&str, Role)] = &[
     ("cavity", Role::Cavity),
 ];
 
+/// Two short suffixes joined by a dash (Megascans plants' `T_Plant_B-O`,
+/// `T_Plant_N-T`), seen before the last one alone (`O`, opacity).
+const JOINED_SUFFIXES: &[(&str, Role)] = &[
+    ("bo", Role::Packed(Packing::ColorAlpha)),
+    ("nt", Role::Packed(Packing::NormalTranslucency)),
+];
+
 /// Short suffixes (`T_Bench_N`), matched only as a file name's last word,
 /// where they're a convention rather than part of another word.
 const SUFFIXES: &[(&str, Role)] = &[
     ("d", Role::BaseColor),
     ("c", Role::BaseColor),
     ("bc", Role::BaseColor),
+    ("b", Role::BaseColor),
     ("a", Role::BaseColor),
     ("n", Role::Normal { flip_green: false }),
     ("nm", Role::Normal { flip_green: false }),
@@ -185,6 +200,14 @@ pub(crate) fn role_from_name(file_name: &str) -> Option<Role> {
         .map(String::as_str)
         .filter(|word| !word.chars().all(|c| c.is_ascii_digit()) && !is_size(word))
         .collect();
+    if let [.., before, a, b] = words.as_slice()
+        && !before.is_empty()
+        && let Some(&(_, role)) = JOINED_SUFFIXES
+            .iter()
+            .find(|(joined, _)| *joined == format!("{a}{b}"))
+    {
+        return Some(role);
+    }
     if let Some(last) = words.last()
         && let Some(&(_, role)) = SUFFIXES.iter().find(|(suffix, _)| suffix == last)
     {
@@ -323,6 +346,15 @@ pub fn texture_pack_name(file_name: &str) -> Option<String> {
         }
     }
     if cut.is_none()
+        && spans.len() > 2
+        && let [.., a, b] = spans.as_slice()
+        && JOINED_SUFFIXES
+            .iter()
+            .any(|(joined, _)| *joined == format!("{}{}", a.word, b.word))
+    {
+        cut = Some(spans.len() - 2);
+    }
+    if cut.is_none()
         && spans.len() > 1
         && let Some(last) = spans.last()
         && SUFFIXES.iter().any(|(suffix, _)| *suffix == last.word)
@@ -347,7 +379,7 @@ fn is_size(word: &str) -> bool {
 
 impl ModelMaterial {
     /// Uses `image` for `role`, replacing what that map had. Returns false
-    /// if the role is one the engine can't use (a height map).
+    /// if the role is one the engine doesn't use (a cavity map).
     pub(crate) fn set_map(&mut self, role: Role, image: Arc<Image>) -> bool {
         let channel = |channel| ChannelTexture::new(image.clone(), channel);
         let inverted = |channel| ChannelTexture {
@@ -389,7 +421,8 @@ impl ModelMaterial {
                 self.cut_out();
             }
             Role::Occlusion => self.occlusion_texture = Some(channel(Channel::Red)),
-            Role::Height | Role::Cavity => return false,
+            Role::Height => self.height_texture = Some(channel(Channel::Red)),
+            Role::Cavity => return false,
             Role::Packed(packing) => self.set_packed(packing, image),
         }
         true
@@ -436,6 +469,20 @@ impl ModelMaterial {
                 self.cut_out();
                 return;
             }
+            Packing::Ort => {
+                self.opacity_texture = Some(channel(Channel::Red));
+                self.leaf(leaf_translucency(&image, Channel::Blue));
+                // A plant's leaves aren't metal, whatever its file linked
+                // this image as.
+                self.metalness_texture = None;
+                self.metalness = 0.0;
+                (None, channel(Channel::Green), None)
+            }
+            Packing::NormalTranslucency => {
+                self.normal_texture = Some(image.clone());
+                self.leaf(leaf_translucency(&image, Channel::Alpha));
+                return;
+            }
         };
         if occlusion.is_some() {
             self.occlusion_texture = occlusion;
@@ -445,6 +492,43 @@ impl ModelMaterial {
         if metalness.is_some() {
             self.metalness_texture = metalness;
             self.metalness = 1.0;
+        }
+    }
+
+    /// Uses the images it links whose file names say they're one of the
+    /// plant packings ([`Packing::Ort`], [`Packing::ColorAlpha`],
+    /// [`Packing::NormalTranslucency`]) for that, where a file linked them
+    /// as something else: a Megascans plant's glTF links its ORT map as
+    /// glTF's occlusion and metallic-roughness, which would read its
+    /// opacity as occlusion and its translucency as metalness.
+    pub(crate) fn names_win(&mut self) {
+        let linked: Vec<Arc<Image>> = [
+            self.base_color_texture.clone(),
+            self.normal_texture.clone(),
+            self.metalness_texture.as_ref().map(|map| map.image.clone()),
+            self.roughness_texture.as_ref().map(|map| map.image.clone()),
+            self.occlusion_texture.as_ref().map(|map| map.image.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut done: Vec<Arc<Image>> = Vec::new();
+        for image in linked {
+            if done.iter().any(|seen| Arc::ptr_eq(seen, &image)) {
+                continue;
+            }
+            done.push(image.clone());
+            let Some(named) = image.file.as_deref().and_then(role_from_name) else {
+                continue;
+            };
+            let plant = matches!(
+                named,
+                Role::Packed(Packing::Ort | Packing::ColorAlpha | Packing::NormalTranslucency)
+            );
+            if plant && self.role_of(&image) != Some(named) {
+                self.remove_image(&image);
+                self.set_map(named, image);
+            }
         }
     }
 
@@ -480,6 +564,8 @@ impl ModelMaterial {
             Some(Role::Opacity)
         } else if is(&self.specular_texture) {
             Some(Role::Specular)
+        } else if map_is(&self.height_texture, image).is_some() {
+            Some(Role::Height)
         } else {
             None
         }
@@ -491,7 +577,9 @@ impl ModelMaterial {
             Role::BaseColor | Role::Packed(Packing::ColorAlpha) => {
                 self.base_color_texture.is_some()
             }
-            Role::Normal { .. } => self.normal_texture.is_some(),
+            Role::Normal { .. } | Role::Packed(Packing::NormalTranslucency) => {
+                self.normal_texture.is_some()
+            }
             Role::Metalness => self.metalness_texture.is_some(),
             Role::Roughness | Role::Glossiness | Role::Packed(_) => {
                 self.roughness_texture.is_some()
@@ -500,8 +588,24 @@ impl ModelMaterial {
             Role::Emissive => self.emissive_texture.is_some(),
             Role::Opacity => self.opacity_texture.is_some(),
             Role::Occlusion => self.occlusion_texture.is_some(),
-            Role::Height | Role::Cavity => false,
+            Role::Height => self.height_texture.is_some(),
+            Role::Cavity => false,
         }
+    }
+
+    /// Makes it a cut-out leaf letting `translucency` of the light through
+    /// from behind (kept as it is when that's unknown). A leaf's opacity
+    /// map cuts it out even when its file says it blends (Megascans' plants
+    /// are marked so for Unreal's translucent materials), so it sorts and
+    /// casts shadows as leaves do.
+    fn leaf(&mut self, translucency: Option<f32>) {
+        if let Some(translucency) = translucency {
+            self.translucency = translucency;
+        }
+        if self.alpha_mode == AlphaMode::Blend {
+            self.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
+        }
+        self.cut_out();
     }
 
     /// Makes a solid material cut out where its opacity is below half.
@@ -535,12 +639,49 @@ impl ModelMaterial {
             &mut self.roughness_texture,
             &mut self.occlusion_texture,
             &mut self.opacity_texture,
+            &mut self.height_texture,
         ] {
             if channel_is(map) {
                 *map = None;
             }
         }
     }
+}
+
+/// How much light a leaf's translucency map (`channel` of `image`) lets
+/// through on average, over the leaf: 0 to 1, from up to 4,096 pixels
+/// spread over it. In an ORT map (translucency in blue) only the pixels
+/// its red, the opacity, calls solid count. `None` for an image with no
+/// pixels to read.
+fn leaf_translucency(image: &Image, channel: Channel) -> Option<f32> {
+    const SAMPLES: usize = 64;
+    let rgba = image.rgba();
+    let (width, height) = (image.width as usize, image.height as usize);
+    // A stand-in pixel (a process that never draws) says nothing.
+    if width * height <= 1 || rgba.len() < width * height * 4 {
+        return None;
+    }
+    let lane = match channel {
+        Channel::Red => 0,
+        Channel::Green => 1,
+        Channel::Blue => 2,
+        Channel::Alpha => 3,
+    };
+    let (mut sum, mut count) = (0u64, 0u64);
+    for row in 0..SAMPLES.min(height) {
+        let y = (row * 2 + 1) * height / (SAMPLES.min(height) * 2);
+        for column in 0..SAMPLES.min(width) {
+            let x = (column * 2 + 1) * width / (SAMPLES.min(width) * 2);
+            let pixel = &rgba[(y * width + x) * 4..][..4];
+            // An ORT map's opacity is in red: only the leaf counts.
+            if lane == 2 && pixel[0] < 128 {
+                continue;
+            }
+            sum += u64::from(pixel[lane]);
+            count += 1;
+        }
+    }
+    (count > 0).then(|| sum as f32 / count as f32 / 255.0)
 }
 
 /// A material map a texture file can fill.
@@ -630,6 +771,11 @@ pub fn texture_roles(file_name: &str) -> Vec<TextureRole> {
                 role(MapSlot::Roughness, Alpha, true),
             ],
             Packing::ColorAlpha => vec![role(MapSlot::BaseColor, Red, false)],
+            Packing::Ort => vec![
+                role(MapSlot::Opacity, Red, false),
+                role(MapSlot::Roughness, Green, false),
+            ],
+            Packing::NormalTranslucency => vec![role(MapSlot::Normal, Red, false)],
         },
     }
 }
@@ -661,6 +807,15 @@ mod tests {
             ("wall_MaskMap.png", Role::Packed(Packing::MaskMap)),
             ("wall_mra.png", Role::Packed(Packing::Mra)),
             ("Metal_Rough.jpg", Role::Roughness),
+            // Megascans plants.
+            ("T_sgbmM_4K_B.png", Role::BaseColor),
+            ("T_sgbmM_4K_B-O.png", Role::Packed(Packing::ColorAlpha)),
+            ("T_sgbmM_4K_ORT.png", Role::Packed(Packing::Ort)),
+            ("T_sgbmM_4K_N.png", Role::Normal { flip_green: false }),
+            (
+                "T_sgbmM_4K_Billboard_N-T.png",
+                Role::Packed(Packing::NormalTranslucency),
+            ),
             ("plank_gloss.png", Role::Glossiness),
             ("lamp-emissive.png", Role::Emissive),
             ("leaves_opacity.png", Role::Opacity),
@@ -738,7 +893,12 @@ mod tests {
             Channel::Alpha
         );
         assert_eq!(material.alpha_mode, AlphaMode::Mask { cutoff: 0.5 });
-        assert!(!material.set_map(Role::Height, image([0; 4])));
+        assert!(material.set_map(Role::Height, image([0; 4])));
+        assert_eq!(
+            material.role_of(&material.height_texture.clone().unwrap().image),
+            Some(Role::Height)
+        );
+        assert!(!material.set_map(Role::Cavity, image([0; 4])));
     }
 
     #[test]

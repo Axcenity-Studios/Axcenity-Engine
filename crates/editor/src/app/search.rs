@@ -371,7 +371,6 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Effect,
     Pane::CharacterStudio,
     Pane::Toolbox,
-    Pane::Inventory,
     Pane::VersionExplorer,
     Pane::TeamCreate,
     Pane::TeamBoard,

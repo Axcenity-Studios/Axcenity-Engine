@@ -365,6 +365,9 @@ pub struct DebrisRecipe {
     /// How much moss, snow, sand or ash settles on it, 0 to 1 (the
     /// environment's own amount at 0.5).
     pub cover: f32,
+    /// How many fungi grow on a log or stump, 0 to 1 (the environment's
+    /// own amount at 0.5; none where none grow).
+    pub fungi: f32,
     /// A tint over its colour, linear (white leaves it as photographed).
     pub tint: [f32; 3],
     pub detail: Detail,
@@ -387,6 +390,7 @@ impl DebrisRecipe {
             size: kind.default_size(),
             shape: kind.default_shape(),
             cover: 0.5,
+            fungi: 0.5,
             tint: [1.0, 1.0, 1.0],
             detail: Detail::Medium,
         }
@@ -440,6 +444,7 @@ impl DebrisRecipe {
         s.buried = finite(s.buried, defaults.buried).clamp(0.0, 0.5);
         s.forks = s.forks.min(8);
         self.cover = finite(self.cover, 0.5).clamp(0.0, 1.0);
+        self.fungi = finite(self.fungi, 0.5).clamp(0.0, 1.0);
         for channel in &mut self.tint {
             *channel = finite(*channel, 1.0).clamp(0.0, 2.0);
         }

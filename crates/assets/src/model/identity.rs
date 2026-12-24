@@ -647,6 +647,7 @@ impl Model {
                 lods: Vec::new(),
                 clusters: None,
                 level: primitive.level,
+                object: primitive.object.clone(),
             }
         };
         let primitives = self
