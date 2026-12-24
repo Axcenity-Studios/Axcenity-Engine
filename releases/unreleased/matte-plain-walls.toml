@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "rendering"
+title = "Plain floor plan walls are matte"
+details = "New floor plans' walls, ceilings, trims, columns, skylight curbs and room paint are Plastic instead of SmoothPlastic. SmoothPlastic is as glossy as polished plastic, so plain walls showed faint mirror images of columns, window frames and the sky. Floor plans saved before keep the material they were saved with: set a plan's WallMaterial to Plastic to make its walls matte."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -298,7 +298,7 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     }
     let s = &plan.settings;
     let top = finish_top(plan, room);
-    let trim = part(Material::SmoothPlastic, s.trim_color, 0.0);
+    let trim = part(Material::Plastic, s.trim_color, 0.0);
     let faces = faces(plan, inner);
     let mut out = Vec::new();
     // Swept, unless a trim sheet draws them.

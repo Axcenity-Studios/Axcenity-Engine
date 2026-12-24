@@ -146,7 +146,7 @@ fn blocks(skylight: &Skylight, roof: &Roof, top: f32, placed: &Placed) -> Vec<Bl
     let up_slope = Vec3::new(placed.inward.x, rise, placed.inward.y).normalize();
     let normal = up_slope.cross(along).normalize();
     let normal = if normal.y < 0.0 { -normal } else { normal };
-    let curb = part(Material::SmoothPlastic, skylight.color, 0.0);
+    let curb = part(Material::Plastic, skylight.color, 0.0);
     let (curb_up, curb_width) = CURB;
     let off = |p: Vec2, by: f32| surface(p) + normal * by;
     let hole = placed.hole;
