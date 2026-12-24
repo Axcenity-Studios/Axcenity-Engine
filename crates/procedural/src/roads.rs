@@ -1593,6 +1593,7 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
             variant: piece.variant.clone(),
             collides: piece.collides,
             shadow: piece.shadow,
+            retroreflection: piece.retroreflection,
         })
         .collect()
 }
