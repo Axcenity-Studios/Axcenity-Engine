@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Running footsteps no longer sound like galloping"
+details = "A character whose animation lifts its feet now sounds a step only when a foot lands. Before, an extra step was made up between two landings whenever the character covered more than about two strides between them, which a run and the default walk always do, so steps came in uneven pairs. Feet that don't lift for a second still get a step every two strides."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
