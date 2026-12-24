@@ -75,7 +75,12 @@ const WIND_PULL: f32 = 0.6;
 /// A target further than this from its particle (a teleport, a
 /// respawn) starts the cloth again where the body is.
 const JUMP: f32 = 4.0;
-/// The longest update simulated: slower frames take smaller steps.
+/// How far any corner may move between updates before the cloth is
+/// carried along with the body instead of left to catch up (on a body
+/// [`BODY_HEIGHT`] tall: a sprinting hand moves about 15 cm a frame).
+const CARRY: f32 = 0.4;
+/// The longest update simulated: in a longer one the cloth is carried with
+/// the body ([`CARRY`]) and steps this long.
 const LONGEST_STEP: f32 = 1.0 / 30.0;
 /// Garments this far from the viewer or nearer are simulated; one
 /// already simulated stops past [`FAR`] (so one at the edge doesn't start
@@ -86,9 +91,14 @@ const FAR: f32 = 44.0;
 /// crowd's far ones are drawn skinned.
 pub(crate) const MOST_GARMENTS: usize = 8;
 /// A fold's wave is at least this many of the garment's edges long (so
-/// it's drawn as a ridge, not a zigzag) and this share of the body's height.
-const WAVE_EDGES: f32 = 3.0;
+/// it's drawn as a rounded ridge: on three, a fold was a bump a corner
+/// wide and running sleeves looked lumpy) and this share of the body's
+/// height.
+const WAVE_EDGES: f32 = 5.0;
 const WAVE_OF_HEIGHT: f32 = 0.02;
+/// How many times the squeeze is averaged with its neighbours', so a fold
+/// fades out over a few corners instead of stopping at one.
+const SMOOTHING: usize = 4;
 /// The most an edge counts as squeezed (a share of its length).
 const MOST_SQUEEZE: f32 = 0.35;
 /// The deepest a fold goes (halfway up its ridge; the ridge stands twice
@@ -264,7 +274,9 @@ impl Garments {
         let wind = property("GlobalWind")
             .and_then(|v| v.as_vector3())
             .map_or(Vec3::ZERO, |w| Vec3::new(w.x, w.y, w.z));
-        let dt = (dt as f32).clamp(0.0, LONGEST_STEP);
+        // The update as long as it was: the cloth's step takes at most
+        // `LONGEST_STEP` of it and carries the rest with the body.
+        let dt = (dt as f32).max(0.0);
         for worn in worn {
             let sim = match self.sims.get_mut(&worn.garment) {
                 Some(sim)
@@ -288,7 +300,7 @@ impl Garments {
             }
             let folding = worn.settings.folds > 0.0;
             if folding {
-                sim.fold(&mut targets, &worn, dt);
+                sim.fold(&mut targets, &worn, dt.min(LONGEST_STEP));
             }
             let wind = if worn.settings.wind_affected {
                 wind
@@ -351,6 +363,8 @@ pub(crate) struct Sim {
     pub(crate) radius: Vec<f32>,
     /// How many times [`BODY_HEIGHT`] tall its body is.
     scale: f32,
+    /// Where the body put each particle last update.
+    last: Vec<Vec3>,
 }
 
 impl Sim {
@@ -404,6 +418,7 @@ impl Sim {
             previous: Vec::new(),
             radius: Vec::new(),
             scale: 1.0,
+            last: Vec::new(),
         };
         let targets = sim.targets(worn);
         // How far each corner hangs off the skin, where the skin is near;
@@ -427,9 +442,16 @@ impl Sim {
             .filter(|&i| sim.radius[i as usize] > 0.0)
             .collect();
         sim.x = targets.clone();
-        sim.previous = targets;
+        sim.previous = targets.clone();
+        sim.last = targets;
         sim.folds = Folds::new(&sim, worn);
         Some(sim)
+    }
+
+    /// Every pair of particles joined by a triangle's side.
+    #[cfg(test)]
+    pub(crate) fn side_pairs(&self) -> &[[u32; 2]] {
+        &self.sides
     }
 
     /// Moves `targets` out into the folds the body's squeezing makes this
@@ -506,15 +528,40 @@ impl Sim {
             .zip(targets)
             .zip(&self.radius)
             .any(|((x, t), r)| (*x - *t).length() > r + JUMP);
-        if jumped || dt <= 0.0 {
-            for (i, &target) in targets.iter().enumerate() {
-                if jumped || self.radius[i] <= 0.0 {
-                    self.x[i] = target;
-                    self.previous[i] = target;
-                }
-            }
+        if jumped || self.last.len() != targets.len() {
+            self.x.copy_from_slice(targets);
+            self.previous.copy_from_slice(targets);
+            self.last = targets.to_vec();
             return;
         }
+        // Where no time passed (a pose set while paused, a scrubbed
+        // timeline), the body moved the cloth farther than a step can
+        // follow (a short teleport, a cut to another pose) or the update
+        // was longer than a step: the cloth goes along with the body as
+        // it lies on it, keeping its swing, and settles from there. Left
+        // where it was it stretched back to its old place in spikes.
+        let moved = targets
+            .iter()
+            .zip(&self.last)
+            .map(|(now, was)| now.distance_squared(*was))
+            .fold(0.0, f32::max)
+            .sqrt();
+        if dt <= 0.0 || dt > LONGEST_STEP || moved > CARRY * self.scale {
+            for ((x, previous), (now, was)) in self
+                .x
+                .iter_mut()
+                .zip(&mut self.previous)
+                .zip(targets.iter().zip(&self.last))
+            {
+                *x += *now - *was;
+                *previous += *now - *was;
+            }
+        }
+        self.last = targets.to_vec();
+        if dt <= 0.0 {
+            return;
+        }
+        let dt = dt.min(LONGEST_STEP);
         let settings = worn.settings;
         let keep = (1.0 - settings.damping * MOST_DAMPING * dt).clamp(0.0, 1.0);
         for (((x, previous), &target), &radius) in self
@@ -584,6 +631,13 @@ impl Sim {
                         let way = out.try_normalize().unwrap_or(targets[i] - centre);
                         self.x[i] = centre + way.normalize_or(Vec3::Y) * skin;
                     }
+                }
+                // Still within its swing: a capsule never throws a corner
+                // farther from where the body has it.
+                let off = self.x[i] - targets[i];
+                let far = off.length();
+                if far > radius {
+                    self.x[i] = targets[i] + off * (radius / far);
                 }
             }
         }
@@ -823,8 +877,8 @@ impl Folds {
                 },
             )
             .collect();
-        // Smoothed twice over neighbours, so a fold fades out.
-        for _ in 0..2 {
+        // Smoothed over neighbours, so a fold fades out.
+        for _ in 0..SMOOTHING {
             let mut total = squeeze.clone();
             let mut neighbours = vec![1.0f32; count];
             for side in &self.sides {
