@@ -370,3 +370,32 @@ fn big_numbers_get_commas() {
     assert_eq!(thousands(1234), "1,234");
     assert_eq!(thousands(1234567), "1,234,567");
 }
+
+#[test]
+fn the_materials_tab_says_which_maps_beside_a_scanned_asset_it_used_and_why_not_the_rest() {
+    use axcenity_assets::{MapLeftOut, MapsFound};
+    let file = |map: &str| format!("Scan_Rock_ab12cd_High_4K_{map}.jpg");
+    let found = MapsFound {
+        material: "MatID_1".to_owned(),
+        pack: "Scan_Rock_ab12cd_High".to_owned(),
+        used: ["BaseColor", "Normal", "Roughness", "AO", "Displacement"]
+            .map(file)
+            .to_vec(),
+        left_out: vec![
+            (file("Gloss"), MapLeftOut::SameAs),
+            (file("Specular"), MapLeftOut::SpecularWorkflow),
+            (file("Cavity"), MapLeftOut::Cavity),
+            (file("Bump"), MapLeftOut::Bump),
+        ],
+    };
+    assert_eq!(
+        super::tabs::found_lines(&found),
+        [
+            "Found beside the file for MatID_1, by their names: BaseColor, Normal, Roughness, AO, \
+             Displacement.",
+            "Left out: Gloss (another map says the same); Specular (the specular workflow's; the \
+             roughness map is used); Cavity (the occlusion map does its work); Bump (the normal \
+             map gives the same bumps).",
+        ]
+    );
+}

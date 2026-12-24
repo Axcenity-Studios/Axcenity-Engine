@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Roads panel, slope preview and unpaved roads"
+details = "Drawing a road opens a Roads panel with a picture of each kind of road and the next road's options: width, lanes, curbs, sidewalks, zebra crossings and whether it follows the ground. While drawing, the card at the mouse shows each stretch's length, turn and slope, and turns red with the reason where a stretch is too steep or turns too sharply. Gravel Road and Dirt Road are new kinds with no markings, wide enough for a car, for alleys, drives and farm tracks."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

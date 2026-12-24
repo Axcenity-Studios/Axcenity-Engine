@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "Web games can join multiplayer servers"
+details = "Start a server or a hosting player with --websocket <port> and players in web browsers can join it, by opening the game's page with ?join=ws://<address>:<port>. They play together with desktop players. The connection isn't encrypted by the engine: on the internet, put a web server with a certificate in front and use its wss:// address."
+features = ["networking.multiplayer", "networking.dedicated-server"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan gutters end in caps and roof corners close up"
+details = "Where a floor plan roof's eave meets a gable, the gutter now ends in a cap instead of an open end, the fascia runs on to meet the rake board with no gap, and the boxed soffit's end is closed off."
+features = ["editor.floor-plans"]
+prs = [1277]

@@ -22,6 +22,10 @@ const FASCIA: f32 = 0.15;
 const GUTTER_DROP: f32 = 0.1;
 /// Units across and down: a gutter (`Moulding::Gutter`).
 const GUTTER: (f32, f32) = (0.6, 0.3);
+/// Units thick a gutter's end cap is.
+const CAP: f32 = 0.03;
+/// Units thick the board closing a boxed eave's end is.
+const RETURN: f32 = 0.05;
 /// Units a downspout stands off the wall's face.
 const OFF_WALL: f32 = 0.2;
 /// Units past the corner of the walls that a downspout comes down.
@@ -44,6 +48,10 @@ const RAFTER_SPACING: f32 = 2.0;
 const RAFTER: (f32, f32) = (0.17, 0.45);
 /// Units a rafter's tail runs back in over the wall's top.
 const RAFTER_IN: f32 = 0.3;
+/// Units: how thick the painted lining under a roof's slabs is, and how
+/// far under the slab it hangs, so the two never draw in the same place.
+const LINING: f32 = 0.03;
+const LINING_GAP: f32 = 0.005;
 
 /// A gable or hip roof's eaves: the corners of its slopes' foot at the
 /// walls' outer faces (`outer`), which edges are gable `ends` (no
@@ -118,7 +126,7 @@ impl Eaves<'_> {
         }
         let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
         match roof.under_eaves {
-            UnderEaves::Boxed => self.soffits(out, &trim),
+            UnderEaves::Boxed => self.soffits(out, &soffit_look(plan)),
             UnderEaves::Open => self.rafters(out, &trim),
             UnderEaves::Plain => {}
         }
@@ -145,8 +153,19 @@ impl Eaves<'_> {
                 flip: true,
                 ..sweeps::open()
             };
+            // An open run (between gable ends) reaches on past the rake
+            // line by the board's whole depth out (its drip lip too), so
+            // its fascia's end is flush with the rake board's face and
+            // covers the corner between them, and its gutter ends there
+            // too.
+            let board_out = fascia.iter().fold(0.0_f64, |most, p| most.max(p.x.abs())) as f32;
+            let reaching = if closed {
+                points.clone()
+            } else {
+                lengthened(&points, board_out)
+            };
             if roof.fascia {
-                let path: Vec<Vec3> = points.iter().map(|&p| lift(p, self.top)).collect();
+                let path: Vec<Vec3> = reaching.iter().map(|&p| lift(p, self.top)).collect();
                 out.extend(sweeps::swept("Fascia", &fascia, &path, &how, &trim));
             }
             if !roof.gutters {
@@ -156,8 +175,26 @@ impl Eaves<'_> {
             // top.
             let on_fascia = offset(&points, closed, FASCIA);
             let rim = self.top - GUTTER_DROP;
-            let path: Vec<Vec3> = on_fascia.iter().map(|&p| lift(p, rim)).collect();
+            let hung = offset(&reaching, closed, FASCIA);
+            let path: Vec<Vec3> = hung.iter().map(|&p| lift(p, rim)).collect();
             out.extend(sweeps::swept("Gutter", &gutter, &path, &how, &metal));
+            // Each open end capped.
+            if !closed && hung.len() >= 2 {
+                let cap = sweeps::hull(&gutter);
+                let last = hung.len() - 1;
+                for (end, toward) in [(hung[0], hung[1]), (hung[last], hung[last - 1])] {
+                    let inward = (toward - end).normalize_or_zero();
+                    let path = [lift(end, rim), lift(end + inward * CAP, rim)];
+                    // Along the run's way, so the profile faces out as
+                    // the gutter's does.
+                    let path = if end == hung[0] {
+                        path
+                    } else {
+                        [path[1], path[0]]
+                    };
+                    out.extend(sweeps::swept("GutterCap", &cap, &path, &how, &metal));
+                }
+            }
             // Past the walls' corner: the eaves reach on past it by the
             // overhang, the gutter by the fascia too.
             let inside = if self.porch {
@@ -233,6 +270,47 @@ impl Eaves<'_> {
             };
             let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
             out.extend(sweeps::swept("Soffit", &board, &path, &how, look));
+            if closed || points.len() < 2 {
+                continue;
+            }
+            // Each open end (at a gable's rake) closed by an upright board
+            // from the soffit's underside up to the slope's underside, the
+            // eave's edge back to the wall, so the box doesn't show open
+            // under the rake board.
+            let last = points.len() - 1;
+            for (edge, toward) in [(points[0], points[1]), (points[last], points[last - 1])] {
+                let along = (toward - edge).normalize_or_zero();
+                // In from the eaves' edge to the wall: the outline goes
+                // anticlockwise, so in is to the run's left.
+                let inward = if edge == points[0] {
+                    along.perp()
+                } else {
+                    -along.perp()
+                };
+                let wall = edge + inward * self.overhang;
+                let (edge, wall) = (edge + along * (RETURN / 2.0), wall + along * (RETURN / 2.0));
+                let low = top - SOFFIT;
+                let high = |at_wall: bool| {
+                    if at_wall { self.base } else { underside }
+                };
+                let corners = [
+                    Vec3::new(edge.x, low, edge.y),
+                    Vec3::new(wall.x, low, wall.y),
+                    Vec3::new(wall.x, high(true), wall.y),
+                    Vec3::new(edge.x, high(false), edge.y),
+                ];
+                for [a, b, c] in [[0, 1, 2], [0, 2, 3]].map(|t| t.map(|k| corners[k])) {
+                    for (center, rotation, size) in triangle_wedges(a, b, c, RETURN) {
+                        out.push(Block {
+                            name: "EaveReturn",
+                            center,
+                            rotation,
+                            size,
+                            look: as_wedge(look),
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -277,6 +355,57 @@ impl Eaves<'_> {
 
 /// A flat roof's fascia: round its edge `over` (anticlockwise), its top
 /// at `top`.
+/// What's under the eaves is drawn in: painted boards (the soffit, the
+/// boards closing its ends and the lining under a roof's slopes), never
+/// the roof's covering.
+pub(super) fn soffit_look(plan: &Plan) -> Look {
+    part(Material::WoodPlanks, plan.settings.trim_color, 0.0)
+}
+
+/// A painted board lining under each slab of roof in `out` (the blocks
+/// named "Roof"), so its covering (shingles, slate, tiles) never shows
+/// from below: not under a gable's rake or the eaves' overhang, nor from
+/// inside. Each lines its slab's whole underside, the same shape just
+/// under it.
+pub(super) fn line_undersides(out: &mut Vec<Block>, plan: &Plan) {
+    let look = soffit_look(plan);
+    let linings: Vec<Block> = out
+        .iter()
+        .filter(|block| block.name == "Roof")
+        .filter_map(|block| lining_under(block, &look))
+        .collect();
+    out.extend(linings);
+}
+
+/// The lining under one slab of roof, if it lies more flat than upright.
+fn lining_under(slab: &Block, look: &Look) -> Option<Block> {
+    let wedge = matches!(slab.look, Look::Part { wedge: true, .. });
+    // A wedge's thickness is across its X (`triangle_wedges`), a box
+    // slab's up its Y.
+    let (axis, thick) = if wedge {
+        (slab.rotation * Vec3::X, slab.size.x)
+    } else {
+        (slab.rotation * Vec3::Y, slab.size.y)
+    };
+    let down = if axis.y > 0.0 { -axis } else { axis };
+    if down.y > -0.1 {
+        return None;
+    }
+    let mut size = slab.size;
+    if wedge {
+        size.x = LINING;
+    } else {
+        size.y = LINING;
+    }
+    Some(Block {
+        name: "RoofLining",
+        center: slab.center + down * (thick / 2.0 + LINING_GAP + LINING / 2.0),
+        rotation: slab.rotation,
+        size,
+        look: if wedge { as_wedge(look) } else { look.clone() },
+    })
+}
+
 pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, over: &[Vec2], top: f32) {
     let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
     let path: Vec<Vec3> = over.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
@@ -287,6 +416,21 @@ pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, over: &[Vec2], top:
     };
     let fascia = sweeps::profile_of(Moulding::Fascia);
     out.extend(sweeps::swept("Fascia", &fascia, &path, &how, &trim));
+}
+
+/// An open run of `points` with its first and last stretches lengthened
+/// `by` at their ends.
+fn lengthened(points: &[Vec2], by: f32) -> Vec<Vec2> {
+    let mut out = points.to_vec();
+    let n = out.len();
+    if n < 2 {
+        return out;
+    }
+    let start = (out[0] - out[1]).normalize_or_zero();
+    let end = (out[n - 1] - out[n - 2]).normalize_or_zero();
+    out[0] += start * by;
+    out[n - 1] += end * by;
+    out
 }
 
 /// `points` (anticlockwise, round to the start if `closed`) moved `by`

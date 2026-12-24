@@ -21,6 +21,7 @@ mod host_io;
 mod icon;
 mod input;
 mod logs;
+pub use logs::GAME_OUTPUT;
 mod perf_log;
 mod preload;
 mod replay_view;
@@ -123,7 +124,7 @@ const REGION_WAIT_SECONDS: f64 = 5.0;
 /// Touchpads scroll in pixels; this many is one mouse wheel notch.
 const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
-pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
+pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] [--websocket port] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
                      [--replay file] [--vr | --no-vr] [--touch] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
@@ -132,6 +133,7 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      --dev turns on the F9 Game Console in a built game\n\
                      --host hosts the game (port 47800 unless given), secured with connect \
                      tokens unless --lan, and asks the router to forward the port unless --no-port-map; \
+                     --websocket also takes players in web pages on that TCP port (they join ws://address:port); \
                      --join joins one, by address, join link or code, or on Steam steam:<id> or \
                      steam-lobby:<id> (Steam starts an invited game with +connect_lobby <id>)\n\
                      --relay gets a hosted game a join code from an axcenity-relay, or looks a code up on it\n\
@@ -558,6 +560,8 @@ pub fn run(launch: Launch) -> Result<()> {
     );
     // Hosting secured asks the router to forward the port (MP5b).
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
+    // Players in web pages join over WebSockets (browser plan W6).
+    network.set_websocket_port(arguments.websocket);
     // Hosted under Steam, players join through Steam (SH3), and also by
     // address if the project says so.
     network.set_steam_direct(
@@ -2577,6 +2581,8 @@ mod console_tests;
 
 #[cfg(test)]
 mod volume_tests;
+#[cfg(test)]
+mod wall_marks_tests;
 #[cfg(test)]
 mod weather_tests;
 

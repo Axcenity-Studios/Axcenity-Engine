@@ -10,7 +10,7 @@ use anyhow::{Result, bail};
 
 use crate::{health, heartbeat, rate};
 
-pub(crate) const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--hub <[address:]port> | --hub-join <address:port>] [--hub-secret <text>] [--hub-name <name>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--players-change-rooms] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+pub(crate) const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--hub <[address:]port> | --hub-join <address:port>] [--hub-secret <text>] [--hub-name <name>] [--relay <address:port>] [--no-port-map] [--websocket <port>] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--players-change-rooms] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -19,6 +19,7 @@ pub(crate) const USAGE: &str = "usage: axcenity-server <project-folder | game.ax
                      --store is the file DatabaseService keeps lasting data in (store.sqlite3 in the saves folder unless given); servers of one game may share it. \
                      --relay also takes players through an axcenity-relay, which gives the game a join code. \
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
+                     --websocket also takes players in web pages, on that TCP port (ws://; not encrypted, so on the internet put a web server with a certificate in front for wss://). \
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
@@ -110,6 +111,9 @@ pub(crate) struct Arguments {
     pub(crate) relay: Option<String>,
     /// `--no-port-map`: don't ask the router to forward the port (MP5b).
     pub(crate) no_port_map: bool,
+    /// `--websocket <port>`: also take players in web pages, over
+    /// WebSockets on that TCP port (browser plan W6).
+    pub(crate) websocket: Option<u16>,
     /// `--emulate <ms>[,<jitter ms>[,<loss %>]]`: a worse network on the
     /// UDP socket, for tests (engineering audit EA07-10).
     pub(crate) emulate: Option<axcenity_net::Conditions>,
@@ -210,6 +214,18 @@ impl Arguments {
         while let Some(argument) = arguments.next() {
             let text = argument.to_string_lossy().into_owned();
             match text.as_str() {
+                "--websocket" => {
+                    let port = arguments
+                        .next()
+                        .map(|port| port.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Ok(port) = port.parse::<u16>() else {
+                        bail!(
+                            "--websocket takes the TCP port players in web pages join on, such as 47801, not `{port}`\n\n{USAGE}"
+                        );
+                    };
+                    parsed.websocket = Some(port);
+                }
                 "--port" => {
                     let port = arguments
                         .next()
