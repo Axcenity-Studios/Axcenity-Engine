@@ -271,6 +271,49 @@ fn a_saltbox_ridge_sits_a_third_of_the_way_back() {
     }
 }
 
+#[test]
+fn a_saltbox_ridge_caps_wings_follow_each_slope_with_no_daylight_under_them() {
+    let mut world = World::new();
+    let (plan, roof) = house(&mut world, "Saltbox", &[]);
+    let caps = blocks(&world, plan, roof, "RidgeCap");
+    // The level ridge's cap, with its points.
+    let (points, path) = caps
+        .iter()
+        .find_map(|b| {
+            let crate::building::Look::Swept(swept) = &b.look else {
+                panic!("a ridge cap is swept");
+            };
+            let path: Vec<Vec3> = swept.path.iter().map(|p| b.center + *p).collect();
+            let level = path.windows(2).all(|w| (w[0].y - w[1].y).abs() < 1e-3);
+            let points: Vec<Vec3> = swept
+                .body
+                .positions
+                .iter()
+                .map(|p| b.center + Vec3::from(*p))
+                .collect();
+            level.then_some((points, path))
+        })
+        .expect("a level ridge cap");
+    let ridge = path[0];
+    // Each wing's lowest edge, 0.4 out each way across the ridge (along
+    // z), dropped as far as the slope under it falls there: the back (z
+    // less) is the long, gentle one, the front steeper.
+    let drop = |side: f32| {
+        points
+            .iter()
+            .filter(|p| ((p.z - ridge.z) * side - 0.4).abs() < 1e-3)
+            .map(|p| ridge.y - p.y)
+            .fold(f32::MIN, f32::max)
+    };
+    let (back, front) = (drop(-1.0), drop(1.0));
+    // The front falls at the roof's 30°, the back 2.5 times as gently,
+    // so each wing lies on its own slope (not both at one fall, which
+    // left daylight under the gentle side's wing or sank the steep one's).
+    let rise = 30f32.to_radians().tan();
+    assert!((front - 0.4 * rise).abs() < 0.01, "{front}");
+    assert!((back - 0.4 * rise / 2.5).abs() < 0.01, "{back}");
+}
+
 /// `roof`'s faces and lines, as a covering reads them.
 fn surface(
     world: &World,

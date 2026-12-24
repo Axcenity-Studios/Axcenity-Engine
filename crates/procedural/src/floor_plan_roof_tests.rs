@@ -726,7 +726,31 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
             .iter()
             .all(|p| (p.y - ridge.first().unwrap().y).abs() < 1e-3)
     );
-    assert!(ridge[0].y > ridge_height, "{ridge:?}");
+    // Seated 0.01 into the roof, so its wings' edges are under both
+    // slopes' tops (no daylight under them) and the wings stand out of
+    // them.
+    // (The rake boards, on the roof's top, show where its crest is.)
+    let crest = ridge[0].y + 0.01;
+    assert!(crest > ridge_height, "{ridge:?}");
+    let slope_at = |x: f32| crest - (x - 10.0).abs() * rise;
+    for side in [-1.0, 1.0] {
+        let tips: Vec<f32> = caps[0]
+            .0
+            .iter()
+            .filter(|p| ((p.x - 10.0) * side - 0.4).abs() < 1e-3)
+            .map(|p| p.y)
+            .collect();
+        assert!(!tips.is_empty());
+        let (bottom, top) = (
+            tips.iter().copied().fold(f32::MAX, f32::min),
+            tips.iter().copied().fold(f32::MIN, f32::max),
+        );
+        let slope = slope_at(10.0 + 0.4 * side);
+        assert!(
+            bottom < slope - 0.005 && top > slope + 0.05,
+            "{bottom} {top} {slope}"
+        );
+    }
     let rakes = swept_named(&world, plan, gable, "Rake");
     assert_eq!(rakes.len(), 2);
     for (_, path, _) in &rakes {
@@ -746,7 +770,7 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
             );
         }
         let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
-        assert!((high - ridge[0].y).abs() < 0.01, "{high}");
+        assert!((high - crest).abs() < 1e-3, "{high} {crest}");
     }
     // Off, none.
     for (name, setting) in [("RidgeCap", "RidgeCaps"), ("Rake", "Fascia")] {

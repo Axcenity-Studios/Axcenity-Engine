@@ -87,6 +87,62 @@ const RAFTER_IN: f32 = 0.3;
 const LINING: f32 = 0.03;
 const LINING_GAP: f32 = 0.005;
 
+/// A pitched roof's eave frame, the one place its eaves are worked out
+/// from: the corners of its slopes' foot at the walls' outer faces
+/// (`outer`), which edges are gable `ends`, how fast each edge's slope
+/// rises (`speeds`, 1 for most shapes; a saltbox's long back is slower),
+/// so edge `i`'s eave reaches `overhang * speeds[i]` past the walls (in
+/// time, so eaves of different pitches end level), the height of the
+/// roof's top at the eaves' edge (`top`), of its underside over the
+/// walls' outer faces (`base`), and how steeply its foot rises at speed 1
+/// (`foot_rise`). `roofs.rs` lays the slabs past the walls from it, and
+/// the fascia, gutters, downspouts and what's under the eaves come from
+/// it here ([`EaveFrame::blocks`]), so they meet the roof's edge exactly.
+pub(super) struct EaveFrame<'a> {
+    pub outer: &'a [Vec2],
+    pub ends: &'a [bool],
+    pub speeds: &'a [f32],
+    pub overhang: f32,
+    pub top: f32,
+    pub base: f32,
+    pub foot_rise: f32,
+}
+
+impl EaveFrame<'_> {
+    /// How far edge `i`'s eave reaches past the wall's outer face.
+    pub fn reach(&self, i: usize) -> f32 {
+        self.overhang * self.speeds[i]
+    }
+
+    /// The fascia, gutters, downspouts and what's under the eaves that
+    /// `roof` asks for, in `out`: one run of [`Eaves`] for each speed the
+    /// slopes start at (all one for most shapes).
+    pub fn blocks(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof) {
+        let n = self.outer.len();
+        let mut speeds: Vec<f32> = (0..n)
+            .filter(|&i| !self.ends[i])
+            .map(|i| self.speeds[i])
+            .collect();
+        speeds.sort_by(f32::total_cmp);
+        speeds.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+        for speed in speeds {
+            let apart: Vec<bool> = (0..n)
+                .map(|i| self.ends[i] || (self.speeds[i] - speed).abs() >= 1e-4)
+                .collect();
+            let eaves = Eaves {
+                outer: self.outer,
+                ends: &apart,
+                overhang: self.overhang * speed,
+                top: self.top,
+                base: self.base,
+                pitch: (self.foot_rise / speed.max(1e-3)).atan(),
+                porch: false,
+            };
+            eaves.blocks(out, plan, roof);
+        }
+    }
+}
+
 /// A gable or hip roof's eaves: the corners of its slopes' foot at the
 /// walls' outer faces (`outer`), which edges are gable `ends` (no
 /// eaves), how far the eaves reach past the walls, the height of the
