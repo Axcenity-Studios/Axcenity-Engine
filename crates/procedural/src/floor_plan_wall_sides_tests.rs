@@ -151,8 +151,8 @@ fn an_inside_finish_is_cut_round_a_window_and_lines_its_texture_up() {
             !(x0 < 7.0 - 0.01 && x1 > 3.0 + 0.01 && y0 < 7.0 - 0.01 && y1 > 3.0 + 0.01),
             "over the window: {at} {size}"
         );
-        // Its texture starts where its corner is along the plan's X and up
-        // from the ground, so the pieces share one brick pattern.
+        // Its texture starts where its top corner is along the plan's X and
+        // down from the ground, so the pieces share one brick pattern.
         let offset = match part.property("TextureOffset") {
             Some(Value::Vector2(v)) => *v,
             other => panic!("{other:?}"),
@@ -163,7 +163,7 @@ fn an_inside_finish_is_cut_round_a_window_and_lines_its_texture_up() {
             "{offset:?} {at} {size}"
         );
         assert!(
-            (offset.y - y0.rem_euclid(8.0)).abs() < 1e-3,
+            (offset.y - (-y1).rem_euclid(8.0)).abs() < 1e-3,
             "{offset:?} {at} {size}"
         );
     }
