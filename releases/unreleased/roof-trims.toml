@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plans: flat roofs with a parapet, trimmed shed roofs and a mansard flashing curb"
+details = "A flat roof now sits inside a low parapet wall in the walls' finish, capped with metal coping, and drains through a scupper into a downspout at one corner (Parapet height 0 gives the old overhanging slab). A shed roof gets a fascia, gutter and downspouts on its low eave and trim up its sloped sides and along its high side. A mansard's top edge and a gambrel's knee get a metal flashing curb, and a Dutch gable's small gables stand out at its ends."
+features = ["editor.floor-plans"]
+prs = [1322]
