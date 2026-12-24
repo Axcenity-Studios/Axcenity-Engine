@@ -298,6 +298,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Ceiling", tr_key("Ceiling")),
                     ("CeilingColor", tr_key("Ceiling color")),
+                    ("HasRoof", tr_key("Roof over it")),
                 ],
             ),
             (

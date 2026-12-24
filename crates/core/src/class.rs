@@ -3974,6 +3974,9 @@ impl ClassName {
                 // WallFinishColor.
                 ("WallFinish", enum_item("PlanWallFinish", "Default")),
                 ("WallFinishColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                // False leaves it open to the sky: no roof covers it (a
+                // courtyard, a walled garden, a yard).
+                ("HasRoof", Value::Bool(true)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.

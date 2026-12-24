@@ -5932,6 +5932,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "WallFinishColor",
         "The colour its wall finish is tinted; white (the default) shows it as pictured.",
     ),
+    (
+        ClassName::PlanRoom,
+        "HasRoof",
+        "If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.",
+    ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
         ClassName::PlanRoom,

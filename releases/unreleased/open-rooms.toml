@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: rooms open to the sky"
+details = "Switch Roof off for a room (the Floor Plan panel's room row, or Properties ▸ Roof over it) and no roof covers it, for a walled yard, a courtyard or a garden. Rooms round a courtyard keep their roofs. Wall finishes now also cover a wall up to a sloping top."
+features = ["editor.floor-plans"]
+prs = []

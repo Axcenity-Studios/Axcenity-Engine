@@ -634,6 +634,7 @@ impl EditorApp {
         let what = match key {
             "PaintWalls" => "Wall Paint",
             "Baseboard" => "Baseboards",
+            "HasRoof" => "Roof",
             other => other,
         };
         let label = format!("{} {what} of {who}", if on { "Add" } else { "Remove" });
@@ -1090,6 +1091,7 @@ impl EditorApp {
                     ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
                     ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
                     ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
+                    ("HasRoof", "Roof", "A roof over the room. Off leaves it open to the sky: a courtyard, a walled yard or a garden.", all(|r| r.has_roof)),
                 ] {
                     if ui.selectable_label(on, label).tip(tip).clicked() {
                         finish = Some((key, !on));

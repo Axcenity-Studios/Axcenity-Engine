@@ -232,6 +232,18 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     relief.and_then(|r| wall_sides::relief_block(r, &pieces, &outside_look(layer))),
                 );
                 out.extend(pieces);
+                // Up to a sloping top (a wall with a Rise), too.
+                if finished.is_some() {
+                    let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                    out.extend(wall_sides::sloped_top(
+                        "Cladding",
+                        face,
+                        top,
+                        tops,
+                        (-depth, PROUD),
+                        &outside_look(layer),
+                    ));
+                }
                 if relief.is_some() {
                     out.extend(corner_boards(plan, face, (above, top)));
                 }
