@@ -94,8 +94,8 @@ fn ground_photo(kind: GroundKind) -> Option<Arc<GroundPhoto>> {
                 normal,
                 packed,
                 packing: GroundPacking::RoughAo,
-                // As the road lays it (`roads.rs`): 6 units a copy.
-                metres: 2.1,
+                // As the road lays it (`roads.rs`).
+                metres: super::roads::ASPHALT_COVERS * 0.35,
             }
         }
         GroundKind::Concrete => {
