@@ -27,11 +27,12 @@ use axcenity_assets::Assets;
 use axcenity_core::{
     Instance, InstanceId, MAX_TERRAIN_LAYERS, TerrainData, TextureChannel, Value, World,
 };
+use axcenity_render::ShoreField;
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
     Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Shape,
-    ShoreField, TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView,
-    TextureSource, terrain_ground_texel,
+    TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+    terrain_ground_texel,
 };
 use axcenity_terrain::materials::{self, MaterialRules};
 use axcenity_terrain::mesh::{self, ChunkMesh, LOD_LEVELS};

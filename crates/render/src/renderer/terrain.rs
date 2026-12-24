@@ -26,7 +26,7 @@ use crate::draw_list::{ChannelMap, TerrainLayers, TerrainSurface, TerrainView, T
 use super::gpu::mip_levels;
 use super::lighting::linear_color;
 use super::terrain_grass::{GRASS_LAYERS, GrassCovers, GrassFarRaw, GrassUnder};
-use super::terrain_shore::ShoreTextures;
+use super::terrain_shore::{ShoreTextures, shore_place};
 use super::{
     Cached, Counted, GpuBytes, GpuTexture, KEEP_UNDRAWN_FRAMES, TEXTURE_FORMAT, TEXTURE_SRGB_FORMAT,
 };
@@ -438,11 +438,7 @@ impl TerrainPass {
         self.shores
             .prepare((device, queue), layers.id, layers.shore.as_deref(), frame);
         let grass = self.grass.of(layers.id).map(|(_, under)| under);
-        let shore = self
-            .shores
-            .of(layers.id)
-            .map(|shore| (shore.place, shore.reach));
-        let contents = bytemuck::bytes_of(&uniform(layers, grass, shore)).to_vec();
+        let contents = bytemuck::bytes_of(&uniform(layers, grass)).to_vec();
         match self.uniforms.entry(layers.id) {
             Entry::Occupied(mut cached) => {
                 let cached = cached.get_mut();
@@ -511,12 +507,7 @@ fn terrain_pipeline(
 }
 
 /// The uniform for `layers`, with its terrain's `grass` this frame.
-/// `shore`: where its shore texture lies and its reach, with one.
-fn uniform(
-    layers: &TerrainLayers,
-    grass: Option<GrassUnder>,
-    shore: Option<([f32; 4], f32)>,
-) -> TerrainUniform {
+fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform {
     let grass = grass.unwrap_or_default();
     let mut raw = [TerrainLayerRaw::default(); TERRAIN_LAYERS];
     for (slot, layer) in raw.iter_mut().zip(&layers.layers) {
@@ -579,6 +570,11 @@ fn uniform(
         TerrainView::Weights => 3.0,
         TerrainView::Grid => 4.0,
     };
+    // Where its shore texture lies, and its reach (terrain_shore.rs).
+    let shore = layers
+        .shore
+        .as_deref()
+        .and_then(|field| Some((shore_place(field)?, field.reach)));
     TerrainUniform {
         layers: raw,
         info: [
@@ -921,7 +917,7 @@ pub(super) mod tests {
             invert: false,
         });
         layers.layers[0].roughness = 0.6;
-        let raw = uniform(&layers, None, None);
+        let raw = uniform(&layers, None);
         assert_eq!(raw.layers[0].surface[1], 0.6);
         assert_eq!(raw.info[0], 1.0);
         assert_eq!(raw.layers[0].tint_tile[3], 3.0);

@@ -124,8 +124,8 @@ const fn ground(
         triplanar: false,
         rule: LayerRule::None,
         textures: Some(textures),
-        tint,
         shore: None,
+        tint,
     }
 }
 

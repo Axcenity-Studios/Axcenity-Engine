@@ -29,6 +29,16 @@ pub enum Rule {
     Patches(f64),
 }
 
+/// A layer's wet shore: the TerrainLayer's `ShoreWetness` and
+/// `SubmergedColor` (`docs/terrain.md`, wet shores).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WetShore {
+    /// Units above the water the ground stays wet.
+    pub wetness: f64,
+    /// Tints the ground under the water.
+    pub submerged: [f32; 3],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayerPreset {
     pub name: &'static str,
@@ -41,21 +51,11 @@ pub struct LayerPreset {
     /// The built-in ground textures it's drawn with (`grass`, `rock`…, as
     /// in [`GROUND_TEXTURES`]), or `None` for plain `color`.
     pub textures: Option<&'static str>,
+    /// How it stays wet near the terrain's water, or `None` for dry.
+    pub shore: Option<WetShore>,
     /// Multiplies the textures' colour (`color` is the layer's colour
     /// without them).
     pub tint: [f32; 3],
-    /// How it stays wet near the terrain's water, or `None` for dry.
-    pub shore: Option<WetShore>,
-}
-
-/// A layer's wet shore: the TerrainLayer's `ShoreWetness` and
-/// `SubmergedColor` (`docs/terrain.md`, wet shores).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct WetShore {
-    /// Units above the water the ground stays wet.
-    pub wetness: f64,
-    /// Tints the ground under the water.
-    pub submerged: [f32; 3],
 }
 
 /// Where the built-in ground textures go in a project.
@@ -101,8 +101,8 @@ pub const GRASS: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::None,
     textures: Some("grass"),
-    tint: GRASS_TINT,
     shore: None,
+    tint: GRASS_TINT,
 };
 pub const DIRT: LayerPreset = LayerPreset {
     name: "Dirt",
@@ -112,8 +112,8 @@ pub const DIRT: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::SlopeAbove(24.0),
     textures: Some("dirt"),
-    tint: WHITE,
     shore: None,
+    tint: WHITE,
 };
 /// The Rock texture is a pale, dry limestone (sRGB about 168, 155, 140 on
 /// average, brighter than the Snow texture), read almost white on a slope
@@ -128,8 +128,8 @@ pub const ROCK: LayerPreset = LayerPreset {
     triplanar: true,
     rule: Rule::SlopeAbove(34.0),
     textures: Some("rock"),
-    tint: ROCK_TINT,
     shore: None,
+    tint: ROCK_TINT,
 };
 pub const SAND: LayerPreset = LayerPreset {
     name: "Sand",
@@ -139,8 +139,8 @@ pub const SAND: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::HeightBelow(0.18),
     textures: Some("sand"),
-    tint: WHITE,
     shore: None,
+    tint: WHITE,
 };
 pub const SNOW: LayerPreset = LayerPreset {
     name: "Snow",
@@ -153,8 +153,8 @@ pub const SNOW: LayerPreset = LayerPreset {
         max_slope: 42.0,
     },
     textures: Some("snow"),
-    tint: WHITE,
     shore: None,
+    tint: WHITE,
 };
 pub const MUD: LayerPreset = LayerPreset {
     name: "Mud",
@@ -167,8 +167,8 @@ pub const MUD: LayerPreset = LayerPreset {
         height: 0.2,
     },
     textures: Some("mud"),
-    tint: WHITE,
     shore: None,
+    tint: WHITE,
 };
 pub const GRAVEL: LayerPreset = LayerPreset {
     name: "Gravel",
@@ -178,8 +178,8 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::Patches(0.4),
     textures: Some("gravel"),
-    tint: WHITE,
     shore: None,
+    tint: WHITE,
 };
 
 /// Every built-in layer, for the Add layer menu.
@@ -268,6 +268,13 @@ impl LayerPreset {
             ("TileSize", Value::Number(self.tile)),
             ("Triplanar", Value::Bool(self.triplanar)),
         ];
+        if let Some(shore) = self.shore {
+            let [r, g, b] = shore.submerged;
+            values.extend([
+                ("ShoreWetness", Value::Number(shore.wetness)),
+                ("SubmergedColor", Value::Color3(Color3::new(r, g, b))),
+            ]);
+        }
         if let Some(name) = self.textures {
             let [color, normal, packed] = ground_texture_files(name);
             let [r, g, b] = self.tint;
@@ -288,13 +295,6 @@ impl LayerPreset {
                 // more of the larger turned copy, and patches of colour.
                 ("AntiTiling", Value::Number(0.55)),
                 ("MacroVariation", Value::Number(0.45)),
-            ]);
-        }
-        if let Some(shore) = self.shore {
-            let [r, g, b] = shore.submerged;
-            values.extend([
-                ("ShoreWetness", Value::Number(shore.wetness)),
-                ("SubmergedColor", Value::Color3(Color3::new(r, g, b))),
             ]);
         }
         let mut rule = |pairs: &[(&'static str, f64)]| {
