@@ -497,6 +497,10 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
                 reflectivity: 1.0,
                 arrow: ArrowMode::FlashingArrow,
                 sign: Kind::RoadWorkAhead,
+                message: String::new(),
+                second_message: String::new(),
+                speed_limit: 25,
+                shown_speed: 0,
             };
             let (model, lamps) = device_model(&settings).unwrap();
             let (center, size) = (model.center, model.size);
@@ -534,6 +538,10 @@ fn every_work_zone_device_stands_at_its_real_height_with_its_lamps() {
             reflectivity: 1.0,
             arrow: ArrowMode::FlashingArrow,
             sign: Kind::RoadWorkAhead,
+            message: String::new(),
+            second_message: String::new(),
+            speed_limit: 25,
+            shown_speed: 0,
         };
         let (model, _) = device_model(&settings).unwrap();
         model
@@ -630,6 +638,115 @@ fn an_arrow_board_lights_its_chevrons_one_after_another() {
     generators.update(&mut world, &assets);
     assert_eq!(world.get(id).unwrap().children().len(), 1);
     assert_eq!(generators.next_signal_change(&world, start), None);
+}
+
+#[test]
+fn a_message_board_shows_its_two_messages_in_turn_and_a_speed_trailer_flashes_over_the_limit() {
+    let mut world = World::new();
+    let id = world.create(ClassName::WorkZoneDevice).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    world
+        .set_property(
+            id,
+            "Device",
+            enum_value("WorkZoneDeviceKind", "MessageBoard"),
+        )
+        .unwrap();
+    world
+        .set_property(
+            id,
+            "SecondMessage",
+            Value::String("LEFT|LANE|CLOSED".into()),
+        )
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let children = world.get(id).unwrap().children().to_vec();
+    let names: Vec<&str> = children
+        .iter()
+        .map(|&c| world.get(c).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Device", "Message"]);
+    let mesh = |world: &World, part| {
+        world
+            .get(part)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    let start = 1_766_000_000.0;
+    generators.run_signals(&mut world, start + 1.0, false);
+    let first = mesh(&world, children[1]);
+    generators.run_signals(&mut world, start + 3.5, false);
+    let second = mesh(&world, children[1]);
+    assert_ne!(first, second);
+    generators.run_signals(&mut world, start + 6.0, false);
+    assert_eq!(mesh(&world, children[1]), first);
+    assert!(generators.next_signal_change(&world, start + 1.0).unwrap() <= 2.5);
+    // The message glows where its letters are, and nowhere else.
+    let model = assets.model_blocking(&first).unwrap();
+    let face = &model.primitives[0].material;
+    assert_eq!(face.name, "LedFace");
+    let glow = face.emissive_texture.as_ref().unwrap();
+    let lit = glow.rgba().chunks(4).filter(|p| p[0] > 0).count();
+    assert!(lit > 0 && lit < glow.rgba().len() / 4 / 4, "{lit}");
+    // Its bottom is 7 feet up (MUTCD 6K.02).
+    let at = world
+        .get(children[1])
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    // (The face is 27 LEDs of 18/7 inches tall: 0.88 m to its middle.)
+    assert!(at.y * 0.35 - 0.88 > 2.13, "{at:?}");
+    // One message: it stays.
+    world
+        .set_property(id, "SecondMessage", Value::String(String::new()))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(generators.next_signal_change(&world, start), None);
+    // A speed trailer: nothing shown at 0, steady under the limit,
+    // flashing over it.
+    world
+        .set_property(
+            id,
+            "Device",
+            enum_value("WorkZoneDeviceKind", "SpeedTrailer"),
+        )
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(id).unwrap().children().len(), 1);
+    world
+        .set_property(id, "ShownSpeed", Value::Number(22.0))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    let names: Vec<String> = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&c| world.get(c).unwrap().name().to_owned())
+        .collect();
+    assert_eq!(names, ["Device", "SpeedDisplay"]);
+    assert_eq!(generators.next_signal_change(&world, start), None);
+    world
+        .set_property(id, "ShownSpeed", Value::Number(38.0))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert!(generators.next_signal_change(&world, start + 0.2).unwrap() <= 0.5);
+    // Its SPEED LIMIT and YOUR SPEED signs are on it.
+    let device = world.get(id).unwrap().children()[0];
+    let model = assets.model_blocking(&mesh(&world, device)).unwrap();
+    let signs = model
+        .primitives
+        .iter()
+        .filter(|p| p.material.name == "RoadSignSheeting")
+        .count();
+    assert_eq!(signs, 2);
 }
 
 #[test]

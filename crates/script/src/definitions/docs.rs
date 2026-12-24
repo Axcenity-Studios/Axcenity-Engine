@@ -4996,7 +4996,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::WorkZoneDevice,
         "Device",
-        "Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode) or RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand). Cone by default.",
+        "Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (SPEED LIMIT over YOUR SPEED over ShownSpeed in LED digits, on a trailer). Cone by default.",
     ),
     (
         ClassName::WorkZoneDevice,
@@ -5022,6 +5022,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::WorkZoneDevice,
         "Sign",
         "A RollUpSign's face (Enum.RoadSignKind), in its usual words, its arrow or figure toward PassSide. RoadWorkAhead by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "Message",
+        "What a MessageBoard says: up to three lines of up to eight characters (letters, digits and - . , / ! ? : < > & '), split at |, each centred. ROAD|WORK|AHEAD by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SecondMessage",
+        "A second message a MessageBoard shows in turn with Message, each for 2.5 seconds, every board together. Empty (the default): Message stays.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "SpeedLimit",
+        "The limit on a SpeedTrailer's SPEED LIMIT sign, miles an hour (5 to 85). 25 by default.",
+    ),
+    (
+        ClassName::WorkZoneDevice,
+        "ShownSpeed",
+        "The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.",
     ),
     (
         ClassName::WorkZoneDevice,
@@ -10218,7 +10238,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::WorkZoneDevice => {
-            "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, and an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+            "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

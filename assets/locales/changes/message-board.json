@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Second message": "Zweite Meldung",
+    "Speed limit": "Tempolimit",
+    "Speed shown": "Angezeigte Geschwindigkeit"
+  },
+  "es": {
+    "Second message": "Segundo mensaje",
+    "Speed limit": "Límite de velocidad",
+    "Speed shown": "Velocidad mostrada"
+  },
+  "fr": {
+    "Second message": "Second message",
+    "Speed limit": "Limitation de vitesse",
+    "Speed shown": "Vitesse affichée"
+  },
+  "it": {
+    "Second message": "Secondo messaggio",
+    "Speed limit": "Limite di velocità",
+    "Speed shown": "Velocità mostrata"
+  },
+  "ja": {
+    "Second message": "2つ目のメッセージ",
+    "Speed limit": "制限速度",
+    "Speed shown": "表示する速度"
+  },
+  "ko": {
+    "Second message": "두 번째 메시지",
+    "Speed limit": "제한 속도",
+    "Speed shown": "표시 속도"
+  },
+  "pl": {
+    "Second message": "Drugi komunikat",
+    "Speed limit": "Ograniczenie prędkości",
+    "Speed shown": "Pokazywana prędkość"
+  },
+  "pt-BR": {
+    "Second message": "Segunda mensagem",
+    "Speed limit": "Limite de velocidade",
+    "Speed shown": "Velocidade mostrada"
+  },
+  "ru": {
+    "Second message": "Второе сообщение",
+    "Speed limit": "Ограничение скорости",
+    "Speed shown": "Показываемая скорость"
+  },
+  "tr": {
+    "Second message": "İkinci mesaj",
+    "Speed limit": "Hız sınırı",
+    "Speed shown": "Gösterilen hız"
+  },
+  "zh-Hans": {
+    "Second message": "第二条信息",
+    "Speed limit": "限速",
+    "Speed shown": "显示的速度"
+  }
+}
