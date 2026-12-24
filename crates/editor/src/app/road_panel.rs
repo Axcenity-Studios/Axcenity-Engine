@@ -469,6 +469,11 @@ impl EditorApp {
                              opposite one.",
                             &fill,
                         ),
+                        DrawMode::Roundabout => tr_args(
+                            "Drawing a {kind} roundabout: click its middle, then how far out \
+                             its ring runs.",
+                            &fill,
+                        ),
                     });
                     if ui
                         .button(tr("Stop drawing"))
@@ -544,18 +549,25 @@ impl EditorApp {
 fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     crate::widgets::section_label(ui, tr("How to draw"));
     let modes = [
-        (DrawMode::Line, None, tr("Line")),
-        (DrawMode::Curve, None, tr("Curve")),
-        (DrawMode::Free, None, tr("Freehand")),
-        (DrawMode::Grid, None, tr("Grid")),
+        (DrawMode::Line, tr("Line")),
+        (DrawMode::Curve, tr("Curve")),
+        (DrawMode::Free, tr("Freehand")),
+        (DrawMode::Grid, tr("Grid")),
+        (DrawMode::Roundabout, tr("Roundabout")),
     ];
     let tips = [
         tr("Click each point; the road runs straight between them."),
         tr("Two clicks a stretch: where it bends towards, then where it ends."),
         tr("Hold the button and drag; letting go finishes the road."),
         tr("Click two corners for a grid of streets between them, each its own road."),
+        tr("Click the middle, then the ring's size: roads drawn to it give way to it."),
     ];
-    crate::widgets::segmented_tips(ui, &mut draw.mode, &modes, &tips);
+    // Wrapping, as the five don't fit across a narrow panel.
+    ui.horizontal_wrapped(|ui| {
+        for ((mode, name), tip) in modes.iter().zip(tips) {
+            ui.selectable_value(&mut draw.mode, *mode, *name).tip(tip);
+        }
+    });
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(

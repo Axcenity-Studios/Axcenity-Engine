@@ -27,6 +27,7 @@ fn placed(app: &mut EditorApp) -> InstanceId {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     app.history.seal();
     app.selected.expect("placing selects the sketch")
@@ -85,6 +86,7 @@ fn placing_a_sketch_turns_the_camera_to_face_it_and_finish_turns_it_back() {
         origin: Vec3::new(0.0, 5.0, 1.0),
         turn: wall,
         reach: 5.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     let facing = app.viewport.swinging_to().expect("the camera swings round");
@@ -327,6 +329,7 @@ fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
         origin: Vec3::new(4.0, 1.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     app.viewport.sketch.hole_depth = 0.9;
@@ -445,6 +448,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
         origin: Vec3::new(4.0, 5.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     let top = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {

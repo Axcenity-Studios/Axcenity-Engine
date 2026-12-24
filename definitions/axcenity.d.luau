@@ -5245,7 +5245,7 @@ end
 declare extern type ReflectionProbe extends Instance with
 	--- The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probes/Hall.probe.hdr". Empty, or a file that's missing, reflects the sky instead.
 	Bake: string
-	--- How far inside the part's faces, in units, its reflection fades in from what's around it.
+	--- How far inside the part's faces, in units, its reflection fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so what's outside doesn't show in them; outdoors, where the sky is reflected all round, make it long (about a fifth of the box) so its edge doesn't show as a line across wet ground.
 	BlendDistance: number
 	[string]: any
 end
@@ -5256,7 +5256,7 @@ declare extern type LightProbeVolume extends Instance with
 	Bake: string
 	--- About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
 	Spacing: number
-	--- How far inside the part's faces, in units, its light fades in from what's around it.
+	--- How far inside the part's faces, in units, its light fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so the light outside doesn't leak in; outdoors, where the sky lights what's around it, make it long (about 2.5 times Spacing) so its edge doesn't show as a straight line across the ground.
 	BlendDistance: number
 	[string]: any
 end
@@ -8674,6 +8674,10 @@ declare extern type TerrainPath extends Instance with
 	Surface: any
 	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
 	SurfaceMaterialVariant: string
+	--- Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).
+	Roundabout: boolean
+	--- Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
+	Manholes: boolean
 	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
 	CenterLine: any
 	--- The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.
@@ -9025,6 +9029,12 @@ declare extern type PlanOpening extends Instance with
 	ShutterColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
+	--- The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass. Free cuts the outline `ShapePoints` draws (a door keeps its box); a free-shaped window is fixed glass.
+	Top: any
+	--- Units an arched Top rises over the opening's straight sides, up to its Height (a door's to half its Height, a Segmental arch's to half its Width). 0 (the default) is the shape's own: a sixth of the Width for Segmental, half for Round, three quarters for Pointed.
+	TopRise: number
+	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
+	ShapePoints: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
@@ -9178,7 +9188,7 @@ declare extern type PlanRoof extends Instance with
 	Covering: any
 	--- If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 	BellyBand: boolean
-	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof.
+	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.
 	GutterLayout: any
 	[string]: any
 end
@@ -9293,6 +9303,20 @@ declare extern type PlanSkylight extends Instance with
 	Glass: any
 	--- Its curb's color.
 	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts.
+declare extern type PlanGutter extends Instance with
+	--- Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.
+	Point: Vector2
+	[string]: any
+end
+
+--- Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). It makes nothing itself: the roof runs the pipe down the wall to the ground.
+declare extern type PlanDownspout extends Instance with
+	--- Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).
+	Point: Vector2
 	[string]: any
 end
 
@@ -9981,6 +10005,8 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
+		& ((className: "PlanGutter") -> PlanGutter)
+		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)

@@ -206,8 +206,8 @@ pub use versions::{
 };
 pub use watch::{Watched, Watcher, is_asset_path};
 pub use world_file::{
-    WorldError, json_to_attribute, json_to_value, parse_prefab, parse_world, write_prefab,
-    write_world,
+    WorldError, json_to_attribute, json_to_value, parse_prefab, parse_world, value_json,
+    write_prefab, write_world,
 };
 pub use world_presets::{
     WORLD_PRESET_EXTENSION, WORLD_PRESET_FORMAT, WORLD_PRESETS_FOLDER, WorldPreset,

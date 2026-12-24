@@ -507,14 +507,18 @@ impl View {
             (None, Mode::Pose) => tr("Click a bone · R: turn it · the pose isn't saved · Tab: Object mode").to_owned(),
             (None, Mode::Edit) => tr("1 2 3: vertex, edge, face · Alt-click: loop · drag: box · E: extrude · I: inset · Ctrl+B: bevel · the Mesh menu has the rest, with their keys · U: unwrap").to_owned(),
         };
+        // Wrapped inside the view with the same margin on both sides, so
+        // a long hint never runs up against the panel beside it.
         let palette = theme::palette(ui.ctx());
-        painter.text(
-            rect.left_bottom() + egui::vec2(8.0, -8.0),
-            egui::Align2::LEFT_BOTTOM,
+        let margin = 8.0;
+        let galley = painter.layout(
             hint,
             egui::FontId::proportional(theme::type_scale::SMALL),
             palette.text_secondary,
+            (rect.width() - 2.0 * margin).max(40.0),
         );
+        let at = rect.left_bottom() + egui::vec2(margin, -margin - galley.size().y);
+        painter.galley(at, galley, palette.text_secondary);
         event
     }
 

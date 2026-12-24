@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Klicke die Mitte, dann die Größe des Rings: Straßen, die du zu ihm zeichnest, gewähren ihm Vorfahrt.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Du zeichnest einen Kreisverkehr ({kind}): Klicke seine Mitte, dann wie weit draußen sein Ring verläuft.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "{name} gezeichnet, ein Kreisverkehr. Straßen, die du zu seinem Ring zeichnest, gewähren ihm Vorfahrt; zieh seine Punkte, um ihn zu ändern.",
+    "Roundabout": "Kreisverkehr",
+    "Roundabout, {across} across": "Kreisverkehr, {across} Durchmesser"
+  },
+  "es": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Haz clic en el centro y luego en el tamaño del anillo: las carreteras que dibujes hasta él le ceden el paso.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Dibujando una rotonda ({kind}): haz clic en su centro y luego hasta dónde llega su anillo.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "Se dibujó {name}, una rotonda. Las carreteras que dibujes hasta su anillo le ceden el paso; arrastra sus puntos para cambiarla.",
+    "Roundabout": "Rotonda",
+    "Roundabout, {across} across": "Rotonda, {across} de diámetro"
+  },
+  "fr": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Cliquez sur le centre, puis sur la taille de l'anneau : les routes tracées jusqu'à lui lui cèdent le passage.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Tracé d'un rond-point ({kind}) : cliquez sur son centre, puis là où passe son anneau.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "{name} tracé, un rond-point. Les routes que vous tracez jusqu'à son anneau lui cèdent le passage ; faites glisser ses points pour le modifier.",
+    "Roundabout": "Rond-point",
+    "Roundabout, {across} across": "Rond-point, {across} de diamètre"
+  },
+  "it": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Fai clic sul centro, poi sulla misura dell'anello: le strade disegnate fino a esso gli danno la precedenza.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Disegno di una rotatoria ({kind}): fai clic sul centro, poi su dove passa il suo anello.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "Disegnata {name}, una rotatoria. Le strade che disegni fino al suo anello le danno la precedenza; trascina i suoi punti per cambiarla.",
+    "Roundabout": "Rotatoria",
+    "Roundabout, {across} across": "Rotatoria, {across} di diametro"
+  },
+  "ja": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "中心をクリックし、次に環の大きさをクリックします。環につないで描いた道路はこちらに道を譲ります。",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "ラウンドアバウト（{kind}）を描画中：中心をクリックし、次に環の位置をクリックします。",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "ラウンドアバウト {name} を描きました。環につないで描いた道路はこちらに道を譲ります。点をドラッグして変更できます。",
+    "Roundabout": "ラウンドアバウト",
+    "Roundabout, {across} across": "ラウンドアバウト、直径 {across}"
+  },
+  "ko": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "가운데를 클릭한 다음 고리 크기를 클릭하세요. 고리까지 그린 도로는 양보합니다.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "회전교차로({kind}) 그리는 중: 가운데를 클릭한 다음 고리가 지나갈 위치를 클릭하세요.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "회전교차로 {name}을(를) 그렸습니다. 고리까지 그린 도로는 양보합니다. 점을 끌어 바꿀 수 있습니다.",
+    "Roundabout": "회전교차로",
+    "Roundabout, {across} across": "회전교차로, 지름 {across}"
+  },
+  "pl": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Kliknij środek, a potem rozmiar pierścienia: drogi narysowane do niego ustępują mu pierwszeństwa.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Rysowanie ronda ({kind}): kliknij jego środek, a potem miejsce, którędy biegnie jego pierścień.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "Narysowano {name}, rondo. Drogi narysowane do jego pierścienia ustępują mu pierwszeństwa; przeciągnij jego punkty, aby je zmienić.",
+    "Roundabout": "Rondo",
+    "Roundabout, {across} across": "Rondo, średnica {across}"
+  },
+  "pt-BR": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Clique no centro e depois no tamanho do anel: as vias desenhadas até ele dão a preferência a ele.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Desenhando uma rotatória ({kind}): clique no centro e depois até onde vai o anel.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "{name} desenhada, uma rotatória. As vias que você desenhar até o anel dão a preferência a ela; arraste os pontos para mudá-la.",
+    "Roundabout": "Rotatória",
+    "Roundabout, {across} across": "Rotatória, {across} de diâmetro"
+  },
+  "ru": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Щёлкните по центру, затем задайте размер кольца: дороги, проведённые к нему, уступают ему дорогу.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Рисуется круговое движение ({kind}): щёлкните по центру, затем там, где пройдёт кольцо.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "Нарисовано {name}, круговое движение. Дороги, проведённые к его кольцу, уступают ему дорогу; перетащите его точки, чтобы изменить его.",
+    "Roundabout": "Круговое движение",
+    "Roundabout, {across} across": "Круговое движение, диаметр {across}"
+  },
+  "tr": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "Ortaya, sonra halkanın boyutuna tıklayın: ona çizilen yollar ona yol verir.",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "Döner kavşak ({kind}) çiziliyor: ortasına, sonra halkasının geçeceği yere tıklayın.",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "{name} çizildi, bir döner kavşak. Halkasına çizdiğiniz yollar ona yol verir; değiştirmek için noktalarını sürükleyin.",
+    "Roundabout": "Döner kavşak",
+    "Roundabout, {across} across": "Döner kavşak, çapı {across}"
+  },
+  "zh-Hans": {
+    "Click the middle, then the ring's size: roads drawn to it give way to it.": "点击中心，再点击环道大小：画到环道的道路会让行。",
+    "Drawing a {kind} roundabout: click its middle, then how far out its ring runs.": "正在绘制环岛（{kind}）：点击中心，再点击环道经过的位置。",
+    "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its points to change it.": "已绘制环岛 {name}。画到其环道的道路会让行；拖动它的点即可修改。",
+    "Roundabout": "环岛",
+    "Roundabout, {across} across": "环岛，直径 {across}"
+  }
+}

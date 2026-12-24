@@ -602,6 +602,7 @@ impl File {
             || material.flutter > 0.0
             || material.translucency > 0.0
             || material.foliage_data
+            || material.lowness_data
             || material.evergreen
             || material.season_shift != 0.0
         {
@@ -621,6 +622,10 @@ impl File {
             // Its COLOR_0 is a plant's packed data, not colours.
             if material.foliage_data {
                 extras.insert("axcenity_foliage".into(), json!(true));
+            }
+            // Its COLOR_0 marks where water gathers on it (a road's).
+            if material.lowness_data {
+                extras.insert("axcenity_lowness".into(), json!(true));
             }
             // It keeps its leaves whatever the Season.
             if material.evergreen {
