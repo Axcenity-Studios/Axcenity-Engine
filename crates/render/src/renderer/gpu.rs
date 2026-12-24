@@ -321,14 +321,19 @@ fn phone_version(source: &str) -> String {
     out
 }
 
-/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
-/// The scene's pipelines are eight builds of one big shader (each took
+/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS,
+/// and in a web page, which has no threads to start (`std::thread::scope`
+/// panics there: a web game's start crashed when this was lost in a merge,
+/// 2026-12-23). The scene's pipelines are eight builds of one big shader (each took
 /// about 65 s on lavapipe), and a phone's driver building them all at once
 /// grew a Pixel 10 Pro XL's game by 2.3 GB in 3 s and then lost the device
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
+pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
+
+// A web build that would start threads doesn't compile.
+const _: () = assert!(!cfg!(target_arch = "wasm32") || ONE_AT_A_TIME);
 
 /// Picks how many of [`in_parallel`]'s jobs run at once instead of
 /// [`builds_at_once`]'s choice: a number, 1 or more.

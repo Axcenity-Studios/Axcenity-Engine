@@ -1,0 +1,406 @@
+//! Paint and rubber on the road: worn white and peeling yellow lines, a
+//! faded crosswalk, skid marks, burnout loops and an oil leak.
+
+use std::f32::consts::{PI, TAU};
+
+use glam::{Vec2, Vec3};
+
+use super::canvas::{
+    Canvas, GroundKind, Grounds, along_path, cells, fbm, smooth, srgb, wander_path,
+};
+use crate::rng::Rng;
+
+/// How worn a painted marking is.
+struct Paint {
+    color: Vec3,
+    /// 0 (fresh) to 1 (nearly gone).
+    wear: f32,
+    /// Cracked into flakes that lift and come away.
+    peeling: bool,
+}
+
+/// Paints a marking where `cover(i)` (0 to 1) says, worn off the tops of
+/// the asphalt's grains first, chipped, and (when it peels) cracked into
+/// lifting flakes.
+fn paint_marking(
+    canvas: &mut Canvas,
+    grounds: &Grounds,
+    depth_m: f32,
+    paint: &Paint,
+    cover: &[f32],
+    extra_wear: &[f32],
+) {
+    let asphalt = grounds.get(GroundKind::Asphalt);
+    let thickness = (0.0015 / depth_m).min(1.0);
+    let (chip_edge, chip_id) = cells(canvas, 0.03, 0.01);
+    let (flake_edge, flake_id) = cells(canvas, 0.03, 0.012);
+    let wear_noise = canvas.noise_along(0.25, 4, 3.0, 0.0);
+    let grime = canvas.noise(0.15, 4);
+    for i in 0..canvas.w * canvas.h {
+        let c = cover[i];
+        if c <= 0.0 {
+            continue;
+        }
+        let p = canvas.at(i);
+        let ground = asphalt.read(p);
+        let worn = (paint.wear + extra_wear[i] + (wear_noise[i] - 0.5) * 0.6).clamp(0.0, 1.0);
+        // Worn down, the paint is left only in the hollows between the
+        // grains, then only in the deepest.
+        let left = smooth(worn - 0.08, worn + 0.08, 1.0 - ground.height * 0.9 - 0.05)
+            .max(smooth(0.25, 0.0, worn) * 0.9);
+        let chip_hash = (chip_id[i] >> 8) as f32 / (1u32 << 24) as f32;
+        let chipped = chip_hash < worn * worn * 0.5 && chip_edge[i] > 0.0015;
+        let mut a = c * left * if chipped { 0.0 } else { 1.0 };
+        let mut lift = 0.0;
+        if paint.peeling {
+            let flake_hash = (flake_id[i] >> 8) as f32 / (1u32 << 24) as f32;
+            let crack = smooth(0.0025, 0.0008, flake_edge[i]) * smooth(0.15, 0.4, worn);
+            if flake_hash < worn * 0.45 {
+                // Gone: the bare road, a paler shadow where it was.
+                a *= 0.0;
+                canvas.stain(i, 0.07 * c, srgb(150, 146, 136));
+            } else {
+                a *= 1.0 - crack;
+                // Its edges curl up off the road.
+                lift = smooth(0.012, 0.0, flake_edge[i]) * (1.0 - crack) * 0.0012 * worn.sqrt();
+            }
+        }
+        if a <= 0.0 {
+            continue;
+        }
+        let dirty = smooth(0.35, 0.9, grime[i]) * 0.35 + ground.height * 0.08;
+        let color = paint.color * (1.0 - dirty) + srgb(50, 46, 40) * dirty;
+        canvas.paint(i, a, color, 0.5 + 0.2 * dirty);
+        canvas.raise(i, 0.0008 * a + lift);
+        if chipped {
+            canvas.dig(i, thickness, depth_m);
+        }
+        canvas.detail[i] *= 1.0 - 0.6 * a;
+    }
+}
+
+/// A line's cover across the picture: `stripes` are (middle, half-width)
+/// in metres down from the top, each with a ragged edge, from `start` to
+/// `end` metres along.
+fn stripes_cover(canvas: &mut Canvas, stripes: &[(f32, f32)], start: f32, end: f32) -> Vec<f32> {
+    let ragged = canvas.noise(0.01, 3);
+    let wobble = canvas.noise_along(0.6, 2, 6.0, 0.0);
+    let end_fray = canvas.noise(0.04, 3);
+    (0..canvas.w * canvas.h)
+        .map(|i| {
+            let p = canvas.at(i);
+            let ends = smooth(start - 0.01, start + 0.02, p.x + (end_fray[i] - 0.5) * 0.05)
+                * smooth(end + 0.01, end - 0.02, p.x - (end_fray[i] - 0.5) * 0.05);
+            stripes
+                .iter()
+                .map(|(middle, half)| {
+                    let d = (p.y - middle - (wobble[i] - 0.5) * 0.006).abs()
+                        + (ragged[i] - 0.5) * 0.004;
+                    smooth(*half + 0.0015, *half - 0.0015, d)
+                })
+                .fold(0.0, f32::max)
+                * ends
+        })
+        .collect()
+}
+
+pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, yellow: bool) {
+    let mut rng = Rng::new(canvas.salt(), 20);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let middle = h / 2.0 + rng.range(-0.02, 0.02);
+    let (stripes, start, end) = if yellow {
+        // A centre line: single or double, unbroken.
+        if rng.unit() < 0.6 {
+            let gap = rng.range(0.09, 0.12);
+            let half = rng.range(0.045, 0.055);
+            (
+                vec![
+                    (middle - gap / 2.0 - half, half),
+                    (middle + gap / 2.0 + half, half),
+                ],
+                -1.0,
+                w + 1.0,
+            )
+        } else {
+            (vec![(middle, rng.range(0.05, 0.065))], -1.0, w + 1.0)
+        }
+    } else {
+        // A dash, 3 m or so.
+        let length = rng.range(2.8, 3.3);
+        let start = (w - length) / 2.0 + rng.range(-0.2, 0.2);
+        (
+            vec![(middle, rng.range(0.05, 0.075))],
+            start,
+            start + length,
+        )
+    };
+    let cover = stripes_cover(canvas, &stripes, start, end);
+    // Where wheels cross it, now and then, worn more.
+    let crossings: Vec<f32> = (0..rng.below(3)).map(|_| rng.range(0.3, w - 0.3)).collect();
+    let extra: Vec<f32> = (0..canvas.w * canvas.h)
+        .map(|i| {
+            let x = canvas.at(i).x;
+            crossings
+                .iter()
+                .map(|c| 0.35 * (-((x - c) / 0.25).powi(2)).exp())
+                .sum()
+        })
+        .collect();
+    let paint = Paint {
+        color: if yellow {
+            srgb(226, 170, 40).lerp(srgb(210, 180, 110), rng.range(0.0, 0.4))
+        } else {
+            srgb(228, 228, 220)
+        },
+        wear: if yellow {
+            rng.range(0.03, 0.3)
+        } else {
+            rng.range(0.05, 0.4)
+        },
+        peeling: yellow || rng.unit() < 0.3,
+    };
+    paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
+}
+
+pub(super) fn crosswalk(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 21);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    // Bars along the road, across the whole picture.
+    let bar = rng.range(0.4, 0.55);
+    let gap = rng.range(0.45, 0.6);
+    let first = rng.range(0.0, bar + gap);
+    let mut stripes = Vec::new();
+    let mut y = first - (bar + gap);
+    while y < h + bar {
+        stripes.push((y + bar / 2.0, bar / 2.0));
+        y += bar + gap;
+    }
+    let cover = stripes_cover(
+        canvas,
+        &stripes,
+        rng.range(0.1, 0.3),
+        w - rng.range(0.1, 0.3),
+    );
+    // Worn most where the wheels run: two paths a car's track apart.
+    let lane = rng.range(0.4, 0.6) * h;
+    let extra: Vec<f32> = (0..canvas.w * canvas.h)
+        .map(|i| {
+            let y = canvas.at(i).y;
+            [lane - 0.78, lane + 0.78]
+                .iter()
+                .map(|c| 0.45 * (-((y - c) / 0.3).powi(2)).exp())
+                .sum()
+        })
+        .collect();
+    let paint = Paint {
+        color: srgb(230, 230, 222),
+        wear: rng.range(0.1, 0.4),
+        peeling: rng.unit() < 0.5,
+    };
+    paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
+}
+
+/// Lays rubber along `path` (metres, with how dark at each, 0 to 1): a
+/// tyre `half` metres wide each side, its tread's grooves along it.
+fn rubber(canvas: &mut Canvas, rng: &mut Rng, path: &[(Vec2, f32)], half: f32, darkness: f32) {
+    let points: Vec<(Vec2, f32)> = path.iter().map(|(p, _)| (*p, half)).collect();
+    let strength: Vec<f32> = path.iter().map(|(_, dark)| *dark).collect();
+    let mut lengths = vec![0.0];
+    for pair in path.windows(2) {
+        let last = *lengths.last().unwrap_or(&0.0);
+        lengths.push(last + pair[0].0.distance(pair[1].0));
+    }
+    let grooves = 3.0 + rng.below(3) as f32;
+    let seed = rng.next();
+    let rubber_color = srgb(16, 15, 15);
+    along_path(canvas, &points, 0.02, |canvas, i, d, along, side, half| {
+        let k = lengths
+            .partition_point(|l| *l < along)
+            .min(strength.len() - 1);
+        let dark = strength[k] * darkness;
+        let across = (side * d / half + 1.0) / 2.0;
+        // The tread: lighter grooves along it, the shoulders darker.
+        let tread = 0.65 + 0.35 * ((across * grooves * PI).sin().abs()).powf(0.5);
+        let shoulder = smooth(1.0, 0.85, d / half);
+        let streak = fbm(along / 0.4, across * 6.0, 3, seed);
+        let a = dark * tread * shoulder * (0.55 + 0.6 * streak);
+        canvas.paint(i, a.min(0.92), rubber_color, 0.55);
+        canvas.detail[i] *= 1.0 - 0.5 * a;
+    });
+}
+
+pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 22);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let track = 1.55;
+    let middle = h / 2.0 + rng.range(-0.1, 0.1);
+    // A swerve: the car slides sideways a little as it skids.
+    let swerve = rng.range(-0.35, 0.35);
+    let bend = rng.range(-0.15, 0.15);
+    let start = rng.range(0.1, 1.2);
+    let end = w - rng.range(0.1, 0.8);
+    let sets = 1 + usize::from(rng.unit() < 0.4);
+    for set in 0..sets {
+        let offset = if set == 0 { 0.0 } else { rng.range(0.15, 0.35) };
+        let dark = if set == 0 { 1.0 } else { 0.6 };
+        for wheel in [-0.5, 0.5] {
+            let path: Vec<(Vec2, f32)> = (0..=120)
+                .map(|k| {
+                    let t = k as f32 / 120.0;
+                    let x = start + (end - start) * t;
+                    let y = middle
+                        + wheel * track
+                        + swerve * smooth(0.2, 1.0, t)
+                        + bend * (PI * t).sin()
+                        + offset;
+                    // Faint as the tyres lock, darkest as the car slows.
+                    let darkness = smooth(0.0, 0.25, t) * (0.6 + 0.4 * t) * smooth(1.0, 0.96, t);
+                    (Vec2::new(x, y), darkness)
+                })
+                .collect();
+            let half = rng.range(0.09, 0.12);
+            let darkness = dark * rng.range(0.9, 1.1);
+            rubber(canvas, &mut rng, &path, half, darkness);
+        }
+    }
+    // An older pair crossing it, now and then.
+    if rng.unit() < 0.45 {
+        let angle = rng.range(0.3, 0.6) * if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+        let (sin, cos) = angle.sin_cos();
+        let centre = Vec2::new(w * rng.range(0.4, 0.6), h / 2.0);
+        for wheel in [-0.5, 0.5] {
+            let path: Vec<(Vec2, f32)> = (0..=100)
+                .map(|k| {
+                    let t = k as f32 / 100.0;
+                    let x = (t - 0.5) * w * 0.8;
+                    let y = wheel * track;
+                    let p = centre + Vec2::new(x * cos - y * sin, x * sin + y * cos);
+                    (p, smooth(0.0, 0.2, t) * smooth(1.0, 0.8, t))
+                })
+                .collect();
+            rubber(canvas, &mut rng, &path, 0.1, 0.45);
+        }
+    }
+}
+
+pub(super) fn burnout(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 23);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let centre = Vec2::new(w / 2.0, h / 2.0);
+    let loops = 2 + rng.below(4);
+    for _ in 0..loops {
+        // Each loop a little off the last, drifting, not quite round.
+        let c = centre + Vec2::new(rng.range(-0.35, 0.35), rng.range(-0.35, 0.35));
+        let r = rng.range(0.9, 1.5);
+        let squash = rng.range(0.8, 1.0);
+        let turn = rng.range(0.0, TAU);
+        let sweep = rng.range(1.2, 2.0) * TAU;
+        let drift = Vec2::new(rng.range(-0.15, 0.15), rng.range(-0.15, 0.15));
+        let start = rng.range(0.0, TAU);
+        let wobble = rng.next();
+        let steps = 260;
+        let path: Vec<(Vec2, f32)> = (0..=steps)
+            .map(|k| {
+                let t = k as f32 / steps as f32;
+                let a = start + sweep * t;
+                let rr = r * (1.0 + 0.05 * (fbm(t * 6.0, 0.0, 2, wobble) - 0.5));
+                let local = Vec2::new(a.cos() * rr, a.sin() * rr * squash);
+                let (s, co) = turn.sin_cos();
+                let p = c
+                    + drift * t
+                    + Vec2::new(local.x * co - local.y * s, local.x * s + local.y * co);
+                (p, smooth(0.0, 0.08, t) * smooth(1.0, 0.85, t))
+            })
+            .collect();
+        let half = rng.range(0.09, 0.13);
+        let darkness = rng.range(0.5, 0.85);
+        rubber(canvas, &mut rng, &path, half, darkness);
+    }
+    // A haze of rubber dust over the middle.
+    let haze = canvas.noise(0.4, 4);
+    for (i, value) in haze.iter().enumerate() {
+        let d = canvas.at(i).distance(centre) / (w.min(h) * 0.5);
+        canvas.stain(i, 0.18 * smooth(1.0, 0.3, d) * value, srgb(20, 19, 19));
+    }
+}
+
+pub(super) fn oil_stain(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 24);
+    let asphalt = grounds.get(GroundKind::Asphalt);
+    canvas.lay_grain(asphalt, 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let centre = Vec2::new(w * rng.range(0.4, 0.6), h * rng.range(0.4, 0.6));
+    // A main pool from a few soaked blobs, and drips leading away where
+    // the car moved off.
+    let mut blobs: Vec<(Vec2, f32)> = (0..3 + rng.below(4))
+        .map(|_| {
+            (
+                centre + Vec2::new(rng.range(-0.25, 0.25), rng.range(-0.25, 0.25)),
+                rng.range(0.12, 0.35),
+            )
+        })
+        .collect();
+    let heading = rng.range(0.0, TAU);
+    let drip_length = rng.range(0.4, 0.8);
+    let drips = wander_path(&mut rng, centre, heading, drip_length, 0.3, 0.0, 0.05);
+    for (p, along) in drips.iter().skip(2) {
+        if rng.unit() < 0.7 {
+            blobs.push((
+                *p + Vec2::new(rng.range(-0.02, 0.02), rng.range(-0.02, 0.02)),
+                0.02 + 0.04 * rng.unit() * (1.0 - along),
+            ));
+        }
+    }
+    for _ in 0..12 + rng.below(20) {
+        let a = rng.range(0.0, TAU);
+        let r = rng.range(0.3, 0.75);
+        blobs.push((
+            centre + Vec2::new(a.cos(), a.sin()) * r,
+            rng.range(0.006, 0.025),
+        ));
+    }
+    let fray = canvas.noise(0.05, 4);
+    let film = canvas.noise(0.07, 3);
+    let fresh = rng.range(0.3, 1.0);
+    let oil = srgb(14, 11, 9);
+    let mut field = vec![0.0f32; canvas.w * canvas.h];
+    for (i, value) in field.iter_mut().enumerate() {
+        let p = canvas.at(i);
+        *value = blobs
+            .iter()
+            .map(|(c, r)| (-(p.distance_squared(*c)) / (r * r)).exp())
+            .sum::<f32>()
+            + (fray[i] - 0.5) * 0.3;
+    }
+    for i in 0..canvas.w * canvas.h {
+        let f = field[i];
+        if f < 0.25 {
+            continue;
+        }
+        let p = canvas.at(i);
+        let ground = asphalt.read(p);
+        // Soaked in, darkest in the hollows, the grains' tops lighter.
+        let soaked = smooth(0.25, 0.7, f);
+        let ring = smooth(0.25, 0.32, f) * smooth(0.45, 0.32, f);
+        let a = (0.5 + 0.4 * soaked) * (1.0 - 0.3 * ground.height) + ring * 0.3;
+        let wet = smooth(0.8, 1.4, f) * fresh;
+        canvas.paint(i, a.min(0.95), oil, 0.75 - 0.6 * wet);
+        if wet > 0.05 {
+            // A rainbow film on the fresh oil: its colour from the film's
+            // thickness.
+            let thick = film[i] * 3.0 + f * 0.5;
+            let rainbow = Vec3::new(
+                (thick * TAU).cos() * 0.5 + 0.5,
+                (thick * TAU + 2.1).cos() * 0.5 + 0.5,
+                (thick * TAU + 4.2).cos() * 0.5 + 0.5,
+            );
+            let sheen = wet * 0.22 * smooth(0.3, 0.7, film[i]);
+            canvas.color[i] = canvas.color[i] * (1.0 - sheen) + rainbow * 0.25 * sheen;
+            canvas.detail[i] *= 1.0 - 0.7 * wet;
+        }
+    }
+}

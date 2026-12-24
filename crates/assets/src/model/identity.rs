@@ -652,6 +652,7 @@ impl Model {
                 lods: Vec::new(),
                 clusters: None,
                 level: primitive.level,
+                object: primitive.object.clone(),
             }
         };
         let primitives = self
@@ -685,6 +686,7 @@ impl Model {
             // A stand-in has no identity: it isn't drawn.
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig,
             morph_targets,
             identity_pose,
@@ -756,6 +758,7 @@ mod tests {
             collision: Vec::new(),
             proxy: Vec::new(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: Some(Arc::new(rig)),
             morph_targets: vec![
                 MorphTarget {

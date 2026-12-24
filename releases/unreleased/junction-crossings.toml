@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "procedural"
+title = "Zebra crossings on every leg of a street junction, and cleaner angled junctions"
+details = "Where two streets with crossings meet, every leg now gets a zebra crossing and a stop line, and the centre line no longer runs through the junction. A road coming out at an angle keeps its crossing and stop line clear of the road it joins, and its sharp corner rounds off as evenly as the other side."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

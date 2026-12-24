@@ -1,0 +1,565 @@
+//! Insert ▸ Decals: the built-in wear decals (cracks, potholes and
+//! patches, worn paint, rubber, oil, drifts, debris and litter, a dirt
+//! trail; `procedural::wear_decals` names and makes them) and a "Road
+//! Wear" scatter palette of them.
+//!
+//! Each is made by a seeded generator, as the rocks and trees are: every
+//! Insert picks a new seed, so no two look alike, and New Look gives a
+//! placed one another. Its four maps are made from ground photographs the
+//! editor already carries (the road's asphalt, the built-in Concrete, the
+//! terrain's gravel, dirt, mud and sand) and written into the project's
+//! `assets/decals/` as `<Name>-<seed>_*`, so the project carries its own
+//! copy and a built game finds them. A file already there is kept.
+
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3};
+use axcenity_locale::{tr, tr_args};
+use axcenity_procedural::debris::Picture;
+use axcenity_procedural::wear_decals::{
+    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, orientation_on,
+};
+use axcenity_project::{ScatterDecal, ScatterPalette};
+use axcenity_render::glam::Vec3;
+
+use crate::app::EditorApp;
+use crate::scatter_pane::{PaletteEntry, unique_name};
+use crate::tree::Insertable;
+
+/// The icon beside `decal` in Insert ▸ Decals.
+pub(crate) fn icon(decal: WearDecal) -> &'static str {
+    use crate::theme::icons;
+    match decal {
+        WearDecal::AsphaltCracks => icons::LIGHTNING,
+        WearDecal::AlligatorCracks => icons::GRID_FOUR,
+        WearDecal::SealedCracks => icons::PAINT_BRUSH,
+        WearDecal::ConcreteCracks => icons::SQUARES_FOUR,
+        WearDecal::OpenPothole => icons::CIRCLE_DASHED,
+        WearDecal::SealedPatch => icons::BANDAIDS,
+        WearDecal::ColdPatch => icons::SHOVEL,
+        WearDecal::TrenchPatch => icons::WRENCH,
+        WearDecal::WhiteLine => icons::ROAD_HORIZON,
+        WearDecal::YellowLine => icons::LINE_SEGMENTS,
+        WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
+        WearDecal::SkidMarks => icons::TIRE,
+        WearDecal::Burnout => icons::SPIRAL,
+        WearDecal::OilStain => icons::DROP,
+        WearDecal::GravelDrift => icons::GRAINS,
+        WearDecal::VehicleDebris => icons::CAR,
+        WearDecal::CurbGravel => icons::HEXAGON,
+        WearDecal::CurbLeaves => icons::LEAF,
+        WearDecal::CurbLitter => icons::TRASH,
+        WearDecal::DirtTrail => icons::FOOTPRINTS,
+    }
+}
+
+/// The name the Road Wear scatter palette starts with.
+pub(crate) const ROAD_WEAR_PALETTE: &str = "Road Wear";
+
+/// A photo's three maps decoded, from the embedded files.
+fn decoded(color: &[u8], normal: &[u8], packed: &[u8]) -> Option<(Picture, Picture, Picture)> {
+    let picture = |bytes: &[u8]| {
+        let rgb = image::load_from_memory(bytes).ok()?.to_rgb8();
+        Some(Picture {
+            width: rgb.width(),
+            height: rgb.height(),
+            pixels: rgb.pixels().map(|pixel| pixel.0).collect(),
+        })
+    };
+    Some((picture(color)?, picture(normal)?, picture(packed)?))
+}
+
+/// The ground photo `kind`, from the files the editor carries.
+fn ground_photo(kind: GroundKind) -> Option<Arc<GroundPhoto>> {
+    let terrain = |name: &str| {
+        let [color, normal, packed] = crate::terrain_studio::ground_texture_files(name)
+            .map(|file| super::terrain::ground_texture_bytes(&file));
+        let (color, normal, packed) = decoded(color?, normal?, packed?)?;
+        Some(GroundPhoto {
+            color,
+            normal,
+            packed,
+            packing: GroundPacking::HeightRoughAo,
+            metres: 2.0,
+        })
+    };
+    let photo = match kind {
+        GroundKind::Asphalt => {
+            let [color, normal, packed] = super::roads::asphalt_map_bytes();
+            let (color, normal, packed) = decoded(color, normal, packed)?;
+            GroundPhoto {
+                color,
+                normal,
+                packed,
+                packing: GroundPacking::RoughAo,
+                // As the road lays it (`roads.rs`): 6 units a copy.
+                metres: 2.1,
+            }
+        }
+        GroundKind::Concrete => {
+            let maps = axcenity_scene::built_in_maps(Material::Concrete)?;
+            let rgb = |rgba: &[u8]| Picture {
+                width: maps.width,
+                height: maps.height,
+                pixels: rgba.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect(),
+            };
+            // Roughness in red, occlusion in green, as the road's.
+            let packed: Vec<u8> = maps
+                .metal_rough
+                .chunks_exact(4)
+                .zip(maps.occlusion.chunks_exact(4))
+                .flat_map(|(rough, occlusion)| [rough[1], occlusion[0], 0, 255])
+                .collect();
+            GroundPhoto {
+                color: rgb(&maps.color),
+                normal: rgb(&maps.normal),
+                packed: rgb(&packed),
+                packing: GroundPacking::RoughAo,
+                // One copy of a built-in material is 8 units.
+                metres: 8.0 * 0.35,
+            }
+        }
+        GroundKind::Gravel => terrain("gravel")?,
+        GroundKind::Dirt => terrain("dirt")?,
+        GroundKind::Mud => terrain("mud")?,
+        GroundKind::Sand => terrain("sand")?,
+    };
+    Some(Arc::new(photo))
+}
+
+/// The ground photos, decoded once a run and shared by every decal made.
+fn grounds() -> &'static Grounds {
+    static GROUNDS: OnceLock<Grounds> = OnceLock::new();
+    GROUNDS.get_or_init(|| Grounds::new(ground_photo))
+}
+
+/// `maps`' four files, encoded: the colour as a PNG with its alpha, the
+/// rest as JPEGs.
+fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
+    use image::ImageEncoder;
+    let (w, h) = (maps.width, maps.height);
+    let mut color = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut color)
+        .write_image(&maps.color.concat(), w, h, image::ExtendedColorType::Rgba8)
+        .map_err(|err| err.to_string())?;
+    let jpeg = |raw: &[u8], kind: image::ExtendedColorType| {
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
+            .encode(raw, w, h, kind)
+            .map_err(|err| err.to_string())?;
+        Ok::<_, String>(out)
+    };
+    Ok([
+        color,
+        jpeg(&maps.normal.concat(), image::ExtendedColorType::Rgb8)?,
+        jpeg(&maps.roughness, image::ExtendedColorType::L8)?,
+        jpeg(&maps.height_map, image::ExtendedColorType::L8)?,
+    ])
+}
+
+/// Makes `decal`'s look `seed` and writes its four maps into `project`,
+/// unless they're all there already (a project's own edit is kept).
+pub(crate) fn write_wear_decal_files(
+    project: &Path,
+    decal: WearDecal,
+    seed: u32,
+) -> Result<(), String> {
+    let files = decal.files(seed);
+    let paths = files.all();
+    if paths.iter().all(|path| project.join(path).is_file()) {
+        return Ok(());
+    }
+    let maps = decal.generate(seed, grounds());
+    let bytes = encoded(&maps)?;
+    for (path, bytes) in paths.iter().zip(bytes) {
+        let file = project.join(path);
+        if file.is_file() {
+            continue;
+        }
+        if let Some(folder) = file.parent() {
+            std::fs::create_dir_all(folder)
+                .map_err(|err| format!("{}: {err}", folder.display()))?;
+        }
+        std::fs::write(&file, bytes).map_err(|err| format!("{}: {err}", file.display()))?;
+    }
+    Ok(())
+}
+
+/// Writes each `(decal, seed)` look's files at once, one thread each, so
+/// a palette or a road of them takes about as long as one.
+pub(crate) fn write_wear_decal_looks(
+    project: &Path,
+    looks: &[(WearDecal, u32)],
+) -> Result<(), String> {
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = looks
+            .iter()
+            .map(|&(decal, seed)| scope.spawn(move || write_wear_decal_files(project, decal, seed)))
+            .collect();
+        handles
+            .into_iter()
+            .try_for_each(|handle| handle.join().unwrap_or_else(|_| Err("it failed".into())))
+    })
+}
+
+/// A seed no Insert has used yet (in all likelihood): from the clock and
+/// a count, mixed.
+pub(crate) fn fresh_seed() -> u32 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos() as u64);
+    let mut z = now
+        ^ COUNT
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (z ^ (z >> 31)) as u32
+}
+
+/// The `Orientation` of `decal` lying on a surface facing `normal`, seen
+/// by a camera looking along `forward`: its picture faces up off the
+/// surface, and its width runs the way the camera looks for lines, tracks
+/// and trails, across the view for the rest. A curb's gravel or leaves
+/// lies across the view with its top edge (the box's +Y) away from the
+/// camera, against the curb it looks at.
+pub(crate) fn lying_orientation(normal: Vec3, forward: Vec3, decal: WearDecal) -> Vector3 {
+    let normal = normal.normalize_or(Vec3::Y);
+    // The way the camera looks, flattened onto the surface.
+    let along = (forward - normal * forward.dot(normal))
+        .try_normalize()
+        .unwrap_or_else(|| normal.any_orthonormal_vector());
+    let right = along.cross(normal);
+    // The picture's right-hand side is its box's -X (seen from the front,
+    // +X is on the left), so -right reads it the right way round.
+    let width_along = if decal.runs_along() && !decal.against_curb() {
+        along
+    } else {
+        -right
+    };
+    orientation_on(normal, width_along)
+}
+
+/// The wear decals the Road Wear palette scatters, each with its weight:
+/// mostly cracks, now and then a patch, skid marks, a stain or a drift.
+const ROAD_WEAR: [(WearDecal, f32); 8] = [
+    (WearDecal::AsphaltCracks, 3.0),
+    (WearDecal::AlligatorCracks, 2.0),
+    (WearDecal::SealedCracks, 1.5),
+    (WearDecal::SealedPatch, 1.0),
+    (WearDecal::ColdPatch, 0.6),
+    (WearDecal::SkidMarks, 0.8),
+    (WearDecal::OilStain, 1.2),
+    (WearDecal::GravelDrift, 0.5),
+];
+
+/// A "Road Wear" scatter palette named `name`, of new looks of its decals
+/// (`seed` and those after it), their maps written into `project` first.
+pub(crate) fn road_wear_palette(
+    project: &Path,
+    name: &str,
+    seed: u32,
+) -> Result<ScatterPalette, String> {
+    let looks: Vec<(WearDecal, u32)> = ROAD_WEAR
+        .iter()
+        .enumerate()
+        .map(|(k, (decal, _))| (*decal, seed.wrapping_add(k as u32)))
+        .collect();
+    write_wear_decal_looks(project, &looks)?;
+    let decals = looks
+        .iter()
+        .zip(ROAD_WEAR)
+        .map(|(&(decal, seed), (_, weight))| {
+            let [width, height] = decal.size();
+            let longer = width.max(height);
+            ScatterDecal {
+                weight,
+                // From 80% to 120% of its real size.
+                min_size: longer * 0.8,
+                max_size: longer * 1.2,
+                aspect: width / height,
+                min_opacity: 0.7,
+                max_opacity: 1.0,
+                // Tracks keep roughly to the way the road was painted.
+                rotation: if decal.runs_along() { 30.0 } else { 360.0 },
+                ..ScatterDecal::new(&decal.files(seed).color)
+            }
+        })
+        .collect();
+    Ok(ScatterPalette {
+        // About one every 25 square units, kept apart.
+        decal_density: 4.0,
+        decal_spacing: 2.0,
+        decals,
+        ..ScatterPalette::new(name)
+    })
+}
+
+/// The surface maps and `Depth` a scattered decal of the picture at
+/// `texture` takes, when it's one of the wear decals' pictures: its maps,
+/// and its depth for `longer` units along its longer side.
+pub(crate) fn scattered_surface(texture: &str, longer: f32) -> Vec<(&'static str, Value)> {
+    let Some((decal, seed)) = WearDecal::from_picture(texture) else {
+        return Vec::new();
+    };
+    let [width, height] = decal.size();
+    let scale = longer / width.max(height);
+    decal
+        .properties(seed, scale)
+        .into_iter()
+        .filter(|(name, _)| matches!(*name, "NormalMap" | "RoughnessMap" | "HeightMap" | "Depth"))
+        .collect()
+}
+
+impl EditorApp {
+    /// Inserts `decal` as a ProjectedDecal lying on what the middle of the
+    /// view looks at (its maps written into the project first).
+    pub(in crate::app) fn insert_wear_decal(&mut self, decal: WearDecal, near: Option<InstanceId>) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            self.output.warning(
+                "A wear decal's pictures are written into the project: save the project first, \
+                 then insert it again.",
+            );
+            return;
+        };
+        let seed = fresh_seed();
+        if let Err(err) = write_wear_decal_files(&project, decal, seed) {
+            self.output.error(format!(
+                "Could not write the {}'s pictures: {err}",
+                decal.label()
+            ));
+            return;
+        }
+        let spot = self.viewport.spawn_spot(&self.world);
+        let camera = self.viewport.render_camera();
+        let normal = if spot.floating { Vec3::Y } else { spot.normal };
+        let mut properties = decal.properties(seed, 1.0);
+        properties.push((
+            "Position",
+            Value::Vector3(Vector3::new(spot.point.x, spot.point.y, spot.point.z)),
+        ));
+        properties.push((
+            "Orientation",
+            Value::Vector3(lying_orientation(
+                normal,
+                camera.look_at - camera.position,
+                decal,
+            )),
+        ));
+        self.insert_named(Insertable::ProjectedDecal, near, decal.name(), properties);
+    }
+
+    /// Gives each selected wear decal a new look of the same kind: new
+    /// maps made and written, its pictures pointed at them, as one step
+    /// that undoes. Its place, size and tint stay.
+    pub(in crate::app) fn new_wear_decal_look(&mut self) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        let chosen: Vec<(InstanceId, WearDecal, u32)> = self
+            .selection
+            .iter()
+            .filter_map(|&id| {
+                let instance = self.world.get(id)?;
+                if instance.class() != ClassName::ProjectedDecal {
+                    return None;
+                }
+                let texture = instance.property("Texture")?.as_str()?;
+                let (decal, _) = WearDecal::from_picture(texture)?;
+                Some((id, decal, fresh_seed()))
+            })
+            .collect();
+        if chosen.is_empty() {
+            self.output.warning(tr(
+                "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes \
+                 it again with a different random look.",
+            ));
+            return;
+        }
+        let looks: Vec<(WearDecal, u32)> = chosen
+            .iter()
+            .map(|&(_, decal, seed)| (decal, seed))
+            .collect();
+        if let Err(err) = write_wear_decal_looks(&project, &looks) {
+            self.output
+                .error(format!("Could not write the wear decals' pictures: {err}"));
+            return;
+        }
+        let before = self.world.clone();
+        for &(id, decal, seed) in &chosen {
+            let files = decal.files(seed);
+            for (name, path) in [
+                ("Texture", files.color),
+                ("NormalMap", files.normal),
+                ("RoughnessMap", files.roughness),
+                ("HeightMap", files.height),
+            ] {
+                let _ = self.world.set_property(id, name, Value::String(path));
+            }
+        }
+        let label = if chosen.len() == 1 {
+            tr("New look for a wear decal").to_string()
+        } else {
+            tr_args(
+                "New looks for {count} wear decals",
+                &[("count", &chosen.len().to_string())],
+            )
+        };
+        self.history.record_world(&mut self.world, label, before);
+        self.history.seal();
+    }
+
+    /// Makes a "Road Wear" scatter palette of the wear decals and shows it
+    /// in the Scatter panel, ready for its Paint decals brush.
+    pub(in crate::app) fn new_road_wear_palette(&mut self) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            self.output
+                .warning("A palette is saved in the project: save the project first.");
+            return;
+        };
+        self.refresh_scatter_palettes();
+        self.save_scatter_palette();
+        let name = unique_name(&self.scatter.palettes, ROAD_WEAR_PALETTE, None);
+        let palette = match road_wear_palette(&project, &name, fresh_seed()) {
+            Ok(palette) => palette,
+            Err(err) => {
+                self.output
+                    .error(format!("Could not write the wear decals' pictures: {err}"));
+                return;
+            }
+        };
+        self.output.info(format!(
+            "Made the palette `{name}`. Paint it onto the terrain with the Scatter panel's Paint \
+             decals brush."
+        ));
+        // A project with no palettes yet shows one empty, unsaved one: the
+        // new palette takes its place.
+        if self.scatter.palettes.len() == 1
+            && self.scatter.palettes[0].file.is_none()
+            && self.scatter.palettes[0].palette.items.is_empty()
+            && self.scatter.palettes[0].palette.decals.is_empty()
+        {
+            self.scatter.palettes.clear();
+        }
+        self.scatter.palettes.push(PaletteEntry {
+            file: None,
+            palette,
+        });
+        self.scatter.current = self.scatter.palettes.len() - 1;
+        self.scatter.dirty = true;
+        self.save_scatter_palette();
+        self.open_scatter();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rotation `Orientation` (degrees) stands for, as the engine reads it.
+    fn rotation_of(orientation: Vector3) -> axcenity_render::glam::Mat3 {
+        let degrees = Vec3::new(orientation.x, orientation.y, orientation.z);
+        axcenity_render::glam::Mat3::from_quat(axcenity_procedural::rotation_from_orientation(
+            degrees,
+        ))
+    }
+
+    /// An empty folder of its own for one test.
+    fn scratch(test: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-wear-decals-{test}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn every_ground_photo_the_wear_decals_are_made_of_is_in_the_editor() {
+        for kind in GroundKind::ALL {
+            let photo = ground_photo(kind).unwrap_or_else(|| panic!("{kind:?}"));
+            assert!(photo.color.width >= 512 && photo.metres > 1.0, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn writing_a_wear_decal_makes_its_look_and_keeps_a_map_the_project_already_has() {
+        let project = scratch("keeps");
+        let files = WearDecal::OilStain.files(9);
+        let own = project.join(&files.normal);
+        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+        std::fs::write(&own, b"mine").unwrap();
+        write_wear_decal_files(&project, WearDecal::OilStain, 9).unwrap();
+        assert_eq!(std::fs::read(&own).unwrap(), b"mine");
+        for path in files.all() {
+            assert!(project.join(path).is_file(), "{path}");
+        }
+        // 1.8 m at 2.5 mm a pixel, with where it shows in alpha.
+        let color = image::open(project.join(&files.color)).unwrap();
+        assert_eq!((color.width(), color.height()), (720, 720));
+        assert!(color.color().has_alpha());
+        let height = image::open(project.join(&files.height)).unwrap();
+        assert_eq!(height.width(), 720);
+        // Another seed is another look, in files of its own.
+        write_wear_decal_files(&project, WearDecal::OilStain, 10).unwrap();
+        let other = std::fs::read(project.join(WearDecal::OilStain.files(10).color)).unwrap();
+        assert_ne!(other, std::fs::read(project.join(&files.color)).unwrap());
+    }
+
+    #[test]
+    fn a_wear_decal_faces_up_off_the_ground_and_lines_run_the_way_you_look() {
+        let forward = Vec3::new(0.0, -0.5, -1.0);
+        let lane = rotation_of(lying_orientation(Vec3::Y, forward, WearDecal::WhiteLine));
+        // The box's front (-Z) is the ground's normal, its width (X) the
+        // way the camera looks.
+        assert!((-lane.z_axis).distance(Vec3::Y) < 1e-3, "{lane:?}");
+        assert!(lane.x_axis.distance(Vec3::NEG_Z) < 1e-3, "{lane:?}");
+        // Curb gravel lies across the view (the picture's right, -X, on
+        // the camera's right), its top edge (+Y) away from the camera,
+        // against the curb it looks at.
+        let gravel = rotation_of(lying_orientation(Vec3::Y, forward, WearDecal::CurbGravel));
+        assert!(gravel.x_axis.distance(Vec3::NEG_X) < 1e-3, "{gravel:?}");
+        assert!(gravel.y_axis.distance(Vec3::NEG_Z) < 1e-3, "{gravel:?}");
+        // Looking straight down still gives a decal lying flat.
+        let down = rotation_of(lying_orientation(Vec3::Y, Vec3::NEG_Y, WearDecal::OilStain));
+        assert!((-down.z_axis).distance(Vec3::Y) < 1e-3, "{down:?}");
+    }
+
+    #[test]
+    fn the_road_wear_palette_scatters_wear_decals_at_their_real_size() {
+        let project = scratch("palette");
+        let palette = road_wear_palette(&project, ROAD_WEAR_PALETTE, 5).unwrap();
+        assert_eq!(palette.decals.len(), ROAD_WEAR.len());
+        for (entry, (decal, _)) in palette.decals.iter().zip(ROAD_WEAR) {
+            assert!(project.join(&entry.texture).is_file());
+            let [width, height] = decal.size();
+            assert!(entry.min_size < width.max(height) && width.max(height) < entry.max_size);
+            assert!((entry.aspect - width / height).abs() < 1e-4);
+        }
+        assert!(palette.decal_density > 0.0);
+    }
+
+    #[test]
+    fn a_scattered_wear_decal_takes_its_maps_and_a_depth_for_its_size() {
+        let cracks = WearDecal::AsphaltCracks;
+        let [width, _] = cracks.size();
+        let surface = scattered_surface(&cracks.files(3).color, width * 2.0);
+        let value = |name: &str| {
+            surface
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(
+            value("NormalMap"),
+            Some(Value::String(cracks.files(3).normal))
+        );
+        let depth = value("Depth").and_then(|v| v.as_number()).unwrap() as f32;
+        assert!((depth - cracks.depth() * 2.0).abs() < 1e-4);
+        assert!(scattered_surface("assets/textures/stain.png", 3.0).is_empty());
+    }
+}

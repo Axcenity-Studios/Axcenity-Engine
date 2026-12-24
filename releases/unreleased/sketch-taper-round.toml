@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Drag handles on a sketch solid to taper it or round its edges"
+details = "A sketch solid's top has a ring on its corner and a small arrow on its edge. Drag the ring to lean the sides in or out, and the arrow to round the edges. Each shows the value as you drag and is one undo step."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1285]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

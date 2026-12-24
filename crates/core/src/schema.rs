@@ -172,6 +172,31 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // The finish on one side of a FloorPlan's walls (world building):
+    // Default takes the room's or plan's, Plain is none.
+    PropertyEnum {
+        name: "PlanWallFinish",
+        items: &[
+            "Default",
+            "Plain",
+            "Brick",
+            "LapSiding",
+            "BoardAndBatten",
+            "Fieldstone",
+            "Stucco",
+            "WoodShingles",
+            "Concrete",
+            "MetalCladding",
+            "Drywall",
+            "FloralWallpaper",
+            "GeometricWallpaper",
+            "Wainscoting",
+            "OldBrick",
+            "WoodPaneling",
+            "SubwayTile",
+            "VenetianPlaster",
+        ],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",
@@ -180,7 +205,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // The shape of a FloorPlan's PlanRoof (world building).
     PropertyEnum {
         name: "PlanRoofShape",
-        items: &["Flat", "Shed", "Gable", "Hip"],
+        items: &[
+            "Flat",
+            "Shed",
+            "Gable",
+            "Hip",
+            "Gambrel",
+            "Mansard",
+            "Saltbox",
+            "DutchGable",
+            "ClippedGable",
+            "Pyramid",
+        ],
     },
     // A PlanColumn's shaft across (world building).
     PropertyEnum {
@@ -191,6 +227,23 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanRoofEaves",
         items: &["Boxed", "Open", "Plain"],
+    },
+    // What covers a PlanRoof (roofing materials).
+    PropertyEnum {
+        name: "PlanRoofCovering",
+        items: &[
+            "Plain",
+            "AsphaltShingles",
+            "ClayTiles",
+            "ConcreteTiles",
+            "Slate",
+            "SyntheticSlate",
+            "StandingSeam",
+            "Corrugated",
+            "CedarShakes",
+            "Copper",
+            "Gravel",
+        ],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {

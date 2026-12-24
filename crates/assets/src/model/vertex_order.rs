@@ -91,6 +91,7 @@ mod tests {
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         };
         for y in 0..side {
             for x in 0..side {

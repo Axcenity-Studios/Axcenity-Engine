@@ -8,7 +8,7 @@ description: "Inside a FloorPlan: a roof over the outside of its walls, whatever
 Instance.new("PlanRoof")
 ```
 
-Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved.
+Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved.
 
 It also has every member of [Instance](Instance.md).
 
@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 PlanRoof.Shape: any
 ```
 
-Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it) or Hip (every wall sloping in), over any outline (`PlanRoofShape`).
+Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it), Hip (every wall sloping in), Gambrel (a barn's gable, its slopes steep below and shallow above), Mansard (a hip roof with steep sides under a shallow top), Saltbox (a gable with its ridge a third of the way back, its long shallow back over the longest wall), DutchGable (a hip roof with a small gable on top at each short end), ClippedGable (a gable whose ends' tops are cut back by small hips) or Pyramid (every wall sloping in to one point over the middle), over any outline (`PlanRoofShape`).
 
 #### Pitch
 
@@ -28,7 +28,39 @@ Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes me
 PlanRoof.Pitch: number
 ```
 
-How steeply its slopes rise, in degrees (0 to 75).
+How steeply its slopes rise, in degrees (0 to 75): a gambrel's or mansard's upper slopes. A pyramid's slopes over the walls farthest from its middle; the nearer ones are steeper.
+
+#### Height
+
+```luau
+PlanRoof.Height: number
+```
+
+How high its peak (or a shed's high side) stands over the walls' tops, in units. 0 (the default) lets Pitch set it; above 0 it sets the slopes' pitch (a gambrel's or mansard's upper slopes) so the peak reaches it.
+
+#### LowerPitch
+
+```luau
+PlanRoof.LowerPitch: number
+```
+
+How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 58 for a gambrel, 70 for a mansard.
+
+#### BreakHeight
+
+```luau
+PlanRoof.BreakHeight: number
+```
+
+In units over the walls' tops: where a gambrel's or mansard's slopes bend, where a Dutch gable's small gables start or where a clipped gable's hips start. 0 (the default) is a share of the roof's height.
+
+#### Parapet
+
+```luau
+PlanRoof.Parapet: number
+```
+
+How high a flat roof's parapet wall stands over its deck, in units (1.5 by default). The deck sits inside the walls, the parapet rises round it in the walls' outside look under a metal coping, and a scupper at one corner drains into a downspout. 0 lays a slab out over the walls by the Overhang, with a fascia round its edge.
 
 #### Overhang
 
@@ -165,4 +197,10 @@ PlanRoof.GableAccentWidth: number
 ```
 
 How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.
+
+#### Covering
+
+```luau
+PlanRoof.Covering: any
+```
 

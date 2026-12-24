@@ -60,7 +60,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
-                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
@@ -87,6 +86,15 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("OutsideFinish", tr_key("Outside finish")),
+                    ("OutsideFinishColor", tr_key("Outside tint")),
+                    ("InsideFinish", tr_key("Inside finish")),
+                    ("InsideFinishColor", tr_key("Inside tint")),
+                ],
+            ),
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
@@ -187,14 +195,25 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanWall,
-        sections: &[(
-            tr_key("Wall"),
-            &[
-                ("Height", tr_key("Height")),
-                ("Thickness", tr_key("Thickness")),
-                ("Rise", tr_key("Top rises by")),
-            ],
-        )],
+        sections: &[
+            (
+                tr_key("Wall"),
+                &[
+                    ("Height", tr_key("Height")),
+                    ("Thickness", tr_key("Thickness")),
+                    ("Rise", tr_key("Top rises by")),
+                ],
+            ),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("OutsideFinish", tr_key("Outside finish")),
+                    ("OutsideFinishColor", tr_key("Outside tint")),
+                    ("InsideFinish", tr_key("Inside finish")),
+                    ("InsideFinishColor", tr_key("Inside tint")),
+                ],
+            ),
+        ],
         advanced: &[
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
@@ -279,6 +298,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Ceiling", tr_key("Ceiling")),
                     ("CeilingColor", tr_key("Ceiling color")),
+                    ("HasRoof", tr_key("Roof over it")),
                 ],
             ),
             (
@@ -288,6 +308,13 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallPaint", tr_key("Wall paint")),
                     ("Baseboard", tr_key("Baseboards")),
                     ("Crown", tr_key("Crown moulding")),
+                ],
+            ),
+            (
+                tr_key("Wall finishes"),
+                &[
+                    ("WallFinish", tr_key("Wall finish")),
+                    ("WallFinishColor", tr_key("Wall finish tint")),
                 ],
             ),
         ],
@@ -484,6 +511,10 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
+                    ("Height", tr_key("Peak height")),
+                    ("LowerPitch", tr_key("Lower pitch")),
+                    ("BreakHeight", tr_key("Break height")),
+                    ("Parapet", tr_key("Parapet height")),
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
@@ -504,6 +535,8 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
+            // Roofing materials.
+            (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),
@@ -731,7 +764,10 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Color", tr_key("Pin colour")),
                 ],
             ),
-            (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
         ],
         advanced: &[
             ("Author", tr_key("Author")),

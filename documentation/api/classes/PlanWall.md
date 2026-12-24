@@ -54,3 +54,35 @@ PlanWall.Rise: number
 
 How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
 
+#### OutsideFinish
+
+```luau
+PlanWall.OutsideFinish: any
+```
+
+Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.
+
+#### OutsideFinishColor
+
+```luau
+PlanWall.OutsideFinishColor: Color
+```
+
+The colour its own outside finish is tinted; white shows it as pictured.
+
+#### InsideFinish
+
+```luau
+PlanWall.InsideFinish: any
+```
+
+Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.
+
+#### InsideFinishColor
+
+```luau
+PlanWall.InsideFinishColor: Color
+```
+
+The colour its own inside finish is tinted; white shows it as pictured.
+

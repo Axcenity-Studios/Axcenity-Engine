@@ -674,6 +674,34 @@ fn copy_diagnostics_names_the_build_system_gpu_and_known_issues() {
 /// Every label and button drawn, with AccessKit on: its text (without icon
 /// characters; a label's starts "label: ") and its bounds as left, right,
 /// top and bottom.
+/// The picked choices (radio buttons, such as New Project's template rows)
+/// in a frame, by their accessible names, as [`drawn_text`] gives text.
+fn picked_choices(output: &egui::FullOutput) -> Vec<(String, f32, f32, f32, f32)> {
+    let update = output
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .expect("AccessKit is on");
+    update
+        .nodes
+        .iter()
+        .filter(|(_, node)| {
+            node.role() == egui::accesskit::Role::RadioButton
+                && node.toggled() == Some(egui::accesskit::Toggled::True)
+        })
+        .filter_map(|(_, node)| {
+            let bounds = node.bounds()?;
+            Some((
+                format!("picked: {}", node.label()?),
+                bounds.x0 as f32,
+                bounds.x1 as f32,
+                bounds.y0 as f32,
+                bounds.y1 as f32,
+            ))
+        })
+        .collect()
+}
+
 pub(super) fn drawn_text(output: &egui::FullOutput) -> Vec<(String, f32, f32, f32, f32)> {
     let update = output
         .platform_output
@@ -1180,7 +1208,6 @@ fn the_start_screen_look_draws_at_rest_hovered_and_sliding() {
     let pointers = [
         ("start-look-rest", None),
         ("start-look-hover-template", Some(corner_of("Empty"))),
-        ("start-look-hover-game", Some(corner_of("Vehicle"))),
         ("start-look-hover-project", Some(corner_of("Lava Obby"))),
     ];
     for light in [false, true] {
@@ -1224,6 +1251,28 @@ fn the_start_screen_look_draws_at_rest_hovered_and_sliding() {
             });
         }
     }
+    // The list view: each row on its own panel.
+    let mut start = StartScreen {
+        view: View::List,
+        ..Default::default()
+    };
+    let frames: Vec<(f64, Vec<egui::Event>)> =
+        (0..4).map(|i| (f64::from(i) * 0.5, Vec::new())).collect();
+    crate::snapshot::snapshot_timed(
+        &folder.join("start-look-list.png"),
+        size,
+        frames,
+        |ui, _| {
+            let ctx = &ui.ctx().clone();
+            theme::apply(ctx, &theme::Appearance::default());
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let brand = Brand::load(ui.ctx());
+                    start.show(ui, &mut projects, &brand);
+                });
+        },
+    );
     // Part way through folding: a third of the slide in.
     for (name, stop) in [("start-look-folding", 0.08), ("start-look-folded", 1.0)] {
         let mut start = StartScreen::default();
@@ -1657,14 +1706,18 @@ fn new_project_lists_your_templates_and_makes_projects_from_them() {
                 start.show(ui, &mut projects, &brand);
             });
         });
-        drawn_text(&output)
+        let mut drawn = drawn_text(&output);
+        drawn.extend(picked_choices(&output));
+        drawn
     };
     // The dialog settles over a frame before its buttons are where they stay.
     frame(&mut start, Vec::new());
     let drawn = frame(&mut start, Vec::new());
     assert!(
-        drawn.iter().any(|(text, ..)| text.contains("My own start")),
-        "the picked template's description: {drawn:?}"
+        drawn
+            .iter()
+            .any(|(text, ..)| text.starts_with("picked: Mine") && text.contains("My own start")),
+        "your template's row is picked and says what it is: {drawn:?}"
     );
     let (_, left, right, top, bottom) = drawn
         .iter()
@@ -1930,4 +1983,31 @@ fn copy_folder_for_test(from: &std::path::Path, to: &std::path::Path) {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+/// New Project starts with a name, "New Project", and the next free number
+/// when a folder by that name is already where it would go, so the dialog
+/// is ready to create the moment it opens.
+#[test]
+fn new_project_suggests_a_free_name() {
+    let parent = std::env::temp_dir().join(format!("axcenity-suggested-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    assert_eq!(suggested_name(None), "New Project");
+    assert_eq!(suggested_name(Some(&parent)), "New Project");
+    std::fs::create_dir_all(parent.join("New Project")).unwrap();
+    assert_eq!(suggested_name(Some(&parent)), "New Project 2");
+    std::fs::create_dir_all(parent.join("New Project 2")).unwrap();
+    assert_eq!(suggested_name(Some(&parent)), "New Project 3");
+
+    let mut start = StartScreen::default();
+    start.suggest_parent(parent.clone());
+    start.new_project(Template::Ground);
+    match &start.dialog {
+        Some(Dialog::New { name, fresh, .. }) => {
+            assert_eq!(name, "New Project 3");
+            assert!(fresh, "the name is selected when the dialog first draws");
+        }
+        _ => panic!("New Project is open"),
+    }
+    let _ = std::fs::remove_dir_all(parent);
 }

@@ -18,6 +18,7 @@ use axcenity_core::{Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
+use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
 use crate::paths::{CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line};
 use crate::sketch::material_look;
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
@@ -25,7 +26,7 @@ use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 /// Units every piece reaches below the road's line.
 const BURY: f64 = 0.8;
 /// Units between the points the road's line is swept through.
-const SPACING: f32 = 1.0;
+pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
 /// above the surface.
 const LINE_WIDTH: f64 = 0.35;
@@ -42,6 +43,15 @@ const EDGE_LINE_IN: f64 = 0.5;
 const GUTTER_FALL: f64 = 0.06;
 /// Units one copy of a texture covers.
 const TILE: f64 = 8.0;
+/// Units a smaller road's surface sinks under a bigger one's it runs into.
+const SINK: f64 = 0.03;
+/// Units across a stop line (about 30 cm), and a zebra crossing's stripes
+/// (about 50 cm) and the gaps between them.
+const STOP_WIDTH: f64 = 0.9;
+/// Units a solid line must run to be painted: shorter, it's a stub left
+/// between two junctions.
+const SHORTEST_LINE: f64 = 8.0;
+const STRIPE: f64 = 1.4;
 
 /// Colours (sRGB) of what a road is made of.
 const ASPHALT: Color3 = Color3::new(0.27, 0.27, 0.28);
@@ -111,8 +121,9 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
 }
 
 /// The painted lines on `path`'s surface: each line's middle (units right
-/// of the road's line), whether it's dashed, and its colour.
-pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3)> {
+/// of the road's line), whether it's dashed, its colour and whether it's
+/// an edge line.
+pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool)> {
     if path.surface == Surface::None {
         return Vec::new();
     }
@@ -125,11 +136,11 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3)> {
     let center = path.center_color;
     match path.center_line {
         Line::None => {}
-        Line::Dashed => lines.push((0.0, true, center)),
-        Line::Solid => lines.push((0.0, false, center)),
+        Line::Dashed => lines.push((0.0, true, center, false)),
+        Line::Solid => lines.push((0.0, false, center, false)),
         Line::DoubleSolid => {
-            lines.push((-DOUBLE_GAP / 2.0, false, center));
-            lines.push((DOUBLE_GAP / 2.0, false, center));
+            lines.push((-DOUBLE_GAP / 2.0, false, center, false));
+            lines.push((DOUBLE_GAP / 2.0, false, center, false));
         }
     }
     // Between lanes going the same way, each side of the middle.
@@ -141,12 +152,12 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3)> {
     };
     for k in 1..lanes {
         let at = edge * f64::from(k) / f64::from(lanes);
-        lines.push((at, true, WHITE_PAINT));
-        lines.push((-at, true, WHITE_PAINT));
+        lines.push((at, true, WHITE_PAINT, false));
+        lines.push((-at, true, WHITE_PAINT, false));
     }
     if path.edge_lines && edge > LINE_WIDTH {
-        lines.push((edge, false, WHITE_PAINT));
-        lines.push((-edge, false, WHITE_PAINT));
+        lines.push((edge, false, WHITE_PAINT, true));
+        lines.push((-edge, false, WHITE_PAINT, true));
     }
     lines
 }
@@ -160,13 +171,20 @@ fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
     ]
 }
 
-/// The stretches of `path` (open) from `from` to `to` units along it.
+/// Units between two points seen from above, as distances along a road are
+/// measured (so they match its junctions').
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
+}
+
+/// The stretch of `path` (open) from `from` to `to` units along it (seen
+/// from above).
 fn cut(path: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
     let mut out = Vec::new();
     let mut walked = 0.0;
     for pair in path.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        let length = a.distance(b);
+        let length = flat(a, b);
         let (start, end) = (walked, walked + length);
         walked = end;
         if end < from || length <= 0.0 {
@@ -184,6 +202,32 @@ fn cut(path: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
     out
 }
 
+/// What's left of 0 to `length` with the stretches `out` taken away.
+fn kept(length: f64, out: &[&[(f64, f64)]]) -> Vec<(f64, f64)> {
+    let mut gone: Vec<(f64, f64)> = out
+        .iter()
+        .flat_map(|list| list.iter().copied())
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    gone.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut runs = Vec::new();
+    let mut at = 0.0;
+    for (from, to) in gone {
+        if from > at {
+            runs.push((at, from.min(length)));
+        }
+        at = at.max(to);
+        if at >= length {
+            break;
+        }
+    }
+    if at < length {
+        runs.push((at, length));
+    }
+    runs.retain(|(a, b)| b - a > 0.05);
+    runs
+}
+
 fn add(into: &mut Body, part: Body) {
     let base = into.positions.len() as u32;
     into.positions.extend(part.positions);
@@ -194,72 +238,169 @@ fn add(into: &mut Body, part: Body) {
     into.pieces.extend(part.pieces);
 }
 
-/// The pieces `path` lays along `line` (world points), or why it can't.
-fn pieces(path: &PathSettings, line: &[DVec3], closed: bool) -> Result<Vec<Piece>, String> {
+/// Adds `part` to the piece called `name`, making it (with `look`) if
+/// there isn't one yet.
+fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: impl FnOnce() -> Piece) {
+    if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
+        add(&mut piece.body, part);
+    } else {
+        let mut piece = look();
+        piece.body = part;
+        pieces.push(piece);
+    }
+}
+
+fn paint_piece(name: &'static str, color: Color3) -> Piece {
+    Piece {
+        name,
+        body: Body::default(),
+        material: Material::Plastic,
+        color,
+        variant: String::new(),
+        collides: false,
+        shadow: false,
+    }
+}
+
+/// The look of the solid piece called `name` on `path`.
+fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
+    let (color, variant) = match name {
+        "Surface" | "Corners" if path.surface == Surface::Asphalt => {
+            (ASPHALT, path.surface_variant.clone())
+        }
+        "Surface" | "Corners" => (CONCRETE, path.surface_variant.clone()),
+        "Curbs" => (CURB, String::new()),
+        _ => (SIDEWALK, String::new()),
+    };
+    Piece {
+        name,
+        body: Body::default(),
+        material: Material::Concrete,
+        color,
+        variant,
+        collides: true,
+        shadow: !matches!(name, "Surface" | "Corners"),
+    }
+}
+
+/// The pieces `path` lays along `line` (world points), less what `cuts`
+/// leaves out where it meets other roads, with the corners, stop lines and
+/// crossings of the mouths it gives way at; or why it can't.
+fn pieces(
+    path: &PathSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+    meetings: &[Meeting],
+) -> Result<Vec<Piece>, String> {
+    // Cut anywhere, a ring is laid as a line from its first point round
+    // to it again.
+    let closed = ring && cuts.is_empty();
     let how = |flip| Sweep {
         closed,
         flip,
         tile: TILE,
         ..Sweep::default()
     };
-    let mut pieces: Vec<Piece> = Vec::new();
-    for (name, outline, flip) in outlines(path) {
-        let part = profile::sweep(&outline, line, &how(flip))?;
-        if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
-            add(&mut piece.body, part);
-            continue;
-        }
-        let (material, color, variant) = match name {
-            "Surface" if path.surface == Surface::Asphalt => {
-                (Material::Concrete, ASPHALT, path.surface_variant.clone())
-            }
-            "Surface" => (Material::Concrete, CONCRETE, path.surface_variant.clone()),
-            "Curbs" => (Material::Concrete, CURB, String::new()),
-            _ => (Material::Concrete, SIDEWALK, String::new()),
-        };
-        pieces.push(Piece {
-            name,
-            body: part,
-            material,
-            color,
-            variant,
-            collides: true,
-            shadow: name != "Surface",
-        });
-    }
-    // Paint: one piece per colour, each line (or dash) its own sweep.
-    let length: f64 = line.windows(2).map(|p| p[0].distance(p[1])).sum();
     let mut open = line.to_vec();
-    if closed && let Some(&first) = line.first() {
+    if ring && let Some(&first) = line.first() {
         open.push(first);
     }
+    let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let runs = |out: &[&[(f64, f64)]]| -> Vec<Vec<DVec3>> {
+        if closed {
+            return vec![line.to_vec()];
+        }
+        kept(length, out)
+            .into_iter()
+            .map(|(a, b)| cut(&open, a, b))
+            .filter(|run| run.len() >= 2)
+            .collect()
+    };
+    let mut pieces: Vec<Piece> = Vec::new();
+    for (name, outline, flip) in outlines(path) {
+        if name == "Surface" {
+            // Sunk a little where it runs under a bigger road.
+            let sunk: Vec<DVec3> = if closed {
+                line.to_vec()
+            } else {
+                let mut walked = 0.0;
+                open.iter()
+                    .enumerate()
+                    .map(|(i, &p)| {
+                        if i > 0 {
+                            walked += flat(open[i - 1], p);
+                        }
+                        let under = cuts.sink.iter().any(|&(a, b)| walked >= a && walked <= b);
+                        if under { p - DVec3::Y * SINK } else { p }
+                    })
+                    .collect()
+            };
+            let sunk_runs = if closed {
+                vec![sunk]
+            } else {
+                kept(length, &[&cuts.surface])
+                    .into_iter()
+                    .map(|(a, b)| cut(&sunk, a, b))
+                    .filter(|run| run.len() >= 2)
+                    .collect()
+            };
+            for run in sunk_runs {
+                let part = profile::sweep(&outline, &run, &how(flip))?;
+                put(&mut pieces, name, part, || solid_piece(path, name));
+            }
+            continue;
+        }
+        let side = usize::from(flip);
+        for run in runs(&[&cuts.kerb[side]]) {
+            let part = profile::sweep(&outline, &run, &how(flip))?;
+            put(&mut pieces, name, part, || solid_piece(path, name));
+        }
+    }
+    // Paint: one piece per colour, each line (or dash) its own sweep.
     let top = f64::from(SURFACE_RISE);
-    for (middle, dashed, color) in painted_lines(path) {
+    for (middle, dashed, color, edge) in painted_lines(path) {
         let outline = rectangle(
             middle - LINE_WIDTH / 2.0,
             middle + LINE_WIDTH / 2.0,
             top - 0.05,
             top + LINE_RISE,
         );
-        let mut runs = Vec::new();
+        let side = usize::from(middle < 0.0);
+        let mut out: Vec<&[(f64, f64)]> = vec![&cuts.paint];
+        if edge {
+            out.push(&cuts.edge[side]);
+        }
+        let mut stretches = Vec::new();
         if dashed {
+            let keep = kept(length, &out);
             let mut at = 0.0;
             while at < length {
-                runs.push(cut(&open, at, (at + DASH).min(length)));
+                let dash = (at, (at + DASH).min(length));
+                for &(a, b) in &keep {
+                    let (from, to) = (dash.0.max(a), dash.1.min(b));
+                    if to - from > 0.05 {
+                        stretches.push(cut(&open, from, to));
+                    }
+                }
                 at += DASH + DASH_GAP;
             }
-        } else if closed {
-            runs.push(line.to_vec());
         } else {
-            runs.push(open.clone());
+            stretches = runs(&out);
         }
         let name = if color == WHITE_PAINT {
             "WhiteLines"
         } else {
             "CenterLine"
         };
-        for run in runs {
+        for run in stretches {
             if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
+                continue;
+            }
+            // A solid line left only a stub between two junctions' stop
+            // lines isn't painted.
+            let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
+            if !dashed && !closed && long < SHORTEST_LINE {
                 continue;
             }
             let how = Sweep {
@@ -267,22 +408,309 @@ fn pieces(path: &PathSettings, line: &[DVec3], closed: bool) -> Result<Vec<Piece
                 ..how(false)
             };
             let part = profile::sweep(&outline, &run, &how)?;
-            if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
-                add(&mut piece.body, part);
-                continue;
-            }
-            pieces.push(Piece {
-                name,
-                body: part,
-                material: Material::Plastic,
-                color,
-                variant: String::new(),
-                collides: false,
-                shadow: false,
-            });
+            put(&mut pieces, name, part, || paint_piece(name, color));
+        }
+    }
+    for meeting in meetings {
+        junction_pieces(path, &open, meeting, &mut pieces)?;
+    }
+    if path.surface != Surface::None {
+        for &crossing in &cuts.crossings {
+            crossing_pieces(path, &open, crossing, &mut pieces)?;
         }
     }
     Ok(pieces)
+}
+
+/// The height of `line` (open) `along` units along it, seen from above.
+fn height_along(line: &[DVec3], along: f64) -> f64 {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let length = flat(pair[0], pair[1]);
+        if walked + length >= along && length > 0.0 {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            return pair[0].y + (pair[1].y - pair[0].y) * t;
+        }
+        walked += length;
+    }
+    line.last().map_or(0.0, |p| p.y)
+}
+
+/// A flat path between two points seen from above at `y`.
+fn level(points: &[DVec2], y: f64) -> Vec<DVec3> {
+    points.iter().map(|p| DVec3::new(p.x, y, p.y)).collect()
+}
+
+/// What `path` lays where it gives way to a bigger road at `meeting`: each
+/// corner's surface (and, with curbs on both roads, its curb and sidewalk
+/// round the arc), a stop line across the lanes coming in, and a zebra
+/// crossing with `Crosswalks`.
+fn junction_pieces(
+    path: &PathSettings,
+    line: &[DVec3],
+    meeting: &Meeting,
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let mouth = &meeting.mouth;
+    let major = &meeting.major;
+    let y = f64::from(meeting.height);
+    let top = f64::from(SURFACE_RISE);
+    let gutter = corner_gutter(path, major);
+    let curbed = path.curbs && major.curbs;
+    for &(side, corner) in &mouth.corners {
+        // The surface between the two roads' surfaces and the arc.
+        let inner = surface_corner(mouth.out, side, &corner, gutter);
+        let arc = corner.arc(gutter, 1.0);
+        let body = corner_fill(inner, &arc, y + top, y - BURY);
+        put(pieces, "Corners", body, || solid_piece(path, "Corners"));
+        if curbed {
+            // Round the arc with the block (the arc's middle) on the right.
+            let mut round = corner.arc(0.0, 1.0);
+            let ahead = round[1] - round[0];
+            if right(ahead).dot(corner.center - round[0]) < 0.0 {
+                round.reverse();
+            }
+            let round = level(&round, y);
+            let face = 0.0;
+            let curb_top = top + f64::from(path.curb_height);
+            let curb = vec![
+                DVec2::new(face - gutter, -BURY),
+                DVec2::new(face + f64::from(CURB_WIDTH), -BURY),
+                DVec2::new(face + f64::from(CURB_WIDTH), curb_top),
+                DVec2::new(face + 0.06, curb_top),
+                DVec2::new(face, curb_top - 0.06),
+                DVec2::new(face, top - GUTTER_FALL),
+                DVec2::new(face - gutter, top),
+            ];
+            let how = Sweep {
+                tile: TILE,
+                ..Sweep::default()
+            };
+            let part = profile::sweep(&curb, &round, &how)?;
+            put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
+            let walk = f64::from(path.sidewalk.max(major.sidewalk));
+            if walk > 0.0 && corner.radius > f64::from(CURB_WIDTH) + walk {
+                let from = f64::from(CURB_WIDTH);
+                let outline = rectangle(from, from + walk, -BURY, curb_top);
+                let part = profile::sweep(&outline, &round, &how)?;
+                put(pieces, "Sidewalks", part, || solid_piece(path, "Sidewalks"));
+            }
+        }
+    }
+    if path.surface == Surface::None {
+        return Ok(());
+    }
+    let own = |reach: f64| {
+        let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
+        height_along(line, along)
+    };
+    give_way(path, mouth.point, mouth.out, mouth.clear(), own, pieces)
+}
+
+/// Where `path` comes up to a junction at `point`, leaving it the way
+/// `out`: a stop line across the lanes coming in (on the left of the way
+/// out, right-hand traffic) and, with `Crosswalks`, a zebra crossing
+/// between it and the junction, both `clear` units further out than
+/// usual. `height(reach)` is the road's height `reach` units out.
+fn give_way(
+    path: &PathSettings,
+    point: DVec2,
+    out: DVec2,
+    clear: f64,
+    height: impl Fn(f64) -> f64,
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let top = f64::from(SURFACE_RISE);
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
+    let across = right(out);
+    if path.center_line != Line::None && usable > 1.0 {
+        let reach = junctions::stop_distance(path) + clear;
+        let at = point + out * reach;
+        let ends = [at - across * 0.2, at - across * (usable - 0.2)];
+        let part = profile::sweep(
+            &paint(-STOP_WIDTH / 2.0, STOP_WIDTH / 2.0),
+            &level(&ends, height(reach)),
+            &Sweep::default(),
+        )?;
+        put(pieces, "WhiteLines", part, || {
+            paint_piece("WhiteLines", WHITE_PAINT)
+        });
+    }
+    if path.crosswalks && usable > STRIPE {
+        let count = ((2.0 * usable + STRIPE) / (2.0 * STRIPE)).floor().max(1.0) as usize;
+        let total = (2 * count - 1) as f64 * STRIPE;
+        let (near, far) = (
+            clear + junctions::CROSSWALK_GAP,
+            clear + junctions::CROSSWALK_GAP + junctions::CROSSWALK_LENGTH,
+        );
+        for k in 0..count {
+            let middle = -total / 2.0 + STRIPE / 2.0 + 2.0 * STRIPE * k as f64;
+            let ends = [
+                point + out * near + across * middle,
+                point + out * far + across * middle,
+            ];
+            let part = profile::sweep(
+                &paint(-STRIPE / 2.0, STRIPE / 2.0),
+                &level(&ends, height((near + far) / 2.0)),
+                &Sweep::default(),
+            )?;
+            put(pieces, "Crosswalks", part, || {
+                paint_piece("Crosswalks", WHITE_PAINT)
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Where a smaller road comes out of `line` (open, `length` long)
+/// between `from` and `to` along it: a stop line and zebra crossing on
+/// each side, facing away from the junction.
+fn crossing_pieces(
+    path: &PathSettings,
+    line: &[DVec3],
+    (from, to): (f64, f64),
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let length: f64 = line.windows(2).map(|p| flat(p[0], p[1])).sum();
+    for (along, back) in [(from, true), (to, false)] {
+        let room = junctions::stop_distance(path) + STOP_WIDTH;
+        let far_enough = if back {
+            along - room >= 0.0
+        } else {
+            along + room <= length
+        };
+        if !far_enough {
+            continue;
+        }
+        let Some((point, tangent)) = plan_along(line, along) else {
+            continue;
+        };
+        let out = if back { -tangent } else { tangent };
+        let sign = if back { -1.0 } else { 1.0 };
+        give_way(
+            path,
+            point,
+            out,
+            0.0,
+            |reach| height_along(line, along + sign * reach),
+            pieces,
+        )?;
+    }
+    Ok(())
+}
+
+/// Where `line` (open) is `along` units along it seen from above, and its
+/// way there.
+fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let length = flat(pair[0], pair[1]);
+        if walked + length >= along && length > 0.0 {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let (a, b) = (
+                DVec2::new(pair[0].x, pair[0].z),
+                DVec2::new(pair[1].x, pair[1].z),
+            );
+            return Some((a.lerp(b, t), (b - a) / length));
+        }
+        walked += length;
+    }
+    None
+}
+
+/// Where the two roads' surfaces' edges meet at `corner`: its point moved
+/// `gutter` into each road (the gutters run round the arc).
+fn surface_corner(out: DVec2, side: f64, corner: &junctions::Corner, gutter: f64) -> DVec2 {
+    if gutter <= 0.0 {
+        return corner.point;
+    }
+    let along_minor = (corner.minor_tangent - corner.point).normalize_or_zero();
+    let along_major = (corner.major_tangent - corner.point).normalize_or_zero();
+    // Out of each road at the corner: the minor road's side, and away
+    // from the major road (the way the minor road goes out of it).
+    let out_of_minor = right(out) * side;
+    let mut out_of_major = right(along_major);
+    if out_of_major.dot(along_minor) < 0.0 {
+        out_of_major = -out_of_major;
+    }
+    // corner + u·along_minor + v·along_major, `gutter` in from both edges.
+    let (a, b) = (along_minor, along_major);
+    let m = [
+        [a.dot(out_of_minor), b.dot(out_of_minor)],
+        [a.dot(out_of_major), b.dot(out_of_major)],
+    ];
+    let det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    if det.abs() < 1e-9 {
+        return corner.point;
+    }
+    let u = (-gutter * m[1][1] + gutter * m[0][1]) / det;
+    let v = (-gutter * m[0][0] + gutter * m[1][0]) / det;
+    corner.point + a * u + b * v
+}
+
+/// Adds triangle `p` to `body` facing `normal`.
+fn triangle(body: &mut Body, p: [DVec3; 3], normal: DVec3, uv: impl Fn(DVec3) -> [f32; 2]) {
+    let facing = (p[1] - p[0]).cross(p[2] - p[0]).dot(normal) >= 0.0;
+    let p = if facing { p } else { [p[0], p[2], p[1]] };
+    let base = body.positions.len() as u32;
+    for q in p {
+        body.positions.push([q.x as f32, q.y as f32, q.z as f32]);
+        body.normals
+            .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+        body.uvs.push(uv(q));
+    }
+    body.indices.extend([base, base + 1, base + 2]);
+}
+
+/// A flat fan from `inner` (where the two roads' surfaces' edges meet)
+/// across to `arc`, its top at `top`, with a skirt down to `bottom` round
+/// the arc; each wedge collides as its own piece.
+fn corner_fill(inner: DVec2, arc: &[DVec2], top: f64, bottom: f64) -> Body {
+    let mut body = Body::default();
+    let at = |p: DVec2, y: f64| DVec3::new(p.x, y, p.y);
+    let ground = |q: DVec3| [(q.x / TILE) as f32, (q.z / TILE) as f32];
+    for pair in arc.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        triangle(
+            &mut body,
+            [at(inner, top), at(a, top), at(b, top)],
+            DVec3::Y,
+            ground,
+        );
+        // The skirt under the arc's edge, facing away from `inner`.
+        let mut out = right(b - a).normalize_or_zero();
+        if out.dot((a + b) / 2.0 - inner) < 0.0 {
+            out = -out;
+        }
+        let normal = DVec3::new(out.x, 0.0, out.y);
+        let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
+        triangle(
+            &mut body,
+            [at(a, top), at(b, top), at(b, bottom)],
+            normal,
+            side,
+        );
+        triangle(
+            &mut body,
+            [at(a, top), at(b, bottom), at(a, bottom)],
+            normal,
+            side,
+        );
+        body.pieces.push(
+            [inner, a, b]
+                .into_iter()
+                .flat_map(|p| {
+                    let (t, d) = (at(p, top), at(p, bottom));
+                    [
+                        [t.x as f32, t.y as f32, t.z as f32],
+                        [d.x as f32, d.y as f32, d.z as f32],
+                    ]
+                })
+                .collect(),
+        );
+    }
+    body
 }
 
 /// A TerrainPath's road: MeshParts named Surface, Curbs, Sidewalks,
@@ -309,7 +737,20 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if line.len() < 2 {
         return nothing;
     }
-    let pieces = match pieces(&path, &line, closed) {
+    let (cuts, meetings) = match Paved::of(world, id, SPACING) {
+        Some(me) => {
+            let all = Paved::all(world, SPACING);
+            let mut lines = std::collections::HashMap::new();
+            junctions::layout(&me, &all, |major, along| {
+                let line = lines
+                    .entry(major.id)
+                    .or_insert_with(|| road_line(world, major.id, SPACING).unwrap_or_default());
+                junctions::height_at(major, line, along)
+            })
+        }
+        None => (Cuts::default(), Vec::new()),
+    };
+    let pieces = match pieces(&path, &line, closed, &cuts, &meetings) {
         Ok(pieces) => pieces,
         Err(why) => {
             return (

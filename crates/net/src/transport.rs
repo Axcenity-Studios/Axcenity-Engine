@@ -239,6 +239,10 @@ const FIRST_STEAM: ClientId = FIRST_LOOPBACK / 2 + 1;
 /// What a host tells a Steam player it closes the connection on.
 const SERVER_CLOSED: &str = "The server closed the connection.";
 
+/// WebSocket connections' ids count up from here (browser plan W6), above
+/// Steam's.
+const FIRST_WEBSOCKET: ClientId = FIRST_STEAM + (1 << 61);
+
 /// A host's peer-to-peer listen socket on Steam (player-hosted SH3): Steam
 /// finds each player's route (direct or through Steam Datagram Relay) and
 /// says which account is on each connection; renet's packets ride its
@@ -341,6 +345,8 @@ pub struct Server {
     relay: Option<RelayLink>,
     /// Its listen socket on Steam (SH3).
     steam: Option<SteamListen>,
+    /// Its WebSocket port for players in web pages (browser plan W6).
+    websocket: Option<crate::websocket::Listen>,
     loopbacks: Vec<(ClientId, Rc<Pipe>)>,
     next_loopback: ClientId,
     /// What the loopback emulates.
@@ -463,6 +469,8 @@ impl Server {
         }
         if self.steam_id_of(id).is_some() {
             axcenity_shield::Link::Steam
+        } else if self.is_websocket(id) {
+            unsecured_link(self.address_of(id))
         } else if self.is_loopback(id) {
             axcenity_shield::Link::Host
         } else if self.tokens.is_some() {
@@ -513,6 +521,29 @@ impl Server {
         Ok(())
     }
 
+    /// Also takes players in web pages (browser plan W6): WebSockets on
+    /// TCP `port` (0 picks a free one: see [`Self::websocket_port`]), at
+    /// most `max_connections` at once. They aren't encrypted by the engine
+    /// (`websocket.rs`), so Shield counts them as unsecured.
+    pub fn start_websocket(&mut self, port: u16, max_connections: usize) -> io::Result<()> {
+        self.websocket = Some(crate::websocket::Listen::bind(
+            port,
+            max_connections,
+            FIRST_WEBSOCKET,
+        )?);
+        Ok(())
+    }
+
+    /// The TCP port players in web pages join on, if it takes them.
+    pub fn websocket_port(&self) -> Option<u16> {
+        self.websocket.as_ref().map(crate::websocket::Listen::port)
+    }
+
+    /// Whether connection `id` came over a WebSocket.
+    fn is_websocket(&self, id: ConnectionId) -> bool {
+        self.websocket.as_ref().is_some_and(|listen| listen.has(id))
+    }
+
     /// Whether it listens on Steam.
     pub fn is_on_steam(&self) -> bool {
         self.steam.is_some()
@@ -553,6 +584,7 @@ impl Server {
             tokens: None,
             relay: None,
             steam: None,
+            websocket: None,
             loopbacks: Vec::new(),
             next_loopback: FIRST_LOOPBACK,
             conditions: Conditions::default(),
@@ -662,6 +694,9 @@ impl Server {
         if let Some(steam) = &mut self.steam {
             steam.update(&mut self.renet);
         }
+        if let Some(websocket) = &mut self.websocket {
+            websocket.update(&mut self.renet);
+        }
         let renet = &mut self.renet;
         self.loopbacks.retain(|(id, pipe)| {
             if pipe.closed.get() == Some(Closed::ByClient) {
@@ -703,6 +738,9 @@ impl Server {
         let closing = self.renet.disconnections_id();
         if let Some(steam) = &mut self.steam {
             steam.flush(&mut self.renet, &closing);
+        }
+        if let Some(websocket) = &mut self.websocket {
+            websocket.flush(&mut self.renet, &closing);
         }
         let renet = &mut self.renet;
         self.loopbacks.retain(|(id, pipe)| {
@@ -855,6 +893,13 @@ impl Server {
         if let Some(routed) = &self.routed {
             return routed.info(id)?.address;
         }
+        if let Some(address) = self
+            .websocket
+            .as_ref()
+            .and_then(|listen| listen.address_of(id))
+        {
+            return Some(address);
+        }
         self.udp.as_ref()?.client_addr(id)
     }
 
@@ -888,6 +933,9 @@ impl Server {
         if let Some(mut steam) = self.steam.take() {
             steam.close_all(&mut self.renet);
         }
+        if let Some(mut websocket) = self.websocket.take() {
+            websocket.close_all(&mut self.renet);
+        }
     }
 }
 
@@ -899,6 +947,8 @@ enum Link {
         steam: Rc<Steam>,
         connection: axcenity_steam::Connection,
     },
+    /// A WebSocket to a host that takes players in web pages (W6).
+    WebSocket(Box<crate::websocket::Socket>),
     /// Getting a connect token from the server's token port on a thread.
     Fetching {
         answer: Receiver<Result<Fetched, FetchError>>,
@@ -1045,6 +1095,22 @@ impl Client {
         })
     }
 
+    /// Starts joining the host at the WebSocket address `url` (`ws://…`,
+    /// or `wss://…` through a web server; browser plan W6): how a web page
+    /// joins, as browsers can't send UDP. Unsecured by the engine.
+    pub fn connect_websocket(url: &str) -> io::Result<Client> {
+        let socket = crate::websocket::Socket::connect(url)?;
+        let mut renet = RenetClient::new(connection_config());
+        renet.set_connecting();
+        Ok(Client {
+            renet,
+            link: Link::WebSocket(Box::new(socket)),
+            secured: false,
+            route: None,
+            ended: None,
+        })
+    }
+
     /// How it reached the server: `None` on the loopback, while getting a
     /// token, and unsecured.
     pub fn route(&self) -> Option<Route> {
@@ -1155,6 +1221,25 @@ impl Client {
                     self.renet.process_packet(&packet);
                 }
             }
+            Link::WebSocket(socket) => {
+                match socket.state() {
+                    crate::websocket::State::Connecting => {}
+                    crate::websocket::State::Open => {
+                        if !self.renet.is_connected() && self.ended.is_none() {
+                            self.renet.set_connected();
+                        }
+                    }
+                    crate::websocket::State::Closed(why) => {
+                        if self.ended.is_none() {
+                            self.renet.disconnect_due_to_transport();
+                            self.ended = Some(why);
+                        }
+                    }
+                }
+                for packet in socket.receive() {
+                    self.renet.process_packet(&packet);
+                }
+            }
             Link::Loopback(pipe) => {
                 if pipe.closed.get() == Some(Closed::ByServer) && self.ended.is_none() {
                     self.renet.disconnect_due_to_transport();
@@ -1187,6 +1272,11 @@ impl Client {
                     for packet in self.renet.get_packets_to_send() {
                         steam.send(*connection, &packet);
                     }
+                }
+            }
+            Link::WebSocket(socket) => {
+                if self.renet.is_connected() {
+                    socket.send(self.renet.get_packets_to_send());
                 }
             }
         }
@@ -1229,6 +1319,7 @@ impl Client {
             Link::Udp(transport, _) => transport.disconnect(),
             Link::Loopback(pipe) => pipe.closed.set(Some(Closed::ByClient)),
             Link::Steam { steam, connection } => steam.close(*connection, "They left the game."),
+            Link::WebSocket(socket) => socket.close(),
         }
         self.renet.disconnect();
         self.ended = Some("You left the game.".to_owned());

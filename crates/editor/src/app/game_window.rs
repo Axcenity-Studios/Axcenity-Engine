@@ -108,6 +108,31 @@ impl EditorApp {
              (Settings > Graphics).",
         )
         .on_disabled_hover_text("Takes effect when Play starts.");
+        ui.separator();
+        let unavailable = super::files::browser_play_unavailable();
+        let building = self.browser_play_building();
+        let clicked = ui
+            .add_enabled(
+                unavailable.is_none() && !building && !self.playing(),
+                egui::Button::new(format!("{}  Play in Browser", icons::GLOBE)),
+            )
+            .tip(
+                "Build the game for the web and open it in your browser, served from this \
+                 computer only: a quick test of the web version. File > Build Game > Web \
+                 makes the folder to upload.",
+            )
+            .on_disabled_hover_text(match (&unavailable, building) {
+                (Some(why), _) => why.clone(),
+                (None, true) => {
+                    "Building for the browser: the status bar shows how far.".to_owned()
+                }
+                (None, false) => "Stop Play first.".to_owned(),
+            })
+            .clicked();
+        if clicked {
+            self.play_in_browser();
+            ui.close();
+        }
         picked
     }
 

@@ -122,6 +122,7 @@ fn roof(
     (material, color): (Material, Value),
     eaves: &str,
     gutters: bool,
+    covering: &str,
 ) -> Vec<(&'static str, Value)> {
     vec![
         ("Shape", item("PlanRoofShape", shape)),
@@ -134,6 +135,8 @@ fn roof(
         ("Gutters", Value::Bool(gutters)),
         ("RidgeCaps", Value::Bool(true)),
         ("ValleyFlashing", Value::Bool(true)),
+        // Roofing materials:
+        ("Covering", item("PlanRoofCovering", covering)),
     ]
 }
 
@@ -165,7 +168,7 @@ pub const STYLES: &[Style] = &[
         tip: "Red brick on a stone plinth, white trim, a steep slate gable roof boxed under its eaves, double-hung windows two over two.",
         plan: || {
             walls(
-                (Material::SmoothPlastic, rgb(0.9, 0.88, 0.84)),
+                (Material::Plastic, rgb(0.9, 0.88, 0.84)),
                 rgb(0.93, 0.92, 0.9),
                 Some((Material::Brick, rgb(0.56, 0.3, 0.24), 0.3)),
                 Some((1.5, Material::Granite, rgb(0.45, 0.44, 0.42))),
@@ -178,6 +181,7 @@ pub const STYLES: &[Style] = &[
                 (Material::Slate, rgb(0.3, 0.3, 0.33)),
                 "Boxed",
                 true,
+                "Slate",
             )
         },
         window: || window("DoubleHung", 1.0, (2.0, 1.0), "Clear"),
@@ -185,10 +189,10 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Farmhouse",
-        tip: "White board siding on a concrete footing, dark trim, a steep metal gable roof with its rafter tails showing, plain double-hung windows.",
+        tip: "White board siding on a concrete footing, dark trim, a steep standing seam gable roof with its rafter tails showing, plain double-hung windows.",
         plan: || {
             walls(
-                (Material::SmoothPlastic, rgb(0.92, 0.91, 0.88)),
+                (Material::Plastic, rgb(0.92, 0.91, 0.88)),
                 rgb(0.18, 0.18, 0.2),
                 Some((Material::WoodPlanks, rgb(0.92, 0.92, 0.9), 0.2)),
                 Some((1.0, Material::Concrete, rgb(0.6, 0.6, 0.58))),
@@ -201,6 +205,7 @@ pub const STYLES: &[Style] = &[
                 (Material::Metal, rgb(0.26, 0.27, 0.29)),
                 "Open",
                 true,
+                "StandingSeam",
             )
         },
         window: || window("DoubleHung", 1.0, (1.0, 1.0), "Clear"),
@@ -208,10 +213,10 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Modern",
-        tip: "Smooth white walls, dark frames, a flat roof, big fixed windows of tinted glass, no trims.",
+        tip: "Smooth white walls, dark frames, a flat gravel roof, big fixed windows of tinted glass, no trims.",
         plan: || {
             walls(
-                (Material::SmoothPlastic, rgb(0.95, 0.95, 0.94)),
+                (Material::Plastic, rgb(0.95, 0.95, 0.94)),
                 rgb(0.14, 0.14, 0.15),
                 None,
                 Some((0.6, Material::Concrete, rgb(0.42, 0.42, 0.42))),
@@ -224,6 +229,7 @@ pub const STYLES: &[Style] = &[
                 (Material::Concrete, rgb(0.5, 0.5, 0.5)),
                 "Plain",
                 false,
+                "Gravel",
             )
         },
         window: || window("Fixed", 1.0, (1.0, 1.0), "Tinted"),
@@ -231,10 +237,10 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Stone Lodge",
-        tip: "Rough stone walls, brown wood trim, a hipped wood roof with its rafter tails showing, casement windows in pairs.",
+        tip: "Rough stone walls, brown wood trim, a hipped cedar shake roof with its rafter tails showing, casement windows in pairs.",
         plan: || {
             walls(
-                (Material::SmoothPlastic, rgb(0.86, 0.8, 0.7)),
+                (Material::Plastic, rgb(0.86, 0.8, 0.7)),
                 rgb(0.36, 0.25, 0.16),
                 Some((Material::Slate, rgb(0.52, 0.5, 0.46), 0.4)),
                 None,
@@ -247,6 +253,7 @@ pub const STYLES: &[Style] = &[
                 (Material::Wood, rgb(0.4, 0.3, 0.22)),
                 "Open",
                 true,
+                "CedarShakes",
             )
         },
         window: || window("Casement", 2.0, (1.0, 2.0), "Clear"),
@@ -254,10 +261,10 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Classic",
-        tip: "Pale grey-blue siding on a brick plinth, white trim, a hipped slate roof boxed under its eaves, double-hung windows three over three.",
+        tip: "Pale grey-blue siding on a brick plinth, white trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three.",
         plan: || {
             walls(
-                (Material::SmoothPlastic, rgb(0.9, 0.88, 0.84)),
+                (Material::Plastic, rgb(0.9, 0.88, 0.84)),
                 rgb(0.95, 0.95, 0.94),
                 Some((Material::WoodPlanks, rgb(0.66, 0.72, 0.76), 0.2)),
                 Some((1.5, Material::Brick, rgb(0.52, 0.28, 0.22))),
@@ -270,6 +277,7 @@ pub const STYLES: &[Style] = &[
                 (Material::Slate, rgb(0.28, 0.29, 0.32)),
                 "Boxed",
                 true,
+                "AsphaltShingles",
             )
         },
         window: || window("DoubleHung", 1.0, (3.0, 1.0), "Clear"),

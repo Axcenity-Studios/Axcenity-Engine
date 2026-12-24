@@ -51,6 +51,7 @@ pub mod streaming;
 mod terrain_sync;
 mod transport;
 mod turn_away;
+mod websocket;
 mod wire;
 
 /// Axcenity Shield (ADR-0057), for hosts: the policy they load and the
