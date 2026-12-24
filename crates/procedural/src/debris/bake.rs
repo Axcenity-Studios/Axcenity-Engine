@@ -565,6 +565,14 @@ struct MossColors {
     lean: f32,
 }
 
+impl MossColors {
+    /// Whether the cushions get a grain of fine tufts in their colour and
+    /// shading: the wood's, whose soft colours alone read as paint.
+    fn grained(&self) -> bool {
+        self.lean > 0.03
+    }
+}
+
 /// Moss on stone (and on scans): olive to yellow-green, like the forest
 /// floor's moss patches (Paul approved the mossy rocks with it).
 const STONE_MOSS: MossColors = MossColors {
@@ -582,7 +590,10 @@ const STONE_MOSS: MossColors = MossColors {
 /// Moss on wood: soft olive-brown, red about as strong as green, with
 /// shallow gaps and a slow drift of tone so the cushions don't read as one
 /// stamp repeated (the stone moss read neon green and blotchy over a whole
-/// fallen log in Paul's taiga shots).
+/// fallen log in Paul's taiga shots). Its cushions shade six times as
+/// strongly as they did and carry a grain of fine tufts, as at a lean of
+/// 0.01 with no grain the log's moss read as flat green paint (the swamp's
+/// round 8 shots).
 const WOOD_MOSS: MossColors = MossColors {
     gap: Vec3::new(0.03, 0.028, 0.01),
     deep: Vec3::new(0.068, 0.065, 0.017),
@@ -592,7 +603,7 @@ const WOOD_MOSS: MossColors = MossColors {
     tip_band: (0.45, 0.9),
     dry_share: 0.4,
     drift: 0.1,
-    lean: 0.01,
+    lean: 0.06,
 };
 
 /// Moss grown on stone, made here rather than read from a photograph (the
@@ -627,8 +638,14 @@ fn moss_with(p: Vec3, seed: u64, look: &MossColors) -> Look1 {
     if look.drift > 0.0 {
         color *= 1.0 + look.drift * noise(p * 0.6 + Vec3::splat(0.71), seed ^ 0x3058);
     }
-    // Velvety rather than speckled: the fuzz only stirs the colour.
-    color *= 0.95 + 0.1 * fuzz;
+    // Velvety rather than speckled: the fuzz only stirs the colour, more
+    // where the cushions are grained.
+    let grain = if look.grained() {
+        noise(p * 40.0, seed ^ 0x3059)
+    } else {
+        0.0
+    };
+    color *= 0.95 + 0.1 * fuzz + 0.12 * grain;
     // The cushions' slopes, as a lean of the normal.
     let h = 0.01;
     let slope = Vec3::new(
@@ -636,9 +653,23 @@ fn moss_with(p: Vec3, seed: u64, look: &MossColors) -> Look1 {
         cushions(p + Vec3::Y * h) - cushions(p - Vec3::Y * h),
         cushions(p + Vec3::Z * h) - cushions(p - Vec3::Z * h),
     ) / (2.0 * h);
+    // The grain's own slopes: tufts about a centimetre across (three
+    // texels at Medium detail).
+    let tufts = if look.grained() {
+        let g = |p: Vec3| noise(p * 40.0, seed ^ 0x3059);
+        let h = 0.006;
+        Vec3::new(
+            g(p + Vec3::X * h) - g(p - Vec3::X * h),
+            g(p + Vec3::Y * h) - g(p - Vec3::Y * h),
+            g(p + Vec3::Z * h) - g(p - Vec3::Z * h),
+        ) / (2.0 * h)
+            * 0.004
+    } else {
+        Vec3::ZERO
+    };
     Look1 {
         color,
-        lean: -slope * look.lean,
+        lean: -slope * look.lean - tufts,
         height,
         roughness: 0.95,
         occlusion: 0.75 + 0.25 * height,

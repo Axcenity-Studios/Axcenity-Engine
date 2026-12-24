@@ -288,11 +288,12 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
 /// their crowns the target's wide view looks between, and a spruce for
 /// every three of them, further apart than Conifers so light gets down to
 /// the floor (the engine shots, 2026-12-24: spruces close together, low
-/// branches and all, read as one dark wall).
+/// branches and all, read as one dark wall). The pines are the taiga's
+/// own, with darker, greyer bark (`TaigaPine`, `built_in::TREE_VARIANTS`).
 pub const TAIGA_TREES: RulePreset = RulePreset {
     name: "Taiga Trees",
-    models: "assets/trees/Pine.glb; assets/trees/Pine.glb; assets/trees/Pine.glb; \
-             assets/trees/Spruce.glb",
+    models: "assets/trees/TaigaPine.glb; assets/trees/TaigaPine.glb; \
+             assets/trees/TaigaPine.glb; assets/trees/Spruce.glb",
     spacing: 17.0,
     ..CONIFERS
 };
@@ -461,9 +462,12 @@ pub const SWAMP_TREES: RulePreset = RulePreset {
     // A few thin dead trunks standing far apart, no big willows: the
     // target's swamp is open, its water winding between low grassy banks.
     models: "assets/trees/DeadTree.glb",
-    spacing: 30.0,
-    // A few more after the round 8 shots (Paul's target has several).
-    density: 0.25,
+    // Several about the swamp, not in a few clumps: with the forest's
+    // big clumps (0.5 over 80 units) most of a 160-unit swamp fell in a
+    // gap, and it had three whatever the density (the round 8 shots).
+    spacing: 24.0,
+    density: 0.08,
+    clumping: 0.0,
     scale: (0.55, 0.9),
     seed: 127.0,
     ..FOREST_TREES

@@ -35,7 +35,7 @@ pub use recipe::{DEBRIS_FORMAT, DebrisRecipe, Detail, Environment, Kind, Shape, 
 
 /// Bump when the same recipe would give a different model or maps, so
 /// anything kept from an older one is made again.
-pub const DEBRIS_GENERATOR_VERSION: u32 = 8;
+pub const DEBRIS_GENERATOR_VERSION: u32 = 9;
 
 /// One copy's mesh, in units.
 #[derive(Clone, Debug, Default, PartialEq)]
