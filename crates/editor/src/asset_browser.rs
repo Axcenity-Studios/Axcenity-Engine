@@ -884,6 +884,11 @@ impl AssetBrowser {
             self.look.close_quick();
         }
         let render_state = self.render_state.clone();
+        let fit = self
+            .look
+            .quick_shown()
+            .and_then(|shown| self.pictures.fit(&shown.root, &shown.path));
+        self.look.set_fit(fit);
         self.look.quick_window(ctx, render_state.as_ref());
     }
 

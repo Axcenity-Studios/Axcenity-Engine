@@ -95,6 +95,18 @@ fn start_view() -> View {
 /// How much room [`ObjectViewer::frame`] leaves round the object: a
 /// tenth of the view.
 const FRAME_MARGIN: f32 = 1.1;
+/// How much of the view what was drawn fills after
+/// [`ObjectViewer::set_drawn_fit`].
+const DRAWN_FILL: f32 = 0.86;
+
+/// Where a square picture showed the object: its top left and bottom
+/// right, as shares of the picture's width and height.
+pub type DrawnBox = ([f32; 2], [f32; 2]);
+/// Where pictures from the first view, then from each view come in on the
+/// last, showed the object: in perspective, what's drawn deeper than the
+/// middle of its box comes out smaller than aimed for, so a sparse object
+/// takes a step or two to fill the view.
+pub type DrawnFit = Vec<DrawnBox>;
 
 /// What was drawn last: if nothing in it changed, the last picture stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -121,6 +133,10 @@ pub struct ObjectViewer {
     shown: World,
     /// Its name, for the toolbar.
     title: String,
+    /// What the first view showed of the object, as shares of a square
+    /// picture's width and height (`set_drawn_fit`): the first view comes
+    /// in on it.
+    drawn_fit: Option<DrawnFit>,
     /// The object's box, its middle, and how far its corners reach.
     low: Vec3,
     high: Vec3,
@@ -229,6 +245,7 @@ impl ObjectViewer {
         self.bottom = low.y;
         self.subject = subject;
         self.title = title;
+        self.drawn_fit = None;
         self.reset();
         self.rebuild();
         true
@@ -239,10 +256,26 @@ impl ObjectViewer {
         self.view.fit_box(self.low, self.high, FRAME_MARGIN);
     }
 
-    /// Back to the first view: turned a little, looking down, framed.
+    /// Back to the first view: turned a little, looking down, framed
+    /// (and moved in on what it showed, after [`Self::set_drawn_fit`]).
     pub fn reset(&mut self) {
         self.view = start_view();
         self.frame();
+        for &(low, high) in self.drawn_fit.iter().flatten() {
+            self.view.fit_drawn(low, high, DRAWN_FILL);
+        }
+    }
+
+    /// Says where the first view showed the object (as a picture of it
+    /// drawn from [`Self::reset`]'s view found it), so the first view moves
+    /// in on what's drawn: an object whose box is mostly empty, such as a
+    /// grass clump's see-through cards, fills the view. Puts the view back
+    /// to the first one. Forgotten when another object is shown.
+    pub fn set_drawn_fit(&mut self, fit: Option<DrawnFit>) {
+        if self.drawn_fit != fit {
+            self.drawn_fit = fit;
+            self.reset();
+        }
     }
 
     pub fn set_lighting(&mut self, lighting: Lighting) {

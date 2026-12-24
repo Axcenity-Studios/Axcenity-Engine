@@ -1297,8 +1297,10 @@ impl AssetBrowser {
         let live = in_3d && !self.look.quick_open();
         let response = match (&thumbnail, self.render_state.clone(), self.look_at(entry)) {
             (_, Some(render_state), Some(shown)) if live => {
+                let fit = self.pictures.fit(&shown.root, &shown.path);
                 let look = &mut self.look;
                 response.on_hover_ui(|ui| {
+                    look.set_fit(fit);
                     look.show(ui.ctx(), &render_state, &shown);
                     if look.ready_to_draw() {
                         look.hover_view(ui, &render_state);
