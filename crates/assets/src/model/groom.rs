@@ -19,8 +19,10 @@
 //! strands' primitive for that, with its triangles: the shell is drawn
 //! under the strands, covering the scalp between them and giving the hair
 //! its body (strands alone read as thin and see-through, the PC pictures
-//! of 2026-12-24). The shell itself is drawn farther off, and is what
-//! everything but drawing reads.
+//! of 2026-12-24), sunk below most of them so they show
+//! ([`sunk_shell`]: as grown they lie in it, and it hid nearly all of
+//! them). The shell itself is drawn farther off, and is what everything
+//! but drawing reads.
 
 use glam::Vec3;
 use std::collections::HashMap;
@@ -270,9 +272,130 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     };
     let all = groom.strand_count();
     let sparse = ((all as f32 * SPARSE_SHARE).round() as usize).clamp(1, all);
-    let strands = vec![grow(all, 1.0), grow(sparse, 1.0 / SPARSE_SHARE)];
+    let mut strands = vec![grow(all, 1.0), grow(sparse, 1.0 / SPARSE_SHARE)];
+    // The shell drawn under the strands sinks below most of them, so
+    // they lie on it instead of in it.
+    let metre = stretch.length() / 3f32.sqrt();
+    let sunk = sunk_shell(
+        shell,
+        &strands[0],
+        middle,
+        (RISE * metre, MOST_SINK * metre),
+    );
+    for level in &mut strands {
+        level.positions[..sunk.len()].copy_from_slice(&sunk);
+    }
     model.primitives[index].strands = strands;
     true
+}
+
+/// Metres (in a groom file's units) a strand takes to rise from its root
+/// on the scalp to its place in the hair (`RISE` in hair_strands.py, and
+/// a little more).
+const RISE: f32 = 0.015;
+/// The share of the strands over each of the shell's corners the shell
+/// sinks below, and the farthest it sinks (a groom file's units, metres):
+/// the grower lays strands at most 7 mm under the shell, and a corner
+/// whose normal runs along its strands rather than across them would
+/// otherwise sink several centimetres (up to 83 mm on the long hair).
+const SINK_SHARE: f32 = 0.85;
+const MOST_SINK: f32 = 0.01;
+
+/// `shell`'s corners sunk along their normals (turned out from `middle`)
+/// below [`SINK_SHARE`] of the strand corners of `strands` anchored to
+/// each: the grower lays strands from on the shell to a few millimetres
+/// under it, so the shell as it is hides nearly all of them. Corners
+/// within `rise` (fitted) of their root, which run down to the scalp,
+/// don't count, and none sinks further than `most` (fitted). A corner with
+/// none over it sinks as its neighbours do along its triangles.
+fn sunk_shell(
+    shell: &Primitive,
+    strands: &Primitive,
+    middle: Vec3,
+    (rise, most): (f32, f32),
+) -> Vec<[f32; 3]> {
+    let count = shell.positions.len();
+    let outward: Vec<Vec3> = (0..count)
+        .map(|at| {
+            let place = Vec3::from(shell.positions[at]);
+            let normal = Vec3::from(shell.normals.get(at).copied().unwrap_or([0.0, 1.0, 0.0]));
+            if normal.dot(place - middle) < 0.0 {
+                -normal
+            } else {
+                normal
+            }
+        })
+        .collect();
+    let mut depths: Vec<Vec<f32>> = vec![Vec::new(); count];
+    let mut reach = 0.0f32;
+    let mut last = Vec3::ZERO;
+    for corner in count..strands.positions.len() {
+        let place = Vec3::from(strands.positions[corner]);
+        match decode_strand(strands.tangents[corner][3]) {
+            Some((_, along)) if along == 0.0 => reach = 0.0,
+            Some(_) => reach += place.distance(last),
+            None => continue,
+        }
+        last = place;
+        let anchor = strands.anchors[corner] as usize;
+        if reach < rise || anchor >= count || (corner - count) % 2 == 1 {
+            continue;
+        }
+        let depth = (Vec3::from(shell.positions[anchor]) - place).dot(outward[anchor]);
+        depths[anchor].push(depth.max(0.0));
+    }
+    let sinks: Vec<Option<f32>> = depths
+        .into_iter()
+        .map(|mut depths| {
+            if depths.is_empty() {
+                return None;
+            }
+            depths.sort_by(f32::total_cmp);
+            let at = ((depths.len() - 1) as f32 * SINK_SHARE).round() as usize;
+            Some(depths[at].min(most))
+        })
+        .collect();
+    let sinks = spread_over(shell, sinks);
+    (0..count)
+        .map(|at| (Vec3::from(shell.positions[at]) - outward[at] * sinks[at]).to_array())
+        .collect()
+}
+
+/// `values` (one per corner of `shell`) with each missing one taken from
+/// its neighbours along the triangles, a ring at a time; 0 where none is
+/// near.
+fn spread_over(shell: &Primitive, mut values: Vec<Option<f32>>) -> Vec<f32> {
+    let count = values.len();
+    for _ in 0..16 {
+        let mut near = vec![(0.0f32, 0u32); count];
+        for triangle in shell.indices.chunks_exact(3) {
+            for (a, b) in [(0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)] {
+                let (a, b) = (triangle[a] as usize, triangle[b] as usize);
+                if a < count
+                    && b < count
+                    && values[a].is_none()
+                    && let Some(value) = values[b]
+                {
+                    near[a].0 += value;
+                    near[a].1 += 1;
+                }
+            }
+        }
+        let mut added = false;
+        for (at, (total, many)) in near.into_iter().enumerate() {
+            if many > 0 {
+                values[at] = Some(total / many as f32);
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    values
+        .into_iter()
+        .map(|value| value.unwrap_or(0.0))
+        .collect()
 }
 
 /// The shell (its corners and triangles) and then the first `strands`
@@ -317,9 +440,9 @@ fn strands_primitive(
     }
     out.morphs = shell.morphs.clone();
     out.anchors = vec![NO_ANCHOR; shell_count];
-    // The shell itself is drawn under the strands, as it is without them:
-    // it covers the scalp between them and gives the hair its body from
-    // further off, the strands its fibres up close.
+    // The shell itself is drawn under the strands (sunk below most of
+    // them, `sunk_shell`): it covers the scalp between them and gives the
+    // hair its body, the strands its fibres up close.
     out.indices.extend_from_slice(&shell.indices);
 
     for strand in 0..strands {
