@@ -254,6 +254,7 @@ impl EditorApp {
             .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut wear = None;
         let mut palette = false;
+        let mut new_look = false;
         egui::Popup::menu(&button).show(|ui| {
             insert_items(
                 ui,
@@ -261,26 +262,45 @@ impl EditorApp {
                 chosen,
             );
             ui.separator();
-            ui.label(
-                egui::RichText::new(tr("Wear and marks"))
-                    .size(theme::type_scale::SMALL)
-                    .weak(),
-            );
-            for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
-                if ui
-                    .button(theme::menu_item(
-                        ui.ctx(),
-                        crate::app::wear_decals::icon(decal),
-                        tr(decal.label()),
-                    ))
-                    .tip(tr(decal.description()))
-                    .clicked()
-                {
-                    wear = Some(decal);
-                    ui.close();
+            // Each kind under its heading; every one is a new random look.
+            use axcenity_procedural::wear_decals::{WearDecal, WearGroup};
+            for group in WearGroup::ALL {
+                ui.label(
+                    egui::RichText::new(tr(group.label()))
+                        .size(theme::type_scale::SMALL)
+                        .weak(),
+                );
+                for decal in WearDecal::ALL.into_iter().filter(|d| d.group() == group) {
+                    if ui
+                        .button(theme::menu_item(
+                            ui.ctx(),
+                            crate::app::wear_decals::icon(decal),
+                            tr(decal.label()),
+                        ))
+                        .tip(tr(decal.description()))
+                        .clicked()
+                    {
+                        wear = Some(decal);
+                        ui.close();
+                    }
                 }
             }
             ui.separator();
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    icons::SHUFFLE,
+                    tr("New look for the selected wear decals"),
+                ))
+                .tip(tr(
+                    "Every wear decal is made at random: this makes the selected ones again with \
+                     a different look, where they are. Undo brings the old look back.",
+                ))
+                .clicked()
+            {
+                new_look = true;
+                ui.close();
+            }
             if ui
                 .button(theme::menu_item(
                     ui.ctx(),
@@ -303,6 +323,9 @@ impl EditorApp {
         }
         if palette {
             self.new_road_wear_palette();
+        }
+        if new_look {
+            self.new_wear_decal_look();
         }
     }
 

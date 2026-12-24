@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Wear decals are made at random: twenty kinds, deeper cracks and a new look every time"
+details = "Wear decals are no longer ten fixed pictures. Each one is painted from a random seed onto the engine's own asphalt, concrete and ground photos, so every Insert gives a new look. The cracks are wider and deeper, with broken edges, loose stones and dark floors. There are twenty kinds in four groups on the ribbon under Effects > Decals: asphalt, alligator, tar-sealed and concrete cracks; an open pothole, tar-sealed and cold patches and a utility trench; worn white and yellow lines, a faded crosswalk, skid marks, burnouts and oil with a rainbow sheen; gravel drifts, vehicle debris, gravel, leaves or litter against a curb and a dirt trail. New look for the selected wear decals makes the selected ones again with a different look, and Undo brings the old one back."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
