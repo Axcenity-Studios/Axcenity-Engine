@@ -394,6 +394,9 @@ const STRAND_WIDTH_STEPS: f32 = 1.0e6;
 // A whole pixel: any narrower and a strand lying between two pixels'
 // middles covers neither (without TAA's jitter, it's never drawn).
 const STRAND_LEAST_PIXELS: f32 = 1.0;
+// How far out across a lock (from its middle, 0, to its edge, 1) its
+// opacity starts to fade.
+const STRAND_SOFT_EDGE: f32 = 0.35;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -439,6 +442,23 @@ fn is_strand_corner(w: f32) -> bool {
 // by the side it's seen from, so only its size counts).
 fn is_strand_pixel(in: VertexOut) -> bool {
     return abs(in.tangent.w) >= 1.5;
+}
+
+// Where across its ribbon a strand corner is, as `item_vertex` puts it in
+// `rise` (snow's, which strands never take): from -3 on one side to -1 on
+// the other, always below 0 so no snow is drawn on it.
+fn strand_rise(side: f32) -> f32 {
+    return -2.0 - side;
+}
+
+// A strand pixel's opacity: its colour's alpha times the share of the
+// drawn ribbon the strand really covers. A ribbon the strand covers whole
+// (a lock, wider than a pixel or two) fades out over its outer third each
+// side, so a lock is soft at its edges as a real one is, not a flat band.
+fn strand_opacity(in: VertexOut) -> f32 {
+    let across = abs(-in.rise - 2.0);
+    let edge = 1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across);
+    return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 
 // A strand corner's width (a share of its model's height) and how far
