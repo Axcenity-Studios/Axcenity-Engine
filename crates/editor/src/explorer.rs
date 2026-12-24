@@ -2107,6 +2107,12 @@ pub fn insert_hint(what: Insertable) -> String {
              street, set Offset to its green and yellow and one more second. Scripts set Mode \
              to Manual and change Light."
         }
+        Insertable::PedestrianSignal => {
+            "Insert a Pedestrian Signal in front of the camera, facing it: the hand, the \
+             walking person and a countdown on a post with a push button. With a Traffic \
+             Signal selected it follows it, showing WALK with its green; pick another in its \
+             Signal setting, or put it on a pole with Mount."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \

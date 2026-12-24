@@ -186,9 +186,7 @@ impl Generators {
     /// scatter lining a road stands on it. Returns what went wrong, such as
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
-        if !self.assets.as_ref().is_some_and(|old| old.same_as(assets)) {
-            self.signals.new_assets();
-        }
+        self.signals.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -303,6 +301,9 @@ impl Generators {
                 ClassName::TrafficSignal => {
                     signals::make_signal(world, assets, id, &mut self.signals)
                 }
+                ClassName::PedestrianSignal => {
+                    signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
+                }
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -407,9 +408,12 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         return;
     };
     let signal = instance.class() == ClassName::TrafficSignal;
+    let walk = instance.class() == ClassName::PedestrianSignal;
     for (name, value) in instance.properties() {
         // A signal's lamps change without making it again.
-        if signal && signals::RUNNING.contains(&name) {
+        if signal && signals::RUNNING.contains(&name)
+            || walk && signals::pedestrian::RUNNING.contains(&name)
+        {
             continue;
         }
         name.hash(hasher);

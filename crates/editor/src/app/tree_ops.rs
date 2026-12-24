@@ -237,7 +237,10 @@ impl EditorApp {
             self.insert_building(near.or(self.selected));
             return;
         }
-        if matches!(what, Insertable::RoadSign | Insertable::TrafficSignal) {
+        if matches!(
+            what,
+            Insertable::RoadSign | Insertable::TrafficSignal | Insertable::PedestrianSignal
+        ) {
             self.insert_road_sign(what);
             return;
         }

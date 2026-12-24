@@ -323,6 +323,7 @@ pub fn show(
                 && generator
                 && instance.class() != ClassName::RoadSign
                 && instance.class() != ClassName::TrafficSignal
+                && instance.class() != ClassName::PedestrianSignal
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(

@@ -701,6 +701,11 @@ pub enum ClassName {
     /// What it makes is made again whenever it changes and never saved;
     /// its lamps change without making it again.
     TrafficSignal,
+    /// A pedestrian signal standing where it is: a head with the raised
+    /// hand, the walking person and a countdown, on its own post or
+    /// clamped to a pole, with a push button. It shows WALK with the
+    /// TrafficSignal it follows. Its `Position` is its post's foot.
+    PedestrianSignal,
 }
 
 impl ClassName {
@@ -906,6 +911,7 @@ impl ClassName {
         ClassName::Guide,
         ClassName::RoadSign,
         ClassName::TrafficSignal,
+        ClassName::PedestrianSignal,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1097,6 +1103,7 @@ impl ClassName {
             ClassName::Guide => "Guide",
             ClassName::RoadSign => "RoadSign",
             ClassName::TrafficSignal => "TrafficSignal",
+            ClassName::PedestrianSignal => "PedestrianSignal",
         }
     }
 
@@ -4506,6 +4513,31 @@ impl ClassName {
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::PedestrianSignal => vec![
+                // Its post's foot, on the ground (or the middle of the
+                // pole it's clamped to).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its head looks along -Z (across the street) when this
+                // is zero; its push button faces +X.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Mount", enum_item("PedestrianSignalMount", "Post")),
+                // The TrafficSignal for traffic going the same way: it
+                // shows WALK with its green.
+                ("Signal", Value::Instance(None)),
+                ("Countdown", Value::Bool(true)),
+                ("Button", Value::Bool(true)),
+                // The way the push button's arrow points, along the
+                // crosswalk.
+                ("ButtonArrow", enum_item("RoadSignDirection", "Right")),
+                // Seconds of WALK at the start of the green; the hand
+                // flashes for the rest of it.
+                ("WalkTime", Value::Number(7.0)),
+                ("Mode", enum_item("PedestrianSignalMode", "Follow")),
+                // What it shows: set it in Manual, read it in Follow.
+                ("Light", enum_item("PedestrianSignalLight", "DontWalk")),
+                ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5502,6 +5534,7 @@ impl ClassName {
             | ClassName::Guide
             | ClassName::RoadSign
             | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

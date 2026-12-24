@@ -83,15 +83,21 @@ impl EditorApp {
         } else {
             0.0
         };
-        self.insert_named(
-            what,
-            None,
-            what.class().as_str(),
-            vec![
-                ("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))),
-                ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
-            ],
-        );
+        let mut properties = vec![
+            ("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))),
+            ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
+        ];
+        // A pedestrian signal follows the traffic signal selected.
+        if what == Insertable::PedestrianSignal
+            && let Some(signal) = self.selected.filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::TrafficSignal)
+            })
+        {
+            properties.push(("Signal", Value::Instance(Some(signal))));
+        }
+        self.insert_named(what, None, what.class().as_str(), properties);
         self.generate_frame();
     }
 }

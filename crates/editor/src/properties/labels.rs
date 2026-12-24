@@ -767,6 +767,33 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // A pedestrian signal: what it follows, then what holds it.
+    Layout {
+        class: ClassName::PedestrianSignal,
+        sections: &[
+            (
+                tr_key("Timing"),
+                &[
+                    ("Signal", tr_key("Follows signal")),
+                    ("WalkTime", tr_key("Walk seconds")),
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                ],
+            ),
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Countdown", tr_key("Countdown")),
+                    ("Button", tr_key("Push button")),
+                    ("ButtonArrow", tr_key("Button arrow points")),
+                    ("HousingColor", tr_key("Housing color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
     Layout {
         class: ClassName::Guide,
         sections: &[(

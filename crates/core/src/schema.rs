@@ -493,6 +493,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TrafficSignalLight",
         items: &["Green", "Yellow", "Red", "GreenArrow", "YellowArrow"],
     },
+    PropertyEnum {
+        name: "PedestrianSignalMount",
+        items: &["Post", "Pole"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMode",
+        items: &["Follow", "Manual", "Dark"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalLight",
+        items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
