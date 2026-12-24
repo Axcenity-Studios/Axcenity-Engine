@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Clean hand and character shadows in a VR headset"
+details = "In a VR headset, shadows no longer show stair-stepped teeth along their edges, pale boxes beside a character's feet, or a second outline under your hand. Your hand's shadow now keeps its fingers instead of turning into a blurred blob. The headset no longer draws contact shadows, which each eye traced separately and nothing smoothed, and it spends its sharpest shadow map on the space just around you. Pictures in a window are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
