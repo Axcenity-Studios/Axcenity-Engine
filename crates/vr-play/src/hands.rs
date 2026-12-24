@@ -18,7 +18,7 @@ pub(crate) const JOINTS: usize = 26;
 const WRIST: usize = 1;
 /// Each finger's joints from the heel of the hand to its tip, the thumb
 /// first.
-const FINGERS: [&[usize]; 5] = [
+pub(crate) const FINGERS: [&[usize]; 5] = [
     &[2, 3, 4, 5],
     &[6, 7, 8, 9, 10],
     &[11, 12, 13, 14, 15],
@@ -47,17 +47,36 @@ const COLOR: [f32; 3] = [0.74, 0.77, 0.82];
 /// them by more than chance.
 const FIRST_ID: u64 = 0x5652_4861_6E64_0000;
 
-fn piece(shape: Shape, transform: Mat4, id: u64) -> DrawItem {
+/// How a hand is drawn: its material, whether it casts a shadow, and the
+/// first of its pieces' draw ids.
+pub(crate) struct Look {
+    pub(crate) material: Material,
+    pub(crate) casts_shadow: bool,
+    pub(crate) first_id: u64,
+}
+
+impl Look {
+    /// The wearer's own hands: the glove.
+    fn glove() -> Self {
+        Self {
+            material: Material {
+                base_color: COLOR,
+                roughness: 0.62,
+                ..Material::default()
+            },
+            casts_shadow: true,
+            first_id: FIRST_ID,
+        }
+    }
+}
+
+fn piece(look: &Look, shape: Shape, transform: Mat4, id: u64) -> DrawItem {
     DrawItem {
         shape,
         transform,
-        material: Material {
-            base_color: COLOR,
-            roughness: 0.62,
-            ..Material::default()
-        },
+        material: look.material.clone(),
         uv_tile: 0.0,
-        casts_shadow: true,
+        casts_shadow: look.casts_shadow,
         id,
         cull_distance: 0.0,
         lod_bias: 1.0,
@@ -72,6 +91,11 @@ fn piece(shape: Shape, transform: Mat4, id: u64) -> DrawItem {
 /// `hand` is 0 for the left and 1 for the right. A hand with a joint that
 /// isn't a number draws nothing.
 pub(crate) fn hand_items(joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> {
+    hand_items_as(&Look::glove(), joints, hand)
+}
+
+/// [`hand_items`] drawn as `look` says.
+pub(crate) fn hand_items_as(look: &Look, joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> {
     if joints.iter().any(|joint| !joint.is_finite()) {
         return Vec::new();
     }
@@ -107,7 +131,7 @@ pub(crate) fn hand_items(joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> 
     }
 
     let mut items = Vec::with_capacity(balls.len() + bones.len() + slabs.len());
-    let first = FIRST_ID + (hand as u64) * 0x100;
+    let first = look.first_id + (hand as u64) * 0x100;
     for [a0, a1, b0, b1] in slabs {
         let id = first + 1 + items.len() as u64;
         // Along the two bones, across from one to the other, and as
@@ -125,13 +149,13 @@ pub(crate) fn hand_items(joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> 
             (z * along.length()).extend(0.0),
             middle.extend(1.0),
         );
-        items.push(piece(Shape::Block, transform, id));
+        items.push(piece(look, Shape::Block, transform, id));
     }
     for (at, radius) in balls {
         let size = Vec3::splat(2.0 * radius * UNITS_PER_METRE);
         let transform = Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at);
         let id = first + 1 + items.len() as u64;
-        items.push(piece(Shape::Sphere, transform, id));
+        items.push(piece(look, Shape::Sphere, transform, id));
     }
     for (from, to, radius) in bones {
         let along = to - from;
@@ -151,7 +175,7 @@ pub(crate) fn hand_items(joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> 
             turn,
             (from + to) * 0.5,
         );
-        items.push(piece(Shape::Cylinder, transform, id));
+        items.push(piece(look, Shape::Cylinder, transform, id));
     }
     items
 }

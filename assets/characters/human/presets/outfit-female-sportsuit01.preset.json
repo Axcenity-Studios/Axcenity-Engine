@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Crop top and leggings",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/female-sportsuit01-top"
+    },
+    {
+      "id": "makehuman/female-sportsuit01-leggings"
+    },
+    {
+      "id": "makehuman/shoes04"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-female-sportsuit01",
+    "kind": "outfit",
+    "about": "MakeHuman's crop top and leggings, as separate pieces you can mix with others.",
+    "tags": [
+      "feminine"
+    ],
+    "order": 140
+  }
+}

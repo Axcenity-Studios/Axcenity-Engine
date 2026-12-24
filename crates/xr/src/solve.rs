@@ -89,6 +89,29 @@ impl Calibration {
         })
     }
 
+    /// Sizes the wearer by their hands when their eye height disagrees: a
+    /// wearer seated, or on a runtime whose floor is off, has eyes far
+    /// lower than their size, and sizing by eye height alone stretches
+    /// their reach until the character's arms can't follow. When the eye
+    /// height's size and `hand_scale` (the character's hand length over
+    /// the wearer's) differ by more than [`SIZE_AGREES`], the hands' is
+    /// taken and the wearer lifted so their eyes land at the character's.
+    pub fn size_by_hands(&mut self, solver: &Solver, hand_scale: f32) {
+        self.hand_scale = hand_scale;
+        if hand_scale <= 0.0 || !hand_scale.is_finite() {
+            return;
+        }
+        let ratio = self.scale / hand_scale;
+        if (1.0 / SIZE_AGREES..=SIZE_AGREES).contains(&ratio) {
+            return;
+        }
+        let rig_eyes = solver.eye.y - solver.floor;
+        // Where the wearer's eyes are, over their floor.
+        let eyes = self.origin.y + rig_eyes / self.scale;
+        self.scale = hand_scale;
+        self.origin.y = eyes - rig_eyes / hand_scale;
+    }
+
     /// A point in tracking space, in the rig's file space.
     pub fn point(&self, point: Vec3) -> Vec3 {
         self.rig_origin + self.turn * ((point - self.origin) * self.scale)
@@ -99,6 +122,10 @@ impl Calibration {
         self.turn * direction
     }
 }
+
+/// How far sizing by eye height and by hand length may disagree (as a
+/// ratio) before the hands' is believed ([`Calibration::size_by_hands`]).
+pub const SIZE_AGREES: f32 = 1.12;
 
 /// How a calibration is written in a take file's settings: numbers, since
 /// the math types aren't serializable themselves.
@@ -559,6 +586,20 @@ impl Solver {
                 }
                 let left = fingers.iter().map(|&bone| pose[bone].rotation).collect();
                 self.last_fingers.set(Some((tracked, left)));
+            }
+            // What the fingers didn't clear by closing (or only eased
+            // toward), the wrists do: the hands move apart until they
+            // touch, half each, fingers as they are.
+            if let [Some(mut left), Some(mut right)] = placed {
+                for _ in 0..3 {
+                    let Some(push) = self.hands_overlap(pose) else {
+                        break;
+                    };
+                    for (arm, way) in [(&mut left, 0.5), (&mut right, -0.5)] {
+                        arm.wrist += push * way;
+                        self.place_hand(*arm, calibration, pose);
+                    }
+                }
             }
         }
         match body {

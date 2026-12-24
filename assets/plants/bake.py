@@ -355,9 +355,17 @@ def moss_drift_maps(src: Path, out: Path):
     distance = np.hypot(x, y) / (0.75 + 0.45 * lobes)
     # Moss in tufts a centimetre or two across: clumpy fine noise.
     tufts = 0.65 * noise(1024, 90, rng)[:height] + 0.35 * noise(1024, 40, rng)[:height]
-    solid = np.clip((0.55 - distance) / 0.15, 0, 1)
-    feather = np.clip((1.0 - distance) / 0.45, 0, 1)
-    alpha = np.where((solid > 0.5) | (tufts < feather * 0.75), 1.0, 0.0)
+    solid = np.clip((0.5 - distance) / 0.15, 0, 1)
+    # A wide, ragged edge (Paul's notes, 2026-12-24: the drifts' edges
+    # read crisp against the needles): tufts thin out over most of the
+    # outer half, and the moss there dulls and browns into the floor's
+    # colours, as moss does where needles fall into it.
+    feather = np.clip((1.05 - distance) / 0.6, 0, 1) ** 1.3
+    alpha = np.where((solid > 0.5) | (tufts < feather * 0.8), 1.0, 0.0)
+    edge = np.clip((distance - 0.3) / 0.65, 0, 1)[..., None]
+    floor = np.array([128, 92, 58], np.float32) / 255.0
+    rgb = srgb_to_linear(rgb) * (1 - 0.6 * edge) + srgb_to_linear(floor) * 0.6 * edge
+    rgb = linear_to_srgb(rgb)
     rgb = bleed(rgb, alpha, 8)
     save_png(out / "mossdrift_color.png", rgb, alpha)
     save_jpg(out / "mossdrift_normal.jpg", normal[:height])

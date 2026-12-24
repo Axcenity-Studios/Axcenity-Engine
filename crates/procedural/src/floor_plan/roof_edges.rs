@@ -20,8 +20,13 @@ use super::*;
 const FASCIA: f32 = 0.15;
 /// Units: how far below the fascia's top a gutter's rim is.
 const GUTTER_DROP: f32 = 0.1;
-/// Units across and down: a gutter (`gutter_profile`).
-const GUTTER: (f32, f32) = (0.6, 0.3);
+/// Units across and down: a gutter (`gutter_profile`), a 5 inch K-style
+/// one (about 14 by 10 cm).
+const GUTTER: (f32, f32) = (0.4, 0.28);
+/// Units: a drip edge's reach out past the fascia's face, how far it runs
+/// up the roof's top, how far down into the gutter its lip turns, and how
+/// thick it is.
+const DRIP: (f64, f64, f64, f64) = (0.04, 0.3, 0.12, 0.02);
 /// Units: how thick a gutter's sheet is.
 const GUTTER_SHEET: f64 = 0.025;
 /// Units between a gutter's hangers (about 0.8 m, 30 inches), and each
@@ -81,6 +86,62 @@ const RAFTER_IN: f32 = 0.3;
 /// far under the slab it hangs, so the two never draw in the same place.
 const LINING: f32 = 0.03;
 const LINING_GAP: f32 = 0.005;
+
+/// A pitched roof's eave frame, the one place its eaves are worked out
+/// from: the corners of its slopes' foot at the walls' outer faces
+/// (`outer`), which edges are gable `ends`, how fast each edge's slope
+/// rises (`speeds`, 1 for most shapes; a saltbox's long back is slower),
+/// so edge `i`'s eave reaches `overhang * speeds[i]` past the walls (in
+/// time, so eaves of different pitches end level), the height of the
+/// roof's top at the eaves' edge (`top`), of its underside over the
+/// walls' outer faces (`base`), and how steeply its foot rises at speed 1
+/// (`foot_rise`). `roofs.rs` lays the slabs past the walls from it, and
+/// the fascia, gutters, downspouts and what's under the eaves come from
+/// it here ([`EaveFrame::blocks`]), so they meet the roof's edge exactly.
+pub(super) struct EaveFrame<'a> {
+    pub outer: &'a [Vec2],
+    pub ends: &'a [bool],
+    pub speeds: &'a [f32],
+    pub overhang: f32,
+    pub top: f32,
+    pub base: f32,
+    pub foot_rise: f32,
+}
+
+impl EaveFrame<'_> {
+    /// How far edge `i`'s eave reaches past the wall's outer face.
+    pub fn reach(&self, i: usize) -> f32 {
+        self.overhang * self.speeds[i]
+    }
+
+    /// The fascia, gutters, downspouts and what's under the eaves that
+    /// `roof` asks for, in `out`: one run of [`Eaves`] for each speed the
+    /// slopes start at (all one for most shapes).
+    pub fn blocks(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof) {
+        let n = self.outer.len();
+        let mut speeds: Vec<f32> = (0..n)
+            .filter(|&i| !self.ends[i])
+            .map(|i| self.speeds[i])
+            .collect();
+        speeds.sort_by(f32::total_cmp);
+        speeds.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+        for speed in speeds {
+            let apart: Vec<bool> = (0..n)
+                .map(|i| self.ends[i] || (self.speeds[i] - speed).abs() >= 1e-4)
+                .collect();
+            let eaves = Eaves {
+                outer: self.outer,
+                ends: &apart,
+                overhang: self.overhang * speed,
+                top: self.top,
+                base: self.base,
+                pitch: (self.foot_rise / speed.max(1e-3)).atan(),
+                porch: false,
+            };
+            eaves.blocks(out, plan, roof);
+        }
+    }
+}
 
 /// A gable or hip roof's eaves: the corners of its slopes' foot at the
 /// walls' outer faces (`outer`), which edges are gable `ends` (no
@@ -196,6 +257,12 @@ impl Eaves<'_> {
             if roof.fascia {
                 let path: Vec<Vec3> = reaching.iter().map(|&p| lift(p, self.top)).collect();
                 out.extend(sweeps::swept("Fascia", &fascia, &path, &how, &trim));
+                // Over its top, in the roof's colour, so the roof's edge
+                // overhangs the fascia rather than the white board's top
+                // showing past it.
+                let drip = drip_edge(self.pitch);
+                let look = part(Material::Plastic, roof.color, 0.0);
+                out.extend(sweeps::swept("DripEdge", &drip, &path, &how, &look));
             }
             if !roof.gutters {
                 continue;
@@ -506,6 +573,36 @@ fn gutter_profile() -> Vec<DVec2> {
     } else {
         ring
     }
+}
+
+/// A drip edge's section (drawn at the path's right, the roof's edge at
+/// its origin, the fascia out to +X under it): a flange up under the
+/// roof's top (falling `pitch` radians out; 0.01 under it, so the roof's
+/// covering shows over it, as shingles lie over a drip edge), then out
+/// over the fascia's top a little proud of the roof's top and past the
+/// fascia's face, its lip turned down into the gutter in front of the
+/// gutter's back flange. Anticlockwise.
+fn drip_edge(pitch: f32) -> Vec<DVec2> {
+    let (past, up, down, t) = DRIP;
+    let out = f64::from(FASCIA) + past;
+    let k = f64::from(pitch).tan();
+    let under = 0.01;
+    // Where the flange turns up out of the roof, just in from its edge.
+    let step = 0.02;
+    [
+        (-up, up * k - under - t),
+        (0.0, -under - t),
+        (0.0, 0.0),
+        (out - t, 0.0),
+        (out - t, -down),
+        (out, -down),
+        (out, t),
+        (0.0, t),
+        (-step, step * k - under),
+        (-up, up * k - under),
+    ]
+    .map(|(x, y)| DVec2::new(x, y))
+    .to_vec()
 }
 
 /// The outline of the open line `line` thickened by `h` each side: its

@@ -983,8 +983,9 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         assert!(!model(id).has_skin_uvs(), "{id} lies on the skin");
     }
     for id in [
-        "makehuman/female-casualsuit01",
-        "makehuman/male-casualsuit01",
+        "makehuman/female-casualsuit01-jeans",
+        "makehuman/male-casualsuit01-shirt",
+        "makehuman/male-casualsuit01-jeans",
         "makehuman/shoes01",
         "makehuman/shoes04",
     ] {
@@ -1065,8 +1066,9 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         (has(BRIEFS), has(BRALETTE))
     };
     for (garment, briefs, bandeau) in [
-        // An outfit fills the top and the bottom.
-        ("makehuman/female-casualsuit01", false, false),
+        // A top's piece takes the top's place, a bottom's the bottom's.
+        ("makehuman/female-casualsuit01-tshirt", true, false),
+        ("makehuman/female-casualsuit01-jeans", false, true),
         ("makehuman/jean-shorts", false, true),
         ("makehuman/female-panties-01", false, true),
         ("makehuman/camisole-top", true, false),
@@ -1255,21 +1257,24 @@ fn the_human_bases_body_has_parts_to_pick_and_clothes_follow_them() {
     // seat; shoes the feet.
     for (id, shapes) in [
         (
-            "makehuman/male-casualsuit01",
+            "makehuman/male-casualsuit01-shirt",
             &[
                 "Body_Torso_Muscle_Pectoral_Incr",
                 "Body_Upperarm_Fat_Incr_Left",
-                "Body_Upperleg_Fat_Incr_Right",
                 "Bust_Size_Up",
             ][..],
         ),
         (
-            "makehuman/female-casualsuit01",
-            &[
-                "Bust_Size_Up",
-                "Body_Buttocks_Volume_Incr",
-                "Body_Stomach_Pregnant_Incr",
-            ][..],
+            "makehuman/male-casualsuit01-jeans",
+            &["Body_Upperleg_Fat_Incr_Right"][..],
+        ),
+        (
+            "makehuman/female-casualsuit01-tshirt",
+            &["Bust_Size_Up", "Body_Stomach_Pregnant_Incr"][..],
+        ),
+        (
+            "makehuman/female-casualsuit01-jeans",
+            &["Body_Buttocks_Volume_Incr"][..],
         ),
         (
             "makehuman/shoes01",

@@ -98,7 +98,7 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
         for _ in 0..shelves {
             fungi.push(Fungus {
                 form: Form::Shelf,
-                root: at - out * reach * 0.35,
+                root: trunk.settle(at - out * reach * 0.35),
                 out,
                 reach,
                 thick: reach * rng.range(0.2, 0.3),
@@ -112,7 +112,13 @@ pub(super) fn grow(recipe: &DebrisRecipe, tubes: &[Tube]) -> Vec<Fungus> {
         }
     }
     // Mushrooms: round a stump's foot, along the top of a log.
-    let mushrooms = (amount * 3.0).round() as usize;
+    // None round a perched stump's foot: it stands up on its mound.
+    let perched = recipe.kind == Kind::Stump && trunk.points[0].y > r * 0.3;
+    let mushrooms = if perched {
+        0
+    } else {
+        (amount * 3.0).round() as usize
+    };
     for _ in 0..mushrooms {
         let cap = r * rng.range(0.1, 0.18);
         let root = if recipe.kind == Kind::Stump {

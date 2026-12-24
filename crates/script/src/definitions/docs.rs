@@ -514,6 +514,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) the Workspace's GlobalWind blows the loose cloth.",
     ),
     (
+        ClassName::ClothSimulation,
+        "Folds",
+        "From 0 to 1: how deep the folds are that the cloth makes where the body squeezes it, such as inside a bent elbow or knee, or at the waist when the character bends. At 0 it makes none. The default is 1, as deep as real cloth folds to take up what's squeezed. Tight cloth folds too, though it doesn't swing.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -4145,6 +4150,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "GatherRadius",
+        "Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4152,6 +4162,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ScatterRule,
         "Floats",
         "If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "ShoreWidth",
+        "Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.",
     ),
     (
         ClassName::ScatterRule,
@@ -7553,6 +7568,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.",
     ),
     (
+        ClassName::SplinePoint,
+        "Elevation",
+        "For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.",
+    ),
+    (
         ClassName::Ability,
         "Cooldown",
         "Seconds after it activates before it can activate again.",
@@ -10302,7 +10322,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
         }
         ClassName::ClothSimulation => {
-            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs."
+            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body, and fold where the body bends it. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. A character's tops and bottoms get one when they're put on (untick Enabled to turn it off). Every device simulates its own, for the 8 garments nearest the camera within 40 units; the others only follow the body. It moves only while the game runs."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

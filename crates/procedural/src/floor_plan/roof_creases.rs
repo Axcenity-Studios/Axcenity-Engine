@@ -20,6 +20,9 @@ use super::*;
 const SAME: f32 = 1e-3;
 /// Units a ridge cap reaches down each side, and how thick it is.
 const CAP: (f32, f32) = (0.4, 0.08);
+/// Units a ridge or hip cap is sunk into the roof, so its wings' edges
+/// are under the slopes' tops.
+const CAP_SEAT: f32 = 0.01;
 /// Units a valley's flashing reaches up each side, and how thick it is.
 const FLASHING: (f32, f32) = (0.7, 0.03);
 /// Units the flashing along a break in a roof's pitch (a mansard's top
@@ -38,11 +41,13 @@ pub(super) enum Kind {
 
 /// One line where two faces meet: its ends on the plan with how far in
 /// they are, what it is, and the sloping triangle (in `faces`) it's an
-/// edge of.
+/// edge of, with the one on its other side (`other`; the same at a rake,
+/// whose other side is a gable).
 struct Crease {
     ends: [(Vec2, f32); 2],
     kind: Kind,
     face: usize,
+    other: usize,
 }
 
 /// A pitched roof's faces over `outer` (its slopes' foot at the walls'
@@ -107,10 +112,10 @@ impl Creases<'_> {
                 let Some(other) = other.map(|k| k + i + 1) else {
                     continue;
                 };
-                let (kind, slope) = match (upright[i], upright[other]) {
+                let (kind, slope, beyond) = match (upright[i], upright[other]) {
                     (true, true) => continue,
-                    (true, false) => (Kind::Rake(*edge), other),
-                    (false, true) => (Kind::Rake(self.faces[other].1), i),
+                    (true, false) => (Kind::Rake(*edge), other, other),
+                    (false, true) => (Kind::Rake(self.faces[other].1), i, i),
                     (false, false) => {
                         // A step off the crease into this face: the roof
                         // there is this face's plane, the lower of the two
@@ -123,9 +128,9 @@ impl Creases<'_> {
                             continue;
                         }
                         if here < there {
-                            (Kind::Ridge, i)
+                            (Kind::Ridge, i, other)
                         } else {
-                            (Kind::Valley, i)
+                            (Kind::Valley, i, other)
                         }
                     }
                 };
@@ -137,10 +142,33 @@ impl Creases<'_> {
                     ends: [a, b],
                     kind,
                     face: slope,
+                    other: beyond,
                 });
             }
         }
         out
+    }
+
+    /// How steeply the roof falls away from `crease` (on the roof's top
+    /// from `a` to `b`, either way along it) on the way's right and on its
+    /// left: the slope on each side (`face` and `other`), by which side of
+    /// the line its middle is.
+    fn falls_beside(&self, crease: &Crease, a: Vec3, b: Vec3) -> [f64; 2] {
+        let right = (b - a).cross(Vec3::Y);
+        let side = |face: usize| {
+            let middle = self.faces[face].0.iter().map(|c| c.0).sum::<Vec2>() / 3.0;
+            let off = middle - Vec2::new(a.x, a.z);
+            off.x * right.x + off.y * right.z > 0.0
+        };
+        let (one, two) = (self.fall(crease.face, a, b), self.fall(crease.other, a, b));
+        if crease.other == crease.face {
+            return [one, one];
+        }
+        if side(crease.face) || !side(crease.other) {
+            [one, two]
+        } else {
+            [two, one]
+        }
     }
 
     /// How steeply the sloping triangle `face` (in `faces`) falls away
@@ -174,9 +202,11 @@ impl Creases<'_> {
             return;
         }
         let creases = self.creases();
-        // Joined into runs, each with how steeply its first stretch's
-        // slope falls away from it.
-        let runs = |kind: Kind| -> Vec<(Vec<Vec3>, bool, f64)> {
+        // Joined into runs, each with how steeply the slopes fall away
+        // from each of its stretches, on its right and on its left
+        // (walking along the run): a saltbox's two sides fall unlike, and
+        // a hip less steeply than the ridge it runs on from.
+        let runs = |kind: Kind| -> Vec<(Vec<Vec3>, bool, Vec<[f64; 2]>)> {
             let chosen: Vec<&Crease> = creases.iter().filter(|c| c.kind == kind).collect();
             let lines: Vec<(Vec3, Vec3)> = chosen
                 .iter()
@@ -186,59 +216,75 @@ impl Creases<'_> {
                 .into_iter()
                 .filter(|(points, _)| points.len() >= 2)
                 .map(|(points, closed)| {
-                    let (a, b) = (points[0], points[1]);
-                    let fall = chosen
-                        .iter()
-                        .zip(&lines)
-                        .find(|(_, (p, q))| {
-                            (p.distance(a) < 0.01 && q.distance(b) < 0.01)
-                                || (p.distance(b) < 0.01 && q.distance(a) < 0.01)
+                    let stretches = if closed {
+                        points.len()
+                    } else {
+                        points.len() - 1
+                    };
+                    let falls = (0..stretches)
+                        .filter_map(|k| {
+                            let (a, b) = (points[k], points[(k + 1) % points.len()]);
+                            let (crease, _) = chosen.iter().zip(&lines).find(|(_, (p, q))| {
+                                (p.distance(a) < 0.01 && q.distance(b) < 0.01)
+                                    || (p.distance(b) < 0.01 && q.distance(a) < 0.01)
+                            })?;
+                            Some(self.falls_beside(crease, a, b))
                         })
-                        .map_or(self.profile.rise_at(0.0) as f64, |(c, _)| {
-                            self.fall(c.face, a, b)
-                        });
-                    (points, closed, fall)
+                        .collect();
+                    (points, closed, falls)
                 })
                 .collect()
         };
+        // The steepest (or least steep) fall on each side along a run.
+        let most = |falls: &[[f64; 2]], pick: fn(f64, f64) -> f64, none: f64| -> [f64; 2] {
+            [0, 1].map(|side| falls.iter().map(|f| f[side]).reduce(pick).unwrap_or(none))
+        };
+        let level = self.profile.rise_at(0.0) as f64;
         let how = |closed: bool| Sweep {
             closed,
             ..sweeps::open()
         };
         // Roofing materials: a covering has ridge and hip caps of its own.
         if roof.ridge_caps && !roof.covering.caps_ridges() {
-            for (points, closed, fall) in runs(Kind::Ridge) {
-                // A shallow upside-down V on the crease, its wings lying
-                // on the slopes.
+            for (points, closed, falls) in runs(Kind::Ridge) {
+                // A shallow upside-down V over the crease, each wing as
+                // steep as the steepest slope under it along the run, so
+                // it lies on both slopes or is seated a little into them
+                // (where one falls less steeply), never open to the sky
+                // under its edges; the whole cap sunk `CAP_SEAT` into the
+                // roof besides, so its wings' undersides are under the
+                // slopes' tops, not on them (no flicker, no daylight).
                 let (w, t) = (CAP.0 as f64, CAP.1 as f64);
-                let drop = w * fall;
+                let [right, left] = most(&falls, f64::max, level);
                 let cap = [
                     (0.0, 0.0),
-                    (w, -drop),
-                    (w, -drop + t),
+                    (w, -w * right),
+                    (w, -w * right + t),
                     (0.0, t),
-                    (-w, -drop + t),
-                    (-w, -drop),
+                    (-w, -w * left + t),
+                    (-w, -w * left),
                 ]
                 .map(|(x, y)| DVec2::new(x, y));
-                let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
+                let path: Vec<Vec3> = points.iter().map(|p| *p - Vec3::Y * CAP_SEAT).collect();
                 out.extend(sweeps::swept("RidgeCap", &cap, &path, &how(closed), look));
             }
         }
         if roof.flashing {
             // Painted to match the roof.
             let metal = part(Material::Metal, roof.color, 0.0);
-            for (points, closed, fall) in runs(Kind::Valley) {
-                // A V lying in the valley, its wings up the slopes.
+            for (points, closed, falls) in runs(Kind::Valley) {
+                // A V lying in the valley, each wing up the slope on its
+                // side, as steep as the least steep of them along the run,
+                // so it never stands off a slope.
                 let (w, t) = (FLASHING.0 as f64, FLASHING.1 as f64);
-                let lift = w * fall;
+                let [right, left] = most(&falls, f64::min, level);
                 let sheet = [
                     (0.0, 0.0),
-                    (w, lift),
-                    (w, lift + t),
+                    (w, w * right),
+                    (w, w * right + t),
                     (0.0, t),
-                    (-w, lift + t),
-                    (-w, lift),
+                    (-w, w * left + t),
+                    (-w, w * left),
                 ]
                 .map(|(x, y)| DVec2::new(x, y));
                 let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();

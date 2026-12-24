@@ -624,6 +624,7 @@ fn a_local_script_reads_and_changes_how_someone_moves_in_a_headset() {
         s.XRSnapAngle = 500
         s.XRTurnSpeed = 90
         s.XRSeated = true
+        s.XRHandGuides = false
         s.XRMoveHand = nil
         print(s.XRMoveMode.Name, s.XRSnapAngle, s.XRMoveHand.Name)
         print(pcall(function() s.XRMoveMode = 'Flying' end))
@@ -645,6 +646,7 @@ fn a_local_script_reads_and_changes_how_someone_moves_in_a_headset() {
             snap_degrees: 90.0,
             turn_speed: 90.0,
             seated: true,
+            hand_guides: false,
             ..XrSettings::default()
         })
     );

@@ -100,6 +100,10 @@ impl Kept for Settings {
                 .get("seated")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(new.seated),
+            hand_guides: json
+                .get("hand_guides")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(new.hand_guides),
         }
     }
 
@@ -115,6 +119,7 @@ impl Kept for Settings {
             "vignette": self.vignette.name(),
             "move_hand": self.move_hand.name(),
             "seated": self.seated,
+            "hand_guides": self.hand_guides,
         });
         serde_json::to_string_pretty(&json).unwrap_or_default()
     }
@@ -406,6 +411,12 @@ impl Mover {
     /// arriving, a snap turn): seconds and strength, once.
     pub(crate) fn take_buzz(&mut self) -> Option<(f32, f32)> {
         self.buzz.take()
+    }
+
+    /// Whether a teleport stood the body somewhere that hasn't been taken
+    /// yet ([`Mover::take_landed`]).
+    pub(crate) fn has_landed(&self) -> bool {
+        self.landed.is_some()
     }
 
     /// Where a teleport stood the body's feet, once.
@@ -869,8 +880,11 @@ mod tests {
             vignette: Vignette::Strong,
             move_hand: Hand::Right,
             seated: true,
+            hand_guides: false,
         };
         assert_eq!(Settings::from_json(&chosen.to_json()), chosen);
+        // A file from before the hand guides keeps them on.
+        assert!(Settings::from_json(r#"{"seated": true}"#).hand_guides);
         // Each value stands alone: one wrong one doesn't lose the rest.
         let mixed = Settings::from_json(
             r#"{"move": "Fly", "turn": "Smooth", "reach": 900, "snap_degrees": "wide"}"#,

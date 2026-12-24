@@ -1027,6 +1027,8 @@ declare extern type UserGameSettings with
 	XRMoveHand: EnumXRHand
 	--- Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
 	XRSeated: boolean
+	--- Whether a see-through hand beside each of the player's bare hands shows the gestures that hand can make (pinch to click, teleport, turn, the palm menu), each until it has been done three times. True by default; nil goes back to true.
+	XRHandGuides: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -6372,6 +6374,8 @@ declare extern type SplinePoint extends Instance with
 	InTangent: Vector3
 	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
+	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
+	Elevation: any
 	[string]: any
 end
 
@@ -7281,6 +7285,12 @@ declare extern type FaceControls extends Instance with
 	Tongue_Up: number
 	--- Curls the tongue's tip down, 0 to 1.
 	Tongue_Down: number
+	--- Presses the lips together and tight, 0 to 1, as in determination or holding something back.
+	Mouth_Press: number
+	--- Pushes the chin up into the lower lip, 0 to 1, so the lower lip pushes up and out, as in a pout or holding back tears.
+	Chin_Raise: number
+	--- Draws the neck's cords tight, 0 to 1, as in terror or strain.
+	Neck_Tense: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
@@ -8189,7 +8199,7 @@ declare extern type Cloth extends Instance with
 	[string]: any
 end
 
---- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+--- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body, and fold where the body bends it. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. A character's tops and bottoms get one when they're put on (untick Enabled to turn it off). Every device simulates its own, for the 8 garments nearest the camera within 40 units; the others only follow the body. It moves only while the game runs.
 declare extern type ClothSimulation extends Instance with
 	--- When false the garment is drawn moving with the body only, as it is without a ClothSimulation.
 	Enabled: boolean
@@ -8201,6 +8211,8 @@ declare extern type ClothSimulation extends Instance with
 	Damping: number
 	--- When true (the default) the Workspace's GlobalWind blows the loose cloth.
 	WindAffected: boolean
+	--- From 0 to 1: how deep the folds are that the cloth makes where the body squeezes it, such as inside a bent elbow or knee, or at the waist when the character bends. At 0 it makes none. The default is 1, as deep as real cloth folds to take up what's squeezed. Tight cloth folds too, though it doesn't swing.
+	Folds: number
 	[string]: any
 end
 
@@ -8518,10 +8530,14 @@ declare extern type ScatterRule extends Instance with
 	Randomness: number
 	--- Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 	AvoidRadius: number
+	--- Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
+	GatherRadius: number
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
 	--- If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
 	Floats: boolean
+	--- Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
+	ShoreWidth: number
 	--- Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each is its own size times a random number between X and Y. (0.85, 1.15) by default.
@@ -9062,6 +9078,7 @@ declare extern type PlanRoof extends Instance with
 	GableAccent: string
 	--- How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.
 	GableAccentWidth: number
+	--- What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.
 	Covering: any
 	[string]: any
 end

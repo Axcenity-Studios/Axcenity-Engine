@@ -156,6 +156,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLights",
         items: &["None", "Arm", "Lantern"],
     },
+    // What holds a road up from a SplinePoint to the next.
+    PropertyEnum {
+        name: "RoadElevation",
+        items: &crate::spline::Elevation::NAMES,
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",

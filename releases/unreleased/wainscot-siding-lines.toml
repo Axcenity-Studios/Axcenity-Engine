@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plans: 3D brick and stone, chair-height wainscoting, clean wall tops"
+details = "Brick, fieldstone and board-formed concrete walls now have real depth: each brick and stone stands out of its mortar where the texture draws it. Wainscoting stops at chair height (0.91 m) with painted drywall above it. Lap siding and shingles show their courses from across a street. Wall tops and outside corners no longer flicker."
+features = ["editor.floor-plans"]
+prs = [1345]

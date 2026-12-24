@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Faces that read: 49 built-in expressions, and the human base's face shapes finished"
+details = "The human base's face now has a shape for every standard control but the tongue's: the brows draw up at the inner ends for worry and together for anger, the cheeks lift under the eyes in a smile, the cheeks puff, and the mouth and jaw move to a side and forward. Squinting raises the lower lid instead of dropping the upper one, so a smile or a laugh no longer shuts the eyes, and the teeth are a warm ivory with the inside of the mouth darker the deeper it goes, where they used to look grey and blue. Three standard controls are new (Mouth_Press, Chin_Raise and Neck_Tense), and the built-in expressions go from 15 to 49 (adding Contempt, Pain, Exhausted, Disappointed, Proud, Embarrassed, Thoughtful, Bored, Awestruck, Sneaky, Skeptical, Terrified, Paranoid, Shocked, Grief, Menacing, Suspicious, Relieved, Guilty, Resolute, Pleading, Dazed, Wincing, Straining, Panting, Screaming, Smirk, Concentrating, Yawning, Shivering, Pouting, EyeRoll, Winking and Disbelief), with the first 15 retuned. Character Studio's Expressions page shows them all, with sliders for the new controls."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = [1334]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

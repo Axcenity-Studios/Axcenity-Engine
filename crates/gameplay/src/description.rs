@@ -18,7 +18,9 @@
 //! - the **parts** it wears are MeshParts inside the `Body` (the base
 //!   model's eyes, teeth, brows and lashes, then one per item), which
 //!   follow its pose and live shapes (`anim`'s followers); a part on a
-//!   socket hangs from it (`anim`'s sockets);
+//!   socket hangs from it (`anim`'s sockets); a top or a bottom gets a
+//!   `ClothSimulation` named `Cloth` if it has none, so it folds and swings
+//!   as cloth ([`CLOTH_SLOTS`]);
 //! - **attributes** on the `Body` (`BodyHeight`, …) are `anim`'s body
 //!   sliders; a `Body` with no Animator gets one, which poses it at rest
 //!   so its parts are placed on it even when nothing plays;
@@ -430,6 +432,9 @@ pub fn apply_description(
             let _ = world.set_name(attachment, socket);
             let _ = world.set_parent(attachment, Some(instance));
         }
+        if wears_cloth(part) {
+            give_cloth(world, instance);
+        }
         parts.push(instance);
     }
     for (leftover, _) in worn {
@@ -639,6 +644,36 @@ fn text_property(world: &World, instance: InstanceId, name: &str) -> String {
 /// A MeshPart inside `body` for a worn part: it takes its pose and place
 /// from the body, and doesn't collide, so the controller's root part stays
 /// the body.
+/// The slots whose garments are simulated as cloth ([`give_cloth`]): the
+/// ones that fold and swing as the body moves. Underwear, legwear, shoes,
+/// gloves, hats and hair only follow the body.
+pub const CLOTH_SLOTS: &[&str] = &["top", "bottom"];
+
+/// Whether `part` is a garment of [`CLOTH_SLOTS`].
+fn wears_cloth(part: &ResolvedPart) -> bool {
+    part.item.is_some()
+        && part
+            .slot
+            .as_deref()
+            .is_some_and(|slot| CLOTH_SLOTS.contains(&slot))
+}
+
+/// Puts a `ClothSimulation` named `Cloth` in `garment` if it has none, so
+/// it folds and swings as the character moves (`anim`'s `garment_cloth`).
+/// One already in it is left as it is: unticking its Enabled is how a
+/// game turns it off.
+fn give_cloth(world: &mut World, garment: InstanceId) {
+    let has = children_of(world, garment).into_iter().any(|child| {
+        world
+            .get(child)
+            .is_some_and(|child| child.class() == ClassName::ClothSimulation)
+    });
+    if !has && let Ok(cloth) = world.create(ClassName::ClothSimulation) {
+        let _ = world.set_name(cloth, "Cloth");
+        let _ = world.set_parent(cloth, Some(garment));
+    }
+}
+
 fn new_part(world: &mut World, body: InstanceId) -> Option<InstanceId> {
     let part = world.create(ClassName::MeshPart).ok()?;
     for name in ["CanCollide", "CanQuery", "CanTouch"] {

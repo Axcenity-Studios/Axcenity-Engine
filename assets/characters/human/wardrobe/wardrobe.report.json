@@ -28,8 +28,22 @@
    "hidden_faces": 0
   },
   {
-   "id": "makehuman/female-casualsuit01",
-   "label": "T-shirt and jeans",
+   "id": "makehuman/female-casualsuit01-jeans",
+   "label": "Blue jeans",
+   "name": "female_casualsuit01",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 2197,
+   "shapes": 75,
+   "hidden_faces": 2688,
+   "split_from": "makehuman/female-casualsuit01"
+  },
+  {
+   "id": "makehuman/female-casualsuit01-tshirt",
+   "label": "Blue T-shirt",
    "name": "female_casualsuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -38,24 +52,26 @@
    "slot": "top",
    "corners": 2197,
    "shapes": 75,
-   "hidden_faces": 2688
+   "hidden_faces": 2688,
+   "split_from": "makehuman/female-casualsuit01"
   },
   {
-   "id": "makehuman/female-casualsuit02",
-   "label": "Female casualsuit02",
+   "id": "makehuman/female-casualsuit02-shorts",
+   "label": "Faded jean shorts",
    "name": "female_casualsuit02",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
    "url": "http://www.makehumancommunity.org",
    "pack": "makehuman_system_assets",
-   "slot": "top",
+   "slot": "bottom",
    "corners": 2876,
    "shapes": 75,
-   "hidden_faces": 1686
+   "hidden_faces": 1686,
+   "split_from": "makehuman/female-casualsuit02"
   },
   {
-   "id": "makehuman/female-elegantsuit01",
-   "label": "Female elegantsuit01",
+   "id": "makehuman/female-elegantsuit01-blouse",
+   "label": "Striped blouse",
    "name": "female_elegantsuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -64,11 +80,40 @@
    "slot": "top",
    "corners": 2205,
    "shapes": 75,
-   "hidden_faces": 2505
+   "hidden_faces": 2505,
+   "split_from": "makehuman/female-elegantsuit01"
   },
   {
-   "id": "makehuman/female-sportsuit01",
-   "label": "Female sportsuit01",
+   "id": "makehuman/female-elegantsuit01-skirt",
+   "label": "Grey pencil skirt",
+   "name": "female_elegantsuit01",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 2205,
+   "shapes": 75,
+   "hidden_faces": 2505,
+   "split_from": "makehuman/female-elegantsuit01"
+  },
+  {
+   "id": "makehuman/female-sportsuit01-leggings",
+   "label": "Black leggings",
+   "name": "female_sportsuit01",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 1797,
+   "shapes": 75,
+   "hidden_faces": 1932,
+   "split_from": "makehuman/female-sportsuit01"
+  },
+  {
+   "id": "makehuman/female-sportsuit01-top",
+   "label": "Blue crop top",
    "name": "female_sportsuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -77,11 +122,26 @@
    "slot": "top",
    "corners": 1797,
    "shapes": 75,
-   "hidden_faces": 1932
+   "hidden_faces": 1932,
+   "split_from": "makehuman/female-sportsuit01"
   },
   {
-   "id": "makehuman/male-casualsuit01",
-   "label": "Shirt and jeans",
+   "id": "makehuman/male-casualsuit01-jeans",
+   "label": "Dark jeans and belt",
+   "name": "male_casualsuit01",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 8426,
+   "shapes": 75,
+   "hidden_faces": 3364,
+   "split_from": "makehuman/male-casualsuit01"
+  },
+  {
+   "id": "makehuman/male-casualsuit01-shirt",
+   "label": "Navy shirt, tucked in",
    "name": "male_casualsuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -90,11 +150,12 @@
    "slot": "top",
    "corners": 8426,
    "shapes": 75,
-   "hidden_faces": 3364
+   "hidden_faces": 3364,
+   "split_from": "makehuman/male-casualsuit01"
   },
   {
-   "id": "makehuman/male-casualsuit02",
-   "label": "Male casualsuit02",
+   "id": "makehuman/male-casualsuit02-top",
+   "label": "Blue long-sleeved top",
    "name": "male_casualsuit02",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -103,11 +164,26 @@
    "slot": "top",
    "corners": 2136,
    "shapes": 75,
-   "hidden_faces": 3206
+   "hidden_faces": 3206,
+   "split_from": "makehuman/male-casualsuit02"
   },
   {
-   "id": "makehuman/male-casualsuit03",
-   "label": "Male casualsuit03",
+   "id": "makehuman/male-casualsuit03-jeans",
+   "label": "Blue jeans",
+   "name": "male_casualsuit02",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 2136,
+   "shapes": 75,
+   "hidden_faces": 3206,
+   "split_from": "makehuman/male-casualsuit02"
+  },
+  {
+   "id": "makehuman/male-casualsuit03-shirt",
+   "label": "Striped shirt",
    "name": "male_casualsuit03",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -116,11 +192,12 @@
    "slot": "top",
    "corners": 2499,
    "shapes": 75,
-   "hidden_faces": 3206
+   "hidden_faces": 3206,
+   "split_from": "makehuman/male-casualsuit03"
   },
   {
-   "id": "makehuman/male-casualsuit04",
-   "label": "Male casualsuit04",
+   "id": "makehuman/male-casualsuit04-tshirt",
+   "label": "Layered T-shirt",
    "name": "male_casualsuit04",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -129,11 +206,12 @@
    "slot": "top",
    "corners": 1696,
    "shapes": 75,
-   "hidden_faces": 2486
+   "hidden_faces": 2486,
+   "split_from": "makehuman/male-casualsuit04"
   },
   {
-   "id": "makehuman/male-casualsuit05",
-   "label": "Male casualsuit05",
+   "id": "makehuman/male-casualsuit05-jacket",
+   "label": "Jacket over a striped shirt",
    "name": "male_casualsuit05",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -142,11 +220,12 @@
    "slot": "top",
    "corners": 3195,
    "shapes": 75,
-   "hidden_faces": 3206
+   "hidden_faces": 3206,
+   "split_from": "makehuman/male-casualsuit05"
   },
   {
-   "id": "makehuman/male-casualsuit06",
-   "label": "Male casualsuit06",
+   "id": "makehuman/male-casualsuit06-tshirt",
+   "label": "Grey T-shirt",
    "name": "male_casualsuit06",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -155,11 +234,12 @@
    "slot": "top",
    "corners": 3708,
    "shapes": 75,
-   "hidden_faces": 2486
+   "hidden_faces": 2486,
+   "split_from": "makehuman/male-casualsuit06"
   },
   {
-   "id": "makehuman/male-elegantsuit01",
-   "label": "Male elegantsuit01",
+   "id": "makehuman/male-elegantsuit01-jacket",
+   "label": "Suit jacket and tie",
    "name": "male_elegantsuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
@@ -168,20 +248,36 @@
    "slot": "top",
    "corners": 7613,
    "shapes": 75,
-   "hidden_faces": 3374
+   "hidden_faces": 3374,
+   "split_from": "makehuman/male-elegantsuit01"
   },
   {
-   "id": "makehuman/male-worksuit01",
-   "label": "Male worksuit01",
+   "id": "makehuman/male-elegantsuit01-trousers",
+   "label": "Suit trousers",
+   "name": "male_elegantsuit01",
+   "licence": "CC0",
+   "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "bottom",
+   "corners": 7613,
+   "shapes": 75,
+   "hidden_faces": 3374,
+   "split_from": "makehuman/male-elegantsuit01"
+  },
+  {
+   "id": "makehuman/male-worksuit01-overalls",
+   "label": "Bib overalls",
    "name": "male_worksuit01",
    "licence": "CC0",
    "author": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)",
    "url": "http://www.makehumancommunity.org",
    "pack": "makehuman_system_assets",
-   "slot": "top",
+   "slot": "bottom",
    "corners": 3763,
    "shapes": 81,
-   "hidden_faces": 2810
+   "hidden_faces": 2810,
+   "split_from": "makehuman/male-worksuit01"
   },
   {
    "id": "makehuman/shoes01",

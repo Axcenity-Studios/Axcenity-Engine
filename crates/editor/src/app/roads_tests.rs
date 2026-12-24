@@ -308,3 +308,51 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
         );
     }
 }
+
+#[test]
+fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it() {
+    use axcenity_core::spline::Elevation;
+    let (mut app, terrain) = sloped_ground();
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 10.0;
+    let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
+    let before = ground_at(&app, terrain, 0.0, 0.0);
+    let path = app.draw_road(PathPreset::Road, &points).unwrap();
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let ids = crate::splines::points(&app.world, spline);
+    // A Road may climb 12%, so 10 up ramps over about 83 units: a point
+    // added where each ramp tops out, those held up by the bridge.
+    assert_eq!(ids.len(), 4);
+    let elevations: Vec<Elevation> = ids
+        .iter()
+        .map(|&id| Elevation::of(&app.world, id))
+        .collect();
+    assert_eq!(
+        elevations,
+        [
+            Elevation::Ground,
+            Elevation::Bridge,
+            Elevation::Bridge,
+            Elevation::Ground
+        ]
+    );
+    let top = app.world.get(ids[1]).unwrap().property("Position").unwrap();
+    let top = top.as_vector3().unwrap();
+    assert!((top.x - (-100.0 + 10.0 / 0.12)).abs() < 0.01, "{top:?}");
+    // 10 over the ground the clicks were on, that far along.
+    let ground_there = 10.0 + (top.x + 100.0) * 0.1;
+    assert!((top.y - (ground_there + 10.0)).abs() < 0.01, "{top:?}");
+    // Apply left the ground under the middle as it was.
+    assert!((ground_at(&app, terrain, 0.0, 0.0) - before).abs() < 1e-3);
+    // The tab with Bridge picked, for a look.
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-panel-bridge.png"),
+            egui::vec2(260.0, 700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}

@@ -3086,6 +3086,8 @@ mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
 #[cfg(test)]
+mod panel_gallery;
+#[cfg(test)]
 mod welcome_tests;
 
 #[cfg(test)]

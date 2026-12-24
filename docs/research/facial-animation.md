@@ -34,9 +34,16 @@ The control names are the spec's, used as-is for blend shape names on Axcenity c
 | --- | --- |
 | Eyes | Blink_Left, Blink_Right, Eye_Closed_Left, Eye_Closed_Right, Eye_Squint_Left, Eye_Squint_Right, Eye_Wide_Left, Eye_Wide_Right, Eye_Look_Up, Eye_Look_Down, Eye_Look_Left, Eye_Look_Right |
 | Eyebrows | Brow_Raise_Left, Brow_Raise_Right, Brow_Lower_Left, Brow_Lower_Right, Brow_Inward_Left, Brow_Inward_Right |
-| Mouth and lips | Mouth_Smile_Left, Mouth_Smile_Right, Mouth_Frown_Left, Mouth_Frown_Right, Mouth_Open, Mouth_Wide, Mouth_Narrow, Mouth_Pucker, Mouth_Left, Mouth_Right, Upper_Lip_Raise, Lower_Lip_Lower, Upper_Lip_Raise_Left, Upper_Lip_Raise_Right, Lower_Lip_Lower_Left, Lower_Lip_Lower_Right, Lip_Corner_Pull_Left, Lip_Corner_Pull_Right |
+| Mouth and lips | Mouth_Smile_Left, Mouth_Smile_Right, Mouth_Frown_Left, Mouth_Frown_Right, Mouth_Open, Mouth_Wide, Mouth_Narrow, Mouth_Pucker, Mouth_Left, Mouth_Right, Upper_Lip_Raise, Lower_Lip_Lower, Upper_Lip_Raise_Left, Upper_Lip_Raise_Right, Lower_Lip_Lower_Left, Lower_Lip_Lower_Right, Lip_Corner_Pull_Left, Lip_Corner_Pull_Right, Mouth_Press, Chin_Raise |
 | Cheeks and nose | Cheek_Raise_Left, Cheek_Raise_Right, Cheek_Puff, Nose_Sneer_Left, Nose_Sneer_Right |
 | Jaw and tongue | Jaw_Open, Jaw_Forward, Jaw_Left, Jaw_Right, Tongue_Out, Tongue_Up, Tongue_Down |
+| Neck | Neck_Tense |
+
+`Mouth_Press`, `Chin_Raise` and `Neck_Tense` came on 2026-12-23 (Paul's four sheets of 48 expressions: determination, pouting and terror need them) and go after the first 48, so the indices sent over the network keep their meaning. ARKit models play the first two (`mouthPressLeft` and `mouthPressRight`, `mouthShrugLower`).
+
+### The built-in expressions
+
+49 (`anim::BUILT_IN_EXPRESSIONS`, `crates/anim/faces/expressions/`): the spec's 15 (Neutral, Happy, Sad, Angry, Surprised, Confused, Worried, Excited, Frustrated, Disgusted, Fearful, Laughing, Crying, Determined, Sleepy) and, since 2026-12-23, the rest of Paul's sheets: Contempt, Pain, Exhausted, Disappointed, Proud, Embarrassed, Thoughtful, Bored, Awestruck, Sneaky, Skeptical, Terrified, Paranoid, Shocked, Grief, Menacing, Suspicious, Relieved, Guilty, Resolute, Pleading, Dazed, Wincing, Straining, Panting, Screaming, Smirk, Concentrating, Yawning, Shivering, Pouting, EyeRoll (the sheets' Rolling Eyes), Winking and Disbelief. The sheets' Disgust and Fear are the spec's Disgusted and Fearful. Each is still: a yawn, a pant or a shiver is the face at its height, and a game moves it with a clip or `SetExpression`'s intensity. Smirk and Winking are one-sided (Asymmetry turns them the other way), Contempt, Skeptical and Suspicious a little.
 
 Eye_Look_* are per face; per-eye gaze (independent eyes) comes from the procedural gaze layer, which aims each eye bone at the target itself.
 

@@ -139,7 +139,9 @@ def write():
             json.dump(data, f, indent=2)
             f.write("\n")
     for file in os.listdir(FOLDER):  # a preset this no longer writes doesn't stay
-        if file.endswith(".preset.json") and file[:-len(".preset.json")] not in made:
+        # (the outfits' are `split_outfits.py`'s)
+        if file.endswith(".preset.json") and file[:-len(".preset.json")] not in made \
+                and not file.startswith("outfit-"):
             os.remove(os.path.join(FOLDER, file))
     return len(made)
 
