@@ -84,6 +84,12 @@ pub struct PathSettings {
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
     /// instead of its Spline's.
     pub follow_ground: bool,
+    /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
+    /// each side's (right, then left) wall's back, units from the line:
+    /// past it Apply holds the ground up where it's higher than the road,
+    /// for the wall to keep back. Not read from the path by
+    /// [`of`](Self::of): who applies the road sets it.
+    pub walls: [Option<f32>; 2],
 }
 
 /// What a TerrainPath lays on the ground.
@@ -185,6 +191,7 @@ impl PathSettings {
             crosswalks: on("Crosswalks"),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
+            walls: [None; 2],
         })
     }
 }
@@ -713,7 +720,12 @@ pub fn apply_line_held(
             let index = z * size_x + x;
             let was = (data.heights()[index], data.paint()[index]);
             let mut height = was.0;
-            if shape == Shape::Skirted {
+            // Behind a retaining wall, ground higher than the road stays.
+            let walled = wall_behind(path, &line, segment, at, away)
+                .is_some_and(|_| placement.world_y(height) > y);
+            if walled {
+                // Left for the wall to hold back.
+            } else if shape == Shape::Skirted {
                 if path.flatten {
                     let edge = y + path.ground_offset(away.min(half));
                     let ground = placement.world_y(height);
@@ -763,6 +775,32 @@ pub fn apply_line_held(
     data.clamp_heights_in(rect);
     applied.samples = set.len();
     applied
+}
+
+/// The back of the retaining wall on the side of `line` that world `at`
+/// is on (nearest its stretch from point `segment`), if `at` is `away`
+/// units out, behind it.
+fn wall_behind(
+    path: &PathSettings,
+    line: &[Vec3],
+    segment: usize,
+    at: Vec2,
+    away: f32,
+) -> Option<f32> {
+    if path.walls.iter().all(Option::is_none) || line.len() < 2 {
+        return None;
+    }
+    let a = line[segment.min(line.len() - 2)];
+    let b = line[segment.min(line.len() - 2) + 1];
+    let way = Vec2::new(b.x - a.x, b.z - a.z);
+    // The road's right is (-Z, X) of its way, as its pieces' profiles are.
+    let right = Vec2::new(-way.y, way.x);
+    let side = if (at - Vec2::new(a.x, a.z)).dot(right) >= 0.0 {
+        0
+    } else {
+        1
+    };
+    path.walls[side].filter(|&back| away >= back)
 }
 
 /// Takes `data`'s painted foliage off `path`'s strip along `line`, thinning

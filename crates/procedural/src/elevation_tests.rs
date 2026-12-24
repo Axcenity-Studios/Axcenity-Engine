@@ -188,3 +188,50 @@ fn an_embankment_fills_the_ground_with_sloped_sides_and_a_bridge_leaves_it() {
         }
     }
 }
+
+#[test]
+fn apply_holds_the_ground_up_behind_a_retaining_wall() {
+    let mut world = World::new();
+    // Flat at 10 on the road's left (-Z), climbing on its right (+Z) from
+    // 12 units out.
+    let land = flat(&mut world);
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..129 {
+        for x in 0..129 {
+            let wz = z as f32 * 2.0 - 128.0;
+            heights[z * 129 + x] = (10.0 + (wz - 12.0).max(0.0) * 0.8) / 100.0;
+        }
+    }
+    world.set_terrain(land, Arc::new(data));
+    let path = road(
+        &mut world,
+        &[(-100.0, 10.0, 0.0, "Ground"), (100.0, 10.0, 0.0, "Ground")],
+        20.0,
+    );
+    set(&mut world, path, "Falloff", Value::Number(8.0));
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let apply = |world: &World, walls: bool| {
+        let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        if walls {
+            settings.walls = [Some(12.9), Some(12.9)];
+        }
+        let (line, held) = road_line_held(world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+        data
+    };
+    let ground = |data: &TerrainData, z: f32| placement.ground_y(data, 0.0, z).unwrap();
+    let before = TerrainData::clone(world.terrain(land).unwrap());
+    // Without walls the falloff blends the bank down towards the road.
+    let open = apply(&world, false);
+    assert!(ground(&open, 14.0) < ground(&before, 14.0) - 0.5);
+    // With them, the bank behind the wall's back stays where it was, and
+    // the flat side (no higher than the road) is shaped as before.
+    let walled = apply(&world, true);
+    assert!((ground(&walled, 14.0) - ground(&before, 14.0)).abs() < 1e-3);
+    assert!((ground(&walled, -16.0) - ground(&open, -16.0)).abs() < 1e-3);
+    // In front of the wall the road's ground is laid as before.
+    assert!((ground(&walled, 4.0) - ground(&open, 4.0)).abs() < 1e-3);
+}
