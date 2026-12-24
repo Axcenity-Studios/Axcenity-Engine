@@ -1324,3 +1324,32 @@ fn a_streets_surface_and_curbs_mark_where_water_gathers_lowest_at_the_curb() {
     let (edge, _) = crate::roads::lowness(&plain, 10.0, 0.0);
     assert!((edge - 0.5).abs() < 1e-6, "{edge}");
 }
+
+#[test]
+fn a_worn_road_skids_round_its_sharp_corner_and_only_there() {
+    use crate::wear_decals::WearDecal;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // Along X, a sharp corner at the origin, then along Z.
+    let corner = road(
+        &mut world,
+        &[(-150.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 150.0)],
+    );
+    street(&mut world, corner);
+    set(&mut world, corner, "Wear", Value::Number(1.0));
+    Generators::default().update(&mut world, &assets);
+    let skids: Vec<Vec3> = made(&world, corner)
+        .into_iter()
+        .filter(|(name, _)| name == "Wear")
+        .filter_map(|(_, id)| {
+            let texture = world.get(id)?.property("Texture").and_then(Value::as_str)?;
+            (WearDecal::from_picture(texture)?.0 == WearDecal::BendSkids)
+                .then(|| vector(&world, id, "Position"))
+        })
+        .collect();
+    assert!(!skids.is_empty());
+    // Round the corner, not down the straights either side of it.
+    for at in &skids {
+        assert!(at.x > -90.0 && at.z < 90.0, "{at}");
+    }
+}

@@ -62,6 +62,7 @@ pub enum WearDecal {
     Crosswalk,
     SkidMarks,
     WheelRuts,
+    BendSkids,
     Burnout,
     OilStain,
     GravelDrift,
@@ -124,7 +125,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 21] = [
+    pub const ALL: [WearDecal; 22] = [
         WearDecal::AsphaltCracks,
         WearDecal::AlligatorCracks,
         WearDecal::SealedCracks,
@@ -138,6 +139,7 @@ impl WearDecal {
         WearDecal::Crosswalk,
         WearDecal::SkidMarks,
         WearDecal::WheelRuts,
+        WearDecal::BendSkids,
         WearDecal::Burnout,
         WearDecal::OilStain,
         WearDecal::GravelDrift,
@@ -164,6 +166,7 @@ impl WearDecal {
             WearDecal::Crosswalk => "Crosswalk",
             WearDecal::SkidMarks => "SkidMarks",
             WearDecal::WheelRuts => "WheelRuts",
+            WearDecal::BendSkids => "BendSkids",
             WearDecal::Burnout => "Burnout",
             WearDecal::OilStain => "OilStain",
             WearDecal::GravelDrift => "GravelDrift",
@@ -191,6 +194,7 @@ impl WearDecal {
             | WearDecal::Crosswalk
             | WearDecal::SkidMarks
             | WearDecal::WheelRuts
+            | WearDecal::BendSkids
             | WearDecal::Burnout
             | WearDecal::OilStain => WearGroup::PaintAndRubber,
             WearDecal::GravelDrift
@@ -218,6 +222,7 @@ impl WearDecal {
             WearDecal::Crosswalk => "Faded crosswalk",
             WearDecal::SkidMarks => "Skid marks",
             WearDecal::WheelRuts => "Worn wheel paths",
+            WearDecal::BendSkids => "Skids round a bend",
             WearDecal::Burnout => "Burnout marks",
             WearDecal::OilStain => "Oil stain",
             WearDecal::GravelDrift => "Gravel and sand drift",
@@ -276,6 +281,11 @@ impl WearDecal {
             WearDecal::SkidMarks => {
                 "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
+            }
+            WearDecal::BendSkids => {
+                "Tyres sliding wide round a bend, 2.6 m of two broad scuffed bands 1.55 m \
+                 apart, striped at a slant, the outer one darker, fading at both ends \
+                 so they chain round a curve."
             }
             WearDecal::WheelRuts => {
                 "A lane's two wheel paths worn darker and smoother by traffic, 6 m long \
@@ -365,6 +375,7 @@ impl WearDecal {
             WearDecal::YellowLine => [4.0, 0.45],
             WearDecal::SkidMarks => [6.0, 2.4],
             WearDecal::WheelRuts => [6.0, 2.8],
+            WearDecal::BendSkids => [2.6, 2.6],
             WearDecal::Burnout => [4.0, 4.0],
             WearDecal::OilStain => [1.8, 1.8],
             WearDecal::GravelDrift | WearDecal::VehicleDebris => [2.5, 2.5],
@@ -392,7 +403,7 @@ impl WearDecal {
             WearDecal::ColdPatch => 0.02,
             WearDecal::TrenchPatch => 0.03,
             WearDecal::WhiteLine | WearDecal::YellowLine | WearDecal::Crosswalk => 0.006,
-            WearDecal::SkidMarks | WearDecal::Burnout => 0.0,
+            WearDecal::SkidMarks | WearDecal::BendSkids | WearDecal::Burnout => 0.0,
             WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
             WearDecal::GravelDrift => 0.01,
@@ -459,6 +470,7 @@ impl WearDecal {
                 | WearDecal::Crosswalk
                 | WearDecal::SkidMarks
                 | WearDecal::WheelRuts
+                | WearDecal::BendSkids
                 | WearDecal::CurbGravel
                 | WearDecal::CurbLeaves
                 | WearDecal::CurbLitter
@@ -599,6 +611,7 @@ impl WearDecal {
             WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
             WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
             WearDecal::WheelRuts => markings::wheel_ruts(&mut canvas, grounds, depth),
+            WearDecal::BendSkids => markings::bend_skids(&mut canvas, grounds),
             WearDecal::Burnout => markings::burnout(&mut canvas, grounds),
             WearDecal::OilStain => markings::oil_stain(&mut canvas, grounds),
             WearDecal::GravelDrift => litter::gravel_drift(&mut canvas, grounds),
@@ -1224,6 +1237,190 @@ pub fn fewer_skids(placed: Vec<PlacedWear>, share: f32, seed: u64) -> Vec<Placed
         .collect()
 }
 
+/// Metres behind a stop line that the first waiting car's engine drips,
+/// and from one waiting car's to the next's.
+const FIRST_CAR: f32 = 1.8;
+const CAR_GAP: f32 = 6.5;
+
+/// Oil dripped where cars wait at a road's stop lines: each stop line's
+/// middle and the way out of the junction along the road, sloping with
+/// it, in `stops`; the road's lanes' middles `lanes` units out from its
+/// centre (left below 0, so the lanes coming in to a stop line are the
+/// ones above 0, on the left of the way out). A few [`WearDecal::OilStain`]s
+/// under each waiting car's engine down each lane coming in, the first
+/// car's nearly always, the cars queued behind more often the more
+/// `amount` (0 to 1). The same `seed` drips the same way.
+pub fn stop_drips(
+    stops: &[(Vec3, Vec3)],
+    lanes: &[f32],
+    amount: f32,
+    seed: u64,
+) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 {
+        return placed;
+    }
+    let decal = WearDecal::OilStain;
+    for (stop, &(point, out)) in stops.iter().enumerate() {
+        let out = out.normalize_or(Vec3::Z);
+        let across = out.cross(Vec3::Y).normalize_or(Vec3::X);
+        let up = across.cross(out).normalize_or(Vec3::Y);
+        let stop_seed = seed ^ (stop as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for (lane, &middle) in lanes.iter().filter(|&&m| m > 0.0).enumerate() {
+            let mut rng = Rng::new(stop_seed, lane as u64);
+            let in_lane = point - across * middle;
+            for car in 0..3 {
+                let chance = if car == 0 {
+                    0.35 + 0.65 * amount
+                } else {
+                    amount * 0.75f32.powi(car)
+                };
+                if rng.unit() >= chance {
+                    break;
+                }
+                let back =
+                    (FIRST_CAR + CAR_GAP * car as f32 + rng.range(-0.4, 0.4)) * UNITS_A_METRE;
+                let drops = 1 + rng.below(2) + usize::from(rng.unit() < amount);
+                for _ in 0..drops {
+                    let at = in_lane
+                        + out * (back + rng.range(-0.5, 0.5) * UNITS_A_METRE)
+                        + across * (rng.range(-0.3, 0.3) * UNITS_A_METRE);
+                    let turn = Quat::from_axis_angle(up, rng.range(0.0, std::f32::consts::TAU));
+                    let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                    placed.push(PlacedWear {
+                        decal,
+                        seed: look,
+                        position: at,
+                        orientation: orientation_on(up, turn * out),
+                        scale: rng.range(0.55, 1.0) * if car == 0 { 1.0 } else { 0.85 },
+                    });
+                }
+            }
+        }
+    }
+    placed
+}
+
+/// Metres across the circle a road's bend follows below which it's sharp
+/// enough for cars to slide wide round it, and metres either side of a
+/// point over which its bend is measured.
+const SHARP_BEND: f32 = 30.0;
+const BEND_SPAN: f32 = 6.0;
+/// Radians a bend's skids turn from one straight piece to the next.
+const BEND_STEP: f32 = 0.05;
+
+/// Skids round the sharp bends of a road through `line`, its lanes'
+/// middles `lanes` units out from its centre, each `lane_width` wide:
+/// down some of a bend's lanes, a chain of [`WearDecal::BendSkids`]
+/// following the curve from a little before it to just after, drifting
+/// out towards the bend's outside through its middle, as a car does that
+/// took it too fast. More of the bends have them, in more lanes, the more
+/// `amount` (0 to 1). The same `seed` gives the same skids.
+pub fn bend_skids(
+    line: &[Vec3],
+    lanes: &[f32],
+    lane_width: f32,
+    amount: f32,
+    seed: u64,
+) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    let decal = WearDecal::BendSkids;
+    let [length, across] = decal.size();
+    if line.len() < 3
+        || amount <= 0.0
+        || lanes.is_empty()
+        || lane_width.is_nan()
+        || lane_width < across * 0.6
+    {
+        return placed;
+    }
+    let mut lengths = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    lengths.push(0.0);
+    for pair in line.windows(2) {
+        total += pair[0].distance(pair[1]);
+        lengths.push(total);
+    }
+    let span = BEND_SPAN * UNITS_A_METRE;
+    if total < 2.0 * span {
+        return placed;
+    }
+    let turn_at = |distance: f32| turn_rate(line, &lengths, distance, span);
+    let sharp = 1.0 / (SHARP_BEND * UNITS_A_METRE);
+    // Each sharp stretch: where it starts and ends, and which way it turns.
+    let mut bends: Vec<(f32, f32, f32)> = Vec::new();
+    let step = UNITS_A_METRE;
+    let samples = (total / step).floor() as usize;
+    for k in 0..=samples {
+        let distance = k as f32 * step;
+        let turn = turn_at(distance);
+        if turn.abs() < sharp {
+            continue;
+        }
+        let way = turn.signum();
+        match bends.last_mut() {
+            Some((_, end, last)) if *last == way && distance - *end <= step * 1.5 => {
+                *end = distance
+            }
+            _ => bends.push((distance, distance, way)),
+        }
+    }
+    for (bend, &(start, end, way)) in bends.iter().enumerate() {
+        let mut rng = Rng::new(seed, bend as u64);
+        if rng.unit() >= 0.3 + 0.6 * amount {
+            continue;
+        }
+        // From a little before the bend, where the car started to slide,
+        // to just after it, where it caught it.
+        let from = (start - 4.0 * UNITS_A_METRE).max(0.0);
+        let to = (end + 2.0 * UNITS_A_METRE).min(total);
+        let first = rng.below(lanes.len());
+        for (lane, &middle) in lanes.iter().enumerate() {
+            if lane != first && rng.unit() >= 0.15 + 0.3 * amount {
+                continue;
+            }
+            // One car's skids: the same look all the way round.
+            let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+            let (first_at, last_at) = (
+                from + length / 2.0,
+                (to - length / 2.0).max(from + length / 2.0),
+            );
+            let mut distance = first_at;
+            loop {
+                let (at, along) = point_along(line, &lengths, distance);
+                let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                let up = right.cross(along).normalize_or(Vec3::Y);
+                // Out towards the bend's outside (left when it turns
+                // right), most through its middle.
+                let through = ((distance - from) / (to - from).max(1e-3)).clamp(0.0, 1.0);
+                let drift = 0.25 * lane_width * (std::f32::consts::PI * through).sin();
+                let outside = right * -way;
+                placed.push(PlacedWear {
+                    decal,
+                    seed: look,
+                    position: at + right * middle + outside * drift,
+                    // The picture's top (its darker, outer tyre) lies to
+                    // the right of its width: turned to the outside.
+                    orientation: orientation_on(up, along * -way),
+                    scale: 1.0,
+                });
+                if distance >= last_at {
+                    break;
+                }
+                // Each piece is straight, so the tighter the curve the
+                // closer they lie, turning no more than about 3 degrees
+                // from one to the next.
+                let tight = turn_at(distance).abs().max(1e-4);
+                let step = (BEND_STEP / tight).clamp(0.15 * length, 0.6 * length);
+                distance = (distance + step).min(last_at);
+            }
+        }
+    }
+    placed
+}
+
 #[cfg(test)]
 mod tests {
     use axcenity_core::{ClassName, World};
@@ -1542,6 +1739,107 @@ mod tests {
                 wear.position
             );
         }
+    }
+
+    #[test]
+    fn cars_waiting_at_a_stop_line_drip_oil_down_the_lanes_coming_in() {
+        // A stop line across a road at the origin, its way out +Z: the
+        // lane coming in is at +X (on the left of the way out).
+        let stops = [(Vec3::ZERO, Vec3::Z)];
+        let lanes = [-5.0, 5.0];
+        let placed = stop_drips(&stops, &lanes, 0.8, 3);
+        assert!(!placed.is_empty());
+        for wear in &placed {
+            assert_eq!(wear.decal, WearDecal::OilStain);
+            let at = wear.position;
+            assert!((at.x - 5.0).abs() <= 0.31 * UNITS_A_METRE, "{at}");
+            // Behind the line, under one of up to three queued cars.
+            let back = at.z / UNITS_A_METRE;
+            assert!(
+                back > FIRST_CAR - 1.0 && back < FIRST_CAR + 2.0 * CAR_GAP + 1.0,
+                "{at}"
+            );
+            assert!(wear.scale <= 1.0);
+        }
+        // Nearly every stop line has its first car's drips; more queue
+        // the more worn; the same seed, the same drips.
+        let many: Vec<(Vec3, Vec3)> = (0..40)
+            .map(|k| (Vec3::new(k as f32 * 100.0, 0.0, 0.0), Vec3::Z))
+            .collect();
+        let first = |amount: f32| {
+            let drips = stop_drips(&many, &lanes, amount, 9);
+            many.iter()
+                .filter(|(point, _)| {
+                    drips.iter().any(|w| {
+                        (w.position.x - point.x - 5.0).abs() < 2.0
+                            && w.position.z < 4.0 * UNITS_A_METRE
+                    })
+                })
+                .count()
+        };
+        assert!(first(0.6) >= 30, "{}", first(0.6));
+        let light = stop_drips(&many, &lanes, 0.2, 9).len();
+        let heavy = stop_drips(&many, &lanes, 1.0, 9).len();
+        assert!(heavy > light, "{light} {heavy}");
+        assert_eq!(placed, stop_drips(&stops, &lanes, 0.8, 3));
+        assert!(stop_drips(&stops, &lanes, 0.0, 3).is_empty());
+    }
+
+    #[test]
+    fn cars_skid_wide_round_a_sharp_bend_but_not_down_a_straight() {
+        // Along +X, then a right-hand quarter turn 20 m round (its middle
+        // at +Z), then on along +Z.
+        let radius = 20.0 * UNITS_A_METRE;
+        let centre = Vec3::new(0.0, 0.0, radius);
+        let mut line: Vec<Vec3> = (0..60)
+            .map(|k| Vec3::new(k as f32 - 60.0, 0.0, 0.0))
+            .collect();
+        let steps = (radius * std::f32::consts::FRAC_PI_2).ceil() as usize;
+        for k in 0..=steps {
+            let angle = std::f32::consts::FRAC_PI_2 * k as f32 / steps as f32;
+            line.push(centre + Vec3::new(angle.sin(), 0.0, -angle.cos()) * radius);
+        }
+        line.extend((1..60).map(|k| Vec3::new(radius, 0.0, radius + k as f32)));
+        let lanes = [-5.0, 5.0];
+        let placed: Vec<PlacedWear> = (0..6)
+            .flat_map(|seed| bend_skids(&line, &lanes, 10.0, 1.0, seed))
+            .collect();
+        assert!(!placed.is_empty());
+        for wear in &placed {
+            assert_eq!(wear.decal, WearDecal::BendSkids);
+            // Round the bend, in a lane, drifted no further out than a
+            // quarter lane.
+            let out = wear.position - centre;
+            let reach = out.length();
+            assert!(
+                reach > radius - 5.0 - 0.1 && reach < radius + 5.0 + 2.6,
+                "{} {reach}",
+                wear.position
+            );
+            assert!(
+                out.x > -12.0 * UNITS_A_METRE && out.z < 12.0 * UNITS_A_METRE,
+                "{}",
+                wear.position
+            );
+            // The darker, outer tyre (the picture's top, right of its
+            // width) towards the bend's outside.
+            let (width_along, normal) = wear.axes();
+            let top = width_along.cross(Vec3::Y);
+            assert!(normal.y > 0.99);
+            assert!(
+                top.dot(out.normalize()) > 0.5,
+                "{width_along} at {}",
+                wear.position
+            );
+        }
+        // Down a straight, no skids; the same seed, the same skids.
+        let straight = [Vec3::new(-100.0, 0.0, 0.0), Vec3::new(100.0, 0.0, 0.0)];
+        assert!(bend_skids(&straight, &lanes, 10.0, 1.0, 1).is_empty());
+        assert_eq!(
+            bend_skids(&line, &lanes, 10.0, 1.0, 2),
+            bend_skids(&line, &lanes, 10.0, 1.0, 2)
+        );
+        assert!(bend_skids(&line, &lanes, 10.0, 0.0, 2).is_empty());
     }
 
     #[test]

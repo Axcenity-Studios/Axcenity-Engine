@@ -239,7 +239,7 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
     let mut rng = Rng::new(canvas.salt(), 22);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let (w, h) = (canvas.width_m(), canvas.height_m());
-    let track = 1.55;
+    let track = TRACK;
     let middle = h / 2.0 + rng.range(-0.1, 0.1);
     // A swerve: the car slides sideways a little as it skids.
     let swerve = rng.range(-0.35, 0.35);
@@ -290,6 +290,89 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
                 })
                 .collect();
             rubber(canvas, &mut rng, &path, 0.1, 0.45);
+        }
+    }
+}
+
+/// Metres between a car's left and right tyres, as its skids lie.
+const TRACK: f32 = 1.55;
+
+/// A car's tyres sliding wide round a bend: two broad, scuffed bands of
+/// rubber a car's track apart, striped across at a slant by the tread
+/// scraping sideways, the outer tyre's (the picture's top, carrying the
+/// car's weight) darker, with a crisp outer edge and a feathered inner
+/// one. They run the decal's whole width, fading in and out at its ends,
+/// so a bend's skids chain from one to the next.
+pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 27);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let middle = h / 2.0;
+    // How hard this car slid. A bend chains the same look piece after
+    // piece, so it varies only a little down its length (more would
+    // repeat as dashes).
+    let hard = rng.range(0.6, 1.0);
+    let patchy = canvas.noise_along(0.25, 3, 2.0, 0.0);
+    let scuffs = canvas.noise(0.05, 2);
+    let rubber_color = srgb(18, 17, 16);
+    struct Track {
+        centre: f32,
+        half: f32,
+        dark: f32,
+        slant: f32,
+        spacing: f32,
+        seed: u64,
+    }
+    let mut tracks = Vec::new();
+    // Now and then a second car's fainter pair beside the first.
+    let cars = 1 + usize::from(rng.unit() < 0.35);
+    for car in 0..cars {
+        let shift = if car == 0 { 0.0 } else { rng.range(0.2, 0.45) };
+        let faint = if car == 0 { 1.0 } else { rng.range(0.4, 0.6) };
+        // The tread scrapes sideways, so its stripes cross the band.
+        let slant = rng.range(0.45, 0.8);
+        for (outer, side) in [(true, -1.0f32), (false, 1.0)] {
+            tracks.push(Track {
+                centre: middle + side * TRACK / 2.0 + shift + rng.range(-0.015, 0.015),
+                half: rng.range(0.11, 0.17),
+                dark: faint * hard * if outer { 1.0 } else { rng.range(0.5, 0.7) },
+                slant: slant + rng.range(-0.08, 0.08),
+                spacing: rng.range(0.03, 0.05),
+                seed: rng.next(),
+            });
+        }
+    }
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        // Faded in and out over the ends, so neighbours overlap smoothly.
+        let ends = smooth(0.0, 0.8, p.x) * smooth(w, w - 0.8, p.x);
+        if ends <= 0.0 {
+            continue;
+        }
+        for track in &tracks {
+            // Each band wanders a touch (little, so pieces chained round a
+            // bend line up) and swells where the slide bit harder.
+            let wander = 0.015 * (fbm(p.x / 1.8, 0.0, 2, track.seed) - 0.5) * 2.0;
+            let swell = 0.92 + 0.12 * fbm(p.x / 0.9, 3.0, 2, track.seed);
+            let half = track.half * swell;
+            // Signed across the band, the outside (the top) below 0.
+            let s = (p.y - track.centre - wander) / half;
+            if s.abs() >= 1.0 {
+                continue;
+            }
+            let across = smooth(-1.0, -0.8, s) * smooth(1.0, 0.1, s);
+            let (sin, cos) = track.slant.sin_cos();
+            let phase = (p.x * cos + p.y * sin) / track.spacing
+                + 2.0 * fbm(p.x / 0.3, p.y / 0.3, 2, track.seed ^ 1);
+            let stripe = 0.6 + 0.4 * (phase * TAU).sin().abs().powf(0.6);
+            let a = track.dark
+                * ends
+                * across
+                * stripe
+                * (0.78 + 0.3 * patchy[i]).min(1.0)
+                * (0.8 + 0.3 * scuffs[i]);
+            canvas.paint(i, (1.35 * a).min(0.9), rubber_color, 0.5);
+            canvas.detail[i] *= 1.0 - 0.45 * a;
         }
     }
 }
