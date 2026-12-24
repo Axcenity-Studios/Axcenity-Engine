@@ -149,6 +149,9 @@ pub struct ImportDialog {
     pub materials: Vec<MaterialMaps>,
     /// The maps as found, to tell when they've been changed.
     found: Vec<MaterialMaps>,
+    /// What the materials were given from maps beside the file that it
+    /// doesn't name (a scanned asset's), for the Materials tab to say.
+    pub maps_found: Vec<axcenity_assets::MapsFound>,
     /// The file's skeleton and takes, and the clips to make, if it's animated.
     pub animation: Option<AnimationImport>,
     /// True for a file with only animation in it (nothing to draw): only
@@ -209,6 +212,7 @@ impl ImportDialog {
             pick_objects: meshes > 1,
             found: materials.clone(),
             materials,
+            maps_found: Vec::new(),
             animation: None,
             animation_only: false,
             package: None,

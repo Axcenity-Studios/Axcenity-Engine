@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Scanned models pick up the texture maps that come beside them"
+details = "A scanned asset (Megascans, Poly Haven and the like) often comes as a model whose material links no textures, with its maps as loose files beside it: Rock_4K_BaseColor.jpg, Rock_4K_Normal.jpg and so on. Importing such a model now gives its material those maps by their names, and copies them with it, so it arrives textured in one step. One map of each kind is used (roughness over gloss, displacement over bump; the specular workflow's gloss and specular only without a roughness map; cavity maps are left out), and the Import dialog's Materials tab says which maps it found and why it left any out."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
