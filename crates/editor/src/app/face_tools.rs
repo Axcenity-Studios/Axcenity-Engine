@@ -73,7 +73,9 @@ impl EditorApp {
         self.pull_tool = None;
         self.face_tool = None;
         self.guide_tool = None;
+        self.road_tool = None;
         self.viewport.pull.stop();
+        self.viewport.road_tool.stop();
         self.viewport.guide_tool.stop();
         self.viewport.face_tool.stop();
         self.viewport.sketch.anywhere = false;

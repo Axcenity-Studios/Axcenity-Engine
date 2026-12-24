@@ -155,6 +155,7 @@ fn sketch_with_plate(app: &mut EditorApp) -> (InstanceId, InstanceId, InstanceId
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let sketch = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {
@@ -254,6 +255,7 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
         app.sketch_action(SketchAction::Place {
             origin: Vec3::new(4.0, 1.0, 2.0),
             turn: Quat::IDENTITY,
+            reach: 8.0,
         });
         let sketch = app.selected.unwrap();
         app.sketch_action(SketchAction::AddProfile {
@@ -384,4 +386,123 @@ fn a_shape_drawn_anywhere_is_a_flat_sketch_on_that_face_in_one_step_ready_to_pul
             .all_below(app.world.workspace(), |c| c == ClassName::Sketch)
             .is_empty()
     );
+}
+
+#[test]
+fn the_extrude_arrow_pulls_its_solids_top_in_one_undo_step_without_the_pull_tool() {
+    let mut app = EditorApp::new(None);
+    let (_, _, extrude) = sketch_with_plate(&mut app);
+    assert!(app.pull_tool.is_none());
+    let steps = app.history.step_numbers().0.len();
+    let face = crate::viewport::pull::far_cap(&app.world, extrude).unwrap();
+    app.sketch_action(SketchAction::PullCap {
+        face,
+        distance: 1.5,
+    });
+    assert_eq!(number(&app, extrude, "Distance"), 5.5);
+    assert_eq!(app.history.step_numbers().0.len(), steps + 1);
+    app.undo();
+    assert_eq!(number(&app, extrude, "Distance"), 4.0);
+}
+
+#[test]
+fn dragging_the_arrow_down_through_its_sketch_into_a_part_makes_it_a_cut() {
+    let parent =
+        std::env::temp_dir().join(format!("axcenity-editor-arrow-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Arrow Cut").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let wall = block(&mut app, Vec3::new(4.0, 0.5, 2.0), Vec3::new(6.0, 1.0, 6.0));
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(4.0, 1.0, 2.0),
+        turn: Quat::IDENTITY,
+        reach: 3.0,
+    });
+    let sketch = app.selected.unwrap();
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+    });
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.generate_frame();
+    app.history.seal();
+    // Up (4 tall) and a little more stays a solid.
+    let face = crate::viewport::pull::far_cap(&app.world, extrude).unwrap();
+    assert!(!crate::viewport::pull::turns_into_cut(
+        &app.world, extrude, 5.0
+    ));
+    // Pushed 4.5 down, the top ends half a unit into the block: a Cut.
+    assert!(crate::viewport::pull::turns_into_cut(
+        &app.world, extrude, -0.5
+    ));
+    app.sketch_action(SketchAction::PullCap {
+        face,
+        distance: -4.5,
+    });
+    assert_eq!(number(&app, extrude, "Distance"), -0.5);
+    assert!(axcenity_procedural::sketch::is_cut(
+        app.world.get(extrude).unwrap()
+    ));
+    let union = app.world.get(wall).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(union).unwrap().class(),
+        ClassName::UnionOperation
+    );
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Cut Extrude into what's under it")
+    );
+    // One step back: a solid again, and the block whole.
+    app.undo();
+    assert_eq!(number(&app, extrude, "Distance"), 4.0);
+    assert!(!axcenity_procedural::sketch::is_cut(
+        app.world.get(extrude).unwrap()
+    ));
+    assert_eq!(app.world.get(wall).unwrap().parent(), Some(workspace));
+    let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn an_extrude_pushed_down_over_empty_ground_stays_a_solid() {
+    let mut app = EditorApp::new(None);
+    let (_, _, extrude) = sketch_with_plate(&mut app);
+    // The plate's sketch is on the ground with nothing under it.
+    assert!(!crate::viewport::pull::turns_into_cut(
+        &app.world, extrude, -2.0
+    ));
+}
+
+#[test]
+fn the_taper_ring_and_rounding_arrow_each_change_the_extrude_in_one_undo_step() {
+    let mut app = EditorApp::new(None);
+    let (_, _, extrude) = sketch_with_plate(&mut app);
+    let steps = app.history.step_numbers().0.len();
+    let cap = crate::viewport::pull::far_cap(&app.world, extrude).unwrap();
+    let handles = crate::viewport::sketch::edge_handles_of(&app.world, extrude, &cap);
+    assert_eq!(handles, 2);
+    app.sketch_action(SketchAction::SetExtrude {
+        extrude,
+        edits: vec![
+            (
+                "Edges",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "ExtrudeEdges".into(),
+                    item: "Fillet".into(),
+                }),
+            ),
+            ("EdgeSize", Value::Number(0.5)),
+        ],
+    });
+    assert_eq!(number(&app, extrude, "EdgeSize"), 0.5);
+    assert_eq!(app.history.step_numbers().0.len(), steps + 1);
+    app.undo();
+    assert!(matches!(
+        app.world.get(extrude).unwrap().property("Edges"),
+        Some(Value::EnumItem(e)) if e.item == "Sharp"
+    ));
 }

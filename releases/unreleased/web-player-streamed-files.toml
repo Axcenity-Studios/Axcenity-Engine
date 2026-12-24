@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "player"
+title = "Web games start sooner"
+details = "A game built for the web downloads about a third less before it starts (about 15.5 MB compressed instead of 24 MB). The built-in fonts and material photos now come after the engine, while the game starts: for the first moments text can show in the default font and photographed materials such as brick or wood plain, then they fill in."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

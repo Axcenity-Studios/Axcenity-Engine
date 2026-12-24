@@ -192,6 +192,9 @@ every set: CC0 1.0 Universal
   mud_color.jpg, mud_height_rough_ao.jpg, mud_normal.jpg.
 - Gravel Ground 01 by Rob Tuytel (https://polyhaven.com/a/gravel_ground_01):
   gravel_color.jpg, gravel_height_rough_ao.jpg, gravel_normal.jpg.
+- Dry Decay Leaves by Amal Kumar (https://polyhaven.com/a/dry_decay_leaves):
+  leaf_litter_color.jpg, leaf_litter_height_rough_ao.jpg,
+  leaf_litter_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -240,6 +243,115 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   riverstone_normal.jpg.
 - Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
   moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
+
+Ground plants
+-------------
+assets/plants/ (built into the editor's Terrain Studio and written into
+projects with the biomes' scatter rules that place them) are built by
+bake.py from Poly Haven's 1K models and maps (https://polyhaven.com) and
+ambientCG's 1K scans by Lennart Demes (https://ambientcg.com): fronds,
+leaves and moss laid out into new plants, recoloured to measured albedo.
+Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- FernSmall.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
+- Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
+- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
+  (https://polyhaven.com/a/shrub_sorrel_01).
+
+Wall finishes
+-------------
+assets/finishes/ (built into the editor and written into a project when a
+floor plan uses one) are baked by bake.py: eleven from ambientCG's 1K and 2K
+JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour, OpenGL
+normal, roughness and ambient occlusion maps; the wood shingles, subway
+tile, both wallpapers and the wainscoting drawn by the script itself, and
+the concrete's form joints and tie holes drawn over its photo. Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
+  brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
+- WoodSiding009 by Lennart Demes (https://ambientcg.com/a/WoodSiding009):
+  lap_siding_color.jpg, lap_siding_normal.jpg, lap_siding_rough_ao.jpg.
+- WoodSiding005 by Lennart Demes (https://ambientcg.com/a/WoodSiding005):
+  board_and_batten_color.jpg, board_and_batten_normal.jpg,
+  board_and_batten_rough_ao.jpg.
+- Bricks102 by Lennart Demes (https://ambientcg.com/a/Bricks102):
+  fieldstone_color.jpg, fieldstone_normal.jpg, fieldstone_rough_ao.jpg.
+- Plaster003 by Lennart Demes (https://ambientcg.com/a/Plaster003):
+  stucco_color.jpg, stucco_normal.jpg, stucco_rough_ao.jpg.
+- Concrete017 by Lennart Demes (https://ambientcg.com/a/Concrete017):
+  concrete_color.jpg, concrete_normal.jpg, concrete_rough_ao.jpg.
+- CorrugatedSteel007A by Lennart Demes
+  (https://ambientcg.com/a/CorrugatedSteel007A): metal_cladding_color.jpg,
+  metal_cladding_normal.jpg, metal_cladding_rough_ao.jpg.
+- PaintedPlaster017 by Lennart Demes
+  (https://ambientcg.com/a/PaintedPlaster017): drywall_color.jpg,
+  drywall_normal.jpg, drywall_rough_ao.jpg.
+- Bricks090 by Lennart Demes (https://ambientcg.com/a/Bricks090):
+  old_brick_color.jpg, old_brick_normal.jpg, old_brick_rough_ao.jpg.
+- WoodFloor040 by Lennart Demes (https://ambientcg.com/a/WoodFloor040):
+  wood_paneling_color.jpg, wood_paneling_normal.jpg,
+  wood_paneling_rough_ao.jpg.
+- Plaster005 by Lennart Demes (https://ambientcg.com/a/Plaster005):
+  venetian_plaster_color.jpg, venetian_plaster_normal.jpg,
+  venetian_plaster_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wood_shingles_color.jpg, wood_shingles_normal.jpg,
+  wood_shingles_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
+  floral_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  geometric_wallpaper_color.jpg, geometric_wallpaper_normal.jpg,
+  geometric_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wainscoting_color.jpg, wainscoting_normal.jpg, wainscoting_rough_ao.jpg.
+
+Wear decals
+-----------
+assets/decals/ (built into the editor and written into a project when one is
+used) are baked by bake.py: shapes drawn from seeded noise (cracks, a patch,
+worn paint, tracks, a stain, curb debris, a trail) mask Poly Haven's 2K
+scans (https://polyhaven.com) into a colour picture, an OpenGL normal map, a
+roughness map and a height map each. TireMarks and OilStain are drawn from
+noise alone. Licence of every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Asphalt 04 by Jenelle van Heerden, Sergej Majboroda
+  (https://polyhaven.com/a/asphalt_04): AsphaltCracks_*, PatchedPothole_*.
+- Clean Asphalt by Dimitrios Savva (https://polyhaven.com/a/clean_asphalt):
+  WornLanePaint_*.
+- Concrete Floor Worn 001 by Dimitrios Savva, Rico Cilliers
+  (https://polyhaven.com/a/concrete_floor_worn_001): ConcreteCracks_*.
+- Tarred Gravel by Dimitrios Savva (https://polyhaven.com/a/tarred_gravel):
+  PatchedPothole_*.
+- Concrete Debris by Amal Kumar (https://polyhaven.com/a/concrete_debris):
+  ConcreteCracks_*, CurbGravel_*.
+- Dry Decay Leaves by Amal Kumar (https://polyhaven.com/a/dry_decay_leaves):
+  CurbLeaves_*.
+- Dirt by Charlotte Baglioni (https://polyhaven.com/a/dirt): CurbLeaves_*,
+  DirtTrail_*.
+- Brown Mud 02 by Rob Tuytel (https://polyhaven.com/a/brown_mud_02):
+  DirtTrail_*.
+
+Road surface photographs
+------------------------
+assets/roads/textures/ (built into the editor and written into a project
+with the material file of a road's asphalt surface) are baked by bake.py
+from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL
+normal map, and roughness and ambient occlusion packed into one. Licence:
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- Clean Asphalt by Dimitrios Savva (https://polyhaven.com/a/clean_asphalt):
+  asphalt_color.jpg, asphalt_normal.jpg, asphalt_rough_ao.jpg.
 
 Footstep sounds
 ---------------

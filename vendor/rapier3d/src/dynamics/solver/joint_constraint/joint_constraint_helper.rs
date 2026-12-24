@@ -630,8 +630,12 @@ impl<N: ScalarType> JointConstraintHelper<N> {
     ) -> JointConstraint<N, LANES> {
         #[cfg(feature = "dim2")]
         let ang_jac = N::AngVector::one();
+        // AXCENITY PATCH (vendor/README.md): a motor reads its angle and
+        // pushes along it as the limit rows do (`angle_parts`,
+        // `angle_gradient`), so a spring toward a target off one axis (a
+        // ragdoll's driven hip) pulls straight toward it.
         #[cfg(feature = "dim3")]
-        let ang_jac = self.basis.column(_motor_axis).into();
+        let ang_jac = self.angle_gradient(_motor_axis).into();
 
         let mut rhs_wo_bias = N::zero();
         if motor_params.erp_inv_dt != N::zero() {
@@ -644,9 +648,8 @@ impl<N: ScalarType> JointConstraintHelper<N> {
 
             #[cfg(feature = "dim3")]
             {
-                // Clamp the component from -1.0 to 1.0 to account for slight imprecision
-                let clamped_err = self.ang_err.imag()[_motor_axis].simd_clamp(-N::one(), N::one());
-                ang_dist = clamped_err.simd_asin() * N::splat(2.0);
+                let (sin, cos) = self.angle_parts(_motor_axis);
+                ang_dist = sin.simd_atan2(cos) * N::splat(2.0);
             }
 
             let target_ang = motor_params.target_pos;

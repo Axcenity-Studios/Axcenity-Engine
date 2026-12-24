@@ -92,6 +92,7 @@ pub fn build_draw_list_posed(
         blends: &terrain.blends,
         unseen: &terrain.unseen,
         aging,
+        label_parts: terrain.label_parts,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -215,6 +216,8 @@ pub(crate) struct InstanceFrame<'a> {
     pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
     /// What the world's Weatherings do to the parts they age.
     pub(crate) aging: &'a crate::aging::AgingScopes,
+    /// Every part's items get its ID ([`TerrainCache::label_parts`]).
+    pub(crate) label_parts: bool,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -247,6 +250,7 @@ pub(crate) fn add_instance(
         blends,
         unseen: _,
         aging,
+        label_parts,
     } = *frame;
     let first_item = items.len();
     match instance.class() {
@@ -335,6 +339,12 @@ pub(crate) fn add_instance(
     {
         for (piece, item) in items[first_item..].iter_mut().enumerate() {
             item.decal_role = DecalRole::Character;
+            if item.id == 0 {
+                item.id = piece_id(id, piece);
+            }
+        }
+    } else if label_parts && instance.class().is_base_part() {
+        for (piece, item) in items[first_item..].iter_mut().enumerate() {
             if item.id == 0 {
                 item.id = piece_id(id, piece);
             }
@@ -990,6 +1000,34 @@ pub(crate) fn model_pieces(model: &Arc<Model>) -> Vec<ModelPiece> {
 /// LOD inspector: `TextureRenderer::lod_level_of`, `preview_lod`).
 pub fn item_id(id: InstanceId) -> u64 {
     draw_id(id)
+}
+
+/// The box an Instance fills in the world, as the transform that places a
+/// 1×1×1 cube round its middle: a part's own (as it's drawn and picked),
+/// or for anything else the box round every part inside it, square to the
+/// world. `None` with no parts.
+pub fn instance_box(world: &World, id: InstanceId) -> Option<Mat4> {
+    let instance = world.get(id)?;
+    if let Some((_, transform)) = part_placement(instance) {
+        return Some(transform);
+    }
+    let (low, high) = world
+        .descendants_iter(id)
+        .filter_map(|part| part_placement(world.get(part)?))
+        .flat_map(|(_, transform)| {
+            (0..8).map(move |corner| {
+                let half = |bit: i32| if corner & bit == 0 { -0.5 } else { 0.5 };
+                transform.transform_point3(Vec3::new(half(1), half(2), half(4)))
+            })
+        })
+        .fold(None, |bounds: Option<(Vec3, Vec3)>, p| {
+            Some(bounds.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
+        })?;
+    Some(Mat4::from_scale_rotation_translation(
+        (high - low).max(Vec3::splat(1e-4)),
+        Default::default(),
+        (low + high) / 2.0,
+    ))
 }
 
 /// Every [`DrawItem::id`] a part of a character can be drawn with: its

@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "physics"
+title = "Scanned models no longer stutter the frame through their collision"
+details = "A model's collision hull now keeps at most 128 corners, as other engines cap convex colliders. A detailed scanned rock's hull had nearly 2,000, and every ray and contact against it walked all of them: in clear weather the weather's sky check made a scene of scanned rocks stutter every 8th frame (about 25 ms on a fast PC). A rounded model's collision shape is a few hundredths of its size smaller in places."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

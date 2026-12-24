@@ -266,8 +266,7 @@ impl ScenePipeline {
         terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
-        let decal_pass =
-            decals::DecalPass::new(&device, &frame_layout, &white_texture.srgb, samples);
+        let decal_pass = decals::DecalPass::new(&device, &frame_layout, &white_texture, samples);
         let post = PostPasses::new(&device, color_format, capabilities.compute_shaders);
         let occlusion =
             OcclusionPasses::new(&device, [&frame_layout, &material_layout, &skinning.layout]);
@@ -307,8 +306,12 @@ impl ScenePipeline {
         });
 
         let mut font_system = FontSystem::new();
-        for data in crate::fonts::built_in_data() {
-            font_system.db_mut().load_font_data(data.to_vec());
+        let mut loaded_fonts = HashSet::new();
+        for face in crate::fonts::built_in_faces() {
+            if let Some(data) = face.bytes() {
+                font_system.db_mut().load_font_data(data.to_vec());
+                loaded_fonts.insert(crate::fonts::built_in_key(face));
+            }
         }
         let swash_cache = SwashCache::new();
         let glyph_cache = GlyphCache::new(&device);
@@ -397,7 +400,8 @@ impl ScenePipeline {
             ui_buffer,
             ui_capacity,
             font_system,
-            loaded_fonts: HashSet::new(),
+            loaded_fonts,
+            streamed_generation: axcenity_platform::streamed::generation(),
             fitted_sizes: HashMap::new(),
             swash_cache,
             text_viewport,
@@ -1682,6 +1686,7 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            instance_draws,
             terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
@@ -1695,6 +1700,9 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // Only the capture reads which draw each instance is of.
+        #[cfg(not(feature = "debug-views"))]
+        let _ = instance_draws;
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -1967,12 +1975,7 @@ impl ScenePipeline {
                 list,
                 (self.graphics.decals, &camera_view),
                 normals,
-                |key| {
-                    textures
-                        .get(&key)
-                        .and_then(|cached| cached.gpu.as_ref())
-                        .map(|gpu| &gpu.srgb)
-                },
+                |key| textures.get(&key).and_then(|cached| cached.gpu.as_ref()),
             )
         };
         // GPU particles, where compute shaders run.
@@ -3194,8 +3197,12 @@ impl ScenePipeline {
                 self,
                 &mut encoder,
                 view,
-                (&batches, &draws),
-                (view_proj, lighting),
+                (&batches, &draws, &instance_draws),
+                (
+                    view_proj,
+                    lighting,
+                    list.camera.look_at - list.camera.position,
+                ),
             );
             self.debug_views = Some(debug);
         }
@@ -4397,7 +4404,7 @@ impl ScenePipeline {
         }
         let emitter_textures = list.particle_emitters.iter().map(|e| &e.look.texture);
         let sprite_textures = list.sprites.iter().map(|s| &s.texture);
-        let decal_textures = list.decals.iter().map(|d| &d.texture);
+        let decal_textures = list.decals.iter().flat_map(decals::decal_sources);
         for source in sprite_textures
             .chain(emitter_textures)
             .chain(decal_textures)

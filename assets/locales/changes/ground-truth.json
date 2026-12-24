@@ -1,0 +1,101 @@
+{
+  "de": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Ein 16-Bit-PNG, das nummeriert, was jedes Pixel zeigt. Die JSON-Datei des Bildes sagt, welches Objekt jede Nummer ist, mit seinem Rahmen im Bild und in der Welt sowie Objektiv und Position der Kamera.",
+    "Also write": "Außerdem schreiben",
+    "As EXR": "Als EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Tiefe und Normalen als 32-Bit-Gleitkomma-EXR-Dateien statt PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "Der Abstand jedes Bildes vor der Kamera, in Metern: ein 16-Bit-PNG in Millimetern oder EXR. Der Himmel ist 0.",
+    "Object IDs": "Objekt-IDs",
+    "Which way each pixel's surface faces, in the world.": "In welche Richtung die Fläche jedes Pixels in der Welt zeigt."
+  },
+  "es": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Un PNG de 16 bits que numera lo que muestra cada píxel. El JSON del fotograma dice qué objeto es cada número, con su caja en la imagen y en el mundo, y el objetivo y la posición de la cámara.",
+    "Also write": "Escribir también",
+    "As EXR": "Como EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Profundidad y normales como archivos EXR de coma flotante de 32 bits, no PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "La distancia de cada fotograma delante de la cámara, en metros: un PNG de 16 bits en milímetros, o EXR. El cielo es 0.",
+    "Object IDs": "ID de objetos",
+    "Which way each pixel's surface faces, in the world.": "Hacia dónde mira la superficie de cada píxel, en el mundo."
+  },
+  "fr": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Un PNG 16 bits qui numérote ce que montre chaque pixel. Le JSON de l'image indique quel objet est chaque numéro, avec sa boîte dans l'image et dans le monde, ainsi que l'objectif et la position de la caméra.",
+    "Also write": "Écrire aussi",
+    "As EXR": "En EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Profondeur et normales en fichiers EXR flottants 32 bits, pas en PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "La distance devant la caméra pour chaque image, en mètres : un PNG 16 bits en millimètres, ou EXR. Le ciel vaut 0.",
+    "Object IDs": "ID d'objets",
+    "Which way each pixel's surface faces, in the world.": "L'orientation de la surface de chaque pixel, dans le monde."
+  },
+  "it": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Un PNG a 16 bit che numera ciò che mostra ogni pixel. Il JSON del fotogramma dice quale oggetto è ogni numero, con il suo riquadro nell'immagine e nel mondo, e l'obiettivo e la posizione della telecamera.",
+    "Also write": "Scrivi anche",
+    "As EXR": "Come EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Profondità e normali come file EXR in virgola mobile a 32 bit, non PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "La distanza davanti alla telecamera di ogni fotogramma, in metri: un PNG a 16 bit in millimetri, o EXR. Il cielo è 0.",
+    "Object IDs": "ID degli oggetti",
+    "Which way each pixel's surface faces, in the world.": "Verso dove è rivolta la superficie di ogni pixel, nel mondo."
+  },
+  "ja": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "各ピクセルに写るものに番号を付けた 16 ビット PNG。フレームの JSON には、各番号がどのオブジェクトか、画像内とワールド内の枠、カメラのレンズと位置が書かれます。",
+    "Also write": "追加で書き出す",
+    "As EXR": "EXR で",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "深度と法線を PNG ではなく 32 ビット浮動小数点の EXR ファイルで書き出します。",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "各フレームのカメラ前方の距離（メートル）：ミリメートル単位の 16 ビット PNG、または EXR。空は 0 です。",
+    "Object IDs": "オブジェクト ID",
+    "Which way each pixel's surface faces, in the world.": "各ピクセルの面がワールドでどちらを向いているか。"
+  },
+  "ko": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "각 픽셀에 보이는 것에 번호를 매긴 16비트 PNG입니다. 프레임의 JSON에는 각 번호가 어떤 오브젝트인지, 이미지와 월드에서의 상자, 카메라의 렌즈와 위치가 들어 있습니다.",
+    "Also write": "추가로 저장",
+    "As EXR": "EXR로",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "깊이와 노멀을 PNG 대신 32비트 부동소수점 EXR 파일로 저장합니다.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "각 프레임의 카메라 앞 거리(미터): 밀리미터 단위 16비트 PNG 또는 EXR. 하늘은 0입니다.",
+    "Object IDs": "오브젝트 ID",
+    "Which way each pixel's surface faces, in the world.": "각 픽셀의 표면이 월드에서 향하는 방향입니다."
+  },
+  "pl": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "16-bitowy PNG numerujący to, co pokazuje każdy piksel. JSON klatki mówi, jakim obiektem jest każdy numer, z jego ramką na obrazie i w świecie oraz obiektywem i pozycją kamery.",
+    "Also write": "Zapisz też",
+    "As EXR": "Jako EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Głębia i normalne jako 32-bitowe zmiennoprzecinkowe pliki EXR zamiast PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "Odległość przed kamerą w każdej klatce, w metrach: 16-bitowy PNG w milimetrach albo EXR. Niebo ma 0.",
+    "Object IDs": "ID obiektów",
+    "Which way each pixel's surface faces, in the world.": "W którą stronę zwrócona jest powierzchnia każdego piksela w świecie."
+  },
+  "pt-BR": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Um PNG de 16 bits que numera o que cada pixel mostra. O JSON do quadro diz qual objeto é cada número, com sua caixa na imagem e no mundo, e a lente e a posição da câmera.",
+    "Also write": "Gravar também",
+    "As EXR": "Como EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Profundidade e normais como arquivos EXR de ponto flutuante de 32 bits, não PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "A distância à frente da câmera em cada quadro, em metros: um PNG de 16 bits em milímetros, ou EXR. O céu é 0.",
+    "Object IDs": "IDs de objetos",
+    "Which way each pixel's surface faces, in the world.": "Para onde a superfície de cada pixel está voltada, no mundo."
+  },
+  "ru": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "16-битный PNG, нумерующий то, что показывает каждый пиксель. JSON кадра говорит, какой объект под каждым номером, с его рамкой в кадре и в мире, а также объектив и положение камеры.",
+    "Also write": "Также записать",
+    "As EXR": "В EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Глубина и нормали в 32-битных EXR-файлах с плавающей точкой, а не в PNG.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "Расстояние перед камерой в каждом кадре, в метрах: 16-битный PNG в миллиметрах или EXR. Небо — 0.",
+    "Object IDs": "ID объектов",
+    "Which way each pixel's surface faces, in the world.": "Куда в мире обращена поверхность каждого пикселя."
+  },
+  "tr": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "Her pikselin gösterdiğini numaralayan 16 bit PNG. Karenin JSON dosyası her numaranın hangi nesne olduğunu, görüntüdeki ve dünyadaki kutusunu, kameranın merceğini ve konumunu söyler.",
+    "Also write": "Ayrıca yaz",
+    "As EXR": "EXR olarak",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "Derinlik ve normaller PNG yerine 32 bit kayan noktalı EXR dosyaları olarak.",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "Her karede kameranın önündeki uzaklık, metre olarak: milimetre cinsinden 16 bit PNG ya da EXR. Gökyüzü 0'dır.",
+    "Object IDs": "Nesne kimlikleri",
+    "Which way each pixel's surface faces, in the world.": "Her pikselin yüzeyinin dünyada hangi yöne baktığı."
+  },
+  "zh-Hans": {
+    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says which object each number is, with its box in the picture and in the world, and the camera's lens and position.": "为每个像素所显示的内容编号的 16 位 PNG。该帧的 JSON 说明每个编号是哪个对象、它在画面和世界中的框，以及摄像机的镜头和位置。",
+    "Also write": "同时写出",
+    "As EXR": "存为 EXR",
+    "Depth and normals as 32-bit float EXR files, not PNG.": "深度和法线存为 32 位浮点 EXR 文件，而不是 PNG。",
+    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in millimetres, or EXR. The sky is 0.": "每帧到摄像机前方的距离，单位为米：以毫米为单位的 16 位 PNG，或 EXR。天空为 0。",
+    "Object IDs": "对象 ID",
+    "Which way each pixel's surface faces, in the world.": "每个像素所在表面在世界中的朝向。"
+  }
+}

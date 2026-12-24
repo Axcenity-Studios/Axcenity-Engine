@@ -133,6 +133,15 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // What a TerrainPath lays on the ground, and the paint down its middle.
+    PropertyEnum {
+        name: "TerrainPathSurface",
+        items: &["None", "Asphalt", "Concrete"],
+    },
+    PropertyEnum {
+        name: "TerrainPathLine",
+        items: &["None", "Dashed", "Solid", "DoubleSolid"],
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",
@@ -163,6 +172,31 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // The finish on one side of a FloorPlan's walls (world building):
+    // Default takes the room's or plan's, Plain is none.
+    PropertyEnum {
+        name: "PlanWallFinish",
+        items: &[
+            "Default",
+            "Plain",
+            "Brick",
+            "LapSiding",
+            "BoardAndBatten",
+            "Fieldstone",
+            "Stucco",
+            "WoodShingles",
+            "Concrete",
+            "MetalCladding",
+            "Drywall",
+            "FloralWallpaper",
+            "GeometricWallpaper",
+            "Wainscoting",
+            "OldBrick",
+            "WoodPaneling",
+            "SubwayTile",
+            "VenetianPlaster",
+        ],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",
@@ -171,7 +205,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // The shape of a FloorPlan's PlanRoof (world building).
     PropertyEnum {
         name: "PlanRoofShape",
-        items: &["Flat", "Shed", "Gable", "Hip"],
+        items: &[
+            "Flat",
+            "Shed",
+            "Gable",
+            "Hip",
+            "Gambrel",
+            "Mansard",
+            "Saltbox",
+            "DutchGable",
+            "ClippedGable",
+            "Pyramid",
+        ],
     },
     // A PlanColumn's shaft across (world building).
     PropertyEnum {
@@ -295,6 +340,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
+    },
+    // Where a review pin stands (engineering toolkit M9, `annotations.rs`).
+    PropertyEnum {
+        name: "AnnotationStatus",
+        items: &crate::annotations::Status::NAMES,
     },
     // How Lighting's lights are set (engineering toolkit M7, `photometry.rs`).
     PropertyEnum {

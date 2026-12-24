@@ -2033,6 +2033,18 @@ declare extern type EnumLightUnitsItems with
 	function GetEnumItems(self): { EnumLightUnits }
 end
 
+--- One choice of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatus extends EnumItem with
+end
+
+--- The choices of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatusItems with
+	Open: EnumAnnotationStatus
+	InProgress: EnumAnnotationStatus
+	Resolved: EnumAnnotationStatus
+	function GetEnumItems(self): { EnumAnnotationStatus }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2433,6 +2445,7 @@ declare extern type EnumLibrary with
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
 	LightUnits: EnumLightUnitsItems
+	AnnotationStatus: EnumAnnotationStatusItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -6374,6 +6387,8 @@ declare extern type SplineFollower extends Instance with
 	FaceAlong: boolean
 	--- If false, it stops where it is; true carries on from there.
 	Enabled: boolean
+	--- Units to the right of the curve (seen the way it's going) its parent rides, so cars keep to a lane of a road drawn down its middle and turn round into the other lane when they PingPong back. 0, on the curve, by default; negative is to the left.
+	LaneOffset: number
 	--- Fires as it gets to an end of its spline, with "End" or "Start": a Loop as it comes round to the start again, a PingPong as it turns back, and a Once as it stops.
 	Reached: Signal
 	[string]: any
@@ -6464,6 +6479,18 @@ declare extern type ProjectedDecal extends Instance with
 	IgnoreCharacters: boolean
 	--- On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.
 	OnlyOnSnow: boolean
+	--- An OpenGL normal map (green up the picture) for its bumps: cracks, grit and tread show their edges in the light. Empty (the default), it takes the surface's own shape.
+	NormalMap: string
+	--- A picture of how matte it is in each place (its red: black glossy, white matte), in place of Roughness.
+	RoughnessMap: string
+	--- A picture of how deep each place is (its red: white at the surface, black the deepest). Its hollows are shaded, and with Depth up close they sink in.
+	HeightMap: string
+	--- How matte it is, 0 (a mirror, like fresh oil) to 1 (dry dust), where there is no RoughnessMap. 0.8 by default.
+	Roughness: number
+	--- How strongly NormalMap tips the light: 0 flat, 1 (the default) as painted, up to 4.
+	NormalStrength: number
+	--- How far below the surface its HeightMap's black lies, in units: up close (within about 40 units) the picture sinks in by parallax, so a crack or a trail looks dug in. 0 (the default) keeps it flat.
+	Depth: number
 	[string]: any
 	--- @deprecated Use `Color`.
 	Color3: Color
@@ -7072,6 +7099,8 @@ declare extern type Ragdoll extends Instance with
 	GetUpFaceDownState: string
 	--- How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
 	HitReaction: number
+	--- While Enabled, how hard its joints pull toward the pose the Animator is playing under it (a powered ragdoll): 0 limp, 1 holding the pose against gravity, as stiff as the heavier side of each joint needs. Set it high as a character is hit and back to 0 as it gives way, so it falls stiffly, then slumps.
+	Strength: number
 	[string]: any
 	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
@@ -7093,6 +7122,8 @@ declare extern type IKControl extends Instance with
 	Target: Instance?
 	--- A Part or Attachment that the elbow or knee of a Position or Transform chain bends toward. With none, the limb bends the way it already bends.
 	Pole: Instance?
+	--- For a humanoid's hand or foot with no ChainRoot: when its arm or leg can't reach the Target alone, the spine bends and turns toward it within a back's limits and the hips move for the rest, while feet with no reach of their own stay where they stand (a body reaching low crouches). Off, the limb reaches alone and stops short.
+	ReachWithBody: boolean
 	--- How much of the solved pose is used, from 0 (the plain animation) to 1. A change fades in over SmoothTime.
 	Weight: number
 	--- Seconds a change in Weight or Enabled takes, and about how long the IK trails its Target. 0 follows at once.
@@ -7850,8 +7881,10 @@ declare extern type BallSocketConstraint extends Instance with
 	SwingRightAngle: number
 	--- Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
 	AngularDamping: number
-	--- Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
+	--- Pulls Attachment1's frame toward TargetOrientation from Attachment0's (lined up, unless that's set): torque per radian it's off. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
 	AngularStiffness: number
+	--- The turn (degrees, YXZ as Orientation) of Attachment1's frame from Attachment0's that AngularStiffness pulls toward: zero is lined up. Each way is read as the limits read it, so with the cone on only its twist counts. A powered Ragdoll sets it every frame to its animated pose.
+	TargetOrientation: Vector3
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
 	[string]: any
@@ -8407,6 +8440,48 @@ declare extern type VariantOverride extends Instance with
 	[string]: any
 end
 
+--- A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game.
+declare extern type Annotation extends Instance with
+	--- Where the pin is, in the world, wherever the Annotation sits in the tree.
+	Position: Vector3
+	--- The pin's turn, for the editor's Move handles; it doesn't change how the pin looks.
+	Orientation: Vector3
+	--- What the note is about, if anything: selecting the pin's object in the editor shows it.
+	Adornee: Instance?
+	--- A short title drawn beside the pin in the Scene View.
+	Label: string
+	--- The note itself.
+	Text: string
+	--- Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.
+	Status: EnumAnnotationStatus | "Open" | "InProgress" | "Resolved"
+	--- The pin's colour.
+	Color: Color
+	--- Free text for tools and scripts, usually JSON, kept with the pin.
+	Metadata: string
+	--- Who made the pin.
+	Author: string
+	--- When the pin was made, as YYYY-MM-DDTHH:MM:SSZ in UTC.
+	Created: string
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	[string]: any
+end
+
+--- A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
+declare extern type Dimension extends Instance with
+	--- Where the measured line starts, in the world.
+	Start: Vector3
+	--- Where the measured line ends, in the world.
+	End: Vector3
+	--- How far the drawn line stands off the points it measures, in the world, so it doesn't sit on the surface.
+	Offset: Vector3
+	--- Drawn in place of the length when set.
+	Text: string
+	--- The line's and label's colour.
+	Color: Color
+	[string]: any
+end
+
 --- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 declare extern type ScatterRule extends Instance with
 	--- If false, the rule places nothing. True by default.
@@ -8499,7 +8574,7 @@ declare extern type Biome extends Instance with
 	[string]: any
 end
 
---- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface.
+--- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). With a Surface it lays the road itself as anchored MeshParts, its children: asphalt or concrete with lane paint, curbs with gutters and sidewalks, made again whenever the spline or its settings change and never saved (Bake keeps them). In the editor, World > Terrain > Road draws one, and its Properties set it up as a Road, Street, Concrete Path, Footpath or Trail in one click.
 declare extern type TerrainPath extends Instance with
 	--- If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.
 	Enabled: boolean
@@ -8525,6 +8600,30 @@ declare extern type TerrainPath extends Instance with
 	ClearFalloff: number
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
+	--- What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.
+	Surface: any
+	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
+	SurfaceMaterialVariant: string
+	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
+	CenterLine: any
+	--- The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.
+	CenterLineColor: Color
+	--- Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.
+	LanesEachWay: number
+	--- If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.
+	EdgeLines: boolean
+	--- If true, a concrete curb stands along each edge of a paved road with a gutter in front of it, and Apply raises the ground beyond it to the curb's top. False by default.
+	Curbs: boolean
+	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
+	CurbHeight: number
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+	SidewalkWidth: number
+	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	Crosswalks: boolean
+	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
+	Dip: number
+	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
+	FollowGround: boolean
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -8692,6 +8791,14 @@ declare extern type FloorPlan extends Instance with
 	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
+	--- The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
+	OutsideFinish: any
+	--- The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
+	OutsideFinishColor: Color
+	--- The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.
+	InsideFinish: any
+	--- The colour the inside finish is tinted; white (the default) shows it as pictured.
+	InsideFinishColor: Color
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -8719,6 +8826,14 @@ declare extern type PlanWall extends Instance with
 	Thickness: number
 	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
 	Rise: number
+	--- Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.
+	OutsideFinish: any
+	--- The colour its own outside finish is tinted; white shows it as pictured.
+	OutsideFinishColor: Color
+	--- Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.
+	InsideFinish: any
+	--- The colour its own inside finish is tinted; white shows it as pictured.
+	InsideFinishColor: Color
 	[string]: any
 end
 
@@ -8764,12 +8879,22 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- A model file in the project used as a door leaf's handle, one on each face at the lock side, its spindle at its origin, in place of the built-in lever. A file with `Right` and `Left` objects (seen from the front, the side its lever points to) is turned so each face's lever points to the hinges; any other file is used whole. Empty (the default) for the built-in lever.
+	HandleModel: string
+	--- A model file in the project put 0.45 units over each leaf's handle, at its spindle: its `Outside` object on the outside face and its `Inside` object on the inside face, or the whole file on both. Empty (the default) for none.
+	DeadboltModel: string
+	--- A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
+	KickplateModel: string
 	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
 	Glass: any
 	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 	Stool: boolean
+	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
+	Shutters: string
+	--- The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.
+	ShutterColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -8817,6 +8942,10 @@ declare extern type PlanRoom extends Instance with
 	Crown: boolean
 	--- The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
 	Roof: Instance?
+	--- The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.
+	WallFinish: any
+	--- The colour its wall finish is tinted; white (the default) shows it as pictured.
+	WallFinishColor: Color
 	[string]: any
 end
 
@@ -8865,12 +8994,18 @@ declare extern type PlanStair extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanRoof extends Instance with
-	--- Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it) or Hip (every wall sloping in), over any outline (`PlanRoofShape`).
+	--- Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it), Hip (every wall sloping in), Gambrel (a barn's gable, its slopes steep below and shallow above), Mansard (a hip roof with steep sides under a shallow top), Saltbox (a gable with its ridge a third of the way back, its long shallow back over the longest wall), DutchGable (a hip roof with a small gable on top at each short end), ClippedGable (a gable whose ends' tops are cut back by small hips) or Pyramid (every wall sloping in to one point over the middle), over any outline (`PlanRoofShape`).
 	Shape: any
-	--- How steeply its slopes rise, in degrees (0 to 75).
+	--- How steeply its slopes rise, in degrees (0 to 75): a gambrel's or mansard's upper slopes. A pyramid's slopes over the walls farthest from its middle; the nearer ones are steeper.
 	Pitch: number
+	--- How high its peak (or a shed's high side) stands over the walls' tops, in units. 0 (the default) lets Pitch set it; above 0 it sets the slopes' pitch (a gambrel's or mansard's upper slopes) so the peak reaches it.
+	Height: number
+	--- How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 60 for a gambrel, 72 for a mansard.
+	LowerPitch: number
+	--- In units over the walls' tops: where a gambrel's or mansard's slopes bend, where a Dutch gable's small gables start or where a clipped gable's hips start. 0 (the default) is a share of the roof's height.
+	BreakHeight: number
 	--- How far its eaves reach out past the walls, in units.
 	Overhang: number
 	--- How thick its slopes are, in units.
@@ -9018,6 +9153,45 @@ declare extern type PlanSkylight extends Instance with
 	Glass: any
 	--- Its curb's colour.
 	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanPorch extends Instance with
+	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
+	Start: Vector2
+	--- Its other end, along the same wall, on the plan.
+	End: Vector2
+	--- How far it reaches out from the wall's face to its posts' outside, in units (6 by default).
+	Depth: number
+	--- A deck at the floor (its top level with the rooms' floors), its boards running out from the wall.
+	Deck: boolean
+	--- What the deck and steps are made of (WoodPlanks by default).
+	DeckMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file the deck is drawn with instead of DeckMaterial. Empty for none.
+	DeckMaterialVariant: string
+	--- The deck's and steps' colour.
+	DeckColor: Color
+	--- Closes in under the deck's three open edges, down into the ground, in the plinth's or foundation's material. Off, the deck stands on a pier under each post.
+	Skirt: boolean
+	--- Steps down from the middle of its front to the ground, each no taller than 0.6, where the deck stands higher than that over the ground there.
+	Steps: boolean
+	--- The most units between its posts' middles (8 by default). With steps, the bays are an odd number so the steps meet the middle one.
+	PostSpacing: number
+	--- How wide its posts and beam are, in units.
+	PostWidth: number
+	--- Its posts' shape: Square (the default) or Round, each with a base and a cap.
+	PostShape: any
+	--- What its posts and beam are made of (painted Wood by default).
+	PostMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file its posts and beam are drawn with instead of PostMaterial. Empty for none.
+	PostMaterialVariant: string
+	--- Its posts' and beam's colour.
+	PostColor: Color
+	--- A shed roof from under the main roof's eaves out over its beam, in the main roof's material, with flashing up the wall, boards up its sides and the main roof's fascia, gutter and soffit along its eave. Its downspouts come down past the deck's ends; the main roof's downspouts over it stop on it.
+	Roof: boolean
+	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
+	RoofPitch: number
 	[string]: any
 end
 
@@ -9471,6 +9645,8 @@ declare extern type InstanceLibrary with
 		& ((className: "VariantSet") -> VariantSet)
 		& ((className: "Variant") -> Variant)
 		& ((className: "VariantOverride") -> VariantOverride)
+		& ((className: "Annotation") -> Annotation)
+		& ((className: "Dimension") -> Dimension)
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)
@@ -9487,6 +9663,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
+		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

@@ -1271,3 +1271,47 @@ fn in_physical_light_units_lamps_shine_by_lumens_and_the_sun_by_its_lux() {
         list.sun.intensity
     );
 }
+
+#[test]
+fn an_instances_box_is_its_parts_own_or_round_every_part_inside_it() {
+    let mut world = World::new();
+    let a = part(&mut world, vec![("Position", vector(0.0, 1.0, 0.0))]);
+    let b = part(&mut world, vec![("Position", vector(4.0, 1.0, 0.0))]);
+    let own = instance_box(&world, a).unwrap();
+    assert!(
+        own.transform_point3(Vec3::ZERO)
+            .abs_diff_eq(Vec3::new(0.0, 1.0, 0.0), 1e-5)
+    );
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    world.set_parent(a, Some(model)).unwrap();
+    world.set_parent(b, Some(model)).unwrap();
+    let both = instance_box(&world, model).unwrap();
+    let (size, _, middle) = both.to_scale_rotation_translation();
+    assert!(
+        middle.abs_diff_eq(Vec3::new(2.0, 1.0, 0.0), 1e-4),
+        "{middle}"
+    );
+    let one = own.to_scale_rotation_translation().0;
+    assert!((size.x - (4.0 + one.x)).abs() < 1e-4, "{size} {one}");
+    let empty = world.create(ClassName::Folder).unwrap();
+    assert!(instance_box(&world, empty).is_none());
+}
+
+#[test]
+fn plain_parts_carry_their_id_only_when_labelled_for_a_capture() {
+    let mut world = World::new();
+    let block = part(&mut world, vec![]);
+    let assets = Assets::default();
+    let ids = |cache: &mut TerrainCache| -> Vec<u64> {
+        build_draw_list_posed(&world, &assets, camera(), &Poses::new(), cache)
+            .items
+            .iter()
+            .map(|item| item.id)
+            .collect()
+    };
+    assert_eq!(ids(&mut TerrainCache::new()), [0], "no ID by default");
+    let mut labelled = TerrainCache::new();
+    labelled.label_parts = true;
+    assert_eq!(ids(&mut labelled), [item_id(block)]);
+}

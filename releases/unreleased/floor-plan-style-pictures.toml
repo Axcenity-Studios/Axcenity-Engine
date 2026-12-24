@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "The floor plan Style menu shows each style on your building"
+details = "The Floor Plan panel's Style menu now has a picture of your building in each style, so you can see what Brick Cottage, Farmhouse, Modern, Stone Lodge or Classic will do before you pick one. The style your building already has is marked In use. Before you've drawn walls, it shows a small sample house."
+features = ["editor.floor-plans"]
+prs = []

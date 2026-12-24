@@ -236,30 +236,7 @@ impl PullInput {
         if ui.ctx().egui_wants_keyboard_input() {
             return None;
         }
-        let typed = &mut self.typed;
-        ui.input_mut(|input| {
-            input.events.retain(|event| match event {
-                egui::Event::Text(text) => {
-                    let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
-                    let before = typed.len();
-                    for c in text.chars().filter(|c| !c.is_control()) {
-                        if !typed.is_empty() || starts(c) {
-                            typed.push(c);
-                        }
-                    }
-                    typed.len() == before
-                }
-                egui::Event::Key {
-                    key: egui::Key::Backspace,
-                    pressed: true,
-                    ..
-                } if !typed.is_empty() => {
-                    typed.pop();
-                    false
-                }
-                _ => true,
-            })
-        });
+        take_typed(ui, &mut self.typed);
         let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
         if pressed(egui::Key::Escape) {
             if !self.typed.is_empty() {
@@ -289,6 +266,145 @@ impl PullInput {
         }
         None
     }
+}
+
+/// Moves the characters of a distance typed this frame into `typed` (it
+/// starts with a digit, `.`, `-` or `(`), and Backspace takes one back;
+/// the keys it takes go no further.
+pub fn take_typed(ui: &egui::Ui, typed: &mut String) {
+    ui.input_mut(|input| {
+        input.events.retain(|event| match event {
+            egui::Event::Text(text) => {
+                let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
+                let before = typed.len();
+                for c in text.chars().filter(|c| !c.is_control()) {
+                    if !typed.is_empty() || starts(c) {
+                        typed.push(c);
+                    }
+                }
+                typed.len() == before
+            }
+            egui::Event::Key {
+                key: egui::Key::Backspace,
+                pressed: true,
+                ..
+            } if !typed.is_empty() => {
+                typed.pop();
+                false
+            }
+            _ => true,
+        })
+    });
+}
+
+/// How far into a solid the sketch's plane may be for a pushed-in
+/// Extrude to count as going into it, in units.
+const INTO_SOLID: f32 = 0.25;
+
+/// Whether Extrude `id`, a new solid now, turns into a Cut with its
+/// Distance set to `distance`: it crossed its sketch's plane and goes on
+/// into a solid there (a part, or another sketch's solid), as an extrude
+/// dragged into a body does in Fusion 360. A Both ways Extrude never does.
+pub fn turns_into_cut(world: &World, id: InstanceId, distance: f64) -> bool {
+    let Some(instance) = world.get(id) else {
+        return false;
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    if instance.class() != ClassName::Extrude || sketches::is_cut(instance) || symmetric {
+        return false;
+    }
+    let before = instance
+        .property("Distance")
+        .and_then(Value::as_number)
+        .unwrap_or(4.0);
+    if distance.abs() < 1e-6 || (before >= 0.0) == (distance >= 0.0) {
+        return false;
+    }
+    let Some(sketch) = sketches::sketch_of(world, id) else {
+        return false;
+    };
+    let Some(outline) = sketches::outlines(world, sketch)
+        .into_iter()
+        .map(|(_, outline)| outline)
+        .find(|outline| outline.len() >= 3)
+    else {
+        return false;
+    };
+    let middle = outline.iter().copied().sum::<DVec2>() / outline.len() as f64;
+    let (origin, turn) = sketches::frame(world, sketch);
+    let way = turn * if distance > 0.0 { Vec3::Y } else { Vec3::NEG_Y };
+    let at = origin + turn * Vec3::new(middle.x as f32, 0.0, middle.y as f32);
+    // Not the sketch's own solids.
+    let own: Vec<InstanceId> = world
+        .get(sketch)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|feature| {
+            world
+                .get(feature)
+                .map(|f| f.children().to_vec())
+                .unwrap_or_default()
+        })
+        .collect();
+    let ray = axcenity_scene::Ray {
+        origin: at - way * 0.05,
+        direction: way.normalize(),
+    };
+    axcenity_scene::pick_hit_skipping(world, ray, &own)
+        .is_some_and(|hit| hit.distance < INTO_SOLID + 0.05)
+}
+
+/// The cap of Extrude `id` that its Distance reaches (a Symmetric one's
+/// upper cap), as a face to pull: its anchor in the middle of its shapes.
+/// `None` for a Cut or an Extrude whose sketch has no closed shape.
+pub fn far_cap(world: &World, id: InstanceId) -> Option<Face> {
+    let instance = world.get(id)?;
+    if instance.class() != ClassName::Extrude || sketches::is_cut(instance) {
+        return None;
+    }
+    let sketch = sketches::sketch_of(world, id)?;
+    let outlines: Vec<Vec<DVec2>> = sketches::outlines(world, sketch)
+        .into_iter()
+        .map(|(_, outline)| outline)
+        .filter(|outline| outline.len() >= 3)
+        .collect();
+    if outlines.is_empty() {
+        return None;
+    }
+    let number = |name, default| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default)
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    let distance = number("Distance", 4.0);
+    let (low, high) = pull::cap_heights(symmetric, distance, number("StartOffset", 0.0));
+    let up = symmetric || distance >= 0.0;
+    let height = if up { low.max(high) } else { low.min(high) };
+    let (origin, turn) = sketches::frame(world, sketch);
+    let lift = |p: DVec2| origin + turn * Vec3::new(p.x as f32, height as f32, p.y as f32);
+    let (mut min, mut max) = (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN));
+    for point in outlines.iter().flatten() {
+        min = min.min(*point);
+        max = max.max(*point);
+    }
+    let normal = turn * if up { Vec3::Y } else { Vec3::NEG_Y };
+    Some(Face {
+        target: Target::Cap {
+            extrude: id,
+            end: true,
+        },
+        anchor: lift((min + max) / 2.0),
+        normal: normal.normalize(),
+        loops: outlines
+            .iter()
+            .map(|outline| outline.iter().map(|&p| lift(p)).collect())
+            .collect(),
+    })
 }
 
 /// Draws the face under the mouse, or the face being pulled where it

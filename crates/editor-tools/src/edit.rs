@@ -124,6 +124,10 @@ pub enum Edit {
     /// Lays the selected TerrainPath's Spline over the terrain within its
     /// MaxGrade (PW4).
     RouteTerrainPath,
+    /// Sets the selected TerrainPath up as a kind of road: the index of a
+    /// `procedural::PathPreset` in `PathPreset::ALL` (Road, Street,
+    /// Concrete Path, Footpath, Trail).
+    TerrainPathPreset(usize),
     /// Opens the selected MeshPart's model in the Model Studio.
     OpenInModelStudio,
     /// Opens the selected MeshPart's `.glb` in Blender (R15.4).

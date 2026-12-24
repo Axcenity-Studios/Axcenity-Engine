@@ -24,7 +24,7 @@ The environment changes the stone and bark, what settles on top and how worn the
 
 1. On the **World** ribbon tab, click **Nature** ▸ **Rocks and wood**.
 2. Under **Made for**, pick the environment. Before you pick one, it's the one most of your scene's rocks are in (or Forest).
-3. Click a kind: **Boulder**, **Rock**, **Stone**, **Pebble**, **Slab**, **Outcrop**, **Stick**, **Branch** or **Log**.
+3. Click a kind: **Boulder**, **Rock**, **Stone**, **Pebble**, **Slab**, **Outcrop**, **Stick**, **Branch**, **Log** or **Stump**.
 
 The piece appears in front of the camera, resting on the ground, as an anchored MeshPart. A rock's foot takes on the look of the ground it stands in (its **Terrain Blend** in Properties; set it to 0 for a hard edge, or higher to sink it deeper). Move, turn and scale it like any part. Each time you add the same kind, you get the next of four different pieces, so two boulders side by side never look the same.
 
@@ -39,7 +39,7 @@ The first time, Axcenity writes the piece's files into your project's `assets/de
 The settings are grouped:
 
 - **Where it lies**: click another environment to open the same piece made for it.
-- **Shape**: **Size**, and for a rock how **long**, **tall**, **sharp** and **rough** it is (under **More**: **Cracks**, **Layers** and how far it's **Sunk in**). For a stick, branch or log: **Thickness**, **Bend** and **Side limbs**.
+- **Shape**: **Size**, and for a rock how **long**, **tall**, **sharp** and **rough** it is (under **More**: **Cracks**, **Layers** and how far it's **Sunk in**). For a stick, branch or log: **Thickness**, **Bend** and **Side limbs** (for a stump, **Roots**).
 - **Look**: how much moss, sand, snow, lichen or ash covers it, a **Tint**, and the **Detail**.
 
 The dice button gives another piece with the same settings, and the reset button puts the kind's own size and shape back. **Undo** in the tab steps back one slider at a time. There's nothing to save: every change is written into the project as you make it. **Insert** puts a copy in front of the camera.

@@ -27,11 +27,11 @@ use glam::Vec3;
 
 pub use bake::{Baked, Photo, Picture, bake};
 pub use looks::{Cover, Look, MapSet, Packing};
-pub use recipe::{DEBRIS_FORMAT, DebrisRecipe, Detail, Environment, Kind, Shape};
+pub use recipe::{DEBRIS_FORMAT, DebrisRecipe, Detail, Environment, Kind, Shape, made_with};
 
 /// Bump when the same recipe would give a different model or maps, so
 /// anything kept from an older one is made again.
-pub const DEBRIS_GENERATOR_VERSION: u32 = 1;
+pub const DEBRIS_GENERATOR_VERSION: u32 = 2;
 
 /// One copy's mesh, in units.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -150,8 +150,12 @@ impl Debris {
     /// The piece as a file's objects, in units: `Debris`, `Debris_LOD1` and
     /// `Debris_LOD2`, for writing as a `.glb` that loads with its levels of
     /// detail.
+    ///
+    /// Wood also gets `Debris_COL1`, `_COL2` … ([`Debris::collision`]): a
+    /// branch's or stump's hull would be a solid wedge between its limbs.
     pub fn objects(&self, recipe: &DebrisRecipe) -> Vec<(String, Vec<Primitive>)> {
-        self.levels
+        let mut objects: Vec<(String, Vec<Primitive>)> = self
+            .levels
             .iter()
             .enumerate()
             .map(|(index, mesh)| {
@@ -161,7 +165,24 @@ impl Debris {
                 };
                 (name, vec![Self::primitive(mesh, recipe)])
             })
-            .collect()
+            .collect();
+        for (index, piece) in self.collision().iter().enumerate() {
+            objects.push((
+                format!("Debris_COL{}", index + 1),
+                vec![Self::primitive(piece, recipe)],
+            ));
+        }
+        objects
+    }
+
+    /// What wood collides as: each limb in a few straight pieces, each the
+    /// convex hull of two rings round it (in units, as the levels). None
+    /// for rocks, which collide as their hull.
+    pub fn collision(&self) -> Vec<DebrisMesh> {
+        match &self.form {
+            Form::Wood { tubes, .. } => tubes.iter().flat_map(wood::collision).collect(),
+            Form::Rock { .. } => Vec::new(),
+        }
     }
 
     /// The piece as a model, fitted as a loaded file is, with its simpler
@@ -187,6 +208,18 @@ impl Debris {
                 primitive.lods.push(copy);
             }
         }
+        // Fitted as the file's `_COL` pieces are.
+        model.collision = self
+            .collision()
+            .iter()
+            .map(|piece| {
+                piece
+                    .positions
+                    .iter()
+                    .map(|p| ((Vec3::from(*p) - center) * scale).to_array())
+                    .collect()
+            })
+            .collect();
         Ok(model)
     }
 }

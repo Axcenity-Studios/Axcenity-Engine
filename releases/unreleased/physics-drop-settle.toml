@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Physics Drop falls smoothly and stops dead, and thin parts no longer rest half inside Terrain"
+details = "Dropped objects used to stutter as they fell, and a rock could keep rocking and creeping long after it landed. Now a drop moves smoothly every frame, nothing bounces, and each object stops dead once it has come to rest, usually within a second or two. A thin part such as a plank landing on Terrain at an angle could also end up with one end sunk into the ground, in Play too; it now rests on top."
+features = ["editor.physics-drop", "physics.rigid-bodies"]
+fixes = []
+introduces_issues = []
+prs = [1274]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -154,6 +154,7 @@ impl Model {
             collision: self.collision.clone(),
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),

@@ -106,6 +106,9 @@ impl EditorApp {
         if let Some(kind) = clicks.guide {
             self.toggle_guide_tool(kind);
         }
+        if let Some(preset) = clicks.road {
+            self.toggle_road_tool(preset);
+        }
         if clicks.delete_guides {
             self.delete_all_guides();
         }
@@ -114,6 +117,15 @@ impl EditorApp {
         }
         if clicks.section {
             self.toggle_section();
+        }
+        if clicks.pin {
+            self.add_pin();
+        }
+        if clicks.keep_dimensions {
+            self.keep_dimensions();
+        }
+        if clicks.review_kit {
+            self.insert_review_kit();
         }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
@@ -221,6 +233,76 @@ impl EditorApp {
         if let Some(choice) = debris {
             let near = self.selected;
             self.debris_choice(choice, near);
+        }
+    }
+
+    /// Insert ▸ Decals: a plain decal, the built-in wear decals (cracks,
+    /// a pothole patch, lane paint, tracks, stains, curb debris, a trail)
+    /// and a Road Wear scatter palette of them.
+    fn decals_menu(&mut self, ui: &mut egui::Ui, playing: bool, chosen: &mut Option<Insertable>) {
+        let button = ui
+            .add_enabled(
+                !playing,
+                RibbonButton::new(icons::STICKER, tr("Decals")).dropdown(),
+            )
+            .on_hover_text(tr(
+                "Insert a decal: a plain one for your own picture, or a ready-made crack, \
+                 pothole patch, worn line, tyre mark, stain, curb debris or trail with its own \
+                 bumps and shine, or make a Road Wear palette to paint them on with the Scatter \
+                 brush.",
+            ))
+            .on_disabled_hover_text(tr("Press Stop to edit."));
+        let mut wear = None;
+        let mut palette = false;
+        egui::Popup::menu(&button).show(|ui| {
+            insert_items(
+                ui,
+                &[&[Insertable::ProjectedDecal, Insertable::Decal]],
+                chosen,
+            );
+            ui.separator();
+            ui.label(
+                egui::RichText::new(tr("Wear and marks"))
+                    .size(theme::type_scale::SMALL)
+                    .weak(),
+            );
+            for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
+                if ui
+                    .button(theme::menu_item(
+                        ui.ctx(),
+                        crate::app::wear_decals::icon(decal),
+                        tr(decal.label()),
+                    ))
+                    .tip(tr(decal.description()))
+                    .clicked()
+                {
+                    wear = Some(decal);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    icons::GRAINS,
+                    tr("Road Wear scatter palette"),
+                ))
+                .tip(tr(
+                    "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+                     the Scatter panel: paint them onto the terrain with Paint decals.",
+                ))
+                .clicked()
+            {
+                palette = true;
+                ui.close();
+            }
+        });
+        if let Some(decal) = wear {
+            let near = self.selected;
+            self.insert_wear_decal(decal, near);
+        }
+        if palette {
+            self.new_road_wear_palette();
         }
     }
 
@@ -912,6 +994,7 @@ impl EditorApp {
                     {
                         clicks.insert = Some(particles);
                     }
+                    self.decals_menu(ui, playing, &mut clicks.insert);
                     insert_menu(
                         ui,
                         (icons::APERTURE, tr_key("Post FX")),
@@ -1275,6 +1358,48 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    let button = RibbonButton::new(icons::MAP_PIN, tr("Pin"));
+                    clicks.pin = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Leave a review note: a pin above the selected object, about it, or \
+                         where the view is centred. Type its label and note in Properties. Pins \
+                         are saved with the world and shown only while editing.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let measured = self
+                        .measure_tool
+                        .as_ref()
+                        .is_some_and(|tool| tool.points.len() > 1);
+                    let button =
+                        RibbonButton::new(icons::ARROWS_HORIZONTAL, tr("Keep as Dimensions"));
+                    clicks.keep_dimensions = ui
+                        .add_enabled(!playing && measured, button)
+                        .tip(tr(
+                            "Keep the Measure tool's path as dimension lines that stay in the \
+                         scene, each labelled with its length.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Turn on Measure and click two or more points first.")
+                        })
+                        .clicked();
+                    let button = RibbonButton::new(icons::PRESENTATION, tr("Review Panel"));
+                    clicks.review_kit = ui
+                        .add_enabled(!playing && self.project.is_some(), button)
+                        .tip(tr(
+                            "Add a Review panel for Play and built games: it lists the pins \
+                         (click one to walk to it) and switches the design options, for \
+                         everyone when the game is hosted.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Save the world as a project first: the review panel is files in it.")
+                        })
+                        .clicked();
                     let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
                         .selected(self.section_cut().is_some());
                     clicks.section = ui
@@ -1565,6 +1690,35 @@ impl EditorApp {
                 {
                     self.open_scatter();
                 }
+                    let road = ui
+                        .add_enabled(
+                            !playing && can_play,
+                            RibbonButton::new(icons::PATH, tr("Road"))
+                                .selected(self.road_tool.is_some())
+                                .dropdown(),
+                        )
+                        .tip(tr(
+                            "Draw a road, street, path or trail: click points on the ground, \
+                             then press Enter. The ground is shaped and painted under it.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            "Press Stop to edit."
+                        } else {
+                            "Open a project first."
+                        });
+                    egui::Popup::menu(&road).show(|ui| {
+                        for preset in axcenity_procedural::PathPreset::ALL {
+                            let item = ui
+                                .selectable_label(
+                                    self.road_tool == Some(preset),
+                                    super::super::roads::preset_label(preset),
+                                )
+                                .tip(tr(super::super::roads::preset_hint(preset)));
+                            if item.clicked() {
+                                clicks.road = Some(preset);
+                            }
+                        }
+                    });
                 })
             }
             RibbonGroup::Panels => {

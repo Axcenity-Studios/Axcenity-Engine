@@ -1,6 +1,6 @@
 use super::*;
 use crate::widgets::Tip;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 
 impl EditorApp {
     /// The header, which is also the window's title bar, like VS Code's (see
@@ -169,6 +169,7 @@ impl EditorApp {
                     }
                     self.update_chip(ui);
                     self.team_chip(ui);
+                    self.undo_chip(ui);
                     self.repo_chip(ui);
                     if self.playing() {
                         playing_badge(ui, self.paused(), self.running());
@@ -436,13 +437,15 @@ impl EditorApp {
             // the tab in use (`undo_target.rs`).
             let steps = self.undo_steps();
             let undo_busy = self.undo_busy();
+            // Whose history it is: "Material history" (ease-of-use M6).
+            widgets::section_label(ui, &history_title(&self.undo_target_name()));
             let undo_label = steps.undo.first().cloned();
             let undo = egui::Button::new(item(
                 ui,
                 icons::ARROW_COUNTER_CLOCKWISE,
-                &match &undo_label {
-                    Some(label) => format!("Undo {label}"),
-                    None => "Undo".to_string(),
+                match &undo_label {
+                    Some(label) => tr_args("Undo {label}", &[("label", label)]),
+                    None => tr("Undo").to_owned(),
                 },
             ))
             .shortcut_text(crate::shortcuts::Action::Undo.menu_text(ui.ctx()));
@@ -456,9 +459,9 @@ impl EditorApp {
             let redo = egui::Button::new(item(
                 ui,
                 icons::ARROW_CLOCKWISE,
-                &match &redo_label {
-                    Some(label) => format!("Redo {label}"),
-                    None => "Redo".to_string(),
+                match &redo_label {
+                    Some(label) => tr_args("Redo {label}", &[("label", label)]),
+                    None => tr("Redo").to_owned(),
                 },
             ))
             .shortcut_text(crate::shortcuts::Action::Redo.menu_text(ui.ctx()));
@@ -511,21 +514,12 @@ impl EditorApp {
                 self.delete_selected();
             }
             ui.separator();
-            let search =
-                egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Search Everything…")))
-                    .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
+            // One search for everything: commands, objects, files and
+            // settings. Ctrl+Shift+P and Ctrl+P open the same list (the first
+            // with `>` typed, for commands only), so they have no items here.
+            let search = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Search…")))
+                .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
             if ui.add(search).clicked() {
-                self.palette.toggle();
-            }
-            let palette = egui::Button::new(item(ui, icons::COMMAND, tr("Command Palette")))
-                .shortcut_text(crate::shortcuts::Action::Palette.menu_text(ui.ctx()));
-            if ui.add(palette).clicked() {
-                self.palette.toggle_commands();
-            }
-            let quick =
-                egui::Button::new(item(ui, icons::FILE_MAGNIFYING_GLASS, tr("Quick Open…")))
-                    .shortcut_text(crate::shortcuts::Action::QuickOpen.menu_text(ui.ctx()));
-            if ui.add_enabled(self.project.is_some(), quick).clicked() {
                 self.palette.toggle();
             }
             let find = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Find in Scripts…")))
@@ -1044,9 +1038,61 @@ fn undo_history(
         }
     }
     if undo.len() > HISTORY_ROWS {
-        ui.weak(format!("and {} older", undo.len() - HISTORY_ROWS));
+        let older = undo.len() - HISTORY_ROWS;
+        ui.weak(tr_args("and {count} older", &[("count", &older)]));
     }
     jump
+}
+
+/// "Scene history", "Material history": the title over a history's steps.
+fn history_title(name: &str) -> String {
+    tr_args("{history} history", &[("history", &name)])
+}
+
+impl EditorApp {
+    /// The menu bar's undo chip (ease-of-use M6): it names the history
+    /// Ctrl+Z acts on now ("Scene", "Material", "Tree Studio"), so which
+    /// undo is used is never a guess. Its hover says what Ctrl+Z will undo
+    /// and how the history is chosen; a click lists the history's steps, as
+    /// Edit ▸ Undo History does. Not during Play or in Character Studio.
+    fn undo_chip(&mut self, ui: &mut egui::Ui) {
+        if self.project.is_none() || self.playing() || self.character_workspace.is_some() {
+            return;
+        }
+        let name = self.undo_target_name();
+        let steps = self.undo_steps();
+        let keys = crate::shortcuts::Action::Undo.menu_text(ui.ctx());
+        let next = match steps.undo.first() {
+            Some(step) => tr_args(
+                "{keys} undoes \"{step}\" in {history}.",
+                &[("keys", &keys), ("step", step), ("history", &name)],
+            ),
+            None => tr_args("Nothing to undo in {history} yet.", &[("history", &name)]),
+        };
+        let tip = format!(
+            "{next}\n{}",
+            tr(
+                "Undo follows the tab you last clicked. The Material, Tree Studio, Model \
+                Studio and other studio tabs, block scripts and Event Graphs keep their own \
+                history; every other tab undoes the scene."
+            )
+        );
+        let palette = theme::palette(ui.ctx());
+        let text = egui::RichText::new(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, &name))
+            .color(palette.text_weak)
+            .size(theme::type_scale::SMALL);
+        let response = ui.add(egui::Button::new(text).frame(false)).tip(tip);
+        let busy = self.undo_busy();
+        egui::Popup::menu(&response).show(|ui| {
+            widgets::section_label(ui, &history_title(&name));
+            ui.add_enabled_ui(!busy, |ui| {
+                if let Some(jump) = undo_history(ui, &steps) {
+                    self.jump_in_history(jump);
+                    ui.close();
+                }
+            });
+        });
+    }
 }
 
 /// A menu item with `icon` in the menu's icon column (`theme::menu_item`).

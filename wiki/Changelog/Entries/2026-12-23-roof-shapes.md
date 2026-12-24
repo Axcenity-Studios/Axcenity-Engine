@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Floor plans: six more roof shapes and a peak height** (`procedural` `floor_plan/roof_shapes.rs` `recipe`, `roofs.rs` `slopes_staged`, `pitched_blocks`): PlanRoof `Shape` adds Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid, with `Height` (the peak over the walls' tops, instead of Pitch), `LowerPitch` and `BreakHeight`. Every pitched shape is the straight skeleton with edge speeds that change at set times (a Dutch gable's ends stop partway up, a clipped gable's start moving near the top; a saltbox's back and a pyramid's sides move at their own speed) and a height profile of bands (a gambrel's and mansard's two pitches), each band a stage so every triangle stays flat. Creases now find each face's plane from its triangle, so ridge caps, rakes and gable peaks follow any shape. Saved roofs keep their shape. `docs/editor/floor-plans.md`.

@@ -169,14 +169,50 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
         };
         let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
         let top = finish_top(plan, room);
-        out.extend(faces(plan, &inner).into_iter().map(|face| PaintedFace {
-            a: face.a,
-            b: face.b,
-            top,
-            color,
-        }));
+        // A finish (`wall_sides`) covers the paint: none goes under it.
+        out.extend(
+            faces(plan, &inner)
+                .into_iter()
+                .filter(|face| {
+                    face.wall.is_none_or(|wall| {
+                        super::wall_sides::inside_finish(plan, wall, Some(room)).is_none()
+                    })
+                })
+                .map(|face| PaintedFace {
+                    a: face.a,
+                    b: face.b,
+                    top,
+                    color,
+                }),
+        );
     }
     out
+}
+
+/// How much wall `room` (whose outline at the walls' faces is `inner`)
+/// paints with PaintWalls on: its walls' faces from the floor up to its
+/// ceiling, less its doors' and windows' holes. Zero with it off.
+pub fn paint_area(plan: &Plan, inner: &[Vec2], room: &Room) -> f64 {
+    if room.paint.is_none() {
+        return 0.0;
+    }
+    let top = finish_top(plan, room);
+    faces(plan, inner)
+        .iter()
+        .map(|face| {
+            let length = face.a.distance(face.b);
+            let holes: f32 = face
+                .holes
+                .iter()
+                .map(|&(from, to, sill, head, _)| {
+                    let wide = to.min(length) - from.max(0.0);
+                    let high = head.min(top) - sill.max(0.0);
+                    wide.max(0.0) * high.max(0.0)
+                })
+                .sum();
+            f64::from((length * top - holes).max(0.0))
+        })
+        .sum()
 }
 
 /// The runs of a trim from `bottom` to `top` up round `faces` (a room's

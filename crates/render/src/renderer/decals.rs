@@ -8,7 +8,8 @@
 //! a distance; the rest are left out, and the farthest fade out over the
 //! last tenth of it. The ones kept are drawn in the list's order, so a newer
 //! decal paints over an older one, one instanced draw per run of decals
-//! sharing a picture.
+//! sharing a picture and maps. A decal's surface maps (normal, roughness,
+//! height: `DecalSurface`) are bound beside its picture.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -18,6 +19,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
 use super::culling::Frustum;
+use super::types::GpuTexture;
 use super::{DEPTH_FORMAT, HDR_FORMAT, linear_color};
 use crate::draw_list::TextureSource;
 use crate::graphics::DecalLimits;
@@ -32,14 +34,29 @@ struct DecalRaw {
     /// Linear color, then opacity.
     color: [f32; 4],
     /// The cosines of the turn at which the picture is gone and at which it
-    /// starts fading, then 1 to leave characters bare, then unused.
+    /// starts fading, then 1 to leave characters bare, then 1 to show only
+    /// on snow.
     params: [f32; 4],
+    /// Its surface: roughness without a map, how far the normal map tips,
+    /// how deep the height map sinks (in the box's depth: 1 is the whole
+    /// box), and which maps it has (`MAP_*` bits).
+    surface: [f32; 4],
 }
 
-/// A run of decals with the same picture (`None` is plain white).
+/// `DecalRaw::surface.w`'s bits: which of a decal's maps are bound.
+const MAP_NORMAL: u32 = 1;
+const MAP_ROUGHNESS: u32 = 2;
+const MAP_HEIGHT: u32 = 4;
+
+/// The keys of a decal's picture, normal, roughness and height maps, in
+/// the order they're bound (`None`: not used, white bound in its place).
+type MapKeys = [Option<u64>; 4];
+
+/// A run of decals with the same picture and maps (all `None` is a plain
+/// white square).
 #[derive(Debug, PartialEq)]
 pub(super) struct DecalDraw {
-    texture: Option<u64>,
+    maps: MapKeys,
     instances: Range<u32>,
 }
 
@@ -51,10 +68,13 @@ pub(super) struct DecalPass {
     normals_group: Option<wgpu::BindGroup>,
     texture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    /// For decals without a picture.
+    /// For decals without a picture or maps.
     white_group: wgpu::BindGroup,
-    /// One bind group per picture, by its key.
-    groups: HashMap<u64, wgpu::BindGroup>,
+    /// White, as colour (sRGB) and as values (linear), bound in place of
+    /// any map a decal hasn't.
+    white: (wgpu::TextureView, wgpu::TextureView),
+    /// One bind group per picture and maps, by their keys.
+    groups: HashMap<MapKeys, wgpu::BindGroup>,
     buffer: wgpu::Buffer,
     capacity: usize,
 }
@@ -65,7 +85,7 @@ impl DecalPass {
     pub(super) fn new(
         device: &wgpu::Device,
         frame_layout: &wgpu::BindGroupLayout,
-        white: &wgpu::TextureView,
+        white: &GpuTexture,
         samples: u32,
     ) -> Self {
         let normals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -81,25 +101,31 @@ impl DecalPass {
                 count: None,
             }],
         });
+        // The picture (0), its sampler (1), then the normal, roughness and
+        // height maps (2 to 4).
+        let picture_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("decal picture"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                picture_entry(0),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                picture_entry(2),
+                picture_entry(3),
+                picture_entry(4),
             ],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -113,7 +139,9 @@ impl DecalPass {
             anisotropy_clamp: 4,
             ..Default::default()
         });
-        let white_group = texture_group(device, &texture_layout, white, &sampler);
+        let white = (white.srgb.clone(), white.linear.clone());
+        let views = [&white.0, &white.1, &white.1, &white.1];
+        let white_group = texture_group(device, &texture_layout, views, &sampler);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("decals"),
             bind_group_layouts: &[
@@ -133,6 +161,7 @@ impl DecalPass {
             texture_layout,
             sampler,
             white_group,
+            white,
             groups: HashMap::new(),
             buffer: create_buffer(device, capacity),
             capacity,
@@ -147,15 +176,15 @@ impl DecalPass {
     /// Uploads the decals of `list` that `limits` keep and `view` can see,
     /// and returns the runs to draw and how many were left out. Nothing is
     /// drawn without the prepass's `normals`. `view_of` finds an uploaded
-    /// picture by its key; a decal whose picture couldn't be uploaded is
-    /// drawn as a plain square.
+    /// picture or map by its key; a decal waits until all of its own are
+    /// there.
     pub(super) fn prepare<'a>(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         list: &DrawList,
         (limits, view): (DecalLimits, &Frustum),
         normals: Option<&wgpu::TextureView>,
-        view_of: impl Fn(u64) -> Option<&'a wgpu::TextureView>,
+        view_of: impl Fn(u64) -> Option<&'a GpuTexture>,
     ) -> (Vec<DecalDraw>, u32) {
         let Some(normals) = normals.filter(|_| !list.decals.is_empty()) else {
             self.normals_group = None;
@@ -184,20 +213,19 @@ impl DecalPass {
         let mut draws: Vec<DecalDraw> = Vec::new();
         for (index, fade) in kept {
             let decal = &list.decals[index];
-            let texture = self.uploaded(device, &decal.texture, &view_of);
-            // A picture still on its way to the GPU (uploads on a thread,
-            // `set_background_uploads`): left out until it's there. Drawn
-            // with the plain white square meanwhile, a road's decals showed
-            // as white boxes on a game's first frame.
-            if decal.texture.is_some() && texture.is_none() {
+            // A picture or map still on its way to the GPU (uploads on a
+            // thread, `set_background_uploads`): left out until it's there.
+            // Drawn with the plain white square meanwhile, a road's decals
+            // showed as white boxes on a game's first frame.
+            let Some(maps) = self.uploaded(device, decal, &view_of) else {
                 continue;
-            }
+            };
             let at = raws.len() as u32;
             raws.push(decal_raw(decal, fade));
             match draws.last_mut() {
-                Some(last) if last.texture == texture => last.instances.end = at + 1,
+                Some(last) if last.maps == maps => last.instances.end = at + 1,
                 _ => draws.push(DecalDraw {
-                    texture,
+                    maps,
                     instances: at..at + 1,
                 }),
             }
@@ -210,20 +238,34 @@ impl DecalPass {
         (draws, left_out)
     }
 
-    /// The key of `texture` once it's uploaded, with its bind group made.
+    /// The keys of `decal`'s picture and maps once every one it has is
+    /// uploaded, with their bind group made; `None` while any is still on
+    /// its way.
     fn uploaded<'a>(
         &mut self,
         device: &wgpu::Device,
-        texture: &Option<Arc<dyn TextureSource>>,
-        view_of: &impl Fn(u64) -> Option<&'a wgpu::TextureView>,
-    ) -> Option<u64> {
-        let key = texture.as_ref()?.key();
-        let view = view_of(key)?;
-        let (layout, sampler) = (&self.texture_layout, &self.sampler);
-        self.groups
-            .entry(key)
-            .or_insert_with(|| texture_group(device, layout, view, sampler));
-        Some(key)
+        decal: &Decal,
+        view_of: &impl Fn(u64) -> Option<&'a GpuTexture>,
+    ) -> Option<MapKeys> {
+        let sources = decal_sources(decal);
+        let keys: MapKeys = sources.map(|source| source.as_ref().map(|s| s.key()));
+        if keys == [None; 4] {
+            return Some(keys);
+        }
+        if self.groups.contains_key(&keys) {
+            return Some(keys);
+        }
+        let mut views = [&self.white.0, &self.white.1, &self.white.1, &self.white.1];
+        for (slot, key) in keys.iter().enumerate() {
+            if let Some(key) = key {
+                let gpu = view_of(*key)?;
+                // The picture is colour; the maps are values.
+                views[slot] = if slot == 0 { &gpu.srgb } else { &gpu.linear };
+            }
+        }
+        let group = texture_group(device, &self.texture_layout, views, &self.sampler);
+        self.groups.insert(keys, group);
+        Some(keys)
     }
 
     /// Draws the runs [`prepare`](Self::prepare) returned into the scene
@@ -236,19 +278,23 @@ impl DecalPass {
         pass.set_bind_group(1, normals, &[]);
         pass.set_vertex_buffer(0, self.buffer.slice(..));
         for draw in draws {
-            let group = draw
-                .texture
-                .and_then(|key| self.groups.get(&key))
-                .unwrap_or(&self.white_group);
+            let group = self.groups.get(&draw.maps).unwrap_or(&self.white_group);
             pass.set_bind_group(2, group, &[]);
             pass.draw(0..36, draw.instances.clone());
         }
     }
 
-    /// Drops the bind groups of pictures that are no longer kept.
+    /// Drops the bind groups of pictures and maps that are no longer kept.
     pub(super) fn forget(&mut self, kept: impl Fn(u64) -> bool) {
-        self.groups.retain(|key, _| kept(*key));
+        self.groups
+            .retain(|keys, _| keys.iter().flatten().all(|&key| kept(key)));
     }
+}
+
+/// `decal`'s picture, then its normal, roughness and height maps.
+pub(super) fn decal_sources(decal: &Decal) -> [&Option<Arc<dyn TextureSource>>; 4] {
+    let [normal, roughness, height] = decal.surface.maps();
+    [&decal.texture, normal, roughness, height]
 }
 
 /// Which of `decals` are drawn, by index in the list's order, each with how
@@ -298,6 +344,25 @@ fn kept_decals(
 
 fn decal_raw(decal: &Decal, fade: f32) -> DecalRaw {
     let angle = decal.fade_angle.clamp(1.0, 180.0).to_radians();
+    let surface = &decal.surface;
+    let mut maps = 0;
+    for (bit, map) in [MAP_NORMAL, MAP_ROUGHNESS, MAP_HEIGHT]
+        .into_iter()
+        .zip(surface.maps())
+    {
+        if map.is_some() {
+            maps |= bit;
+        }
+    }
+    // Sunk by the height map in the box's own depth (its z runs from -0.5
+    // to 0.5), so it's in step with the box's other coordinates.
+    let box_depth = decal.transform.z_axis.truncate().length();
+    let depth = if surface.height_map.is_some() && box_depth > 0.0 && surface.depth.is_finite() {
+        (surface.depth.max(0.0) / box_depth).min(0.5)
+    } else {
+        0.0
+    };
+    let finite_or = |value: f32, default: f32| if value.is_finite() { value } else { default };
     DecalRaw {
         model: decal.transform.to_cols_array_2d(),
         inverse: decal.transform.inverse().to_cols_array_2d(),
@@ -309,6 +374,12 @@ fn decal_raw(decal: &Decal, fade: f32) -> DecalRaw {
             (angle * 0.5).cos(),
             f32::from(u8::from(decal.ignore_characters)),
             f32::from(u8::from(decal.only_on_snow)),
+        ],
+        surface: [
+            finite_or(surface.roughness, 0.8).clamp(0.02, 1.0),
+            finite_or(surface.normal_strength, 1.0).clamp(0.0, 4.0),
+            depth,
+            maps as f32,
         ],
     }
 }
@@ -334,7 +405,7 @@ fn decal_pipeline(
                 attributes: &wgpu::vertex_attr_array![
                     0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
                     4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4,
-                    8 => Float32x4, 9 => Float32x4
+                    8 => Float32x4, 9 => Float32x4, 10 => Float32x4
                 ],
             })],
         },
@@ -380,24 +451,30 @@ fn decal_pipeline(
     })
 }
 
+/// The bind group of a picture and its normal, roughness and height maps
+/// (`views` in that order).
 fn texture_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    view: &wgpu::TextureView,
+    views: [&wgpu::TextureView; 4],
     sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
+    let view = |binding, view| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    };
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("decal picture"),
         layout,
         entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            },
+            view(0, views[0]),
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
             },
+            view(2, views[1]),
+            view(3, views[2]),
+            view(4, views[3]),
         ],
     })
 }
@@ -426,6 +503,7 @@ mod tests {
             fade_angle: 60.0,
             ignore_characters: false,
             only_on_snow: false,
+            surface: Default::default(),
         }
     }
 
@@ -511,5 +589,46 @@ mod tests {
         assert!((raw.params[0] - 0.5).abs() < 1e-5, "cos 60°");
         assert!((raw.params[1] - 30f32.to_radians().cos()).abs() < 1e-5);
         assert_eq!(raw.params[2], 1.0);
+        // No maps: matte and flat.
+        assert_eq!(raw.surface, [0.8, 1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_decal_raw_says_which_maps_it_has_and_its_depth_in_the_box() {
+        struct White;
+        impl TextureSource for White {
+            fn key(&self) -> u64 {
+                7
+            }
+            fn size(&self) -> (u32, u32) {
+                (1, 1)
+            }
+            fn rgba(&self) -> &[u8] {
+                &[255; 4]
+            }
+        }
+        let picture: Arc<dyn TextureSource> = Arc::new(White);
+        let mut decal = decal_at(0.0);
+        // A box 4 units deep.
+        decal.transform *= Mat4::from_scale(Vec3::new(2.0, 2.0, 4.0));
+        decal.surface.normal_map = Some(picture.clone());
+        decal.surface.height_map = Some(picture.clone());
+        decal.surface.depth = 0.2;
+        decal.surface.roughness = 0.3;
+        decal.surface.normal_strength = 2.0;
+        let raw = decal_raw(&decal, 1.0);
+        assert_eq!(raw.surface[0], 0.3);
+        assert_eq!(raw.surface[1], 2.0);
+        assert!((raw.surface[2] - 0.05).abs() < 1e-6, "0.2 of 4 units");
+        assert_eq!(raw.surface[3] as u32, MAP_NORMAL | MAP_HEIGHT);
+        // Without a height map there's nothing to sink.
+        decal.surface.height_map = None;
+        assert_eq!(decal_raw(&decal, 1.0).surface[2], 0.0);
+        // Nonsense is put in range.
+        decal.surface.roughness = f32::NAN;
+        decal.surface.normal_strength = -3.0;
+        let raw = decal_raw(&decal, 1.0);
+        assert_eq!(raw.surface[0], 0.8);
+        assert_eq!(raw.surface[1], 0.0);
     }
 }

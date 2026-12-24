@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "Web games keep their saves and work with sound, the mouse and touch screens"
+details = "A game built for the web keeps its saves and settings in the browser, so they are still there the next time the page is opened. Its sound starts after the player clicks or presses a key, as browsers require, and a game that locks the mouse to look around gets it back with a click after Esc. On a phone or tablet the touch controls show. Switching to another tab pauses the game and writes its saves."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
