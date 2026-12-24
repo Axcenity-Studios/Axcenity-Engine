@@ -3869,7 +3869,10 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                (
+                    "TreeGrateShape",
+                    enum_item("TerrainPathTreeGrate", "Square"),
+                ),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -6260,8 +6263,9 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The settings a sketch feature or hole sets out copies of itself with
-/// (sketch modeling, stage 4).
+/// The settings every sketch feature and hole shares: the copies it sets
+/// out of itself (sketch modeling, stage 4), its formulas, and whether
+/// it's on (tool comparison stage 9).
 fn pattern_properties() -> Vec<(&'static str, Value)> {
     vec![
         // None, or copies in a Row (each PatternSpacing on from the last),
@@ -6278,6 +6282,9 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         // attributes of this or any ancestor): `Distance = Height * 2`,
         // `Size.X = Width`. "" for none.
         ("Formulas", Value::String(String::new())),
+        // Off, it makes nothing and cuts nothing, as if it weren't there,
+        // and keeps its settings for when it's turned on again.
+        ("Enabled", Value::Bool(true)),
     ]
 }
 

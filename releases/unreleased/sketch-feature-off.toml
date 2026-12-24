@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Turn a sketch feature off and on again"
+details = "Every Extrude, Hole, Sweep, Revolve and Loft has an On switch, in the Sketch panel, in Properties and in its Explorer row's right-click menu (Turn Off, Turn On). Off, it's as if it weren't there: its solid goes, or what it cut fills in again, and its settings are kept for when it's turned back on. Scripts set Enabled."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -6493,6 +6493,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
     ),
     (
+        ClassName::Extrude,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Sweep,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Revolve,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Loft,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Enabled",
+        "Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.",
+    ),
+    (
         ClassName::SketchPoint,
         "Lock",
         "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
