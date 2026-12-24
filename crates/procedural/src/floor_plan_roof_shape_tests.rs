@@ -456,3 +456,35 @@ fn a_shed_roof_has_a_gutter_on_its_low_eave_and_fascia_up_its_rakes() {
     assert!(blocks(&world, plan, roof, "Rake").is_empty());
     assert!(blocks(&world, plan, roof, "Gutter").is_empty());
 }
+
+#[test]
+fn a_flat_roof_has_a_parapet_with_coping_and_a_scupper_or_with_none_a_slab_and_fascia() {
+    let mut world = World::new();
+    let (plan, roof) = house(&mut world, "Flat", &[]);
+    // Walls 10 high, the deck 0.5 thick, the parapet 1.5 over it.
+    let parapet = blocks(&world, plan, roof, "Parapet");
+    assert!(parapet.len() >= 4);
+    let (high, low) = span(&parapet);
+    assert!(
+        (high - 12.0).abs() < 0.01 && (low - 10.0).abs() < 0.01,
+        "{high} {low}"
+    );
+    let (high, low) = span(&blocks(&world, plan, roof, "Coping"));
+    assert!((low - 12.0).abs() < 0.01 && high > 12.0, "{high} {low}");
+    assert_eq!(blocks(&world, plan, roof, "Scupper").len(), 1);
+    assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 1);
+    assert!(blocks(&world, plan, roof, "Fascia").is_empty());
+    // The deck's face for a covering is inside the parapet.
+    let (faces, _) = surface(&world, plan, roof);
+    for face in &faces {
+        for c in face.corners {
+            assert!(c.x > 0.4 && c.x < 29.6 && c.z > 0.4 && c.z < 19.6, "{c}");
+        }
+    }
+    // Parapet 0: the slab out past the walls with a fascia round it.
+    world
+        .set_property(roof, "Parapet", Value::Number(0.0))
+        .unwrap();
+    assert!(blocks(&world, plan, roof, "Parapet").is_empty());
+    assert!(!blocks(&world, plan, roof, "Fascia").is_empty());
+}
