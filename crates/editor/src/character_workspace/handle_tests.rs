@@ -471,6 +471,37 @@ fn hover_highlights_and_a_click_selects_and_frames_the_feature() {
     assert_eq!(studio.workspace.direct.hovered, None);
 }
 
+/// A view chosen while the camera is still framing a clicked feature
+/// stops that framing, so the camera shows the view. Before, the quarter
+/// second glide went on from where it was and pulled the camera back onto
+/// the feature: on a fast machine the body's parts test below, choosing
+/// Full Body right after its click on the stomach, saw the stomach's
+/// framing and picked the stomach where the hips were.
+#[test]
+fn a_view_chosen_while_a_feature_is_framed_stops_the_framing() {
+    let mut studio = Studio::new("view-stops-framing");
+    studio.workspace.apply(Intent::PickCategory(Category::Body));
+    studio
+        .workspace
+        .apply(Intent::FocusView(ViewPreset::FullBody));
+    studio.settle();
+    studio
+        .workspace
+        .apply(Intent::FocusFeature("eyes".to_owned()));
+    assert!(
+        studio.workspace.direct.focus_goal().is_some(),
+        "the eyes are small in the whole body's view, so they're framed"
+    );
+    studio
+        .workspace
+        .apply(Intent::FocusView(ViewPreset::FullBody));
+    // Longer than the glide takes, so an unstopped one would have arrived.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    studio.settle();
+    assert_eq!(studio.workspace.direct.focus_goal(), None);
+    assert_eq!(studio.workspace.orbit, ViewPreset::FullBody.orbit());
+}
+
 /// With a feature selected in its working view, the pointer on any of its
 /// handles names that feature (a handle on the border of two features,
 /// such as a cheekbone's, or beside a nostril, is still its feature's), so a
