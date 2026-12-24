@@ -32,15 +32,18 @@ struct BuiltInWorld {
     water: Option<f32>,
 }
 
-/// Dry shrubs and small dead snags (Tree Studio's Bush and Dead Tree,
-/// kept small), far apart.
+/// Dry shrubs and now and then a small dead snag (Tree Studio's Bush and
+/// Dead Tree, kept small), far apart in the flat hollows between the
+/// dunes: open sand shows no wood (the first engine shots of the dunes,
+/// 2026-12-24, had snags all over them).
 const DESERT_SCRUB: RulePreset = RulePreset {
     name: "Desert Scrub",
-    models: "assets/trees/Bush.glb; assets/trees/DeadTree.glb",
+    models: "assets/trees/Bush.glb; assets/trees/Bush.glb; assets/trees/Bush.glb; \
+             assets/trees/DeadTree.glb",
     spacing: 14.0,
-    density: 0.25,
+    density: 0.08,
     min_slope: 0.0,
-    max_slope: 20.0,
+    max_slope: 10.0,
     below: None,
     avoid: 0.0,
     clumping: 0.6,

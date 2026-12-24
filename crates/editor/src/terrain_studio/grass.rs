@@ -139,8 +139,6 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
-/// Tall, dense reeds for the edges of water (the Swamp biome).
-pub const REEDS: GrassPreset = GRASS_PRESETS[6];
 
 /// A swamp's reeds (the Swamp biome): the Reeds' stems, but in tight beds
 /// with open mud between (Paul's notes, 2026-12-24: reeds over every bit
