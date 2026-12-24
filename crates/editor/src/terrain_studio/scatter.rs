@@ -511,6 +511,22 @@ pub const DUNE_GRASS: RulePreset = RulePreset {
     sink: 0.05,
     ..LEAF_DRIFTS
 };
+/// A few tufts far apart that stay drawn out to 400 units, so the dunes
+/// beyond the near ones aren't bare sand (Paul's notes on the engine
+/// shots, 2026-12-24: a handful of tiny, low tufts across the midground
+/// ridges, the horizon left clear). Painted models are drawn out to 120
+/// units for each unit of their size, so the dune grass's own tufts are
+/// gone some 200 units out; these are the same tuft, the same size, with
+/// a longer draw distance in their file (`axcenity_draw_distance`).
+pub const DUNE_SCRUB: RulePreset = RulePreset {
+    name: "Dune Scrub",
+    models: "assets/plants/DuneScrub.glb",
+    spacing: 14.0,
+    density: 0.12,
+    clumping: 0.2,
+    seed: 191.0,
+    ..DUNE_GRASS
+};
 pub const DESERT_STONES: RulePreset = RulePreset {
     name: "Desert Stones",
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
@@ -616,8 +632,9 @@ pub const SWAMP_SET: [RulePreset; 6] = [
     SWAMP_DEBRIS,
 ];
 
-/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet.
-pub const DUNE_SET: [RulePreset; 3] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER];
+/// Sand dunes: tufts of dry grass, a few bigger ones far apart, and
+/// stones, with pebbles at their feet.
+pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DUNE_SCRUB, DESERT_STONES, DESERT_LITTER];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.

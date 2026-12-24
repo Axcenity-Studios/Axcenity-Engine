@@ -1725,6 +1725,10 @@ def build(src: Path, names: list[str]) -> None:
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
         ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
+        # The same tuft, sparse, drawn out to 400 units (2 m tufts would
+        # go at 200 by their size): a few still dot the midground ridges
+        # (Paul's notes, 2026-12-24), with the horizon left clear.
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 83, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.55)),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

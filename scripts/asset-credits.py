@@ -171,6 +171,7 @@ PLANT_MODELS = {
     "Twigs": ([], ["Bark016"]),
     "SedgeTuft": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
+    "DuneScrub": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Bilberry": ([], ["LeafSet024"]),
     "PineCones": ([], ["Bark014"]),

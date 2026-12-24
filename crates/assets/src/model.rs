@@ -500,6 +500,10 @@ impl Primitive {
 /// renderer keeps it in the fraction of a number, so it stays below 1.
 pub const MAX_FLUTTER: f32 = 0.95;
 
+/// The farthest a model's `axcenity_draw_distance` keeps it drawn, in
+/// units: as far as a painted model is ever drawn.
+pub const MAX_DRAW_DISTANCE: f32 = 1500.0;
+
 /// How much light a leaf lets through when the file doesn't say.
 pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 
@@ -516,6 +520,8 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// and `axcenity_evergreen` that it keeps its leaves all year
 /// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
+/// `axcenity_draw_distance` (units) keeps what's painted with it on a
+/// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -528,6 +534,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_foliage: Option<serde_json::Value>,
         axcenity_evergreen: Option<serde_json::Value>,
         axcenity_season_shift: Option<serde_json::Value>,
+        axcenity_draw_distance: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -547,6 +554,11 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         .and_then(|wind| number(&wind.axcenity_season_shift))
         .filter(|v| v.is_finite())
         .map_or(0.0, |v| v.clamp(-1.0, 1.0));
+    let draw_distance = wind
+        .as_ref()
+        .and_then(|wind| number(&wind.axcenity_draw_distance))
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map_or(0.0, |v| v.min(MAX_DRAW_DISTANCE));
     let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
         wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
@@ -576,6 +588,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         foliage_data,
         evergreen,
         season_shift,
+        draw_distance,
         translucency: translucency
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(leaf)
@@ -905,6 +918,11 @@ pub struct ModelMaterial {
     /// early, an oak's -0.5 late. From glTF `extras`:
     /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
     pub season_shift: f32,
+    /// How far, in units, what's painted with it on a terrain is drawn at
+    /// least, past the distance its size gives (0: by its size alone): a
+    /// small tuft that should still dot the far dunes. From glTF `extras`:
+    /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
+    pub draw_distance: f32,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -1031,6 +1049,7 @@ impl Default for ModelMaterial {
             foliage_data: false,
             evergreen: false,
             season_shift: 0.0,
+            draw_distance: 0.0,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,

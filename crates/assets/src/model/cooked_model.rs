@@ -331,6 +331,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         foliage_data,
         evergreen,
         season_shift,
+        draw_distance,
         translucency,
         shading,
         defined_normal_texture,
@@ -421,7 +422,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.u8(u8::from(*hair_shell));
     out.text(surface);
     images.write_channel(out, height_texture.as_ref());
-    out.floats(&[*parallax_depth]);
+    out.floats(&[*parallax_depth, *draw_distance]);
     Some(())
 }
 
@@ -965,7 +966,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let hair_shell = input.bool()?;
     let surface = input.text()?;
     let height_texture = channel(input)?;
-    let parallax_depth = input.f32()?;
+    let [parallax_depth, draw_distance] = input.floats()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -995,6 +996,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         foliage_data,
         evergreen,
         season_shift,
+        draw_distance,
         translucency,
         shading,
         defined_normal_texture,
@@ -1490,7 +1492,7 @@ mod tests {
             ),
             (
                 "drape",
-                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true, "axcenity_season_shift": -0.6}"#,
+                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true, "axcenity_season_shift": -0.6, "axcenity_draw_distance": 400}"#,
             ),
             (
                 "laurel",
@@ -1530,6 +1532,9 @@ mod tests {
             // A season shift is kept to sevenths.
             let shift = if name == "drape" { -4.0 / 7.0 } else { 0.0 };
             assert!((material.season_shift - shift).abs() < 1e-6, "{model}");
+            // And how far it's drawn painted on a terrain.
+            let reach = if name == "drape" { 400.0 } else { 0.0 };
+            assert_eq!(material.draw_distance, reach, "{model}");
         }
         let _ = fs::remove_dir_all(project);
     }
