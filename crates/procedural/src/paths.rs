@@ -445,7 +445,7 @@ pub(crate) fn curve_points(curve: &SplineCurve, spacing: f32) -> Vec<Vec3> {
 }
 
 /// The Workspace's terrains, with where they are.
-fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
+pub(crate) fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
     world
         .all_below(world.workspace(), |class| class == ClassName::Terrain)
         .into_iter()
@@ -454,7 +454,10 @@ fn ground(world: &World) -> Vec<(Placement, std::sync::Arc<TerrainData>)> {
 }
 
 /// The highest ground of `terrains` at world `at` (X, Z), if any.
-fn ground_at(terrains: &[(Placement, std::sync::Arc<TerrainData>)], at: Vec2) -> Option<f32> {
+pub(crate) fn ground_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<f32> {
     terrains
         .iter()
         .filter_map(|(placement, data)| placement.ground_y(data, at.x, at.y))
