@@ -5004,6 +5004,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its pole, arm and heads are solid; its lamps never are.",
     ),
     (
+        ClassName::PedestrianSignal,
+        "Position",
+        "Its post's foot on the ground, in units, or the middle of the pole it's clamped to (Mount Pole) on the ground.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Orientation",
+        "Its turn (degrees, as any part's): its head looks along its front (-Z turned by it), across the street to whoever waits on the far side; its push button faces its +X, the arrow along the crosswalk. Keep it upright.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Mount",
+        "What holds it (Enum.PedestrianSignalMount): Post (its own 4.5 inch aluminium post, the head on top, its bottom 8 feet up) or Pole (clamped to a pole standing at its Position, such as a TrafficSignal's). Post by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Signal",
+        "The TrafficSignal for traffic going the same way: it shows WALK when that one turns green. With none it shows the raised hand.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Countdown",
+        "If true (the default), the head counts down the seconds left while the hand flashes, beside the symbols; false puts the hand and the person side by side.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Button",
+        "If true (the default), a push button with its sign 42 inches up, with a ProximityPrompt named Prompt in its part (PushButton) for players: listen to its Triggered.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "ButtonArrow",
+        "The way the push button sign's arrow points along the crosswalk (Enum.RoadSignDirection Right or Left). Right by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "WalkTime",
+        "Seconds of WALK at the start of the green; then the hand flashes, counting down, until the yellow. 7 by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Mode",
+        "What it does (Enum.PedestrianSignalMode): Follow (as its Signal), Manual (it shows Light, for a script to change) or Dark. Follow by default; it's dark too while its Signal flashes or is dark.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "Light",
+        "What it shows (Enum.PedestrianSignalLight): Walk, FlashingDontWalk or DontWalk. In Manual, set it to change what it shows; in Follow, the game keeps it saying what it shows (in the editor it's left as you set it).",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "HousingColor",
+        "The colour of its head's housing and hood: black by default.",
+    ),
+    (
+        ClassName::PedestrianSignal,
+        "CanCollide",
+        "If true (the default), its post and head are solid; its lamps and push button never are.",
+    ),
+    (
         ClassName::FloorPlan,
         "Orientation",
         "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
@@ -10210,6 +10270,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::TrafficSignal => {
             "A traffic signal standing where it is (traffic control): heads of 12 inch LED lamps in sections with tunnel visors and backplates, on a tapered galvanized mast arm over the road, on an aluminium pedestal, or hung from a span wire between two wooden poles, with a head on the pole too. Its lamps light by themselves: green, yellow and red in turn (Mode Cycle, GreenTime, YellowTime and RedTime seconds, its green Offset seconds into a clock every device shares), flashing yellow or red, or dark; in Manual a script sets Light, and in Cycle Light says what it shows. A left turn head shows arrows, or a flashing yellow arrow while the others are green. Position is its pole's foot; its heads face its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
+        }
+        ClassName::PedestrianSignal => {
+            "A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

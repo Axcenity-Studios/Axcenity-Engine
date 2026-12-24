@@ -23,6 +23,8 @@ use axcenity_core::{Color3, EnumItem, InstanceId, Material, Value, World};
 use glam::{Vec2, Vec3};
 
 use crate::signs::{INCH, Mesh, aluminium, galvanized, treated_wood};
+
+pub(crate) mod pedestrian;
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,
     vector3,
@@ -595,7 +597,7 @@ pub(crate) fn make_signal(
     for head in &layout.heads {
         let count = head.head.lamps().len();
         for (k, &lamp) in head.head.lamps().iter().enumerate() {
-            let (dark, lit) = signals.lens_models(assets, lamp);
+            let (dark, lit) = signals.lens_models(lamp);
             let Some(lens) = assets.model_blocking(&dark) else {
                 continue;
             };
@@ -650,13 +652,31 @@ struct LampPart {
 #[derive(Default)]
 pub(crate) struct Signals {
     rigs: HashMap<InstanceId, Vec<LampPart>>,
-    /// The lens models put in the generators' `Assets`.
+    /// Every PedestrianSignal's lamps.
+    walks: HashMap<InstanceId, pedestrian::WalkRig>,
+    /// The lens models put in `assets`.
     lenses: HashSet<String>,
+    assets: Option<Assets>,
 }
 
 impl Signals {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.rigs.remove(&id);
+        self.walks.remove(&id);
+    }
+
+    fn walk_rig(&mut self, id: InstanceId, rig: pedestrian::WalkRig) {
+        self.walks.insert(id, rig);
+    }
+
+    /// Puts the shared lens model `name` in the assets, made by `make`,
+    /// the first time.
+    fn ensure(&mut self, name: &str, make: impl FnOnce() -> Model) {
+        if let Some(assets) = &self.assets
+            && self.lenses.insert(name.to_owned())
+        {
+            assets.insert(name, make());
+        }
     }
 
     /// The lens models shared by every signal (forgotten with the
@@ -665,9 +685,13 @@ impl Signals {
         self.lenses.iter()
     }
 
-    /// `assets` are new: the lens models are made again in them.
-    pub(crate) fn new_assets(&mut self) {
-        self.lenses.clear();
+    /// The assets lens models go in: when they're new, the lens models
+    /// are made again in them.
+    pub(crate) fn use_assets(&mut self, assets: &Assets) {
+        if !self.assets.as_ref().is_some_and(|old| old.same_as(assets)) {
+            self.lenses.clear();
+            self.assets = Some(assets.clone());
+        }
     }
 
     fn rig(&mut self, id: InstanceId, lamps: Vec<LampPart>) {
@@ -679,7 +703,7 @@ impl Signals {
     }
 
     /// The dark and lit lens models of `lamp`, made the first time.
-    fn lens_models(&mut self, assets: &Assets, lamp: Lamp) -> (String, String) {
+    fn lens_models(&mut self, lamp: Lamp) -> (String, String) {
         let (colour, arrow) = lamp.lens();
         let path = |lit: bool| {
             format!(
@@ -690,11 +714,8 @@ impl Signals {
             .to_lowercase()
         };
         let (dark, lit) = (path(false), path(true));
-        for (path, on) in [(&dark, false), (&lit, true)] {
-            if self.lenses.insert(path.clone()) {
-                assets.insert(path, lens_model(colour, arrow, on));
-            }
-        }
+        self.ensure(&dark, || lens_model(colour, arrow, false));
+        self.ensure(&lit, || lens_model(colour, arrow, true));
         (dark, lit)
     }
 
@@ -702,6 +723,14 @@ impl Signals {
     /// next light, a flash), if one ever does.
     pub(crate) fn next_change(&self, world: &World, now: f64) -> Option<f64> {
         let mut soonest: Option<f64> = None;
+        // A following pedestrian head flashes and counts down.
+        if self.walks.keys().any(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| pedestrian::WalkTiming::of(i).mode == pedestrian::WalkMode::Follow)
+        }) {
+            soonest = Some(0.5 - now.rem_euclid(0.5));
+        }
         for &id in self.rigs.keys() {
             let Some(instance) = world.get(id) else {
                 continue;
@@ -738,6 +767,7 @@ impl Signals {
     /// saying what it shows (in a game, not while editing, where it
     /// would be saved).
     pub(crate) fn run(&mut self, world: &mut World, now: f64, report: bool) {
+        self.run_walks(world, now, report);
         let on = flash_on(now);
         for (&id, lamps) in &mut self.rigs {
             let Some(instance) = world.get(id) else {

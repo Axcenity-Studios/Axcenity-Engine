@@ -141,3 +141,23 @@ fn an_inserted_traffic_signal_stands_on_the_ground_its_lamps_lit() {
     app.apply(signal, Edit::BakeSpline);
     assert!(app.world.get(signal).is_some());
 }
+
+#[test]
+fn a_pedestrian_signal_inserted_with_a_traffic_signal_selected_follows_it() {
+    let mut app = EditorApp::new(None);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    app.selected = Some(signal);
+    let walk = inserted(&mut app, Insertable::PedestrianSignal, None);
+    let instance = app.world.get(walk).unwrap();
+    assert_eq!(instance.class(), ClassName::PedestrianSignal);
+    assert_eq!(
+        instance.property("Signal"),
+        Some(&Value::Instance(Some(signal)))
+    );
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]);
+}

@@ -154,7 +154,7 @@ impl EditorApp {
         if !is_generator(instance.class())
             || matches!(
                 instance.class(),
-                ClassName::RoadSign | ClassName::TrafficSignal
+                ClassName::RoadSign | ClassName::TrafficSignal | ClassName::PedestrianSignal
             )
         {
             return;

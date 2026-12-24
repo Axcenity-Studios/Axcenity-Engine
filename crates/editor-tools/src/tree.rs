@@ -138,6 +138,9 @@ pub enum Insertable {
     /// looks at and facing the camera: a mast arm over the road, its
     /// lamps cycling.
     TrafficSignal,
+    /// A PedestrianSignal in front of the camera, facing it, with a push
+    /// button; following the TrafficSignal selected, if one is.
+    PedestrianSignal,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -388,7 +391,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 10] = [
+    pub const SPLINES: [Insertable; 11] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -397,6 +400,7 @@ impl Insertable {
         Insertable::BuildingGenerator,
         Insertable::RoadSign,
         Insertable::TrafficSignal,
+        Insertable::PedestrianSignal,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -519,6 +523,7 @@ impl Insertable {
             Insertable::BuildingGenerator => "Building",
             Insertable::RoadSign => "Road Sign",
             Insertable::TrafficSignal => "Traffic Signal",
+            Insertable::PedestrianSignal => "Pedestrian Signal",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -629,6 +634,7 @@ impl Insertable {
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
             Insertable::RoadSign => ClassName::RoadSign,
             Insertable::TrafficSignal => ClassName::TrafficSignal,
+            Insertable::PedestrianSignal => ClassName::PedestrianSignal,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,

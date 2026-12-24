@@ -248,3 +248,127 @@ fn every_mount_and_turn_head_is_made() {
         }
     }
 }
+
+#[test]
+fn a_pedestrian_signal_walks_flashes_and_counts_down_with_its_signal() {
+    use crate::signals::pedestrian::{Shown, WalkLight, WalkMode, WalkTiming};
+    let walk = WalkTiming {
+        mode: WalkMode::Follow,
+        light: WalkLight::DontWalk,
+        walk: 7.0,
+    };
+    let signal = timing(0.0);
+    let at = |now: f64| walk.shown(Some(&signal), now);
+    assert_eq!(at(1.0).walk, Some(WalkLight::Walk));
+    // The hand flashes from 7 s, counting the seconds to the yellow.
+    assert_eq!(
+        at(7.5),
+        Shown {
+            walk: Some(WalkLight::FlashingDontWalk),
+            countdown: Some(18)
+        }
+    );
+    assert_eq!(at(24.2).countdown, Some(1));
+    assert_eq!(at(26.0).walk, Some(WalkLight::DontWalk));
+    assert_eq!(at(40.0).walk, Some(WalkLight::DontWalk));
+    assert_eq!(walk.shown(None, 1.0).walk, Some(WalkLight::DontWalk));
+    let flashing = Timing {
+        mode: Mode::FlashingRed,
+        ..signal
+    };
+    assert_eq!(walk.shown(Some(&flashing), 1.0).walk, None);
+}
+
+#[test]
+fn a_pedestrian_signal_follows_the_signal_it_names() {
+    let mut world = World::new();
+    let traffic = signal(&mut world, &[]);
+    let id = world.create(ClassName::PedestrianSignal).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    world
+        .set_property(id, "Signal", Value::Instance(Some(traffic)))
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&c| world.get(c).unwrap().name().to_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]
+    );
+    // Every part has depth: the renderer squashes a part flat in any
+    // direction to nothing.
+    for &part in world.get(id).unwrap().children() {
+        let Some(Value::Vector3(size)) = world.get(part).unwrap().property("Size") else {
+            panic!("a part without a size");
+        };
+        assert!(size.x > 0.0 && size.y > 0.0 && size.z > 0.0, "{size:?}");
+    }
+    let mesh = |world: &World, name: &str| {
+        let part = world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .find(|&c| world.get(c).unwrap().name() == name)
+            .unwrap();
+        world
+            .get(part)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    let start = 1_766_000_000.0 - 1_766_000_000.0_f64.rem_euclid(60.0);
+    generators.run_signals(&mut world, start + 2.0, true);
+    assert!(mesh(&world, "SymbolLamp").ends_with("over-walk.glb"));
+    assert!(mesh(&world, "CountdownLamp").ends_with("countdown-dark.glb"));
+    generators.run_signals(&mut world, start + 10.2, true);
+    assert!(mesh(&world, "SymbolLamp").ends_with("over-hand.glb"));
+    assert!(mesh(&world, "CountdownLamp").ends_with("countdown-15.glb"));
+    assert_eq!(
+        world.get(id).unwrap().property("Light"),
+        Some(&enum_value("PedestrianSignalLight", "FlashingDontWalk"))
+    );
+    // The flash's off half: the hand dark, the countdown still counting.
+    generators.run_signals(&mut world, start + 10.7, true);
+    assert!(mesh(&world, "SymbolLamp").ends_with("over-dark.glb"));
+    assert!(mesh(&world, "CountdownLamp").ends_with("countdown-15.glb"));
+    generators.run_signals(&mut world, start + 40.0, true);
+    assert!(mesh(&world, "SymbolLamp").ends_with("over-hand.glb"));
+    // Naming another signal doesn't make it again.
+    let made = world.get(id).unwrap().children().to_vec();
+    world
+        .set_property(id, "Signal", Value::Instance(None))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(id).unwrap().children().to_vec(), made);
+    // The push button has a prompt for players.
+    let button = made[3];
+    let prompt = world.get(button).unwrap().children()[0];
+    assert_eq!(
+        world.get(prompt).unwrap().class(),
+        ClassName::ProximityPrompt
+    );
+    // On a pole, without a countdown or a button.
+    world
+        .set_property(id, "Mount", enum_value("PedestrianSignalMount", "Pole"))
+        .unwrap();
+    world
+        .set_property(id, "Countdown", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(id, "Button", Value::Bool(false))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert_eq!(world.get(id).unwrap().children().len(), 2);
+}

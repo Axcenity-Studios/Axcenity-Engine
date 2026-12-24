@@ -2,7 +2,8 @@
 
 Signs, signals and work zone devices for roads (Paul's sheet 3 of
 2026-12-24). This file covers what exists now: the **RoadSign** and the
-**TrafficSignal**. Pedestrian signals and work zone devices come next.
+**TrafficSignal** and the **PedestrianSignal**. The controller cabinet
+and work zone devices come next.
 
 ## RoadSign
 
@@ -130,3 +131,34 @@ is saved, so it's left as set; the editor draws again when a lamp next
 changes, `next_signal_change`). `Mode`, `Light`, the times and `Offset`
 are left out of what the signal is made from (`signals::RUNNING`), so
 changing them never makes it again.
+
+## PedestrianSignal
+
+Insert ▸ Gameplay ▸ Pedestrian Signal (beside Traffic Signal) stands one
+facing the camera; with a TrafficSignal selected, it follows that one
+(`Signal`). It's a generator (`procedural/src/signals/pedestrian.rs`):
+`Signal` (post or clamp, the 18.5 in housing with its hood), `SymbolLamp`,
+`CountdownLamp` and `PushButton` (holding a ProximityPrompt, `Prompt`, for
+players and scripts). No Bake.
+
+- **Frame**: `Position` is the post's foot (or, with **Mount** Pole, the
+  middle of the pole it's clamped to, 5.5 in round: a mast arm pole); the
+  head looks along -Z, across the street, its bottom 8 ft up; the push
+  button faces +X, 42 in up, under its R10-3 sign (PUSH BUTTON FOR, the
+  walking person, an arrow along the crosswalk, **ButtonArrow**).
+- **Countdown** (default true): the hand and the person overlaid on the
+  lens's left half, two seven-segment digits on its right; false puts the
+  hand and the person side by side. Hand Portland orange, person lunar
+  white; unlit, both show faintly.
+- **What it shows**: in `Mode` Follow, WALK for `WalkTime` (7 s, never
+  past the green) when its Signal turns green, then the flashing hand
+  counting down the seconds to the yellow (the yellow and red are the
+  buffer after it), then the steady hand; dark while the signal flashes
+  or is dark, the steady hand with no Signal. A Manual signal's green is
+  WALK (no countdown). In Manual it shows `Light` (Walk,
+  FlashingDontWalk, DontWalk); in a game, Follow keeps `Light` saying
+  what it shows. `Signal`, `WalkTime`, `Mode` and `Light` never make it
+  again (`pedestrian::RUNNING`).
+- Its lens models are shared like a traffic signal's:
+  `:runtime/signal-walk-<over|side>-<walk|hand|dark>.glb` and
+  `:runtime/signal-countdown-<n|dark>.glb`, made as they're first shown.
