@@ -30,6 +30,7 @@ mod jersey;
 mod water;
 pub use cushions::Cushions;
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;

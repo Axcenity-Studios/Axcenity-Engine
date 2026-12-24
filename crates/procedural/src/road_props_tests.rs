@@ -958,6 +958,16 @@ fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
         across / mm
     );
     assert!(all.iter().any(|p| (p.y - 5.0 - 170.0 * mm).abs() < 1e-6));
+    // Windows through the middle (their tops at 570 mm) and the notch in
+    // the top (740 mm).
+    for high in [570.0, 740.0] {
+        assert!(
+            all.iter().any(|p| (p.y - 5.0 - high * mm).abs() < 1e-6),
+            "{high}"
+        );
+    }
+    assert_eq!(orange.variant, road_props::ORANGE_PLASTIC_MATERIAL);
+    assert_eq!(white.variant, road_props::WHITE_PLASTIC_MATERIAL);
     // A pin and a chain at each of the joints between them.
     let pins = find("WaterBarrierPins");
     let pin_triangles = pins.body.indices.len() / 3;
