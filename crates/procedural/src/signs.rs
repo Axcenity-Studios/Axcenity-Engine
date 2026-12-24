@@ -755,7 +755,7 @@ fn box_points(center: Vec3, half: Vec3) -> Vec<[f32; 3]> {
 }
 
 /// A face's sheeting: its picture, shining back at headlights.
-fn face_material(face: &Face, reflectivity: f32) -> ModelMaterial {
+pub(crate) fn face_material(face: &Face, reflectivity: f32) -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignSheeting".to_owned(),
         base_color: [1.0; 4],
