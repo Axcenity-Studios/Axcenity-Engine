@@ -1,0 +1,5 @@
+---
+date: 2026-12-24
+by: Claude
+---
+- **Export as Model and DXF underlay, fixes from a run in the real editor** (the sample house exported as `.glb`, `.obj` and `.usdz` from the editor window and opened in Blender 5.3; a millimetre DXF imported as an underlay): material names are unique as each file spells them (`scene_export` `Materials::spelled`; the `.obj` gave four looks a name another had, so Blender merged them and the windows came out white), a tinted texture is written already tinted in the `.obj`'s textures folder (Blender ignores `Kd` beside a `map_Kd`, so tinted window frames came out light), built-in materials are named `Wood` rather than `:built-in/Wood`, the Floor Plan panel floating over the view is in the windows' layer so Export as Model opens in front of it, and the DXF note says "1 text was left out". The Scene View doesn't finish setting up on the cloud's CPU Vulkan driver (it ran out of 15 GB), so tracing walls over a drawing by hand still needs a GPU. `docs/editor/export-model.md`.
