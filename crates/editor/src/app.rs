@@ -3040,8 +3040,6 @@ mod option_picture_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
-mod panel_gallery;
-#[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
@@ -3087,6 +3085,8 @@ mod terrain_path_tests;
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
+#[cfg(test)]
+mod panel_gallery;
 #[cfg(test)]
 mod welcome_tests;
 
