@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Klicke auf die untere Kante eines Dachs, um dort eine Dachrinne anzubringen, oder auf eine Rinne, um sie abzunehmen.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Klicke entlang einer Rinne, um ein Fallrohr hinzuzufügen, klicke auf eines, um es abzunehmen, oder ziehe eines, um es zu verschieben."
+  },
+  "es": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Haz clic en el borde inferior de un tejado para colgar ahí un canalón, o en un canalón para quitarlo.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Haz clic a lo largo de un canalón para añadir una bajante, haz clic en una para quitarla o arrástrala para moverla."
+  },
+  "fr": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Clique sur le bord bas d'un toit pour y poser une gouttière, ou sur une gouttière pour l'enlever.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Clique le long d'une gouttière pour ajouter une descente, clique sur une descente pour l'enlever ou fais-la glisser pour la déplacer."
+  },
+  "it": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Fai clic sul bordo basso di un tetto per appendervi una grondaia, o su una grondaia per toglierla.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Fai clic lungo una grondaia per aggiungere un pluviale, fai clic su uno per toglierlo o trascinalo per spostarlo."
+  },
+  "ja": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "屋根の下の縁をクリックして雨どいを付けるか、雨どいをクリックして外します。",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "雨どいに沿ってクリックすると縦どいを追加し、縦どいをクリックすると外し、ドラッグすると動かします。"
+  },
+  "ko": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "지붕 아래쪽 가장자리를 클릭해 물받이를 달거나, 물받이를 클릭해 뗍니다.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "물받이를 따라 클릭해 선홈통을 추가하고, 선홈통을 클릭해 떼거나 끌어서 옮깁니다."
+  },
+  "pl": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Kliknij dolną krawędź dachu, aby zawiesić tam rynnę, albo rynnę, aby ją zdjąć.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Kliknij wzdłuż rynny, aby dodać rurę spustową, kliknij rurę, aby ją zdjąć, albo przeciągnij ją, aby ją przesunąć."
+  },
+  "pt-BR": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Clique na borda de baixo de um telhado para pendurar uma calha ali, ou numa calha para tirá-la.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Clique ao longo de uma calha para adicionar um condutor, clique em um para tirá-lo ou arraste-o para movê-lo."
+  },
+  "ru": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Щёлкните по нижнему краю крыши, чтобы повесить там водосток, или по водостоку, чтобы снять его.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "Щёлкните вдоль водостока, чтобы добавить водосточную трубу, щёлкните по трубе, чтобы снять её, или перетащите её, чтобы передвинуть."
+  },
+  "tr": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "Oraya bir oluk asmak için çatının alt kenarına, kaldırmak için bir oluğa tıklayın.",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "İniş borusu eklemek için bir oluk boyunca tıklayın, kaldırmak için bir boruya tıklayın ya da taşımak için sürükleyin."
+  },
+  "zh-Hans": {
+    "Click a roof's lower edge to hang a gutter there, or a gutter to take it off.": "点击屋顶的下沿在那里挂上檐沟，或点击檐沟将其取下。",
+    "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.": "沿檐沟点击添加落水管，点击落水管将其取下，或拖动落水管移动它。"
+  }
+}
