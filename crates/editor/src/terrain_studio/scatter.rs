@@ -521,9 +521,12 @@ pub const DUNE_GRASS: RulePreset = RulePreset {
 pub const DUNE_SCRUB: RulePreset = RulePreset {
     name: "Dune Scrub",
     models: "assets/plants/DuneScrub.glb",
-    spacing: 14.0,
-    density: 0.12,
-    clumping: 0.2,
+    // Scattered loosely in patches, so the ridges have the target's
+    // rhythm: at 0.12 the round 6 shots showed only a few specks.
+    spacing: 12.0,
+    density: 0.3,
+    clumping: 0.45,
+    clump_size: 60.0,
     seed: 191.0,
     ..DUNE_GRASS
 };
@@ -632,9 +635,11 @@ pub const SWAMP_SET: [RulePreset; 6] = [
     SWAMP_DEBRIS,
 ];
 
-/// Sand dunes: tufts of dry grass, a few bigger ones far apart, and
-/// stones, with pebbles at their feet.
-pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DUNE_SCRUB, DESERT_STONES, DESERT_LITTER];
+/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet,
+/// and last the scrub drawn far off (after the pebbles, which would
+/// gather round it too and fill the terrain's foliage budget with specks
+/// no one sees from that far).
+pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER, DUNE_SCRUB];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.
