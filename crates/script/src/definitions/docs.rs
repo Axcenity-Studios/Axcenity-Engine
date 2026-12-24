@@ -6400,6 +6400,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
         ClassName::PlanRoom,
+        "LabelOffset",
+        "Where its name and area sit in the Floor Plan panel's drawing, from the room's middle: (0, 0) is the middle. Dragging the label in the drawing sets it.",
+    ),
+    (
+        ClassName::PlanRoom,
         "Ceiling",
         "If true, it lays a ceiling under the top of its walls.",
     ),
