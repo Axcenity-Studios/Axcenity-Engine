@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Curbs and gutters at street sizes"
+details = "A road's gutter in front of its curbs is now about 450 mm across and falls toward the curb like a real street's, with the curb about 150 mm tall. Roads with curbs get a slightly wider driving surface."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
