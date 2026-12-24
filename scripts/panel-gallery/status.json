@@ -1,0 +1,43 @@
+{
+  "about": "How far each picture is in the inspector overhaul (docs/editor/panel-gallery.md). The first rule a picture matches gives its tag; a rule matches on every key it has: area (P Properties, D panels, S studios, W Settings, M menus, R ribbon), group, name, class (the class in a Properties picture's name) and prefix (the start of its name). Update it when an overhaul batch lands.",
+  "statuses": {
+    "new": ["New style", "Moved to the new inspector style"],
+    "partly": ["Partly new", "Some sections have the new style; the rest is being done"],
+    "progress": ["In progress", "Being moved to the new style right now"],
+    "next": ["Next up", "In the next batch of the inspector overhaul"],
+    "later": ["Planned", "In a later batch of the inspector overhaul"],
+    "shared": ["Shared controls", "Has the new switches and scrub boxes, but its layout hasn't been reworked"],
+    "none": ["Not planned yet", "Not in the inspector overhaul plan yet"]
+  },
+  "rules": [
+    {"area": "P", "class": "Lighting", "status": "partly"},
+    {"area": "P", "class": "FogEffect", "status": "progress"},
+    {"area": "P", "class": "Atmosphere", "status": "next"},
+    {"area": "P", "class": "Clouds", "status": "next"},
+    {"area": "P", "class": "Weather", "status": "next"},
+    {"area": "P", "class": "BloomEffect", "status": "next"},
+    {"area": "P", "class": "ExposureEffect", "status": "next"},
+    {"area": "P", "group": "Lens effects", "status": "next"},
+    {"area": "P", "group": "Parts", "status": "later"},
+    {"area": "P", "group": "Lights", "status": "later"},
+    {"area": "P", "group": "Audio", "status": "later"},
+    {"area": "P", "group": "Sound effects", "status": "later"},
+    {"area": "P", "group": "Effects", "status": "later"},
+    {"area": "P", "class": "WaterVolume", "status": "later"},
+    {"area": "P", "class": "Terrain", "status": "later"},
+    {"area": "P", "group": "UI", "status": "later"},
+    {"area": "P", "group": "Vehicles", "status": "later"},
+    {"area": "P", "group": "Seats", "status": "later"},
+    {"area": "P", "status": "shared"},
+    {"area": "D", "prefix": "Terrain", "status": "later"},
+    {"area": "D", "name": "Scatter", "status": "later"},
+    {"area": "D", "name": "Animation", "status": "later"},
+    {"area": "D", "name": "Face Studio", "status": "later"},
+    {"area": "D", "prefix": "Tree Studio", "status": "later"},
+    {"area": "D", "name": "Roads", "status": "later"},
+    {"area": "D", "name": "Material", "status": "shared"},
+    {"area": "D", "prefix": "Properties", "status": "shared"},
+    {"area": "S", "status": "later"},
+    {"status": "none"}
+  ]
+}

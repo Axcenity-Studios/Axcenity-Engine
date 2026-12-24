@@ -77,6 +77,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Editor translations: the Language setting, `tr()` and the `locale` crate, the catalogs in `assets/locales/`, `scripts/i18n/strings.py`, system fonts for Chinese, Japanese and Korean | [editor/translations.md](editor/translations.md) |
 | Axcenity Account and cloud sync: signing the editor in to axcenity.com, Sync to Axcenity, conflict copies, downloading a cloud project, what's left out, limits (`cloud` crate) | [editor/cloud-sync.md](editor/cloud-sync.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
+| The panel gallery: numbered pictures of every settings panel to review, kept up to date by a timer (`scripts/panel-gallery/`) | [editor/panel-gallery.md](editor/panel-gallery.md) |
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
 | How long a unit is (0.35 m), showing lengths in metres or feet, typing `2m` or `5' 6"`, importing at real size | [editor/units.md](editor/units.md) |
 | The Measure tool: distances, path lengths, areas, slopes, the selection's volume and surface area; the Clearances overlay; section views (the Scene View cut open at a height or to a box); the sun study (the real sun for a date and place, its path drawn); quantity takeoff (the Quantities panel, CSV and JSON export, `FloorPlan:GetQuantities`) | [editor/measure.md](editor/measure.md) |
