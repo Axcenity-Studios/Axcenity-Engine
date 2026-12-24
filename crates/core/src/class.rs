@@ -647,6 +647,11 @@ pub enum ClassName {
     /// under the main roof's eaves with its own gutter. Made again
     /// whenever the plan changes and never saved.
     PlanPorch,
+    /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
+    /// the plan's ground to trace walls over, `File` in the project, placed
+    /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
+    /// the editor draws it; walls snap to its lines when `Snap` is on.
+    PlanUnderlay,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -694,6 +699,29 @@ pub enum ClassName {
     /// its top at the box's top, its post down to the box's bottom. What
     /// it makes is made again whenever it changes and never saved.
     RoadSign,
+    /// A traffic signal standing where it is: heads of red, yellow and
+    /// green lamps on a mast arm over the road, on a pedestal or hung from
+    /// a span wire, that light in turn on their own (or flash, go dark,
+    /// or show what a script sets). Its `Position` is its pole's foot.
+    /// What it makes is made again whenever it changes and never saved;
+    /// its lamps change without making it again.
+    TrafficSignal,
+    /// A pedestrian signal standing where it is: a head with the raised
+    /// hand, the walking person and a countdown, on its own post or
+    /// clamped to a pole, with a push button. It shows WALK with the
+    /// TrafficSignal it follows. Its `Position` is its post's foot.
+    PedestrianSignal,
+    /// A traffic signal controller cabinet standing where it is: an
+    /// aluminium box on a concrete pad (or strapped to a pole) with its
+    /// door, latch handle, police door and louvres. Its `Position` is the
+    /// ground under its middle; its door looks along -Z.
+    SignalCabinet,
+    /// A road works device standing where it is: a cone, a channelizer, a
+    /// tubular marker, a drum, a barricade, a hazard beacon or a rumble
+    /// strip, at its real size with retroreflective bands, and warning
+    /// lights that flash. Its `Position` is the ground under its middle;
+    /// its front, toward traffic, looks along -Z.
+    WorkZoneDevice,
 }
 
 impl ClassName {
@@ -888,6 +916,7 @@ impl ClassName {
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
         ClassName::PlanPorch,
+        ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -898,6 +927,10 @@ impl ClassName {
         ClassName::Loft,
         ClassName::Guide,
         ClassName::RoadSign,
+        ClassName::TrafficSignal,
+        ClassName::PedestrianSignal,
+        ClassName::SignalCabinet,
+        ClassName::WorkZoneDevice,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1078,6 +1111,7 @@ impl ClassName {
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanPorch => "PlanPorch",
+            ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -1088,6 +1122,10 @@ impl ClassName {
             ClassName::Loft => "Loft",
             ClassName::Guide => "Guide",
             ClassName::RoadSign => "RoadSign",
+            ClassName::TrafficSignal => "TrafficSignal",
+            ClassName::PedestrianSignal => "PedestrianSignal",
+            ClassName::SignalCabinet => "SignalCabinet",
+            ClassName::WorkZoneDevice => "WorkZoneDevice",
         }
     }
 
@@ -3815,6 +3853,11 @@ impl ClassName {
                 ("TreeGrateSpacing", Value::Number(0.0)),
                 ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
                 ("CurbRamps", Value::Bool(true)),
+                // Bike lanes along each edge (bikeways): None, Painted (a
+                // 1.5 m lane behind a solid line) or Buffered (and a
+                // hatched 600 mm buffer); BikeLaneGreen paints them green.
+                ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
+                ("BikeLaneGreen", Value::Bool(false)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
@@ -4280,6 +4323,24 @@ impl ClassName {
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
             ],
+            ClassName::PlanUnderlay => vec![
+                // The drawing, a project file such as
+                // "assets/drawings/ground-floor.dxf". "" for none.
+                ("File", Value::String(String::new())),
+                // Where the drawing's origin is on the plan, in units, and
+                // its turn in degrees about it (counter-clockwise seen from
+                // above).
+                ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("Rotation", Value::Number(0.0)),
+                // Units per drawing unit: 1000 mm is 2.857 units.
+                ("Scale", Value::Number(1.0)),
+                // How strongly its lines show, 0 (hidden) to 1.
+                ("Opacity", Value::Number(0.6)),
+                // The drawing's layers left out, their names split at ";".
+                ("HiddenLayers", Value::String(String::new())),
+                // Wall corners snap to its lines' ends and along them.
+                ("Snap", Value::Bool(true)),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise (a gambrel's or mansard's upper
@@ -4529,6 +4590,123 @@ impl ClassName {
                 // How brightly its face shines back at headlights (new
                 // sheeting 1, old and faded less).
                 ("Fluorescent", Value::Bool(true)),
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::TrafficSignal => vec![
+                // Its pole's foot, on the ground (a span wire's first pole).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its heads look along -Z when this is zero, and a mast arm
+                // reaches along +X (over the road, from the right curb).
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Mount", enum_item("TrafficSignalMount", "MastArm")),
+                // How far the arm reaches over the road, or the span wire
+                // runs to its second pole (30 feet).
+                ("Reach", Value::Number(26.0)),
+                // Heads over the road, one a lane.
+                ("Heads", Value::Number(2.0)),
+                // A head for the left turn lane, at the arm's end.
+                ("TurnHead", enum_item("TrafficSignalTurnHead", "None")),
+                // A head on the pole too, for whoever stops beside it.
+                ("PoleHead", Value::Bool(true)),
+                // From the road to the bottom of the heads over it (16.5
+                // feet).
+                ("Clearance", Value::Number(14.4)),
+                ("Backplates", Value::Bool(true)),
+                ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
+                ("PreemptionDetector", Value::Bool(false)),
+                // Cycle lights them in turn; the rest flash, go dark or show
+                // Light.
+                ("Mode", enum_item("TrafficSignalMode", "Cycle")),
+                // What it shows: set it in Manual, read it in Cycle.
+                ("Light", enum_item("TrafficSignalLight", "Green")),
+                // Seconds of each in the cycle. Red is green and yellow
+                // and two seconds, so the cross street goes in between
+                // with a second of all red each way.
+                ("GreenTime", Value::Number(25.0)),
+                ("YellowTime", Value::Number(4.0)),
+                ("RedTime", Value::Number(31.0)),
+                // Seconds into the shared clock its green begins: a cross
+                // street's is its GreenTime + YellowTime + 1.
+                ("Offset", Value::Number(0.0)),
+                // How brightly its backplates' borders shine back at
+                // headlights.
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::PedestrianSignal => vec![
+                // Its post's foot, on the ground (or the middle of the
+                // pole it's clamped to).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its head looks along -Z (across the street) when this
+                // is zero; its push button faces +X.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Mount", enum_item("PedestrianSignalMount", "Post")),
+                // The TrafficSignal for traffic going the same way: it
+                // shows WALK with its green.
+                ("Signal", Value::Instance(None)),
+                ("Countdown", Value::Bool(true)),
+                ("Button", Value::Bool(true)),
+                // The way the push button's arrow points, along the
+                // crosswalk.
+                ("ButtonArrow", enum_item("RoadSignDirection", "Right")),
+                // Seconds of WALK at the start of the green; the hand
+                // flashes for the rest of it.
+                ("WalkTime", Value::Number(7.0)),
+                ("Mode", enum_item("PedestrianSignalMode", "Follow")),
+                // What it shows: set it in Manual, read it in Follow.
+                ("Light", enum_item("PedestrianSignalLight", "DontWalk")),
+                ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::SignalCabinet => vec![
+                // The ground under its middle (or under the middle of the
+                // pole it's strapped to).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its door looks along -Z when this is zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Kind", enum_item("SignalCabinetKind", "BaseMounted")),
+                // The battery cabinet beside it, keeping the signals
+                // running in a power cut.
+                ("BatteryBackup", Value::Bool(false)),
+                // The power company's meter pedestal on its other side.
+                ("ServiceMeter", Value::Bool(false)),
+                // Painted in PaintColor, or bare aluminium.
+                ("Painted", Value::Bool(false)),
+                ("PaintColor", Value::Color3(Color3::new(0.29, 0.37, 0.27))),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::WorkZoneDevice => vec![
+                // The ground under its middle.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its front looks along -Z, toward traffic, when this is
+                // zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Device", enum_item("WorkZoneDeviceKind", "Cone")),
+                // Lamps on a drum or barricade (a hazard beacon always has
+                // its own).
+                ("WarningLight", enum_item("WorkZoneLight", "None")),
+                // The side traffic passes: a barricade's stripes slope
+                // down toward it.
+                ("PassSide", enum_item("RoadSignDirection", "Right")),
+                // A Type III barricade's ROAD CLOSED sign.
+                ("RoadClosed", Value::Bool(true)),
+                // What an arrow board shows, toward PassSide.
+                ("ArrowMode", enum_item("WorkZoneArrowMode", "FlashingArrow")),
+                // A roll-up sign's face.
+                ("Sign", enum_item("RoadSignKind", "RoadWorkAhead")),
+                // A message board's lines (split at |), and a second
+                // message shown in turn with it.
+                ("Message", Value::String("ROAD|WORK|AHEAD".to_owned())),
+                ("SecondMessage", Value::String(String::new())),
+                // A speed trailer's limit and the speed it shows (0:
+                // none), miles an hour.
+                ("SpeedLimit", Value::Number(25.0)),
+                ("ShownSpeed", Value::Number(0.0)),
+                // A SPEED LIMIT sign over a speed trailer's panel.
+                ("LimitSign", Value::Bool(false)),
+                // How brightly its bands and rails shine back at
+                // headlights.
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],
@@ -5516,6 +5694,7 @@ impl ClassName {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanPorch
+            | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint
@@ -5526,6 +5705,10 @@ impl ClassName {
             | ClassName::Loft
             | ClassName::Guide
             | ClassName::RoadSign
+            | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
+            | ClassName::SignalCabinet
+            | ClassName::WorkZoneDevice
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
