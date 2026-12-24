@@ -59,12 +59,9 @@ fn template_world() -> World {
     let parent = std::env::temp_dir().join(format!("axcenity-marks-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&parent);
     std::fs::create_dir_all(&parent).unwrap();
-    let folder = axcenity_project::create_project_from(
-        &parent,
-        "Marks",
-        axcenity_project::Template::Ground,
-    )
-    .unwrap();
+    let folder =
+        axcenity_project::create_project_from(&parent, "Marks", axcenity_project::Template::Ground)
+            .unwrap();
     axcenity_project::load(&folder).unwrap().world
 }
 
@@ -257,7 +254,11 @@ fn save(path: &std::path::Path, pixels: &[u8]) {
     let mut encoder = png::Encoder::new(file, WIDTH, HEIGHT);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().unwrap().write_image_data(pixels).unwrap();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(pixels)
+        .unwrap();
 }
 
 /// The mean of each channel over the frame.
@@ -287,7 +288,11 @@ fn difference(a: &[u8], b: &[u8]) -> (f32, usize) {
     (total as f32 / (a.len() / 4 * 3) as f32, moved)
 }
 
-type Variant = (&'static str, fn(&mut GraphicsSettings, &mut World, &mut f32));
+type Variant = (
+    &'static str,
+    fn(&mut GraphicsSettings, &mut World, &mut f32),
+);
+type Scene = (&'static str, fn() -> (World, FlyCamera));
 
 #[test]
 #[ignore = "diagnostic: run by hand on a GPU with ray queries"]
@@ -324,7 +329,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         ("plastic-walls", |_, _, r| *r = 0.5),
         ("no-ray-tracing", |s, _, _| s.ray_tracing = Some(false)),
     ];
-    let scenes: [(&str, fn() -> (World, FlyCamera)); 6] = [
+    let scenes: [Scene; 6] = [
         ("open-room", open_room),
         ("yard", yard),
         ("attic", || house(false)),
@@ -332,7 +337,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         ("room", || room(false)),
         ("room-ceiling", || room(true)),
     ];
-    let assets = Assets::new(&std::env::temp_dir());
+    let assets = Assets::new(std::env::temp_dir());
     // `AXCENITY_MARKS_ONLY=yard` (or `yard-all`) draws only what starts so.
     let only = std::env::var("AXCENITY_MARKS_ONLY").unwrap_or_default();
     let frames: usize = std::env::var("AXCENITY_MARKS_FRAMES")
@@ -391,4 +396,95 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
             );
         }
     }
+}
+
+/// The light (0 to 255 a channel, summed) of each pixel of a 96-square
+/// frame of `world` from `camera` after 48 frames with ray traced GI at
+/// `gi` (traced in software: the test GPU has no ray queries), the weather
+/// field filled for the sky's light under roofs.
+fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination) -> Vec<u32> {
+    let (device, queue) = super::tests::test_gpu().expect("a graphics adapter");
+    let assets = Assets::new(std::env::temp_dir());
+    let settings = GraphicsSettings {
+        ray_traced_global_illumination: Some(gi),
+        anti_aliasing: Some(axcenity_render::AntiAliasing::Off),
+        ..GraphicsSettings::default()
+    };
+    let mut renderer = TextureRenderer::with_graphics(&device, &queue, (96, 96), settings);
+    let mut particles = Particles::new();
+    for _ in 0..48 {
+        let mut list = axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());
+        particles.add_weather(&mut list);
+        particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
+            axcenity_physics::surface_hits(world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        });
+        renderer.render(&list).unwrap();
+    }
+    renderer
+        .read_pixels()
+        .chunks_exact(4)
+        .map(|pixel| pixel[..3].iter().map(|&c| u32::from(c)).sum())
+        .collect()
+}
+
+/// A small roofless room's shaded walls are lit by the open sky over them
+/// with ray traced GI on, about as with it off, not left nearly black
+/// (Paul, 2026-12-23: a four-walled floor plan room with no roof drew its
+/// shaded back wall almost black, under a wavy line). Its walls are
+/// thinner than the probes' spacing, so few of the probes around a shaded
+/// spot see it, and the light they gave up went nowhere; now it's the
+/// sky's where the weather field's roofs say nothing is over it.
+#[test]
+fn a_small_open_rooms_shade_isnt_black_with_ray_traced_gi() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let (mut world, _) = open_room();
+    axcenity_procedural::Generators::default()
+        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 14.0, 5.0), Vec3::new(0.0, 3.0, -4.0));
+    let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
+    let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    // The shade: the pixels darker than half the frame's brightest with GI
+    // off (the shaded walls and floor), and how bright they are on and off.
+    let brightest = *off.iter().max().unwrap();
+    let shaded: Vec<usize> = (0..off.len()).filter(|&i| off[i] * 2 < brightest).collect();
+    assert!(
+        shaded.len() > 300,
+        "the room has shade: {} pixels",
+        shaded.len()
+    );
+    let mean = |pixels: &[u32]| {
+        shaded.iter().map(|&i| pixels[i] as f32).sum::<f32>() / shaded.len() as f32
+    };
+    let darkest = |pixels: &[u32]| {
+        let mut values: Vec<u32> = shaded.iter().map(|&i| pixels[i]).collect();
+        values.sort_unstable();
+        values[values.len() / 20] as f32
+    };
+    let (mean_off, mean_on) = (mean(&off), mean(&on));
+    let (dark_off, dark_on) = (darkest(&off), darkest(&on));
+    eprintln!(
+        "the shade ({} pixels): mean {mean_on} with GI on against {mean_off} off; darkest 5% {dark_on} against {dark_off}",
+        shaded.len()
+    );
+    assert!(
+        mean_on > mean_off * 0.85,
+        "lit by the sky: {mean_on} against {mean_off}"
+    );
+    assert!(
+        dark_on > dark_off * 0.75,
+        "no black patches: {dark_on} against {dark_off}"
+    );
 }
