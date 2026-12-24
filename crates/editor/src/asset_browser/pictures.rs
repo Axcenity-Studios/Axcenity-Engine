@@ -25,6 +25,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Value};
 use axcenity_editor_tools::object_viewer::ObjectViewer;
+use axcenity_locale::tr;
 use axcenity_render::{TextureRenderer, wgpu};
 use eframe::egui;
 
@@ -38,7 +39,7 @@ pub const PICTURE_PIXELS: u32 = 192;
 /// Where the pictures are cached, in the project's folder.
 pub const PREVIEWS_FOLDER: &str = ".axcenity/previews";
 /// Bump to draw every picture again (the framing or lighting changed).
-const PICTURE_VERSION: u32 = 1;
+const PICTURE_VERSION: u32 = 2;
 /// The thread stops after this long with nothing to draw.
 const IDLE: Duration = Duration::from_secs(20);
 /// A queued picture not asked for again in this long (its tile scrolled
@@ -72,12 +73,16 @@ struct Queue {
 }
 
 type Shared = Arc<(Mutex<Queue>, Condvar)>;
-type Done = (Key, Option<egui::ColorImage>);
+/// A finished job: its picture, or why it couldn't be drawn.
+type Done = (Key, Result<egui::ColorImage, String>);
 
 #[derive(Default)]
 pub struct Pictures {
     cache: Option<PathBuf>,
-    done: HashMap<Key, Option<egui::TextureHandle>>,
+    /// Finished: the picture, or why there's none (the tile shows its
+    /// icon with a warning, so a broken model doesn't look like one still
+    /// on its way).
+    done: HashMap<Key, Result<egui::TextureHandle, String>>,
     /// Queued or being drawn, with when a tile last asked.
     asked: HashMap<Key, Instant>,
     shared: Shared,
@@ -136,6 +141,13 @@ impl Pictures {
         }
     }
 
+    /// Why the asset at `path` in `root` has no picture, once its turn
+    /// came and it couldn't be drawn (a model that doesn't load).
+    pub fn failed(&self, root: &Path, path: &str) -> Option<&str> {
+        let key = (root.to_owned(), path.to_owned());
+        self.done.get(&key)?.as_ref().err().map(String::as_str)
+    }
+
     /// The picture of the asset of `kind` at `path` in `root`, asking for
     /// it the first time (and again while its tile is on screen). `None`
     /// until it's there, with no GPU, or if it can't be drawn.
@@ -149,7 +161,7 @@ impl Pictures {
     ) -> Option<egui::TextureHandle> {
         let key = (root.to_owned(), path.to_owned());
         if let Some(done) = self.done.get(&key) {
-            return done.clone();
+            return done.as_ref().ok().cloned();
         }
         if let Some(at) = self.asked.get_mut(&key) {
             *at = Instant::now();
@@ -217,11 +229,14 @@ fn draw_pictures(
         };
         let file = cache_file(cache, &job.key);
         let image = match file.as_deref().and_then(read_png) {
-            Some(image) => Some(image),
+            Some(image) => Ok(image),
             None => {
                 let painter = painter.get_or_insert_with(|| Painter::new(gpu));
                 let pixels = painter.paint(&job);
-                if let (Some(pixels), Some(file)) = (&pixels, &file) {
+                // Only pictures are cached: a model that failed is tried
+                // again next time the project opens (its textures may be
+                // back by then).
+                if let (Ok(pixels), Some(file)) = (&pixels, &file) {
                     write_png(file, pixels);
                 }
                 pixels.map(|pixels| {
@@ -321,7 +336,8 @@ impl Painter {
     }
 
     /// The picture of `job`, rows of RGBA, or `None` if it can't be drawn.
-    fn paint(&mut self, job: &Job) -> Option<Vec<u8>> {
+    /// The picture of `job`, or why it can't be drawn.
+    fn paint(&mut self, job: &Job) -> Result<Vec<u8>, String> {
         self.drawn += 1;
         if self.drawn.is_multiple_of(FRESH_ASSETS_EVERY) {
             self.assets.clear();
@@ -338,12 +354,16 @@ impl Painter {
                 }
             })
             .clone();
-        let Found::Ready(subject) = look::subject(job.kind, &job.key.1, &assets, true) else {
-            return None;
+        let subject = match look::subject(job.kind, &job.key.1, &assets, true) {
+            Found::Ready(subject) => subject,
+            // Its loader's own words say why (a texture it names is
+            // missing), when it left any.
+            Found::Failed(why) => return Err(assets.take_errors().pop().unwrap_or(why)),
+            Found::Loading => return Err(tr("The model didn't load.").to_owned()),
         };
         let mut viewer = ObjectViewer::default();
         if !subject.show_in(&mut viewer) {
-            return None;
+            return Err(tr("It has no part to look at.").to_owned());
         }
         viewer.set_floor(false);
         viewer.set_sky(false);
@@ -365,7 +385,7 @@ impl Painter {
         for _ in 0..30 {
             if let Err(error) = self.renderer.render(&list) {
                 log::warn!("could not draw a picture of {}: {error:#}", job.key.1);
-                return None;
+                return Err(format!("{error:#}"));
             }
             if self.renderer.pending_uploads() == 0 {
                 settled += 1;
@@ -375,7 +395,7 @@ impl Painter {
             }
         }
         self.renderer.take_shader_errors();
-        Some(self.renderer.read_pixels())
+        Ok(self.renderer.read_pixels())
     }
 }
 
@@ -477,7 +497,9 @@ mod tests {
                 key: (root, path.to_owned()),
                 kind,
             };
-            let pixels = painter.paint(&job).unwrap_or_else(|| panic!("{name} drew"));
+            let pixels = painter
+                .paint(&job)
+                .unwrap_or_else(|why| panic!("{name} drew: {why}"));
             assert_eq!(pixels.len(), side * side * 4);
             let drawn = drawn_pixels(&pixels);
             assert!(
@@ -498,10 +520,10 @@ mod tests {
             key: (samples.join("roads"), "assets/models/none.glb".to_owned()),
             kind: AssetKind::Model,
         };
-        assert!(
-            painter.paint(&missing).is_none(),
-            "a missing file draws nothing"
-        );
+        let why = painter
+            .paint(&missing)
+            .expect_err("a missing file draws nothing");
+        assert!(!why.is_empty());
     }
 
     /// Asked for by a tile, a picture is drawn on the thread, cached in the
@@ -534,6 +556,23 @@ mod tests {
         pictures.open(Some(&folder));
         let texture = wait(&mut pictures);
         assert_eq!(texture.size(), [PICTURE_PIXELS as usize; 2]);
+        // A model that can't be read says so, rather than waiting for ever
+        // like one on its way, and leaves nothing in the cache.
+        std::fs::create_dir_all(folder.join("assets/models")).unwrap();
+        std::fs::write(folder.join("assets/models/broken.glb"), b"not a model").unwrap();
+        let broken = "assets/models/broken.glb";
+        let started = Instant::now();
+        let why = loop {
+            pictures.poll(&ctx);
+            let picture = pictures.get(&ctx, Some(&gpu), &folder, broken, AssetKind::Model);
+            assert!(picture.is_none());
+            if let Some(why) = pictures.failed(&folder, broken) {
+                break why.to_owned();
+            }
+            assert!(started.elapsed() < Duration::from_secs(600), "it failed");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(!why.is_empty());
         let cached: Vec<_> = std::fs::read_dir(folder.join(PREVIEWS_FOLDER))
             .unwrap()
             .flatten()

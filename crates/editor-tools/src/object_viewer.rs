@@ -92,11 +92,9 @@ fn start_view() -> View {
     Orbit::new(START_YAW, START_PITCH).with_fov(FOV)
 }
 
-/// The zoom at which an object's bounding sphere fills the view, with a
-/// little room round it.
-fn framing_zoom() -> f32 {
-    1.15 / (FOV.to_radians() / 2.0).sin()
-}
+/// How much room [`ObjectViewer::frame`] leaves round the object: a
+/// tenth of the view.
+const FRAME_MARGIN: f32 = 1.1;
 
 /// What was drawn last: if nothing in it changed, the last picture stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,7 +121,9 @@ pub struct ObjectViewer {
     shown: World,
     /// Its name, for the toolbar.
     title: String,
-    /// The middle of the object's box, and how far its corners reach.
+    /// The object's box, its middle, and how far its corners reach.
+    low: Vec3,
+    high: Vec3,
     middle: Vec3,
     reach: f32,
     bottom: f32,
@@ -223,8 +223,9 @@ impl ObjectViewer {
         let Some((low, high)) = parts_box(&subject) else {
             return false;
         };
+        (self.low, self.high) = (low, high);
         self.middle = (low + high) / 2.0;
-        self.reach = ((high - low).length() / 2.0).max(0.25);
+        self.reach = ((high - low).length() / 2.0).max(0.02);
         self.bottom = low.y;
         self.subject = subject;
         self.title = title;
@@ -235,7 +236,7 @@ impl ObjectViewer {
 
     /// Puts the whole object in view, keeping the way the camera looks.
     pub fn frame(&mut self) {
-        self.view.fit(self.middle, self.reach, framing_zoom());
+        self.view.fit_box(self.low, self.high, FRAME_MARGIN);
     }
 
     /// Back to the first view: turned a little, looking down, framed.
@@ -269,7 +270,7 @@ impl ObjectViewer {
     fn rebuild(&mut self) {
         let mut shown = self.subject.clone();
         if !self.hide_floor {
-            let tile = (self.reach / 3.0).max(0.25);
+            let tile = (self.reach / 3.0).max(0.02);
             add_floor(
                 &mut shown,
                 Vec3::new(self.middle.x, 0.0, self.middle.z),
@@ -613,11 +614,12 @@ mod tests {
         viewer.frame();
         let framed = viewer.camera();
         assert!(framed.look_at.distance(start.look_at) < 1e-4);
-        assert!(
-            (framed.position.distance(framed.look_at) - start.position.distance(start.look_at))
-                .abs()
-                < 1e-3
-        );
+        // Framed from the new side, just as far as that side needs.
+        let ratio =
+            framed.position.distance(framed.look_at) / start.position.distance(start.look_at);
+        assert!((0.7..1.4).contains(&ratio), "{ratio}");
+        let way = |camera: Camera| (camera.position - camera.look_at).normalize();
+        assert!(way(framed).dot(way(moved)) > 0.999, "the same angle");
         viewer.reset();
         assert!(viewer.camera().position.distance(start.position) < 1e-3);
     }
