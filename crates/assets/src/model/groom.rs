@@ -109,8 +109,10 @@ pub fn use_lock_style(style: usize) {
 const LOCK_TAPER: f32 = 0.7;
 /// The share of the strands both copies also draw as stray hairs, each
 /// [`STRAY_WIDEN`] times as wide (about half a millimetre): fine lines that
-/// break the outline and lie across the locks, taken from the end of the
-/// file's (random) order so they are never a lock.
+/// break the outline and lie across the locks. They are the strands that
+/// stand furthest out of the hairstyle's mesh at their tips, never a lock
+/// ([`strays`]): flyaways, which show at the outline. (Taken from the end
+/// of the file's random order instead, most lay flat inside the outline.)
 const STRAY_SHARE: f32 = 0.01;
 const STRAY_WIDEN: f32 = 6.0;
 
@@ -321,7 +323,7 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     // The middle of the roots (about the head's): which way is out.
     let roots = (0..groom.strand_count()).map(|strand| Vec3::from(groom.strand(strand).0[0]));
     let middle = to_fitted.transform_point3(roots.sum::<Vec3>() / groom.strand_count() as f32);
-    let grow = |picks: &[(std::ops::Range<usize>, f32)], under: f32| {
+    let grow = |picks: &[(Vec<usize>, f32)], under: f32| {
         strands_primitive(
             shell,
             groom,
@@ -334,20 +336,64 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     let share = |share: f32| ((all as f32 * share).round() as usize).clamp(1, all);
     let style = LOCK_STYLES[LOCK_STYLE.load(std::sync::atomic::Ordering::Relaxed)];
     let (locks, far_locks) = (share(style.lock_share), share(style.lock_share / 2.0));
-    let strays = (all - (all as f32 * STRAY_SHARE).round() as usize).max(locks)..all;
+    let strays = strays(
+        groom,
+        shell,
+        &nearest,
+        locks..all,
+        (all as f32 * STRAY_SHARE).round() as usize,
+    );
     let strands = vec![
-        grow(&[(0..all, 1.0)], 0.0),
+        grow(&[((0..all).collect(), 1.0)], 0.0),
         grow(
-            &[(0..locks, style.lock_widen), (strays.clone(), STRAY_WIDEN)],
+            &[
+                ((0..locks).collect(), style.lock_widen),
+                (strays.clone(), STRAY_WIDEN),
+            ],
             style.under,
         ),
         grow(
-            &[(0..far_locks, style.far_widen), (strays, STRAY_WIDEN)],
+            &[
+                ((0..far_locks).collect(), style.far_widen),
+                (strays, STRAY_WIDEN),
+            ],
             style.under,
         ),
     ];
     model.primitives[index].strands = strands;
     true
+}
+
+/// The `count` strands of `among` whose tips stand furthest out of
+/// `shell` (along the normal of its corner nearest the tip, in the file's
+/// units), in the file's order.
+fn strays(
+    groom: &Groom,
+    shell: &Primitive,
+    near: &Nearest,
+    among: std::ops::Range<usize>,
+    count: usize,
+) -> Vec<usize> {
+    let out_by = |strand: usize| {
+        let (points, _) = groom.strand(strand);
+        let tip = Vec3::from(points[points.len() - 1]);
+        let corner = near.find(tip) as usize;
+        let place = near.places[corner];
+        let normal = shell
+            .normals
+            .get(corner)
+            .map_or(Vec3::Y, |&normal| Vec3::from(normal));
+        (tip - place).dot(normal)
+    };
+    let mut ranked: Vec<(f32, usize)> = among.map(|strand| (out_by(strand), strand)).collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut picked: Vec<usize> = ranked
+        .iter()
+        .take(count)
+        .map(|&(_, strand)| strand)
+        .collect();
+    picked.sort_unstable();
+    picked
 }
 
 /// The shell (its corners and triangles) and then the strands of `groom`
@@ -380,14 +426,15 @@ pub fn draw_strands_alone(alone: bool) {
 fn strands_primitive(
     shell: &Primitive,
     groom: &Groom,
-    (picks, under): (&[(std::ops::Range<usize>, f32)], f32),
+    (picks, under): (&[(Vec<usize>, f32)], f32),
     (near, middle): (&Nearest, Vec3),
     (to_fitted, stretch, height): (glam::Mat4, Vec3, f32),
 ) -> Primitive {
     let shell_count = shell.positions.len();
     let points: usize = picks
         .iter()
-        .map(|(range, _)| (groom.first[range.end] - groom.first[range.start]) as usize)
+        .flat_map(|(strands, _)| strands.iter())
+        .map(|&strand| (groom.first[strand + 1] - groom.first[strand]) as usize)
         .sum();
     let corners = shell_count + 2 * points;
     let mut out = Primitive::new(
@@ -430,7 +477,7 @@ fn strands_primitive(
 
     let picked = picks
         .iter()
-        .flat_map(|(range, widen)| range.clone().map(move |strand| (strand, *widen)));
+        .flat_map(|(strands, widen)| strands.iter().map(move |&strand| (strand, *widen)));
     for (strand, widen) in picked {
         let (points, widths) = groom.strand(strand);
         let count = points.len();
