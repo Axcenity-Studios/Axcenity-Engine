@@ -28,6 +28,7 @@ mod advisor;
 mod animation_list;
 mod animator_inspector;
 mod annotations;
+mod architectural_materials;
 mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;

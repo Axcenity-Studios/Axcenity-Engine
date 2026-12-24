@@ -1,0 +1,350 @@
+//! The architectural materials that come with the editor (Paul's
+//! 2026-12-24 list): floors first, in shelves the material picker shows as
+//! its own groups. Their maps are built in (`assets/architecture/`, made by
+//! its `bake.py`) and written into the project, with a material file, the
+//! first time one is picked (`built_in_materials.rs`).
+//!
+//! Each one's maps cover one copy of it at its real size (`size_m`), and
+//! its material file repeats them to fit: a part's `TileSize` (8 units,
+//! 2.8 m) holds 2.8 / `size_m` copies, so planks and tiles come out their
+//! real size on any part or floor without changing its tiling.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+use axcenity_core::units::METRES_PER_UNIT;
+use eframe::egui;
+
+use super::EditorApp;
+use super::built_in_materials::{self, BuiltInMaterial};
+
+/// Where the materials' files go in a project.
+const MATERIAL_FOLDER: &str = "assets/materials/architecture";
+const TEXTURE_FOLDER: &str = "assets/textures/architecture";
+
+/// Metres a part's default `TileSize` (8 units) covers.
+const TILE_METRES: f32 = (8.0 * METRES_PER_UNIT) as f32;
+
+/// The picker groups the materials are shown in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Shelf {
+    Floors,
+}
+
+impl Shelf {
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Shelf::Floors => axcenity_locale::tr("Floors"),
+        }
+    }
+}
+
+/// One material.
+#[derive(Debug)]
+pub(crate) struct Entry {
+    pub shelf: Shelf,
+    /// Its maps' names (`<stem>_color.jpg`…).
+    pub stem: &'static str,
+    /// What the picker calls it (sentence case).
+    pub name: &'static str,
+    /// What it is, for the hover.
+    pub tip: &'static str,
+    /// Metres across (and down) one copy of its maps covers.
+    pub size_m: f32,
+    maps: [&'static [u8]; 3],
+}
+
+macro_rules! library {
+    ($(($shelf:ident, $stem:literal, $name:literal, $size:literal, $tip:literal)),* $(,)?) => {
+        [$(
+            Entry {
+                shelf: Shelf::$shelf,
+                stem: $stem,
+                name: $name,
+                tip: $tip,
+                size_m: $size,
+                maps: [
+                    include_bytes!(concat!("../../../../assets/architecture/", $stem, "_color.jpg")).as_slice(),
+                    include_bytes!(concat!("../../../../assets/architecture/", $stem, "_normal.jpg")).as_slice(),
+                    include_bytes!(concat!("../../../../assets/architecture/", $stem, "_rough_ao.jpg")).as_slice(),
+                ],
+            },
+        )*]
+    };
+}
+
+/// Every material, in the picker's order. `size_m` is the source's own
+/// measured size (README.md in `assets/architecture/`).
+pub(crate) static LIBRARY: [Entry; 13] = library![
+    (
+        Floors,
+        "light_oak_planks",
+        "Light oak planks",
+        1.7,
+        "Pale oak boards, about 20 cm wide, in random lengths."
+    ),
+    (
+        Floors,
+        "dark_walnut_planks",
+        "Dark walnut planks",
+        1.5,
+        "Narrow strips of dark walnut with a soft sheen."
+    ),
+    (
+        Floors,
+        "herringbone_parquet",
+        "Herringbone parquet",
+        3.4,
+        "Oak blocks laid in a herringbone."
+    ),
+    (
+        Floors,
+        "large_porcelain_tile",
+        "Large porcelain tile",
+        2.4,
+        "Matte 60 cm porcelain squares with thin joints. Tint it with the floor's color."
+    ),
+    (
+        Floors,
+        "checkerboard_tile",
+        "Checkerboard tile",
+        2.1,
+        "Black and cream marble squares in a checkerboard."
+    ),
+    (
+        Floors,
+        "terracotta_tile",
+        "Terracotta tile",
+        2.08,
+        "Fired clay squares, each its own shade."
+    ),
+    (
+        Floors,
+        "hexagon_mosaic",
+        "Hexagon mosaic",
+        0.45,
+        "Small white marble hexagons, as on a bathroom floor."
+    ),
+    (
+        Floors,
+        "travertine_slab",
+        "Travertine slab",
+        1.2,
+        "Honed travertine in 60 cm slabs."
+    ),
+    (
+        Floors,
+        "low_pile_carpet",
+        "Low-pile carpet",
+        1.7,
+        "A short, soft cut pile. Tint it with the floor's color."
+    ),
+    (
+        Floors,
+        "loop_carpet",
+        "Loop carpet",
+        0.4,
+        "A hard-wearing woven loop, as in offices. Tint it with the floor's color."
+    ),
+    (
+        Floors,
+        "polished_concrete",
+        "Polished concrete",
+        2.0,
+        "A ground and sealed slab with its stones showing."
+    ),
+    (
+        Floors,
+        "garage_epoxy",
+        "Garage epoxy",
+        1.89,
+        "A glossy epoxy coat with colored flakes."
+    ),
+    (
+        Floors,
+        "vinyl_sheet",
+        "Vinyl sheet",
+        2.0,
+        "Seamless sheet vinyl. Tint it with the floor's color."
+    ),
+];
+
+/// The material whose maps are `stem`.
+pub(crate) fn entry(stem: &str) -> Option<&'static Entry> {
+    LIBRARY.iter().find(|entry| entry.stem == stem)
+}
+
+/// The materials on `shelf`.
+pub(crate) fn on(shelf: Shelf) -> impl Iterator<Item = &'static Entry> {
+    LIBRARY.iter().filter(move |entry| entry.shelf == shelf)
+}
+
+impl Entry {
+    /// Its material file's project path.
+    pub(crate) fn material_file(&self) -> String {
+        format!("{MATERIAL_FOLDER}/{}.material.json", self.name)
+    }
+
+    /// How often its maps repeat over a part's `TileSize`.
+    pub(crate) fn tiling(&self) -> f32 {
+        TILE_METRES / self.size_m
+    }
+
+    fn built_in(&self) -> BuiltInMaterial {
+        let map = |kind: &str, bytes| (format!("{TEXTURE_FOLDER}/{}_{kind}.jpg", self.stem), bytes);
+        BuiltInMaterial {
+            material_file: self.material_file(),
+            color: map("color", self.maps[0]),
+            normal: map("normal", self.maps[1]),
+            rough_ao_metal: map("rough_ao", self.maps[2]),
+            normal_strength: 1.0,
+            tint: [1.0; 3],
+        }
+    }
+
+    /// Its material file as written into a project.
+    fn file(&self) -> axcenity_assets::MaterialFile {
+        let mut file = self.built_in().file();
+        file.tiling = Some([self.tiling(); 2]);
+        file
+    }
+}
+
+/// Whether `path` is one of these materials' files (the picker shows them
+/// in their own groups, not under This project).
+pub(crate) fn is_library_file(path: &str) -> bool {
+    path.starts_with(MATERIAL_FOLDER) && LIBRARY.iter().any(|entry| entry.material_file() == path)
+}
+
+/// A small picture of `entry`: up to 1.2 m of it, its pattern at its real
+/// size, made once.
+pub(crate) fn thumbnail(ctx: &egui::Context, entry: &'static Entry) -> Option<egui::TextureHandle> {
+    static THUMBS: OnceLock<Mutex<HashMap<&'static str, Option<egui::TextureHandle>>>> =
+        OnceLock::new();
+    const SIDE: usize = 48;
+
+    let thumbs = THUMBS.get_or_init(Default::default);
+    let mut thumbs = thumbs.lock().unwrap_or_else(|p| p.into_inner());
+    thumbs
+        .entry(entry.stem)
+        .or_insert_with(|| {
+            let image = image::load_from_memory(entry.maps[0]).ok()?;
+            // Enough pixels a copy that each of the picture's is an average.
+            // Up to 1.2 m, less of a fine one so its pattern still shows.
+            let copies = (entry.size_m * 0.6).clamp(0.25, 1.2) / entry.size_m;
+            let across = ((SIDE as f32 / copies).ceil() as u32).clamp(8, image.width());
+            let small = image
+                .resize_exact(across, across, image::imageops::FilterType::Triangle)
+                .to_rgba8();
+            let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+            for y in 0..SIDE {
+                for x in 0..SIDE {
+                    let at = |i: usize| {
+                        let copy = (i as f32 + 0.5) / SIDE as f32 * copies;
+                        ((copy.fract() * across as f32) as u32).min(across - 1)
+                    };
+                    pixels.extend_from_slice(&small.get_pixel(at(x), at(y)).0);
+                }
+            }
+            let picture = egui::ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &pixels);
+            Some(ctx.load_texture(
+                format!("architecture-{}", entry.stem),
+                picture,
+                egui::TextureOptions::LINEAR,
+            ))
+        })
+        .clone()
+}
+
+impl EditorApp {
+    /// Writes `entry`'s maps and material file into the open project if
+    /// they aren't there, and has them read afresh. Gives its material
+    /// file's path, unless there's no project to write it to.
+    pub(crate) fn install_architectural_material(
+        &mut self,
+        entry: &'static Entry,
+    ) -> Option<String> {
+        let folder: PathBuf = self.project.as_ref()?.folder.clone();
+        let material = entry.built_in();
+        match built_in_materials::install_as(&folder, &material, &entry.file()) {
+            Ok(true) => {
+                for path in material.paths() {
+                    self.assets.forget(path);
+                }
+                self.asset_browser.refresh();
+            }
+            Ok(false) => {}
+            Err(err) => {
+                self.output.error(format!(
+                    "Could not add {} to the project: {err}",
+                    entry.name
+                ));
+                return None;
+            }
+        }
+        Some(entry.material_file())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_material_has_its_maps_and_a_believable_size() {
+        let mut names = std::collections::HashSet::new();
+        for entry in &LIBRARY {
+            assert!(names.insert(entry.name), "{} twice", entry.name);
+            assert!((0.1..=5.0).contains(&entry.size_m), "{}", entry.stem);
+            for map in entry.maps {
+                let image = image::load_from_memory(map).unwrap();
+                assert_eq!(
+                    (image.width(), image.height()),
+                    (1024, 1024),
+                    "{}",
+                    entry.stem
+                );
+            }
+            // Sentence case, as the picker's other names are.
+            let rest: String = entry.name.chars().skip(1).collect();
+            assert_eq!(rest, rest.to_lowercase(), "{}", entry.name);
+        }
+    }
+
+    #[test]
+    fn a_material_file_repeats_its_maps_at_their_real_size() {
+        let mosaic = entry("hexagon_mosaic").unwrap();
+        let file = mosaic.file();
+        // 2.8 m of part holds 2.8 / 0.45 copies of a 0.45 m mosaic.
+        let tiling = file.tiling.unwrap();
+        assert!((tiling[0] - 2.8 / 0.45).abs() < 1e-3, "{tiling:?}");
+        assert_eq!(tiling[0], tiling[1]);
+        assert_eq!(
+            file.maps.color.unwrap().path.as_deref(),
+            Some("assets/textures/architecture/hexagon_mosaic_color.jpg")
+        );
+        assert!(is_library_file(&mosaic.material_file()));
+        assert!(!is_library_file(
+            "assets/materials/architecture/Mine.material.json"
+        ));
+    }
+
+    #[test]
+    fn picking_one_writes_it_into_the_project_once() {
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-architecture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let walnut = entry("dark_walnut_planks").unwrap();
+        assert!(
+            built_in_materials::install_as(&folder, &walnut.built_in(), &walnut.file()).unwrap()
+        );
+        let text = std::fs::read_to_string(folder.join(walnut.material_file())).unwrap();
+        let file = axcenity_assets::parse_material(&text).unwrap();
+        assert!(file.tiling.is_some());
+        assert!(
+            !built_in_materials::install_as(&folder, &walnut.built_in(), &walnut.file()).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}
