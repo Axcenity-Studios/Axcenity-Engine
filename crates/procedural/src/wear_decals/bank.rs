@@ -32,6 +32,10 @@ pub(super) const REACH: f32 = 0.6;
 /// curled leaves on it.
 pub(super) const BOX_TOP: f32 = TOP + 0.035;
 
+/// Units the loose leaves' tips shiver in a strong wind (the material's
+/// flutter; each corner has its share).
+pub(super) const LEAF_FLUTTER: f32 = 0.12;
+
 /// Metres between its points, at each level of detail.
 const STEPS: [f32; 3] = [0.01, 0.02, 0.04];
 
@@ -44,6 +48,9 @@ pub struct WearMesh {
     /// Where it is on its pictures.
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
+    /// Each corner's share (0 to 1) of its material's flutter in the
+    /// wind; empty for what lies still.
+    pub flutter: Vec<f32>,
 }
 
 /// One level of detail of the bank: the silt (on its decal's pictures)
@@ -160,6 +167,7 @@ fn level(canvas: &Canvas, step: f32) -> (WearMesh, f32) {
             normals,
             uvs,
             indices,
+            flutter: Vec::new(),
         },
         scale,
     )
@@ -202,16 +210,33 @@ fn glb(levels: &[BankLevel], files: &WearDecalFiles) -> Vec<u8> {
         metalness: 0.0,
         alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
         double_sided: true,
+        // The loose ones shiver in the wind (each corner's share in its
+        // packed plant data), lit as before: dry leaves let no light
+        // through, and the Season leaves fallen leaves be.
+        flutter: LEAF_FLUTTER,
+        translucency: 0.0,
+        foliage_data: true,
+        evergreen: true,
         ..ModelMaterial::default()
     };
     let primitive = |mesh: &WearMesh, material: &ModelMaterial| {
-        Primitive::new(
+        let mut primitive = Primitive::new(
             mesh.positions.clone(),
             mesh.normals.clone(),
             mesh.uvs.clone(),
             mesh.indices.clone(),
             material.clone(),
-        )
+        );
+        // A plant's packed data a corner: open to the sky, no lean, its
+        // share of the flutter, no shade mask.
+        if material.foliage_data {
+            primitive.colors = mesh
+                .flutter
+                .iter()
+                .map(|&share| [1.0, 0.0, share, 0.0])
+                .collect();
+        }
+        primitive
     };
     let objects: Vec<(String, Vec<Primitive>)> = levels
         .iter()
