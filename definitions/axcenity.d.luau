@@ -8638,6 +8638,8 @@ declare extern type TerrainPath extends Instance with
 	SidewalkWidth: number
 	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.

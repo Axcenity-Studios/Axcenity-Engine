@@ -41,6 +41,8 @@ pub(crate) struct RoadOptions {
     pub sidewalk: f64,
     pub crosswalks: bool,
     pub follow_ground: bool,
+    /// 0 to 1: how worn it looks (its wear decals).
+    pub wear: f64,
 }
 
 impl Default for RoadOptions {
@@ -69,6 +71,7 @@ impl RoadOptions {
             sidewalk: number("SidewalkWidth"),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
+            wear: number("Wear").clamp(0.0, 1.0),
         }
     }
 
@@ -81,6 +84,7 @@ impl RoadOptions {
             ("SidewalkWidth", Value::Number(self.sidewalk)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
+            ("Wear", Value::Number(self.wear)),
         ]
     }
 
@@ -520,6 +524,22 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 tr("Lie on the hills, rather than run straight between its points."),
             );
             crate::widgets::toggle(ui, &mut options.follow_ground);
+            ui.end_row();
+            row(
+                ui,
+                tr("Wear"),
+                "Wear",
+                tr(
+                    "How worn it looks: cracks, patches and stains on asphalt, gravel and leaves \
+                     against curbs, a worn dirt line down a trail. 0% for none.",
+                ),
+            );
+            let mut percent = (options.wear * 100.0).round() as i32;
+            if axcenity_editor_kit::numeric::slider(ui, "road wear", &mut percent, 0..=100, "%")
+                .changed()
+            {
+                options.wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+            }
             ui.end_row();
         });
 }

@@ -358,6 +358,49 @@ fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it
 }
 
 #[test]
+fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
+    let folder = super::tests::copy_of_example("part", "worn-road");
+    let mut app = EditorApp::new(Some(&folder));
+    app.toggle_road_tool(PathPreset::Street);
+    app.road_options.wear = 0.5;
+    let points = [Vec3::new(-60.0, 0.0, 40.0), Vec3::new(60.0, 0.0, 40.0)];
+    let path = app.draw_road(PathPreset::Street, &points).unwrap();
+    app.generate_frame();
+    let textures: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let decal = app.world.get(id)?;
+            (decal.name() == "Wear")
+                .then(|| decal.property("Texture")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(textures.len() > 10, "{textures:?}");
+    for texture in &textures {
+        assert!(folder.join(texture).is_file(), "{texture}");
+    }
+    // A road uses a few looks of each kind, not one a decal.
+    let mut looks = textures.clone();
+    looks.sort();
+    looks.dedup();
+    assert!(looks.len() < textures.len());
+    // The tab with its Wear slider, for a look.
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(snapshots).join("roads-panel-wear.png"),
+            egui::vec2(260.0, 1150.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
 fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photographs() {
     let folder = super::tests::copy_of_example("part", "road-surfaces");
     let mut app = EditorApp::new(Some(&folder));

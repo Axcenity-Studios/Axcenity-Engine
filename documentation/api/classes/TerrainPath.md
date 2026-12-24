@@ -190,6 +190,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
 
+#### Wear
+
+```luau
+TerrainPath.Wear: number
+```
+
+How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
 #### Dip
 
 ```luau
