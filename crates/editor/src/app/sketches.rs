@@ -241,6 +241,27 @@ impl EditorApp {
                 self.set_sketch_property(hole, "Position", vector2(position));
             }
             SketchAction::PullCap { face, distance } => self.pull(face, distance, false),
+            SketchAction::SetExtrude { extrude, edits } => {
+                let Some(&(first, _)) = edits.first() else {
+                    return;
+                };
+                let name = self.world.get(extrude).map_or("", |i| i.name()).to_owned();
+                let what = if first == "Taper" {
+                    "Taper"
+                } else {
+                    "Round the edges of"
+                };
+                self.change(
+                    extrude,
+                    Field::Property(first),
+                    format!("{what} {name}"),
+                    edits
+                        .into_iter()
+                        .map(|(property, value)| Edit::Property(property, value))
+                        .collect(),
+                );
+                self.generate_frame();
+            }
             SketchAction::SetSize {
                 target,
                 property,
