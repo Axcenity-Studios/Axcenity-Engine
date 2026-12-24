@@ -92,6 +92,9 @@ IRIS_EDGE = (0.98, 1.3)
 #: stays whole. And the iris's rim darker toward its edge (a limbal ring),
 #: from `RIM_FROM` of its radius, by `RIM_DARK` at the edge.
 PUPIL_SQUEEZE = 0.72
+#: The iris drawn this share of its painted size (ours was 48.5 % of the
+#: eye's width beside Paul's 47 to 48, in a narrower opening).
+IRIS_SIZE = 0.95
 #: How far behind the white's sphere the iris lies (metres). MakeHuman's
 #: iris is a bowl down to 3 mm deep at the pupil, made to sit behind a
 #: cornea; with none drawn, its rim showed as a hard-edged hole with a
@@ -108,8 +111,8 @@ EDGE_BAND, EDGE_BLUR = (0.95, 1.2), 0.05
 #: `LIMBUS_HUE`. Measured on Paul's Happy against the cheek's lightness:
 #: iris 0.27, pupil 0.15; ours were 0.33 and 0.11, with a tan ring where the
 #: brown blended into the white.
-IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.5, 0.35, 0.85
-LIMBUS_HUE = np.array([0.42, 0.33, 0.25])
+IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.6, 0.18, 0.9
+LIMBUS_HUE = np.array([0.5, 0.3, 0.2])
 #: The white: its painting's lightness times `WHITE_LIGHT` (Paul's whites
 #: read 0.51 of the cheek, ours 0.72), its tint (linear) next to the iris
 #: and toward the corners (from `WHITE_FROM` to `WHITE_TO` iris radii
@@ -280,7 +283,7 @@ def brown_iris(model, report):
     keep = np.ones((height, width), np.float32)
     for side in (1.0, -1.0):
         middle, radius = iris_of(image, uv[np.sign(position[:, 0]) == side])
-        out = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
+        out = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / (radius * IRIS_SIZE)
         edge = np.clip((out - IRIS_EDGE[0]) / (IRIS_EDGE[1] - IRIS_EDGE[0]), 0.0, 1.0)
         keep = np.minimum(keep, edge * edge * (3 - 2 * edge))
     source = image.copy()
@@ -289,11 +292,19 @@ def brown_iris(model, report):
         middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
         dx, dy = (xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]
         r = np.hypot(dx, dy) / radius
-        inside = r < 1.0
-        scale = np.where(inside, np.power(np.maximum(r, 1e-6), PUPIL_SQUEEZE) / np.maximum(r, 1e-6), 1.0)
+        # Drawn at `IRIS_SIZE` of its painted radius, its pupil squeezed;
+        # the white just outside the painted iris stretched in to meet it.
+        drawn = r / IRIS_SIZE
+        inside = drawn < 1.0
+        ring = (drawn >= 1.0) & (r < 1.3)
+        wanted = np.where(inside, np.power(np.maximum(drawn, 1e-6), PUPIL_SQUEEZE),
+                          1.0 + (r - IRIS_SIZE) * 0.3 / (1.3 - IRIS_SIZE))
+        scale = np.where(inside | ring, wanted / np.maximum(r, 1e-6), 1.0)
         sx = np.clip(((middle[0] + dx * scale) * width - 0.5).astype(int), 0, width - 1)
         sy = np.clip(((middle[1] + dy * scale) * height - 0.5).astype(int), 0, height - 1)
-        image[inside] = source[sy[inside], sx[inside]]
+        moved = inside | ring
+        image[moved] = source[sy[moved], sx[moved]]
+        r = drawn
         t = np.clip((r - RIM_FROM) / (1.0 - RIM_FROM), 0.0, 1.0)
         rim = np.where(r < IRIS_EDGE[1], np.minimum(rim, 1.0 - RIM_DARK * t * t), rim)
     # The iris brought up to just behind the white, facing out of it.
@@ -315,6 +326,7 @@ def brown_iris(model, report):
     blurred = linear.copy()
     for side in (1.0, -1.0):
         middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        radius *= IRIS_SIZE
         sigma = EDGE_BLUR * radius * width
         soft = np.asarray(Image.fromarray(np.clip(linear * 255, 0, 255).astype(np.uint8)).filter(
             ImageFilter.GaussianBlur(sigma)), dtype=np.float32) / 255.0
@@ -332,6 +344,7 @@ def brown_iris(model, report):
     brown = np.zeros_like(linear)
     for side in (1.0, -1.0):
         middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        radius *= IRIS_SIZE
         r = np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius
         own = r < 1.4
         mean = float(light[(r > 0.35) & (r < 0.85)].mean())
@@ -348,6 +361,7 @@ def brown_iris(model, report):
     out_r = np.full((height, width), 9.0, np.float32)
     for side in (1.0, -1.0):
         middle, radius = iris_of(source, uv[np.sign(position[:, 0]) == side])
+        radius *= IRIS_SIZE
         out_r = np.minimum(out_r, np.hypot((xs + 0.5) / width - middle[0], (ys + 0.5) / height - middle[1]) / radius)
     toward = np.clip((out_r - WHITE_FROM) / (WHITE_TO - WHITE_FROM), 0.0, 1.0)[..., None]
     tint = WHITE_NEAR * (1 - toward) + WHITE_FAR * toward

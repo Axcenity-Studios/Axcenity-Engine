@@ -132,7 +132,9 @@ KEPT = [c for c in face.CONTROLS
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
     "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
-    "Brow_Lower_{Side}": [("brows_together", 1.0)],
+    "Brow_Lower_{Side}": [("brows_together", 1.0), ("brow_down", 1.0)],
+    "Brow_Raise_{Side}": [("brow_up", 1.0)],
+    "Brow_Inward_{Side}": [("brow_inner_up", 1.0)],
     "Cheek_Puff": [("puff", 1.0)],
     "Mouth_Left": [("mouth_side", 1.0)],
     "Mouth_Right": [("mouth_side", -1.0)],
@@ -151,6 +153,20 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
+#: The brows' own moves at 1 (metres): the whole brow up, the inner end
+#: up (none at the outer end), and the brow down (forward a little, the
+#: inner end more). MakeHuman's brow units move the brow's inner end 1.4 mm;
+#: against Paul's sheets (2026-12-24) his Surprised brows went 4 mm up,
+#: his Angry 4 mm down and his Sad inner ends 5 mm up past their outer ends.
+BROW_UP, BROW_INNER_UP = 0.0032, 0.008
+#: The outer end's drop as the inner end goes up (Paul's Sad, Worried,
+#: Fearful and Grief: outer ends 1.5 mm down, inner ends 5 mm up).
+BROW_OUTER_DOWN = 0.0018
+BROW_DOWN = np.array([0.0, -0.0042, 0.0008])
+#: How far the brows' moves reach below the brow (into the upper lid,
+#: none at the lid's edge) and above it (into the forehead), and past its
+#: ends.
+BROW_BELOW, BROW_ABOVE, BROW_PAST = 0.011, 0.03, 0.01
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
 CHEEK_MOVE = np.array([0.0012, 0.0085, 0.005])
 CHEEK_SPREAD = 0.013
@@ -169,11 +185,17 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.008, 0.003, 0.005, 0.024
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.007, 0.003, 0.008, 0.024
+#: The fold's line: from beside the nose's wing (its share of the corner's
+#: distance from the middle, and its height over the corner) to below and
+#: outside the corner (metres). On Paul's Happy it runs from beside the
+#: nostril down and out, well outside the corner (7 mm at the corner's
+#: height); ours ran 2 mm outside it and read as a moustache-shaped arc.
+FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope.
-FOLD_IN, FOLD_WIDTH = 0.0012, 0.0025
+FOLD_IN, FOLD_WIDTH = 0.0, 0.0025
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
@@ -414,6 +436,25 @@ def sculpted(body, human, model):
     together = np.exp(-(spread / BROWS_SPREAD) ** 2) * smooth(rest[:, 0] / 0.008)
     together *= smooth((rest[:, 1] - (eye[1] + 0.006)) / 0.006) * front
     out["brows_together"] = together[:, None] * BROWS_TOGETHER
+    # The brows: the skin under the left brow and round it, most along the
+    # brow's own line, fading into the upper lid below it (none at the
+    # lid's edge), into the forehead above and past its ends.
+    brows = next(m for m in model.json["meshes"] if m.get("name") == "Brows")
+    cards = read(model, brows["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
+    cards = cards[cards[:, 0] > 0]
+    brow_in, brow_out = cards[:, 0].min(), cards[:, 0].max()
+    line = np.polyfit(cards[:, 0], cards[:, 1], 2)
+    brow_y = np.polyval(line, np.clip(rest[:, 0], brow_in, brow_out))
+    up_down = rest[:, 1] - brow_y
+    vertical = np.where(up_down < 0, 1.0 - smooth(-up_down / BROW_BELOW), 1.0 - smooth(up_down / BROW_ABOVE))
+    past = np.maximum(brow_in - rest[:, 0], 0.0) + np.maximum(rest[:, 0] - brow_out, 0.0)
+    region = vertical * (1.0 - smooth(past / BROW_PAST)) * front * left
+    region *= rest[:, 1] > eye[1] + 0.004
+    toward_inner = 1.0 - np.clip((rest[:, 0] - brow_in) / (brow_out - brow_in), 0.0, 1.0)
+    out["brow_up"] = (BROW_UP * region)[:, None] * np.array([0.0, 1.0, 0.0])
+    tilt = BROW_INNER_UP * toward_inner ** 2.0 - BROW_OUTER_DOWN * (1.0 - toward_inner) ** 2.0
+    out["brow_inner_up"] = (tilt * region)[:, None] * np.array([0.0, 1.0, 0.0])
+    out["brow_down"] = (region * (0.85 + 0.3 * toward_inner))[:, None] * BROW_DOWN
     # The smile: the corner out, up and back, the lips and the skin round
     # it going with it less the farther they are (so the lips curve up to
     # the corner instead of hooking at it), and the cheek beside the fold
@@ -422,8 +463,8 @@ def sculpted(body, human, model):
     spread = np.linalg.norm((rest - corner)[:, :2], axis=1)
     near_corner = np.exp(-(spread / SMILE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02) * left
     smile = near_corner[:, None] * SMILE_CORNER
-    wing = np.array([0.6 * corner[0], corner[1] + 0.024])
-    below = np.array([corner[0] + 0.009, corner[1] - 0.014])
+    wing = np.array([FOLD_TOP[0] * corner[0], corner[1] + FOLD_TOP[1]])
+    below = np.array([corner[0] + FOLD_BOTTOM[0], corner[1] + FOLD_BOTTOM[1]])
     along = below - wing
     length = float(np.linalg.norm(along))
     along /= length

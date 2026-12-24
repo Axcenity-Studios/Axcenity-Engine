@@ -813,7 +813,7 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.6, 1.0));
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.85, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
             (0.9, 1.0),

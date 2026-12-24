@@ -79,7 +79,11 @@ SEAT = 0.0007
 #: How far the brows' inner ends go up (metres), fading out over how far
 #: along the brow: laid over Paul's neutral face, ours slanted down to the
 #: nose where his are level at the inner end.
-INNER_UP, INNER_FADE = 0.003, 0.02
+INNER_UP, INNER_FADE = 0.0038, 0.02
+#: The whole brow up (metres): measured against Paul's Neutral (2026-12-24,
+#: brow above the eye's corners, as a share of the eye's width) ours sat
+#: 1.2 mm lower at the middle and 1.7 mm at the inner end.
+BROW_UP = 0.0018
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200
@@ -207,7 +211,7 @@ def main():
         # The inner ends up, then seated on the skin with the rest.
         inner = np.abs(brows[:, 0]).min()
         along = (np.abs(brows[:, 0]) - inner) / INNER_FADE
-        brows[:, 1] += INNER_UP * (1.0 - np.clip(along, 0.0, 1.0)) ** 2
+        brows[:, 1] += INNER_UP * (1.0 - np.clip(along, 0.0, 1.0)) ** 2 + BROW_UP
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)
