@@ -791,8 +791,7 @@ impl TerrainStudio {
                 ui.horizontal(|ui| {
                     let mut on =
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if ui
-                        .checkbox(&mut on, "")
+                    if crate::widgets::toggle(ui, &mut on)
                         .on_hover_text(tr("Switch this rule on or off"))
                         .changed()
                     {
@@ -998,8 +997,7 @@ fn rule_settings(
         ] {
             field(ui, label);
             let mut value = number(name, otherwise);
-            if ui
-                .add(egui::Slider::new(&mut value, range).suffix(suffix))
+            if numeric::slider(ui, name, &mut value, range, suffix)
                 .on_hover_text(tip)
                 .changed()
             {
