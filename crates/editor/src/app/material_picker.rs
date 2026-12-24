@@ -130,6 +130,7 @@ enum TileKind {
 }
 
 /// One tile: what it picks, its name and picture.
+#[derive(Clone)]
 struct Tile {
     kind: TileKind,
     name: String,
@@ -256,10 +257,15 @@ fn matches(tile: &Tile, search: &str) -> bool {
 /// How wide each tile is in a row `width` points wide: as many as fit at
 /// [`TILE`] or wider, sharing the row evenly.
 pub(crate) fn tile_width(width: f32) -> f32 {
-    let columns = ((width + GAP) / (TILE + GAP)).floor().max(1.0);
+    let columns = columns(width) as f32;
     ((width - GAP * (columns - 1.0)) / columns)
         .floor()
         .max(TILE)
+}
+
+/// How many tiles fit side by side in `width` points (one at least).
+fn columns(width: f32) -> usize {
+    ((width + GAP) / (TILE + GAP)).floor().max(1.0) as usize
 }
 
 /// Draws one tile `width` points wide (its picture square, a little
@@ -636,6 +642,15 @@ impl EditorApp {
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
             .show(ui, |ui| {
                 let searching = !search.trim().is_empty();
+                // Recent keeps to one row, so picking a tile (which puts it
+                // first there) never moves the tiles below.
+                let one_row = columns(ui.available_width());
+                let recent: Vec<Tile> = recent
+                    .iter()
+                    .filter(|tile| matches(tile, &search))
+                    .take(one_row)
+                    .cloned()
+                    .collect();
                 for (title, tiles) in [(tr("Favorites"), &favorites), (tr("Recent"), &recent)] {
                     if tiles.iter().any(|tile| matches(tile, &search)) {
                         ui.label(egui::RichText::new(title).strong());

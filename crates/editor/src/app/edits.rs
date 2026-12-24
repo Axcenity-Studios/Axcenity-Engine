@@ -989,7 +989,7 @@ impl EditorApp {
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
         if self.tool == Tool::Material && !self.edit_pivot {
             // The dropper's panel draws the app's picker (`material_dropper.rs`).
-            let actions = egui::Area::new(egui::Id::new("building tool panel"))
+            let actions = egui::Area::new(egui::Id::new(super::material_dropper::TOOL_PANEL))
                 .fixed_pos(below_bar.min + egui::vec2(10.0, 10.0))
                 .constrain_to(below_bar)
                 .order(egui::Order::Background)

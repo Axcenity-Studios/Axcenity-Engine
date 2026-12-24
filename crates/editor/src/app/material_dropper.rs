@@ -14,7 +14,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Value, World, spline};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame::{self, PaintFrame};
 use axcenity_render::glam::{Vec2, Vec3};
-use axcenity_scene::{CameraView, pick_surface};
+use axcenity_scene::pick_surface;
 use eframe::egui;
 
 use super::EditorApp;
@@ -45,6 +45,9 @@ pub(crate) struct Dropper {
     pub picking_up: bool,
     /// The surface under the mouse this frame.
     pub hover: Option<DropSpot>,
+    /// Alt is held this frame: a click picks up (in the Scene view), so the
+    /// click handler mustn't drop as well.
+    pub alt: bool,
 }
 
 /// A surface under the mouse: the part as it's drawn (a piece a floor plan
@@ -105,8 +108,8 @@ pub(crate) fn landing(
 }
 
 /// The paint layer look of `pick`.
-pub(crate) fn look_of(pick: &PickedMaterial) -> Look {
-    match pick {
+pub(crate) fn look_of(pick: &PickedMaterial, color: Option<&Value>) -> Look {
+    let mut look = match pick {
         PickedMaterial::BuiltIn(material) => Look::built_in(*material),
         PickedMaterial::File(path) => {
             let mut look = Look::built_in(axcenity_core::Material::Plastic);
@@ -118,30 +121,55 @@ pub(crate) fn look_of(pick: &PickedMaterial) -> Look {
             look.name = pick.name();
             look
         }
+    };
+    // A material never changes a part's colour, on one face as on all.
+    if let Some(color) = color {
+        for (name, value) in &mut look.properties {
+            if *name == "Color" {
+                *value = color.clone();
+            }
+        }
     }
+    look
+}
+
+/// The Material tool panel's Area (`edits.rs`).
+pub(in crate::app) const TOOL_PANEL: &str = "building tool panel";
+
+/// What covering a face came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fill {
+    Covered,
+    /// It was that material already.
+    AlreadyThere,
+    /// The part has as many paint layers as it can.
+    NoRoom,
 }
 
 /// Covers `face` of `owner` with `pick`, as a layer of its Surface Paint
-/// (made if it has none). Returns whether anything changed.
+/// (made if it has none), in the owner's own Color.
 pub(crate) fn fill_face(
     world: &mut World,
     owner: InstanceId,
     face: Face,
     pick: &PickedMaterial,
-) -> bool {
+) -> Fill {
     let Some(frame) = paint_frame::frame_of(world, owner) else {
-        return false;
+        return Fill::AlreadyThere;
     };
-    let Some((paint, layer)) = surface_brush::layer_for(world, owner, &look_of(pick)) else {
-        return false;
+    let color = world.get(owner).and_then(|i| i.property("Color")).cloned();
+    let Some((paint, layer)) =
+        surface_brush::layer_for(world, owner, &look_of(pick, color.as_ref()))
+    else {
+        return Fill::NoRoom;
     };
     let mut mask = paint_frame::mask_of(world, paint);
     let (min, max) = frame.bounds().rect(face);
     if !mask.fill(face, min, max, layer, 1.0, false) {
-        return false;
+        return Fill::AlreadyThere;
     }
     let _ = world.set_property(paint, "Data", Value::String(mask.encode()));
-    true
+    Fill::Covered
 }
 
 /// The material property that goes with the material file property `key`
@@ -400,21 +428,20 @@ impl EditorApp {
                 input.pointer.primary_clicked() && input.modifiers.alt,
             )
         });
+        self.dropper.alt = alt;
+        // Not over a window or the tool's own panel (an Area in the
+        // background, like the Scene view).
+        let panel = egui::Id::new(TOOL_PANEL);
         let Some(pointer) = over.filter(|pos| {
             rect.contains(*pos)
                 && ctx
                     .layer_id_at(*pos)
-                    .is_none_or(|layer| layer.order == egui::Order::Background)
+                    .is_none_or(|layer| layer.order == egui::Order::Background && layer.id != panel)
         }) else {
             return;
         };
         let camera = self.viewport.render_camera();
-        let view = CameraView::new(camera, rect.width().max(1.0) / rect.height().max(1.0));
-        let uv = Vec2::new(
-            (pointer.x - rect.left()) / rect.width().max(1.0),
-            (pointer.y - rect.top()) / rect.height().max(1.0),
-        );
-        let ray = view.ray(uv);
+        let ray = axcenity_editor_kit::screen::Screen::new(camera, rect).ray(pointer);
         let hit = pick_surface(&self.world, &self.assets, ray, |_, instance| {
             instance.property("Material").is_some()
                 && instance
@@ -478,6 +505,7 @@ impl EditorApp {
             reach: self.dropper.reach,
             picking_up,
             hover: None,
+            alt: false,
         };
         if picking_up {
             shown.loaded = None;
@@ -498,7 +526,8 @@ impl EditorApp {
     /// A click on a part with the Material tool (after it's selected): the
     /// dropper's drop, or its pick up.
     pub(in crate::app) fn material_dropper_clicked(&mut self, clicked: InstanceId) {
-        if !self.dropper_on() {
+        // Alt+click picks up, in the Scene view's own pass.
+        if !self.dropper_on() || self.dropper.alt {
             return;
         }
         let spot = self.dropper.hover.unwrap_or(DropSpot {
@@ -539,17 +568,19 @@ impl EditorApp {
         match landing(&self.world, spot, self.dropper.reach).0 {
             Landing::Face { owner, face } => {
                 let before = self.world.clone();
-                if fill_face(&mut self.world, owner, face, pick) {
-                    self.history.record_world(
+                match fill_face(&mut self.world, owner, face, pick) {
+                    Fill::Covered => self.history.record_world(
                         &mut self.world,
                         format!("Material {name} on a face"),
                         before,
-                    );
-                } else {
-                    self.output.warning(tr_args(
+                    ),
+                    Fill::AlreadyThere => self
+                        .output
+                        .info(tr_args("That face is {name} already", &[("name", &name)])),
+                    Fill::NoRoom => self.output.warning(tr_args(
                         "Could not cover that face: a part has at most {count} paint layers.",
                         &[("count", &axcenity_core::surface_paint::MAX_PAINT_LAYERS)],
-                    ));
+                    )),
                 }
             }
             Landing::Whole(id) => {
