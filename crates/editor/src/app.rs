@@ -105,6 +105,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roadside_materials;
 mod roof_coverings;
 mod save_template;
 mod scatter_pane;
@@ -134,6 +135,7 @@ pub(crate) mod debris;
 mod export_model;
 #[cfg(test)]
 mod export_model_tests;
+mod floor_plan_panel;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -3009,6 +3011,8 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]

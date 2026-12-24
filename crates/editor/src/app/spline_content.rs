@@ -42,6 +42,7 @@ impl EditorApp {
             self.output.warning(problem);
         }
         self.install_used_road_wear();
+        self.install_used_roadside_materials();
     }
 
     /// Insert > Spline Mesh or Spline Scatter: into the Spline `near` is
@@ -144,7 +145,8 @@ impl EditorApp {
         let Some(instance) = self.world.get(generator) else {
             return;
         };
-        if !is_generator(instance.class()) {
+        // A road sign's faces are drawn in memory on every device.
+        if !is_generator(instance.class()) || instance.class() == ClassName::RoadSign {
             return;
         }
         let name = instance.name().to_owned();

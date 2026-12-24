@@ -2114,6 +2114,12 @@ pub fn insert_hint(what: Insertable) -> String {
              another is a hole. An Extrude pushes the shapes up into a solid you can keep \
              changing. Bake keeps it as a model."
         }
+        Insertable::RoadSign => {
+            "Insert a Road Sign in front of the camera, facing it: a stop sign on a punched \
+             post to begin with. Pick any other sign in its Sign setting (speed limits, turns, \
+             work zone, street names, route shields, railroad), and type the speed, street or \
+             route number in Text. Its faces shine back at headlights."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \
