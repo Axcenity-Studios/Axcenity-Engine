@@ -309,7 +309,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",
-        items: &["Automatic", "AtEveryEnd"],
+        items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
