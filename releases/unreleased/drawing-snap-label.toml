@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Snapping to a drawing under a floor plan says Drawing corner"
+details = "While tracing walls over a DXF laid under a floor plan, the snap label said Part corner or Part edge. It now says Drawing corner or Drawing line."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
