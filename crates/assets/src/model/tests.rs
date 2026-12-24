@@ -643,6 +643,18 @@ fn a_gltf_materials_extras_say_how_it_moves_in_the_wind() {
     assert!(!foliage(r#"{"axcenity_foliage": "yes"}"#));
     assert!(!none.foliage_data);
 
+    // So are a road's marks of where water gathers, never with a plant's.
+    let lowness = |extras: &str| {
+        let raw = serde_json::value::RawValue::from_string(extras.to_owned()).unwrap();
+        super::wind_of(&Some(raw)).lowness_data
+    };
+    assert!(lowness(r#"{"axcenity_lowness": true}"#));
+    assert!(!lowness(r#"{"axcenity_lowness": false}"#));
+    assert!(!lowness(
+        r#"{"axcenity_lowness": true, "axcenity_foliage": true}"#
+    ));
+    assert!(!none.lowness_data);
+
     // A glossy leaf says so the same way.
     let glossy = |extras: &str| {
         let raw = serde_json::value::RawValue::from_string(extras.to_owned()).unwrap();
