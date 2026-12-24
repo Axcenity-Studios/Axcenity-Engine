@@ -229,10 +229,18 @@ pub(super) fn tunnel(
         }
     }
     // The floor runs on out of each portal, over the mouth's holed cells.
-    let floor = rect(-bore.half - LINING, bore.half + LINING, -FLOOR_BURY, bore.floor);
+    let floor = rect(
+        -bore.half - LINING,
+        bore.half + LINING,
+        -FLOOR_BURY,
+        bore.floor,
+    );
     let (first, last) = (run[0], run[run.len() - 1]);
     for frames in [[first.moved(-APRON), first], [last, last.moved(APRON)]] {
-        put(out, lining(loft(&frames, &[floor.clone(), floor.clone()], 0.0)));
+        put(
+            out,
+            lining(loft(&frames, &[floor.clone(), floor.clone()], 0.0)),
+        );
     }
     if settings.tunnel_lights {
         lamps(&bore, run, out);
@@ -344,7 +352,15 @@ fn portal(
         xs.push(x);
         x += if x.abs() < headwall { 1.0 } else { 2.0 };
     }
-    xs.extend([right_reach, -bore.half, bore.half, -solid, solid, -headwall, headwall]);
+    xs.extend([
+        right_reach,
+        -bore.half,
+        bore.half,
+        -solid,
+        solid,
+        -headwall,
+        headwall,
+    ]);
     xs.sort_by(f64::total_cmp);
     xs.dedup_by(|a, b| (*a - *b).abs() < 0.05);
     let over = |x: f64| hill(x).map_or(least_top, |h| h + 0.6);
@@ -448,7 +464,10 @@ pub(super) fn hole_mouths(
         let clamp = |v: f32, size: usize| (v.max(0.0) as usize).min(size - 2);
         let (x0, x1) = (clamp(low.x.floor(), size_x), clamp(high.x.ceil(), size_x));
         let (z0, z1) = (clamp(low.y.floor(), size_z), clamp(high.y.ceil(), size_z));
-        if low.x > (size_x - 1) as f32 || low.y > (size_z - 1) as f32 || high.x < 0.0 || high.y < 0.0
+        if low.x > (size_x - 1) as f32
+            || low.y > (size_z - 1) as f32
+            || high.x < 0.0
+            || high.y < 0.0
         {
             continue;
         }
@@ -459,8 +478,13 @@ pub(super) fn hole_mouths(
         let below = end.at.y + f64::from(TUNNEL_COVER);
         for cz in z0..=z1 {
             for cx in x0..=x1 {
-                let centre = placement.to_world_xz(data, Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5));
-                let off = DVec3::new(f64::from(centre.x) - end.at.x, 0.0, f64::from(centre.y) - end.at.z);
+                let centre =
+                    placement.to_world_xz(data, Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5));
+                let off = DVec3::new(
+                    f64::from(centre.x) - end.at.x,
+                    0.0,
+                    f64::from(centre.y) - end.at.z,
+                );
                 let along = off.dot(way);
                 if along < -step / 2.0 || along > PORTAL_IN + step || off.dot(right).abs() > half {
                     continue;

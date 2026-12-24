@@ -346,7 +346,11 @@ pub(crate) fn hole_portals(
     line: &[Vec3],
     held: &[Held],
 ) -> usize {
-    if line.len() < 2 || !held.iter().any(|h| !h.on_ground() && h.elevation == Elevation::Tunnel) {
+    if line.len() < 2
+        || !held
+            .iter()
+            .any(|h| !h.on_ground() && h.elevation == Elevation::Tunnel)
+    {
         return 0;
     }
     let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();

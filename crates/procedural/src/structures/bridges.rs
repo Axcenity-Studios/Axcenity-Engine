@@ -35,6 +35,20 @@ const LONGEST_WING: f64 = 60.0;
 const PIER_BURY: f64 = 1.5;
 /// The shortest pier worth standing: shorter, the deck needs none there.
 const SHORTEST_PIER: f64 = 1.0;
+/// A suspension bridge's anchorages stand this far past each end of the
+/// span, on the ground beside the road, this long, this wide and this
+/// high over the deck where the cables go in.
+const ANCHOR_BACK: f64 = 14.0;
+const ANCHOR_LONG: f64 = 12.0;
+const ANCHOR_WIDE: f64 = 5.0;
+const ANCHOR_RISE: f64 = 3.0;
+/// A tower leg's footing: how far it spreads round the leg, and how high
+/// it stands over the highest ground under it.
+const FOOTING_SPREAD: f64 = 1.2;
+const FOOTING_RISE: f64 = 2.0;
+/// A truss stops this far short of each end of its span, on the
+/// abutment's seat.
+const TRUSS_SHORT: f64 = 1.0;
 
 const DECK_CONCRETE: Color3 = Color3::new(0.66, 0.65, 0.62);
 const PIER_CONCRETE: Color3 = Color3::new(0.6, 0.59, 0.56);
@@ -465,16 +479,21 @@ fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piec
             piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE),
         );
     }
-    let ends: Vec<f64> = std::iter::once(span.start)
+    // Each truss bears on the abutment's seat at the span's ends, and on
+    // a pier between.
+    let ends: Vec<f64> = std::iter::once(span.start + TRUSS_SHORT)
         .chain(at.iter().copied())
-        .chain(std::iter::once(span.end))
+        .chain(std::iter::once(span.end - TRUSS_SHORT))
         .collect();
     let steel = |body| piece("BridgeTruss", body, Material::Metal, TRUSS_STEEL);
+    // Every truss of the bridge as high as its longest needs, so their
+    // tops line up over the piers.
+    let longest = ends.windows(2).map(|p| p[1] - p[0]).fold(0.0, f64::max);
+    let height = (longest / 6.0).clamp(15.0, 26.0);
     for pair in ends.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let length = b - a;
         let panels = ((length / 11.0).round() as usize).max(4).div_ceil(2) * 2;
-        let height = (length / 6.0).clamp(15.0, 26.0);
         let xs = [span.half[0] + 0.7, -(span.half[1] + 0.7)];
         let node = |i: usize, x: f64, up: bool| {
             let f = span.frame(a + length * i as f64 / panels as f64);
@@ -582,12 +601,34 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
         let f = span.frame(a);
         let top = f.at.y + span.top + height;
         for &x in &xs {
-            let foot = ground_beside(ground, &f, x, 0.0).map_or(f.at.y - 30.0, |g| g - PIER_BURY);
+            // The ground under the leg's footing, lowest and highest, so
+            // no corner of it hangs over the slope.
+            let (wide, long) = (1.3 + FOOTING_SPREAD, 1.6 + FOOTING_SPREAD);
+            let under: Vec<f64> = [-1.0, 0.0, 1.0]
+                .iter()
+                .flat_map(|&u| [-1.0, 0.0, 1.0].map(|v| (u, v)))
+                .filter_map(|(u, v)| ground_beside(ground, &f, x + u * wide, v * long))
+                .collect();
             let c = f.point(x, 0.0);
+            let (low, high) = under
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(a, b), &g| (a.min(g), b.max(g)));
+            let foot = if under.is_empty() {
+                f.at.y - 30.0
+            } else {
+                low - PIER_BURY
+            };
             put(
                 out,
                 concrete(prism(&plan_rect(c, f.right, f.way, 1.3, 1.6), foot, top)),
             );
+            if !under.is_empty() {
+                let footing = plan_rect(c, f.right, f.way, wide, long);
+                let crown = (high + FOOTING_RISE).min(f.at.y + span.top - 5.0);
+                if crown > foot {
+                    put(out, concrete(prism(&footing, foot, crown)));
+                }
+            }
         }
         let middle = (xs[0] + xs[1]) / 2.0;
         let reach = (xs[0] - xs[1]) / 2.0;
@@ -605,14 +646,17 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
     // The cables: straight down to anchorages at the ends, a parabola
     // between the towers.
     let low = span.top + 3.5;
+    // Down each side span to its anchorage, past the span's end.
+    let anchor_y = span.top + ANCHOR_RISE;
+    let (first, last) = (span.start - ANCHOR_BACK, span.end + ANCHOR_BACK);
     let cable_y = |along: f64| -> f64 {
         let peak = span.top + height - 1.0;
         if along <= towers[0] {
-            let t = (along - span.start) / (towers[0] - span.start);
-            span.top + 1.5 + (peak - span.top - 1.5) * t
+            let t = (along - first) / (towers[0] - first);
+            anchor_y + (peak - anchor_y) * t
         } else if along >= towers[1] {
-            let t = (span.end - along) / (span.end - towers[1]);
-            span.top + 1.5 + (peak - span.top - 1.5) * t
+            let t = (last - along) / (last - towers[1]);
+            anchor_y + (peak - anchor_y) * t
         } else {
             let u = (along - (towers[0] + towers[1]) / 2.0) / (main / 2.0);
             low + (peak - low) * u * u
@@ -628,6 +672,22 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
                 steel(member(
                     a.point(x, cable_y(a.along)),
                     b.point(x, cable_y(b.along)),
+                    0.9,
+                    0.9,
+                )),
+            );
+        }
+        // On from each end of the deck into its anchorage.
+        let (start, end) = (span.frame(span.start), span.frame(span.end));
+        for (f, by, at) in [
+            (start, -ANCHOR_BACK, span.start),
+            (end, ANCHOR_BACK, span.end),
+        ] {
+            put(
+                out,
+                steel(member(
+                    f.point(x, cable_y(at)),
+                    f.moved(by).point(x, anchor_y),
                     0.9,
                     0.9,
                 )),
@@ -654,13 +714,39 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
             along += 5.0;
         }
     }
-    // Anchorages where the cables come down at each end.
-    for a in [span.start, span.end] {
-        let f = span.frame(a);
-        for &x in &xs {
-            let body = block(f.point(x, span.top + 0.5), f.right, [2.4, 3.0, 4.0]);
-            put(out, concrete(body));
-        }
+    // An anchorage beside the road past each end, where the cables go
+    // into the ground: a block from under the ground up over the deck,
+    // sunk into the hillside.
+    let anchorage = |out: &mut Vec<Piece>, f: Frame, x: f64| {
+        let c = f.point(x, 0.0);
+        let half = [ANCHOR_WIDE / 2.0, ANCHOR_LONG / 2.0];
+        let low = [-1.0, 1.0]
+            .iter()
+            .flat_map(|&u| [-1.0, 1.0].map(|v| (u, v)))
+            .filter_map(|(u, v)| ground_beside(ground, &f, x + u * half[0], v * half[1]))
+            .fold(f64::MAX, f64::min);
+        let foot = if low == f64::MAX {
+            f.at.y - 6.0
+        } else {
+            low - ABUTMENT_BURY
+        };
+        let top = f.at.y + anchor_y + 1.0;
+        put(
+            out,
+            concrete(prism(
+                &plan_rect(c, f.right, f.way, half[0], half[1]),
+                foot,
+                top,
+            )),
+        );
+    };
+    let start = span.frame(span.start);
+    let end = span.frame(span.end);
+    for &x in &xs {
+        // Out past the deck's edge, clear of the road.
+        let x = x + x.signum() * (ANCHOR_WIDE / 2.0 - 1.0);
+        anchorage(out, start.moved(-ANCHOR_BACK), x);
+        anchorage(out, end.moved(ANCHOR_BACK), x);
     }
 }
 
