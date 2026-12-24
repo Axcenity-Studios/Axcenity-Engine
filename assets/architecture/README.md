@@ -30,7 +30,7 @@ The conventions, so the set stays small and alike:
 | Brushed brass | `brushed_brass` | drawn by `bake.py` (scratches across, metal) | 0.5 m |
 | Brushed stainless | `brushed_stainless` | drawn by `bake.py` (scratches across, metal) | 0.5 m |
 | Clear glass | `clear_glass` | drawn by `bake.py`; its material file makes it 15% opaque | 1 m |
-| Frosted glass | `frosted_glass` | drawn by `bake.py` (fine etched grain); 60% opaque | 1 m |
+| Frosted glass | `frosted_glass` | drawn by `bake.py` (fine etched grain); 85% opaque, since the renderer draws what is behind see-through parts sharp, not blurred | 1 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

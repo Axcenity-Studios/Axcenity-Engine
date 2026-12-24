@@ -229,8 +229,8 @@ pub(crate) static LIBRARY: [Entry; 21] = library![
         "frosted_glass",
         "Frosted glass",
         1.0,
-        "Acid-etched glass that lets light through but blurs what's behind it.",
-        opacity 0.6
+        "Acid-etched glass: light comes through, but what's behind only shows as a faint shadow.",
+        opacity 0.85
     ),
 ];
 
@@ -248,6 +248,21 @@ impl Entry {
     /// Its material file's project path.
     pub(crate) fn material_file(&self) -> String {
         format!("{MATERIAL_FOLDER}/{}.material.json", self.name)
+    }
+
+    /// Whether its grain or brushing runs one way, across its maps, so a
+    /// part it's put on is turned to run it along its length
+    /// ([`turn_grain`]).
+    pub(crate) fn runs_along(&self) -> bool {
+        self.shelf == Shelf::Trim
+            && matches!(
+                self.stem,
+                "painted_satin_wood"
+                    | "stained_oak"
+                    | "dark_walnut"
+                    | "brushed_brass"
+                    | "brushed_stainless"
+            )
     }
 
     /// How often its maps repeat over a part's `TileSize`.
@@ -274,6 +289,40 @@ impl Entry {
         file.opacity = (self.opacity < 1.0).then_some(self.opacity);
         file
     }
+}
+
+/// Turns `id`'s textures so a material whose grain or brushing runs across
+/// its maps (wood, brushed metal) runs along the part: upright (90°) on a
+/// part taller than it is wide and deep, such as a door, a casing's leg or
+/// a post, and across (0°) on one lying down, such as a baseboard or a
+/// rail. A part's faces take their coordinates from its own sides, so this
+/// is the one turn that puts the grain along the length of each long face.
+/// Leaves every other material's turn alone.
+pub(crate) fn turn_grain(
+    world: &mut axcenity_core::World,
+    id: axcenity_core::InstanceId,
+    path: &str,
+) {
+    use axcenity_core::Value;
+    let runs_along = LIBRARY
+        .iter()
+        .any(|entry| entry.runs_along() && entry.material_file() == path);
+    if !runs_along {
+        return;
+    }
+    let Some(size) = world
+        .get(id)
+        .and_then(|part| part.property("Size"))
+        .and_then(Value::as_vector3)
+    else {
+        return;
+    };
+    let upright = size.y > size.x && size.y > size.z;
+    let _ = world.set_property(
+        id,
+        "TextureRotation",
+        Value::Number(if upright { 90.0 } else { 0.0 }),
+    );
 }
 
 /// Whether `path` is one of these materials' files (the picker shows them
@@ -390,6 +439,47 @@ mod tests {
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
+    }
+
+    #[test]
+    fn wood_trim_runs_its_grain_along_a_door_and_a_baseboard() {
+        use axcenity_core::{ClassName, Value, Vector3, World};
+        let oak = entry("stained_oak").unwrap().material_file();
+        let mut world = World::new();
+        let part = |world: &mut World, size: Vector3| {
+            let id = world.create(ClassName::Part).unwrap();
+            world
+                .set_property(id, "Size", Value::Vector3(size))
+                .unwrap();
+            id
+        };
+        let door = part(&mut world, Vector3::new(2.6, 6.0, 0.1));
+        let baseboard = part(&mut world, Vector3::new(12.0, 0.35, 0.1));
+        world
+            .set_property(baseboard, "TextureRotation", Value::Number(90.0))
+            .unwrap();
+        let tile = part(&mut world, Vector3::new(1.0, 3.0, 1.0));
+        world
+            .set_property(tile, "TextureRotation", Value::Number(45.0))
+            .unwrap();
+        turn_grain(&mut world, door, &oak);
+        turn_grain(&mut world, baseboard, &oak);
+        // Not a material with a grain: its turn is the user's.
+        turn_grain(
+            &mut world,
+            tile,
+            &entry("checkerboard_tile").unwrap().material_file(),
+        );
+        let turn = |id| {
+            world
+                .get(id)
+                .unwrap()
+                .property("TextureRotation")
+                .and_then(Value::as_number)
+        };
+        assert_eq!(turn(door), Some(90.0));
+        assert_eq!(turn(baseboard), Some(0.0));
+        assert_eq!(turn(tile), Some(45.0));
     }
 
     #[test]
