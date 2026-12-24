@@ -303,7 +303,7 @@ impl Creases<'_> {
             self.rake_boards(out, plan, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
-        gable_accents::gable_accent_blocks(out, roof, &peaks);
+        gable_accents::gable_accent_blocks(out, plan, roof, &peaks);
     }
 
     /// A metal flashing curb along each line where a slope's pitch

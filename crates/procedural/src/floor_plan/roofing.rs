@@ -225,10 +225,12 @@ impl Covering {
                 thick: 0.008,
                 step: 0.14,
             },
+            // Angled slate ridge pieces thick enough to read along the
+            // ridge, not only down a hip (1.2 cm vanished into the slates).
             Covering::Slate | Covering::SyntheticSlate => Cap::Saddle {
-                width: 0.16,
-                thick: 0.012,
-                step: 0.25,
+                width: 0.18,
+                thick: 0.03,
+                step: 0.3,
             },
             Covering::CedarShakes => Cap::Saddle {
                 width: 0.15,

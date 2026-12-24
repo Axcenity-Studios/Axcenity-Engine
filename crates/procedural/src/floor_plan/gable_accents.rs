@@ -99,12 +99,16 @@ pub struct Peak {
     pub pitch: f32,
 }
 
+/// How high a finial's plinth stands over the roof's top at the peak, as a
+/// share of its width.
+const PLINTH_RISE: f32 = 0.35;
+
 /// Units the shortest a gable accent may be across.
 const SMALLEST: f32 = 0.2;
 
-/// The accent (and its finial) `roof` asks for at each of `peaks`, in
-/// `out`.
-pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Peak]) {
+/// The accent (and its finial, on a little square plinth) `roof` asks
+/// for at each of `peaks`, in `out`.
+pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof, peaks: &[Peak]) {
     let Some(accent) = &roof.gable_accent else {
         return;
     };
@@ -164,6 +168,27 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
                 size,
                 look: Look::Model(id.clone()),
             });
+            // A square plinth astride the ridge where the post comes out of
+            // it, so it's seated from the side rather than stuck through
+            // the slates: as wide as the post's box is thin, standing
+            // PLINTH_RISE of that over the roof's top, its foot down in
+            // the slopes on both sides. Its front no farther out than the
+            // accent's.
+            let side = size.x.min(size.z);
+            let top = over_rake(peak.apex.y, peak.pitch, roof.fascia, roof.thickness);
+            let foot = top - side / 2.0 * peak.pitch.tan().min(6.0) - 0.02;
+            let high = top + side * PLINTH_RISE;
+            let out_of = rotation * Vec3::NEG_Z;
+            let reach = (front - center).dot(out_of);
+            let depth = (side / 2.0).min(reach) + side / 2.0;
+            let middle = center + out_of * ((side / 2.0).min(reach) - side / 2.0) / 2.0;
+            out.push(Block {
+                name: "FinialBase",
+                center: Vec3::new(middle.x, (foot + high) / 2.0, middle.z),
+                rotation,
+                size: Vec3::new(side, high - foot, depth),
+                look: part(Material::Plastic, plan.settings.trim_color, 0.0),
+            });
         }
     }
 }
@@ -172,8 +197,18 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
 /// `top` high, on a roof `pitch` steep, `thickness` thick: the roof slab's
 /// underside without them (`fascia` off).
 pub(super) fn under_rake(top: f32, pitch: f32, fascia: bool, thickness: f32) -> f32 {
+    top - rake_drop(pitch, fascia, thickness)
+}
+
+/// The other way round: the roof's top over a peak whose rake boards'
+/// underside is `under` high.
+fn over_rake(under: f32, pitch: f32, fascia: bool, thickness: f32) -> f32 {
+    under + rake_drop(pitch, fascia, thickness)
+}
+
+fn rake_drop(pitch: f32, fascia: bool, thickness: f32) -> f32 {
     let depth = if fascia { RAKE_DEPTH } else { thickness };
-    top - depth / pitch.cos().max(0.05)
+    depth / pitch.cos().max(0.05)
 }
 
 #[cfg(test)]

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Gable finials sit on a plinth, and slate ridges show their caps"
+details = "A floor plan roof's gable finial now stands on a small square plinth astride the ridge. Slate ridge and hip caps are thicker angled pieces, so they show along a ridge as well as down a hip."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

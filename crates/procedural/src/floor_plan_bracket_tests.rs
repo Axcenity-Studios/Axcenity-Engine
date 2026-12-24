@@ -263,6 +263,19 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             "{finial}"
         );
     }
+    // A square plinth seats each finial on the ridge: as wide as the
+    // finial is thin (0.3), standing 0.35 of that over the roof's top
+    // (the boards' top, 0.8 over their underside), its foot down in both
+    // slopes.
+    let bases: Vec<_> = made.iter().filter(|(n, ..)| n == "FinialBase").collect();
+    assert_eq!(bases.len(), 2);
+    let top = under + 0.8 / pitch.cos();
+    for (_, center, size, _) in bases {
+        assert!((size.x - 0.3).abs() < 1e-3, "{size}");
+        let (high, foot) = (center.y + size.y / 2.0, center.y - size.y / 2.0);
+        assert!((high - (top + 0.3 * 0.35)).abs() < 1e-3, "{high} vs {top}");
+        assert!(foot < top - 0.15 * pitch.tan(), "{foot}");
+    }
     // Off again: none.
     world
         .set_property(roof, "GableAccent", Value::String(String::new()))
@@ -271,7 +284,7 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     let made = parts(&world, &[roof]);
     assert!(
         made.iter()
-            .all(|(n, ..)| n != "GableAccent" && n != "Finial")
+            .all(|(n, ..)| n != "GableAccent" && n != "Finial" && n != "FinialBase")
     );
 }
 
