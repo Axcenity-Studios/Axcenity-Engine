@@ -173,6 +173,7 @@ Instance classes: everything that can be in the tree.
 | [TerrainPath](classes/TerrainPath.md) | Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. |
 | [GrassLayer](classes/GrassLayer.md) | Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. |
 | [BuildingGenerator](classes/BuildingGenerator.md) | A building made from a footprint (procedural worlds PW6). |
+| [StreetFixture](classes/StreetFixture.md) | A street kit piece standing on its own: a wooden or concrete utility pole, with or without a transformer, at its real size (a unit is 0.35 m). |
 | [FloorPlan](classes/FloorPlan.md) | A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. |
 | [PlanWall](classes/PlanWall.md) | Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). |
 | [PlanOpening](classes/PlanOpening.md) | Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. |

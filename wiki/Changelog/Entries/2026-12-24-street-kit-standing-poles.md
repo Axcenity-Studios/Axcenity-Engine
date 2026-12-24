@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Utility poles stand on their own** (new generator class `StreetFixture`, `procedural` `street_kit/standing.rs`): `Piece` names a `street_kit::KIT` piece, its model fills its `Position`/`Orientation`/`Size` box, and `LinesTo` another StreetFixture strings a `Lines` MeshPart between points of the same name. Its inputs hash the `LinesTo` pole's settings, so lines follow either pole when it moves. Editor Terrain ▸ Street kit (`app/street_kit.rs`): with a pole selected, the new pole stands 115 units along the line, strung back. **Decision:** lines between standalone poles are made by the generator (rebuilt from both poles' boxes) rather than by a Rope with Attachments, so they follow a move in edit mode, in Play and on every device without physics. `docs/architecture/splines.md`.

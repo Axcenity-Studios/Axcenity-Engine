@@ -530,7 +530,8 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanRamp, PlanColumn,
 /// PlanBeam, PlanSkylight or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
-/// TerrainPath's road surface, curbs, sidewalks and lane paint: its
+/// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
+/// StreetFixture's piece and lines: its
 /// children are what it made from its settings (and its spline), made
 /// again whenever they change, and never saved, sent to other devices or
 /// kept in a save slot.
@@ -540,6 +541,7 @@ pub fn is_generator(class: ClassName) -> bool {
         ClassName::SplineMesh
             | ClassName::SplineScatter
             | ClassName::BuildingGenerator
+            | ClassName::StreetFixture
             | ClassName::PlanWall
             | ClassName::PlanOpening
             | ClassName::PlanRoom

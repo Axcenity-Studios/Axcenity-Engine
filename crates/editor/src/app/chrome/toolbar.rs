@@ -109,6 +109,10 @@ impl EditorApp {
         if let Some(preset) = clicks.road {
             self.toggle_road_tool(preset);
         }
+        if let Some(piece) = clicks.street_piece {
+            let near = self.selected;
+            self.insert_street_piece(piece, near);
+        }
         if clicks.delete_guides {
             self.delete_all_guides();
         }
@@ -1741,6 +1745,20 @@ impl EditorApp {
                                 clicks.road = Some(preset);
                             }
                         }
+                    });
+                    let kit = ui
+                        .add_enabled(
+                            !playing,
+                            RibbonButton::new(icons::LIGHTNING, tr("Street kit")).dropdown(),
+                        )
+                        .tip(tr(
+                            "Insert a utility pole at its real size. With a pole selected, the \
+                             new one stands a span along the line with its lines strung back, \
+                             and the lines follow either pole when you move it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    egui::Popup::menu(&kit).show(|ui| {
+                        clicks.street_piece = super::super::street_kit::street_kit_items(ui);
                     });
                 })
             }

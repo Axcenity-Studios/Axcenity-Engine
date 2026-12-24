@@ -38,6 +38,18 @@ impl Wire {
         }
     }
 
+    /// The line a pole's point is for, by the point's name in
+    /// [`super::Fixture::points`] (`Primary1`, `Neutral`, `Secondary2`,
+    /// `Telecom1`…). `None` for a name that's no line's.
+    pub fn of_point(name: &str) -> Option<Wire> {
+        [Wire::Primary, Wire::Neutral, Wire::Secondary, Wire::Telecom]
+            .into_iter()
+            .find(|wire| {
+                name.strip_prefix(wire.name())
+                    .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit()))
+            })
+    }
+
     /// Its radius in units: a bare conductor's 16 mm across, a phone
     /// cable's 40 mm. Far away the renderer keeps it a pixel wide and fades
     /// it ([`radius_of`]), so it needn't be drawn fatter than it is.

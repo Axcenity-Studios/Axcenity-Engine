@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Utility poles you place on their own, with lines that follow them"
+details = "Terrain ▸ Street kit inserts a wooden or concrete utility pole, with or without a transformer, at its real size. With a pole selected, the new one stands a span along the line on the ground there, with its power and phone lines strung back to the selected pole, so a row is built by inserting again and again; move or turn either pole and its lines follow. Each pole is a StreetFixture (Piece, LinesTo), which scripts can make too, and Bake keeps it as a model."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

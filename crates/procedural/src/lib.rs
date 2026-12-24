@@ -240,6 +240,9 @@ impl Generators {
                 None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
                     sketch::turned_inputs(world, id, &mut hasher)
                 }
+                None if class == ClassName::StreetFixture => {
+                    street_kit::standing::inputs(world, id, &mut hasher)
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -289,6 +292,7 @@ impl Generators {
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 ClassName::TerrainPath => roads::make_road(world, assets, id),
+                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
