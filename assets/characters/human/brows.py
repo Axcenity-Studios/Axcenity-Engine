@@ -79,7 +79,7 @@ SEAT = 0.0007
 #: How far the brows' inner ends go up (metres), fading out over how far
 #: along the brow: laid over Paul's neutral face, ours slanted down to the
 #: nose where his are level at the inner end.
-INNER_UP, INNER_FADE = 0.0015, 0.016
+INNER_UP, INNER_FADE = 0.003, 0.02
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200

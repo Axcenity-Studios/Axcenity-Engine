@@ -15,7 +15,7 @@ This step, in plain Python with NumPy:
   gum line (`GUM`, read from the teeth's own map: the enamel's last texel)
   is moved down from it by `LONGER` times its distance, and the whole upper
   set goes up by `DOWN`'s 2 mm, so the gum stays under the lifted lip and
-  the edge ends 1.6 mm lower: a smile that lifts the upper lip as far as
+  the edge ends lower: a smile that lifts the upper lip as far as
   Paul's shows teeth under it, not a strip of gum. (At 1.75 times the
   front two read as oversized, the coordinator beside his sheet.)
 - **The front teeth come forward** (`FORWARD`, most at the middle, fading
@@ -57,8 +57,13 @@ VERSION = 1
 #: The upper front teeth's gum line above the base's feet (metres): where
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
-#: How many times longer the upper crowns are.
-LONGER = 1.6
+#: How many times longer the upper crowns are, and how much less the two
+#: middle ones (inside `MIDDLE_HALF` of the middle, fading over
+#: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
+#: lengthened alike they hung 1.5 mm below them, larger than Paul's even
+#: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
+LONGER, MIDDLE_LONGER = 1.6, 1.41
+MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
 LOWER = 0.0016
@@ -70,7 +75,7 @@ DOWN = -0.002
 WIDER, WIDER_FROM, WIDER_OVER = 0.0035, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
-FORWARD, FORWARD_SPREAD = 0.003, 0.018
+FORWARD, FORWARD_SPREAD = 0.0025, 0.025
 
 
 def jaw_share(model, name):
@@ -105,7 +110,9 @@ def main():
     lower = jaw_share(model, "Teeth") > 0.5
     moved = teeth.copy()
     crown = ~lower & (teeth[:, 1] < GUM)
-    moved[crown, 1] = GUM - (GUM - teeth[crown, 1]) * LONGER
+    middle = 1.0 - smooth((np.abs(teeth[:, 0]) - MIDDLE_HALF) / MIDDLE_FADE)
+    longer = LONGER + (MIDDLE_LONGER - LONGER) * middle
+    moved[crown, 1] = GUM - (GUM - teeth[crown, 1]) * longer[crown]
     moved[~lower, 1] -= DOWN
     moved[lower, 1] -= LOWER
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)

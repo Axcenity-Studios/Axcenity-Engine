@@ -169,7 +169,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.003, 0.003, 0.012, 0.022
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.006, 0.003, 0.01, 0.024
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014

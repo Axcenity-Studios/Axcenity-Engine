@@ -29,6 +29,10 @@ This step, in plain Python:
   its lightness (so the fibres, the dark rim and the pupil stay) times
   `IRIS_LIGHT`, in the reference's hue (`IRIS_HUE`), fading back to the
   painting just past the iris's edge.
+- **The lower lashes are softer** (version 4): MakeHuman's `eyelashes01`
+  paints them as a few thick, separate hairs, which read as spikes under
+  the eye beside Paul's reference. The lashes' map keeps `LOWER_LASHES` of
+  its opacity where only the lower lids' cards sample it.
 - **The iris keeps its depth.** MakeHuman's ball carries its iris as a
   disc set back about 1 mm from the front of the white, so it already
   shifts against the eye's reflections as the view turns.
@@ -78,6 +82,8 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
 IRIS_LIGHT = 1.3
 IRIS_EDGE = (1.05, 1.25)
+#: The share of their opacity the lower lashes keep.
+LOWER_LASHES = 0.55
 
 
 def marked(model):
@@ -218,6 +224,54 @@ def brown_iris(model, report):
     report["iris_srgb"] = [int(v) for v in out[iris].mean(axis=0)]
 
 
+def triangle_mask(uv, triangles, size):
+    """The texels of a `size` map that `triangles` (by `uv`) cover."""
+    height, width = size
+    mask = np.zeros((height, width), bool)
+    for tri in uv[triangles]:
+        lo = np.floor(tri.min(axis=0) * [width, height]).astype(int)
+        hi = np.ceil(tri.max(axis=0) * [width, height]).astype(int) + 1
+        x0, x1 = max(lo[0], 0), min(hi[0], width)
+        y0, y1 = max(lo[1], 0), min(hi[1], height)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        ys, xs = np.mgrid[y0:y1, x0:x1]
+        p = np.stack([(xs + 0.5) / width, (ys + 0.5) / height], axis=-1)
+        a, b, c = tri
+        m = np.array([b - a, c - a]).T
+        if abs(np.linalg.det(m)) < 1e-12:
+            continue
+        l1, l2 = np.tensordot(p - a, np.linalg.inv(m).T, axes=1).transpose(2, 0, 1)
+        mask[y0:y1, x0:x1] |= (l1 >= -0.02) & (l2 >= -0.02) & (l1 + l2 <= 1.02)
+    return mask
+
+
+def softer_lower_lashes(model, report):
+    """Version 4: the lashes' map faded where only the lower lids' cards
+    sample it (the cards below the eyes' middle)."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Lashes")
+    primitive = mesh["primitives"][0]
+    position = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+    uv = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+    eyes = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    middle = float(read(model, eyes["primitives"][0]["attributes"]["POSITION"])[:, 1].mean())
+    lower = (position[triangles][:, :, 1] < middle).all(axis=1)
+    image = eye_texture(model, primitive["material"])
+    size = image.shape[:2]
+    only_lower = triangle_mask(uv, triangles[lower], size) & ~triangle_mask(uv, triangles[~lower], size)
+    image[..., 3] = np.where(only_lower, image[..., 3] * LOWER_LASHES, image[..., 3])
+    texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    record = model.json["images"][model.json["textures"][texture]["source"]]
+    data = io.BytesIO()
+    Image.fromarray(np.clip(image * 255 + 0.5, 0, 255).astype(np.uint8), "RGBA").save(data, "PNG")
+    writer = Writer(model)
+    record["bufferView"] = writer._view(data.getvalue())
+    record["mimeType"] = "image/png"
+    writer.done()
+    report["lower_lash_texels"] = int(only_lower.sum())
+
+
 def drop_cornea(model, report):
     """Versions 1 and 2 to 3: the shell's primitive and its material left
     out (`Glb.write` drops what nothing refers to), the ball as wet as
@@ -247,6 +301,7 @@ def change(path, check=False):
     elif not done:
         change_eyes(model, report)
     brown_iris(model, report)
+    softer_lower_lashes(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
     return report
