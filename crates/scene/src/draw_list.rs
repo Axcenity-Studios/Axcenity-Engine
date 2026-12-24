@@ -1246,6 +1246,15 @@ impl MeshSource for ModelMesh {
             &[]
         }
     }
+    fn lowness(&self) -> &[[f32; 4]] {
+        // Likewise, only a material that says so marks where water gathers
+        // in its colours.
+        if self.full().material.lowness_data {
+            &self.primitive().colors
+        } else {
+            &[]
+        }
+    }
     fn skin_joints(&self) -> &[[u16; 4]] {
         &self.primitive().joints
     }

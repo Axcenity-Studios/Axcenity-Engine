@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Bake as Meshes merges painted walls, paint and all** (`procedural` `paint_frame.rs` `merge_paint`, `holds_only_paint`, `paint_looks`; `core` `PaintMask::put`; `editor` `bake_meshes.rs` `batches_of`). Since scene paint stage 3 a painted room's wall pieces carry a SurfacePaint after Bake, and Bake as Meshes kept every part holding anything apart, so the sample house kept 107 objects (99 walls, 5 frames) instead of a handful and `the_sample_house_bakes_as_a_few_meshes_in_one_undo_step` failed. **Decision:** carry the paint onto the merged MeshPart (one SurfacePaint, each look once, the mask sliced as a model's and laid where each piece's sides now are) rather than keep painted pieces apart; a batch whose looks wouldn't fit 7 layers is split. `docs/editor/floor-plans.md`, `docs/rendering/surface-paint.md`.

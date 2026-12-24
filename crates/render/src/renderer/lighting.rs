@@ -2705,6 +2705,25 @@ fn clear_coat_uniform(material: &Material) -> [f32; 4] {
     ]
 }
 
+/// How retroreflective `material` is, for [`MapsUniform::levels`]'s `z`
+/// (lighting.wgsl's `retroreflection`): 0 to 1 on what the standard
+/// shading lights as a solid surface, 0 on anything else (a leaf, water,
+/// terrain, toon, skin, hair, cloth or a surface shader).
+fn retroreflection_uniform(material: &Material, shading: f32) -> f32 {
+    let retro = material.retroreflection;
+    if !retro.is_finite()
+        || retro <= 0.0
+        || shading != SHADING_STANDARD
+        || material.water.is_some()
+        || material.terrain.is_some()
+        || material.translucency > 0.0
+        || material.surface_shader.is_some()
+    {
+        return 0.0;
+    }
+    retro.min(1.0)
+}
+
 /// [`MapsUniform::aging`] and [`MapsUniform::aging_place`] for
 /// `material`'s Weathering (aging.wgsl's `aged`): all 0 for none, and on
 /// what isn't lit by the standard shading as a solid surface (a leaf,
@@ -2903,6 +2922,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         skin_specular = specular;
     }
     let (aging, aging_place) = aging_uniform(&item.material);
+    let retro = retroreflection_uniform(&item.material, shading[0]);
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
@@ -2911,6 +2931,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         && aging == [0.0; 4]
         && aging_place[0] == 0.0
         && item.material.wire_radius <= 0.0
+        && retro == 0.0
     {
         return MaterialKey::default();
     }
@@ -3007,8 +3028,9 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         aging,
         aging_place,
         // (`levels[0]` is set by `create_material`.) A wire's radius
-        // (shader.wgsl's `wire_spread`), standard shading only.
-        levels: [0.0, wire_radius(&item.material, standard), 0.0, 0.0],
+        // (shader.wgsl's `wire_spread`), standard shading only, then how
+        // retroreflective it is (lighting.wgsl's `retroreflection`).
+        levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
     };
     MaterialKey {
         textures,

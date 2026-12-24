@@ -1,13 +1,18 @@
-//! The Climate for scripts (`docs/world/climate.md`): `climate:ApplyBiome`
+//! The Climate for scripts (`docs/rendering/climate.md`): `climate:ApplyBiome`
 //! and `Climate.GetBiomeNames` pick its preset seasons, and
 //! `GetTemperatureAt`, `GetSeasonAt`, `GetForecast` and `GetGroundAt` answer from the same
 //! seeded model the frame's `climate` step runs (`core::climate`), so a
-//! forecast is what will come.
+//! forecast is what will come. The clock: `GetDate`, `GetSunTimes`,
+//! `SetTime`, and `GetTimeSignal` / `AtTime` for a time each day (its
+//! events are `climate_events`).
 
-use axcenity_core::climate::{ClimateConfig, SEASON_NAMES, apply_biome, biome_names, ground_at};
+use axcenity_core::climate::{
+    ClimateConfig, HOURS, SEASON_NAMES, apply_biome, biome_names, ground_at, sun_day_at,
+};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use mlua::{FromLua, Function, Lua};
 
+use crate::events::{Event, LuaSignal, Owner};
 use crate::instance::{LuaInstance, destroyed, world, world_mut};
 use crate::types::{LuaVector3, type_name, value_to_lua};
 
@@ -43,6 +48,33 @@ fn config_of(world: &World, id: InstanceId) -> mlua::Result<(ClimateConfig, f64)
         .filter(|day| day.is_finite())
         .unwrap_or(0.0);
     Ok((config, day))
+}
+
+/// An hour of the day for `method`: a number, wrapped into 0 to 24.
+fn hour_of(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<f64> {
+    match optional_number(lua, value, method, "hour")? {
+        Some(hour) => Ok(hour.rem_euclid(HOURS)),
+        None => Err(mlua::Error::runtime(format!(
+            "{method} needs an hour of the day from 0 to 24, such as 18.5 for half past six in the evening"
+        ))),
+    }
+}
+
+/// The minute of the day at `hour`, 0 to 1439: an hour a hair short of
+/// a whole minute by rounding (SetTime's `Day`) is that minute.
+fn minute_of(hour: f64) -> i64 {
+    ((hour * 60.0 + 1e-6).floor() as i64).rem_euclid(24 * 60)
+}
+
+/// `"Spring 3, Year 1, 06:00"`.
+pub(crate) fn date_text(season: usize, day_of_season: i64, year: i64, hour: f64) -> String {
+    let minutes = minute_of(hour);
+    format!(
+        "{} {day_of_season}, Year {year}, {:02}:{:02}",
+        SEASON_NAMES[season],
+        minutes / 60 % 24,
+        minutes % 60
+    )
 }
 
 fn season_item(index: usize) -> Value {
@@ -160,7 +192,79 @@ pub(crate) fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, F
         row.raw_set("LeafLitter", lying.leaves.litter)?;
         Ok(row)
     })?;
+    let date = lua.create_function(|lua, (this, day): (LuaInstance, mlua::Value)| {
+        let day = optional_number(lua, day, "GetDate", "day")?;
+        let (config, now) = {
+            let world = world(lua)?;
+            config_of(&world, this.0)?
+        };
+        let day = day.unwrap_or(now);
+        let date = config.calendar(day);
+        let hour = day.rem_euclid(1.0) * HOURS;
+        let row = lua.create_table()?;
+        row.raw_set("Year", date.year)?;
+        row.raw_set("Season", value_to_lua(lua, &season_item(date.season))?)?;
+        row.raw_set("DayOfSeason", date.day_of_season)?;
+        row.raw_set("DayOfYear", date.day_of_year)?;
+        let minutes = minute_of(hour);
+        row.raw_set("Hour", minutes / 60)?;
+        row.raw_set("Minute", minutes % 60)?;
+        row.raw_set("ClockTime", hour)?;
+        row.raw_set(
+            "Text",
+            date_text(date.season, date.day_of_season, date.year, hour),
+        )?;
+        Ok(row)
+    })?;
+    let sun_times = lua.create_function(|lua, (this, day): (LuaInstance, mlua::Value)| {
+        let day = optional_number(lua, day, "GetSunTimes", "day")?;
+        let world = world(lua)?;
+        let (config, now) = config_of(&world, this.0)?;
+        let sun = sun_day_at(&world, &config, day.unwrap_or(now));
+        Ok((sun.sunrise(), sun.sunset(), sun.daylight_hours()))
+    })?;
+    let set_time = lua.create_function(|lua, (this, hour): (LuaInstance, mlua::Value)| {
+        let hour = hour_of(lua, hour, "SetTime")?;
+        let mut world = world_mut(lua)?;
+        let (_, now) = config_of(&world, this.0)?;
+        world
+            .set_property(this.0, "Day", Value::Number(now.floor() + hour / HOURS))
+            .map_err(|error| mlua::Error::runtime(error.to_string()))
+    })?;
+    let time_signal = lua.create_function(|lua, (this, hour): (LuaInstance, mlua::Value)| {
+        let hour = hour_of(lua, hour, "GetTimeSignal")?;
+        if world(lua)?.get(this.0).is_none() {
+            return Err(destroyed());
+        }
+        Ok(time_signal_of(this, hour))
+    })?;
+    let at_time = lua.create_function(
+        |lua, (this, hour, handler): (LuaInstance, mlua::Value, mlua::Value)| {
+            let hour = hour_of(lua, hour, "AtTime")?;
+            let mlua::Value::Function(handler) = handler else {
+                return Err(mlua::Error::runtime(format!(
+                    "AtTime needs a function to call each day at that time, not a {}",
+                    type_name(lua, &handler)
+                )));
+            };
+            if world(lua)?.get(this.0).is_none() {
+                return Err(destroyed());
+            }
+            crate::events::connect(
+                lua,
+                &time_signal_of(this, hour),
+                "AtTime",
+                mlua::Value::Function(handler),
+                false,
+            )
+        },
+    )?;
     Ok(vec![
+        (ClassName::Climate, "GetDate", date),
+        (ClassName::Climate, "GetSunTimes", sun_times),
+        (ClassName::Climate, "SetTime", set_time),
+        (ClassName::Climate, "GetTimeSignal", time_signal),
+        (ClassName::Climate, "AtTime", at_time),
         (ClassName::Climate, "ApplyBiome", apply),
         (ClassName::Climate, "GetGroundAt", ground),
         (ClassName::Climate, "GetBiomeNames", names),
@@ -168,4 +272,13 @@ pub(crate) fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, F
         (ClassName::Climate, "GetSeasonAt", season),
         (ClassName::Climate, "GetForecast", forecast),
     ])
+}
+
+/// The Climate's signal for `hour` each day, to the minute.
+fn time_signal_of(climate: LuaInstance, hour: f64) -> LuaSignal {
+    let minute = ((hour * 60.0).round() as u32) % (24 * 60);
+    LuaSignal {
+        owner: Owner::Instance(climate.0),
+        event: Event::ClockTime(minute),
+    }
 }

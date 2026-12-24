@@ -576,13 +576,20 @@ fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
             ui.checkbox(&mut style.steady, "").on_hover_text(tr(
                 "The brush trails behind the mouse on a string, so lines come out smooth",
             ));
-            ui.add_enabled(
-                style.steady,
-                egui::Slider::new(&mut style.steady_length, 5.0..=200.0).suffix(" pt"),
-            )
-            .on_hover_text(tr(
-                "How long the string is: longer is smoother but lags more",
-            ));
+            // The shared slider fills what's left of the row, so the row
+            // fits a narrow Properties column.
+            ui.add_enabled_ui(style.steady, |ui| {
+                numeric::slider(
+                    ui,
+                    "style.steady_length",
+                    &mut style.steady_length,
+                    5.0..=200.0,
+                    "pt",
+                )
+                .on_hover_text(tr(
+                    "How long the string is: longer is smoother but lags more",
+                ));
+            });
         });
         ui.end_row();
     }

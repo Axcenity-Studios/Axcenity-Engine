@@ -165,6 +165,7 @@ pub(super) fn block_category(kind: &BlockKind) -> Category {
         | BlockKind::WhenSoundEnded { .. }
         | BlockKind::WhenCutsceneFinished { .. }
         | BlockKind::WhenConnectionFails { .. }
+        | BlockKind::WhenClock { .. }
         | BlockKind::WhenPromptTriggered { .. }
         | BlockKind::WhenPartClicked { .. }
         | BlockKind::WhenCommandRun { .. }
@@ -442,6 +443,7 @@ pub(crate) fn block_icon(kind: &BlockKind) -> &'static str {
         BlockKind::WhenSoundEnded { .. } => icons::SPEAKER_HIGH,
         BlockKind::WhenCutsceneFinished { .. } => icons::FILM_STRIP,
         BlockKind::WhenConnectionFails { .. } => icons::CLOUD_WARNING,
+        BlockKind::WhenClock { .. } => icons::SUN_HORIZON,
         BlockKind::WhenPromptTriggered { .. } => icons::LIGHTNING,
         BlockKind::WhenCommandRun { .. } => icons::TERMINAL_WINDOW,
         BlockKind::OnSignal { .. } | BlockKind::Connect { .. } => icons::LINK,

@@ -410,6 +410,32 @@ fn written_pieces_load_back_where_they_were() {
 }
 
 #[test]
+fn a_written_retroreflective_material_loads_back_as_one() {
+    let sheeting = axcenity_assets::ModelMaterial {
+        name: "Sheeting".to_owned(),
+        retroreflection: 0.9,
+        ..Default::default()
+    };
+    let plate = axcenity_assets::Primitive::new(
+        vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        vec![[0.0, 0.0, 1.0]; 3],
+        Vec::new(),
+        vec![0, 1, 2],
+        sheeting,
+    );
+    let bytes = write_objects_glb(&[("Sign".to_owned(), vec![plate])], &[]);
+    let models = load_models(
+        &bytes,
+        &std::env::temp_dir(),
+        ModelFormat::Gltf,
+        &[Pick::Whole],
+    )
+    .expect("the sign loads");
+    let material = &models[0].primitives[0].material;
+    assert!((material.retroreflection - 0.9).abs() < 1e-6);
+}
+
+#[test]
 fn written_objects_load_back_with_their_copies_and_wind() {
     let leaf = axcenity_assets::ModelMaterial {
         name: "Leaves".to_owned(),
@@ -713,4 +739,39 @@ fn a_fresh_break_is_paler_and_rawer_than_the_face_it_came_from() {
     // Glass breaks as it is.
     let glass = interior_material(Material::Glass, &looks);
     assert_eq!(glass.base_color[..3], looks[0].base_color[..3]);
+}
+
+#[test]
+fn a_roads_marks_of_where_water_gathers_load_back_as_marks() {
+    let road = axcenity_assets::ModelMaterial {
+        name: "Asphalt".to_owned(),
+        lowness_data: true,
+        ..Default::default()
+    };
+    let positions = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let normals = vec![[0.0, 1.0, 0.0]; 3];
+    let mut surface =
+        axcenity_assets::Primitive::new(positions, normals, Vec::new(), vec![0, 2, 1], road);
+    surface.colors = vec![
+        [1.0, 0.0, 0.0, 0.0],
+        [0.3, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+    ];
+    let bytes = write_objects_glb(&[("Road".to_owned(), vec![surface])], &[]);
+    let models = load_models(
+        &bytes,
+        &std::env::temp_dir(),
+        ModelFormat::Gltf,
+        &[Pick::Whole],
+    )
+    .expect("the road loads");
+    let primitive = &models[0].primitives[0];
+    assert!(
+        primitive.material.lowness_data,
+        "its colours are still marks"
+    );
+    assert!(!primitive.material.foliage_data);
+    let mut reds: Vec<f32> = primitive.colors.iter().map(|c| c[0]).collect();
+    reds.sort_by(f32::total_cmp);
+    assert_eq!(reds, [0.0, 0.3, 1.0]);
 }

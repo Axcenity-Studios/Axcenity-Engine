@@ -167,7 +167,7 @@ mod tests {
             "Render",
             "Environment",
             "Rate",
-            "GlobalWind",
+            "Global Wind",
         ] {
             assert!(shapes.contains(text), "`{text}` is drawn");
         }

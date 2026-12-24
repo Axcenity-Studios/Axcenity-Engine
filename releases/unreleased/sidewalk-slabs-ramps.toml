@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Sidewalk slabs, planting strips, tree grates and curb ramps"
+details = "Sidewalks are now poured slabs of broom-finished concrete (sand grain, broom strokes across the walk and small pores) with a rounded joint every 1.5 m, each slab a slightly different shade. A street can have a planting strip of grass (with uneven bare soil along its edges), mulch or brick pavers (laid in running bond, each a little different, in dark sunken joints) between the curb and the sidewalk, with cast iron tree grates, square or round, set in a steel frame in a paver strip. Where two streets with curbs meet, each corner gets a curb ramp down to the street with flat flared sides and a yellow pad of bumps. Crosswalks are wider bars, with the stop line set back behind them. Set them in the Roads panel or on the road's properties (Verge, VergeSurface, TreeGrateSpacing, TreeGrateShape, CurbRamps)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

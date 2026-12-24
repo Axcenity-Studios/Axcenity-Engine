@@ -54,6 +54,10 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_free_shape_tests;
+#[cfg(test)]
+mod floor_plan_gutter_layout_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -65,6 +69,8 @@ mod floor_plan_roof_shape_tests;
 mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_roofing_tests;
+#[cfg(test)]
+mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -85,6 +91,7 @@ mod footprint;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
@@ -92,6 +99,9 @@ pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod plan_sketches;
+#[cfg(test)]
+mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
 pub mod road_props;
@@ -102,12 +112,25 @@ mod roads;
 mod roads_tests;
 pub mod route;
 mod scatter;
+pub mod signals;
+pub use signals::clock as signal_clock;
+pub mod bikeways;
+#[cfg(test)]
+mod bikeways_tests;
+#[cfg(test)]
+mod signals_tests;
+pub mod signs;
+#[cfg(test)]
+mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
 pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
+pub mod streetscape;
+#[cfg(test)]
+mod streetscape_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;
@@ -160,8 +183,12 @@ pub struct Generators {
     /// Sketch items' formulas, worked out before anything is made.
     formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
+    /// Every TrafficSignal's lamps (`signals`).
+    signals: signals::Signals,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
+    /// Sketches drawn on floor plan items, kept where they are on them.
+    plan_sketches: plan_sketches::Follow,
 }
 
 struct Made {
@@ -180,6 +207,7 @@ impl Generators {
     /// scatter lining a road stands on it. Returns what went wrong, such as
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
+        self.signals.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -199,6 +227,7 @@ impl Generators {
                 forget(assets, &made.models);
             }
             self.doors.forget(id);
+            self.signals.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -218,6 +247,7 @@ impl Generators {
             .to_vec();
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
+        self.plan_sketches.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
@@ -234,6 +264,8 @@ impl Generators {
                         .get(id)
                         .map(axcenity_core::breakable::broken_pieces)
                         .hash(&mut hasher);
+                    // The cuts of the sketches drawn on it.
+                    plan_sketches::inputs(world, id, &mut hasher);
                 }
                 None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
                 None if class == ClassName::Sweep => sketch::sweep_inputs(world, id, &mut hasher),
@@ -292,6 +324,17 @@ impl Generators {
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 ClassName::TerrainPath => roads::make_road(world, assets, id),
+                ClassName::RoadSign => signs::make_sign(world, assets, id),
+                ClassName::TrafficSignal => {
+                    signals::make_signal(world, assets, id, &mut self.signals)
+                }
+                ClassName::PedestrianSignal => {
+                    signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
+                }
+                ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
+                ClassName::WorkZoneDevice => {
+                    signals::work_zone::make_device(world, assets, id, &mut self.signals)
+                }
                 ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
@@ -321,6 +364,21 @@ impl Generators {
         self.doors.swing(world, seconds);
     }
 
+    /// Lights each TrafficSignal's lamps for `now`, seconds of a clock
+    /// every device shares (the seconds since 1970, so signals with the
+    /// same times and `Offset` agree everywhere), after
+    /// [`Generators::update`]. With `report` (in a game), a cycling
+    /// signal's `Light` says what it shows.
+    pub fn run_signals(&mut self, world: &mut World, now: f64, report: bool) {
+        self.signals.run(world, now, report);
+    }
+
+    /// Seconds from `now` until a TrafficSignal's lamp next changes on its
+    /// own, if one ever does: when to draw again while editing.
+    pub fn next_signal_change(&self, world: &World, now: f64) -> Option<f64> {
+        self.signals.next_change(world, now)
+    }
+
     /// How far the floor plan door `door` (a PlanOpening) stands open on
     /// this device, from 0 (shut) to 1 (`IsOpen`, all the way): between
     /// the two while it moves. `None` for anything that isn't a door that
@@ -341,6 +399,9 @@ impl Generators {
 impl Drop for Generators {
     fn drop(&mut self) {
         if let Some(assets) = &self.assets {
+            for lens in self.signals.models() {
+                assets.forget(lens);
+            }
             for made in self.made.values() {
                 forget(assets, &made.models);
             }
@@ -378,7 +439,15 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     let Some(instance) = world.get(generator) else {
         return;
     };
+    let signal = instance.class() == ClassName::TrafficSignal;
+    let walk = instance.class() == ClassName::PedestrianSignal;
     for (name, value) in instance.properties() {
+        // A signal's lamps change without making it again.
+        if signal && signals::RUNNING.contains(&name)
+            || walk && signals::pedestrian::RUNNING.contains(&name)
+        {
+            continue;
+        }
         name.hash(hasher);
         format!("{value:?}").hash(hasher);
     }
@@ -487,6 +556,10 @@ fn plan_entry(
                     let Some(item) = world.get(child) else {
                         continue;
                     };
+                    // A drawing to trace over makes nothing.
+                    if item.class() == ClassName::PlanUnderlay {
+                        continue;
+                    }
                     child.hash(&mut hasher);
                     item.class().hash(&mut hasher);
                     let opening = item.class() == ClassName::PlanOpening;
@@ -657,9 +730,11 @@ fn make_plan_item(
         doors.forget(item);
         return (Vec::new(), Vec::new(), None);
     };
+    // The cuts of the sketches drawn on it, taken out of its pieces.
+    let cuts = plan_sketches::cut(world, assets, item, &mut blocks);
     // Trims drawn with the plan's trim sheet: a model of its own each.
-    let mut models = Vec::new();
-    let mut problem = None;
+    let mut models = cuts.models();
+    let mut problem = cuts.problem.clone();
     if let Some(path) = sheet
         && blocks.iter().any(|b| floor_plan::role_of(b.name).is_some())
     {
@@ -720,6 +795,7 @@ fn make_plan_item(
     // after its pieces are cut, so a player who joins later can load them.
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    plan_sketches::finish(world, &results, &cuts);
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
         let mesh = world
@@ -791,11 +867,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        base_color: [r, g, b, preset.opacity],
+        // As a part's Transparency takes from its material's opacity.
+        base_color: [
+            r,
+            g,
+            b,
+            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+        ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,
         emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
-        alpha_mode: if preset.opacity < 1.0 {
+        alpha_mode: if preset.opacity < 1.0 || swept.transparency > 0.0 {
             AlphaMode::Blend
         } else {
             AlphaMode::Opaque

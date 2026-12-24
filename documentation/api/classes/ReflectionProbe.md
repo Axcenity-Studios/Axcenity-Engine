@@ -28,5 +28,5 @@ The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probe
 ReflectionProbe.BlendDistance: number
 ```
 
-How far inside the part's faces, in units, its reflection fades in from what's around it.
+How far inside the part's faces, in units, its reflection fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so what's outside doesn't show in them; outdoors, where the sky is reflected all round, make it long (about a fifth of the box) so its edge doesn't show as a line across wet ground.
 

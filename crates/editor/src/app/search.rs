@@ -500,8 +500,14 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::ExportModel => tr_key(
+            "Write the selection, a building or the whole world as a .glb or .obj file for other programs, at its real size, with its materials and textures.",
+        ),
         Command::ExportQuantities(_) => tr_key(
             "Write the Quantities panel's wall areas, room areas, door and window schedule, stairs and part counts to a file.",
+        ),
+        Command::PrintFloorPlan => tr_key(
+            "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
         ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")

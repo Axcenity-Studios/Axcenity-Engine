@@ -281,65 +281,90 @@ impl Eaves<'_> {
                     }
                 }
             }
+            record(|laid| laid.eaves.push((points.clone(), closed, self.top)));
             if !roof.gutters {
                 continue;
             }
-            // On the fascia's face, its rim a little under the fascia's
-            // top.
-            let on_fascia = offset(&points, closed, FASCIA);
-            let rim = self.top - GUTTER_DROP;
-            let hung = offset(&reaching, closed, FASCIA);
-            let path: Vec<Vec3> = hung.iter().map(|&p| lift(p, rim)).collect();
-            out.extend(sweeps::swept("Gutter", &gutter, &path, &how, &metal));
-            out.extend(hangers(&hung, closed, rim, &metal));
-            // Each open end capped.
-            if !closed && hung.len() >= 2 {
-                let cap = sweeps::hull(&gutter);
-                let last = hung.len() - 1;
-                for (end, toward) in [(hung[0], hung[1]), (hung[last], hung[last - 1])] {
-                    let inward = (toward - end).normalize_or_zero();
-                    let path = [lift(end, rim), lift(end + inward * CAP, rim)];
-                    // Along the run's way, so the profile faces out as
-                    // the gutter's does.
-                    let path = if end == hung[0] {
-                        path
-                    } else {
-                        [path[1], path[0]]
-                    };
-                    out.extend(sweeps::swept("GutterCap", &cap, &path, &how, &metal));
+            let pieces = roof
+                .gutter_layout
+                .pieces(&points, closed, &reaching, &plan.by_hand);
+            record(|laid| {
+                for (corners, _, _) in &pieces {
+                    let middles = corners.windows(2).map(|w| (w[0] + w[1]) / 2.0);
+                    laid.gutters.extend(middles);
                 }
-            }
-            // Past the walls' corner: the eaves reach on past it by the
-            // overhang, the gutter by the fascia too.
-            let inside = if self.porch {
-                SPOUT_IN
-            } else {
-                self.overhang + FASCIA + SPOUT_IN
-            };
-            for (at, out_dir) in spout_spots(&on_fascia, closed, inside) {
-                // Under the gutter's middle, out of its bottom straight down
-                // past the fascia's foot, bent back to the wall at 45°
-                // just under the eaves, down it to just over the ground
-                // there (the terrain or a part laid as ground under the
-                // house, else the plan's ground) and kicked out and down
-                // from the wall at 45° over the splash block.
-                let middle = at + out_dir * (GUTTER.0 / 2.0);
-                let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL);
-                let bottom = rim - GUTTER.1;
-                let under = self.top - FASCIA_DEPTH - UNDER_FASCIA - SPOUT.0 / 2.0;
-                let back = middle.distance(wall);
-                // Over a porch's roof, it stops on that roof.
-                let porch_roof = (!self.porch)
-                    .then(|| porch_roofs.iter().find_map(|porch| porch.roof_over(wall)))
-                    .flatten();
-                let drop = under.min(bottom - 0.3);
-                let head = [
-                    lift(middle, bottom + 0.05),
-                    lift(middle, drop),
-                    lift(wall, drop - back),
-                ];
-                let splash = roof.splash_blocks && porch_roof.is_none();
-                downspout(out, plan, &head, out_dir, porch_roof, splash);
+                if let [(corners, true, _)] = &pieces[..] {
+                    laid.gutters
+                        .push((corners[corners.len() - 1] + corners[0]) / 2.0);
+                }
+            });
+            for (points, closed, reaching) in pieces {
+                let how = Sweep {
+                    closed,
+                    flip: true,
+                    ..sweeps::open()
+                };
+                // On the fascia's face, its rim a little under the fascia's
+                // top.
+                let on_fascia = offset(&points, closed, FASCIA);
+                let rim = self.top - GUTTER_DROP;
+                let hung = offset(&reaching, closed, FASCIA);
+                let path: Vec<Vec3> = hung.iter().map(|&p| lift(p, rim)).collect();
+                out.extend(sweeps::swept("Gutter", &gutter, &path, &how, &metal));
+                out.extend(hangers(&hung, closed, rim, &metal));
+                // Each open end capped.
+                if !closed && hung.len() >= 2 {
+                    let cap = sweeps::hull(&gutter);
+                    let last = hung.len() - 1;
+                    for (end, toward) in [(hung[0], hung[1]), (hung[last], hung[last - 1])] {
+                        let inward = (toward - end).normalize_or_zero();
+                        let path = [lift(end, rim), lift(end + inward * CAP, rim)];
+                        // Along the run's way, so the profile faces out as
+                        // the gutter's does.
+                        let path = if end == hung[0] {
+                            path
+                        } else {
+                            [path[1], path[0]]
+                        };
+                        out.extend(sweeps::swept("GutterCap", &cap, &path, &how, &metal));
+                    }
+                }
+                // Past the walls' corner: the eaves reach on past it by the
+                // overhang, the gutter by the fascia too.
+                let inside = if self.porch {
+                    SPOUT_IN
+                } else {
+                    self.overhang + FASCIA + SPOUT_IN
+                };
+                for (at, out_dir) in
+                    roof.gutter_layout
+                        .spots(&on_fascia, closed, inside, &plan.by_hand)
+                {
+                    record(|laid| laid.downspouts.push(at));
+                    // Under the gutter's middle, out of its bottom straight down
+                    // past the fascia's foot, bent back to the wall at 45°
+                    // just under the eaves, down it to just over the ground
+                    // there (the terrain or a part laid as ground under the
+                    // house, else the plan's ground) and kicked out and down
+                    // from the wall at 45° over the splash block.
+                    let middle = at + out_dir * (GUTTER.0 / 2.0);
+                    let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL);
+                    let bottom = rim - GUTTER.1;
+                    let under = self.top - FASCIA_DEPTH - UNDER_FASCIA - SPOUT.0 / 2.0;
+                    let back = middle.distance(wall);
+                    // Over a porch's roof, it stops on that roof.
+                    let porch_roof = (!self.porch)
+                        .then(|| porch_roofs.iter().find_map(|porch| porch.roof_over(wall)))
+                        .flatten();
+                    let drop = under.min(bottom - 0.3);
+                    let head = [
+                        lift(middle, bottom + 0.05),
+                        lift(middle, drop),
+                        lift(wall, drop - back),
+                    ];
+                    let splash = roof.splash_blocks && porch_roof.is_none();
+                    downspout(out, plan, &head, out_dir, porch_roof, splash);
+                }
             }
         }
     }
@@ -482,9 +507,37 @@ pub(super) fn line_undersides(out: &mut Vec<Block>, plan: &Plan) {
     let linings: Vec<Block> = out
         .iter()
         .filter(|block| block.name == "Roof")
-        .filter_map(|block| lining_under(block, &look))
+        .flat_map(|block| match super::roof_slabs::model_slab(block) {
+            Some((_, under)) => model_lining(under, &look),
+            None => lining_under(block, &look).into_iter().collect(),
+        })
         .collect();
     out.extend(linings);
+}
+
+/// The lining under a slab drawn as a model (`roof_slabs.rs`), whose
+/// underside is the triangle `under`: a wedge pair just under it, if it
+/// lies more flat than upright.
+fn model_lining(under: [Vec3; 3], look: &Look) -> Vec<Block> {
+    let [a, b, c] = under;
+    let mut down = (b - a).cross(c - a).normalize_or_zero();
+    if down.y > 0.0 {
+        down = -down;
+    }
+    if down.y > -0.1 {
+        return Vec::new();
+    }
+    let by = down * (LINING_GAP + LINING / 2.0);
+    triangle_wedges(a + by, b + by, c + by, LINING)
+        .into_iter()
+        .map(|(center, rotation, size)| Block {
+            name: "RoofLining",
+            center,
+            rotation,
+            size,
+            look: as_wedge(look),
+        })
+        .collect()
 }
 
 /// The lining under one slab of roof, if it lies more flat than upright.
@@ -872,6 +925,305 @@ fn splash_block(plan: &Plan, face: Vec2, out: Vec2) -> Vec<Block> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// How a roof's gutters and downspouts are laid out (`PlanRoofGutterLayout`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GutterLayout {
+    /// As a builder would: a gutter on each run of eaves long enough to
+    /// need one (none on a small roof's), and a downspout for every
+    /// [`SPOUT_SPAN`] of it, at the run's ends and corners first.
+    Automatic,
+    /// As houses saved before the layout was a choice: a gutter on every
+    /// run of eaves and a downspout at both ends of each (and at every
+    /// outside corner round a hip roof).
+    AtEveryEnd,
+    /// Placed by hand: a gutter on each eave with a PlanGutter by it, a
+    /// downspout under it by each PlanDownspout ([`ByHand`]).
+    ByHand,
+}
+
+/// Gutters and downspouts placed by hand on a plan (PlanGutter and
+/// PlanDownspout), each with its point on the plan.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ByHand {
+    pub gutters: Vec<(InstanceId, Vec2)>,
+    pub downspouts: Vec<(InstanceId, Vec2)>,
+}
+
+/// Where a roof's eaves, gutters and downspouts are on the plan, as
+/// [`laid_out`] finds them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LaidOut {
+    /// Each run of eaves' corners, whether it's closed, and how high its
+    /// edge's top is on the plan.
+    pub eaves: Vec<(Vec<Vec2>, bool, f32)>,
+    /// The middle of each stretch of eaves with a gutter.
+    pub gutters: Vec<Vec2>,
+    /// Each downspout's spot under its gutter.
+    pub downspouts: Vec<Vec2>,
+}
+
+thread_local! {
+    /// While [`laid_out`] runs: what `Eaves::blocks` lays out.
+    static LAID_OUT: std::cell::RefCell<Option<LaidOut>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn record(add: impl FnOnce(&mut LaidOut)) {
+    LAID_OUT.with(|laid| {
+        if let Some(laid) = laid.borrow_mut().as_mut() {
+            add(laid);
+        }
+    });
+}
+
+/// What `make` lays out along the eaves it makes (by `Eaves::blocks`,
+/// the same as the house gets), for the editor to start placing them by
+/// hand from, and to find the eave under a click.
+pub(super) fn laid_out(make: impl FnOnce()) -> LaidOut {
+    LAID_OUT.with(|laid| *laid.borrow_mut() = Some(LaidOut::default()));
+    make();
+    LAID_OUT
+        .with(|laid| laid.borrow_mut().take())
+        .unwrap_or_default()
+}
+
+/// How far from an eave (on the plan) a PlanGutter or PlanDownspout may
+/// be and still be on it: 6 units, about 2 m.
+pub const MARK_REACH: f32 = 6.0;
+
+/// The longest stretch of eaves a run needs before it gets a gutter
+/// (Automatic): 18 units, about 6 m. Shorter runs (a bay's, a small
+/// porch's, a wing's narrow end) drip as they are.
+pub const SHORT_RUN: f32 = 18.0;
+/// How much gutter one downspout drains (Automatic): 34 units, about
+/// 12 m.
+pub const SPOUT_SPAN: f32 = 34.0;
+
+impl GutterLayout {
+    pub const ALL: [GutterLayout; 3] = [
+        GutterLayout::Automatic,
+        GutterLayout::AtEveryEnd,
+        GutterLayout::ByHand,
+    ];
+
+    /// Its name, as `PlanRoofGutterLayout` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GutterLayout::Automatic => "Automatic",
+            GutterLayout::AtEveryEnd => "AtEveryEnd",
+            GutterLayout::ByHand => "ByHand",
+        }
+    }
+
+    pub(crate) fn of(value: Option<&axcenity_core::Value>) -> GutterLayout {
+        match value {
+            Some(axcenity_core::Value::EnumItem(item)) => GutterLayout::ALL
+                .into_iter()
+                .find(|layout| layout.name() == item.item)
+                .unwrap_or(GutterLayout::Automatic),
+            _ => GutterLayout::Automatic,
+        }
+    }
+
+    /// Whether the run of eaves `points` (round to the start if `closed`)
+    /// gets a gutter.
+    fn guttered(self, points: &[Vec2], closed: bool) -> bool {
+        match self {
+            GutterLayout::AtEveryEnd | GutterLayout::ByHand => true,
+            GutterLayout::Automatic => {
+                let n = points.len();
+                let stretches = if closed { n } else { n.saturating_sub(1) };
+                (0..stretches)
+                    .map(|k| points[k].distance(points[(k + 1) % n]))
+                    .fold(0.0, f32::max)
+                    >= SHORT_RUN
+            }
+        }
+    }
+
+    /// The gutters along the run of eaves `points` (round to the start if
+    /// `closed`; `reaching` is it lengthened past its rakes): each one's
+    /// eave corners, whether it's closed, and its corners lengthened where
+    /// it ends at a rake. All of it or none, unless placed by hand, where
+    /// it's each stretch of eaves with a PlanGutter by it, side by side
+    /// ones in one gutter.
+    fn pieces(
+        self,
+        points: &[Vec2],
+        closed: bool,
+        reaching: &[Vec2],
+        by_hand: &ByHand,
+    ) -> Vec<(Vec<Vec2>, bool, Vec<Vec2>)> {
+        if self != GutterLayout::ByHand {
+            return if self.guttered(points, closed) {
+                vec![(points.to_vec(), closed, reaching.to_vec())]
+            } else {
+                Vec::new()
+            };
+        }
+        let n = points.len();
+        let stretches = if closed { n } else { n.saturating_sub(1) };
+        let mut on = vec![false; stretches];
+        for &(_, at) in &by_hand.gutters {
+            if let Some((k, distance)) = nearest_stretch(points, closed, at)
+                && distance <= MARK_REACH
+            {
+                on[k] = true;
+            }
+        }
+        if on.iter().all(|&o| o) && closed {
+            return vec![(points.to_vec(), true, reaching.to_vec())];
+        }
+        // Round a closed run, start after a stretch with none.
+        let start = if closed {
+            on.iter().position(|&o| !o).map_or(0, |k| k + 1)
+        } else {
+            0
+        };
+        let mut pieces = Vec::new();
+        let mut piece: Vec<usize> = Vec::new();
+        for step in 0..=stretches {
+            let k = (start + step) % stretches.max(1);
+            if step < stretches && on[k] {
+                piece.push(k);
+                continue;
+            }
+            if let (Some(&first), Some(&last)) = (piece.first(), piece.last()) {
+                let corners: Vec<Vec2> = std::iter::once(first)
+                    .chain(piece.iter().map(|&k| (k + 1) % n))
+                    .map(|k| points[k])
+                    .collect();
+                // Out to the rake board's face where it ends at a rake.
+                let mut long = corners.clone();
+                if !closed && first == 0 {
+                    long[0] = reaching[0];
+                }
+                if !closed && last == stretches - 1 {
+                    let end = long.len() - 1;
+                    long[end] = reaching[reaching.len() - 1];
+                }
+                pieces.push((corners, false, long));
+            }
+            piece.clear();
+        }
+        pieces
+    }
+
+    /// Where the downspouts go along a gutter `points` (on the fascia's
+    /// face), each `inside` in from its end or corner, with the outward
+    /// direction there: placed by hand, under each PlanDownspout by it.
+    fn spots(
+        self,
+        points: &[Vec2],
+        closed: bool,
+        inside: f32,
+        by_hand: &ByHand,
+    ) -> Vec<(Vec2, Vec2)> {
+        if self == GutterLayout::ByHand {
+            return by_hand
+                .downspouts
+                .iter()
+                .filter_map(|&(_, at)| spot_by(points, closed, inside, at))
+                .collect();
+        }
+        let every = spout_spots(points, closed, inside);
+        if self == GutterLayout::AtEveryEnd || every.is_empty() {
+            return every;
+        }
+        let n = points.len();
+        let stretches = if closed { n } else { n.saturating_sub(1) };
+        let length: f32 = (0..stretches)
+            .map(|k| points[k].distance(points[(k + 1) % n]))
+            .sum();
+        let wanted = ((length / SPOUT_SPAN).ceil() as usize).max(1);
+        if !closed {
+            return match wanted {
+                // Drained at its far end.
+                1 => vec![every[1]],
+                2 => every,
+                _ => {
+                    // Both ends, and the rest evenly between them.
+                    let mut spots = vec![every[0]];
+                    spots.extend(
+                        (1..wanted - 1)
+                            .map(|i| point_along(points, length * i as f32 / (wanted - 1) as f32)),
+                    );
+                    spots.push(every[1]);
+                    spots
+                }
+            };
+        }
+        // Round a hip roof: as many of its outside corners as it needs,
+        // spread evenly round it.
+        if wanted >= every.len() {
+            return every;
+        }
+        (0..wanted)
+            .map(|i| every[i * every.len() / wanted])
+            .collect()
+    }
+}
+
+/// The stretch of the line `points` (round to the start if `closed`)
+/// nearest `at`, and how far it is.
+pub fn nearest_stretch(points: &[Vec2], closed: bool, at: Vec2) -> Option<(usize, f32)> {
+    let n = points.len();
+    let stretches = if closed { n } else { n.saturating_sub(1) };
+    (0..stretches)
+        .map(|k| (k, distance_to_segment(at, points[k], points[(k + 1) % n])))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+fn distance_to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let d = b - a;
+    let t = if d.length_squared() > 1e-12 {
+        ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    p.distance(a + d * t)
+}
+
+/// A downspout placed by hand at `at`: under the gutter `points` where
+/// it's nearest, kept `inside` in from an open gutter's ends, if `at` is
+/// within [`MARK_REACH`] of it, with the outward direction there.
+fn spot_by(points: &[Vec2], closed: bool, inside: f32, at: Vec2) -> Option<(Vec2, Vec2)> {
+    let (k, distance) = nearest_stretch(points, closed, at)?;
+    if distance > MARK_REACH {
+        return None;
+    }
+    let n = points.len();
+    let (a, b) = (points[k], points[(k + 1) % n]);
+    let d = (b - a).normalize_or_zero();
+    // How far along the gutter it is.
+    let before: f32 = (0..k).map(|j| points[j].distance(points[j + 1])).sum();
+    let along = before + (at - a).dot(d).clamp(0.0, a.distance(b));
+    if closed {
+        return Some((a + d * (along - before), -d.perp()));
+    }
+    let length: f32 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let along = if length > 2.0 * inside {
+        along.clamp(inside, length - inside)
+    } else {
+        length / 2.0
+    };
+    Some(point_along(points, along))
+}
+
+/// The point `at` along the open line `points` and the outward direction
+/// there (to the line's right, as `spout_spots`).
+fn point_along(points: &[Vec2], mut at: f32) -> (Vec2, Vec2) {
+    for pair in points.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        let d = (pair[1] - pair[0]).normalize_or_zero();
+        if at <= length || pair[1] == points[points.len() - 1] {
+            return (pair[0] + d * at.min(length), -d.perp());
+        }
+        at -= length;
+    }
+    (points[0], Vec2::ZERO)
 }
 
 /// Where a run of gutter (on the fascia's face, `points`) has its

@@ -153,6 +153,11 @@ pub(super) fn palette_parts(
                 tag: text("Hazard"),
                 body: Vec::new(),
             }),
+            block(BlockKind::WhenClock {
+                moment: "Sunset".to_owned(),
+                hour: number(18.0),
+                body: Vec::new(),
+            }),
             block(BlockKind::WhenTagRemoved {
                 tag: text("Hazard"),
                 body: Vec::new(),

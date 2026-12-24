@@ -1,6 +1,6 @@
 # Fonts
 
-The editor's fonts, built into it with `include_bytes!` (see `crates/editor/src/theme.rs`), and the fonts game UI can use, built into the renderer (`crates/render/src/fonts.rs`). A project can also use its own `.ttf` and `.otf` files.
+The editor's fonts, built into it with `include_bytes!` (see `crates/editor/src/theme.rs`), and the fonts game UI can use, built into the renderer (`crates/render/src/fonts.rs`), and the road sign font. A project can also use its own `.ttf` and `.otf` files.
 
 | File | Use | Licence |
 |---|---|---|
@@ -26,6 +26,7 @@ The editor's fonts, built into it with `include_bytes!` (see `crates/editor/src/
 | `Inter-Bold.ttf`, `-Italic.ttf`, `-BoldItalic.ttf` | Game UI bold and italic | SIL Open Font License 1.1 (`Inter-OFL.txt`) |
 | `Poppins-Bold.ttf`, `-Italic.ttf`, `-BoldItalic.ttf` | Game UI bold and italic | SIL Open Font License 1.1 (`Poppins-OFL.txt`) |
 | `JetBrainsMono-Bold.ttf`, `-Italic.ttf`, `-BoldItalic.ttf` | Game UI bold and italic | SIL Open Font License 1.1 (`JetBrainsMono-OFL.txt`) |
+| `Overpass-Bold.ttf` | Road sign lettering, drawn onto a RoadSign's faces (`crates/procedural/src/signs/canvas.rs`) | SIL Open Font License 1.1 (`Overpass-OFL.txt`) |
 | `Roboto-Italic-Variable.ttf`, `Nunito-Italic-Variable.ttf`, `Lora-Italic-Variable.ttf` | Game UI italic | SIL Open Font License 1.1 (the family's `-OFL.txt`) |
 
 The game UI fonts added for the UI Designer come from [Google Fonts](https://github.com/google/fonts) (`ofl/<name>/`). Game UI also uses `Inter-Regular.ttf` and `Montserrat-Regular.ttf`. The `-Variable` files are variable fonts; the renderer draws their default (regular) weight.

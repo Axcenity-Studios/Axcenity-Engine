@@ -449,7 +449,7 @@ fn the_designer_fits_any_shape_and_its_artboard_drags_an_element() {
         if let Some(folder) = &snapshots {
             // Drawn by the game's renderer, as in the editor. Each snapshot
             // has its own GPU, so the artboard's texture starts again.
-            app.ui_designer = UiDesigner::default();
+            *app.ui_designer = UiDesigner::default();
             crate::snapshot::snapshot_rendered(
                 &folder.join(format!("ui-designer-{shape}.png")),
                 size,
@@ -961,7 +961,7 @@ fn the_artboard_previews_the_ui_on_another_screen() {
     );
 
     if let Some(folder) = &snapshots {
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         app.ui_designer.add_guide(
             menu.gui,
             crate::ui_designer::Guide {
@@ -1166,7 +1166,7 @@ fn dragging_the_horizontal_diamonds_to_both_edges_stretches_an_element_across() 
         let parent = rect_on_artboard(&app, menu.gui, menu.frame);
         let grab = egui::pos2(parent.right(), parent.top()) + egui::vec2(6.0, -6.0);
         let to = grab - egui::vec2(parent.width() * 0.5 - 2.0, 0.0);
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         let mut frames = vec![Vec::new(); 3];
         frames.extend(drag_on_artboard(grab, to).into_iter().take(4));
         crate::snapshot::snapshot_rendered(

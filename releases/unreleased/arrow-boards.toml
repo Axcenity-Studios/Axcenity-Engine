@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Arrow board trailers and roll-up signs for road works"
+details = "A Work Zone Device can now be an arrow board on its trailer, showing a flashing or sequential arrow, sequential chevrons, a double arrow or caution corners toward the side traffic passes, every board in step. It can also be a roll-up road works sign on its spring stand, showing any sign face."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1500]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
