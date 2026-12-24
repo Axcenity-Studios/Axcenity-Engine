@@ -530,10 +530,15 @@ fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     app.road_draw.height = 10.0;
     app.road_draw.bridge = BridgeKind::Truss;
     app.road_draw.sides = EmbankmentSides::Riprap;
+    app.road_draw.riprap_density = 0.6;
     let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
     let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
     assert_eq!(item(&app, bridge, "Bridge"), "Truss");
     assert_eq!(item(&app, bridge, "EmbankmentSides"), "Riprap");
+    assert_eq!(
+        app.world.get(bridge).unwrap().property("RiprapDensity"),
+        Some(&Value::Number(0.6))
+    );
     app.generate_frame();
     let names = made(&app, bridge);
     for name in ["BridgeDeck", "BridgeTruss", "BridgeAbutments", "Riprap"] {

@@ -3975,6 +3975,9 @@ impl ClassName {
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
                 ),
+                // How much of a riprap side its loose stones cover, 0.2 to
+                // 1 (packed).
+                ("RiprapDensity", Value::Number(1.0)),
                 // How a guardrail's (or thrie-beam's) runs end: TurnedDown
                 // into the ground, or in an ExtruderHead crash terminal.
                 (

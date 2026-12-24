@@ -225,12 +225,14 @@ pub(super) type Section = [Body; 3];
 /// Lays riprap down each side of the fill `run` (frames along the road,
 /// in order) into `out`, and its loose stones, in sections with their own
 /// far copies, into `loose`; each side from where it starts sloping past
-/// its level `shelf` (units out, right then left).
+/// its level `shelf` (units out, right then left), its slope's stones
+/// thinned to `density` (1: packed).
 pub(super) fn riprap(
     path: &PathSettings,
     shelf: [f64; 2],
     run: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    density: f64,
     out: &mut Vec<Piece>,
     loose: &mut Vec<Copied>,
 ) {
@@ -315,6 +317,7 @@ pub(super) fn riprap(
                 sign,
                 frames,
                 &smooth[start..k],
+                density,
                 &mut laid,
                 &mut sections,
             );
@@ -379,13 +382,14 @@ pub(super) fn slope_reach(
 /// before the ground; `edge` the road's edge over its line, `span` out
 /// from it, on the side `sign`), from the soil to a row of bigger ones
 /// along its foot, into `sections`, while fewer than [`MOST_STONES`] are
-/// `laid`.
+/// `laid`; of the slope's (not the foot's), a `density` share.
 fn stones(
     span: f64,
     edge: f64,
     sign: f64,
     frames: &[Frame],
     reach: &[f64],
+    density: f64,
     laid: &mut usize,
     sections: &mut Vec<((u64, i64), Section)>,
 ) {
@@ -426,6 +430,11 @@ fn stones(
         let rows = ((reach - top) / OUT_STEP).floor().max(0.0) as i64;
         for j in 0..=rows {
             let foot = j == rows;
+            // Thinned to `density` by a roll of its own (the same stones
+            // stay, whatever the density), but for the row along the foot.
+            if !foot && roll(side, i, j, 11) >= density {
+                continue;
+            }
             let (least, most) = if foot { FOOT_STONES } else { SLOPE_STONES };
             // Graded: two rolls averaged, so most are middling.
             let grade = (roll(side, i, j, 1) + roll(side, i, j, 6)) / 2.0;

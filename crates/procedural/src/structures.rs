@@ -149,14 +149,32 @@ impl EmbankmentSides {
 }
 
 /// A TerrainPath's structure settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureSettings {
     pub bridge: BridgeKind,
     pub tunnel: TunnelKind,
     /// A row of lamps along each side of a tunnel, and lights.
     pub tunnel_lights: bool,
     pub embankment: EmbankmentSides,
+    /// How much of a riprap slope its loose stones cover, 0.2 to 1 (1:
+    /// packed); the bigger stones along its foot are always laid.
+    pub riprap_density: f64,
 }
+
+impl Default for StructureSettings {
+    fn default() -> Self {
+        Self {
+            bridge: BridgeKind::default(),
+            tunnel: TunnelKind::default(),
+            tunnel_lights: false,
+            embankment: EmbankmentSides::default(),
+            riprap_density: 1.0,
+        }
+    }
+}
+
+/// The least `RiprapDensity` lays: a few stones over the bedding.
+pub const LEAST_RIPRAP_DENSITY: f64 = 0.2;
 
 impl StructureSettings {
     /// `instance`'s structure settings, or `None` when it isn't a
@@ -186,6 +204,10 @@ impl StructureSettings {
                 "Riprap" => EmbankmentSides::Riprap,
                 "Gabions" => EmbankmentSides::Gabions,
                 _ => EmbankmentSides::Earth,
+            },
+            riprap_density: match instance.property("RiprapDensity") {
+                Some(Value::Number(n)) if n.is_finite() => n.clamp(LEAST_RIPRAP_DENSITY, 1.0),
+                _ => 1.0,
             },
         })
     }
@@ -375,7 +397,15 @@ pub(crate) fn pieces(
             Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, shelf, run, ground, &mut out, copied);
+                causeway::riprap(
+                    path,
+                    shelf,
+                    run,
+                    ground,
+                    settings.riprap_density,
+                    &mut out,
+                    copied,
+                );
             }
             Part::Fill if settings.embankment == EmbankmentSides::Gabions => {
                 gabions::gabions(path, shelf, run, ground, &mut out, copied);

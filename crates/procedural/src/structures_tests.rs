@@ -562,6 +562,25 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
             );
         }
     }
+    // Thinner riprap lays fewer of the slope's stones (the same ones,
+    // by their own rolls) but all of the foot's.
+    let count =
+        |copies: &[Copied]| -> usize { copies.iter().map(|c| c.lods[1].positions.len()).sum() };
+    let packed = count(&copies);
+    set(&mut world, path, "RiprapDensity", Value::Number(0.4));
+    let thin = copied(&world, path);
+    let fewer = count(&thin) as f64 / packed as f64;
+    assert!(fewer > 0.35 && fewer < 0.65, "{fewer}");
+    let farthest = |copies: &[Copied]| {
+        copies
+            .iter()
+            .flat_map(|c| points(&c.piece))
+            .filter(|p| p.x.abs() < 40.0)
+            .map(|p| p.z.abs())
+            .fold(0.0, f64::max)
+    };
+    assert!((farthest(&thin) - farthest(&copies)).abs() < 0.5);
+    set(&mut world, path, "RiprapDensity", Value::Number(1.0));
 
     // Once Apply has filled the embankment, the same stone lies on it.
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
