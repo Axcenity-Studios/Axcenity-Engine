@@ -435,7 +435,9 @@ impl TextureNeeds {
             (at(self.slice), at(self.slice + 1))
         };
         // Items come in runs of one mesh and material: the last one's
-        // footprint and textures are looked up once a run.
+        // footprint and textures are looked up once a run, and each mesh
+        // once a part (a scatter's runs take turns with the same few
+        // meshes).
         // Shared among the renderer's threads: each part of the items gives
         // its textures' least reads and the meshes it found no footprint
         // for, whose items read their textures whole this time.
@@ -451,6 +453,7 @@ impl TextureNeeds {
         let look = |part: &[&DrawItem]| {
             let mut reads: FxHashMap<u64, f32> = FxHashMap::default();
             let mut missing: Vec<Arc<dyn MeshSource>> = Vec::new();
+            let mut seen: FxHashMap<u64, Option<MeshFootprint>> = FxHashMap::default();
             let mut last_mesh: Option<(u64, Option<MeshFootprint>)> = None;
             let mut run = Run::default();
             for item in part {
@@ -461,16 +464,19 @@ impl TextureNeeds {
                         let found = match last_mesh {
                             Some((last, found)) if last == key => found,
                             _ => {
-                                let found = footprints
-                                    .get(&key)
-                                    .filter(|known| known.0 == mesh.version())
-                                    .map(|known| {
-                                        known.2.store(pass, Ordering::Relaxed);
-                                        known.1
-                                    });
-                                if found.is_none() {
-                                    missing.push(mesh.clone());
-                                }
+                                let found = *seen.entry(key).or_insert_with(|| {
+                                    let found = footprints
+                                        .get(&key)
+                                        .filter(|known| known.0 == mesh.version())
+                                        .map(|known| {
+                                            known.2.store(pass, Ordering::Relaxed);
+                                            known.1
+                                        });
+                                    if found.is_none() {
+                                        missing.push(mesh.clone());
+                                    }
+                                    found
+                                });
                                 last_mesh = Some((key, found));
                                 found
                             }
@@ -493,6 +499,12 @@ impl TextureNeeds {
             (reads, missing)
         };
         let parts = super::parallel::map_heavy_parts(&items, (4096, 2048), look);
+        // Each mesh no part knew is worked out once, however many parts
+        // and runs met it: a footprint walks every triangle of the mesh
+        // and its levels of detail, so one per item froze the first frame
+        // of a big scene for most of a minute (Overgrown Street: 138,000
+        // footprints of 232 meshes).
+        let mut new_meshes: FxHashMap<u64, Arc<dyn MeshSource>> = FxHashMap::default();
         for (reads, missing) in parts {
             for (key, read) in reads {
                 self.pending
@@ -501,10 +513,16 @@ impl TextureNeeds {
                     .or_insert(read);
             }
             for mesh in missing {
-                let print = footprint(mesh.as_ref());
-                self.footprints
-                    .insert(mesh.key(), (mesh.version(), print, AtomicU64::new(pass)));
+                new_meshes.entry(mesh.key()).or_insert(mesh);
             }
+        }
+        let new_meshes: Vec<Arc<dyn MeshSource>> = new_meshes.into_values().collect();
+        let prints = super::parallel::map_each(&new_meshes, new_meshes.len() > 1, |mesh| {
+            footprint(mesh.as_ref())
+        });
+        for (mesh, print) in new_meshes.iter().zip(prints) {
+            self.footprints
+                .insert(mesh.key(), (mesh.version(), print, AtomicU64::new(pass)));
         }
         if !jumped && self.slice + 1 < SLICES {
             self.slice += 1;
@@ -733,6 +751,110 @@ mod tests {
         }
         let density = footprint(&coarse).density;
         assert!((density - 0.25).abs() < 1e-4, "{density}");
+    }
+
+    /// A [`Sheet`] that counts how often its triangles are read.
+    struct Counted(Sheet, std::sync::atomic::AtomicUsize);
+
+    impl MeshSource for Counted {
+        fn key(&self) -> u64 {
+            self.0.key()
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            self.0.positions()
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            self.0.normals()
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            self.0.uvs()
+        }
+        fn indices(&self) -> &[u32] {
+            self.1.fetch_add(1, Ordering::Relaxed);
+            self.0.indices()
+        }
+    }
+
+    /// A plain item drawing `mesh` at `index`'s place, with `texture`.
+    fn item_of(mesh: &Arc<dyn MeshSource>, texture: u64, index: u32) -> DrawItem {
+        struct Flat(u64);
+        impl crate::draw_list::TextureSource for Flat {
+            fn key(&self) -> u64 {
+                self.0
+            }
+            fn size(&self) -> (u32, u32) {
+                (1, 1)
+            }
+            fn rgba(&self) -> &[u8] {
+                &[255; 4]
+            }
+        }
+        DrawItem {
+            shape: Shape::Mesh(mesh.clone()),
+            transform: Mat4::from_translation(Vec3::new(index as f32, 0.0, 0.0)),
+            material: crate::draw_list::Material {
+                base_color_texture: Some(Arc::new(Flat(texture))),
+                ..Default::default()
+            },
+            uv_tile: 0.0,
+            casts_shadow: true,
+            id: u64::from(index),
+            cull_distance: 0.0,
+            skin: None,
+            sway: None,
+            decal_role: Default::default(),
+            lod_bias: 1.0,
+            weather: Default::default(),
+        }
+    }
+
+    /// The first look at a scene works each mesh's footprint out once,
+    /// though its items come in many short runs, taking turns with other
+    /// meshes, over many of the threads' parts (as a scatter's do). It
+    /// used to work one out each time a run met a mesh, which froze
+    /// Overgrown Street's first frame for 40 seconds.
+    #[test]
+    fn a_first_look_works_each_mesh_out_once() {
+        let counted: Vec<Arc<Counted>> = (0..3)
+            .map(|key| Arc::new(Counted(Sheet::new(key, 4), Default::default())))
+            .collect();
+        let meshes: Vec<Arc<dyn MeshSource>> = counted
+            .iter()
+            .map(|mesh| mesh.clone() as Arc<dyn MeshSource>)
+            .collect();
+        let mut list = crate::renderer::tests::list_of(Vec::new());
+        for index in 0..30_000_u32 {
+            let kind = index as usize % meshes.len();
+            list.items
+                .push(item_of(&meshes[kind], kind as u64 + 100, index));
+        }
+        let view = NeedView {
+            camera: Vec3::new(0.0, 2.0, 0.0),
+            pixel_per_stud: 0.001,
+            sun_texel: None,
+            lamps: Vec::new(),
+        };
+        let mut needs = TextureNeeds {
+            keep_all: false,
+            ..TextureNeeds::default()
+        };
+        // The first look takes in the whole list at once.
+        needs.update(&list, &view);
+        for mesh in &counted {
+            assert_eq!(mesh.1.load(Ordering::Relaxed), 1, "mesh {}", mesh.key());
+        }
+        // Known from then on: later looks work none out again, and size
+        // each texture.
+        for _ in 0..SLICES {
+            needs.update(&list, &view);
+        }
+        for mesh in &counted {
+            assert_eq!(mesh.1.load(Ordering::Relaxed), 1, "mesh {}", mesh.key());
+        }
+        for texture in 100..103 {
+            let reads = needs.reads.get(&texture).copied();
+            assert!(reads.is_some_and(|reads| reads > 0.0), "{reads:?}");
+        }
     }
 
     /// How long a look at a list as big as Desert Homestead's takes (116,000

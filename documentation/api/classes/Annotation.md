@@ -68,7 +68,7 @@ Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn f
 Annotation.Color: Color
 ```
 
-The pin's colour.
+The pin's color.
 
 #### Metadata
 

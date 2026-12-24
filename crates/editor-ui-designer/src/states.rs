@@ -210,7 +210,7 @@ impl UiDesigner {
                 .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
             if ui
                 .color_edit_button_srgba_unmultiplied(&mut bytes)
-                .on_hover_text(tr("Background colour (CSS background-color)"))
+                .on_hover_text(tr("Background color (CSS background-color)"))
                 .changed()
             {
                 set(
@@ -276,7 +276,7 @@ impl UiDesigner {
             if ui
                 .checkbox(&mut animate, tr("Transition"))
                 .on_hover_text(tr(
-                    "Ease between states instead of snapping: colours, scale, opacity, sizes and \
+                    "Ease between states instead of snapping: colors, scale, opacity, sizes and \
                      shadows (CSS transition)",
                 ))
                 .changed()

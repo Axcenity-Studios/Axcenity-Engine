@@ -551,11 +551,13 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
     );
 }
 
-/// Rain on terrain seen straight down, across the near weather field's
-/// edge (x = 0): the near field's cells have deep hollows, the far field's
-/// none. Returns each column's brightness, averaged over the middle rows.
+/// Rain on terrain seen straight down, 16 units across: the far weather
+/// field's cells west of x = 0 lie in deep hollows and east of it in none,
+/// and the near field (west of x = 0 too) has `near_hollows` (in 63rds of
+/// the deepest) in all its cells. Returns each column's brightness,
+/// averaged over the middle rows.
 const WETNESS: f32 = 0.6;
-fn rain_across_the_near_fields_edge(renderer: &mut TextureRenderer) -> Vec<f32> {
+fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> Vec<f32> {
     // Hollows are the ground's: terrain's.
     let mut list = terrain_ground_with(|_| [-1.0e9, 0.0, 0.0, 0.0]);
     list.weather = Weather {
@@ -566,20 +568,23 @@ fn rain_across_the_near_fields_edge(renderer: &mut TextureRenderer) -> Vec<f32> 
     let deep = 63.0 * 256.0;
     let size = 16u32;
     let far_size = 64u32;
+    let far_cells = (0..far_size * far_size)
+        .map(|i| {
+            let x = -64.0 + ((i % far_size) as f32 + 0.5) * 2.0;
+            [-1.0e9, 0.0, 0.0, if x < 0.0 { deep } else { 0.0 }]
+        })
+        .collect();
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
         origin: [-16.0, -8.0],
         cell_size: 1.0,
         size,
-        cells: vec![[-1.0e9, 0.0, 0.0, deep]; (size * size) as usize],
+        cells: vec![[-1.0e9, 0.0, 0.0, near_hollows * 256.0]; (size * size) as usize],
         prints: None,
         far: Some(crate::WeatherFar {
             origin: [-64.0, -64.0],
             cell_size: 2.0,
             size: far_size,
-            cells: std::sync::Arc::new(vec![
-                [-1.0e9, 0.0, 0.0, 0.0];
-                (far_size * far_size) as usize
-            ]),
+            cells: std::sync::Arc::new(far_cells),
             key: 1,
             version: 1,
         }),
@@ -605,38 +610,41 @@ fn rain_across_the_near_fields_edge(renderer: &mut TextureRenderer) -> Vec<f32> 
         .collect()
 }
 
-/// Paul, 2026-12-14 (again): "a weird hard cutoff where the water is
-/// loading at a certain distance". Puddles and gathered water took the near
-/// weather field's hollows inside it and the far field's past it with
-/// nothing between, so the water changed in a line 32 units out that moved
-/// with the camera. They blend from one to the other toward the near
-/// field's edge, as its shelter and drifts do.
+/// Paul, 2026-12-24 (and 2026-12-14 before it): "This edge next to the
+/// manhole cover moves when I move". The near weather field's hollows
+/// (finer, round the camera) were taken where it reached and the far
+/// field's past it, and the two disagreed, so the water ended in a line
+/// that moved with the camera; blending them over the near field's last 6
+/// cells (2026-12-14) only softened it. The water now stands only in the
+/// far field's hollows, which are anchored to the world: whatever the near
+/// field round the camera holds, the ground's water is the same.
 #[test]
-fn rain_water_blends_across_the_near_fields_edge_and_doesnt_end_in_a_line() {
+fn rain_water_stands_in_the_same_hollows_wherever_the_camera_is() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     without_screen_reflections(&mut renderer);
-    let columns = rain_across_the_near_fields_edge(&mut renderer);
-    let side = |range: std::ops::Range<usize>| {
+    let flat = rain_over_far_hollows(&mut renderer, 0.0);
+    let deep = rain_over_far_hollows(&mut renderer, 63.0);
+    let side = |columns: &[f32], range: std::ops::Range<usize>| {
         range.clone().map(|x| columns[x]).sum::<f32>() / range.len() as f32
     };
-    // Well inside the near field (x < -4) and well past it (x > 4).
-    let (near, far) = (side(2..14), side(50..62));
-    let whole = (near - far).abs();
+    // Well west of x = 0 (deep far hollows) and well east of it.
+    let (west, east) = (side(&flat, 2..20), side(&flat, 44..62));
     assert!(
-        whole > 8.0,
-        "the hollows gather water: near {near}, far {far}"
+        (west - east).abs() > 8.0,
+        "the far field's hollows gather water: west {west}, east {east}"
     );
-    let steepest = columns[8..56]
-        .windows(2)
-        .map(|w| (w[1] - w[0]).abs())
+    let most = flat
+        .iter()
+        .zip(&deep)
+        .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
     assert!(
-        steepest < whole * 0.3,
-        "no step at the edge: {steepest} between neighbouring columns of a change of {whole} ({columns:?})"
+        most < 1.0,
+        "the near field's hollows change nothing: {most} ({flat:?} against {deep:?})"
     );
 }
 
@@ -842,13 +850,25 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
     let cells = (0..size * size)
         .map(|i| cell((i % size) as f32 - 32.0 + 0.5))
         .collect();
+    // The far field holds the same, as the scene's does: the ground's
+    // water stands in its hollows alone (`weather_hollows`).
+    let far_cells = (0..size * size)
+        .map(|i| cell(((i % size) as f32 + 0.5) * 2.0 - 64.0))
+        .collect();
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
         origin: [-32.0, -32.0],
         cell_size: 1.0,
         size,
         cells,
         prints: None,
-        far: None,
+        far: Some(crate::WeatherFar {
+            origin: [-64.0, -64.0],
+            cell_size: 2.0,
+            size,
+            cells: std::sync::Arc::new(far_cells),
+            key: 2,
+            version: 1,
+        }),
         shelter: None,
     }));
     list
@@ -1085,7 +1105,7 @@ fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
 }
 
 /// Soaked ground isn't one sheet of water: rain stands in the ground's
-/// hollows (the field's, half a unit deep in the west half here) as murky
+/// hollows (the far field's, half a unit deep in the west half here) as murky
 /// puddles in brown mud, darker and browner than the level ground beside
 /// them, which is only wet.
 #[test]

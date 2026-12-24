@@ -43,6 +43,7 @@ mod material_values_tests;
 mod mesh_cache;
 mod orientation;
 mod outlines;
+mod own_head;
 mod particles;
 mod pick;
 mod preload;

@@ -252,13 +252,18 @@ fn renaming_an_object_file_points_its_scripts_at_the_new_name() {
         .iter()
         .map(|write| (write.path.as_str(), write.after.is_some()))
         .collect();
+    // The new file first, then the saved world (which names it too), then
+    // the old file removed.
     assert_eq!(
         moves,
         [
+            ("objects/Coin/Turn.server.lua", true),
+            (crate::WORLD_FILE, true),
             ("objects/Coin/Spin.server.lua", false),
-            ("objects/Coin/Turn.server.lua", true)
         ]
     );
+    let saved = String::from_utf8(plan.files[1].after.clone().unwrap()).unwrap();
+    assert!(saved.contains("objects/Coin/Turn.server.lua") && !saved.contains("Spin.server.lua"));
 
     // The prefab's file is rewritten for its copies.
     let plan = plan_rename(&folder, world, None, OPEN, "objects/Door/Swing.server.lua").unwrap();

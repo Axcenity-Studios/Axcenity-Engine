@@ -438,25 +438,48 @@ fn cascade_visibility(
     // One texel of depth, as the map stores it.
     let texel_depth = texel / depth_range;
 
+    // Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as Character
+    // Studio's preview, thumbnails and a VR headset draw) the samples'
+    // turn stands still (`shading_noise`), and 16 samples standing still
+    // drew a wide soft edge as 16 faint copies of the caster's outline,
+    // with a sawtooth beside it where the blocker search's samples crossed
+    // the caster's texels one by one (Paul, 2026-12-23: "shadows are
+    // looking strange", beside a character's legs). So there the search
+    // takes how much of each sample is blocked, filtered between four
+    // texels, rather than whether its nearest texel is, and the shadow
+    // fades in as that grows; and the edge is averaged over
+    // `STILL_FILTER_SAMPLES` samples on a spiral, so the copies, a third as
+    // strong, run together. With TAA nothing changes.
+    let still = frame.noise.y < 0.5;
+
     // 1. Blockers: how far, on average, the things shading this point are.
     let search = clamp(sun_size * BLOCKER_SEARCH_STUDS / texel, 1.0, MAX_FILTER_TEXELS);
     let search_bias = texel_depth * (1.0 + slope);
     let last = i32(size) - 1;
+    // How many samples are blocked (with TAA, each 0 or 1), and the
+    // blockers' depths summed by how much they count.
     var blockers = 0.0;
     var blocker_depth = 0.0;
+    var depth_weight = 0.0;
     for (var k = 0; k < 16; k++) {
         let offset = rotation * POISSON[k] * search;
         let coord = clamp(vec2<i32>(uv * size + offset), vec2<i32>(0), vec2<i32>(last));
         let depth = textureLoad(shadow_map, coord, layer, 0);
-        if depth < receiver - search_bias {
-            blockers += 1.0;
-            blocker_depth += depth;
+        let nearest = select(0.0, 1.0, depth < receiver - search_bias);
+        var blocked = nearest;
+        if still {
+            blocked = 1.0 - textureSampleCompareLevel(shadow_map, shadow_sampler,
+                uv + offset / size, layer, receiver - search_bias);
         }
+        blockers += blocked;
+        blocker_depth += depth * nearest * blocked;
+        depth_weight += nearest * blocked;
     }
-    if blockers == 0.0 {
+    if blockers <= 0.0 {
         return vec2<f32>(1.0, edge);
     }
-    blocker_depth /= blockers;
+    // Blocked only between texels: as near as the bias allows.
+    blocker_depth = select(receiver - search_bias, blocker_depth / depth_weight, depth_weight > 0.0);
 
     // 2. The soft edge's width, from how far light travels past the blocker.
     let penumbra = (receiver - blocker_depth) * depth_range * sun_size;
@@ -464,14 +487,37 @@ fn cascade_visibility(
 
     // 3. Averages comparisons over that width. Each comparison is itself
     // filtered between four texels, so even radius 1 has smooth edges.
+    // Without TAA, on a spiral: each sample a golden angle round from the
+    // last (a turn of `golden`), at radius sqrt of its share.
     let bias = texel_depth * (1.0 + 0.5 * radius * slope);
+    let count = select(16u, STILL_FILTER_SAMPLES, still);
+    let golden = mat2x2<f32>(GOLDEN_COS, GOLDEN_SIN, -GOLDEN_SIN, GOLDEN_COS);
+    var way = vec2<f32>(1.0, 0.0);
     var lit = 0.0;
-    for (var k = 0; k < 16; k++) {
-        let offset = rotation * POISSON[k] * (radius / size);
-        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, layer, receiver - bias);
+    for (var k = 0u; k < count; k++) {
+        var disc = rotation * POISSON[k & 15u];
+        if still {
+            disc = way * sqrt((f32(k) + 0.5) / f32(count));
+            way = golden * way;
+        }
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc * (radius / size),
+            layer, receiver - bias);
     }
-    return vec2<f32>(lit / 16.0, edge);
+    lit /= f32(count);
+    if still {
+        lit = mix(1.0, lit, smoothstep(0.0, 1.0, blockers));
+    }
+    return vec2<f32>(lit, edge);
 }
+
+// How many samples a soft sun shadow's edge is averaged over without TAA
+// (`cascade_visibility`).
+const STILL_FILTER_SAMPLES: u32 = 48u;
+// The golden angle's cosine and sine: samples turned by it one after
+// another, at radius sqrt of their share, cover a disc evenly for any
+// count of them (a Vogel spiral).
+const GOLDEN_COS: f32 = -0.73736888;
+const GOLDEN_SIN: f32 = 0.67549029;
 
 // Ray traced sunlight at `pixel` (`frame.ray_shadows`), if the mask was
 // traced from this very surface: from 0 in shadow to 1 in the open, or -1
@@ -681,6 +727,8 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
+// The farthest contact shadows search without TAA, in units.
+const STILL_CONTACT_REACH: f32 = 1.0;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light
@@ -708,12 +756,20 @@ fn contact_visibility(
     let packed = frame.contact.w > 0.5;
     let steps = select(CONTACT_STEPS_CLASSIC, CONTACT_STEPS, packed);
     let jitter = shading_noise(pixel);
+    // Without TAA (`frame.noise.y` 0) every pixel's steps stand at the same
+    // shares of the search (`shading_noise`), so where something on screen
+    // starts and stops blocking them shows: each step far out draws its own
+    // copy of the blocker's outline, and a leg's contact shadow on the floor
+    // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
+    // 2026-12-23). The steps there are kept close, where contact shadows
+    // matter, and the shadow maps draw the rest.
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
         let k = (f32(i) + jitter) / f32(steps);
         let share = select(k, k * k, packed);
-        let p = start + toward * (reach * share);
+        let p = start + toward * (far * share);
         let clip = frame.view_proj * vec4<f32>(p, 1.0);
         if clip.w <= 0.0 {
             break;
@@ -732,9 +788,14 @@ fn contact_visibility(
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
         let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * reach * share, packed);
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            return k;
+            // As dark as the whole search would have it at this distance;
+            // without TAA, fading out toward its nearer end, so that end
+            // doesn't draw an outline of its own.
+            let away = far * share / reach;
+            let dark = select(away, sqrt(away), packed);
+            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
         }
     }
     return 1.0;
@@ -1199,6 +1260,21 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
     return surrounding_parts_seen(position, n, d, true);
 }
 
+// `surrounding_diffuse` at a ray traced GI ray's hit, with the sky's
+// share kept off what's under a roof as on the screen (`surroundings`,
+// `sky_open`'s `roofs`, read once for both sides of a thin hit): the
+// share the probes leave and the share they doubted, as open as the
+// weather field says. Without it the probes inside a closed room took
+// the sky's light from every wall their rays met wherever the probes
+// round it left a share to the sky, and lit the room (Paul's closed room
+// test, 2026-12-24).
+fn surrounding_diffuse_roofed(position: vec3<f32>, n: vec3<f32>, environment: f32,
+    roofs: vec2<f32>) -> vec3<f32> {
+    let parts = surrounding_parts(position, n, n);
+    let open = parts.left * roofs.x + parts.doubted * roofs.y;
+    return parts.facing + open * (environment * sky_diffuse(n) + frame.ambient.rgb);
+}
+
 // `surrounding_diffuse` without the probes' visibility (`probe_visibility`),
 // where it costs more than it gives: the light reaching a thin leaf from
 // behind (its front's already weighed which probes see it; leaves are most
@@ -1366,6 +1442,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // The sky's share, less what a roof over it hides, and what the probes
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
+    surface_sky_open = select(1.0, roofs.y, weather_field_on());
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
@@ -1375,7 +1452,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     let sky = environment * sky_diffuse(toward);
     let toward_light = parts.toward + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
-    let seen = mix(1.0, seen_share(toward_light, sky), counts);
+    // A smooth surface's reflection is too sharp for the probes, so under a
+    // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
+    // all of it, and glossy walls in a closed room mirrored a blue sky.
+    let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
 }
 
@@ -2023,8 +2103,11 @@ const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
 // Puddles thin out from the first distance (units from the camera) and are
 // gone by the second: far off each is smaller than a pixel, and one that
-// mirrors the sky beside one that doesn't only glitters.
-const PUDDLE_REACH: vec2<f32> = vec2<f32>(90.0, 260.0);
+// mirrors the sky beside one that doesn't only glitters. Gone before the
+// far weather field fades out (its edge is at least 176 units off, and it
+// fades over its last 24), so the hollows it knows never hand over to
+// noise patches in a line: until 2026-12-24 they were gone by 260 units.
+const PUDDLE_REACH: vec2<f32> = vec2<f32>(80.0, 150.0);
 // Raindrops ring the water where they land. Rings are drawn out to the
 // first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
@@ -2254,6 +2337,37 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
     return weather_field[u32(cz * size + cx)];
 }
 
+// A cell's channel z: the prints' depth (0 to 1), and over it in
+// `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
+// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
+// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
+// ring for its band of the sky).
+const WEATHER_SKY_STEP: f32 = 2.0;
+const WEATHER_SKY_LEVELS: f32 = 15.0;
+fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
+    return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
+}
+fn weather_cell_sky(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+}
+
+// How open to the sky's light one `weather_field` cell is at `world_y`
+// (`sky_open`): 1 over its top, and under it the share its floor's rays
+// found (0 in a closed room, most of it under an open-sided canopy); a
+// painted cell is what it's painted. The snow's `weather_cell_exposure`
+// takes the drift instead, which comes mostly from straight up: read as
+// the sky's light, it left the floor under a low, open-sided slab with a
+// fourteenth of the sky in its middle (Paul's headset check, 2026-12-24).
+fn weather_cell_open(cell: vec4<f32>, world_y: f32) -> f32 {
+    if cell.y < -0.5 {
+        return 0.0;
+    }
+    if cell.y > 0.5 || cell.x <= -1.0e8 {
+        return 1.0;
+    }
+    return max(smoothstep(cell.x - 0.6, cell.x - 0.1, world_y), weather_cell_sky(cell));
+}
+
 // Exterior exposure (0 = sheltered interior, 1 = exposed to sky) for one
 // `weather_field` cell at `world_y`.
 fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
@@ -2351,46 +2465,39 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
     return weather_cell_tread(weather_cell(i32(grid.x), i32(grid.y), size));
 }
 
-// How deep the hollows in the ground at `world_position` are, in units (the
-// ground around is that much higher on average): water gathers there
-// first. x is the near field's (below 0 outside it), y the far field's
-// (below 0 outside it or with none), z how much the near field's counts
-// and w the far field's against none (`weather_wet` blends the water each
-// gives): the near field's fades out over its last `WEATHER_NEAR_FADE`
-// cells and the far field's toward its own edge. Until 2026-12-14 the far
-// field's hollows took over at the near field's edge in one step, and the
-// puddles there changed in a line 32 units out that moved with the camera
-// (Paul: "a weird hard cutoff where the water is loading").
-const WEATHER_NEAR_FADE: f32 = 6.0;
-fn weather_hollows(world_position: vec3<f32>) -> vec4<f32> {
-    var out = vec4<f32>(-1.0, -1.0, 0.0, 0.0);
+// How deep the hollow in the ground at `world_position` is, in units (the
+// ground around is that much higher on average), where water gathers
+// first: x the far field's (below 0 outside it or with none), y how much
+// it counts against `puddle_at`'s noise patches (fading toward the far
+// field's edge, past which the puddles are gone: `PUDDLE_REACH`).
+//
+// Only the far field's: its cells are anchored to the world, so a spot
+// has the same hollow wherever the camera stands. Until 2026-12-24 the
+// near field's hollows (1-unit cells averaged over 5 units round the
+// camera) were taken where it reached and blended into the far field's
+// (2-unit cells over 10) over its last 6 cells; the two disagreed by a
+// fifth of the water on Overgrown Street's road, so the puddles and wet
+// patches ended in a straight band 26 to 32 units out that moved with the
+// camera, and the road past it looked plain (Paul, again: "This edge next
+// to the manhole cover moves when I move"). The far field is read a
+// little to one side by noise a few units across (`HOLLOW_WARP`), so a
+// puddle's edge isn't drawn along its 2-unit cells.
+const HOLLOW_WARP: f32 = 0.9;
+fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     if frame.weather.w <= 0.5 {
-        return out;
+        return vec2<f32>(-1.0, 0.0);
     }
-    if frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0 {
-        let size = i32(frame.weather_bounds.w);
-        let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
-        let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
-        if edge >= 0.0 {
-            let x0 = i32(floor(grid.x));
-            let z0 = i32(floor(grid.y));
-            let f = fract(grid);
-            out.x = mix(mix(weather_cell_hollow(weather_cell(x0, z0, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0, size)), f.x),
-                mix(weather_cell_hollow(weather_cell(x0, z0 + 1, size)),
-                weather_cell_hollow(weather_cell(x0 + 1, z0 + 1, size)), f.x), f.y);
-            out.z = clamp(edge / WEATHER_NEAR_FADE, 0.0, 1.0);
-        }
+    let place = world_position.xz;
+    let aside = vec2<f32>(cloud_noise2(place * 0.37 + 13.0), cloud_noise2(place * 0.37 + 71.0))
+        - 0.5;
+    let at = world_position + vec3<f32>(aside.x, 0.0, aside.y) * (2.0 * HOLLOW_WARP);
+    let c = weather_far_corners(at);
+    if c.fade <= 0.0 {
+        return vec2<f32>(-1.0, 0.0);
     }
-    if out.z < 1.0 {
-        let c = weather_far_corners(world_position);
-        if c.fade > 0.0 {
-            out.y = weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
-                weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11)));
-            out.w = c.fade;
-        }
-    }
-    return out;
+    return vec2<f32>(weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
+        weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11))),
+        c.fade);
 }
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
@@ -2647,7 +2754,8 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
     let near = vec4<f32>(exposure,
-        clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
+        clamp(mix(mix(weather_cell_pressed(c00), weather_cell_pressed(c10), f.x),
+            mix(weather_cell_pressed(c01), weather_cell_pressed(c11), f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
             mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),
         canopy);
@@ -2663,39 +2771,93 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 // quite a bit instead of how they would be lit realistically"): how much of
 // the sky's light reaches a surface at `position` facing `n`, by the
 // weather field's roofs (the highest solid thing over each cell, found by
-// rays straight down; kept in clear weather too while Lighting's
-// `SkyOcclusion` is on, whose strength is `frame.ambient.w`). 1 in the
-// open, `SKY_UNDER_ROOF` under a roof, and 1 where the field doesn't reach
-// or there's none. Without it, and with no light probes over a room (ray
-// traced GI is off at every preset), a room took the whole sky's light, as
-// if it had no ceiling. The point read is `SKY_OPEN_OUT` off the surface,
-// so a ceiling or a room's walls read the room under the roof, and a
-// house's outside walls the open ground beside it (an eave wider than
-// that shades them too). Rooms still take light through their windows
-// from lamps, light probes and ray traced GI; this is only the sky's own.
-// A cell painted Interior or Exterior (the Weather's `SurfaceMask`) is
-// that, whatever is over it.
-const SKY_UNDER_ROOF: f32 = 0.15;
+// rays straight down; kept in clear weather too) and what the rays slanting
+// up from the floor under each roof see of the sky (the field's drift,
+// `roof_drift.rs`, as for the snow). 1 in the open, what those rays see
+// under a roof (0 in a closed room, more under a porch toward its edge),
+// and 1 where the field doesn't reach. Without it, and with no light
+// probes over a room (ray traced GI is off at every preset), a room took
+// the whole sky's light, as if it had no ceiling. The point read is
+// `SKY_OPEN_OUT` off the surface, so a ceiling or a room's walls read the
+// room under the roof, and a house's outside walls the open ground beside
+// it (an eave wider than that shades them too). Rooms still take light
+// through their windows from lamps, the sun, light probes and ray traced
+// GI; this is only the sky's own. A cell painted Interior or Exterior (the
+// Weather's `SurfaceMask`) is that, whatever is over it. Until 2026-12-24
+// a flat 15% of the sky came in under any roof, walls or none, and a
+// closed room or attic glowed sky blue with GI off; the far field, which
+// doesn't look under roofs, gives none now (Paul's closed room test).
 const SKY_OPEN_OUT: f32 = 1.0;
 //
-// y is how much of the share the light probes doubted
-// (`ProbeLight::doubted`) is the sky's: as open as the field's roofs say,
-// and none without the field (`SkyOcclusion` off, or no field yet). Too
-// few of a volume's probes see a surface next to a wall thinner than their
-// spacing: in a closed hallway they're outside it, in the sunlit yard, and
-// their light can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open
-// room most of them stand in its walls and outside, and its shaded wall
-// went nearly black under the open sky (Paul, 2026-12-23). One read of the
-// field gives both: WGSL inlines every call, and a second
-// `weather_exposure_at` in the same shader ran lavapipe's compiler out of
-// memory.
+// x is the sky's share `SkyOcclusion` keeps (its strength is
+// `frame.ambient.w`: off, all of it). y is how much of the share the
+// light probes doubted (`ProbeLight::doubted`) is the sky's: as open as the
+// field says, whether `SkyOcclusion` is on or off (the field is made in
+// any case), and none without the field (none yet). Too few of a volume's
+// probes see a surface next to a wall thinner than their spacing: in a
+// closed hallway they're outside it, in the sunlit yard, and their light
+// can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open room most of
+// them stand in its walls and outside, and its shaded wall went nearly
+// black under the open sky (Paul, 2026-12-23; with `SkyOcclusion` off too
+// until 2026-12-24). One read of the field gives both: WGSL inlines every
+// call, and a second `weather_exposure_at` in the same shader ran
+// lavapipe's compiler out of memory.
 fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    let strength = frame.ambient.w;
-    if strength <= 0.0 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+    if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec2<f32>(1.0, 0.0);
     }
     let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
-    return vec2<f32>(mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength), open * strength);
+    return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
+}
+
+// `sky_open` where a traced ray (ray traced GI's, a reflection's) hits:
+// the field's roofs keep the sky off what's under them whatever
+// `SkyOcclusion` says. That setting is the screen's stand-in for what GI
+// traces; turned off, GI's hits on a closed room's inner walls took the
+// whole sky's light and its probes carried it into the room (Paul's
+// ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
+fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    let roofs = sky_open(position, n);
+    return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
+}
+
+// How open to the sky the surface `surroundings` last lit is (`sky_open`'s
+// y, whatever Lighting's `SkyOcclusion` says), for its distance haze
+// (`haze_open`): 1 until a pixel's surface has been lit, and where there's
+// no field.
+var<private> surface_sky_open: f32 = 1.0;
+
+// How much of the light the air scatters toward the eye reaches a pixel
+// whose surface `surroundings` lit (`fogged_open`): the haze between the
+// camera and what it sees is the sky's and the sun's light scattered by
+// the air, which neither reaches inside a closed room. Seen from under a
+// roof (the field's cell the camera stands in), only what's out in the
+// open is hazed; seen from the open,
+// all of it, the air on the way being mostly out there too. Until
+// 2026-12-24 a closed room's walls were hazed in the sky's colors as if
+// they stood out in it, and an attic with auto exposure glowed teal (Paul's
+// ablation audit). The camera's own cell only, read once, not the blended
+// `weather_exposure_at`: a second of those in the scene shader ran
+// lavapipe's compiler out of memory. Not `SkyOcclusion`'s to turn off: that
+// is the sky's light on surfaces, and with it off a closed room still
+// glowed in its haze (Paul's ablation matrix, 2026-12-24).
+fn haze_open() -> f32 {
+    if !weather_field_on() {
+        return 1.0;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let eye = frame.camera_position.xyz;
+    let grid = floor((eye.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if any(grid < vec2<f32>(0.0)) || any(grid >= vec2<f32>(f32(size))) {
+        return 1.0;
+    }
+    let cell = weather_cell(i32(grid.x), i32(grid.y), size);
+    return max(weather_cell_open(cell, eye.y), surface_sky_open);
+}
+
+// Whether the weather field is sent up this frame.
+fn weather_field_on() -> bool {
+    return frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0;
 }
 
 // How open to the sky `p` is by the near weather field's roofs, blended
@@ -2725,9 +2887,8 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
         let kept = corners * solid;
         let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
             dot(kept, vec4<f32>(1.0)) > 1e-4);
-        near = dot(weights, vec4<f32>(weather_cell_exposure(c00, p.y, false),
-            weather_cell_exposure(c10, p.y, false), weather_cell_exposure(c01, p.y, false),
-            weather_cell_exposure(c11, p.y, false)));
+        near = dot(weights, vec4<f32>(weather_cell_open(c00, p.y), weather_cell_open(c10, p.y),
+            weather_cell_open(c01, p.y), weather_cell_open(c11, p.y)));
         if fade >= 1.0 {
             return near;
         }
@@ -2735,9 +2896,9 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
     var far = 1.0;
     let c = weather_far_corners_known(p, true);
     if c.fade > 0.0 {
-        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, p.y, false),
-            weather_cell_exposure(c.c10, p.y, false), weather_cell_exposure(c.c01, p.y, false),
-            weather_cell_exposure(c.c11, p.y, false))), c.fade);
+        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_open(c.c00, p.y),
+            weather_cell_open(c.c10, p.y), weather_cell_open(c.c01, p.y),
+            weather_cell_open(c.c11, p.y))), c.fade);
     }
     return mix(far, near, fade);
 }
@@ -3362,18 +3523,14 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let away = distance(frame.camera_position.xyz, world_position);
     let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
-    // On the ground near the camera, water stands in the hollows the field
-    // knows; elsewhere in noise patches.
-    // Each field's hollows give their own water, blended toward each
-    // field's edge (`weather_hollows`); past both, noise patches.
+    // On the ground, water stands in the hollows the far field knows
+    // (`weather_hollows`, the same at every distance); elsewhere, and past
+    // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
     if ground {
         let hollows = weather_hollows(world_position);
-        if hollows.w > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.y, ground), hollows.w);
-        }
-        if hollows.z > 0.0 {
-            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.z);
+        if hollows.y > 0.0 {
+            water = mix(water, water_standing(place, up, wetness, cavity, hollows.x, ground), hollows.y);
         }
     }
     let shown = exposure * near;

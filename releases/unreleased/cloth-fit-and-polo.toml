@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Clothes move as cloth without ballooning, and the polo shirt's hem and collar look right"
+details = "A character's shirt no longer balloons at the belly and back when running, its folds are shallower and smoother, and collars and cuffs stay on the body. The polo shirt no longer shows a bright line along its hem and cuffs, and its collar lies on the shirt at the back instead of leaving a dark gap. Clothes that move as cloth now keep the shading their model gives them, so soft hems and seams no longer show as hard edges."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1363]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

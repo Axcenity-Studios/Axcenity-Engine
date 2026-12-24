@@ -92,7 +92,7 @@ In Progressive DamageMode, the damage a piece takes before it breaks off. A hit'
 Fracture.ConnectionStrength: number
 ```
 
-In Progressive DamageMode, the damage two neighbouring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.
+In Progressive DamageMode, the damage two neighboring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.
 
 #### MaxReleasesPerStep
 

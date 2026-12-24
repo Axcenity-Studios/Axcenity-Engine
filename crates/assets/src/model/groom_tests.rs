@@ -190,7 +190,7 @@ fn strand_corners_move_with_their_anchors_blend_shapes() {
 }
 
 #[test]
-fn the_shell_under_the_strands_sinks_below_them_so_they_show() {
+fn strands_laid_under_the_shell_are_lifted_onto_it_past_their_roots() {
     // A flat shell, and a strand laid 5 mm under it (as the grower lays
     // them), rooted at its left.
     let material = ModelMaterial {
@@ -214,16 +214,16 @@ fn the_shell_under_the_strands_sinks_below_them_so_they_show() {
     let groom = read(&groom_file(&[strand])).unwrap();
     assert!(attach(&mut model, &groom));
     let hair = &model.primitives[0];
-    let lying = hair.strands[0].positions[4 + 2 * 5][1];
-    for level in &hair.strands {
-        for corner in 0..4 {
-            let sunk = level.positions[corner][1];
-            assert!(
-                (sunk - lying).abs() < 1.0e-4,
-                "corner {corner} at {sunk}, strand at {lying}"
-            );
-        }
+    let shell_height = hair.positions[0][1];
+    let strands = &hair.strands[0];
+    let height = |point: usize| strands.positions[4 + 2 * point][1];
+    // The root stays where it grew; past the rise (15 mm) every point lies
+    // just over the shell (0.5 mm), and the shell itself hasn't moved.
+    assert!(height(0) < shell_height);
+    for point in 2..11 {
+        let over = height(point) - shell_height;
+        assert!(over > 0.0, "point {point} is {over} over the shell");
+        assert!(over < (height(10) - height(0)).abs(), "and not far over");
     }
-    // The hair itself stays where it was.
-    assert!(hair.positions.iter().all(|place| place[1] > lying + 1.0e-3));
+    assert_eq!(strands.positions[..4], hair.positions[..]);
 }

@@ -294,7 +294,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
 fn explain(err: &GitError) -> String {
     match err {
         GitError::Auth(_) => "The repository refused access, or there's none at that address. \
-             For a private GitHub repository, sign in with GitHub first (Collaborate ▸ Sign in \
+             For a private GitHub repository, sign in with GitHub first (Collaborate › Sign in \
              with GitHub), or sign in to Git on this computer."
             .to_owned(),
         GitError::Network(_) => {

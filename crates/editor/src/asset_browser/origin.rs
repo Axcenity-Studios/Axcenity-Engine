@@ -87,11 +87,11 @@ impl Origin {
                     .to_owned()
             }
             Origin::Toolbox(_) => tr_args(
-                "Got from {source} through the Depot. Each one's licence is in its tooltip.",
+                "Got from {source} through the Depot. Each one's license is in its tooltip.",
                 &[("source", &self.label())],
             ),
             Origin::Library(name) => tr_args(
-                "From the asset library {library} (Settings ▸ Asset libraries). Each one is copied \
+                "From the asset library {library} (Settings › Asset libraries). Each one is copied \
                  into this project the first time it's used, so the project keeps working without \
                  the library.",
                 &[("library", name)],

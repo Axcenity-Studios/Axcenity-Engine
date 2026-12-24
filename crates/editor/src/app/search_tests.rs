@@ -321,7 +321,7 @@ fn every_searchable_setting_is_found_on_its_page() {
             "Frame rate limit" => Some("settings-found.png"),
             "Show the movement guide" => Some("settings-viewport.png"),
             "Input…" => Some("settings-project.png"),
-            "Your name and colour" => Some("settings-team-create.png"),
+            "Your name and color" => Some("settings-team-create.png"),
             _ => None,
         };
         if let Some(picture) = picture

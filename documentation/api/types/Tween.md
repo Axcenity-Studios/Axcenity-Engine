@@ -22,7 +22,7 @@ Where it is: Begin, Delayed, Playing, Paused, Completed or Cancelled (read-only)
 Tween.Completed: Signal
 ```
 
-Fires when it reaches its goals, or is cancelled, with how it ended: `function(playbackState) ... end`.
+Fires when it reaches its goals, or is canceled, with how it ended: `function(playbackState) ... end`.
 
 ```lua
 local TweenService = game:GetService("TweenService")

@@ -33,7 +33,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         IDS,
         Param::optional("path", Kind::String, "place: the .prefab.json"),
         Param::optional("parent", Kind::String, "place: default World"),
-        Param::optional("position", Kind::Vector3, "place: centre"),
+        Param::optional("position", Kind::Vector3, "place: center"),
         CONFIRM,
     ],
 };

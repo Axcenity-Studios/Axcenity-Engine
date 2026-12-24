@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Pick guardrails, streetlights and retaining walls in the Roads panel"
+details = "The Roads panel has a Roadside section for the next road you draw. Pick its barrier (none, a guardrail or concrete barriers) and its streetlights (none, tall poles or lanterns) from pictures. Then choose which sides they stand on, how far apart the lights are, and whether there's a barrier down the middle and retaining walls where the ground stands higher than the road. Every option's hover names its setting in scripts."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []

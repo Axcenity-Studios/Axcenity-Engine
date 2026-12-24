@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Closed rooms stay dark with ray traced GI off"
+details = "With ray traced global illumination off (every preset), a room with a ceiling took a flat 15% of the sky's light whatever walls stood round it, so a sealed room or an attic glowed blue-grey and a room with windows was brighter than with GI on. Now under a roof only the sky a spot sees through its openings lights it, with GI on or off and in the distance haze too, and a bright stripe down a closed room's corners is gone. A low open-sided canopy still lets in most of the sky from its sides. Turning Lighting's SkyOcclusion off no longer brings back the dark wedge in small open rooms with ray traced GI on."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = [1386]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

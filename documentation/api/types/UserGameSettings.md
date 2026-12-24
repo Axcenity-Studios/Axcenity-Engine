@@ -365,7 +365,7 @@ How a teleport arrives: Blink (the view fades out, and in again there; the defau
 UserGameSettings.XRTeleportReach: number
 ```
 
-How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.
+How far a teleport reaches across the ground, in meters, kept within 2 to 20. 8 by default.
 
 #### XRMoveDirection
 

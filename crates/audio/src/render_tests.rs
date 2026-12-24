@@ -460,6 +460,44 @@ fn an_outdoor_bed_is_dulled_indoors_and_comes_in_through_the_door() {
     assert!(rig.engine.sounds[&bed].zone.is_none());
 }
 
+/// Paul (2026-12-24): out of doors the ambience sounded "like I am
+/// inside". Kira folds a spatialized track's two ears into one, so a
+/// stereo bed was one sound from overhead. Out of doors it now keeps both
+/// ears; shut in it's one sound from the openings, as before.
+#[test]
+fn an_outdoor_bed_keeps_its_stereo_out_of_doors() {
+    let mut rig = Rig::new();
+    let wide = "test/wide";
+    let (left, right) = (
+        noise_samples(RATE as usize, 3),
+        noise_samples(RATE as usize, 5),
+    );
+    rig.engine.decoded.insert(
+        wide.to_owned(),
+        StaticSoundData {
+            frames: left
+                .into_iter()
+                .zip(right)
+                .map(|(left, right)| Frame { left, right })
+                .collect(),
+            ..noise()
+        },
+    );
+    let bed = rig.sound(wide, None);
+    rig.set(bed, "Outdoors", Value::Bool(true));
+    let alike = |rig: &mut Rig, share: f32| {
+        rig.engine.outside = Outside::new(share, Vector3::new(0.0, 1.0, 0.0));
+        rig.play_stereo(0.2);
+        let (left, right) = rig.play_stereo(0.3);
+        correlation(&left, &right)
+    };
+    let open = alike(&mut rig, 1.0);
+    let shut = alike(&mut rig, 0.0);
+    eprintln!("open {open}, shut {shut}");
+    assert!(open.abs() < 0.2, "both ears their own: {open}");
+    assert!(shut > 0.95, "one sound shut in: {shut}");
+}
+
 #[test]
 fn the_mixer_meters_each_group_and_solo_silences_the_rest() {
     let mut rig = Rig::new();
@@ -856,8 +894,13 @@ fn rain_is_a_bright_hiss_that_grows_and_wind_is_a_low_rush() {
     eprintln!(
         "drizzle {drizzle}, rain {rain} {rain_bright}, snow {snow}, breeze {breeze}, gale {gale} {gale_bright}, calm {calm}"
     );
-    assert!(drizzle > 0.01 && rain > drizzle * 1.5, "rain grows");
-    assert!(rain < 0.6, "and never clips: {rain}");
+    assert!(drizzle > 0.004 && rain > drizzle * 1.5, "rain grows");
+    // Paul (2026-12-24): a downpour was "really loud and overwhelming",
+    // 0.077 here. Now about 8 dB (A-weighted) less.
+    assert!(
+        rain < 0.035,
+        "a downpour under the game, not over it: {rain}"
+    );
     assert!(
         snow > 0.003 && snow < drizzle,
         "falling snow is a faint hush"
@@ -934,6 +977,71 @@ fn weather_is_dulled_indoors_like_an_outdoor_bed() {
     );
     assert!(rms(&shut) < rms(&open) / 2.0, "quieter shut in");
     assert!(shut_bright < open_bright / 3.0, "duller shut in");
+    // But still heard: indoors a downpour is the roof drumming, a low
+    // rumble (2026-12-24: with the hiss alone the walls let almost
+    // nothing through, 0.0015).
+    assert!(
+        rms(&shut) > rms(&open) / 6.0,
+        "the roof drums: {}",
+        rms(&shut)
+    );
+    assert!(lows(&shut) > 0.7, "as a rumble: {}", lows(&shut));
+}
+
+/// How much of `samples` is low rumble, under about 250 Hz: the share of
+/// its loudness a low-pass there keeps.
+fn lows(samples: &[f32]) -> f32 {
+    let a = 1.0 - (-std::f32::consts::TAU * 250.0 / RATE as f32).exp();
+    let mut low = [0.0f32; 2];
+    let lowpassed: Vec<f32> = samples
+        .iter()
+        .map(|&sample| {
+            low[0] += a * (sample - low[0]);
+            low[1] += a * (low[0] - low[1]);
+            low[1]
+        })
+        .collect();
+    rms(&lowpassed) / rms(samples).max(1e-9)
+}
+
+/// How alike the two ears are, -1 to 1: 1 is one sound in both.
+fn correlation(left: &[f32], right: &[f32]) -> f32 {
+    let dot: f32 = left.iter().zip(right).map(|(l, r)| l * r).sum();
+    dot / (rms(left) * rms(right) * left.len() as f32).max(1e-9)
+}
+
+/// Paul (2026-12-24): out of doors the rain "sounds like I am inside". It
+/// was a low rumble (most of it under 250 Hz, as rain on a roof sounds from
+/// under it) and one sound folded into both ears from overhead. Out of
+/// doors it's now mostly bright hiss and wide, each ear hearing its own
+/// drops; shut in it narrows to one sound from the openings' side.
+#[test]
+fn rain_out_of_doors_is_wide_and_bright_and_narrows_shut_in() {
+    let mut rig = Rig::new();
+    rig.engine
+        .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+    let downpour = WeatherLayers {
+        rain: 1.0,
+        ..WeatherLayers::default()
+    };
+    rig.engine.weather = downpour;
+    rig.engine.outside = Outside::new(1.0, Vector3::new(0.0, 1.0, 0.0));
+    rig.play_stereo(2.0);
+    let (left, right) = rig.play_stereo(1.0);
+    let (open_lows, open_alike) = (lows(&left), correlation(&left, &right));
+    eprintln!("open: lows {open_lows}, alike {open_alike}");
+    assert!(open_lows < 0.3, "mostly hiss, little rumble: {open_lows}");
+    assert!(open_alike < 0.6, "wide, not one sound: {open_alike}");
+
+    // Shut in, with the door to the listener's right.
+    rig.engine.outside = Outside::new(0.0, Vector3::new(1.0, 0.0, 0.0));
+    rig.play_stereo(2.0);
+    let (left, right) = rig.play_stereo(1.0);
+    let shut_alike = correlation(&left, &right);
+    let toward = 20.0 * (rms(&right) / rms(&left)).log10();
+    eprintln!("shut: alike {shut_alike}, right over left {toward} dB");
+    assert!(shut_alike > 0.95, "one sound: {shut_alike}");
+    assert!(toward > 3.0, "from the door's side: {toward} dB");
 }
 
 #[test]

@@ -34,6 +34,9 @@ pub(super) struct Canvas {
     /// A photograph's normal map's lean (across, up the picture), added to
     /// the bumps' own.
     pub detail: Vec<Vec2>,
+    /// Metres a real mesh of heaped dirt stands up here (`bank.rs`): empty
+    /// but for what heaps one.
+    pub heap: Vec<f32>,
     /// The next noise's own numbers.
     salt: u64,
 }
@@ -57,6 +60,7 @@ impl Canvas {
             bump: vec![0.0; n],
             rough: vec![0.85; n],
             detail: vec![Vec2::ZERO; n],
+            heap: Vec::new(),
             salt: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
         }
     }
@@ -686,6 +690,9 @@ pub struct WearMaps {
     pub roughness: Vec<u8>,
     /// Light at the surface, black at the decal's `Depth` below it.
     pub height_map: Vec<u8>,
+    /// A bank of dirt heaped against the curb, as a real mesh's levels of
+    /// detail (finest first); empty for most kinds.
+    pub bank: Vec<super::bank::BankLevel>,
 }
 
 /// The steepest slope the normal map leans to (about 72°).
@@ -693,14 +700,19 @@ const STEEPEST: f32 = 3.0;
 
 impl Canvas {
     /// Fades everything out over `margin` metres at the picture's edges,
-    /// so nothing stops at a straight line.
-    pub fn fade_border(&mut self, margin: f32) {
+    /// so nothing stops at a straight line, but over `top` at its top edge
+    /// (where one against a curb meets it).
+    pub fn fade_border(&mut self, margin: f32, top: f32) {
         let (wm, hm) = (self.width_m(), self.height_m());
         for i in 0..self.w * self.h {
             let p = self.at(i);
-            let inside = p.x.min(p.y).min(wm - p.x).min(hm - p.y);
+            let inside = p.x.min(wm - p.x).min(hm - p.y);
             // The outermost pixels clear, so nothing shows at the box's edge.
-            let keep = smooth(self.mpp * 1.5, margin, inside);
+            let keep = smooth(self.mpp * 1.5, margin, inside).min(smooth(
+                self.mpp * 1.5,
+                top.max(self.mpp * 2.0),
+                p.y,
+            ));
             if keep < 1.0 {
                 self.alpha[i] *= keep;
                 self.sink[i] *= keep;
@@ -770,6 +782,7 @@ impl Canvas {
             normal,
             roughness,
             height_map,
+            bank: Vec::new(),
         }
     }
 }

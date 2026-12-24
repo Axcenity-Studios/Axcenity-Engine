@@ -1,7 +1,8 @@
 //! A third-person camera zoomed all the way in sees from the character's
 //! eyes (`Controllers::place_eyes`): the posed eye bones of the default
 //! character, which the head carries as it animates, and from there the
-//! head itself is not in the way of the view.
+//! head itself is not in the way of the view: it's drawn only into
+//! shadows (`Controllers::at_its_eyes`, `TerrainCache::set_headless`).
 
 use axcenity_anim::Animators;
 use axcenity_character::{Controllers, MoveInput};
@@ -110,6 +111,8 @@ fn seen(
     let mut renderer = TextureRenderer::new(device, queue, SIZE.0, SIZE.1);
     renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
     let mut cache = axcenity_scene::TerrainCache::new();
+    // As the player draws it: the head only into shadows.
+    cache.set_headless(controllers.at_its_eyes(&world));
     for _ in 0..12 {
         let list = axcenity_scene::build_draw_list_posed(
             &world,
@@ -132,7 +135,7 @@ fn from_the_eyes_looking_ahead_or_up_nothing_of_the_head_is_in_the_way() {
     };
     let stage = Stage::new("eyes-view", &repository_library()).expect("the stage");
     let evidence = std::env::var_os("AXCENITY_EYES_DIR").map(std::path::PathBuf::from);
-    for pitch in [0.0, 30.0, -60.0] {
+    for pitch in [0.0, 30.0, 75.0, 85.0, -60.0, -85.0] {
         let with = seen(&device, &queue, &stage, pitch, true);
         if let Some(folder) = &evidence {
             let _ = std::fs::create_dir_all(folder);
@@ -156,4 +159,111 @@ fn from_the_eyes_looking_ahead_or_up_nothing_of_the_head_is_in_the_way() {
             share * 100.0
         );
     }
+}
+
+/// The highest corner above the eyes, in units, of what the camera sees of
+/// the character in `list` (its items not drawn only into shadows), posed
+/// on the CPU by their skins' joints (blend shapes left out).
+fn highest_seen_above(list: &axcenity_render::DrawList, eyes: Vec3) -> f32 {
+    let mut highest = f32::NEG_INFINITY;
+    for item in &list.items {
+        if item.decal_role != axcenity_render::DecalRole::Character
+            || list.shadow_only.contains(&item.id)
+        {
+            continue;
+        }
+        let axcenity_render::Shape::Mesh(mesh) = &item.shape else {
+            continue;
+        };
+        let joints = item.skin.as_ref().map(|skin| skin.joints());
+        for (corner, position) in mesh.positions().iter().enumerate() {
+            let rest = Vec3::from(*position);
+            let posed = match (joints, mesh.skin_joints().get(corner)) {
+                (Some(matrices), Some(on)) => {
+                    let weights = mesh.skin_weights()[corner];
+                    let (mut sum, mut total) = (Vec3::ZERO, 0.0);
+                    for (&joint, &weight) in on.iter().zip(&weights) {
+                        let Some(matrix) = matrices.get(usize::from(joint)) else {
+                            continue;
+                        };
+                        if weight > 0.0 {
+                            sum += matrix.transform_point3(rest) * weight;
+                            total += weight;
+                        }
+                    }
+                    if total > 1e-6 { sum / total } else { rest }
+                }
+                _ => rest,
+            };
+            let at = item.transform.transform_point3(posed);
+            highest = highest.max(at.y - eyes.y);
+        }
+    }
+    highest
+}
+
+#[test]
+fn at_the_eyes_the_camera_sees_the_body_without_the_head_and_the_head_still_casts_its_shadow() {
+    let stage = Stage::new("eyes-headless", &repository_library()).expect("the stage");
+    let (world, animators, controllers) = looking(&stage, 30, Some(0.0));
+    let character = controllers
+        .at_its_eyes(&world)
+        .expect("the camera is at the eyes");
+    let view = controllers.view(&world).unwrap();
+    let eyes = Vec3::new(view.position.x, view.position.y, view.position.z);
+    let camera = Camera {
+        position: eyes,
+        look_at: eyes + Vec3::new(0.0, 0.9, -0.1),
+        fov_y_degrees: 70.0,
+    };
+    let mut cache = axcenity_scene::TerrainCache::new();
+    let draw = |cache: &mut axcenity_scene::TerrainCache| {
+        axcenity_scene::build_draw_list_posed(
+            &world,
+            &stage.assets,
+            camera,
+            animators.poses(),
+            cache,
+        )
+    };
+    // Drawn whole, the forehead (and brows, lashes, hair) rise above the
+    // eyes all round the camera: looking up, it saw them from inside.
+    let whole = draw(&mut cache);
+    assert!(whole.shadow_only.is_empty());
+    let above = highest_seen_above(&whole, eyes);
+    assert!(above > 0.2, "the head rises {above} units above the eyes");
+
+    cache.set_headless(Some(character));
+    let headless = draw(&mut cache);
+    let above = highest_seen_above(&headless, eyes);
+    assert!(above < 0.05, "still seen {above} units above the eyes");
+    // Every item of the character still casts its shadow, as before (the
+    // shadow keeps its head), each once: the camera's copies cast none.
+    let casting = |list: &axcenity_render::DrawList| {
+        list.items
+            .iter()
+            .filter(|item| item.decal_role == axcenity_render::DecalRole::Character)
+            .filter(|item| item.casts_shadow)
+            .count()
+    };
+    assert!(casting(&whole) > 0);
+    assert_eq!(casting(&headless), casting(&whole));
+    // Only into shadows: the body, its face parts (and the briefs, below
+    // the head, as they were).
+    let only: Vec<_> = headless
+        .items
+        .iter()
+        .filter(|item| headless.shadow_only.contains(&item.id))
+        .collect();
+    assert_eq!(only.len(), casting(&whole) - 1);
+    // The camera's one copy is the body's, under the body's own ID.
+    let copies: Vec<_> = headless
+        .items
+        .iter()
+        .filter(|item| item.decal_role == axcenity_render::DecalRole::Character)
+        .filter(|item| !item.casts_shadow)
+        .collect();
+    let body = world.find_first_child(character, "Body").unwrap();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].id, axcenity_scene::item_id(body));
 }

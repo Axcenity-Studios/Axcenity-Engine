@@ -296,6 +296,10 @@ semver = "1"
 # updater's download checks, and the parts of a Shield export (`crates/shield`). MIT OR Apache-2.0; already in the tree
 # through rmcp.
 sha2 = "0.11"
+# Git blob IDs of a project's character library files, to tell a version the
+# engine shipped from a person's edit (`crates/project` character_refresh.rs).
+# MIT OR Apache-2.0; already in the tree (0.10.7).
+sha1 = "0.10"
 # Checks the minisign signature on a release manifest before the editor
 # trusts it (`crates/release`), and on a Shield rule bundle (`crates/shield`). Pure Rust, no dependencies; MIT.
 minisign-verify = "0.2"
