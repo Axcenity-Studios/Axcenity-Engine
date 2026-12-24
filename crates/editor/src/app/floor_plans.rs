@@ -984,12 +984,7 @@ impl EditorApp {
             }
             ui.separator();
             for tool in PlanTool::ALL {
-                let icon = tool.icon();
-                if ui
-                    .selectable_label(
-                        input.tool == tool,
-                        theme::with_icon(icon, tool.label()),
-                    )
+                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
                     .tip(tool.hint())
                     .clicked()
                 {
