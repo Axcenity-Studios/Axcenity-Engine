@@ -1,7 +1,7 @@
 //! The street kit: utility poles at real sizes, the lines that sag
 //! between them, and poles laid along a road.
 
-use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use glam::DVec3;
 
 use crate::junctions::Cuts;
@@ -595,6 +595,90 @@ fn utility_boxes_stand_at_their_real_sizes_on_the_ground() {
             "{name} has nothing to bump into"
         );
         assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_bus_stops_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("BusShelter", 4.7, 1.78, 2.46, 0.0),
+        ("BusStopSign", 0.64, 0.12, 3.05, 0.6),
+        ("ArrivalSign", 0.95, 0.5, 3.75, 0.5),
+        ("BusStopPad", 6.0, 3.0, 0.02, 0.13),
+        ("LitterBin", 0.61, 0.61, 0.95, 0.0),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_bus_shelter_is_open_to_the_street_with_its_bench_inside() {
+    let fixture = street_kit::make("BusShelter").unwrap();
+    let part = |name: &str| {
+        fixture
+            .parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    // Its walls are glass, its map case lit.
+    assert_eq!(part("ShelterGlass").material, Material::Glass);
+    assert_eq!(part("ShelterPosters").material, Material::Neon);
+    // No wall glass across the front: below the roof, every pane is in
+    // the back half or at an end.
+    let glass = &part("ShelterGlass").body;
+    for p in corners(glass) {
+        let p = p * 0.35;
+        if p.y < 2.2 {
+            assert!(
+                p.z > 0.6 || p.x.abs() > 2.2,
+                "glass at {p:.2} closes the front"
+            );
+        }
+    }
+    // The seat is 0.45 m up, inside under the roof.
+    let bench = corners(&part("ShelterBench").body)
+        .map(|p| p * 0.35)
+        .collect::<Vec<_>>();
+    let top = bench.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((top - 0.45).abs() < 0.01, "the seat is {top:.2} m up");
+    assert!(bench.iter().all(|p| p.z.abs() < 0.75 && p.x.abs() < 2.2));
+}
+
+#[test]
+fn transit_signs_face_the_street() {
+    // The arrival sign's lights and the timetable case's print are on
+    // faces looking toward -Z, in front of their poles.
+    for (name, part) in [
+        ("ArrivalSign", "ArrivalSignLights"),
+        ("BusStopSign", "BusStopPrint"),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let body = &fixture.parts.iter().find(|p| p.name == part).unwrap().body;
+        assert!(
+            corners(body).all(|p| p.z * 0.35 < -0.03),
+            "{name}'s {part} isn't on the street side"
+        );
     }
 }
 
