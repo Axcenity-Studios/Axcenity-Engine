@@ -1,6 +1,6 @@
 # Architectural materials
 
-Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors so far), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
+Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors, Trim & doors, and Counters & wet areas so far), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
 
 The conventions, so the set stays small and alike:
 
@@ -31,6 +31,11 @@ The conventions, so the set stays small and alike:
 | Brushed stainless | `brushed_stainless` | drawn by `bake.py` (scratches up the map, metal) | 0.5 m |
 | Clear glass | `clear_glass` | drawn by `bake.py`; its material file makes it 15% opaque | 1 m |
 | Frosted glass | `frosted_glass` | drawn by `bake.py` (fine etched grain); 85% opaque, since the renderer draws what is behind see-through parts sharp, not blurred | 1 m |
+| Honed quartz | `honed_quartz` | ambientCG Marble021 | 1.2 m (estimated) |
+| Soapstone | `soapstone` | ambientCG Marble016, brought to soapstone's grey-green | 1.2 m (estimated) |
+| Terrazzo | `terrazzo` | ambientCG Terrazzo005 | 0.6 m (estimated) |
+| Butcher block | `butcher_block` | Poly Haven kitchen_wood | 0.6 m |
+| Subway tile | `subway_tile` | drawn by `bake.py` (glossy 75 × 150 mm tiles in running bond, 2 mm joints) | 0.6 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

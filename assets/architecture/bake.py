@@ -53,6 +53,11 @@ PHOTOS = {
     "painted_satin_wood": ("polyhaven:white_maple_veneer", 1.0, 0.98, (0.80, 0.79, 0.76), 0.4, 0.0),
     "stained_oak": ("polyhaven:oak_veneer_01", 1.83, 0.6, None, 0.45, 0.0),
     "dark_walnut": ("polyhaven:american_walnut_veneer", 1.0, 0.6, (0.10, 0.052, 0.024), 0.4, 0.0),
+    # Counters & wet areas.
+    "honed_quartz": ("ambientcg:Marble021", 1.2, 0.8, None, 0.35, 0.0),
+    "soapstone": ("ambientcg:Marble016", 1.2, 0.6, None, 0.5, 0.0),
+    "terrazzo": ("ambientcg:Terrazzo005", 0.6, 0.9, None, 0.3, 0.0),
+    "butcher_block": ("polyhaven:kitchen_wood", 0.6, 0.6, None, 0.5, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
 DRAWN = {
@@ -63,6 +68,7 @@ DRAWN = {
     "brushed_stainless": 0.5,
     "clear_glass": 1.0,
     "frosted_glass": 1.0,
+    "subway_tile": 0.6,
 }
 
 
@@ -317,6 +323,11 @@ def photo(name: str, folder: Path, out: Path) -> None:
         ao = 0.85 + 0.15 * ao
         mean = color.reshape(-1, 3).mean(axis=0)
         color = mean + 0.12 * (color - mean)
+    if name == "soapstone":
+        # Soapstone is grey-green rather than black: lifted a little and
+        # cooled, its pale veins kept.
+        lum = color @ LUMA
+        color = (0.6 * lum + 0.012)[..., None] * np.array([0.95, 1.0, 0.98])
     if name in ("painted_satin_wood", "dark_walnut"):
         # Its grain runs across the photo: turned to run up like the rest.
         color, rough, ao = (np.rot90(m) for m in (color, rough, ao))
@@ -417,6 +428,38 @@ def glass(name: str, frosted: bool, out: Path) -> None:
     save(packed(rough, 0.45 if frosted else 0.03, np.ones((SIZE, SIZE), np.float32), 0.0), out / f"{name}_rough_ao.jpg")
 
 
+def subway_tile(out: Path) -> None:
+    """Glossy white 75 x 150 mm wall tiles in running bond (each row moved
+    half a tile), a soft bevel round each, 2 mm pale grout, each tile its
+    own faint shade and a gentle wave in its glaze."""
+    rng = np.random.default_rng(31)
+    across, rows = 4, 8
+    px_m = SIZE / DRAWN["subway_tile"]
+    y = (np.arange(SIZE, dtype=np.float32) + 0.5)[:, None] * rows / SIZE
+    x = (np.arange(SIZE, dtype=np.float32) + 0.5)[None, :] * across / SIZE
+    row = np.floor(y).astype(int) % rows
+    x = x + 0.5 * (row % 2)
+    col = np.floor(x).astype(int) % across
+    # Pixels to the nearest joint, up and across.
+    edge_y = np.abs(y - np.round(y)) * SIZE / rows
+    edge_x = np.abs(x - np.round(x)) * SIZE / across
+    edge = np.minimum(edge_y + 0 * x, edge_x + 0 * y)
+    joint, bevel = px_m * 0.002, px_m * 0.004
+    height = np.sin(np.clip((edge - joint / 2) / bevel, 0.0, 1.0) * np.pi / 2)
+    shades = rng.uniform(0.975, 1.02, (rows, across))
+    shade = shades[row, col]
+    wave = noise(rng, 90.0)
+    base = np.array([0.86, 0.86, 0.84], dtype=np.float32)
+    grout = np.array([0.62, 0.61, 0.58], dtype=np.float32)
+    tile = base * shade[..., None]
+    face = height[..., None]
+    color = tile * face + grout * (1 - face)
+    save(to_srgb(color), out / "subway_tile_color.jpg")
+    save(normals_of(height + 0.01 * wave, 3.0), out / "subway_tile_normal.jpg")
+    rough = np.where(height < 0.5, 0.85, 0.07 + 0.02 * wave)
+    save(packed(rough, 0.12, 0.6 + 0.4 * height, 0.0), out / "subway_tile_rough_ao.jpg")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] == ["--fetch"]:
@@ -438,6 +481,8 @@ def main() -> None:
     glass("clear_glass", False, out)
     glass("frosted_glass", True, out)
     print("trim and doors")
+    subway_tile(out)
+    print("subway_tile")
 
 
 if __name__ == "__main__":
