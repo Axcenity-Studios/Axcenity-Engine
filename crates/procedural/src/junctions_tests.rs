@@ -614,9 +614,13 @@ fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_a
         let at = ground(x, z);
         assert!(at < road + SURFACE_RISE, "avenue ({x}, {z}) at {at}");
     }
-    // Behind the corner's curb, on the block, the sidewalk's ground is
-    // still at the curbs' top.
-    let block = ground(60.0, 18.0);
+    // Along the avenue, under its curb and sidewalk (solid down into the
+    // ground), the ground stays low, so the terrain's cells don't stand up
+    // in front of the curb; past them, on the block, it's at the curbs' top.
+    let avenue = PathSettings::of(world.get(major).unwrap()).unwrap();
+    let under = ground(60.0, avenue.width / 2.0 + 1.0);
+    assert!(under < road + SURFACE_RISE, "under the sidewalk at {under}");
+    let block = ground(60.0, avenue.level_span() + 1.0);
     assert!(block > road + 0.3, "block at {block}");
 }
 
