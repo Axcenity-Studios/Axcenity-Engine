@@ -3098,9 +3098,9 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
-mod plan_print_tests;
-#[cfg(test)]
 mod plan_presets_tests;
+#[cfg(test)]
+mod plan_print_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]
