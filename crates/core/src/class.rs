@@ -559,10 +559,6 @@ pub enum ClassName {
     /// floor of a FloorPlan inside this one (the level above). Made again
     /// whenever the plan changes and never saved.
     PlanStair,
-    /// Inside a FloorPlan: a roof over the outside of its walls, whatever
-    /// their shape: flat, shed, gable or hip, standing on the walls'
-    /// tops. Made again whenever the plan changes and never saved.
-    PlanRoof,
 }
 
 impl ClassName {
@@ -737,7 +733,6 @@ impl ClassName {
         ClassName::PlanOpening,
         ClassName::PlanRoom,
         ClassName::PlanStair,
-        ClassName::PlanRoof,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -898,7 +893,6 @@ impl ClassName {
             ClassName::PlanOpening => "PlanOpening",
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
-            ClassName::PlanRoof => "PlanRoof",
         }
     }
 
@@ -3485,16 +3479,6 @@ impl ClassName {
                 ("Material", Value::Material(Material::Wood)),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
-            ClassName::PlanRoof => vec![
-                ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
-                ("Pitch", Value::Number(30.0)),
-                // How far its eaves reach past the walls, in units.
-                ("Overhang", Value::Number(1.0)),
-                ("Thickness", Value::Number(0.5)),
-                ("Material", Value::Material(Material::Slate)),
-                ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
-            ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4224,7 +4208,6 @@ impl ClassName {
             | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
-            | ClassName::PlanRoof
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

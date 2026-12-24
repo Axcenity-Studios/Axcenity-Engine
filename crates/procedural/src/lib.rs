@@ -30,8 +30,6 @@ pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
-mod floor_plan_roof_tests;
-#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_tests;
@@ -275,11 +273,7 @@ fn model_ids(instance: &axcenity_core::Instance) -> Vec<String> {
 fn is_plan_item(class: ClassName) -> bool {
     matches!(
         class,
-        ClassName::PlanWall
-            | ClassName::PlanOpening
-            | ClassName::PlanRoom
-            | ClassName::PlanStair
-            | ClassName::PlanRoof
+        ClassName::PlanWall | ClassName::PlanOpening | ClassName::PlanRoom | ClassName::PlanStair
     )
 }
 
@@ -357,10 +351,6 @@ fn make_plan_item(
             ClassName::PlanRoom => {
                 let room = plan.rooms.iter().find(|r| r.id == item)?;
                 floor_plan::room_blocks(&plan, layout, room)
-            }
-            ClassName::PlanRoof => {
-                let roof = plan.roofs.iter().find(|r| r.id == item)?;
-                floor_plan::roof_blocks(&plan, &layout.outlines(&plan), roof)
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)

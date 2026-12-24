@@ -165,4 +165,3 @@ Instance classes: everything that can be in the tree.
 | [PlanOpening](classes/PlanOpening.md) | Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. |
 | [PlanRoom](classes/PlanRoom.md) | Inside a FloorPlan: a room, the smallest space the walls close round Point. |
 | [PlanStair](classes/PlanStair.md) | Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. |
-| [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |

@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [core, procedural, script]
-source: [crates/core/src/spline.rs, crates/procedural/src/lib.rs, crates/procedural/src/bend.rs, crates/procedural/src/scatter.rs, crates/procedural/src/flatten.rs, crates/procedural/src/rng.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/route.rs, crates/procedural/src/building.rs, crates/procedural/src/floor_plan.rs, crates/procedural/src/floor_plan/openings.rs, crates/procedural/src/floor_plan/stairs.rs, crates/procedural/src/floor_plan/roofs.rs, crates/procedural/src/decal_scatter.rs, crates/script/src/spline.rs]
+source: [crates/core/src/spline.rs, crates/procedural/src/lib.rs, crates/procedural/src/bend.rs, crates/procedural/src/scatter.rs, crates/procedural/src/flatten.rs, crates/procedural/src/rng.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/route.rs, crates/procedural/src/building.rs, crates/procedural/src/floor_plan.rs, crates/procedural/src/floor_plan/openings.rs, crates/procedural/src/floor_plan/stairs.rs, crates/procedural/src/decal_scatter.rs, crates/script/src/spline.rs]
 docs: [docs/architecture/splines.md, docs/editor/floor-plans.md, crates/procedural/CLAUDE.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
@@ -31,7 +31,7 @@ flowchart LR
   TP --> TSC
   C --> RT["route.rs: Route, A* within MaxGrade"]
   GEN --> BLD["building.rs: BuildingGenerator<br/>bays, slabs, roof (PW6)"]
-  GEN --> FP["floor_plan.rs: FloorPlan walls, openings, rooms<br/>graph, mitres, holes;<br/>openings.rs: leaves, panes, presets;<br/>stairs.rs: stairs, stairwells, levels;<br/>roofs.rs: flat, shed, gable, hip"]
+  GEN --> FP["floor_plan.rs: FloorPlan walls, openings, rooms<br/>graph, mitres, holes;<br/>openings.rs: leaves, panes, presets;<br/>stairs.rs: stairs, stairwells, levels"]
   FP --> BLD
 ```
 
@@ -41,7 +41,7 @@ flowchart LR
 - Anything that saves, sends or snapshots the tree must leave generated children out (`core::spline::is_generator`).
 - Terrain scatter rules (PW1) keep their results in `TerrainData`'s generated chunks, not as children; see [Terrain](Terrain.md).
 - A BuildingGenerator is a generator with its own `Position`, `Orientation` and `Size`, so the transform handles move its footprint; `viewport::movable_parts` leaves out anything a generator made.
-- A FloorPlan is a container, not a generator; its PlanWalls, PlanOpenings, PlanRooms, PlanStairs and PlanRoof are, each made from the whole plan (a roof from the outer outline of its walls, hip and gable slopes as the straight skeleton) (any change remakes all of them; the plan's graph is worked out once per `Generators::update`). Corners are shared wall ends, not objects. Bake bakes the whole plan.
+- A FloorPlan is a container, not a generator; its PlanWalls, PlanOpenings and PlanRooms are, each made from the whole plan (any change remakes all of them; the plan's graph is worked out once per `Generators::update`). Corners are shared wall ends, not objects. Bake bakes the whole plan.
 - A TerrainPath is a setting, not a generator: its keep-off is live, but Apply and Route change saved data (heights, paint, painted foliage, points) and are editor undo steps.
 - Since 2026-11-23 a path blends into the ground instead of ending at a line (`paths.rs`): Apply paints a `ShoulderLayer` from the road's edge out over `Falloff` (`PathSettings::paint_amounts`; the road's own layer blends into it over the first quarter), breaks the paint's outer edge up with noise by world position (`EdgeNoise`, `NoiseScale`, `edge_reach`; heights are never ragged), and takes painted foliage off the strip (`clear_foliage`). Scatter rules and painted foliage thin out over `ClearFalloff` past the strip (`KeepOff::clears`, `scatter_kept`), each spot or instance kept by a number hashed from its own position (`spot_roll`), never by a sequence, so every device thins the same spots and applying twice takes no more. `EdgeNoise` 0 and `ClearFalloff` 0 are the earlier behaviour (and the earlier strip hash); their defaults are 0.5 and 4.
 - `decal_scatter.rs` is layout only (which decals one brush stamp makes, their spacing and their budget against the renderer's decal limits); the editor makes the ProjectedDecal Instances. It's here because it stands things on `surface.rs`'s probe and uses `rng.rs`; the game doesn't run it. See [Specialized editors](../Editor/Specialized-Editors.md#scatter).

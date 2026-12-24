@@ -574,13 +574,6 @@
                     0.36
                   ]
                 }
-              },
-              {
-                "class": "PlanRoof",
-                "name": "Roof",
-                "properties": {
-                  "Shape": "PlanRoofShape.Gable"
-                }
               }
             ]
           }

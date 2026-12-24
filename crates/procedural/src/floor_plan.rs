@@ -29,10 +29,8 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod openings;
-mod roofs;
 mod stairs;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
-pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Stair, StairShape, stair_blocks, well};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -184,7 +182,6 @@ pub struct Plan {
     pub openings: Vec<Opening>,
     pub rooms: Vec<Room>,
     pub stairs: Vec<Stair>,
-    pub roofs: Vec<Roof>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -268,7 +265,6 @@ impl Plan {
         let mut openings = Vec::new();
         let mut rooms = Vec::new();
         let mut stairs = Vec::new();
-        let mut roofs = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -331,15 +327,6 @@ impl Plan {
                     ceiling: flag(item, "Ceiling", false),
                     ceiling_color: color(item, "CeilingColor", Color3::new(0.95, 0.95, 0.93)),
                 }),
-                ClassName::PlanRoof => roofs.push(Roof {
-                    id: child,
-                    shape: RoofShape::of(item.property("Shape")),
-                    pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
-                    overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
-                    thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
-                    material: material(item, "Material", Material::Slate),
-                    color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
-                }),
                 ClassName::PlanStair => stairs.push(Stair {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -367,7 +354,6 @@ impl Plan {
             openings,
             rooms,
             stairs,
-            roofs,
             wells_below: Vec::new(),
         };
         // A level above: the level below's stairs come up through it.
@@ -788,30 +774,6 @@ impl Layout {
     /// The outline of every space the walls close round (their middle
     /// lines), anticlockwise seen with Y up.
     pub fn spaces(&self, plan: &Plan) -> Vec<Vec<Vec2>> {
-        self.faces(plan)
-            .into_iter()
-            .filter(|face| area(face) > 0.0)
-            .collect()
-    }
-
-    /// The outline round the outside of each building the walls make
-    /// (their middle lines), anticlockwise seen with Y up: what a roof
-    /// covers.
-    pub fn outlines(&self, plan: &Plan) -> Vec<Vec<Vec2>> {
-        self.faces(plan)
-            .into_iter()
-            .filter(|face| area(face) < 0.0)
-            .map(|mut face| {
-                face.reverse();
-                face
-            })
-            .collect()
-    }
-
-    /// Every face of the walls' graph, walked keeping it on the left:
-    /// spaces they close anticlockwise, the outside of each building
-    /// clockwise (seen with Y up).
-    fn faces(&self, plan: &Plan) -> Vec<Vec<Vec2>> {
         // Each segment both ways; faces are walked keeping them on the left.
         let ends = self.ends(plan);
         let mut seen = vec![[false; 2]; self.segments.len()];
@@ -852,7 +814,7 @@ impl Layout {
                 // Keeping it on the left, a closed space is walked
                 // anticlockwise (seen with Y up), so its area is positive;
                 // the outside of the walls is walked the other way.
-                if outline.len() >= 3 && area(&outline).abs() / 2.0 > 0.01 {
+                if outline.len() >= 3 && area(&outline) / 2.0 > 0.01 {
                     spaces.push(outline);
                 }
             }

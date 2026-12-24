@@ -147,11 +147,6 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairShape",
         items: &["Straight", "L", "U", "Spiral"],
     },
-    // The shape of a FloorPlan's PlanRoof (world building).
-    PropertyEnum {
-        name: "PlanRoofShape",
-        items: &["Flat", "Shed", "Gable", "Hip"],
-    },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
         name: "PlanStairTurn",
