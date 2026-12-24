@@ -77,7 +77,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 2
+VERSION = 3
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -101,8 +101,18 @@ UNIT_CONTROLS = {
     "Chin_Raise": [("mouth-eversion", 1.0)],
     "Neck_Tense": [("neck-platysma", 1.0)],
 }
+#: The build's controls this step makes again from a share of the build's
+#: own units (`face_unit_control`) and a sculpted move (`SCULPTED`). The
+#: smile: MakeHuman's corner puller alone took each corner 10.7 mm up and
+#: only 5 mm out, to a point that turned straight up, with nothing in the
+#: cheek (Paul, 2026-12-24, circling Happy, Excited and Laughing); a third
+#: of it is kept and the rest is the corner drawn out, up and back with the
+#: lips round it, and the cheek bulging over a fold from the nose's wing
+#: (`smile`). Version 3.
+REMADE = {"Mouth_Smile_{Side}": 0.35}
 #: What the build made and this step keeps as it was.
-KEPT = [c for c in face.CONTROLS if not any(c == k.format(Side=s) for k in UNIT_CONTROLS for s in ("Left", "Right"))]
+KEPT = [c for c in face.CONTROLS
+        if not any(c == k.format(Side=s) for k in list(UNIT_CONTROLS) + list(REMADE) for s in ("Left", "Right"))]
 
 #: The controls made here and how much of each sculpted move they take:
 #: control -> [(move, amount)].
@@ -114,6 +124,7 @@ SCULPTED = {
     "Mouth_Left": [("mouth_side", 1.0)],
     "Mouth_Right": [("mouth_side", -1.0)],
     "Jaw_Forward": [("jaw_forward", 1.0)],
+    "Mouth_Smile_{Side}": [("smile", 1.0)],
 }
 #: The standard controls nothing here makes.
 UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
@@ -139,6 +150,13 @@ PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 MOUTH_SIDE, MOUTH_ACROSS, MOUTH_UPDOWN = 0.0055, 0.024, 0.016
 #: How far the jaw's skin goes forward.
 JAW_FORWARD = 0.0045
+#: The smiling corner's move (out, up, back) and the spread of it over the
+#: lips and the skin round them.
+SMILE_CORNER, SMILE_SPREAD = np.array([0.003, 0.0028, -0.002]), 0.014
+#: The cheek over the fold from the nose's wing past the mouth's corner:
+#: its push out of the skin and up, how soon it starts beside the fold, and
+#: how far it reaches into the cheek.
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0018, 0.0016, 0.004, 0.016
 
 RACES = face.RACES
 SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
@@ -333,7 +351,7 @@ def sculpted(body, human, model):
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
-    corner = rest[np.linalg.norm(body.shapes["Mouth_Smile_Left"], axis=1).argmax()]
+    corner = rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", rest), axis=1).argmax()]
     middle = np.array([eye[0] + CHEEK_AT[0], eye[1] + CHEEK_AT[1], 0.0])
     across = np.linalg.norm((rest - middle)[:, :2], axis=1)
     facing = smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02)
@@ -366,6 +384,30 @@ def sculpted(body, human, model):
     together = np.exp(-(spread / BROWS_SPREAD) ** 2) * smooth(rest[:, 0] / 0.008)
     together *= smooth((rest[:, 1] - (eye[1] + 0.006)) / 0.006) * front
     out["brows_together"] = together[:, None] * BROWS_TOGETHER
+    # The smile: the corner out, up and back, the lips and the skin round
+    # it going with it less the farther they are (so the lips curve up to
+    # the corner instead of hooking at it), and the cheek beside the fold
+    # from the nose's wing to past the corner pushed out and up, which
+    # makes the fold.
+    spread = np.linalg.norm((rest - corner)[:, :2], axis=1)
+    near_corner = np.exp(-(spread / SMILE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02) * left
+    smile = near_corner[:, None] * SMILE_CORNER
+    wing = np.array([0.6 * corner[0], corner[1] + 0.024])
+    below = np.array([corner[0] + 0.009, corner[1] - 0.014])
+    along = below - wing
+    length = float(np.linalg.norm(along))
+    along /= length
+    out_of_line = np.array([along[1], -along[0]])
+    if out_of_line[0] < 0:
+        out_of_line = -out_of_line
+    offset = rest[:, :2] - wing
+    t = offset @ along / length
+    beside = offset @ out_of_line
+    fold = smooth(beside / FOLD_EDGE) * np.exp(-(np.maximum(beside - FOLD_EDGE, 0.0) / FOLD_REACH) ** 2)
+    fold *= smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
+    fold *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
+    smile += fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0]))
+    out["smile"] = smile
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     return out
@@ -377,6 +419,10 @@ def make(body, human, model):
     shapes, own = {}, {}
     for control in KEPT:
         shapes[control] = body.shapes[control]
+    for control, share in REMADE.items():
+        for side, cap, _ in SIDES:
+            name = control.format(Side=cap)
+            shapes[name] = share * face_unit_control(human, name, body.rest)
     for control, terms in UNIT_CONTROLS.items():
         sides = SIDES if "{side}" in str(terms) else ((None, None, 1.0),)
         for side, cap, _ in sides:
@@ -604,13 +650,14 @@ def main():
         parser.error("--data is needed (MPFB's data folder)")
     body = Body(model, data)
     human = MakeHuman(args.data, body.rest, data["scale"])
-    # The build's smile, read again here, must be the file's.
-    if "Mouth_Smile_Left" in body.shapes:
-        mine = face_unit_control(human, "Mouth_Smile_Left", body.rest)
-        miss = float(np.linalg.norm(mine - body.shapes["Mouth_Smile_Left"], axis=1).max())
+    # The build's frown, read again here, must be the file's (this step
+    # keeps it as the build made it).
+    if "Mouth_Frown_Left" in body.shapes:
+        mine = face_unit_control(human, "Mouth_Frown_Left", body.rest)
+        miss = float(np.linalg.norm(mine - body.shapes["Mouth_Frown_Left"], axis=1).max())
         if miss > MATCH:
-            raise SystemExit(f"MakeHuman's corners don't match the body's: the smile is {miss * 1000:.3f} mm off")
-        print(f"matched MakeHuman's corners: the build's smile within {miss * 1e6:.1f} micrometres")
+            raise SystemExit(f"MakeHuman's corners don't match the body's: the frown is {miss * 1000:.3f} mm off")
+        print(f"matched MakeHuman's corners: the build's frown within {miss * 1e6:.1f} micrometres")
     shapes, own = make(body, human, model)
     order = [c for c in standard_controls() + ["Mouth_Press", "Chin_Raise", "Neck_Tense"] if c in shapes]
     shapes = {c: shapes[c] for c in order}
