@@ -342,6 +342,28 @@ fn stumps_stand_on_the_ground_with_arching_roots_and_a_hollow_top() {
                 "seed {seed}: the pit's floor {middle} isn't well under its rim {rim}"
             );
         }
+        // A broken top is blunt: its rim's staves stand low, no needle
+        // spikes (Paul's 2026-12-24 note on the round-three pictures).
+        if trunk.end == super::wood::End::Broken {
+            let r = trunk.radii[trunk.radii.len() - 1];
+            let tallest = (0..64)
+                .flat_map(|k| [0.8, 0.9].map(|rho| (k, rho)))
+                .map(|(k, rho)| {
+                    super::wood::face_shape(
+                        trunk,
+                        false,
+                        trunk.end,
+                        rho,
+                        k as f32 / 64.0 * std::f32::consts::TAU,
+                    )
+                    .1
+                })
+                .fold(f32::MIN, f32::max);
+            assert!(
+                tallest < r * 0.35,
+                "seed {seed}: a splinter stands {tallest} over the break (radius {r})"
+            );
+        }
     }
 }
 
@@ -382,6 +404,27 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
         assert!(
             reach_down * 2 > perched.len() - 1,
             "seed {seed}: roots float over the ground"
+        );
+        // Its roots wind in an S instead of running out straight.
+        let winding = |root: &super::wood::Tube| {
+            let (first, last) = (root.points[0], *root.points.last().unwrap());
+            let chord = Vec3::new(last.x - first.x, 0.0, last.z - first.z);
+            let side = chord.normalize_or(Vec3::X).cross(Vec3::Y);
+            let off = root.points.iter().map(|p| (*p - first).dot(side));
+            off.clone().fold(f32::MIN, f32::max) - off.fold(f32::MAX, f32::min)
+        };
+        let wound = |tubes: &[super::wood::Tube]| {
+            tubes[1..]
+                .iter()
+                .map(|r| winding(r) / r.length())
+                .sum::<f32>()
+                / (tubes.len() - 1) as f32
+        };
+        assert!(
+            wound(&perched) > wound(&tall) * 1.3,
+            "seed {seed}: perched roots run straight ({} against {})",
+            wound(&perched),
+            wound(&tall)
         );
         let trunk = &tall[0];
         if trunk.collapse.share > 0.0 {
