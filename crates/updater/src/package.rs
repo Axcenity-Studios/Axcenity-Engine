@@ -119,7 +119,7 @@ pub fn install_system_package(
     }
     Err(match output.status.code() {
         // pkexec: the prompt was dismissed or the password refused.
-        Some(126) => "the password prompt was cancelled".to_owned(),
+        Some(126) => "the password prompt was canceled".to_owned(),
         Some(127) => format!(
             "the password couldn't be asked for ({})",
             last_line(&output.stderr).unwrap_or("no polkit authentication agent is running")

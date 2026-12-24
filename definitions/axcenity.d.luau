@@ -272,7 +272,7 @@ end
 
 --- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.
 declare extern type ActionService with
-	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labelled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.
+	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labeled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.
 	function BindAction(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
 	--- BindAction at `priority`: a higher number hides the same inputs from lower ones.
 	function BindActionAtPriority(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, priority: number, ...: EnumItem): ()
@@ -628,7 +628,7 @@ declare extern type PathService with
 	function IsReachable(self, from: Vector3, to: Vector3): boolean
 end
 
---- Firearm physics for scripts, from `game:GetService("FirearmService")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has travelled and dulled by the air. A gun's spec is `{ Cartridge = "9x19mm", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = "ShortRecoil", Hands = "TwoHands" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `"Fixed"` (a revolver), `"ShortRecoil"`, `"Blowback"` or `"Gas"`; Hands `"TwoHands"` or `"OneHand"`. Both sides have it.
+--- Firearm physics for scripts, from `game:GetService("FirearmService")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has traveled and dulled by the air. A gun's spec is `{ Cartridge = "9x19mm", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = "ShortRecoil", Hands = "TwoHands" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `"Fixed"` (a revolver), `"ShortRecoil"`, `"Blowback"` or `"Gas"`; Hands `"TwoHands"` or `"OneHand"`. Both sides have it.
 declare extern type FirearmService with
 	--- The load named `name` (`"9x19mm"`, `".45 ACP"`, `".50 AE"`, `"5.7x28mm"`, `".357 Magnum"`, `".38 Special"`, `".380 ACP"`, `".40 S&W"`, `".44 Magnum"`; any case): `{ Name, BulletMass, ChargeMass, Velocity, ReferenceBarrel, Diameter, BallisticCoefficient }` in kg, m/s and m, the coefficient G1 in lb/in². Typical factory figures.
 	function GetCartridge(self, name: string): { [string]: any }
@@ -638,7 +638,7 @@ declare extern type FirearmService with
 	function Simulate(self, spec: { [string]: any }): { [string]: any }
 	--- A `Recoil` for the gun `spec` describes: call `Fire` at each shot and `Step` each frame, and add its offsets to the weapon and camera.
 	function CreateRecoil(self, spec: { [string]: any }): Recoil
-	--- Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Travelled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).
+	--- Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Traveled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).
 	function Cast(self, origin: Vector3, direction: Vector3, load: string | { [string]: any }, params: RaycastParams?): { [string]: any }?
 	--- Plays a gunshot at `position` from the Sounds in `folder`, by name: `shot_fp` or `FirstPerson` (the shooter's own, played alone when `own` is true, from `position` so it is heard on the gun), and `shot_near` / `Near`, `shot_mid` / `Mid` and `shot_far` / `Far` for everyone else, blended by how far the camera is (near to 15 m, mid from 40 m to 80 m, far past 160 m). A layer with several Sounds plays one at random, a little faster or slower and louder or softer each time. Each takes its Sound's Volume, PlaybackSpeed, roll-off distances and SoundGroup, and is heard after the time the sound takes to travel from there, dulled by the air on the way.
 	function PlayShot(self, folder: Instance, position: Vector3, own: boolean?): ()
@@ -881,7 +881,7 @@ end
 declare extern type GuiService with
 	--- How much bigger UI text is drawn than it's authored, from 0.5 to 3; 1 is as authored. Text with TextScaled on still fits its box. Anything else is an error and changes nothing.
 	TextScale: number
-	--- If true, UI text is drawn black or white (whichever is nearer its colour) and see-through backgrounds are drawn solid.
+	--- If true, UI text is drawn black or white (whichever is nearer its color) and see-through backgrounds are drawn solid.
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
@@ -1011,7 +1011,7 @@ declare extern type UserGameSettings with
 	XRMoveMode: EnumXRMoveMode
 	--- How a teleport arrives: Blink (the view fades out, and in again there; the default) or Dash (the view glides there fast).
 	XRTeleportStyle: EnumXRTeleportStyle
-	--- How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.
+	--- How far a teleport reaches across the ground, in meters, kept within 2 to 20. 8 by default.
 	XRTeleportReach: number
 	--- Which way forward on the stick walks in Smooth: Head (the way the player looks; the default) or Hand (the way the hand on the move stick points).
 	XRMoveDirection: EnumXRMoveDirection
@@ -1053,7 +1053,7 @@ end
 declare extern type Tween with
 	--- Where it is: Begin, Delayed, Playing, Paused, Completed or Cancelled (read-only).
 	PlaybackState: EnumPlaybackState
-	--- Fires when it reaches its goals, or is cancelled, with how it ended: `function(playbackState) ... end`.
+	--- Fires when it reaches its goals, or is canceled, with how it ended: `function(playbackState) ... end`.
 	Completed: Signal
 	--- The Instance it moves (read-only).
 	Instance: Instance
@@ -2955,7 +2955,7 @@ declare extern type Part extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3064,7 +3064,7 @@ declare extern type MeshPart extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3092,7 +3092,7 @@ declare extern type MeshPart extends Instance with
 	CFrame: Transform
 end
 
---- Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
+--- Parts combined into one solid by Union or Intersect (Shape › Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 declare extern type UnionPart extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -3171,7 +3171,7 @@ declare extern type UnionPart extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3199,7 +3199,7 @@ declare extern type UnionPart extends Instance with
 	CFrame: Transform
 end
 
---- A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+--- A part made negative by Negate (Shape › Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 declare extern type CutterPart extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -3296,7 +3296,7 @@ declare extern type CutterPart extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3324,7 +3324,7 @@ declare extern type CutterPart extends Instance with
 	CFrame: Transform
 end
 
---- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
+--- The parts a MeshPart made by Group as Mesh (Shape › Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
 declare extern type GroupedParts extends Instance with
 	--- Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
 	Origin: Transform
@@ -3436,7 +3436,7 @@ declare extern type Seat extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3566,7 +3566,7 @@ declare extern type VehicleSeat extends Instance with
 	SteerAtSpeed: number
 	--- How hard each axle's anti-roll bar (two wheels side by side) keeps the car level in a turn, like SuspensionStiffness. 0 for none.
 	AntiRoll: number
-	--- 0 to 1: how much the tyres' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.
+	--- 0 to 1: how much the tires' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.
 	BodyRoll: number
 	--- Units a second squared the brakes slow the car when Throttle is against the way it rolls (S while going forward); once it has all but stopped, it reverses. 0: Throttle pushes back instead.
 	BrakeStrength: number
@@ -3605,7 +3605,7 @@ declare extern type VehicleSeat extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3726,7 +3726,7 @@ declare extern type DamageZone extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3849,7 +3849,7 @@ declare extern type ReverbZone extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -3980,7 +3980,7 @@ declare extern type SpawnPoint extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -4127,7 +4127,7 @@ declare extern type Model extends Instance with
 	function GetStatBase(self, name: string): number
 	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
 	function SetStatBase(self, name: string, base: number): ()
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -4160,11 +4160,11 @@ declare extern type SurfaceAppearance extends Instance with
 	AmbientOcclusionMap: string
 	--- The opacity map's file (read from OpacityChannel): the surface is cut out where it's below half. Empty for the color map's alpha.
 	OpacityMap: string
-	--- How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.
+	--- How strongly non-metal parts shine, for older materials: mid gray is the usual. Empty for none.
 	SpecularMap: string
 	--- How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
 	HeightMap: string
-	--- A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
+	--- A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibers, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid gray changes nothing), green the normal's Y, blue smoothness (mid gray changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
 	DetailMap: string
 	--- How far the normal map tips the surface: 1 as made, 0 flat.
 	NormalStrength: number
@@ -4188,7 +4188,7 @@ declare extern type SurfaceAppearance extends Instance with
 	EmissiveStrength: number
 	--- Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
 	ParallaxDepth: number
-	--- A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+	--- A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the color, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
 	ClearCoat: number
 	--- How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
 	ClearCoatRoughness: number
@@ -4472,7 +4472,7 @@ declare extern type TextInput extends Instance with
 	BackgroundTransparency: number
 	--- The text the player has typed.
 	Text: string
-	--- Grey text shown while Text is empty.
+	--- Gray text shown while Text is empty.
 	Placeholder: string
 	--- The text color.
 	TextColor: Color
@@ -4871,7 +4871,7 @@ declare extern type ProgressBar extends Instance with
 	MaxValue: number
 	--- "Horizontal" (fills from the left) or "Vertical" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.
 	Orientation: string
-	--- "Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+	--- "Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background color and its thickness is the width of CSS ProgressBar::fill.
 	Shape: string
 	--- On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.
 	Indeterminate: boolean
@@ -4906,7 +4906,7 @@ declare extern type ProgressBar extends Instance with
 	BackgroundColor3: Color
 end
 
---- The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill.
+--- The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> color), the count with ::count and the durability bar with ::fill.
 declare extern type ItemGrid extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
@@ -5265,17 +5265,17 @@ declare extern type Atmosphere extends Instance with
 	Density: number
 	--- How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 units by about a third; Offset lifts the world above that bottom (by 250 units at 1), so the fog thins.
 	Offset: number
-	--- Tints the whole sky. The default grey leaves it as the air scatters it.
+	--- Tints the whole sky. The default gray leaves it as the air scatters it.
 	Color: Color
-	--- Tints the sky away from the sun. The default blue-grey leaves it as the air scatters it.
+	--- Tints the sky away from the sun. The default blue-gray leaves it as the air scatters it.
 	Decay: Color
 	--- Brightens the glow around the sun, from 0 to 10, and tightens its glow in the fog.
 	Glare: number
 	--- Adds dust and haze to the air, from 0 to 10: a paler horizon, a wider glow around the sun, a dimmer, redder sun, and thicker fog (1 + Haze times as thick).
 	Haze: number
-	--- How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.
+	--- How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into gray. 0.5 by default.
 	AerialPerspective: number
-	--- Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
+	--- Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
 	NightGlow: Color
 	--- How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.
 	FogDensity: number
@@ -5346,7 +5346,7 @@ declare extern type Weather extends Instance with
 	function GetWeatherAt(self, position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
 end
 
---- Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
+--- Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change color, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
 declare extern type Season extends Instance with
 	--- The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.
 	Season: EnumSeason | "Spring" | "Summer" | "Autumn" | "Winter"
@@ -5358,7 +5358,7 @@ declare extern type Season extends Instance with
 	FollowsWeather: boolean
 	--- When true (the default), the leaves follow Season and Progress (the calendar's look). When false, they show LeafColor, LeafFall, Dryness and Freshness instead; a Climate sets it false and drives them from its leaf year.
 	FollowsCalendar: boolean
-	--- How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
+	--- How far deciduous trees' leaves have turned to their autumn colors, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
 	LeafColor: number
 	--- The share of deciduous trees' leaf clusters fallen, from 0 (the default) to 1, when FollowsCalendar is false.
 	LeafFall: number
@@ -5368,7 +5368,7 @@ declare extern type Season extends Instance with
 	Freshness: number
 	--- How thickly fallen leaves lie on the terrain facing up, from 0 (none, the default) to 1 (a carpet), thickest under trees' crowns and none under roofs; snow covers them and rain darkens them. Shown whatever FollowsCalendar says.
 	LeafLitter: number
-	--- The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.
+	--- The share of the fallen leaves still in their autumn colors, from 0 (all brown, the default) to 1.
 	LitterFreshness: number
 	--- How many leaves fall from trees' crowns round the camera now, from 0 (none, the default) to 1: they flutter and tumble down on the wind and settle on the ground under them, then fade into the litter.
 	FallingLeaves: number
@@ -5507,7 +5507,7 @@ declare extern type Weathering extends Instance with
 	Damp: number
 	--- How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.
 	Rust: number
-	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or gray wood under it.
 	PeelingPaint: number
 	--- How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).
 	Grime: number
@@ -5537,9 +5537,9 @@ declare extern type ColorCorrectionEffect extends Instance with
 	Enabled: boolean
 	--- Added to every color channel, from -1 (black) to 1 (white). 0 by default.
 	Brightness: number
-	--- Above 0 spreads colors away from mid-grey; below it squeezes them toward it, down to -1 (flat grey). 0 by default.
+	--- Above 0 spreads colors away from mid-gray; below it squeezes them toward it, down to -1 (flat gray). 0 by default.
 	Contrast: number
-	--- Above 0 makes colors more vivid; below it greys them, down to -1 (black and white). 0 by default.
+	--- Above 0 makes colors more vivid; below it grays them, down to -1 (black and white). 0 by default.
 	Saturation: number
 	--- Multiplies every color. White (the default) changes nothing.
 	TintColor: Color
@@ -5755,7 +5755,7 @@ declare extern type GraphicsVolume extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -5886,7 +5886,7 @@ declare extern type WeatherVolume extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -6043,7 +6043,7 @@ declare extern type WaterVolume extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -6088,7 +6088,7 @@ end
 declare extern type FogEffect extends Instance with
 	--- If false, it changes nothing.
 	Enabled: boolean
-	--- The fog's color. Light grey by default.
+	--- The fog's color. Light gray by default.
 	Color: Color
 	--- Units from the camera where the fog begins (0 by default).
 	Start: number
@@ -6368,7 +6368,7 @@ end
 declare extern type SplinePoint extends Instance with
 	--- Where the curve passes, in the world. Its place among the Spline's children is its place along the curve.
 	Position: Vector3
-	--- How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbours are; `Linear` heads straight for its neighbours (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.
+	--- How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbors are; `Linear` heads straight for its neighbors (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.
 	TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
 	--- With TangentMode Free: from the point to the handle the curve arrives along, in units.
 	InTangent: Vector3
@@ -6481,7 +6481,7 @@ declare extern type ProjectedDecal extends Instance with
 	FadeAngle: number
 	--- On (the default), characters walking through the box stay bare: it paints only the world around them.
 	IgnoreCharacters: boolean
-	--- On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.
+	--- On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tire ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.
 	OnlyOnSnow: boolean
 	--- An OpenGL normal map (green up the picture) for its bumps: cracks, grit and tread show their edges in the light. Empty (the default), it takes the surface's own shape.
 	NormalMap: string
@@ -6639,7 +6639,7 @@ declare extern type TerrainLayer extends Instance with
 	Triplanar: boolean
 	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
 	AntiTiling: number
-	--- 0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
+	--- 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
@@ -6926,7 +6926,7 @@ declare extern type NavigationAgent extends Instance with
 	Status: string
 	--- How far the agent sees the player character, in units, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.
 	SightRange: number
-	--- How wide the agent sees, in degrees across, centred on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.
+	--- How wide the agent sees, in degrees across, centered on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.
 	SightAngle: number
 	--- How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
 	HearingRange: number
@@ -6966,13 +6966,13 @@ declare extern type Camera extends Instance with
 	FieldOfView: number
 	--- Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.
 	LensMode: EnumCameraLensMode | "Simple" | "Physical"
-	--- The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
+	--- The lens's focal length in millimeters, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
 	FocalLength: number
 	--- The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).
 	SensorSize: EnumCameraSensorSize | "FullFrame" | "Super35" | "ApsC" | "MicroFourThirds" | "Imax" | "Custom"
-	--- The sensor's width in millimetres, for SensorSize Custom.
+	--- The sensor's width in millimeters, for SensorSize Custom.
 	SensorWidth: number
-	--- The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.
+	--- The sensor's height in millimeters, for SensorSize Custom: with FocalLength it sets the field of view.
 	SensorHeight: number
 	--- The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.
 	FStop: number
@@ -7074,7 +7074,7 @@ declare extern type VehicleWheel extends Instance with
 	SuspensionStiffness: number
 	--- How much the spring holds back bouncing. Higher settles the car sooner; the engine lowers it where more would make the car rock.
 	SuspensionDamping: number
-	--- How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
+	--- How much grip the tire has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
 	Friction: number
 	--- If true, the wheel turns with the seat's Steer.
 	Steers: boolean
@@ -7332,7 +7332,7 @@ declare extern type Fracture extends Instance with
 	DamageMode: EnumFractureDamageMode | "Shatter" | "Progressive"
 	--- In Progressive DamageMode, the damage a piece takes before it breaks off. A hit's damage is its force: its speed times the mass it brings (the reduced mass of the two), for a piece right where it hits, less farther away.
 	Strength: number
-	--- In Progressive DamageMode, the damage two neighbouring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.
+	--- In Progressive DamageMode, the damage two neighboring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.
 	ConnectionStrength: number
 	--- In Progressive DamageMode, the most anchored pieces let go in one physics step (60 a second); the rest stay up a step or more longer. The first group in a step goes however big it is.
 	MaxReleasesPerStep: number
@@ -7536,7 +7536,7 @@ declare extern type Tool extends Instance with
 	function SetStatBase(self, name: string, base: number): ()
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
-	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	--- Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 	function PivotTo(self, target: Transform): ()
@@ -8174,7 +8174,7 @@ declare extern type Cloth extends Instance with
 	Height: number
 	--- How its top edge is held. "Edge" (the default): all along it, like a curtain, banner, flag or cape. "Corners": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.
 	Pinned: string
-	--- Its colour.
+	--- Its color.
 	Color: Color
 	--- What it's made of, which sets how it looks (Fabric by default).
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
@@ -8414,7 +8414,7 @@ end
 
 --- A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
 declare extern type DataLayer extends Instance with
-	--- The colour the editor's Layers panel marks the layer with (roadmap R16).
+	--- The color the editor's Layers panel marks the layer with (roadmap R16).
 	Color: Color
 	--- If false, a game starts with the layer's Instances set aside, until a script makes it active (roadmap R16.4). The editor shows every layer whatever this is; hiding one there is the Layers panel's eye.
 	ActiveOnStart: boolean
@@ -8466,7 +8466,7 @@ declare extern type Annotation extends Instance with
 	Text: string
 	--- Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.
 	Status: EnumAnnotationStatus | "Open" | "InProgress" | "Resolved"
-	--- The pin's colour.
+	--- The pin's color.
 	Color: Color
 	--- Free text for tools and scripts, usually JSON, kept with the pin.
 	Metadata: string
@@ -8479,7 +8479,7 @@ declare extern type Annotation extends Instance with
 	[string]: any
 end
 
---- A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
+--- A measured line from Start to End, drawn Offset away from them and labeled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
 declare extern type Dimension extends Instance with
 	--- Where the measured line starts, in the world.
 	Start: Vector3
@@ -8489,7 +8489,7 @@ declare extern type Dimension extends Instance with
 	Offset: Vector3
 	--- Drawn in place of the length when set.
 	Text: string
-	--- The line's and label's colour.
+	--- The line's and label's color.
 	Color: Color
 	[string]: any
 end
@@ -8624,9 +8624,9 @@ declare extern type TerrainPath extends Instance with
 	SurfaceMaterialVariant: string
 	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
 	CenterLine: any
-	--- The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.
+	--- The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.
 	CenterLineColor: Color
-	--- Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.
+	--- Lanes each side of the center, 1 to 8. With more than one, white dashed lines part them. 1 by default.
 	LanesEachWay: number
 	--- If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.
 	EdgeLines: boolean
@@ -8656,7 +8656,7 @@ declare extern type TerrainPath extends Instance with
 	StreetLightSides: any
 	--- Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
 	StreetLightSpacing: number
-	--- The colour of the streetlights' lamps and the light they shine. A warm white by default.
+	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
@@ -8693,17 +8693,17 @@ declare extern type GrassLayer extends Instance with
 	Curvature: number
 	--- How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.
 	WindResponse: number
-	--- The colour of blades at their foot.
+	--- The color of blades at their foot.
 	RootColor: Color
-	--- The colour of blades at their tips.
+	--- The color of blades at their tips.
 	TipColor: Color
-	--- The colour of dry and dead blades, and of dead brush.
+	--- The color of dry and dead blades, and of dead brush.
 	DryColor: Color
-	--- How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.
+	--- How strong its colors are: 1 as picked, 0 gray, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.
 	Saturation: number
-	--- How bright its colours are: 1 as picked, the default.
+	--- How bright its colors are: 1 as picked, the default.
 	Brightness: number
-	--- 0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
+	--- 0 to 1: how much tufts' color differs from one to the next. 0.5 by default.
 	ColorVariation: number
 	--- 0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.
 	Dryness: number
@@ -8717,7 +8717,7 @@ declare extern type GrassLayer extends Instance with
 	SeedHeads: number
 	--- 0 to 1: the share of tufts that are dead twigs and stems, more where it's dry. 0.04 by default.
 	DeadBrush: number
-	--- The colour of some of its flowers; others are white or yellow.
+	--- The color of some of its flowers; others are white or yellow.
 	FlowerColor: Color
 	--- The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.
 	Layer: string
@@ -8813,7 +8813,7 @@ declare extern type FloorPlan extends Instance with
 	CladdingMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.
 	CladdingMaterialVariant: string
-	--- The cladding's colour.
+	--- The cladding's color.
 	CladdingColor: Color
 	--- Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).
 	CladdingThickness: number
@@ -8821,9 +8821,9 @@ declare extern type FloorPlan extends Instance with
 	PlinthHeight: number
 	--- The plinth's material (Granite by default).
 	PlinthMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The plinth's colour.
+	--- The plinth's color.
 	PlinthColor: Color
-	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitered round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
 	Foundation: boolean
 	--- How far below the floors' undersides the foundation reaches, in units (4 by default), at least: over terrain it reaches further down when the ground is lower (see FoundationBelowGround).
 	FoundationDepth: number
@@ -8831,17 +8831,17 @@ declare extern type FloorPlan extends Instance with
 	FoundationBelowGround: number
 	--- What the foundation is made of (Concrete by default).
 	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The foundation's colour.
+	--- The foundation's color.
 	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
 	--- The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
 	OutsideFinish: any
-	--- The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
+	--- The color the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
 	OutsideFinishColor: Color
 	--- The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.
 	InsideFinish: any
-	--- The colour the inside finish is tinted; white (the default) shows it as pictured.
+	--- The color the inside finish is tinted; white (the default) shows it as pictured.
 	InsideFinishColor: Color
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
@@ -8854,7 +8854,7 @@ declare extern type FloorPlan extends Instance with
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 	function ToPlan(self, position: Vector3): Vector2
-	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give meters, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
 	function GetQuantities(self, unit: string?): {[string]: any}
 end
 
@@ -8872,11 +8872,11 @@ declare extern type PlanWall extends Instance with
 	Rise: number
 	--- Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.
 	OutsideFinish: any
-	--- The colour its own outside finish is tinted; white shows it as pictured.
+	--- The color its own outside finish is tinted; white shows it as pictured.
 	OutsideFinishColor: Color
 	--- Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.
 	InsideFinish: any
-	--- The colour its own inside finish is tinted; white shows it as pictured.
+	--- The color its own inside finish is tinted; white shows it as pictured.
 	InsideFinishColor: Color
 	[string]: any
 end
@@ -8921,7 +8921,7 @@ declare extern type PlanOpening extends Instance with
 	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
-	--- The colour of a door's leaves.
+	--- The color of a door's leaves.
 	LeafColor: Color
 	--- A model file in the project used as a door leaf's handle, one on each face at the lock side, its spindle at its origin, in place of the built-in lever. A file with `Right` and `Left` objects (seen from the front, the side its lever points to) is turned so each face's lever points to the hinges; any other file is used whole. Empty (the default) for the built-in lever.
 	HandleModel: string
@@ -8937,7 +8937,7 @@ declare extern type PlanOpening extends Instance with
 	Stool: boolean
 	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
 	Shutters: string
-	--- The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.
+	--- The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.
 	ShutterColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
@@ -8976,9 +8976,9 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	--- Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
+	--- Paints the walls' faces round it in WallPaint, so each side of a wall can be its own color; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 	PaintWalls: boolean
-	--- The colour of its walls' paint, while PaintWalls is on.
+	--- The color of its walls' paint, while PaintWalls is on.
 	WallPaint: Color
 	--- A trim 0.6 tall along the walls' feet round it, stopping at doors, in the plan's TrimColor.
 	Baseboard: boolean
@@ -8988,7 +8988,7 @@ declare extern type PlanRoom extends Instance with
 	Roof: Instance?
 	--- The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.
 	WallFinish: any
-	--- The colour its wall finish is tinted; white (the default) shows it as pictured.
+	--- The color its wall finish is tinted; white (the default) shows it as pictured.
 	WallFinishColor: Color
 	--- If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.
 	HasRoof: boolean
@@ -9035,7 +9035,7 @@ declare extern type PlanStair extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
-	--- The colour of its steps.
+	--- The color of its steps.
 	Color: Color
 	[string]: any
 end
@@ -9060,7 +9060,7 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
-	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitered round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
 	Fascia: boolean
 	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof). Each downspout reaches the ground under it (the terrain there, over terrain) and a square elbow at its foot turns it out from the wall.
 	Gutters: boolean
@@ -9076,7 +9076,7 @@ declare extern type PlanRoof extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
-	--- Its colour.
+	--- Its color.
 	Color: Color
 	--- A model file in the project set along a gable or hip roof's eaves as brackets or corbels, its back on the wall's face and its top under the soffit (or the slope), reaching out to just inside the fascia. The model faces out along its -Z with its back on +Z and Y up, as a PlanOpening's Model does. Empty (the default) for none. Eaves need an Overhang.
 	Brackets: string
@@ -9111,7 +9111,7 @@ declare extern type PlanRailing extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
-	--- The colour of its posts, balusters and handrail.
+	--- The color of its posts, balusters and handrail.
 	Color: Color
 	[string]: any
 end
@@ -9142,7 +9142,7 @@ declare extern type PlanRamp extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
-	--- Its colour.
+	--- Its color.
 	Color: Color
 	[string]: any
 end
@@ -9165,7 +9165,7 @@ declare extern type PlanColumn extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material. Empty for none.
 	MaterialVariant: string
-	--- Its colour.
+	--- Its color.
 	Color: Color
 	[string]: any
 end
@@ -9186,7 +9186,7 @@ declare extern type PlanBeam extends Instance with
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material. Empty for none.
 	MaterialVariant: string
-	--- Its colour.
+	--- Its color.
 	Color: Color
 	[string]: any
 end
@@ -9201,7 +9201,7 @@ declare extern type PlanSkylight extends Instance with
 	Length: number
 	--- Its glass: Clear (the default), Tinted or Frosted.
 	Glass: any
-	--- Its curb's colour.
+	--- Its curb's color.
 	Color: Color
 	[string]: any
 end
@@ -9220,7 +9220,7 @@ declare extern type PlanPorch extends Instance with
 	DeckMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file the deck is drawn with instead of DeckMaterial. Empty for none.
 	DeckMaterialVariant: string
-	--- The deck's and steps' colour.
+	--- The deck's and steps' color.
 	DeckColor: Color
 	--- Closes in under the deck's three open edges, down into the ground, in the plinth's or foundation's material. Off, the deck stands on a pier under each post.
 	Skirt: boolean
@@ -9236,7 +9236,7 @@ declare extern type PlanPorch extends Instance with
 	PostMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file its posts and beam are drawn with instead of PostMaterial. Empty for none.
 	PostMaterialVariant: string
-	--- Its posts' and beam's colour.
+	--- Its posts' and beam's color.
 	PostColor: Color
 	--- A shed roof from under the main roof's eaves out over its beam, in the main roof's material, with flashing up the wall, boards up its sides and the main roof's fascia, gutter and soffit along its eave. Its downspouts come down past the deck's ends; the main roof's downspouts over it stop on it.
 	Roof: boolean
@@ -9307,7 +9307,7 @@ end
 declare extern type SketchPoint extends Instance with
 	--- Where the corner is, in the sketch's units.
 	Position: Vector2
-	--- Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
+	--- Linear (a sharp corner, straight lines to its neighbors), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
 	TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
 	--- With TangentMode Free: the handle the curve arrives along, from Position.
 	InTangent: Vector2
@@ -9338,7 +9338,7 @@ declare extern type Extrude extends Instance with
 	Taper: number
 	--- What the solid is made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The solid's colour.
+	--- The solid's color.
 	Color: Color
 	--- A custom material for the solid, by name, in place of Material's own look.
 	MaterialVariant: string
@@ -9422,7 +9422,7 @@ declare extern type Sweep extends Instance with
 	Flip: boolean
 	--- What the solid is made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The solid's colour.
+	--- The solid's color.
 	Color: Color
 	--- A custom material for the solid, by name, in place of Material's own look.
 	MaterialVariant: string
@@ -9457,7 +9457,7 @@ declare extern type Revolve extends Instance with
 	Angle: number
 	--- What the solid is made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The solid's colour.
+	--- The solid's color.
 	Color: Color
 	--- A custom material for the solid, by name, in place of Material's own look.
 	MaterialVariant: string
@@ -9490,7 +9490,7 @@ declare extern type Loft extends Instance with
 	To: Instance?
 	--- What the solid is made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- The solid's colour.
+	--- The solid's color.
 	Color: Color
 	--- A custom material for the solid, by name, in place of Material's own look.
 	MaterialVariant: string

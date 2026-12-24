@@ -60,7 +60,7 @@ How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking dow
 Weathering.PeelingPaint: number
 ```
 
-How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or gray wood under it.
 
 #### Grime
 

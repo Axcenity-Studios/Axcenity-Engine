@@ -1985,7 +1985,7 @@ fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
             if ui
                 .selectable_label(s.position == [0.5, y], name)
                 .on_hover_text(format!(
-                    "Centred across, at the {} of the screen",
+                    "Centered across, at the {} of the screen",
                     name.to_lowercase()
                 ))
                 .clicked()
@@ -2090,7 +2090,7 @@ fn transition_rows(ui: &mut egui::Ui, transition: &mut Transition) {
         })
         .response
         .on_hover_text(tr(
-            "How this cut takes over from the shot before it. A transition is centred on \
+            "How this cut takes over from the shot before it. A transition is centered on \
              the cut: half before, half after.",
         ));
     ui.end_row();

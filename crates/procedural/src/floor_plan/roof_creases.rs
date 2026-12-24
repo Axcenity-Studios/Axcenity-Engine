@@ -19,7 +19,7 @@ use super::*;
 /// Corners closer than this are one.
 const SAME: f32 = 1e-3;
 /// Units a ridge cap reaches down each side, and how thick it is.
-const CAP: (f32, f32) = (0.4, 0.08);
+pub(super) const CAP: (f32, f32) = (0.4, 0.08);
 /// Units a ridge or hip cap is sunk into the roof, so its wings' edges
 /// are under the slopes' tops.
 const CAP_SEAT: f32 = 0.01;
@@ -303,7 +303,7 @@ impl Creases<'_> {
             self.rake_boards(out, plan, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
-        gable_accents::gable_accent_blocks(out, roof, &peaks);
+        gable_accents::gable_accent_blocks(out, plan, roof, &peaks);
     }
 
     /// A metal flashing curb along each line where a slope's pitch

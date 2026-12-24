@@ -252,6 +252,35 @@ pub fn wall_sides(instance: &Instance) -> [Option<f32>; 2] {
     [0, 1].map(|side| Some((wall_anchor(&path, &props, side) + WALL_THICK) as f32))
 }
 
+/// How far out from the road's line (units, right then left) Apply holds
+/// the ground level before a raised or sunk road's sloped sides start:
+/// out past the barriers and streetlight poles standing on each side, so
+/// they stand on the ground rather than over the slope. The road's own
+/// span where nothing stands beside it (or `instance` isn't a road).
+pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
+    let Some(path) = PathSettings::of(instance) else {
+        return [0.0; 2];
+    };
+    let span = f64::from(path.span());
+    let Some(props) = PropSettings::of(instance) else {
+        return [span as f32; 2];
+    };
+    [0, 1].map(|side| {
+        let mut out = span;
+        if props.barrier_on(side) {
+            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+        }
+        if props.lights != Lights::None && on_side(props.light_sides, side) {
+            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+        }
+        out as f32
+    })
+}
+
+/// Units of level ground kept past a barrier's back or round a pole's
+/// foot before a slope starts.
+const SHELF_MARGIN: f64 = 1.0;
+
 /// Units above the road's line the ground (or sidewalk) is `away` units
 /// out, where a prop stands.
 fn base(path: &PathSettings, away: f64) -> f64 {

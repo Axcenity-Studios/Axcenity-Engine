@@ -22,7 +22,7 @@ How much bigger UI text is drawn than it's authored, from 0.5 to 3; 1 is as auth
 GuiService.HighContrast: boolean
 ```
 
-If true, UI text is drawn black or white (whichever is nearer its colour) and see-through backgrounds are drawn solid.
+If true, UI text is drawn black or white (whichever is nearer its color) and see-through backgrounds are drawn solid.
 
 #### ReducedMotion
 

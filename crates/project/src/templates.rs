@@ -40,7 +40,7 @@ impl Template {
     /// template card. [`Self::details`] has the whole thought.
     pub fn description(self) -> &'static str {
         match self {
-            Template::Ground => "A grey ground plate to build on.",
+            Template::Ground => "A gray ground plate to build on.",
             Template::Empty => "An empty world, for starting from nothing.",
         }
     }
@@ -50,7 +50,7 @@ impl Template {
     pub fn details(self) -> &'static str {
         match self {
             Template::Ground => {
-                "A grey 40 × 40 ground plate to build on, under a sky, with a character to play as and a pad it spawns on."
+                "A gray 40 × 40 ground plate to build on, under a sky, with a character to play as and a pad it spawns on."
             }
             Template::Empty => {
                 "An empty world under a sky, with a character to play as, for starting from nothing."

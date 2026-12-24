@@ -82,6 +82,8 @@ pub struct TerrainCache {
     pub(crate) blends: crate::blend::Blends,
     /// What the host leaves out of the frame: see [`Self::set_unseen`].
     pub(crate) unseen: rustc_hash::FxHashSet<InstanceId>,
+    /// The character whose head the camera is in: see [`Self::set_headless`].
+    pub(crate) own_head: crate::own_head::OwnHead,
     /// Terrains' GrassLayers' grids, kept between frames (foliage plan G1).
     grass: crate::grass::GrassCache,
     /// The ground under WaterVolumes' water, baked when it changes.
@@ -110,6 +112,7 @@ impl Default for TerrainCache {
             draw_cache: crate::retained::DrawCache::new(crate::retained::on_by_default()),
             blends: crate::blend::Blends::default(),
             unseen: Default::default(),
+            own_head: Default::default(),
             grass: Default::default(),
             water_ground: Default::default(),
             aging: Default::default(),
@@ -247,6 +250,16 @@ impl TerrainCache {
                 .chain(world.descendants(root))
                 .filter(draws),
         );
+    }
+
+    /// Draws `character`'s head only into shadows from the next frame on,
+    /// until the host says otherwise (`None` draws it): the player's own
+    /// character while its camera is at its eyes, in first person
+    /// (`character::Controllers::at_its_eyes`). The camera sees the body
+    /// without the head (and its hair, brows, eyes and hat); the whole
+    /// body still casts its shadow, and other players see all of it.
+    pub fn set_headless(&mut self, character: Option<InstanceId>) {
+        self.own_head.character = character;
     }
 
     /// One that's thrown away after one frame, with nothing kept: there's

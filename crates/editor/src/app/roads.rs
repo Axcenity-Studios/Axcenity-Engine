@@ -186,11 +186,11 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
 pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
     match preset {
         PathPreset::Road => tr_key(
-            "A country road: asphalt with a dashed centre line, white edge lines and gravel \
+            "A country road: asphalt with a dashed center line, white edge lines and gravel \
              shoulders.",
         ),
         PathPreset::Street => tr_key(
-            "A town street: asphalt with a double centre line, curbs with gutters and a \
+            "A town street: asphalt with a double center line, curbs with gutters and a \
              sidewalk on each side.",
         ),
         PathPreset::Highway => tr_key(

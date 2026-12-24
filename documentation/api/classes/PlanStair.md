@@ -172,5 +172,5 @@ A material file it's drawn with instead of Material, tinted by Color. Empty for 
 PlanStair.Color: Color
 ```
 
-The colour of its steps.
+The color of its steps.
 

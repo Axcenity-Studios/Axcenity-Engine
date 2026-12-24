@@ -227,12 +227,12 @@ impl Environment {
     /// What it looks like, in a sentence (the editor's hints).
     pub fn description(self) -> &'static str {
         match self {
-            Environment::Forest => "Grey granite with moss on top; dark, damp wood.",
+            Environment::Forest => "Gray granite with moss on top; dark, damp wood.",
             Environment::Desert => "Layered sandstone dusted with sand; sun-bleached dry wood.",
-            Environment::Snow => "Grey granite under a soft cap of snow; dark wet wood.",
+            Environment::Snow => "Gray granite under a soft cap of snow; dark wet wood.",
             Environment::Riverbed => "Smooth, water-worn stones; pale driftwood.",
-            Environment::Mountain => "Grey rock spotted with lichen; weathered pine.",
-            Environment::Volcanic => "Dark, pitted basalt with grey ash; charred wood.",
+            Environment::Mountain => "Gray rock spotted with lichen; weathered pine.",
+            Environment::Volcanic => "Dark, pitted basalt with gray ash; charred wood.",
         }
     }
 }
