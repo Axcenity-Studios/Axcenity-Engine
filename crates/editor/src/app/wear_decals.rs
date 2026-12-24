@@ -44,6 +44,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
         WearDecal::SkidMarks => icons::TIRE,
+        WearDecal::WheelRuts => icons::STEERING_WHEEL,
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,
@@ -208,7 +209,7 @@ fn write_shared_maps(project: &Path, decal: WearDecal) -> Result<(), String> {
     // Each set's maker and files, by their place in `encoded`'s four.
     type Set = (fn() -> WearMaps, Vec<(&'static str, usize)>);
     let mut sets: Vec<Set> = Vec::new();
-    if decal.has_bank() {
+    if decal.has_leaf_cards() {
         sets.push((
             leaf_card_maps,
             vec![(LEAF_CARD_COLOR, 0), (LEAF_CARD_NORMAL, 1)],
@@ -864,6 +865,54 @@ mod tests {
         app.new_wear_decal_look();
         let new = bank_of(&app);
         assert_ne!(new, bank);
+        assert!(folder.join(&new).is_file(), "{new}");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn an_inserted_patch_stands_proud_of_the_road_and_a_new_look_brings_a_new_one() {
+        let parent = scratch("insert-patch");
+        let folder = axcenity_project::create_project(&parent, "Patch").unwrap();
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_wear_decal(WearDecal::TrenchPatch, None);
+        let group = *app.selection.first().expect("the group is selected");
+        let raised = |app: &EditorApp| {
+            let children = app.world.get(group).unwrap().children().to_vec();
+            let id = children
+                .into_iter()
+                .find(|&id| app.world.get(id).unwrap().name() == "RaisedPatch")
+                .expect("a RaisedPatch");
+            let part = app.world.get(id).unwrap();
+            let mesh = part
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned();
+            let size = match part.property("Size") {
+                Some(Value::Vector3(size)) => *size,
+                other => panic!("{other:?}"),
+            };
+            (mesh, size)
+        };
+        let (mesh, size) = raised(&app);
+        assert!(folder.join(&mesh).is_file(), "{mesh}");
+        // As big as the decal's picture, a couple of centimetres high.
+        let [w, h] = WearDecal::TrenchPatch.size();
+        assert!(
+            (size.x - w).abs() < 0.01 && (size.z - h).abs() < 0.01,
+            "{size:?}"
+        );
+        assert!(size.y > 0.05 && size.y < 0.15, "{size:?}");
+        let model = axcenity_assets::load_model_file(&folder.join(&mesh)).unwrap();
+        let surface = &model.primitives[0].material;
+        assert_eq!(surface.name, "Patch");
+        assert!(
+            surface.base_color_texture.is_some(),
+            "textured as its decal is"
+        );
+        app.new_wear_decal_look();
+        let (new, _) = raised(&app);
+        assert_ne!(new, mesh);
         assert!(folder.join(&new).is_file(), "{new}");
         let _ = std::fs::remove_dir_all(&parent);
     }

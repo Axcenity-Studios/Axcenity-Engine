@@ -390,6 +390,34 @@ fn face_normal(face: &RoofFace) -> Vec3 {
 /// a little off the slab's top where a roof's bands meet).
 pub fn lay_all(out: &mut [Block], faces: &[RoofFace], thickness: f32) {
     for block in out.iter_mut().filter(|block| block.name == "Roof") {
+        // A slab mitred where slopes meet is a model (`roof_slabs.rs`):
+        // its corners take the slope's textures as the cover's pieces do.
+        if let Some((normal, _)) = super::roof_slabs::model_slab(block) {
+            let face = faces
+                .iter()
+                .filter(|face| {
+                    face.kind != FaceKind::GableEnd && normal.dot(face_normal(face)) > 0.999
+                })
+                .map(|face| {
+                    (
+                        (block.center - face.corners[0])
+                            .dot(face_normal(face))
+                            .abs(),
+                        face,
+                    )
+                })
+                .filter(|(off, _)| *off < thickness + 1.0)
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let (Some((_, face)), Look::Swept(swept)) = (face, &mut block.look) {
+                let frame = Frame::of(face);
+                let swept = Arc::make_mut(swept);
+                let (center, rotation) = (block.center, block.rotation);
+                for (uv, p) in swept.body.uvs.iter_mut().zip(&swept.body.positions) {
+                    *uv = frame.uv(center + rotation * Vec3::from(*p)).to_array();
+                }
+            }
+            continue;
+        }
         // A wedge pair's thin side is its X.
         let across = block.rotation * Vec3::X;
         let face = faces
@@ -536,6 +564,7 @@ impl Pieces {
                 material: *material,
                 color: *color,
                 variant: variant.clone(),
+                transparency: 0.0,
             })),
         })
     }

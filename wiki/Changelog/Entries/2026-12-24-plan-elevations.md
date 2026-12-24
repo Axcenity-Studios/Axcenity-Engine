@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Elevations and sections on printed sheets** (`editor` `app/plan_elevations.rs`, `app/plan_print.rs`): Print Floor Plan now adds the building's four elevations (named by the compass from NorthOffset) and two sections (A-A along the longer side, B-B across, cut where no wall runs along the cut) after the plans, two views a page, with the ground, each level's floor and height, and the sections marked on the plans. Views are drawn from the generated parts as shaded faces far to near with fold and end edges; a depth buffer over each view drops faces wholly behind others (which took the sample house from about 100,000 drawn pieces a view to about 2,000, and its PDF from 12 MB to 0.4 MB) and decides where edges show. **Decision:** vector hidden-line by painter's order plus a depth buffer for visibility, not an image of a render, so sheets stay sharp at any zoom and work without a GPU. `docs/editor/floor-plans.md` (Elevations and sections).

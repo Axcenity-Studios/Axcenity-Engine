@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Elevations and sections in printed floor plans"
+details = "Print Floor Plan now adds the building's four elevations, named North, East, South and West, and two sections cut through it, after the plans: drawn from the building itself with the hidden lines left out, the ground and each floor's height marked, and each section's cut marked on the plans."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

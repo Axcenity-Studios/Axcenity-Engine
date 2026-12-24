@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Place gutters and downspouts by hand"
+details = "A floor plan roof's gutters can now be Automatic, By Hand or None, in the Floor Plan panel's Roof step. By Hand starts from the gutters the roof has. Then the Gutter tool hangs or takes off a gutter with a click on an eave, and the Downspout tool adds, takes off or drags a downspout along its gutter. Both work from above or in the 3D view, and each change is one undo step."
+features = ["editor.floor-plans"]
+prs = [1467]

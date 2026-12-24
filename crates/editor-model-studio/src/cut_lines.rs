@@ -228,6 +228,7 @@ impl ModelStudio {
         {
             // One drawing tool at a time.
             self.sculpt.area.on = false;
+            self.sculpt.curve.on = false;
         }
         let cut = &mut self.sculpt.cut;
         if cut.on {

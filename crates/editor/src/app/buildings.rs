@@ -1,7 +1,8 @@
 //! BuildingGenerators in the editor (procedural worlds PW6): Insert puts
 //! one in front of the camera, standing on what the view looks at, or in
 //! the selected Spline. What it makes is made each frame like a
-//! SplineMesh's pieces (`spline_content.rs`), and Bake keeps it.
+//! SplineMesh's pieces (`spline_content.rs`), and Bake keeps it. Road
+//! signs are put in front of the camera the same way, facing it.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 
@@ -48,6 +49,55 @@ impl EditorApp {
             "Building",
             vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))],
         );
+        self.generate_frame();
+    }
+
+    /// Insert > Road Sign or Traffic Signal: standing on what the view
+    /// looks at, upright, its face turned toward the camera. Selected, so
+    /// its handles move and turn it. (A signal's Position is its foot; a
+    /// sign's the middle of its box.)
+    pub(super) fn insert_road_sign(&mut self, what: Insertable) {
+        let size = what
+            .class()
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "Size")
+            .and_then(|(_, value)| value.as_vector3())
+            .unwrap_or(Vector3::new(0.0, 0.0, 0.0));
+        let spot = self.viewport.spawn_spot(&self.world);
+        let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
+        let spot = crate::spawning::Spot {
+            normal: axcenity_render::glam::Vec3::Y,
+            ..spot
+        };
+        let at = crate::spawning::center(
+            spot,
+            axcenity_render::glam::Vec3::new(size.x, size.y, size.z),
+            tidy,
+        );
+        // Its front (-Z) toward the camera, to the nearest degree.
+        let eye = self.viewport.render_camera().position;
+        let toward = eye - at;
+        let yaw = if toward.x.abs() + toward.z.abs() > 1e-3 {
+            (-toward.x).atan2(-toward.z).to_degrees().round() + 0.0
+        } else {
+            0.0
+        };
+        let mut properties = vec![
+            ("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))),
+            ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
+        ];
+        // A pedestrian signal follows the traffic signal selected.
+        if what == Insertable::PedestrianSignal
+            && let Some(signal) = self.selected.filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::TrafficSignal)
+            })
+        {
+            properties.push(("Signal", Value::Instance(Some(signal))));
+        }
+        self.insert_named(what, None, what.class().as_str(), properties);
         self.generate_frame();
     }
 }

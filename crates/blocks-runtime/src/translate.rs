@@ -209,6 +209,9 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
             BlockKind::WhenCommandRun { .. } => {
                 services.insert("ConsoleService");
             }
+            BlockKind::WhenClock { .. } => {
+                services.insert("Lighting");
+            }
             BlockKind::SetLanguage { .. } => {
                 services.insert("LocalizationService");
             }
@@ -1024,6 +1027,16 @@ impl Writer {
                 format!("{}.Completed:Connect(function()", self.target(sequence)?),
                 body,
             ),
+            BlockKind::WhenClock { moment, hour, body } => {
+                let header = match crate::clock_signal(moment) {
+                    Some(signal) => format!("Lighting.Climate.{signal}:Connect(function()"),
+                    None => format!(
+                        "Lighting.Climate:AtTime({}, function()",
+                        self.expression(hour)?
+                    ),
+                };
+                (header, body)
+            }
             BlockKind::WhenConnectionFails { body } => (
                 "NetworkService.ConnectionFailed:Connect(function(reason)".to_owned(),
                 body,
@@ -3441,6 +3454,7 @@ impl Writer {
             | BlockKind::WhenSoundEnded { .. }
             | BlockKind::WhenCutsceneFinished { .. }
             | BlockKind::WhenConnectionFails { .. }
+            | BlockKind::WhenClock { .. }
             | BlockKind::WhenChatMessageReceived { .. }
             | BlockKind::WhenStateChanged { .. }
             | BlockKind::WhenAnimationEvent { .. }

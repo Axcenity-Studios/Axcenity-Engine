@@ -99,6 +99,11 @@ metadata.
   https://github.com/google/fonts/tree/main/ofl/oswald. Licence:
   assets/fonts/Oswald-OFL.txt.
 
+- Overpass (Overpass-Bold.ttf in assets/fonts/). Copyright 2021 The Overpass
+  Project Authors (https://github.com/RedHatOfficial/Overpass). Source:
+  https://github.com/google/fonts/tree/main/ofl/overpass. Licence:
+  assets/fonts/Overpass-OFL.txt.
+
 - Plus Jakarta Sans (PlusJakartaSans-Bold.ttf in assets/fonts/). Copyright
   2020 The Plus Jakarta Sans Project Authors
   (https://github.com/tokotype/PlusJakartaSans). Source:

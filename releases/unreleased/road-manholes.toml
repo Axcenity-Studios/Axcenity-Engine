@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Manhole covers on streets"
+details = "Streets with curbs now have cast-iron manhole covers in their lanes about every 100 m, flush with the road, kept clear of junctions and bridges. Turn them off with a road's Manholes setting."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
