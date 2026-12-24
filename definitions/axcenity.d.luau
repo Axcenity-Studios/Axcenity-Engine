@@ -7982,10 +7982,8 @@ declare extern type FloorPlan extends Instance with
 	WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- Its walls' color.
 	WallColor: Color
-	--- The color of its door and window frames, baseboards and crowns.
+	--- The color of its door and window frames.
 	TrimColor: Color
-	--- A trim layout (`.trim.json`, as the Hub's Trim Sheet Maker saves beside its texture) to draw its trims with: baseboards, crowns, door and window frames and window ledges each take their role's strip (baseboard, crown, casing, sill) of the sheet, running along them. Roles the sheet lacks keep TrimColor. Empty (the default) for none.
-	TrimSheet: string
 	--- How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.

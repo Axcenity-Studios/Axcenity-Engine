@@ -32,12 +32,10 @@ mod finish;
 mod openings;
 mod roofs;
 mod stairs;
-mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Stair, StairShape, stair_blocks, well};
-pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -107,8 +105,6 @@ pub struct PlanSettings {
     pub wall_material: Material,
     pub wall_color: Color3,
     pub trim_color: Color3,
-    /// The `.trim.json` its trims are drawn with, if any.
-    pub trim_sheet: Option<String>,
     pub floor_thickness: f32,
     pub can_collide: bool,
 }
@@ -273,12 +269,6 @@ impl Plan {
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
             floor_thickness: number(instance, "FloorThickness", 1.0).clamp(0.0, 50.0),
             can_collide: flag(instance, "CanCollide", true),
-            trim_sheet: match instance.property("TrimSheet") {
-                Some(Value::String(path)) if !path.trim().is_empty() => {
-                    Some(path.trim().to_owned())
-                }
-                _ => None,
-            },
         };
         let mut walls = Vec::new();
         let mut openings = Vec::new();

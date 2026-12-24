@@ -3414,9 +3414,6 @@ impl ClassName {
                 ("WallColor", Value::Color3(Color3::new(0.88, 0.86, 0.82))),
                 // Door and window frames.
                 ("TrimColor", Value::Color3(Color3::new(0.36, 0.3, 0.25))),
-                // A `.trim.json` (the Hub's Trim Sheet Maker): trims drawn
-                // with its strips instead of TrimColor. "" for none.
-                ("TrimSheet", Value::String(String::new())),
                 // Units thick: room floors (under the plan's ground) and
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),

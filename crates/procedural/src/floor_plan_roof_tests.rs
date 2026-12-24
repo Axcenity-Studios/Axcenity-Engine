@@ -271,29 +271,3 @@ fn a_roof_follows_an_l_shaped_plan() {
     }
     assert!(made.len() > 20, "{}", made.len());
 }
-
-#[test]
-fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
-    let mut world = World::new();
-    let plan = floor_plan(&mut world);
-    square(&mut world, plan);
-    let id = roof(&mut world, plan, "Gable");
-    make(&mut world);
-    let made = parts(&world, &[id]);
-    let named = |name: &str| -> Vec<_> { made.iter().filter(|(n, ..)| n == name).collect() };
-    // 21 across outside and an overhang of 1 all round: its slopes and
-    // eaves cover 23 x 23 on the plan, 0.5 thick along the slope.
-    let roof: f32 = named("Roof")
-        .iter()
-        .map(|(_, _, s, _)| s.x * s.y * s.z / 2.0)
-        .sum();
-    let expected = 0.5 * 23.0 * 23.0 / 30f32.to_radians().cos();
-    assert!((roof - expected).abs() < 0.5, "{roof} of {expected}");
-    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20).
-    for (_, center, ..) in named("Gable") {
-        assert!(
-            center.z.abs() < 0.01 || (center.z - 20.0).abs() < 0.01,
-            "{center}"
-        );
-    }
-}

@@ -4111,12 +4111,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "TrimColor",
-        "The color of its door and window frames, baseboards and crowns.",
-    ),
-    (
-        ClassName::FloorPlan,
-        "TrimSheet",
-        "A trim layout (`.trim.json`, as the Hub's Trim Sheet Maker saves beside its texture) to draw its trims with: baseboards, crowns, door and window frames and window ledges each take their role's strip (baseboard, crown, casing, sill) of the sheet, running along them. Roles the sheet lacks keep TrimColor. Empty (the default) for none.",
+        "The color of its door and window frames.",
     ),
     (
         ClassName::FloorPlan,

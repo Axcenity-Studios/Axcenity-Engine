@@ -391,23 +391,6 @@ fn tidy(front: Vec<Corner>, direction: &[Vec2], normal: &[Vec2], eps: f32) -> Ve
     vec![front]
 }
 
-/// `outline` (anticlockwise) with each edge moved out by its amount in
-/// `amounts`, its corners where the moved edges meet.
-fn grown(outline: &[Vec2], amounts: &[f32]) -> Vec<Vec2> {
-    let n = outline.len();
-    let normal = |i: usize| {
-        (outline[(i + 1) % n] - outline[i])
-            .normalize_or_zero()
-            .perp()
-    };
-    (0..n)
-        .map(|k| {
-            let before = (k + n - 1) % n;
-            outline[k] - velocity((normal(before), amounts[before]), (normal(k), amounts[k]))
-        })
-        .collect()
-}
-
 /// What `roof` makes over `plan`'s walls (`outlines`, their middle
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
@@ -506,14 +489,8 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     .iter()
                     .map(|&end| if end { 0.0 } else { 1.0 })
                     .collect();
-                // The slopes start at the walls' outer faces, and run on
-                // past the gable ends by the overhang (the rakes).
-                let rake = roof.overhang.max(0.0);
-                let amounts: Vec<f32> = ends
-                    .iter()
-                    .map(|&end| if end { half + rake } else { half })
-                    .collect();
-                let outer = grown(&outline, &amounts);
+                // The slopes start at the walls' outer faces.
+                let outer = shrink(&outline, -half);
                 for (corners, edge) in slopes(&outer, &speeds) {
                     if ends[edge] {
                         // A gable end: wall from the walls' tops up to the
@@ -521,7 +498,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         let pull = (outline[(edge + 1) % n] - outline[edge])
                             .normalize_or_zero()
                             .perp()
-                            * (half + rake);
+                            * half;
                         let at =
                             |(p, inwards): (Vec2, f32)| lift(p + pull, height(inwards) - lift_off);
                         let [a, b, c] = corners.map(at);

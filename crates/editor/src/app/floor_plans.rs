@@ -453,42 +453,7 @@ impl EditorApp {
             ));
             return;
         }
-        // Trims drawn with a trim sheet have models made for them, which
-        // go with the plan: they're saved in the project first.
-        let trims = runtime_trims(&self.world, plan);
-        let mut trims_file = None;
-        if !trims.is_empty() {
-            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-                self.output
-                    .warning("Open or save a project first: the trims' models are saved in it.");
-                return;
-            };
-            let models: Vec<_> = trims
-                .iter()
-                .filter_map(|(_, mesh)| self.assets.model_blocking(mesh))
-                .collect();
-            if models.len() != trims.len() {
-                self.output
-                    .warning(format!("{name}'s trims aren't ready to bake yet."));
-                return;
-            }
-            let models: Vec<&axcenity_assets::Model> =
-                models.iter().map(std::sync::Arc::as_ref).collect();
-            match axcenity_mesh_edit::save_pieces(&folder, &self.assets, &name, "trims", &models) {
-                Ok(file) => trims_file = Some(file),
-                Err(problem) => {
-                    self.output.warning(problem);
-                    return;
-                }
-            }
-        }
         let before = self.world.clone();
-        if let Some(file) = &trims_file {
-            for (i, (id, _)) in trims.iter().enumerate() {
-                let mesh = Value::String(format!("{file}#Piece{}", i + 1));
-                let _ = self.world.set_property(*id, "MeshId", mesh);
-            }
-        }
         let model = self.bake_level(plan);
         let index = self
             .world
@@ -502,12 +467,7 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, format!("Bake {name}"), before);
         self.select_from_viewport(Some(model));
-        self.output.info(match trims_file {
-            Some(file) => {
-                format!("Baked {name}: {count} parts, the trims' models saved in {file}.")
-            }
-            None => format!("Baked {name}: {count} parts."),
-        });
+        self.output.info(format!("Baked {name}: {count} parts."));
     }
 
     /// A Model holding every part `plan`'s items made, and a Model of
@@ -873,32 +833,6 @@ pub(super) enum OpeningChange {
 }
 
 /// How many parts `plan`'s items (and its levels above) have made.
-/// Every MeshPart `plan`'s items (and the levels above's) made with a
-/// model made for it (a trim drawn with a trim sheet), and its model.
-fn runtime_trims(world: &World, plan: InstanceId) -> Vec<(InstanceId, String)> {
-    let Some(instance) = world.get(plan) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for &item in instance.children() {
-        let Some(child) = world.get(item) else {
-            continue;
-        };
-        if child.class() == ClassName::FloorPlan {
-            out.extend(runtime_trims(world, item));
-            continue;
-        }
-        for &part in child.children() {
-            if let Some(Value::String(mesh)) = world.get(part).and_then(|p| p.property("MeshId"))
-                && mesh.starts_with(":runtime/")
-            {
-                out.push((part, mesh.clone()));
-            }
-        }
-    }
-    out
-}
-
 fn made_count(world: &World, plan: InstanceId) -> usize {
     world.get(plan).map_or(0, |instance| {
         instance

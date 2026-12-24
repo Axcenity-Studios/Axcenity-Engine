@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [core, procedural, script]
-source: [crates/core/src/spline.rs, crates/procedural/src/lib.rs, crates/procedural/src/bend.rs, crates/procedural/src/scatter.rs, crates/procedural/src/flatten.rs, crates/procedural/src/rng.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/route.rs, crates/procedural/src/building.rs, crates/procedural/src/floor_plan.rs, crates/procedural/src/floor_plan/openings.rs, crates/procedural/src/floor_plan/stairs.rs, crates/procedural/src/floor_plan/roofs.rs, crates/procedural/src/floor_plan/finish.rs, crates/procedural/src/floor_plan/trims.rs, crates/script/src/floor_plan.rs, crates/procedural/src/decal_scatter.rs, crates/script/src/spline.rs]
+source: [crates/core/src/spline.rs, crates/procedural/src/lib.rs, crates/procedural/src/bend.rs, crates/procedural/src/scatter.rs, crates/procedural/src/flatten.rs, crates/procedural/src/rng.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/route.rs, crates/procedural/src/building.rs, crates/procedural/src/floor_plan.rs, crates/procedural/src/floor_plan/openings.rs, crates/procedural/src/floor_plan/stairs.rs, crates/procedural/src/floor_plan/roofs.rs, crates/procedural/src/floor_plan/finish.rs, crates/script/src/floor_plan.rs, crates/procedural/src/decal_scatter.rs, crates/script/src/spline.rs]
 docs: [docs/architecture/splines.md, docs/editor/floor-plans.md, crates/procedural/CLAUDE.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
@@ -31,7 +31,7 @@ flowchart LR
   TP --> TSC
   C --> RT["route.rs: Route, A* within MaxGrade"]
   GEN --> BLD["building.rs: BuildingGenerator<br/>bays, slabs, roof (PW6)"]
-  GEN --> FP["floor_plan.rs: FloorPlan walls, openings, rooms<br/>graph, mitres, holes;<br/>openings.rs: leaves, panes, presets;<br/>stairs.rs: stairs, stairwells, levels;<br/>roofs.rs: flat, shed, gable, hip;<br/>finish.rs: room paint, trims;<br/>trims.rs: trim sheet meshes"]
+  GEN --> FP["floor_plan.rs: FloorPlan walls, openings, rooms<br/>graph, mitres, holes;<br/>openings.rs: leaves, panes, presets;<br/>stairs.rs: stairs, stairwells, levels;<br/>roofs.rs: flat, shed, gable, hip;<br/>finish.rs: room paint, trims"]
   FP --> BLD
 ```
 

@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: trim sheets and gable overhangs"
-details = "Point a floor plan's TrimSheet at a trim sheet from the Trim Sheet Maker and its baseboards, crowns, door and window frames and window ledges are drawn with the matching strips of the sheet. Baking keeps them. Gable roofs now overhang their end walls as well as their eaves."
-features = ["editor.floor-plans"]
-prs = [1033]

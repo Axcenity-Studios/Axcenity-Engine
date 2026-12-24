@@ -37,8 +37,6 @@ mod floor_plan_roof_tests;
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_tests;
-#[cfg(test)]
-mod floor_plan_trim_tests;
 mod footprint;
 #[cfg(test)]
 mod objects_tests;
@@ -171,7 +169,7 @@ impl Generators {
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 _ if plan.is_some() => {
                     let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
-                    make_plan_item(world, assets, id, layout.as_deref())
+                    make_plan_item(world, id, layout.as_deref())
                 }
                 _ => make_scatter(world, assets, id),
             };
@@ -346,7 +344,6 @@ fn plan_entry(
 /// What a PlanWall, PlanOpening, PlanRoom or PlanStair makes from its plan.
 fn make_plan_item(
     world: &mut World,
-    assets: &Assets,
     item: InstanceId,
     layout: Option<&floor_plan::Layout>,
 ) -> Outcome {
@@ -372,44 +369,13 @@ fn make_plan_item(
             }
             _ => return None,
         };
-        Some((
-            plan.place(blocks),
-            plan.settings.can_collide,
-            plan.settings.trim_sheet.clone(),
-        ))
+        Some((plan.place(blocks), plan.settings.can_collide))
     })();
-    let Some((mut blocks, can_collide, sheet)) = blocks else {
+    let Some((blocks, can_collide)) = blocks else {
         return (Vec::new(), Vec::new(), None);
     };
-    // Trims drawn with the plan's trim sheet: a model of its own each.
-    let mut models = Vec::new();
-    let mut problem = None;
-    if let Some(path) = sheet
-        && blocks.iter().any(|b| floor_plan::role_of(b.name).is_some())
-    {
-        match floor_plan::TrimSheet::load(assets, &path) {
-            Ok(sheet) => {
-                for block in &mut blocks {
-                    let Some(role) = floor_plan::role_of(block.name) else {
-                        continue;
-                    };
-                    let Some(model) = floor_plan::trim_model(&sheet, role, block.size) else {
-                        continue;
-                    };
-                    let id = format!(
-                        ":runtime/trim{}.glb",
-                        NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
-                    );
-                    assets.insert(&id, model);
-                    block.look = Look::Model(id.clone());
-                    models.push(id);
-                }
-            }
-            Err(why) => problem = Some(format!("The floor plan's {why}.")),
-        }
-    }
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
-    (results, models, problem)
+    (results, Vec::new(), None)
 }
 
 /// Each terrain's identity and edit count, so scatters stand on the
