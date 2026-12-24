@@ -137,8 +137,11 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
+pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+#[cfg(test)]
+mod strip_furniture_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;

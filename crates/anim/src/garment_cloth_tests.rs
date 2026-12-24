@@ -764,6 +764,59 @@ fn ties_cost() {
     }
 }
 
+/// How many pairs of `worn`'s triangles that share a side face more
+/// than about a quarter turn past opposite ways, with its corners at
+/// `points` (one per particle): cloth folded over on itself.
+fn folded_over(
+    sim: &crate::garment_cloth::Sim,
+    worn: &crate::garment_cloth::Worn,
+    points: &[Vec3],
+) -> usize {
+    let particle_of = sim.particle_of();
+    let mut first = 0;
+    let mut faces: std::collections::HashMap<[u32; 2], Vec<Vec3>> =
+        std::collections::HashMap::new();
+    for primitive in &worn.model.primitives {
+        for triangle in primitive.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| particle_of[first + triangle[k] as usize]);
+            let [pa, pb, pc] = [a, b, c].map(|p| points[p as usize]);
+            let Some(normal) = (pb - pa).cross(pc - pa).try_normalize() else {
+                continue;
+            };
+            for (x, y) in [(a, b), (b, c), (c, a)] {
+                faces.entry([x.min(y), x.max(y)]).or_default().push(normal);
+            }
+        }
+        first += primitive.positions.len();
+    }
+    faces
+        .values()
+        .filter(|normals| normals.len() == 2 && normals[0].dot(normals[1]) < -0.2)
+        .count()
+}
+
+/// Where its own skinning squeezes a garment, it folds over on itself:
+/// in the jog, as the left arm swings back, the default shirt folded
+/// into sharp flaps behind the armpit (Paul, 2026-12-24, "the left rear
+/// shoulder seam still pinches"). The squeezed cloth is smoothed.
+#[test]
+fn squeezed_cloth_is_smoothed_where_it_would_fold_over_itself() {
+    let assets = assets();
+    for (take, time) in [("Run", 1.0 / 6.0), ("Run", 0.25), ("Sprint", 0.4)] {
+        let worn = worn_on_body(&assets, SHIRT, &|rig| take_pose(take, time, rig));
+        let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
+        sim.tie(&worn);
+        let skinned = folded_over(&sim, &worn, &sim.skinned(&worn));
+        let placed = folded_over(&sim, &worn, &sim.targets(&worn));
+        // Tied without smoothing, 142 of the jog's sides were folded over
+        // (107 skinned alone); smoothed, 60.
+        assert!(
+            placed * 4 < skinned * 3,
+            "{take} at {time} s: {placed} sides folded over, {skinned} as skinned"
+        );
+    }
+}
+
 /// The engine draws the body without the skin its clothes cover
 /// (`Assets::hide_regions`), so the ties find the skin under the cloth on
 /// the same body whole (`Skin::whole`). Tied to the drawn body alone, the
