@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Roof caps take snow and weather like the roof"
+details = "The ridge and hip caps of a covered floor plan roof are now covered by snow as the slopes are, weather (moss, rust, grime) as the covering's own material, and tuck into the slopes so no light shows under them. Natural slate varies slate by slate in tilt and warm or cool tone, while synthetic slate stays uniform; corrugated metal has a softer shine and rusts at its laps, fixings and eave instead of in stripes, with faint rust runs down the slope from some screws and laps."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

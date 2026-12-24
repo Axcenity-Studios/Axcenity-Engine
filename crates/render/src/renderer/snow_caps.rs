@@ -93,7 +93,7 @@ impl Skirts {
             let indices = source.indices();
             let skirt = skirt(&vertices, indices);
             let ledges = if source.foliage().is_empty() {
-                ledges(&vertices, indices)
+                ledges(&vertices, indices, Vec3::from(source.native_size()))
             } else {
                 Vec::new()
             };
@@ -466,7 +466,7 @@ fn rounded_over(
 /// room for before the ledge's next corner inward ([`LEAN_ROOM`]): on a
 /// rounded edge the first ring in is a finger's width away, and drawn in
 /// past it the snow's top folded back over itself.
-pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
+pub(super) fn ledges(vertices: &[Vertex], indices: &[u32], native: Vec3) -> Vec<u32> {
     if indices
         .iter()
         .any(|&index| index as usize >= vertices.len())
@@ -474,9 +474,13 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
         return Vec::new();
     }
     let position = |index: u32| Vec3::from(vertices[index as usize].position);
+    // Which way a face looks as the mesh was made (`native`: its size
+    // before it was fitted into the unit box), not as squashed into it.
+    let native = Vec3::select(native.cmpgt(Vec3::splat(1e-6)), native, Vec3::ONE);
+    let made = |index: u32| position(index) * native;
     let facing = |&[a, b, c]: &[u32; 3]| {
-        (position(b) - position(a))
-            .cross(position(c) - position(a))
+        (made(b) - made(a))
+            .cross(made(c) - made(a))
             .normalize_or_zero()
     };
     let all = || indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]);
@@ -917,7 +921,7 @@ mod tests {
             Vec3::new(2.0, 0.2, 0.3),
             Vec3::new(0.0, 0.0, 2.15),
         );
-        let words = ledges(&vertices, &indices);
+        let words = ledges(&vertices, &indices, Vec3::ONE);
         assert_eq!(words.len(), vertices.len());
         // A word's widths, as the shader reads them, and its way out.
         let widths = |word: u32| {
@@ -985,7 +989,7 @@ mod tests {
             // Wound to face up.
             faces.extend([first, first + 2, first + 1, first, first + 3, first + 2]);
         }
-        let rim = ledges(&ring, &faces);
+        let rim = ledges(&ring, &faces, Vec3::ONE);
         assert_eq!(rim.len(), ring.len());
         for &w in &rim {
             let [x, z] = widths(w);
@@ -1004,7 +1008,7 @@ mod tests {
             vertex([5.0, 0.0, 1.0], [0.6, 0.8, 0.0]),
             vertex([5.1, -1.0, 0.0], [0.6, 0.8, 0.0]),
         ]);
-        let words = ledges(&bevelled, &[0, 2, 1, 3, 4, 5]);
+        let words = ledges(&bevelled, &[0, 2, 1, 3, 4, 5], Vec3::ONE);
         assert!(widths(words[0])[0] > 0.2, "the flat top");
         for &w in &words[3..] {
             let [x, z] = widths(w);
@@ -1012,8 +1016,39 @@ mod tests {
         }
         // A mesh with no face up has no ledges; a broken one none either.
         let (walls, _) = cube();
-        assert!(ledges(&walls, &[0, 1, 2]).is_empty());
-        assert!(ledges(&walls, &[0, 1, 99]).is_empty());
+        assert!(ledges(&walls, &[0, 1, 2], Vec3::ONE).is_empty());
+        assert!(ledges(&walls, &[0, 1, 99], Vec3::ONE).is_empty());
+    }
+
+    #[test]
+    fn a_fitted_models_faces_look_up_as_it_was_made() {
+        // A slope 10 across at 30 degrees in a model 40 wide (a roof's
+        // ridge tiles, say), fitted into the unit box: squashed there it
+        // looks steep (about 76 degrees), but its size before fitting says
+        // it was made gentle.
+        let (w, h) = (40.0f32, 10.0 * 30f32.to_radians().tan());
+        let fitted = |x: f32, y: f32, z: f32| [x / w, y / h - 0.5, z];
+        let up = [0.0, 1.0, 0.0];
+        let slope = vec![
+            vertex(fitted(-10.0, 0.0, -0.5), up),
+            vertex(fitted(0.0, h, -0.5), up),
+            vertex(fitted(0.0, h, 0.5), up),
+            vertex(fitted(-10.0, 0.0, 0.5), up),
+        ];
+        let faces = [0, 2, 1, 0, 3, 2];
+        let width = |word: u32| {
+            2f32.powf(
+                (word & 255) as f32 / (WIDEST - 1) as f32 * WIDTH_OCTAVES - WIDTH_OCTAVES * 0.5,
+            )
+        };
+        let squashed = ledges(&slope, &faces, Vec3::ONE);
+        assert!(
+            squashed.is_empty() || width(squashed[0]) < 0.002,
+            "squashed, it's steep"
+        );
+        let made = ledges(&slope, &faces, Vec3::new(w, h, 1.0));
+        assert_eq!(made.len(), slope.len());
+        assert!(width(made[0]) > 0.2, "as made, it's a ledge");
     }
 
     /// The length of a ledge word's way out (as the shader reads it).
@@ -1064,7 +1099,7 @@ mod tests {
         // A box's top has nothing inside its rim: its corners are drawn in
         // the whole way.
         let (vertices, indices) = cube();
-        let words = ledges(&vertices, &indices);
+        let words = ledges(&vertices, &indices, Vec3::ONE);
         for &word in &words[8..12] {
             assert!((way_out(word) - 1.0).abs() < 0.05, "{}", way_out(word));
         }
@@ -1073,7 +1108,7 @@ mod tests {
         // at 30. The most it's drawn in is 0.2 of the step's depth (1), so
         // it may go 0.8 of 0.018 over 0.2 of that: a way out 0.07 long.
         let (vertices, indices) = rounded_step();
-        let words = ledges(&vertices, &indices);
+        let words = ledges(&vertices, &indices, Vec3::ONE);
         let rim = words[3];
         assert!(
             (0.04..0.12).contains(&way_out(rim)),
@@ -1138,7 +1173,7 @@ mod tests {
             corner.position[0] *= 1.000_000_5;
         }
         assert_eq!(skirt(&apart, &indices).len(), whole);
-        let words = ledges(&apart, &indices);
+        let words = ledges(&apart, &indices, Vec3::ONE);
         for &word in &words[8..12] {
             assert!((way_out(word) - 1.0).abs() < 0.05, "{}", way_out(word));
         }
@@ -1149,7 +1184,7 @@ mod tests {
         // A box's top is all edge: no rounding, its slab keeps its depth to
         // the rim and is drawn in as before.
         let (vertices, indices) = cube();
-        let words = ledges(&vertices, &indices);
+        let words = ledges(&vertices, &indices, Vec3::ONE);
         for &word in &words[8..12] {
             assert_eq!(inward(word), FAR_IN);
         }
@@ -1159,7 +1194,7 @@ mod tests {
         // the band.
         let n = 20;
         let (vertices, indices) = fine_cube(n);
-        let words = ledges(&vertices, &indices);
+        let words = ledges(&vertices, &indices, Vec3::ONE);
         let row = n + 1;
         let at = |i: u32, j: u32| words[(j * row + i) as usize];
         let rim = at(0, n / 2);
@@ -1193,7 +1228,7 @@ mod tests {
         // one surface): its snow tapers to nothing there.
         let (vertices, indices) = fine_cube(10);
         let top = 11 * 11;
-        let words = ledges(&vertices[..top], &indices[..10 * 10 * 6]);
+        let words = ledges(&vertices[..top], &indices[..10 * 10 * 6], Vec3::ONE);
         assert_eq!(inward(words[5]), 0);
         assert_eq!(way_out(words[5]), 0.0);
         assert_eq!(inward(words[5 * 11 + 5]), FAR_IN);

@@ -225,7 +225,10 @@ fn rubber(canvas: &mut Canvas, rng: &mut Rng, path: &[(Vec2, f32)], half: f32, d
         let tread = 0.65 + 0.35 * ((across * grooves * PI).sin().abs()).powf(0.5);
         let shoulder = smooth(1.0, 0.85, d / half);
         let streak = fbm(along / 0.4, across * 6.0, 3, seed);
-        let a = dark * tread * shoulder * (0.55 + 0.6 * streak);
+        // Faint marks are narrower too: the tyre's middle bites first,
+        // so the ends taper instead of stopping square.
+        let narrow = smooth(1.0, 0.55 + 0.4 * strength[k].sqrt(), d / half);
+        let a = dark * tread * shoulder * narrow * (0.55 + 0.6 * streak);
         canvas.paint(i, a.min(0.92), rubber_color, 0.55);
         canvas.detail[i] *= 1.0 - 0.5 * a;
     });
@@ -247,6 +250,8 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
         let offset = if set == 0 { 0.0 } else { rng.range(0.15, 0.35) };
         let dark = if set == 0 { 1.0 } else { 0.6 };
         for wheel in [-0.5, 0.5] {
+            // Each tyre locks and stops a little apart from the other.
+            let (start, end) = (start + rng.range(-0.2, 0.2), end + rng.range(-0.15, 0.1));
             let path: Vec<(Vec2, f32)> = (0..=120)
                 .map(|k| {
                     let t = k as f32 / 120.0;
@@ -256,8 +261,10 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
                         + swerve * smooth(0.2, 1.0, t)
                         + bend * (PI * t).sin()
                         + offset;
-                    // Faint as the tyres lock, darkest as the car slows.
-                    let darkness = smooth(0.0, 0.25, t) * (0.6 + 0.4 * t) * smooth(1.0, 0.96, t);
+                    // Faint as the tyres lock, darkest as the car slows,
+                    // fading out where it stopped rather than cut off.
+                    let darkness =
+                        smooth(0.0, 0.5, t).powi(2) * (0.6 + 0.4 * t) * smooth(1.0, 0.75, t);
                     (Vec2::new(x, y), darkness)
                 })
                 .collect();
@@ -278,7 +285,7 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
                     let x = (t - 0.5) * w * 0.8;
                     let y = wheel * track;
                     let p = centre + Vec2::new(x * cos - y * sin, x * sin + y * cos);
-                    (p, smooth(0.0, 0.2, t) * smooth(1.0, 0.8, t))
+                    (p, smooth(0.0, 0.35, t) * smooth(1.0, 0.65, t))
                 })
                 .collect();
             rubber(canvas, &mut rng, &path, 0.1, 0.45);
@@ -302,23 +309,46 @@ pub(super) fn burnout(canvas: &mut Canvas, grounds: &Grounds) {
         let drift = Vec2::new(rng.range(-0.15, 0.15), rng.range(-0.15, 0.15));
         let start = rng.range(0.0, TAU);
         let wobble = rng.next();
-        let steps = 260;
-        let path: Vec<(Vec2, f32)> = (0..=steps)
-            .map(|k| {
-                let t = k as f32 / steps as f32;
-                let a = start + sweep * t;
-                let rr = r * (1.0 + 0.05 * (fbm(t * 6.0, 0.0, 2, wobble) - 0.5));
-                let local = Vec2::new(a.cos() * rr, a.sin() * rr * squash);
-                let (s, co) = turn.sin_cos();
-                let p = c
-                    + drift * t
-                    + Vec2::new(local.x * co - local.y * s, local.x * s + local.y * co);
-                (p, smooth(0.0, 0.08, t) * smooth(1.0, 0.85, t))
-            })
-            .collect();
+        let (s, co) = turn.sin_cos();
+        let point = |t: f32| {
+            let a = start + sweep * t;
+            let rr = r * (1.0 + 0.05 * (fbm(t * 6.0, 0.0, 2, wobble) - 0.5));
+            let local = Vec2::new(a.cos() * rr, a.sin() * rr * squash);
+            c + drift * t + Vec2::new(local.x * co - local.y * s, local.x * s + local.y * co)
+        };
         let half = rng.range(0.09, 0.13);
         let darkness = rng.range(0.5, 0.85);
-        rubber(canvas, &mut rng, &path, half, darkness);
+        // Drawn in pieces of under a turn, each fading in and out over
+        // the last, so a loop that runs over itself has no seam where
+        // one lap meets the next.
+        let piece = 0.75 * TAU / sweep;
+        let mut from = 0.0;
+        while from < 1.0 {
+            let to = (from + piece).min(1.0);
+            let path: Vec<(Vec2, f32)> = (0..=120)
+                .map(|k| {
+                    let local = k as f32 / 120.0;
+                    let t = from + (to - from) * local;
+                    let ends = smooth(0.0, 0.2, t) * smooth(1.0, 0.8, t);
+                    let lap_in = if from > 0.0 {
+                        smooth(0.0, 0.33, local)
+                    } else {
+                        1.0
+                    };
+                    let lap_out = if to < 1.0 {
+                        smooth(1.0, 0.67, local)
+                    } else {
+                        1.0
+                    };
+                    (point(t), ends * lap_in * lap_out)
+                })
+                .collect();
+            rubber(canvas, &mut rng, &path, half, darkness);
+            if to >= 1.0 {
+                break;
+            }
+            from += piece * 0.67;
+        }
     }
     // A haze of rubber dust over the middle.
     let haze = canvas.noise(0.4, 4);

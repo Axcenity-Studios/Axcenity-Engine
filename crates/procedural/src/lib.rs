@@ -89,6 +89,9 @@ pub mod paths;
 mod paths_tests;
 pub mod quantities;
 mod rng;
+pub mod road_props;
+#[cfg(test)]
+mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
@@ -239,10 +242,12 @@ impl Generators {
                 let (roads, roads_follow_ground) =
                     *roads.get_or_insert_with(|| roads_signature(world, assets));
                 roads.hash(&mut hasher);
+                // Retaining walls read the ground too (`road_props`).
                 if roads_follow_ground
-                    || world
-                        .get(id)
-                        .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
+                    || world.get(id).is_some_and(|i| {
+                        i.property("FollowGround") == Some(&Value::Bool(true))
+                            || road_props::reads_ground(i)
+                    })
                 {
                     terrains.hash(&mut hasher);
                 }
@@ -1026,7 +1031,7 @@ pub(crate) fn add_result(
 }
 
 /// A new `class` named `name` with `properties`, in `generator`.
-fn add_instance(
+pub(crate) fn add_instance(
     world: &mut World,
     generator: InstanceId,
     class: ClassName,

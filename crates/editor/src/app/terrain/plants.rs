@@ -18,7 +18,7 @@ macro_rules! plants {
 }
 
 /// Every built-in plant, by its path in a project.
-pub(crate) const PLANT_BYTES: [(&str, &[u8]); 16] = plants!(
+pub(crate) const PLANT_BYTES: [(&str, &[u8]); 19] = plants!(
     "Fern",
     "FernSmall",
     "WoodSorrel",
@@ -35,6 +35,9 @@ pub(crate) const PLANT_BYTES: [(&str, &[u8]); 16] = plants!(
     "PineCones",
     "Bilberry",
     "SpruceSeedling",
+    "MossDrift",
+    "NeedleCarpet",
+    "BarkChips",
 );
 
 /// The built-in plant a rule's `Models` entry names (such as

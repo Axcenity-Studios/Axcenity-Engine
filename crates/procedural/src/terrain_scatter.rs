@@ -76,6 +76,9 @@ pub struct Rule {
     pub jitter: f32,
     pub avoid_radius: f32,
     pub underwater: bool,
+    /// Whether it floats (`Floats`): it places only on water, the
+    /// terrain's or painted, lying on the surface (duckweed, lily pads).
+    pub floats: bool,
     pub rotation: Vec2,
     pub scale: Vec2,
     pub collide: bool,
@@ -164,6 +167,7 @@ impl Rule {
             jitter: number("Randomness", JITTER).clamp(0.0, 1.0),
             avoid_radius: number("AvoidRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
             underwater: instance.property("Underwater") == Some(&Value::Bool(true)),
+            floats: instance.property("Floats") == Some(&Value::Bool(true)),
             rotation: pair("RotationRange", Vec2::new(0.0, 360.0)),
             scale: pair("ScaleRange", Vec2::new(0.85, 1.15)),
             collide: instance.property("CanCollide") == Some(&Value::Bool(true)),
@@ -341,8 +345,14 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
                     scale: spot.scale,
                     collide: rule.collide,
                     shadow: rule.shadow,
-                    lean: rule.lean,
-                    sink: rule.sink * spot.scale,
+                    lean: if rule.floats { 0.0 } else { rule.lean },
+                    // A floating spot is lifted (a negative sink) to the
+                    // water's surface.
+                    sink: if rule.floats {
+                        -water_depth(ground, at / cell).unwrap_or(0.0)
+                    } else {
+                        rule.sink * spot.scale
+                    },
                 });
             }
         }
@@ -479,6 +489,23 @@ impl Spots {
     }
 }
 
+/// Units of water over the ground at `grid` (samples from the terrain's
+/// corner), the deeper of the terrain's own and the cell's painted water,
+/// or `None` if it's dry.
+fn water_depth(ground: &Ground, grid: Vec2) -> Option<f32> {
+    let data = ground.data;
+    let placement = &ground.placement;
+    let floor = placement.world_y(data.height_at(grid.x, grid.y));
+    let painted = data
+        .water_at(grid.x.max(0.0) as usize, grid.y.max(0.0) as usize)
+        .map(|level| placement.world_y(level));
+    let top = match (ground.water, painted) {
+        (Some(a), Some(b)) => a.max(b),
+        (a, b) => a.or(b)?,
+    };
+    (top > floor).then_some(top - floor)
+}
+
 /// 0 to 1: how well `rule` likes the ground at `at` (units from the
 /// terrain's corner): 0 off the terrain, over a hole, under water it may
 /// not stand in,
@@ -499,10 +526,8 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
         return 0.0;
     }
     let height = data.height_at(grid.x, grid.y);
-    if let Some(level) = ground.water
-        && !rule.underwater
-        && placement.world_y(height) < level
-    {
+    let wet = water_depth(ground, grid).is_some();
+    if (rule.floats && !wet) || (wet && !rule.underwater && !rule.floats) {
         return 0.0;
     }
     let (nx, nz) = (
@@ -675,6 +700,7 @@ impl TerrainScatter {
             for cx in 0..chunks_x {
                 fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
                 fingerprint = mix_in(fingerprint, data.chunk_paint_version(cx, cz));
+                fingerprint = mix_in(fingerprint, data.chunk_water_version(cx, cz));
             }
         }
         if self.seen.get(&terrain) == Some(&fingerprint) {
@@ -730,6 +756,7 @@ impl TerrainScatter {
                     for x in cx.saturating_sub(ring)..=(cx + ring).min(chunks_x - 1) {
                         key = mix_in(key, data.chunk_height_version(x, z));
                         key = mix_in(key, data.chunk_paint_version(x, z));
+                        key = mix_in(key, data.chunk_water_version(x, z));
                     }
                 }
                 let key = key.max(1);
@@ -762,6 +789,7 @@ impl TerrainScatter {
                 for cx in 0..chunks_x {
                     fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
                     fingerprint = mix_in(fingerprint, data.chunk_paint_version(cx, cz));
+                    fingerprint = mix_in(fingerprint, data.chunk_water_version(cx, cz));
                 }
             }
             self.seen.insert(terrain, fingerprint);

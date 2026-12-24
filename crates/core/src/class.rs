@@ -3585,6 +3585,9 @@ impl ClassName {
                 ("AvoidRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
+                // Whether it floats: it places only on water (the
+                // terrain's or painted), on the surface, such as duckweed.
+                ("Floats", Value::Bool(false)),
                 // Each is turned round its up a random number of degrees
                 // between these and scaled between these.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),
@@ -3749,6 +3752,26 @@ impl ClassName {
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
+                // What stands along its edges (road_props): a Barrier
+                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (Both, Right or Left, going from the Spline's first
+                // point), and a concrete barrier down the middle.
+                ("Barrier", enum_item("TerrainPathBarrier", "None")),
+                ("BarrierSides", enum_item("TerrainPathSides", "Both")),
+                ("MedianBarrier", Value::Bool(false)),
+                // StreetLights (None, Arm or Lantern) on StreetLightSides
+                // (Both, Right, Left or Staggered), StreetLightSpacing units
+                // apart, shining StreetLightColor.
+                ("StreetLights", enum_item("TerrainPathLights", "None")),
+                ("StreetLightSides", enum_item("TerrainPathSides", "Both")),
+                ("StreetLightSpacing", Value::Number(90.0)),
+                (
+                    "StreetLightColor",
+                    Value::Color3(Color3::new(1.0, 0.87, 0.7)),
+                ),
+                // On, a concrete wall holds the ground back wherever it
+                // stands higher than the road beside it.
+                ("RetainingWalls", Value::Bool(false)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

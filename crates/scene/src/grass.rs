@@ -124,7 +124,8 @@ fn cover(
     let height = data.height(x as isize, z as isize);
     let y = placement.world_y(height);
     if !rules.underwater {
-        let painted = data.water_at(x, z);
+        // Painted levels are in the heights' units, like the samples.
+        let painted = data.water_at(x, z).map(|level| placement.world_y(level));
         let level = match (rules.water, painted) {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
@@ -580,6 +581,39 @@ mod tests {
         let drowned = fields(&world, terrain, &mut cache);
         assert_ne!(drowned[0].ground.key, first);
         assert!(drowned[0].ground.samples.iter().all(|s| s[1] == 0.0));
+    }
+
+    #[test]
+    fn no_grass_grows_under_painted_water_unless_it_may() {
+        let (mut world, terrain) = terrain_world();
+        // Up in the air, so heights and world heights differ.
+        world
+            .set_property(
+                terrain,
+                "Position",
+                Value::Vector3(Vector3::new(0.0, 30.0, 0.0)),
+            )
+            .unwrap();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        let size_x = world.terrain(terrain).unwrap().size().0;
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            // A little above the flat ground, in the heights' units.
+            let level = data.height(10, 10) + 0.01;
+            let rect = axcenity_core::SampleRect::new(10, 10, 11, 11);
+            data.water_mut_in(rect)[10 * size_x + 10] = level;
+        }
+        let mut cache = GrassCache::default();
+        let wet = fields(&world, terrain, &mut cache);
+        let samples = &wet[0].ground.samples;
+        assert_eq!(samples[10 * size_x + 10][1], 0.0, "under the pond");
+        assert_eq!(samples.iter().filter(|s| s[1] == 0.0).count(), 1);
+        world
+            .set_property(layer, "Underwater", Value::Bool(true))
+            .unwrap();
+        let reeds = fields(&world, terrain, &mut cache);
+        assert!(reeds[0].ground.samples.iter().all(|s| s[1] == 1.0));
     }
 
     #[test]

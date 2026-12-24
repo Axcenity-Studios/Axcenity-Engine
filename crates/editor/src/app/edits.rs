@@ -96,6 +96,10 @@ impl EditorApp {
         if !self.bring_in_named_asset(&edit) {
             return;
         }
+        if let Edit::WeatherPreset(name) = edit {
+            self.use_weather_preset(id, name);
+            return;
+        }
         let Some(instance) = shown(&self.world, &self.play).get(id) else {
             return;
         };
@@ -198,6 +202,8 @@ impl EditorApp {
                 self.use_time_of_day_sky();
                 return;
             }
+            // Done above, before the instance is looked up.
+            Edit::WeatherPreset(_) => return,
             Edit::OpenSourceFile => {
                 self.open_script_instance(id);
                 return;
@@ -1599,6 +1605,41 @@ impl EditorApp {
         }
     }
 
+    /// Sets the Weather `id` to the weather preset `name` and the
+    /// Workspace's wind to its wind, as one undo step of its own.
+    fn use_weather_preset(&mut self, id: InstanceId, name: &str) {
+        let (Some(values), Some(preset)) = (
+            crate::properties::weather_preset_values(name),
+            axcenity_core::weather::weather_preset(name),
+        ) else {
+            return;
+        };
+        let Some(weather) = shown(&self.world, &self.play).get(id) else {
+            return;
+        };
+        let label = format!("Use preset {name} of {}", weather.name());
+        let [x, y, z] = preset.wind;
+        let edits = vec![
+            (
+                id,
+                values
+                    .into_iter()
+                    .map(|(name, value)| Edit::Property(name, value))
+                    .collect(),
+            ),
+            (
+                self.world.workspace(),
+                vec![Edit::Property(
+                    "GlobalWind",
+                    Value::Vector3(axcenity_core::Vector3::new(x, y, z)),
+                )],
+            ),
+        ];
+        self.history.seal();
+        self.change_many(Field::Property("Precipitation"), label, edits);
+        self.history.seal();
+    }
+
     pub(super) fn change(&mut self, id: InstanceId, key: Field, label: String, edits: Vec<Edit>) {
         if self.play.is_some() {
             self.change_in_play(id, edits);
@@ -1965,6 +2006,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         }
         // Turned into a property edit, or done, by `apply`.
         Edit::Adjust { .. }
+        | Edit::WeatherPreset(_)
         | Edit::PickTexture(_)
         | Edit::PickGradingFile(_)
         | Edit::PickAudio
