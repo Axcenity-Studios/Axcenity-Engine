@@ -9,7 +9,7 @@ use glam::{Vec2, Vec3};
 use super::canvas::{Canvas, GroundKind, Grounds, around, fbm, smooth, srgb};
 use super::shapes::{
     Outline, Stone, can, lay_pebbles, leaf, leaf_palette, scatter_stones, scrap, shards, stone,
-    stone_palette, twig, tyre_shred, weathered,
+    stone_palette, stones_from, twig, tyre_shred, weathered,
 };
 use crate::rng::Rng;
 
@@ -143,6 +143,10 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
     let mouth = rng.range(0.28, 0.36) * w;
     let reach = rng.range(0.5, 0.75) * h;
     let tracks = rng.unit() < 0.8;
+    // Most cars turn one way coming off (to the town, say), dragging the
+    // gravel round with them: the fan swings and spreads that way.
+    let turn = if rng.unit() < 0.5 { -1.0 } else { 1.0 } * rng.range(0.6, 1.0);
+    let swing = |t: f32| turn * 0.28 * w * smooth(0.0, 1.0, t).powf(1.4);
     let ragged = canvas.noise(0.4, 3);
     let clumps = canvas.noise(0.2, 3);
     let along = canvas.noise_along(0.25, 3, 4.0, std::f32::consts::FRAC_PI_2);
@@ -152,9 +156,19 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
         .map(|i| {
             let p = canvas.at(i);
             let t = p.y / reach;
-            // Lobed and ragged at its sides, rounded where it starts.
-            let half = (mouth * (0.85 + 0.75 * t.min(1.2)) * (0.75 + 0.5 * ragged[i])).min(0.4 * w);
-            let across = (p.x - middle).abs() / half;
+            // Lobed and ragged at its sides, rounded where it starts,
+            // swinging round and spreading further on the side the cars
+            // turn to.
+            let centre = middle + swing(t);
+            let off = p.x - centre;
+            let wide = if off * turn > 0.0 {
+                1.0 + 0.6 * t.min(1.0)
+            } else {
+                0.9
+            };
+            let half = (mouth * (0.85 + 0.75 * t.min(1.2)) * wide * (0.75 + 0.5 * ragged[i]))
+                .min(0.45 * w);
+            let across = off.abs() / half;
             // Thickest where the wheels came off the dirt, thinning fast.
             let body = (-2.4 * t.powf(0.9)).exp()
                 * smooth(1.0, 0.4, across)
@@ -166,7 +180,7 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
                     .iter()
                     .map(|side| {
                         let drift = 0.12 * (fbm(p.y / 1.2, *side, 2, wobble) - 0.5) * 2.0;
-                        let at = middle + side * (0.775 + 0.06 * t) + drift;
+                        let at = middle + swing(t) + side * (0.775 + 0.06 * t) + drift;
                         smooth(1.0, 0.25, (p.x - at).abs() / 0.16)
                     })
                     .fold(0.0, f32::max)
@@ -188,7 +202,8 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
         canvas.stain(i, 0.65 * smooth(0.0, 0.25, *a), srgb(124, 108, 86));
     }
     sand(canvas, grounds, &amount, GroundKind::Asphalt);
-    let palette = stone_palette();
+    // The dirt road's own stones.
+    let palette = stones_from(grounds, GroundKind::Gravel, &mut rng);
     let grid = canvas.grid();
     let count = 4500 + rng.below(2000);
     scatter_stones(
@@ -299,12 +314,22 @@ fn against_curb(canvas: &mut Canvas, rng: &mut Rng, reach: (f32, f32)) -> Vec<f3
     let seed = rng.next();
     let fray = canvas.noise(0.08, 4);
     let (lo, hi) = reach;
+    let w = canvas.width_m();
+    // It tapers off towards both ends, each its own way, rather than
+    // stopping at the picture's edge, and thins out here and there along
+    // the curb where the water ran faster.
+    let tapers = [rng.range(0.2, 0.45) * w, rng.range(0.2, 0.45) * w];
+    let thin_seed = rng.next();
     (0..canvas.w * canvas.h)
         .map(|i| {
             let p = canvas.at(i);
-            let far = lo + (hi - lo) * fbm(p.x / 0.6, 0.0, 3, seed);
+            let ragged = 0.15 * w * (fbm(p.y / 0.2, 7.0, 2, seed ^ 3) - 0.5);
+            let ends =
+                smooth(0.0, tapers[0], p.x + ragged) * smooth(w, w - tapers[1], p.x - ragged);
+            let thin = 0.45 + 0.55 * smooth(0.25, 0.6, fbm(p.x / 1.2, 0.0, 2, thin_seed));
+            let far = (lo + (hi - lo) * fbm(p.x / 0.6, 0.0, 3, seed)) * ends.powf(0.6) * thin;
             let t = p.y / far.max(0.01) + (fray[i] - 0.5) * 0.5;
-            smooth(1.0, 0.0, t).powf(0.8)
+            smooth(1.0, 0.0, t).powf(0.8) * smooth(0.0, 0.3, ends)
         })
         .collect()
 }

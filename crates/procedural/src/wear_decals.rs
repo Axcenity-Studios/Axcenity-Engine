@@ -361,7 +361,9 @@ impl WearDecal {
             color: path("color.png"),
             normal: path("normal.jpg"),
             roughness: path("roughness.jpg"),
-            height: path("height.jpg"),
+            // Lossless: a JPEG's 8-pixel blocks stepped the edges of
+            // cracks and holes in the parallax.
+            height: path("height.png"),
             bank: self.bank_field().map(|field| {
                 path(if field == bank::PATCH {
                     "raised.glb"
@@ -554,13 +556,16 @@ impl WearDecal {
         // Drifts at their own size (real leaves, 5 to 12 cm), overlapping
         // into a heap along the curb (the top edge): each drift's far side
         // tucks in under the curb, its near side spills onto the road.
-        let mut along = -length / 2.0 + LITTER_ACROSS * 0.4;
-        while along < length / 2.0 - LITTER_ACROSS * 0.4 {
-            if rng.unit() < 0.85 {
-                let size = scale * rng.range(0.85, 1.15);
+        let mut along = -length / 2.0 + LITTER_ACROSS * 0.4 * scale;
+        while along < length / 2.0 - LITTER_ACROSS * 0.4 * scale {
+            // Fewer and smaller towards the ends, as the pile tapers.
+            let end = 1.0 - along.abs() / (length / 2.0);
+            let taper = (end / 0.35).clamp(0.0, 1.0);
+            if rng.unit() < 0.25 + 0.6 * taper {
+                let size = scale * rng.range(0.85, 1.15) * (0.55 + 0.45 * taper);
                 let half = LITTER_ACROSS * size / 2.0;
                 // How far it reaches out from the curb.
-                let reach = depth * rng.range(0.35, 0.75);
+                let reach = depth * rng.range(0.35, 0.75) * (0.6 + 0.4 * taper);
                 props.push(WearProp {
                     model: LEAF_LITTER.to_owned(),
                     along: along + rng.range(-0.15, 0.15) * LITTER_ACROSS,
@@ -648,7 +653,9 @@ impl WearDecal {
             WearDecal::WhiteLine => markings::lane_line(&mut canvas, grounds, depth, false),
             WearDecal::YellowLine => markings::lane_line(&mut canvas, grounds, depth, true),
             WearDecal::Crosswalk => markings::crosswalk(&mut canvas, grounds, depth),
-            WearDecal::GhostLine => markings::ghost_line(&mut canvas, grounds, depth),
+            WearDecal::GhostLine => {
+                markings::ghost_line(&mut canvas, grounds, depth, ghost_dashed(seed))
+            }
             WearDecal::SkidMarks => markings::skid_marks(&mut canvas, grounds),
             WearDecal::WheelRuts => markings::wheel_ruts(&mut canvas, grounds, depth),
             WearDecal::BendSkids => markings::bend_skids(&mut canvas, grounds),
@@ -1122,7 +1129,10 @@ pub fn wear_along(
                         break;
                     }
                     let start = distance;
-                    distance += length * rng.range(0.9, 1.3);
+                    // Each tapers off at its ends, so they overlap a
+                    // little into longer piles, with bare curb between
+                    // some.
+                    distance += length * rng.range(0.65, 1.3);
                     if rng.unit() >= amount {
                         continue;
                     }
@@ -1374,6 +1384,17 @@ pub fn downspout_stains(spouts: &[(Vec3, Vec3)], amount: f32, seed: u64) -> Vec<
     placed
 }
 
+/// Metres from one dash of an old dashed line to the next (a 3 m dash and
+/// a 9 m gap), and how long its dash is.
+const DASH_PERIOD: f32 = 12.0;
+pub(super) const GHOST_DASH: f32 = 3.0;
+
+/// Whether the ghost line look `seed` is of an old dashed line (two in
+/// five): a dash with square ends, rather than a stretch of solid line.
+pub fn ghost_dashed(seed: u32) -> bool {
+    Rng::new(u64::from(seed), 0x6a57).unit() < 0.4
+}
+
 /// Metres a re-striped road's old line lay from one of its lines now,
 /// at least and at most, and how long a stretch of it is left.
 const GHOST_SHIFT: (f32, f32) = (0.4, 1.2);
@@ -1425,6 +1446,7 @@ pub fn ghost_lines(
             continue;
         }
         let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+        let dashed = ghost_dashed(look);
         let runs = 1 + rng.below(3);
         for _ in 0..runs {
             let run = rng.range(GHOST_RUN.0, GHOST_RUN.1) * UNITS_A_METRE;
@@ -1451,9 +1473,15 @@ pub fn ghost_lines(
                         scale: 1.0,
                     });
                 }
-                // Overlapping (each fades at its ends), closer round a
-                // curve, as each piece is straight.
-                distance += (RUT_TURN * 0.5 / turn.max(1e-4)).clamp(0.3 * length, 0.75 * length);
+                distance += if dashed {
+                    // An old dashed line's dashes, each its own piece
+                    // with square ends, the gaps between plain road.
+                    DASH_PERIOD * UNITS_A_METRE
+                } else {
+                    // Overlapping (each fades at its ends), closer round
+                    // a curve, as each piece is straight.
+                    (RUT_TURN * 0.5 / turn.max(1e-4)).clamp(0.3 * length, 0.75 * length)
+                };
             }
         }
     }
@@ -1532,13 +1560,17 @@ const SHARP_BEND: f32 = 30.0;
 const BEND_SPAN: f32 = 6.0;
 /// Radians a bend's skids turn from one straight piece to the next.
 const BEND_STEP: f32 = 0.05;
+/// How long one car's slide is, at least and at most, in pieces.
+const SLIDE: (f32, f32) = (1.0, 2.2);
 
 /// Skids round the sharp bends of a road through `line`, its lanes'
 /// middles `lanes` units out from its centre, each `lane_width` wide:
-/// down some of a bend's lanes, a chain of [`WearDecal::BendSkids`]
-/// following the curve from a little before it to just after, drifting
-/// out towards the bend's outside through its middle, as a car does that
-/// took it too fast. More of the bends have them, in more lanes, the more
+/// down some of a bend's lanes, a few cars' short slides somewhere from
+/// a little before it to just after, each a short chain of
+/// [`WearDecal::BendSkids`] on its own line, drifting out towards the
+/// bend's outside through its middle, as a car does that took it too
+/// fast; they cross and overlap, and most of the bend stays clean. More
+/// of the bends have them, in more lanes and more slides, the more
 /// `amount` (0 to 1). The same `seed` gives the same skids.
 pub fn bend_skids(
     line: &[Vec3],
@@ -1604,40 +1636,50 @@ pub fn bend_skids(
             if lane != first && rng.unit() >= 0.15 + 0.3 * amount {
                 continue;
             }
-            // One car's skids: the same look all the way round.
-            let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
-            let (first_at, last_at) = (
-                from + length / 2.0,
-                (to - length / 2.0).max(from + length / 2.0),
-            );
-            let mut distance = first_at;
-            loop {
-                let (at, along) = point_along(line, &lengths, distance);
-                let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
-                let up = right.cross(along).normalize_or(Vec3::Y);
-                // Out towards the bend's outside (left when it turns
-                // right), most through its middle.
-                let through = ((distance - from) / (to - from).max(1e-3)).clamp(0.0, 1.0);
-                let drift = 0.25 * lane_width * (std::f32::consts::PI * through).sin();
-                let outside = right * -way;
-                placed.push(PlacedWear {
-                    decal,
-                    seed: look,
-                    position: at + right * middle + outside * drift,
-                    // The picture's top (its darker, outer tyre) lies to
-                    // the right of its width: turned to the outside.
-                    orientation: orientation_on(up, along * -way),
-                    scale: 1.0,
-                });
-                if distance >= last_at {
-                    break;
+            // A few cars' short slides, each somewhere round the bend on
+            // its own line, so they cross and overlap and most of the
+            // bend stays clean.
+            let slides = 1 + rng.below(2 + (2.0 * amount).round() as usize);
+            for _ in 0..slides {
+                let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+                let run = rng.range(SLIDE.0, SLIDE.1) * length;
+                let start = rng.range(from, (to - run).max(from));
+                let (first_at, last_at) = (
+                    start + length / 2.0,
+                    (start + run - length / 2.0).max(start + length / 2.0),
+                );
+                // Its own line, a little in or (more often) out.
+                let shift = rng.range(-0.05, 0.2) * lane_width;
+                let mut distance = first_at;
+                loop {
+                    let (at, along) = point_along(line, &lengths, distance.min(total));
+                    let right = along.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
+                    let up = right.cross(along).normalize_or(Vec3::Y);
+                    // Out towards the bend's outside (left when it turns
+                    // right), most through its middle.
+                    let through = ((distance - from) / (to - from).max(1e-3)).clamp(0.0, 1.0);
+                    let drift = 0.25 * lane_width * (std::f32::consts::PI * through).sin();
+                    let outside = right * -way;
+                    placed.push(PlacedWear {
+                        decal,
+                        seed: look,
+                        position: at + right * middle + outside * (drift + shift),
+                        // The picture's top (its darker, outer tyre) lies
+                        // to the right of its width: turned to the
+                        // outside.
+                        orientation: orientation_on(up, along * -way),
+                        scale: 1.0,
+                    });
+                    if distance >= last_at {
+                        break;
+                    }
+                    // Each piece is straight, so the tighter the curve
+                    // the closer they lie, turning no more than about 3
+                    // degrees from one to the next.
+                    let tight = turn_at(distance).abs().max(1e-4);
+                    let step = (BEND_STEP / tight).clamp(0.15 * length, 0.6 * length);
+                    distance = (distance + step).min(last_at);
                 }
-                // Each piece is straight, so the tighter the curve the
-                // closer they lie, turning no more than about 3 degrees
-                // from one to the next.
-                let tight = turn_at(distance).abs().max(1e-4);
-                let step = (BEND_STEP / tight).clamp(0.15 * length, 0.6 * length);
-                distance = (distance + step).min(last_at);
             }
         }
     }
@@ -1989,8 +2031,11 @@ mod tests {
             let (width_along, normal) = wear.axes();
             assert!(width_along.x.abs() > 0.99 && normal.y > 0.99);
         }
-        // Each ghost runs on for a stretch: its pieces overlap.
-        let one = seeds.iter().find(|g| g.len() >= 3).expect("a long ghost");
+        // An old solid line runs on for a stretch: its pieces overlap.
+        let one = seeds
+            .iter()
+            .find(|g| g.len() >= 3 && !ghost_dashed(g[0].seed))
+            .expect("a long ghost");
         let mut xs: Vec<f32> = one
             .iter()
             .filter(|w| w.position.z == one[0].position.z)
@@ -1998,6 +2043,25 @@ mod tests {
             .collect();
         xs.sort_by(f32::total_cmp);
         assert!(xs.windows(2).any(|p| p[1] - p[0] < 4.0 * UNITS_A_METRE));
+        // An old dashed line's square-ended dashes lie a dash and a gap
+        // apart, plain road between them.
+        let dashed = seeds
+            .iter()
+            .flatten()
+            .filter(|w| ghost_dashed(w.seed))
+            .collect::<Vec<_>>();
+        assert!(!dashed.is_empty());
+        let first = dashed[0];
+        let mut xs: Vec<f32> = dashed
+            .iter()
+            .filter(|w| w.position.z == first.position.z && w.seed == first.seed)
+            .map(|w| w.position.x)
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        for pair in xs.windows(2) {
+            let gap = pair[1] - pair[0];
+            assert!(gap < 1e-3 || gap > (DASH_PERIOD - 0.01) * UNITS_A_METRE, "{xs:?}");
+        }
         // The same seed, the same ghosts; unworn, none.
         assert_eq!(seeds[3], ghost_lines(&line, &lines, 9.0, 0.6, 3));
         assert!((0..40).all(|seed| ghost_lines(&line, &lines, 9.0, 0.0, seed).is_empty()));
@@ -2180,7 +2244,7 @@ mod tests {
             let out = wear.position - centre;
             let reach = out.length();
             assert!(
-                reach > radius - 5.0 - 0.1 && reach < radius + 5.0 + 2.6,
+                reach > radius - 5.0 - 0.6 && reach < radius + 5.0 + 4.6,
                 "{} {reach}",
                 wear.position
             );
@@ -2199,6 +2263,37 @@ mod tests {
                 "{width_along} at {}",
                 wear.position
             );
+        }
+        // Short slides, not a band round the whole bend: down each lane
+        // most of it stays clean.
+        let bend = radius * std::f32::consts::FRAC_PI_2 + 6.0 * UNITS_A_METRE;
+        let [length, _] = WearDecal::BendSkids.size();
+        for seed in 0..6 {
+            let skids = bend_skids(&line, &lanes, 10.0, 1.0, seed);
+            for middle in lanes {
+                // Angles round the bend each piece covers, merged.
+                let mut spans: Vec<(f32, f32)> = skids
+                    .iter()
+                    .filter(|w| ((w.position - centre).length() - (radius - middle)).abs() < 4.0)
+                    .map(|w| {
+                        let out = w.position - centre;
+                        let r = out.length();
+                        let angle = out.x.atan2(-out.z);
+                        (angle - length / 2.0 / r, angle + length / 2.0 / r)
+                    })
+                    .collect();
+                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut covered = 0.0;
+                let mut reach = f32::MIN;
+                for (from, to) in spans {
+                    covered += (to - from.max(reach)).max(0.0);
+                    reach = reach.max(to);
+                }
+                assert!(
+                    covered * (radius - middle) < 0.6 * bend,
+                    "{seed} {middle} {covered}"
+                );
+            }
         }
         // Down a straight, no skids; the same seed, the same skids.
         let straight = [Vec3::new(-100.0, 0.0, 0.0), Vec3::new(100.0, 0.0, 0.0)];
@@ -2621,7 +2716,7 @@ mod tests {
         let decal = world.get(id).unwrap();
         assert_eq!(
             decal.property("HeightMap").and_then(Value::as_str),
-            Some("assets/decals/SealedPatch-00000007_height.jpg")
+            Some("assets/decals/SealedPatch-00000007_height.png")
         );
         let size = decal.property("Size").and_then(Value::as_vector3).unwrap();
         // 1.8 m, twice over.

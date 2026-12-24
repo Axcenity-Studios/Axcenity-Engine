@@ -43,7 +43,8 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, gravel_fans, stop_drips, wear_along, wheel_paths,
+    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, gravel_fans, stop_drips, wear_along,
+    wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 

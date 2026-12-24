@@ -141,14 +141,18 @@ fn grounds() -> &'static Grounds {
 }
 
 /// `maps`' four files, encoded: the colour as a PNG with its alpha, the
-/// rest as JPEGs.
+/// height as a PNG too (a JPEG's blocks step the parallax at a crack's
+/// edge), the normal and roughness as JPEGs.
 fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
     use image::ImageEncoder;
     let (w, h) = (maps.width, maps.height);
-    let mut color = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut color)
-        .write_image(&maps.color.concat(), w, h, image::ExtendedColorType::Rgba8)
-        .map_err(|err| err.to_string())?;
+    let png = |raw: &[u8], kind: image::ExtendedColorType| {
+        let mut out = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut out)
+            .write_image(raw, w, h, kind)
+            .map_err(|err| err.to_string())?;
+        Ok::<_, String>(out)
+    };
     let jpeg = |raw: &[u8], kind: image::ExtendedColorType| {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
@@ -157,10 +161,10 @@ fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
         Ok::<_, String>(out)
     };
     Ok([
-        color,
+        png(&maps.color.concat(), image::ExtendedColorType::Rgba8)?,
         jpeg(&maps.normal.concat(), image::ExtendedColorType::Rgb8)?,
         jpeg(&maps.roughness, image::ExtendedColorType::L8)?,
-        jpeg(&maps.height_map, image::ExtendedColorType::L8)?,
+        png(&maps.height_map, image::ExtendedColorType::L8)?,
     ])
 }
 

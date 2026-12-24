@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Broken-up bend skids, tapering curb piles, dashed old lines, crisper pothole edges"
+details = "Skids round a sharp bend are now a few cars' short, thin slides that cross and overlap, broken where the tyres gripped again, and most of the bend stays clean. Leaves, gravel and litter against a curb taper off at both ends and thin out along it, so they no longer end in straight cuts. An old line ground off a re-striped road is now sometimes the square-ended dashes of an old dashed line, and all of them are less pale with their grooves showing. A gravel spill from a dirt road swings and spreads the way most cars turn, and its stones are that road's own colours. Close up, the edges of cracks and potholes are no longer stair-stepped or broken into dashes: a decal's height map is saved without loss, and the depth is traced more finely near the camera."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

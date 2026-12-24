@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
-use super::canvas::{Canvas, along_path, around, smooth, srgb, wander_path};
+use super::canvas::{Canvas, GroundKind, Grounds, along_path, around, smooth, srgb, wander_path};
 use crate::rng::Rng;
 
 /// A ragged outline: how far out it reaches at `angle`, as a share of its
@@ -202,6 +202,31 @@ pub(super) fn stone_palette() -> [Vec3; 6] {
         srgb(140, 120, 100),
         srgb(170, 166, 158),
     ]
+}
+
+/// Six stone colours taken from `kind`'s ground photo (where its stones
+/// stand highest, so their tops rather than the gaps between), each a
+/// little lighter or darker: so gravel carried off a dirt road is that
+/// road's own stones. A plain grey stone palette without a photo.
+pub(super) fn stones_from(grounds: &Grounds, kind: GroundKind, rng: &mut Rng) -> [Vec3; 6] {
+    let ground = grounds.get(kind);
+    let mut samples: Vec<(f32, Vec3)> = (0..96)
+        .map(|_| {
+            let at = Vec2::new(rng.range(0.0, 2.0), rng.range(0.0, 2.0));
+            let g = ground.read(at);
+            (g.height, g.color)
+        })
+        .collect();
+    samples.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let tops: Vec<Vec3> = samples.iter().take(24).map(|s| s.1).collect();
+    let spread = tops
+        .iter()
+        .map(|c| c.max_element() - c.min_element())
+        .sum::<f32>();
+    if tops.is_empty() || (spread == 0.0 && tops.iter().all(|c| *c == tops[0])) {
+        return stone_palette();
+    }
+    std::array::from_fn(|k| tops[(k * 4) % tops.len()] * rng.range(0.8, 1.1))
 }
 
 /// A fallen leaf, `length` metres from stalk to tip.

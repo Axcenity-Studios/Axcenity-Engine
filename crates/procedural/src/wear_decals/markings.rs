@@ -5,6 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
+use super::GHOST_DASH;
 use super::canvas::{
     Canvas, GroundKind, Grounds, along_path, cells, fbm, smooth, srgb, wander_path,
 };
@@ -171,7 +172,7 @@ pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, ye
 /// line's edges still showing through. Single or double, white or yellow,
 /// it runs the decal's whole width and fades at both ends, so a road
 /// chains it.
-pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, dashed: bool) {
     let mut rng = Rng::new(canvas.salt(), 28);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let (w, h) = (canvas.width_m(), canvas.height_m());
@@ -198,10 +199,19 @@ pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
     let remnant = canvas.noise(0.015, 3);
     let patchy = canvas.noise_along(0.35, 3, 3.0, 0.0);
     let grit = canvas.noise(0.005, 2);
+    // A dash's ends: square, where the paint stopped, a little ragged.
+    let (dash_from, dash_to) = (w / 2.0 - GHOST_DASH / 2.0, w / 2.0 + GHOST_DASH / 2.0);
     for i in 0..canvas.w * canvas.h {
         let p = canvas.at(i);
-        // Faded in and out over the ends, so neighbours overlap smoothly.
-        let ends = smooth(0.0, 0.8, p.x) * smooth(w, w - 0.8, p.x);
+        let ends = if dashed {
+            let rag = 0.01 * (grit[i] - 0.5) + 0.015 * (patchy[i] - 0.5);
+            smooth(dash_from - 0.01, dash_from + 0.01, p.x + rag)
+                * smooth(dash_to + 0.01, dash_to - 0.01, p.x - rag)
+        } else {
+            // Faded in and out over the ends, so neighbours overlap
+            // smoothly.
+            smooth(0.0, 0.8, p.x) * smooth(w, w - 0.8, p.x)
+        };
         if ends <= 0.0 {
             continue;
         }
@@ -230,11 +240,12 @@ pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
                 canvas.paint(i, 0.45 * through, old, 0.55);
             }
         } else {
-            // Ground off: the dark binder gone, pale and rough.
+            // Ground off: the dark binder gone, paler and rough (not a
+            // flat pale sticker: its grooves and cut stones show).
             canvas.paint(
                 i,
-                (0.6 * inside * patch).min(0.75),
-                srgb(124, 121, 116),
+                (0.5 * inside * patch).min(0.65),
+                srgb(114, 111, 106),
                 0.85,
             );
             canvas.detail[i] *= 1.0 - 0.3 * inside;
@@ -391,20 +402,19 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
 /// Metres between a car's left and right tyres, as its skids lie.
 const TRACK: f32 = 1.55;
 
-/// A car's tyres sliding wide round a bend: two broad, scuffed bands of
-/// rubber a car's track apart, striped across at a slant by the tread
-/// scraping sideways, the outer tyre's (the picture's top, carrying the
-/// car's weight) darker, with a crisp outer edge and a feathered inner
-/// one. They run the decal's whole width, fading in and out at its ends,
-/// so a bend's skids chain from one to the next.
+/// A car's tyres sliding wide round a bend: two thin, scuffed lines of
+/// rubber a car's track apart (sometimes two where the tread's ribs bit),
+/// broken where the tyres gripped again for a moment, striped across at
+/// a slant by the tread scraping sideways, the outer tyre's (the
+/// picture's top, carrying the car's weight) darker, with a crisp outer
+/// edge and a feathered inner one. They fade in and out at the decal's
+/// ends, so a slide's few pieces chain.
 pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
     let mut rng = Rng::new(canvas.salt(), 27);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let (w, h) = (canvas.width_m(), canvas.height_m());
     let middle = h / 2.0;
-    // How hard this car slid. A bend chains the same look piece after
-    // piece, so it varies only a little down its length (more would
-    // repeat as dashes).
+    // How hard this car slid.
     let hard = rng.range(0.6, 1.0);
     let patchy = canvas.noise_along(0.25, 3, 2.0, 0.0);
     let scuffs = canvas.noise(0.05, 2);
@@ -416,6 +426,9 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
         slant: f32,
         spacing: f32,
         seed: u64,
+        // Where the tyre gripped again for a moment: plain road.
+        gaps: Vec<f32>,
+        cut: f32,
     }
     let mut tracks = Vec::new();
     // Now and then a second car's fainter pair beside the first.
@@ -426,14 +439,28 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
         // The tread scrapes sideways, so its stripes cross the band.
         let slant = rng.range(0.45, 0.8);
         for (outer, side) in [(true, -1.0f32), (false, 1.0)] {
-            tracks.push(Track {
-                centre: middle + side * TRACK / 2.0 + shift + rng.range(-0.015, 0.015),
-                half: rng.range(0.11, 0.17),
-                dark: faint * hard * if outer { 1.0 } else { rng.range(0.5, 0.7) },
-                slant: slant + rng.range(-0.08, 0.08),
-                spacing: rng.range(0.03, 0.05),
-                seed: rng.next(),
-            });
+            // A thin line, or two where the tread's ribs bit hardest.
+            let ribs = 1 + usize::from(rng.unit() < 0.4);
+            for rib in 0..ribs {
+                let apart = if rib == 0 {
+                    0.0
+                } else {
+                    rng.range(0.07, 0.12) * side
+                };
+                tracks.push(Track {
+                    centre: middle + side * TRACK / 2.0 + shift + apart + rng.range(-0.015, 0.015),
+                    half: rng.range(0.05, 0.09) * if rib == 0 { 1.0 } else { 0.7 },
+                    dark: faint
+                        * hard
+                        * if outer { 1.0 } else { rng.range(0.5, 0.7) }
+                        * if rib == 0 { 1.0 } else { 0.7 },
+                    slant: slant + rng.range(-0.08, 0.08),
+                    spacing: rng.range(0.03, 0.05),
+                    seed: rng.next(),
+                    gaps: canvas.noise_along(0.3, 2, 3.0, 0.0),
+                    cut: rng.range(0.3, 0.45),
+                });
+            }
         }
     }
     let oil = canvas.noise_along(0.3, 3, 5.0, 0.0);
@@ -466,10 +493,12 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
             let phase = (p.x * cos + p.y * sin) / track.spacing
                 + 2.0 * fbm(p.x / 0.3, p.y / 0.3, 2, track.seed ^ 1);
             let stripe = 0.6 + 0.4 * (phase * TAU).sin().abs().powf(0.6);
+            let broken = smooth(track.cut, track.cut + 0.15, track.gaps[i]);
             let a = track.dark
                 * ends
                 * across
                 * stripe
+                * broken
                 * (0.78 + 0.3 * patchy[i]).min(1.0)
                 * (0.8 + 0.3 * scuffs[i]);
             // Polished glossy where the tread scraped hardest, in its
@@ -478,10 +507,11 @@ pub(super) fn bend_skids(canvas: &mut Canvas, grounds: &Grounds) {
             let polish =
                 smooth(0.85, 0.15, s.abs()) * smooth(0.75, 0.95, stripe) * (0.6 + 0.4 * scuffs[i]);
             let rough = 0.88 - 0.45 * polish;
-            canvas.paint(i, (1.35 * a).min(0.9), rubber_color, rough);
+            canvas.paint(i, (1.6 * a).min(0.85), rubber_color, rough);
             canvas.detail[i] *= 1.0 - 0.45 * a;
             // Rubber dust at its edges: a pale grey matte haze.
-            let fringe = smooth(0.55, 0.95, s.abs()) * track.dark * ends * (0.4 + 0.6 * patchy[i]);
+            let fringe =
+                smooth(0.55, 0.95, s.abs()) * track.dark * ends * broken * (0.4 + 0.6 * patchy[i]);
             canvas.paint(i, 0.12 * fringe, srgb(70, 68, 66), 0.95);
         }
     }

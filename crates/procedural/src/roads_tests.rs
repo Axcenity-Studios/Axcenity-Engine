@@ -1337,6 +1337,7 @@ fn a_worn_road_skids_round_its_sharp_corner_and_only_there() {
     );
     street(&mut world, corner);
     set(&mut world, corner, "Wear", Value::Number(1.0));
+    set(&mut world, corner, "TireWear", Value::Number(1.0));
     Generators::default().update(&mut world, &assets);
     let skids: Vec<Vec3> = made(&world, corner)
         .into_iter()
