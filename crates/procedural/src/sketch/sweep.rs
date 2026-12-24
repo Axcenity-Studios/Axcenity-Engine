@@ -172,7 +172,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
 
 /// A Sweep's solid: a MeshPart named Body along its Spline.
 pub(crate) fn make_sweep(world: &mut World, assets: &Assets, sweep: InstanceId) -> Outcome {
-    let Some(instance) = world.get(sweep) else {
+    let Some(instance) = world.get(sweep).filter(|i| super::is_on(i)) else {
         return (Vec::new(), Vec::new(), None);
     };
     let name = instance.name().to_owned();

@@ -3868,13 +3868,24 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // What it puts up where it meets a bigger road (None, Yield,
+                // Stop, AllWayStop or Signals): a junction gets the more of
+                // what its two roads ask for.
+                (
+                    "JunctionControl",
+                    enum_item("TerrainPathJunctionControl", "None"),
+                ),
+                // Its name on the street name signs over the signals where
+                // it's crossed (when empty, its Spline's name, once renamed).
+                ("StreetName", Value::String(String::new())),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
-                // Mulch or Pavers; cast iron tree grates every
-                // TreeGrateSpacing units in a paver strip (0 for none),
-                // Square or Round (TreeGrateShape);
-                // and, on, curb ramps with yellow tactile pads at its
-                // curbed corners.
+                // Mulch or Pavers; street trees (StreetTree: Maple, Oak,
+                // Birch or Poplar) every TreeGrateSpacing units in it (0
+                // for none), in a paver strip each in a cast iron grate,
+                // Square or Round (TreeGrateShape), and with StripBenches
+                // benches between them; and, on, curb ramps with yellow
+                // tactile pads at its curbed corners.
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
@@ -3882,6 +3893,8 @@ impl ClassName {
                     "TreeGrateShape",
                     enum_item("TerrainPathTreeGrate", "Square"),
                 ),
+                ("StreetTree", enum_item("TerrainPathStreetTree", "Maple")),
+                ("StripBenches", Value::Bool(true)),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
@@ -3896,6 +3909,10 @@ impl ClassName {
                 // gravel and leaves against curbs, a worn dirt trail down
                 // an unpaved path.
                 ("Wear", Value::Number(0.0)),
+                // 0 to 1: how much of that wear tyres leave on asphalt:
+                // worn wheel paths down its lanes and skid marks (1 is
+                // a busy road's, 0 none).
+                ("TireWear", Value::Number(0.5)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
@@ -3938,6 +3955,17 @@ impl ClassName {
                 ("Delineators", enum_item("TerrainPathDelineators", "None")),
                 ("DelineatorSides", enum_item("TerrainPathSides", "Both")),
                 ("DelineatorSpacing", Value::Number(140.0)),
+                // Sign gantries (None, SignBridge across the road or
+                // Cantilever over its right side) GantrySpacing units
+                // apart, each with a catwalk along its front when
+                // GantryCatwalk is on.
+                ("Gantries", enum_item("TerrainPathGantries", "None")),
+                ("GantrySpacing", Value::Number(400.0)),
+                ("GantryCatwalk", Value::Bool(false)),
+                // Mileposts (None, Miles or Tenths) along its right edge,
+                // counting from MilepostStart miles at its line's start.
+                ("Mileposts", enum_item("TerrainPathMileposts", "None")),
+                ("MilepostStart", Value::Number(0.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -4683,6 +4711,9 @@ impl ClassName {
                 ("Backplates", Value::Bool(true)),
                 ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
                 ("PreemptionDetector", Value::Bool(false)),
+                // A street name sign under the mast arm, by the pole, saying
+                // this (none when empty); the heads hang past it.
+                ("StreetName", Value::String(String::new())),
                 // Cycle lights them in turn; the rest flash, go dark or show
                 // Light.
                 ("Mode", enum_item("TrafficSignalMode", "Cycle")),
@@ -6300,8 +6331,9 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The settings a sketch feature or hole sets out copies of itself with
-/// (sketch modeling, stage 4).
+/// The settings every sketch feature and hole shares: the copies it sets
+/// out of itself (sketch modeling, stage 4), its formulas, and whether
+/// it's on (tool comparison stage 9).
 fn pattern_properties() -> Vec<(&'static str, Value)> {
     vec![
         // None, or copies in a Row (each PatternSpacing on from the last),
@@ -6318,6 +6350,9 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         // attributes of this or any ancestor): `Distance = Height * 2`,
         // `Size.X = Width`. "" for none.
         ("Formulas", Value::String(String::new())),
+        // Off, it makes nothing and cuts nothing, as if it weren't there,
+        // and keeps its settings for when it's turned on again.
+        ("Enabled", Value::Bool(true)),
     ]
 }
 

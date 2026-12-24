@@ -102,6 +102,14 @@ TrafficSignal.PreemptionDetector: boolean
 
 If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.
 
+#### StreetName
+
+```luau
+TrafficSignal.StreetName: string
+```
+
+On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.
+
 #### Mode
 
 ```luau

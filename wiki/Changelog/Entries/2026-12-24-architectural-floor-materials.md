@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Floors in the material picker** (`editor` `app/architectural_materials.rs`, `assets/architecture/`), from Paul's 2026-12-24 materials list: thirteen built-in floor materials (light oak, dark walnut and herringbone wood; large porcelain, checkerboard, terracotta, hexagon mosaic and travertine tile; low-pile and loop carpet, polished concrete, garage epoxy, vinyl sheet), baked by `assets/architecture/bake.py` from Poly Haven and ambientCG CC0 sets or drawn there. **Decision:** each material's 1K maps hold one copy at its real size and its material file's `tiling` is `2.8 / size_m`, so it comes out real size on any part's 8-unit TileSize, rather than baking whole repeats into a 2.8 m map as the wall finishes do (sharper, and the size is one number in `LIBRARY`). Light, even materials (carpet, vinyl, porcelain) are tinted by Color instead of shipping each colour. `docs/editor/building.md`.

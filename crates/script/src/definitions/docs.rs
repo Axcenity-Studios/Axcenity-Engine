@@ -4486,7 +4486,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "TreeGrateSpacing",
-        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+        "Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetTree",
+        "The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StripBenches",
+        "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4517,6 +4527,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "Crosswalks",
         "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "JunctionControl",
+        "What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetName",
+        "Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).",
     ),
     (
         ClassName::TerrainPath,
@@ -4587,6 +4607,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "DelineatorSpacing",
         "Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Gantries",
+        "The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantrySpacing",
+        "Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryCatwalk",
+        "On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Mileposts",
+        "The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "MilepostStart",
+        "The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5042,6 +5087,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TrafficSignal,
         "PreemptionDetector",
         "If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "StreetName",
+        "On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.",
     ),
     (
         ClassName::TrafficSignal,
@@ -6541,6 +6591,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "PatternAngle",
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Extrude,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Sweep,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Revolve,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Loft,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Enabled",
+        "Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.",
     ),
     (
         ClassName::SketchPoint,

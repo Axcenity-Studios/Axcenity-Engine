@@ -1,0 +1,57 @@
+{
+  "de": {
+    "A unit is 0.35 m.": "Eine Einheit ist 0,35 m.",
+    "Cobblestone": "Kopfsteinpflaster",
+    "White": "Weiß"
+  },
+  "es": {
+    "A unit is 0.35 m.": "Una unidad son 0,35 m.",
+    "Cobblestone": "Adoquines",
+    "White": "Blanco"
+  },
+  "fr": {
+    "A unit is 0.35 m.": "Une unité vaut 0,35 m.",
+    "Cobblestone": "Pavés",
+    "White": "Blanc"
+  },
+  "it": {
+    "A unit is 0.35 m.": "Un'unità è 0,35 m.",
+    "Cobblestone": "Ciottolato",
+    "White": "Bianco"
+  },
+  "ja": {
+    "A unit is 0.35 m.": "1ユニットは0.35 mです。",
+    "Cobblestone": "石畳",
+    "White": "白"
+  },
+  "ko": {
+    "A unit is 0.35 m.": "1유닛은 0.35 m입니다.",
+    "Cobblestone": "자갈길",
+    "White": "흰색"
+  },
+  "pl": {
+    "A unit is 0.35 m.": "Jednostka to 0,35 m.",
+    "Cobblestone": "Bruk",
+    "White": "Białe"
+  },
+  "pt-BR": {
+    "A unit is 0.35 m.": "Uma unidade é 0,35 m.",
+    "Cobblestone": "Paralelepípedo",
+    "White": "Branco"
+  },
+  "ru": {
+    "A unit is 0.35 m.": "Одна единица — 0,35 м.",
+    "Cobblestone": "Брусчатка",
+    "White": "Белые"
+  },
+  "tr": {
+    "A unit is 0.35 m.": "Bir birim 0,35 m'dir.",
+    "Cobblestone": "Arnavut kaldırımı",
+    "White": "Beyaz"
+  },
+  "zh-Hans": {
+    "A unit is 0.35 m.": "1 单位为 0.35 米。",
+    "Cobblestone": "石板路",
+    "White": "白色"
+  }
+}

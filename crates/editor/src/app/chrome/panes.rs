@@ -514,6 +514,7 @@ impl EditorApp {
             Some(BrowserAction::RenamePrefab { path, name }) => self.rename_prefab(&path, &name),
             Some(BrowserAction::DuplicatePrefab { path }) => self.duplicate_prefab(&path),
             Some(BrowserAction::NewVariant { path }) => self.new_variant(&path),
+            Some(BrowserAction::PrefabFits { path, fits }) => self.set_prefab_fits(&path, fits),
             Some(BrowserAction::DeleteAssets { name, files }) => self.delete_assets(&name, &files),
             Some(BrowserAction::ExportPackage { name, paths }) => {
                 self.export_package_with_dialog(&name, paths)
@@ -1674,7 +1675,7 @@ impl EditorApp {
                 && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
                     &ctx,
                     rect,
-                    self.viewport.render_camera(),
+                    self.viewport.editing_view(rect),
                     &self.world,
                     &self.assets,
                     &self.weather_ui.brush,

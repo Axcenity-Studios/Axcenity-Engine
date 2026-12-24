@@ -25,6 +25,7 @@ use axcenity_locale::tr;
 use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_procedural::sketch;
 use eframe::egui;
 
 use crate::properties;
@@ -269,6 +270,9 @@ pub enum Action {
     /// Turn `Locked` on or off for it (and the rest of the selection, if
     /// it's in one).
     SetLocked(InstanceId, bool),
+    /// Turn the sketch feature or hole `id` on or off (and the rest of the
+    /// selection's, if it's in one; tool comparison stage 9).
+    SetFeatureOn(InstanceId, bool),
     /// `id` was dropped onto `parent`'s row, so it becomes `parent`'s last child.
     MoveInto {
         id: InstanceId,
@@ -801,9 +805,12 @@ impl Explorer {
                     let layer_hidden = self.hidden.contains(&row.id);
                     let kept = row.class == ClassName::GroupedParts
                         || axcenity_core::csg::in_group(world, row.id);
+                    // A sketch feature that's off, too, with "Off" by its class.
+                    let off = sketch::is_feature(row.class)
+                        && world.get(row.id).is_some_and(|i| !sketch::is_on(i));
                     // In the body text colour (a frameless button's own is
                     // the dimmer secondary one), brightest when selected.
-                    let label_text = if !row.matches || layer_hidden || kept {
+                    let label_text = if !row.matches || layer_hidden || kept || off {
                         egui::RichText::new(name).color(palette.text_weak)
                     } else if is_selected {
                         egui::RichText::new(name).color(palette.text_strong)
@@ -815,9 +822,14 @@ impl Explorer {
                     // row is too narrow for them; the name ends in "…".
                     let warning = warning_badge(&self.warnings, world, row);
                     let spacing = ui.spacing().item_spacing.x;
-                    let class = (name != row.class.as_str()).then(|| {
+                    let class = (name != row.class.as_str() || off).then(|| {
+                        let class = if off {
+                            format!("{} · {}", row.class.as_str(), tr("Off"))
+                        } else {
+                            row.class.as_str().to_owned()
+                        };
                         ui.painter().layout_no_wrap(
-                            row.class.as_str().to_owned(),
+                            class,
                             egui::FontId::proportional(theme::type_scale::SMALL),
                             palette.text_weak,
                         )
@@ -1315,6 +1327,8 @@ enum RowCommand {
     Delete,
     /// Turn `Locked` on or off.
     SetLocked(bool),
+    /// Turn a sketch feature on or off.
+    SetFeatureOn(bool),
     /// A plugin's item: its plugin's place in the list and its number.
     Plugin(usize, u64),
 }
@@ -1346,6 +1360,7 @@ impl RowCommand {
             RowCommand::Duplicate => Some(Action::Duplicate(id)),
             RowCommand::Delete => Some(Action::Delete(id)),
             RowCommand::SetLocked(on) => Some(Action::SetLocked(id, on)),
+            RowCommand::SetFeatureOn(on) => Some(Action::SetFeatureOn(id, on)),
             RowCommand::Plugin(plugin, action) => Some(Action::Plugin { plugin, action }),
         }
     }
@@ -1748,6 +1763,28 @@ fn row_menu(
             .clicked()
         {
             chosen = Some(RowCommand::SetLocked(!locked));
+        }
+    }
+    if let Some(instance) = world.get(id).filter(|i| sketch::is_feature(i.class())) {
+        let on = sketch::is_on(instance);
+        let (icon, label, hint) = if on {
+            (
+                icons::EYE_SLASH,
+                tr("Turn Off"),
+                tr(
+                    "Make it as if it weren't there, keeping its settings: its solid goes, \
+                    or a cut or hole fills in again. Turn it on again here.",
+                ),
+            )
+        } else {
+            (icons::EYE, tr("Turn On"), tr("Make or cut it again."))
+        };
+        if ui
+            .button(theme::menu_item(ui.ctx(), icon, label))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            chosen = Some(RowCommand::SetFeatureOn(!on));
         }
     }
     let editable = tree::check_editable(world, id);

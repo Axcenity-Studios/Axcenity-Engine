@@ -86,6 +86,41 @@ pub fn csv(quantities: &Quantities, unit: LengthUnit) -> String {
         ]);
     }
 
+    let phased = quantities.has_phases();
+    if phased {
+        out.title("By renovation phase");
+        out.row([
+            "Phase".to_owned(),
+            "Walls".to_owned(),
+            format!("Wall length {l}"),
+            format!("Wall net area {a}"),
+            format!("Wall volume {v}"),
+            "Doors".to_owned(),
+            "Windows".to_owned(),
+            "Openings".to_owned(),
+            format!("Floor area {a}"),
+            "Stairs".to_owned(),
+            "Parts".to_owned(),
+            format!("Part volume {v}"),
+        ]);
+        for total in quantities.phase_totals() {
+            out.row([
+                total.phase.name().to_owned(),
+                total.walls.to_string(),
+                num(m.length(total.wall_length)),
+                num(m.area(total.wall_area)),
+                num(m.volume(total.wall_volume)),
+                total.doors.to_string(),
+                total.windows.to_string(),
+                total.openings.to_string(),
+                num(m.area(total.floor_area)),
+                total.stairs.to_string(),
+                total.parts.to_string(),
+                num(m.volume(total.part_volume)),
+            ]);
+        }
+    }
+
     out.title("Walls");
     out.row([
         "Plan".to_owned(),
@@ -230,21 +265,35 @@ pub fn csv(quantities: &Quantities, unit: LengthUnit) -> String {
     }
 
     out.title("Parts");
-    out.row([
+    let header = [
         "Class".to_owned(),
         "Material".to_owned(),
         "Count".to_owned(),
         format!("Volume {v}"),
         format!("Box volume of meshes {v}"),
-    ]);
+    ];
+    // With phases marked, alike parts in two phases are two rows: say which.
+    if phased {
+        let [class, material, count, volume, boxed] = header;
+        out.row([class, material, "Phase".to_owned(), count, volume, boxed]);
+    } else {
+        out.row(header);
+    }
     for part in &quantities.parts {
-        out.row([
+        let cells = [
             part.class.clone(),
             part.material.clone(),
             part.count.to_string(),
             num(m.volume(part.volume)),
             num(m.volume(part.boxed_volume)),
-        ]);
+        ];
+        if phased {
+            let [class, material, count, volume, boxed] = cells;
+            let phase = part.phase.name().to_owned();
+            out.row([class, material, phase, count, volume, boxed]);
+        } else {
+            out.row(cells);
+        }
     }
     out.text
 }
@@ -274,6 +323,7 @@ pub fn json_value(quantities: &Quantities, unit: LengthUnit) -> Json {
                     "openingsArea": m.area(w.openings_area),
                     "netArea": m.area(w.net_area),
                     "volume": m.volume(w.volume),
+                    "phase": w.phase.name(),
                 })).collect::<Vec<_>>(),
                 "rooms": plan.rooms.iter().map(|r| json!({
                     "name": r.name,
@@ -284,6 +334,7 @@ pub fn json_value(quantities: &Quantities, unit: LengthUnit) -> Json {
                     "paintArea": m.area(r.paint_area),
                     "baseboard": m.length(r.baseboard),
                     "crown": m.length(r.crown),
+                    "phase": r.phase.name(),
                 })).collect::<Vec<_>>(),
                 "openings": plan.openings.iter().map(|o| json!({
                     "name": o.name,
@@ -295,6 +346,7 @@ pub fn json_value(quantities: &Quantities, unit: LengthUnit) -> Json {
                     "sill": m.length(o.sill),
                     "leaves": o.leaves,
                     "operation": o.operation,
+                    "phase": o.phase.name(),
                 })).collect::<Vec<_>>(),
                 "stairs": plan.stairs.iter().map(|s| json!({
                     "name": s.name,
@@ -306,12 +358,14 @@ pub fn json_value(quantities: &Quantities, unit: LengthUnit) -> Json {
                     "width": m.length(s.width),
                     "rise": m.length(s.rise),
                     "handrail": m.length(s.handrail),
+                    "phase": s.phase.name(),
                 })).collect::<Vec<_>>(),
                 "railings": plan.railings.iter().map(|r| json!({
                     "name": r.name,
                     "handrail": m.length(r.handrail),
                     "posts": r.posts,
                     "balusters": r.balusters,
+                    "phase": r.phase.name(),
                 })).collect::<Vec<_>>(),
                 "trims": {
                     "baseboard": m.length(baseboard),
@@ -351,6 +405,21 @@ pub fn json_value(quantities: &Quantities, unit: LengthUnit) -> Json {
             "count": p.count,
             "volume": m.volume(p.volume),
             "boxedVolume": m.volume(p.boxed_volume),
+            "phase": p.phase.name(),
+        })).collect::<Vec<_>>(),
+        "phaseTotals": quantities.phase_totals().iter().map(|t| json!({
+            "phase": t.phase.name(),
+            "walls": t.walls,
+            "wallLength": m.length(t.wall_length),
+            "wallNetArea": m.area(t.wall_area),
+            "wallVolume": m.volume(t.wall_volume),
+            "doors": t.doors,
+            "windows": t.windows,
+            "openings": t.openings,
+            "floorArea": m.area(t.floor_area),
+            "stairs": t.stairs,
+            "parts": t.parts,
+            "partVolume": m.volume(t.part_volume),
         })).collect::<Vec<_>>(),
     })
 }
