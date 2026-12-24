@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use axcenity_core::sound::rain::{RainMix, RainSurface};
 use kira::Frame;
 use kira::info::Info;
 use kira::sound::{Sound, SoundData};
@@ -37,6 +38,9 @@ pub struct WeatherLayers {
     pub rain: f32,
     pub snow: f32,
     pub wind: f32,
+    /// What the rain falls on round the listener (`sim::RainSurfaces`):
+    /// each surface's drops sound their own.
+    pub surfaces: RainMix,
 }
 
 impl WeatherLayers {
@@ -57,6 +61,7 @@ impl WeatherLayers {
             rain: unit(self.rain),
             snow: unit(self.snow),
             wind: unit(self.wind),
+            surfaces: RainMix::from_weights(self.surfaces.0),
         }
     }
 }
@@ -104,8 +109,11 @@ const HISS_FROM: f32 = 450.0;
 const HISS_TO: f32 = 7_000.0;
 /// The top of a near drop's tick, in Hz: a splat, not a click.
 const DROPS_TO: f32 = 6_000.0;
-/// The most drops ticking at once.
-const MOST_DROPS: usize = 12;
+/// The most drops ticking (or ringing) at once.
+const MOST_DROPS: usize = 40;
+/// Seconds the surfaces' mix takes to follow a change (walking from the
+/// street under a tin porch roof).
+const SURFACE_GLIDE: f32 = 0.8;
 
 /// The layers as the host last set them, shared with the sound.
 pub(crate) struct WeatherParams {
@@ -116,6 +124,8 @@ pub(crate) struct WeatherParams {
     /// the openings are on (-1 left, 1 right): [`set_heard`](Self::set_heard).
     open: AtomicU32,
     side: AtomicU32,
+    /// [`RainMix`]'s shares.
+    surfaces: [AtomicU32; 7],
 }
 
 impl Default for WeatherParams {
@@ -126,6 +136,9 @@ impl Default for WeatherParams {
             wind: AtomicU32::new(0),
             open: AtomicU32::new(1f32.to_bits()),
             side: AtomicU32::new(0),
+            surfaces: RainMix::default()
+                .0
+                .map(|share| AtomicU32::new(share.to_bits())),
         }
     }
 }
@@ -136,6 +149,9 @@ impl WeatherParams {
         self.rain.store(layers.rain.to_bits(), Ordering::Relaxed);
         self.snow.store(layers.snow.to_bits(), Ordering::Relaxed);
         self.wind.store(layers.wind.to_bits(), Ordering::Relaxed);
+        for (slot, share) in self.surfaces.iter().zip(layers.surfaces.0) {
+            slot.store(share.to_bits(), Ordering::Relaxed);
+        }
     }
 
     /// How the outdoors is heard: `open` 0 shut in (one narrow sound from
@@ -168,6 +184,11 @@ impl WeatherParams {
             rain: f32::from_bits(self.rain.load(Ordering::Relaxed)),
             snow: f32::from_bits(self.snow.load(Ordering::Relaxed)),
             wind: f32::from_bits(self.wind.load(Ordering::Relaxed)),
+            surfaces: RainMix(
+                self.surfaces
+                    .each_ref()
+                    .map(|slot| f32::from_bits(slot.load(Ordering::Relaxed))),
+            ),
         }
     }
 }
@@ -271,12 +292,146 @@ struct Ear {
     roll_low: [f32; 2],
 }
 
-/// One drop ticking.
+/// One drop: a tick of noise, and off metal, glass, wood or water a ring
+/// (a fading tone; a water drop's rises, as a bubble's does).
 #[derive(Clone, Copy, Default)]
 struct Drop {
     level: [f32; 2],
     fade: f32,
+    ring: [f32; 2],
+    ring_fade: f32,
+    /// The ring's phase and its step a sample (radians), which grows by
+    /// `chirp` a sample.
+    phase: f32,
+    step: f32,
+    chirp: f32,
 }
+
+impl Drop {
+    fn done(&self) -> bool {
+        self.level == [0.0; 2] && self.ring == [0.0; 2]
+    }
+}
+
+/// What a drop striking each [`RainSurface`] is like.
+#[derive(Clone, Copy)]
+struct DropSound {
+    /// How loud its tick of noise is, and how long (seconds) at the least
+    /// and most.
+    tick: f32,
+    tick_length: (f32, f32),
+    /// How loud its ring starts (0: none), how long it takes to fade by
+    /// two thirds (seconds), its pitches (Hz, one picked at random and
+    /// spread by `spread`) and how much it rises over its first 10 ms.
+    ring: f32,
+    ring_length: (f32, f32),
+    pitches: &'static [f32],
+    spread: f32,
+    rise: f32,
+    /// How many more drops are heard on it than on hard ground.
+    busy: f32,
+    /// How bright the hiss on it is (1 as on hard ground) and how loud.
+    hiss_tone: f32,
+    hiss: f32,
+}
+
+/// Each surface's drops, in [`RainSurface::ALL`]'s order. The rings were
+/// set by ear against recordings' character: sheet metal's inharmonic
+/// pings in the low kHz, glass short and high, wood a dull low knock, and
+/// water's bubbles a short rising tone of 1 to 4 kHz.
+const DROP_SOUNDS: [DropSound; 7] = [
+    // Hard: a bright splat.
+    DropSound {
+        tick: 1.0,
+        tick_length: (0.0015, 0.0075),
+        ring: 0.0,
+        ring_length: (0.0, 0.0),
+        pitches: &[],
+        spread: 0.0,
+        rise: 0.0,
+        busy: 1.0,
+        hiss_tone: 1.0,
+        hiss: 1.0,
+    },
+    // Metal: a ping that rings on.
+    DropSound {
+        tick: 0.45,
+        tick_length: (0.001, 0.004),
+        ring: 0.22,
+        ring_length: (0.05, 0.16),
+        pitches: &[1_650.0, 2_480.0, 3_870.0, 5_300.0],
+        spread: 0.08,
+        rise: 0.0,
+        busy: 1.0,
+        hiss_tone: 1.1,
+        hiss: 1.0,
+    },
+    // Glass: a short high tink.
+    DropSound {
+        tick: 0.4,
+        tick_length: (0.0008, 0.003),
+        ring: 0.3,
+        ring_length: (0.012, 0.03),
+        pitches: &[4_600.0, 6_200.0, 7_800.0],
+        spread: 0.1,
+        rise: 0.0,
+        busy: 1.0,
+        hiss_tone: 1.1,
+        hiss: 0.9,
+    },
+    // Wood: a dull knock.
+    DropSound {
+        tick: 0.45,
+        tick_length: (0.002, 0.006),
+        ring: 0.45,
+        ring_length: (0.005, 0.012),
+        pitches: &[380.0, 560.0, 820.0],
+        spread: 0.15,
+        rise: 0.0,
+        busy: 1.0,
+        hiss_tone: 0.8,
+        hiss: 0.9,
+    },
+    // Leaves: a soft, busy crackle.
+    DropSound {
+        tick: 0.7,
+        tick_length: (0.0006, 0.0025),
+        ring: 0.0,
+        ring_length: (0.0, 0.0),
+        pitches: &[],
+        spread: 0.0,
+        rise: 0.0,
+        busy: 1.8,
+        hiss_tone: 1.0,
+        hiss: 0.9,
+    },
+    // Soft ground: a muffled patter.
+    DropSound {
+        tick: 0.35,
+        tick_length: (0.002, 0.008),
+        ring: 0.0,
+        ring_length: (0.0, 0.0),
+        pitches: &[],
+        spread: 0.0,
+        rise: 0.0,
+        busy: 0.8,
+        hiss_tone: 0.55,
+        hiss: 0.75,
+    },
+    // Water: plops, a bubble's rising tone.
+    DropSound {
+        tick: 0.2,
+        tick_length: (0.0008, 0.003),
+        ring: 0.3,
+        ring_length: (0.005, 0.014),
+        pitches: &[1_100.0, 1_700.0, 2_400.0, 3_300.0],
+        spread: 0.2,
+        rise: 0.6,
+        busy: 1.0,
+        hiss_tone: 0.8,
+        hiss: 0.85,
+    },
+];
 
 /// One clap of thunder playing (or waiting to).
 #[derive(Clone, Copy)]
@@ -383,10 +538,16 @@ impl Sound for WeatherSynth {
             let next = now + (to - now) * glide;
             if next < 1e-4 && to == 0.0 { 0.0 } else { next }
         };
+        let surface_glide = 1.0 - (-block / SURFACE_GLIDE).exp();
+        let mut surfaces = self.now.surfaces.0;
+        for (now, to) in surfaces.iter_mut().zip(target.surfaces.0) {
+            *now += (to - *now) * surface_glide;
+        }
         self.now = WeatherLayers {
             rain: toward(self.now.rain, target.rain),
             snow: toward(self.now.snow, target.snow),
             wind: toward(self.now.wind, target.wind),
+            surfaces: RainMix(surfaces),
         };
         let (open, side) = self.params.heard();
         self.open += (open - self.open) * glide;
@@ -396,7 +557,12 @@ impl Sound for WeatherSynth {
             return;
         }
         // How hard it is (to 1), and past that how much louder.
-        let WeatherLayers { rain, snow, wind } = self.now;
+        let WeatherLayers {
+            rain,
+            snow,
+            wind,
+            surfaces,
+        } = self.now;
         let (rain_up, snow_up, wind_up) = (rain.max(1.0), snow.max(1.0), wind.max(1.0));
         let (rain, snow, wind) = (rain.min(1.0), snow.min(1.0), wind.min(1.0));
 
@@ -412,9 +578,18 @@ impl Sound for WeatherSynth {
         // This block's filters and levels.
         let noise_a = pole(9000.0, dt);
         let sheet_high = pole(HISS_FROM, dt);
-        let sheet_low = pole(HISS_TO, dt);
+        // The surfaces' mix of drops: how busy, and the hiss's tone.
+        let mixed = |of: fn(&DropSound) -> f32| {
+            DROP_SOUNDS
+                .iter()
+                .zip(surfaces.0)
+                .map(|(sound, share)| of(sound) * share)
+                .sum::<f32>()
+        };
+        let sheet_low = pole(HISS_TO * mixed(|sound| sound.hiss_tone), dt);
         // The hiss breathes a little with the gusts.
-        let sheet = RAIN_HISS * rain.powf(0.7) * (0.9 + 0.1 * gust) * rain_up;
+        let sheet =
+            RAIN_HISS * rain.powf(0.7) * (0.9 + 0.1 * gust) * mixed(|sound| sound.hiss) * rain_up;
         let roar_a = pole(220.0, dt);
         let body = RAIN_BODY + ROOF_BODY * (1.0 - self.open);
         let roar = body * rain.powf(1.6) * pole_gain(roar_a) * rain_up;
@@ -426,7 +601,7 @@ impl Sound for WeatherSynth {
         let rush = 0.7 * wind * (0.35 + 0.65 * gust) * wind_up;
         let whistle_f = band_f(650.0 + 900.0 * gust, dt);
         let whistle = 0.05 * ((wind - 0.45) / 0.55).clamp(0.0, 1.0) * gust * gust * wind_up;
-        let drop_rate = (30.0 + 700.0 * rain) * dt;
+        let drop_rate = (30.0 + 700.0 * rain) * mixed(|sound| sound.busy) * dt;
         let drop_level = RAIN_DROPS * rain.powf(0.4) * rain_up;
         let drops_high = pole(1200.0, dt);
         let drops_low = pole(DROPS_TO, dt);
@@ -446,27 +621,74 @@ impl Sound for WeatherSynth {
             // A new drop now and then, somewhere between the ears.
             if rain > 0.0
                 && self.noise[0].unit() < drop_rate
-                && let Some(drop) = self.drops.iter_mut().find(|drop| drop.level == [0.0; 2])
+                && let Some(drop) = self.drops.iter_mut().find(|drop| drop.done())
             {
-                let loud = drop_level * (0.15 + 0.85 * self.noise[1].unit().powi(3));
-                let side = self.noise[0].next();
-                let length = 0.0015 + 0.006 * self.noise[1].unit();
+                let noise = &mut self.noise;
+                // What it strikes, by the surfaces' shares.
+                let mut pick = noise[1].unit();
+                let mut struck = RainSurface::Hard;
+                for (surface, share) in RainSurface::ALL.into_iter().zip(surfaces.0) {
+                    struck = surface;
+                    pick -= share;
+                    if pick <= 0.0 {
+                        break;
+                    }
+                }
+                let sound = &DROP_SOUNDS[struck.index()];
+                let loud = drop_level * (0.15 + 0.85 * noise[1].unit().powi(3));
+                let side = noise[0].next();
+                let pan = [(1.0 - side).sqrt(), (1.0 + side).sqrt()];
+                let between = |(low, high): (f32, f32), at: f32| low + (high - low) * at;
+                let length = between(sound.tick_length, noise[1].unit());
+                let mut ring = [0.0; 2];
+                let (mut ring_fade, mut step, mut chirp) = (0.0, 0.0, 1.0);
+                if sound.ring > 0.0 {
+                    let which = (noise[0].unit() * sound.pitches.len() as f32) as usize;
+                    let pitch = sound.pitches[which.min(sound.pitches.len() - 1)]
+                        * (1.0 + sound.spread * noise[1].next());
+                    step = TAU * pitch * dt;
+                    // Up by `rise` over 10 ms, then on at that rate.
+                    chirp = (1.0 + sound.rise).powf(dt / 0.01);
+                    ring_fade = (-dt / between(sound.ring_length, noise[0].unit())).exp();
+                    ring = pan.map(|ear| ear * loud * sound.ring);
+                }
                 *drop = Drop {
-                    level: [loud * (1.0 - side).sqrt(), loud * (1.0 + side).sqrt()],
+                    level: pan.map(|ear| ear * loud * sound.tick),
                     fade: (-dt / length).exp(),
+                    ring,
+                    ring_fade,
+                    phase: 0.0,
+                    step,
+                    chirp,
                 };
             }
             let mut drops = [0.0f32; 2];
+            let mut rings = [0.0f32; 2];
             for drop in &mut self.drops {
-                if drop.level == [0.0; 2] {
+                if drop.done() {
                     continue;
                 }
-                let tick = self.noise[1].next();
-                drops[0] += tick * drop.level[0];
-                drops[1] += tick * drop.level[1];
-                drop.level = drop.level.map(|level| level * drop.fade);
-                if drop.level[0].max(drop.level[1]) < 1e-4 {
-                    drop.level = [0.0; 2];
+                if drop.level != [0.0; 2] {
+                    let tick = self.noise[1].next();
+                    drops[0] += tick * drop.level[0];
+                    drops[1] += tick * drop.level[1];
+                    drop.level = drop.level.map(|level| level * drop.fade);
+                    if drop.level[0].max(drop.level[1]) < 1e-4 {
+                        drop.level = [0.0; 2];
+                    }
+                }
+                if drop.ring != [0.0; 2] {
+                    let tone = drop.phase.sin();
+                    rings[0] += tone * drop.ring[0];
+                    rings[1] += tone * drop.ring[1];
+                    drop.phase = (drop.phase + drop.step) % TAU;
+                    // A bubble stops rising once it's past half the
+                    // Nyquist rate.
+                    drop.step = (drop.step * drop.chirp).min(std::f32::consts::PI * 0.5);
+                    drop.ring = drop.ring.map(|level| level * drop.ring_fade);
+                    if drop.ring[0].max(drop.ring[1]) < 1e-4 {
+                        drop.ring = [0.0; 2];
+                    }
                 }
             }
 
@@ -529,7 +751,7 @@ impl Sound for WeatherSynth {
                     sum += ear.roar_low[1] * roar;
                     ear.drops_high += drops_high * (drops[index] - ear.drops_high);
                     ear.drops_low += drops_low * (drops[index] - ear.drops_high - ear.drops_low);
-                    sum += ear.drops_low;
+                    sum += ear.drops_low + rings[index];
                 }
                 if snow > 0.0 {
                     ear.hush_high += hush_high * (soft - ear.hush_high);
@@ -604,6 +826,87 @@ mod tests {
         assert!(synth.finished());
     }
 
+    /// Three seconds of steady rain all on `surface`, the left ear.
+    fn rain_on(surface: RainSurface) -> Vec<f32> {
+        let (mut synth, control) = synth();
+        control.params.set(WeatherLayers {
+            rain: 0.7,
+            surfaces: RainMix::only(surface),
+            ..WeatherLayers::default()
+        });
+        let info = kira::info::MockInfoBuilder::new().build();
+        let mut block = [Frame::ZERO; 128];
+        let mut left = Vec::new();
+        for _ in 0..(48_000 * 3 / 128) {
+            synth.process(&mut block, 1.0 / 48_000.0, &info);
+            left.extend(block.iter().map(|frame| frame.left));
+        }
+        // After the layers glide in.
+        left.split_off(48_000)
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
+    }
+
+    /// `samples` through a two-pole low-pass at `cutoff` Hz.
+    fn below(samples: &[f32], cutoff: f32) -> Vec<f32> {
+        let a = pole(cutoff, 1.0 / 48_000.0);
+        let mut low = [0.0f32; 2];
+        samples
+            .iter()
+            .map(|&sample| {
+                low[0] += a * (sample - low[0]);
+                low[1] += a * (low[0] - low[1]);
+                low[1]
+            })
+            .collect()
+    }
+
+    /// Shares of `samples`' loudness under 1 kHz, from 1 to 4 kHz and over
+    /// 4 kHz.
+    fn bands(samples: &[f32]) -> [f32; 3] {
+        let low = below(samples, 1_000.0);
+        let under_4k = below(samples, 4_000.0);
+        let mid: Vec<f32> = under_4k.iter().zip(&low).map(|(a, b)| a - b).collect();
+        let high: Vec<f32> = samples.iter().zip(&under_4k).map(|(a, b)| a - b).collect();
+        let all = rms(samples);
+        [rms(&low) / all, rms(&mid) / all, rms(&high) / all]
+    }
+
+    /// Paul (2026-12-24): rain on metal, glass or other materials should
+    /// sound different. Each surface's drops are its own: wood knocks low,
+    /// metal and water ring in the low kHz, glass tinks high, and rain on
+    /// grass is quieter than on concrete.
+    #[test]
+    fn each_surface_the_rain_falls_on_sounds_its_own() {
+        let heard = RainSurface::ALL.map(|surface| {
+            let samples = rain_on(surface);
+            (surface, rms(&samples), bands(&samples))
+        });
+        for (surface, loud, bands) in &heard {
+            eprintln!("{surface:?}: {loud} {bands:?}");
+        }
+        let of = |surface: RainSurface| heard[surface.index()];
+        let (_, hard, [hard_low, hard_mid, hard_high]) = of(RainSurface::Hard);
+        let (_, _, [wood_low, ..]) = of(RainSurface::Wood);
+        let (_, _, [_, metal_mid, metal_high]) = of(RainSurface::Metal);
+        let (_, _, [_, glass_mid, glass_high]) = of(RainSurface::Glass);
+        let (_, _, [_, water_mid, _]) = of(RainSurface::Water);
+        let (_, soft, _) = of(RainSurface::Soft);
+        assert!(wood_low > hard_low * 2.0, "wood knocks low");
+        assert!(metal_mid > hard_mid * 1.2, "metal pings");
+        assert!(water_mid > hard_mid * 1.2, "water plops");
+        assert!(
+            glass_high > hard_high && glass_high > metal_high && glass_mid < metal_mid,
+            "glass tinks high"
+        );
+        assert!(soft < hard * 0.7, "grass is quieter: {soft} vs {hard}");
+        for (surface, loud, _) in heard {
+            assert!(loud < hard * 1.6, "{surface:?} no louder than half again");
+        }
+    }
+
     #[test]
     fn layers_are_kept_between_0_and_4() {
         let params = WeatherParams::default();
@@ -611,13 +914,15 @@ mod tests {
             rain: 9.0,
             snow: f32::NAN,
             wind: -1.0,
+            ..WeatherLayers::default()
         });
         assert_eq!(
             params.get(),
             WeatherLayers {
                 rain: 4.0,
                 snow: 0.0,
-                wind: 0.0
+                wind: 0.0,
+                ..WeatherLayers::default()
             }
         );
     }
