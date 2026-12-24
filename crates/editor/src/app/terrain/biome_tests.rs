@@ -342,6 +342,12 @@ fn swamp_pools() {
     let data = app.world.terrain(terrain).unwrap();
     assert!(data.has_water(), "the swamp's pools are painted water");
     assert_ne!(data.heights(), flat.as_slice(), "and dug into the ground");
+    let clarity = app.world.get(terrain).unwrap().property("WaterClarity");
+    assert_eq!(
+        clarity,
+        Some(&Value::Number(1.5)),
+        "dark, still swamp water"
+    );
     app.generate_frame();
     let data = app.world.terrain(terrain).unwrap();
     let duckweed: Vec<_> = data
@@ -358,6 +364,8 @@ fn swamp_pools() {
     app.undo();
     let data = app.world.terrain(terrain).unwrap();
     assert!(!data.has_water(), "undo takes the pools away");
+    let clarity = app.world.get(terrain).unwrap().property("WaterClarity");
+    assert_ne!(clarity, Some(&Value::Number(1.5)), "and the water's look");
     assert_eq!(data.heights(), flat.as_slice());
     assert!(biomes(&app.world, terrain).is_empty());
     std::fs::remove_dir_all(parent).unwrap();

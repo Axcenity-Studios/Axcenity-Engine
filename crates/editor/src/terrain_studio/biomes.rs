@@ -10,6 +10,7 @@ use super::scatter::{
     DECIDUOUS_FLOOR_SET, DUNE_SET, FOREST_SET, RulePreset, SWAMP_SET, TAIGA_FLOOR_SET,
 };
 use super::*;
+use axcenity_core::water::presets::WaterPreset;
 use axcenity_locale::{tr, tr_args};
 use axcenity_terrain::pools::Pools;
 
@@ -33,8 +34,36 @@ pub struct BiomePreset {
     pub grass: Option<GrassPreset>,
     /// Shallow pools dug into its ground and filled with painted water
     /// when it's added (the Swamp), if any.
-    pub pools: Option<Pools>,
+    /// (a reference, as a water look would make every biome action large).
+    pub pools: Option<&'static BiomePools>,
 }
+
+/// A biome's pools and how their water looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BiomePools {
+    pub pools: Pools,
+    /// The terrain's water look, set with the pools when the terrain has
+    /// no water yet (a terrain's flood and painted water share one look).
+    pub look: WaterPreset,
+}
+
+/// A swamp's water: still, dark with peat, and clear only a little way
+/// down, so the mud and the reeds' feet show near the bank and the middle
+/// holds the sky (Paul's target image, 2026-12-24).
+pub const SWAMP_WATER: WaterPreset = WaterPreset {
+    name: "Swamp",
+    about: "Still, peat-dark water",
+    color: [0.05, 0.055, 0.025],
+    clarity: 1.5,
+    wave_height: 0.01,
+    wave_length: 3.0,
+    wave_speed: 0.3,
+    wave_variation: 0.9,
+    current: 0.0,
+    swell_height: 0.0,
+    swell_length: 160.0,
+    swell_turn: 0.0,
+};
 
 impl BiomePreset {
     /// The Biome properties for this preset on a terrain `height` units
@@ -140,6 +169,18 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     grass: Some(WOODLAND_GRASS),
     pools: None,
 };
+/// The Swamp's open water: about a third of it, in pools some 5 m across
+/// and 35 cm deep at their middles (Paul's notes, 2026-12-24: open water
+/// that catches the sky between the reeds).
+pub const SWAMP_POOLS: BiomePools = BiomePools {
+    pools: Pools {
+        share: 0.35,
+        depth: 1.0,
+        size: 14.0,
+        seed: 163,
+    },
+    look: SWAMP_WATER,
+};
 /// Low, wet, flat ground: dark mud with shallow pools of its own, reeds
 /// and cattails standing in them, duckweed floating on them, sedges on
 /// the banks, a few willows and dead trees.
@@ -158,15 +199,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     moisture: (0.6, 1.0),
     rules: &SWAMP_SET,
     grass: Some(REEDS),
-    // Open water over about a third of it, in pools some 5 m across and
-    // 35 cm deep at their middles (Paul's notes, 2026-12-24: open water
-    // that catches the sky between the reeds).
-    pools: Some(Pools {
-        share: 0.35,
-        depth: 1.0,
-        size: 14.0,
-        seed: 163,
-    }),
+    pools: Some(&SWAMP_POOLS),
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {

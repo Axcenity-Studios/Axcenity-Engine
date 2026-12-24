@@ -301,7 +301,7 @@ pub const PINE_CONES: RulePreset = RulePreset {
     name: "Pine Cones",
     models: "assets/plants/PineCones.glb",
     spacing: 3.0,
-    density: 3.5,
+    density: 5.0,
     clumping: 0.5,
     clump_size: 20.0,
     scale: (0.8, 1.2),
@@ -339,10 +339,24 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     sink: 0.0,
     ..LEAF_DRIFTS
 };
+/// Flakes of pine bark under the conifers, the odd one face down.
+pub const BARK_CHIPS: RulePreset = RulePreset {
+    name: "Bark Chips",
+    models: "assets/plants/BarkChips.glb",
+    spacing: 3.5,
+    density: 3.0,
+    clumping: 0.5,
+    clump_size: 18.0,
+    scale: (0.8, 1.3),
+    seed: 171.0,
+    lean: 0.9,
+    sink: 0.01,
+    ..LEAF_DRIFTS
+};
 pub const TAIGA_FERNS: RulePreset = RulePreset {
     name: "Ferns",
     models: "assets/plants/FernSmall.glb",
-    density: 1.2,
+    density: 2.0,
     seed: 113.0,
     ..FERNS
 };
@@ -362,9 +376,9 @@ pub const CATTAILS: RulePreset = RulePreset {
     name: "Cattails",
     models: "assets/plants/Cattails.glb",
     spacing: 3.0,
-    density: 5.0,
+    density: 7.0,
     max_slope: 15.0,
-    clumping: 0.9,
+    clumping: 0.75,
     clump_size: 30.0,
     scale: (0.8, 1.2),
     seed: 131.0,
@@ -377,11 +391,11 @@ pub const SEDGES: RulePreset = RulePreset {
     name: "Sedges",
     models: "assets/plants/SedgeTuft.glb",
     spacing: 2.5,
-    density: 5.0,
+    density: 11.0,
     max_slope: 25.0,
-    clumping: 0.6,
+    clumping: 0.45,
     clump_size: 15.0,
-    scale: (0.7, 1.3),
+    scale: (0.8, 1.6),
     seed: 137.0,
     lean: 0.2,
     sink: 0.03,
@@ -405,7 +419,8 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     models: "assets/plants/Twigs.glb; assets/debris/ForestBranch.glb; \
              assets/debris/ForestLog.glb; assets/debris/ForestStump.glb",
     spacing: 6.0,
-    density: 1.2,
+    density: 1.6,
+    underwater: true,
     seed: 149.0,
     ..FOREST_DEBRIS
 };
@@ -488,15 +503,16 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 ];
 
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
-/// a few ferns, cones and sticks and stones, and last the needle carpet
+/// ferns, cones, bark chips, sticks and stones, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 8] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     CONIFERS,
     SPRUCE_SAPLINGS,
     BILBERRY,
     TAIGA_MOSS,
     TAIGA_FERNS,
     PINE_CONES,
+    BARK_CHIPS,
     FOREST_DEBRIS,
     NEEDLE_CARPET,
 ];

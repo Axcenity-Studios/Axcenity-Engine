@@ -82,7 +82,7 @@ flowchart LR
 
 ## Development guidance
 
-- Generators are deterministic for a seed and `GENERATOR_VERSION`; bump the version when output changes.
+- Generators are deterministic for a seed and `GENERATOR_VERSION`; bump the version when output changes. Version 2 (2026-12-24) gave dunes a gentle windward side and a steep slip face; settings saved as version 1 keep the rounded dunes.
 - Render triangles must split cells like parry's heightfield (`mesh.rs`) so collision matches what's drawn; stitching changes only the coarser side of a seam.
 - A chunk's mesh depends on its neighbours' levels: its key includes its sides' levels (`side_lods`), and the scene picks every level before building any mesh.
 - `terrain` depends only on `core`: no UI, GPU or file access.

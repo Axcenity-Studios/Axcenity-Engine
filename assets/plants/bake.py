@@ -571,6 +571,23 @@ def cone_maps(src: Path, out: Path):
         )
 
 
+def bark_chip_maps(src: Path, out: Path):
+    """Pieces of pine bark that have flaked off a trunk: the left half of
+    the map is the outer bark (the tree textures' pine bark, graded to a
+    weathered grey-brown), the right half the smooth, warm red-brown inner
+    face and broken edges."""
+    trees = HERE.parent / "trees" / "textures"
+    bark = load(trees / "bark_pine_color.jpg", size=(512, 512))
+    outer = graded(bark, (104, 82, 64))
+    inner = graded(bark * 0.35 + 0.65 * bark.mean(), (138, 94, 66))
+    save_png(out / "barkchip_color.png", np.concatenate([outer[:, :256], inner[:, 256:]], axis=1))
+    normal = load(trees / "bark_pine_normal.jpg", size=(512, 512))
+    flat = np.zeros_like(normal) + [0.5, 0.5, 1.0]
+    save_jpg(out / "barkchip_normal.jpg", np.concatenate([normal[:, :256], flat[:, 256:]], axis=1))
+    rough = np.concatenate([np.full((512, 256), 0.9), np.full((512, 256), 0.7)], axis=1)
+    save_jpg(out / "barkchip_orm.jpg", orm(np.ones((512, 512)), rough))
+
+
 def sorrel_maps(src: Path, out: Path):
     folder = src / "shrub_sorrel_01" / "textures"
     rgb = load(folder / "shrub_sorrel_01_diff_1k.jpg", size=(1024, 1024))
@@ -1414,6 +1431,82 @@ def needle_carpet(name, maps, cards, radius, seed):
     return objects
 
 
+def bark_chips(name, maps, count, radius, seed):
+    """Flakes of pine bark lying where they fell: thick, curled plates 6 to
+    16 cm long, the outer bark up (a few face down, showing the red-brown
+    inner side), their broken edges the inner bark's colour, each pressed
+    a little into the needles."""
+    mat = material("BarkChip", maps, "barkchip", {}, cut_out=False)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (along, across) in enumerate([(6, 4), (3, 2), (1, 1)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for _ in range(count):
+            length = rng.uniform(0.06, 0.16) * metre
+            width = length * rng.uniform(0.35, 0.6)
+            thick = rng.uniform(0.008, 0.016) * metre
+            curl = rng.uniform(0.15, 0.45)
+            a, d = rng.uniform(0, math.tau), radius * math.sqrt(rng.random())
+            cx, cy = d * math.cos(a), d * math.sin(a)
+            turn = rng.uniform(0, math.tau)
+            flipped = rng.random() < 0.2
+            u0 = rng.uniform(0, 0.25)
+            v0 = rng.uniform(0, 0.6)
+            # A broken outline: the width wanders along the plate and
+            # narrows to its ends, unevenly on each side.
+            sides = [[rng.uniform(0.55, 1.0) for _ in range(5)] for _ in range(2)]
+            ends = (rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7))
+
+            def spread(i, side):
+                k = min(3.999, i * 4)
+                n = int(k)
+                f = sides[side][n] + (sides[side][n + 1] - sides[side][n]) * (k - n)
+                taper = min(1.0, i / 0.25 * (1 - ends[0]) + ends[0], (1 - i) / 0.25 * (1 - ends[1]) + ends[1])
+                return f * taper
+
+            def point(i, j, lift):
+                # i along, j across (both 0..1); curled across, so the
+                # plate's middle stands higher than its long edges.
+                x = (i - 0.5) * length
+                y = (j - 0.5) * width * spread(i, 0 if j < 0.5 else 1)
+                z = curl * width * (0.25 - (j - 0.5) ** 2) + lift - 0.003 * metre
+                x, y = x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn)
+                return (cx + x, cy + y, max(z, -0.004 * metre))
+
+            def face(lift, u_left, outer_up):
+                rows = [[point(i / along, j / across, lift) for i in range(along + 1)] for j in range(across + 1)]
+                if not outer_up:
+                    rows = rows[::-1]
+                return rows
+
+            top_u = 0.5 + 0.25 * u0 if flipped else u0
+            bottom_u = u0 if flipped else 0.5 + 0.25 * u0
+            span_u, span_v = 0.22, length / (0.6 * metre)
+            builder.grid(
+                face(thick, top_u, True),
+                lambda r, c, u=top_u: (u + span_u * r / across, v0 + span_v * c / along),
+            )
+            builder.grid(
+                face(0.0, bottom_u, False),
+                lambda r, c, u=bottom_u: (u + span_u * (across - r) / across, v0 + span_v * c / along),
+            )
+            # The broken edges all round, in the inner bark's colour.
+            ring = (
+                [(i / along, 0.0) for i in range(along)]
+                + [(1.0, j / across) for j in range(across)]
+                + [(1 - i / along, 1.0) for i in range(along)]
+                + [(0.0, 1 - j / across) for j in range(across + 1)]
+            )
+            builder.grid(
+                [[point(i, j, 0.0) for i, j in ring], [point(i, j, thick) for i, j in ring]],
+                lambda r, c, n=len(ring): (0.75 + 0.2 * c / n, 0.9 + 0.05 * r),
+            )
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
 def pine_cones(name, maps, count, radius, seed):
     """Fallen pine cones lying on their sides: a tapering core with its
     woody scales set round it in the cone's spiral (the golden angle),
@@ -1575,6 +1668,7 @@ def build(src: Path) -> None:
     cone_maps(src, maps)
     drift = moss_drift_maps(src, maps)
     needle_maps(src, maps)
+    bark_chip_maps(src, maps)
     grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
@@ -1590,6 +1684,7 @@ def build(src: Path) -> None:
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),
+        ("BarkChips", lambda: bark_chips("BarkChips", maps, 9, 0.4 * UNITS_PER_METRE, 73)),
         ("NeedleCarpet", lambda: needle_carpet("NeedleCarpet", maps, 80, 0.7 * UNITS_PER_METRE, 71)),
         ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
         ("Bilberry", lambda: spray_plant("Bilberry", maps, "bilberry", sprays, 26, 0.38 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),

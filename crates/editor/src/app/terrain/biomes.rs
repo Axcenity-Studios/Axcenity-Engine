@@ -82,8 +82,19 @@ impl EditorApp {
         if moves.is_empty() {
             return;
         }
-        if let Some(pools) = &preset.pools {
-            self.dig_pools(terrain, biome, pools);
+        if let Some(pools) = preset.pools {
+            // A terrain's water shares one look: set the pools' only where
+            // the terrain had no water to keep.
+            let dry = self.world.get(terrain).and_then(|t| t.property("Water"))
+                != Some(&Value::Bool(true))
+                && self
+                    .world
+                    .terrain(terrain)
+                    .is_some_and(|data| !data.has_water());
+            self.dig_pools(terrain, biome, &pools.pools);
+            if dry {
+                let _ = pools.look.apply(&mut self.world, terrain);
+            }
         }
         self.write_built_in_files(terrain);
         let label = format!("Add {} Biome", preset.name);
