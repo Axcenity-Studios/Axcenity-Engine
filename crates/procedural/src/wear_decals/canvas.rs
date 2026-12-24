@@ -700,14 +700,19 @@ const STEEPEST: f32 = 3.0;
 
 impl Canvas {
     /// Fades everything out over `margin` metres at the picture's edges,
-    /// so nothing stops at a straight line.
-    pub fn fade_border(&mut self, margin: f32) {
+    /// so nothing stops at a straight line, but over `top` at its top edge
+    /// (where one against a curb meets it).
+    pub fn fade_border(&mut self, margin: f32, top: f32) {
         let (wm, hm) = (self.width_m(), self.height_m());
         for i in 0..self.w * self.h {
             let p = self.at(i);
-            let inside = p.x.min(p.y).min(wm - p.x).min(hm - p.y);
+            let inside = p.x.min(wm - p.x).min(hm - p.y);
             // The outermost pixels clear, so nothing shows at the box's edge.
-            let keep = smooth(self.mpp * 1.5, margin, inside);
+            let keep = smooth(self.mpp * 1.5, margin, inside).min(smooth(
+                self.mpp * 1.5,
+                top.max(self.mpp * 2.0),
+                p.y,
+            ));
             if keep < 1.0 {
                 self.alpha[i] *= keep;
                 self.sink[i] *= keep;
