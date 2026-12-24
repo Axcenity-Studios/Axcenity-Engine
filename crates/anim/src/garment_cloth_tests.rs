@@ -141,7 +141,7 @@ fn loose_cloth_swings_off_the_body_and_what_fits_stays_on_it() {
 }
 
 #[test]
-fn no_looseness_leaves_the_garment_on_the_body() {
+fn no_looseness_leaves_the_garment_on_the_body_folding_only() {
     let assets = assets();
     let mut world = World::new();
     let (_, pants, simulation) = dressed(&mut world, &assets);
@@ -150,8 +150,13 @@ fn no_looseness_leaves_the_garment_on_the_body() {
     for _ in 0..5 {
         animators.update(&mut world, &assets, 1.0 / 60.0);
     }
-    // Nothing is free, so nothing's written: it's drawn skinned.
-    assert!(world.soft_shape(pants).is_none());
+    // Nothing is free; it still folds, so it's drawn where the folds put
+    // it, and at rest that's where the body has it.
+    let sim = animators.garments.sim(pants).expect("simulated");
+    assert!(sim.radius.iter().all(|&r| r == 0.0));
+    let folds = sim.folds.as_ref().expect("it folds");
+    assert!(folds.depth.iter().all(|&d| d < 1e-3));
+    assert!(world.soft_shape(pants).is_some());
 }
 
 #[test]
@@ -205,6 +210,135 @@ fn garment_cloth_cost() {
     };
     let off = time(&mut world, false);
     let on = time(&mut world, true);
+    set(&mut world, simulation, "Folds", Value::Number(0.0));
+    let unfolded = time(&mut world, true);
     let off_again = time(&mut world, false);
-    eprintln!("update: {off:.3} ms off, {on:.3} ms on, {off_again:.3} ms off again");
+    eprintln!(
+        "update: {off:.3} ms off, {on:.3} ms on ({unfolded:.3} ms without folds), {off_again:.3} ms off again"
+    );
+}
+
+/// Wool trousers on their own skeleton, posed by `pose` (the rest pose
+/// with `bend` radians at the left knee), in its file's space (metres),
+/// worn on a body 1.8 tall.
+fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
+    use crate::body_capsules::Capsule;
+    let model = assets
+        .model_blocking("assets/characters/human/wardrobe/pants_wool/PantsWool.glb")
+        .expect("the trousers load");
+    let rig = model.rig.clone().expect("a skeleton");
+    let mut pose = rig.rest_pose();
+    let knee = rig.bone("LeftLowerLeg").expect("a left knee");
+    pose[knee].rotation *= glam::Quat::from_rotation_x(bend);
+    let posed = model.pose(&pose).expect("posed");
+    crate::garment_cloth::Worn {
+        garment: InstanceId::from_bits(1),
+        settings: crate::garment_cloth::GarmentSettings {
+            enabled: true,
+            looseness: 0.5,
+            stiffness: 0.8,
+            damping: 0.15,
+            wind_affected: false,
+            folds: 1.0,
+        },
+        model,
+        posed: std::sync::Arc::new(posed),
+        place: rig.fit.inverse(),
+        body: vec![Capsule {
+            bone: "Spine".into(),
+            a: Vec3::ZERO,
+            b: Vec3::new(0.0, 1.8, 0.0),
+            radius: 0.1,
+        }],
+    }
+}
+
+/// How deep each particle of `worn` folds, and where it is.
+fn folded(worn: &crate::garment_cloth::Worn) -> (Vec<f32>, Vec<Vec3>) {
+    let mut sim = crate::garment_cloth::Sim::new(worn).expect("simulated");
+    let mut targets = sim.targets(worn);
+    let at = targets.clone();
+    sim.fold(&mut targets, worn, 1.0 / 60.0);
+    let depth = sim.folds.as_ref().expect("it folds").depth.clone();
+    for ((folded, was), depth) in targets.iter().zip(&at).zip(&depth) {
+        assert!(folded.is_finite());
+        // Out from the body, never into it: up to twice its depth.
+        assert!(folded.distance(*was) <= depth * 2.0 + 1e-5);
+    }
+    (depth, at)
+}
+
+#[test]
+fn cloth_folds_where_the_body_squeezes_it_and_nowhere_else() {
+    let assets = assets();
+    let (still, _) = folded(&trousers(&assets, 0.0));
+    let most_still = still.iter().copied().fold(0.0, f32::max);
+    assert!(
+        most_still < 1e-3,
+        "nothing is squeezed at rest: {most_still}"
+    );
+
+    let worn = trousers(&assets, 1.6);
+    let (bent, at) = folded(&worn);
+    let most = bent.iter().copied().fold(0.0, f32::max);
+    // A fold is a few millimetres to a few centimetres deep.
+    assert!(
+        (0.002..0.05).contains(&most),
+        "folds behind the knee: {most}"
+    );
+    // The deep folds are at the bent knee, not the other leg.
+    let rig = worn.model.rig.as_ref().unwrap();
+    let bones = worn.posed.bones();
+    let head = |name: &str| {
+        worn.place
+            .transform_point3(bones[rig.bone(name).unwrap()].position)
+    };
+    let (left, right) = (head("LeftLowerLeg"), head("RightLowerLeg"));
+    let deep: Vec<Vec3> = at
+        .iter()
+        .zip(&bent)
+        .filter(|(_, depth)| **depth > most * 0.5)
+        .map(|(at, _)| *at)
+        .collect();
+    assert!(!deep.is_empty());
+    for at in &deep {
+        assert!(
+            at.distance(left) < at.distance(right) && at.distance(left) < 0.25,
+            "a deep fold at {at}, the knee at {left}"
+        );
+    }
+}
+
+#[test]
+fn no_folds_and_no_looseness_leave_the_garment_skinned() {
+    let assets = assets();
+    let mut world = World::new();
+    let (_, pants, simulation) = dressed(&mut world, &assets);
+    set(&mut world, simulation, "Looseness", Value::Number(0.0));
+    set(&mut world, simulation, "Folds", Value::Number(0.0));
+    let mut animators = Animators::new();
+    for _ in 0..5 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+    }
+    assert!(world.soft_shape(pants).is_none());
+}
+
+#[test]
+fn a_garment_far_from_the_viewer_is_drawn_skinned() {
+    use crate::garment_cloth::{NEAR, near};
+    assert!(near(NEAR, false));
+    assert!(!near(NEAR + 1.0, false), "starts within NEAR");
+    assert!(near(NEAR + 1.0, true), "keeps going a little past it");
+    let assets = assets();
+    let mut world = World::new();
+    let (_, pants, _) = dressed(&mut world, &assets);
+    let mut animators = Animators::new();
+    animators.set_viewer(Some(Vector3::new(0.0, 2.5, 200.0)), None);
+    for _ in 0..5 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+    }
+    assert!(world.soft_shape(pants).is_none(), "too far to simulate");
+    animators.set_viewer(Some(Vector3::new(0.0, 2.5, 10.0)), None);
+    animators.update(&mut world, &assets, 1.0 / 60.0);
+    assert!(world.soft_shape(pants).is_some(), "near enough");
 }
