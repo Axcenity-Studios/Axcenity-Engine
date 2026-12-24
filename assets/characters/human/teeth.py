@@ -33,8 +33,11 @@ This step, in plain Python with NumPy:
   the corners (`ARCH_BEND`); the dark marks painted where MakeHuman's
   teeth touched are lifted (`SPOTS_KEPT`: moved, they showed as a slit
   behind each canine); and the teeth darken further back (`BACK_DARKEST`).
-- **The lower teeth go down with them** (`LOWER`, the corners the jaw
-  carries, and the tongue), so the bite stays as it was.
+- **The lower teeth go down a little** (`LOWER`, the corners the jaw
+  carries, and the tongue), keep their width (`LOWER_WIDTH_KEPT`) and
+  widen toward their top edge (`LOWER_EDGE_WIDER`), so bared they touch.
+- **The rows meet** (`BITE`): each upper tooth that ends above the lower
+  teeth under it is lengthened from its top to come past them.
 
 It rewrites the teeth's and the tongue's corners in `HumanParts.glb`, in
 place, and marks the file (`extras.axcenity_teeth` on the armature). It
@@ -64,7 +67,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_teeth"
-VERSION = 1
+VERSION = 2
 #: The upper front teeth's gum line above the base's feet (metres): where
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
@@ -77,7 +80,7 @@ LONGER, MIDDLE_LONGER = 1.92, 1.67
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
-LOWER = 0.0016
+LOWER = 0.0006
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.0035
 #: How far the upper and lower sets widen behind the canines (metres), from
@@ -112,6 +115,9 @@ NARROWER = 0.86
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.93
+#: The same for the lower teeth: at 0.93 they stood apart with a dark line
+#: down between each pair when a face bared them.
+LOWER_WIDTH_KEPT = 1.0
 #: The enamel's painted dark marks: each texel kept at least this share of
 #: the enamel round it, blurred over this many texels (of 2048).
 SPOTS_KEPT, SPOTS_BLUR = 0.9, 14
@@ -123,6 +129,12 @@ ARCH_FROM, ARCH_BEND = 0.008, 0.0005
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
 CONVEX, EDGE_WIDER = 0.0007, 0.16
+#: The same for each lower tooth (its edge is its top): left square and
+#: apart, the lower row showed a dark outline round every tooth when bared.
+LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2
+#: How far each upper tooth comes down past the lower teeth under it
+#: (metres): the rows meet when the jaw is shut.
+BITE = 0.0012
 
 
 def teeth_of(model, positions):
@@ -172,7 +184,8 @@ def narrower(model, teeth, moved, lower):
                 c, s_ = np.cos(turn), np.sin(turn)
                 direction = old_tangent / max(np.linalg.norm(old_tangent), 1e-9)
                 across = xz @ direction
-                xz = xz - (1.0 - WIDTH_KEPT) * across[:, None] * direction
+                kept = LOWER_WIDTH_KEPT if in_set is lower else WIDTH_KEPT
+                xz = xz - (1.0 - kept) * across[:, None] * direction
                 xz = xz @ np.array([[c, s_], [-s_, c]])
                 moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0]
                 moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
@@ -203,19 +216,23 @@ def round_edges(model, teeth, moved, lower):
     return done
 
 
-def rounder_crowns(model, teeth, moved, lower):
-    """Each upper tooth's face made rounder across (its sides drawn back
-    by up to `CONVEX`, as a real crown curves round from its middle) and
-    wider toward its biting edge (by up to `EDGE_WIDER` of its width there,
-    so neighbours touch near the edge as real incisors do and the dark
-    mouth no longer shows in triangles between their corners). In place on
-    `moved`; returns how many teeth."""
+def rounder_crowns(model, teeth, moved, lower, upper=True):
+    """Each tooth's face of one set (the upper, or with `upper` false the
+    lower) made rounder across (its sides drawn back by up to `CONVEX`, as
+    a real crown curves round from its middle) and wider toward its biting
+    edge (by up to `EDGE_WIDER` of its width there, so neighbours touch
+    near the edge as real incisors do and the dark mouth no longer shows in
+    triangles between their corners). The lower set's edge is its top, and
+    it gets `LOWER_CONVEX` and `LOWER_EDGE_WIDER`. In place on `moved`;
+    returns how many teeth."""
     piece = teeth_of(model, teeth)
     sizes = np.bincount(piece)
     gums = sizes.argmax()
+    in_set = ~lower if upper else lower
+    convex, edge_wider = (CONVEX, EDGE_WIDER) if upper else (LOWER_CONVEX, LOWER_EDGE_WIDER)
     done = 0
     for tooth in np.unique(piece):
-        at = (piece == tooth) & ~lower
+        at = (piece == tooth) & in_set
         if tooth == gums or at.sum() != sizes[tooth]:
             continue
         index = np.nonzero(at)[0]
@@ -231,11 +248,45 @@ def rounder_crowns(model, teeth, moved, lower):
         front_share = smooth(front / max(front.max(), 1e-6))
         y = moved[at, 1]
         low = (y - y.min()) / max(y.max() - y.min(), 1e-6)
-        wider = 1.0 + EDGE_WIDER * (1.0 - smooth(low / 0.6))
+        if not upper:
+            low = 1.0 - low
+        wider = 1.0 + edge_wider * (1.0 - smooth(low / 0.6))
         xz = middle + np.outer(side * wider, across) + np.outer(front, depth)
-        xz -= np.outer(CONVEX * (side / half) ** 2 * front_share, depth)
+        xz -= np.outer(convex * (side / half) ** 2 * front_share, depth)
         moved[index, 0] = xz[:, 0]
         moved[index, 2] = xz[:, 1]
+        done += 1
+    return done
+
+
+def closed_bite(model, teeth, moved, lower):
+    """Each upper tooth that ends above the lower teeth under it made
+    longer, from its top, until it comes `BITE` below their highest
+    corner (in place on `moved`); returns how many teeth. The upper set
+    went up 3.5 mm and the lower down 1.6 mm, and only the crowns below
+    the front gum line were lengthened, so the side teeth ended 1.4 to 1.7
+    mm above the lower ones and a clenched face showed a dark slit between
+    the rows, which read as a skeleton's grin beside Paul's Pain, whose
+    rows meet."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    under = lower & (piece != gums)
+    done = 0
+    for tooth in np.unique(piece[~lower]):
+        at = (piece == tooth) & ~lower
+        if tooth == gums or at.sum() != sizes[tooth]:
+            continue
+        x = moved[at, 0]
+        below = under & (moved[:, 0] > x.min()) & (moved[:, 0] < x.max())
+        if not below.any():
+            continue
+        target = moved[below, 1].max() - BITE
+        top, bottom = moved[at, 1].max(), moved[at, 1].min()
+        if bottom <= target:
+            continue
+        y = moved[at, 1]
+        moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
         done += 1
     return done
 
@@ -296,7 +347,9 @@ def main():
     narrower(model, teeth, moved, lower)
     rounded = round_edges(model, teeth, moved, lower)
     rounder_crowns(model, teeth, moved, lower)
+    rounder_crowns(model, teeth, moved, lower, upper=False)
     moved[lower, 1] -= LOWER
+    closed = closed_bite(model, teeth, moved, lower)
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)
     # Not into the skin over the upper gum.
     forward[~lower] *= 1.0 - smooth((teeth[~lower, 1] - (GUM + 0.002)) / 0.006)
@@ -331,7 +384,7 @@ def main():
     edge = moved[~lower, 1].min()
     print(f"Teeth: upper edge {(teeth[~lower, 1].min() - edge) * 1000:.1f} mm lower, "
           f"{crown.sum()} crown corners {LONGER}x longer, {lower.sum()} lower corners and the tongue "
-          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded")
+          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded, {closed} upper teeth brought down to the bite")
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(path)
 

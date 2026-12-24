@@ -9,9 +9,8 @@
     "Brow_Raise_Right": 0.1,
     "Eye_Squint_Left": 0.15,
     "Eye_Squint_Right": 0.15,
-    "Lip_Corner_Pull_Left": 0.4,
-    "Mouth_Left": 0.15,
-    "Mouth_Press": 0.2,
-    "Mouth_Smile_Left": 0.45
+    "Lip_Corner_Pull_Left": 0.9,
+    "Mouth_Left": 0.25,
+    "Mouth_Press": 0.35
   }
 }
