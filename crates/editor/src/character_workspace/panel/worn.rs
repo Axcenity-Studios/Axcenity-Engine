@@ -94,7 +94,7 @@ pub(super) fn controls(
         response.on_hover_text(if open {
             "Fold its controls away"
         } else {
-            "Show its controls: colours, variants and its own sliders"
+            "Show its controls: colors, variants and its own sliders"
         })
     } else {
         response

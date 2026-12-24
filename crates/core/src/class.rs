@@ -3762,6 +3762,11 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // 0 to 1: how worn it is. Above 0 it lays wear decals:
+                // cracks, patches, tyre marks and stains on asphalt,
+                // gravel and leaves against curbs, a worn dirt trail down
+                // an unpaved path.
+                ("Wear", Value::Number(0.0)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),

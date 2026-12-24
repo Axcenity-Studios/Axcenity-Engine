@@ -47,13 +47,13 @@ pub(super) fn about(category: Category) -> &'static str {
             "Dress the character one piece at a time: point at a piece to see it on, click to \
              wear it, click it again to take it off."
         }
-        Category::SkinAndMakeup => "The skin's colour and surface.",
+        Category::SkinAndMakeup => "The skin's color and surface.",
         Category::Accessories => "Glasses, jewellery, hats and bags.",
         Category::Expressions => {
             "See the face and body move. A preview only: never saved with the character."
         }
         Category::Presets => {
-            "Start from a ready-made character, body or face; save your own; star favourites."
+            "Start from a ready-made character, body or face; save your own; star favorites."
         }
     }
 }
@@ -733,9 +733,9 @@ fn tile(
     let star_response = ui
         .interact(star, ui.id().with(("favourite", listed.id)), Sense::click())
         .on_hover_text(if favourite {
-            "A favourite: listed first (click to take it off)"
+            "A favorite: listed first (click to take it off)"
         } else {
-            "Add to favourites"
+            "Add to favorites"
         });
     if favourite || star_response.hovered() || response.hovered() {
         painter.text(

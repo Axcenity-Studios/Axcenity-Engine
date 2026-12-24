@@ -188,6 +188,7 @@ PLANT_MODELS = {
 # `bake.py`): each file's prefix, the Poly Haven set and its authors.
 ROAD_MAPS = {
     "asphalt": ("Clean Asphalt", "clean_asphalt", "Dimitrios Savva"),
+    "cobblestone": ("Cobblestone Floor 03", "cobblestone_floor_03", "Rob Tuytel"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -490,7 +491,7 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
     out.append(
         fill(
             "assets/roads/textures/ (built into the editor and written into a project "
-            "with the material file of a road's asphalt surface) are baked by bake.py "
+            "with the material file of a road's asphalt or cobblestone surface) are baked by bake.py "
             "from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL "
             f"normal map, and roughness and ambient occlusion packed into one. Licence: {CC0}."
         )

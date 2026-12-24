@@ -1650,6 +1650,96 @@ mod number_rule_tests {
     }
 }
 
+mod climate_section_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    /// A Climate, a Season, a ClimateSeason and a Weathering show every
+    /// property in a section of its own kind, none in Other (Paul
+    /// 2026-12-24: the Climate was one alphabetical wall of 38 rows).
+    #[test]
+    fn climate_and_season_rows_are_in_sections_not_other() {
+        let mut world = World::new();
+        for class in [
+            ClassName::Climate,
+            ClassName::Season,
+            ClassName::ClimateSeason,
+            ClassName::Weathering,
+        ] {
+            let id = world.create(class).unwrap();
+            world.set_parent(id, Some(world.workspace())).unwrap();
+            let instance = world.get(id).unwrap();
+            let shown = sections(instance);
+            let titles: Vec<&str> = shown.iter().map(|section| section.title).collect();
+            assert!(!titles.contains(&groups::OTHER), "{class:?}: {titles:?}");
+            for (name, _) in class.default_properties() {
+                assert!(
+                    shown
+                        .iter()
+                        .any(|section| section.properties.iter().any(|(n, _)| *n == name)),
+                    "{class:?}'s {name} has no section: {titles:?}"
+                );
+            }
+        }
+        let climate = world.create(ClassName::Climate).unwrap();
+        world.set_parent(climate, Some(world.workspace())).unwrap();
+        let titles: Vec<&str> = sections(world.get(climate).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        for title in [
+            "Climate",
+            "Drives",
+            "Temperature",
+            "Snow and Melt",
+            "Leaves",
+            "Now",
+        ] {
+            assert!(titles.contains(&title), "{title}: {titles:?}");
+        }
+        let text = shown_with_filter(&world, climate, "");
+        assert!(text.iter().any(|t| t == "°C"), "{text:?}");
+        assert!(text.iter().any(|t| t == "Snow Below"), "{text:?}");
+
+        // A Season's leaves are set by hand only off the calendar.
+        let season = world.create(ClassName::Season).unwrap();
+        world.set_parent(season, Some(world.workspace())).unwrap();
+        let text = shown_with_filter(&world, season, "");
+        assert!(!text.iter().any(|t| t == "Dryness"), "{text:?}");
+        world
+            .set_property(season, "FollowsCalendar", Value::Bool(false))
+            .unwrap();
+        let text = shown_with_filter(&world, season, "");
+        assert!(text.iter().any(|t| t == "Dryness"), "{text:?}");
+
+        // A ClimateSeason's low and high are one Temperature row.
+        let spring = world.create(ClassName::ClimateSeason).unwrap();
+        world.set_parent(spring, Some(world.workspace())).unwrap();
+        let text = shown_with_filter(&world, spring, "");
+        assert!(text.iter().any(|t| t == "Temperature"), "{text:?}");
+        assert!(!text.iter().any(|t| t == "Max Temperature"), "{text:?}");
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            for (id, file) in [
+                (climate, "properties-climate.png"),
+                (season, "properties-season.png"),
+                (spring, "properties-climate-season.png"),
+            ] {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(&folder).join(file),
+                    egui::vec2(300.0, 1100.0),
+                    vec![Vec::new(); 3],
+                    &mut |ui: &mut egui::Ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ =
+                                show(ui, &world, &Assets::default(), Some(id), false, &[], |_| {});
+                        });
+                    },
+                );
+            }
+        }
+    }
+}
+
 mod layout_fix_tests {
     use super::*;
 
@@ -1731,11 +1821,127 @@ mod layout_fix_tests {
                 vec![Vec::new(); 3],
                 &mut |ui: &mut egui::Ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        let _ =
-                            show(ui, &world, &Assets::default(), Some(light), false, &[], |_| {});
+                        let _ = show(
+                            ui,
+                            &world,
+                            &Assets::default(),
+                            Some(light),
+                            false,
+                            &[],
+                            |_| {},
+                        );
                     });
                 },
             );
         }
+    }
+}
+
+mod parts_and_lights_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    /// Every property of every class is in one of its sections: one
+    /// named only in other classes' groups (a gear's Enabled, a probe's
+    /// BlendDistance, an Attachment's Position) used to be hidden.
+    #[test]
+    fn no_class_hides_a_property() {
+        for class in ClassName::ALL {
+            let mut world = World::new();
+            let Ok(id) = world.create(class) else {
+                continue;
+            };
+            let instance = world.get(id).unwrap();
+            let shown = sections(instance);
+            for (name, _) in instance.properties() {
+                assert!(
+                    shown
+                        .iter()
+                        .any(|section| section.properties.iter().any(|(n, _)| *n == name)),
+                    "{class:?}'s {name} is in no section"
+                );
+            }
+        }
+    }
+
+    /// A lamp shows Brightness with artistic light units and Lumens with
+    /// physical ones, never both, and its shadow start only with shadows
+    /// on; its Color is in its Light section.
+    #[test]
+    fn a_lamp_shows_the_strength_its_light_units_use() {
+        let mut world = World::new();
+        let light = world.create(ClassName::SpotLight).unwrap();
+        world.set_parent(light, Some(world.workspace())).unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        let shown = shown_with_filter(&world, light, "");
+        assert!(
+            has(&shown, "Brightness") && !has(&shown, "Lumens"),
+            "{shown:?}"
+        );
+        assert!(!has(&shown, "Appearance"), "Color is in Light: {shown:?}");
+        assert!(has(&shown, "°"), "the angle says its unit: {shown:?}");
+        world
+            .set_property(
+                world.lighting(),
+                "LightUnits",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "LightUnits".to_owned(),
+                    item: "Physical".to_owned(),
+                }),
+            )
+            .unwrap();
+        world
+            .set_property(light, "Shadows", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, light, "");
+        assert!(has(&shown, "Lumens") && has(&shown, "lm"), "{shown:?}");
+        assert!(!has(&shown, "Brightness"), "{shown:?}");
+    }
+
+    /// The SoundService is three sections, and the weather's volumes hide
+    /// while weather sounds are off; a Sound's two fade distances are one
+    /// row, shown only while it's placed.
+    #[test]
+    fn sound_settings_are_grouped_and_hide_what_does_nothing() {
+        let mut world = World::new();
+        let service = world.sound_service();
+        let titles: Vec<&str> = sections(world.get(service).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(titles, ["Acoustics", "Footsteps", "Weather Sounds"]);
+        let shown = shown_with_filter(&world, service, "");
+        assert!(shown.iter().any(|t| t == "Thunder"), "{shown:?}");
+        world
+            .set_property(service, "WeatherSounds", Value::Bool(false))
+            .unwrap();
+        let shown = shown_with_filter(&world, service, "");
+        assert!(!shown.iter().any(|t| t == "Thunder"), "{shown:?}");
+
+        let sound = world.create(ClassName::Sound).unwrap();
+        world.set_parent(sound, Some(world.workspace())).unwrap();
+        world
+            .set_property(sound, "Spatial", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, sound, "Fade");
+        assert!(shown.iter().any(|t| t == "Fade Distance"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t.contains("Max")), "{shown:?}");
+    }
+
+    /// A light probe volume says it isn't baked yet and offers Bake
+    /// Probes instead of a text box for its bake's file.
+    #[test]
+    fn a_probe_offers_bake_probes() {
+        let mut world = World::new();
+        let probe = world.create(ClassName::LightProbeVolume).unwrap();
+        world.set_parent(probe, Some(world.workspace())).unwrap();
+        let shown = shown_with_filter(&world, probe, "");
+        for text in ["Not baked yet", "Blend Distance"] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+        assert!(
+            shown.iter().any(|t| t.ends_with("Bake Probes")),
+            "{shown:?}"
+        );
     }
 }

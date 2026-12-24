@@ -79,8 +79,15 @@ pub struct PathSettings {
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
+    /// 0 to 1: the share of places along it that get a wear decal
+    /// ([`roads`](crate::roads), `wear_decals::wear_along`).
+    pub wear: f32,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
+    /// A concrete barrier down its middle (`MedianBarrier`,
+    /// [`road_props`](crate::road_props)): the centre line is then painted
+    /// each side of it, and the lanes between it and the edges.
+    pub median: bool,
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
     /// instead of its Spline's.
     pub follow_ground: bool,
@@ -100,6 +107,12 @@ pub enum Surface {
     None,
     Asphalt,
     Concrete,
+    /// Stone setts in rows across the road (a photographed set the editor
+    /// writes into the project, like the asphalt).
+    Cobblestone,
+    /// Wooden boards laid across it, each its own piece with a gap
+    /// between: a boardwalk.
+    Planks,
 }
 
 /// The paint down a TerrainPath's middle.
@@ -170,6 +183,8 @@ impl PathSettings {
             surface: match item("Surface") {
                 "Asphalt" => Surface::Asphalt,
                 "Concrete" => Surface::Concrete,
+                "Cobblestone" => Surface::Cobblestone,
+                "Planks" => Surface::Planks,
                 _ => Surface::None,
             },
             surface_variant: text("SurfaceMaterialVariant"),
@@ -189,8 +204,10 @@ impl PathSettings {
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
             crosswalks: on("Crosswalks"),
+            wear: number("Wear", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
+            median: on("MedianBarrier"),
             walls: [None; 2],
         })
     }
@@ -894,6 +911,15 @@ pub enum PathPreset {
     /// A town street: asphalt, a double centre line, curbs and gutters, and
     /// a sidewalk each side.
     Street,
+    /// A divided highway: two lanes each way either side of a concrete
+    /// median barrier, edge lines and gravel shoulders.
+    Highway,
+    /// An old town street of stone setts, with curbs and a sidewalk each
+    /// side and no paint.
+    CobblestoneStreet,
+    /// A narrow concrete lane behind buildings, one car wide, with no
+    /// markings.
+    Alley,
     /// An unpaved gravel road wide enough for a car, with no markings: a
     /// back road, a drive or an alley, painted on the ground.
     GravelRoad,
@@ -902,6 +928,9 @@ pub enum PathPreset {
     DirtRoad,
     /// A concrete path in a park or a yard.
     ConcretePath,
+    /// A walk of wooden boards laid across it: a beach or a marsh path, or
+    /// a pier's deck.
+    Boardwalk,
     /// A gravel footpath, painted on the ground.
     Footpath,
     /// A worn dirt trail, sunk a little in the middle, with grass closing
@@ -910,12 +939,16 @@ pub enum PathPreset {
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 7] = [
+    pub const ALL: [PathPreset; 11] = [
         PathPreset::Road,
         PathPreset::Street,
+        PathPreset::Highway,
+        PathPreset::CobblestoneStreet,
+        PathPreset::Alley,
         PathPreset::GravelRoad,
         PathPreset::DirtRoad,
         PathPreset::ConcretePath,
+        PathPreset::Boardwalk,
         PathPreset::Footpath,
         PathPreset::Trail,
     ];
@@ -925,9 +958,13 @@ impl PathPreset {
         match self {
             PathPreset::Road => "Road",
             PathPreset::Street => "Street",
+            PathPreset::Highway => "Highway",
+            PathPreset::CobblestoneStreet => "Cobblestone Street",
+            PathPreset::Alley => "Alley",
             PathPreset::GravelRoad => "Gravel Road",
             PathPreset::DirtRoad => "Dirt Road",
             PathPreset::ConcretePath => "Concrete Path",
+            PathPreset::Boardwalk => "Boardwalk",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
         }
@@ -937,25 +974,44 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road | PathPreset::GravelRoad | PathPreset::Footpath => &["Gravel"],
+            PathPreset::Road
+            | PathPreset::Highway
+            | PathPreset::GravelRoad
+            | PathPreset::Footpath => &["Gravel"],
             PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
-            PathPreset::Street | PathPreset::ConcretePath => &[],
+            PathPreset::Street
+            | PathPreset::CobblestoneStreet
+            | PathPreset::Alley
+            | PathPreset::ConcretePath
+            | PathPreset::Boardwalk => &[],
+        }
+    }
+
+    /// What it lays on the ground ([`Surface::None`] when it's painted into
+    /// the ground).
+    pub fn surface(self) -> Surface {
+        match self {
+            PathPreset::Road | PathPreset::Street | PathPreset::Highway => Surface::Asphalt,
+            PathPreset::CobblestoneStreet => Surface::Cobblestone,
+            PathPreset::Alley | PathPreset::ConcretePath => Surface::Concrete,
+            PathPreset::Boardwalk => Surface::Planks,
+            PathPreset::GravelRoad
+            | PathPreset::DirtRoad
+            | PathPreset::Footpath
+            | PathPreset::Trail => Surface::None,
         }
     }
 
     /// Whether it lays asphalt (so the editor writes the asphalt material
     /// into the project for it).
     pub fn asphalt(self) -> bool {
-        matches!(self, PathPreset::Road | PathPreset::Street)
+        self.surface() == Surface::Asphalt
     }
 
-    /// Whether it lays a surface (asphalt or concrete) rather than being
-    /// painted into the ground.
+    /// Whether it lays a surface (asphalt, concrete, stone or boards)
+    /// rather than being painted into the ground.
     pub fn paved(self) -> bool {
-        matches!(
-            self,
-            PathPreset::Road | PathPreset::Street | PathPreset::ConcretePath
-        )
+        self.surface() != Surface::None
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -970,29 +1026,54 @@ impl PathPreset {
         let (width, falloff, layer, shoulder, noise, scale) = match self {
             PathPreset::Road => (20.0, 6.0, "", "Gravel", 0.5, 10.0),
             PathPreset::Street => (22.0, 3.0, "", "", 0.0, 10.0),
+            // Two lanes each way of 3.8 m beside the barrier.
+            PathPreset::Highway => (50.0, 8.0, "", "Gravel", 0.5, 12.0),
+            PathPreset::CobblestoneStreet => (18.0, 3.0, "", "", 0.0, 10.0),
+            PathPreset::Alley => (11.0, 2.0, "", "", 0.0, 10.0),
             PathPreset::GravelRoad => (16.0, 3.0, "Gravel", "", 0.4, 8.0),
             PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
+            PathPreset::Boardwalk => (7.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
         };
-        // Surface, centre line, edge lines, curbs, sidewalk, dip.
-        let (paved, center, edges, curbs, sidewalk, dip) = match self {
-            PathPreset::Road => ("Asphalt", "Dashed", true, false, 0.0, 0.0),
-            PathPreset::Street => ("Asphalt", "DoubleSolid", false, true, 5.0, 0.0),
-            PathPreset::GravelRoad => ("None", "None", false, false, 0.0, 0.04),
-            PathPreset::DirtRoad => ("None", "None", false, false, 0.0, 0.12),
-            PathPreset::ConcretePath => ("Concrete", "None", false, false, 0.0, 0.0),
-            PathPreset::Footpath => ("None", "None", false, false, 0.0, 0.05),
-            PathPreset::Trail => ("None", "None", false, false, 0.0, 0.25),
+        let paved = match self.surface() {
+            Surface::None => "None",
+            Surface::Asphalt => "Asphalt",
+            Surface::Concrete => "Concrete",
+            Surface::Cobblestone => "Cobblestone",
+            Surface::Planks => "Planks",
+        };
+        // Centre line, edge lines, curbs, sidewalk, dip.
+        let (center, edges, curbs, sidewalk, dip) = match self {
+            PathPreset::Road => ("Dashed", true, false, 0.0, 0.0),
+            PathPreset::Street => ("DoubleSolid", false, true, 5.0, 0.0),
+            // Painted each side of the median barrier.
+            PathPreset::Highway => ("Solid", true, false, 0.0, 0.0),
+            PathPreset::CobblestoneStreet => ("None", false, true, 4.0, 0.0),
+            PathPreset::Alley => ("None", false, false, 0.0, 0.0),
+            PathPreset::GravelRoad => ("None", false, false, 0.0, 0.04),
+            PathPreset::DirtRoad => ("None", false, false, 0.0, 0.12),
+            PathPreset::ConcretePath | PathPreset::Boardwalk => ("None", false, false, 0.0, 0.0),
+            PathPreset::Footpath => ("None", false, false, 0.0, 0.05),
+            PathPreset::Trail => ("None", false, false, 0.0, 0.25),
         };
         // Clear margin and falloff: plants close in on a trail.
         let (margin, clear_falloff) = match self {
             PathPreset::Road => (1.0, 4.0),
-            PathPreset::Street => (0.5, 2.0),
+            PathPreset::Highway => (2.0, 5.0),
+            PathPreset::Street | PathPreset::CobblestoneStreet => (0.5, 2.0),
             PathPreset::GravelRoad | PathPreset::DirtRoad => (0.5, 3.0),
-            PathPreset::ConcretePath | PathPreset::Footpath => (0.3, 2.0),
+            PathPreset::Alley
+            | PathPreset::ConcretePath
+            | PathPreset::Boardwalk
+            | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
+        };
+        let lanes = if self == PathPreset::Highway {
+            2.0
+        } else {
+            1.0
         };
         vec![
             ("Width", Value::Number(width)),
@@ -1011,7 +1092,7 @@ impl PathPreset {
                 "CenterLineColor",
                 Value::Color3(Color3::new(0.93, 0.74, 0.12)),
             ),
-            ("LanesEachWay", Value::Number(1.0)),
+            ("LanesEachWay", Value::Number(lanes)),
             ("EdgeLines", Value::Bool(edges)),
             ("Curbs", Value::Bool(curbs)),
             ("CurbHeight", Value::Number(0.45)),
@@ -1019,6 +1100,7 @@ impl PathPreset {
             ("Crosswalks", Value::Bool(self == PathPreset::Street)),
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
+            ("MedianBarrier", Value::Bool(self == PathPreset::Highway)),
         ]
     }
 

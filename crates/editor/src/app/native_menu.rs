@@ -307,6 +307,7 @@ impl EditorApp {
             Command::NewStylesheet,
             when(editing),
         )
+        .separator()
         .command(tr_key("Check Assets"), Command::CheckAssets, when(project))
         .command(
             tr_key("Set Up VS Code Autocomplete"),

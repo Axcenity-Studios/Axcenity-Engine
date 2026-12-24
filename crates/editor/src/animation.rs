@@ -838,7 +838,7 @@ impl AnimationStudio {
             .iter()
             .map(|crumb| crumb.text.as_str())
             .collect::<Vec<_>>()
-            .join(" ▸ ")
+            .join(" › ")
     }
 
     /// Whether Record is on.

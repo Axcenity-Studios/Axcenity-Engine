@@ -342,3 +342,84 @@ fn a_parts_name_or_attribute_says_what_it_sounds_like() {
     let sand = walk.walk(&mut world, root, 16.0, 1.0);
     assert_eq!(count(&sand, "sand"), sand.len(), "{:?}", takes(&sand));
 }
+
+/// Input that walks or runs forward.
+struct Forward {
+    sim: crate::Sim,
+    run: bool,
+}
+
+impl crate::HostIo for Forward {
+    fn sim(&mut self) -> &mut crate::Sim {
+        &mut self.sim
+    }
+
+    fn character_motion(&mut self, _seconds: f32) -> axcenity_character::MoveInput {
+        axcenity_character::MoveInput {
+            forward: true,
+            run: self.run,
+            ..axcenity_character::MoveInput::default()
+        }
+    }
+}
+
+/// The seconds between the default character's steps as it walks or runs
+/// across a floor for `seconds`, its own animations posing its feet.
+fn default_character_steps(run: bool, seconds: f32) -> Vec<f32> {
+    let folder =
+        std::env::temp_dir().join(format!("axcenity-footsteps-{}-{run}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    axcenity_project::add_default_humanoid(&folder).unwrap();
+    let mut world = World::new();
+    block(
+        &mut world,
+        Vector3::new(1000.0, 1.0, 1000.0),
+        Vector3::new(0.0, -0.5, 0.0),
+        Material::Concrete,
+    );
+    let character = axcenity_project::default_character(&mut world, Vector3::default());
+    world
+        .set_parent(character, Some(world.workspace()))
+        .unwrap();
+    let assets = Assets::new(&folder);
+    let mut scripts = crate::script_runtime();
+    scripts.set_assets(assets.clone());
+    let mut host = Forward {
+        sim: crate::Sim::new(world, scripts, assets),
+        run,
+    };
+    let schedule = crate::Schedule::for_host(crate::Hosts::TEST);
+    let mut times = Vec::new();
+    let mut heard = 0;
+    for frame in 0..(seconds / FRAME) as usize {
+        schedule.run(
+            &mut crate::FrameCtx::new(f64::from(FRAME), crate::Hosts::TEST, &mut host),
+            &mut axcenity_core::bench::Laps::start(),
+        );
+        let steps = host.sim.footsteps.steps();
+        for _ in heard..steps {
+            times.push(frame as f32 * FRAME);
+        }
+        heard = steps;
+        host.sim.footsteps.take_actions();
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+    times.windows(2).map(|pair| pair[1] - pair[0]).collect()
+}
+
+#[test]
+fn the_default_character_steps_evenly_as_it_walks_and_runs() {
+    // Its walk lands a foot every 0.43 s, its run every 0.24 s. Steps made
+    // up by stride between the landings came 0.1 s and 0.13 s apart as it
+    // ran: a gallop.
+    for (run, every) in [(false, 0.43), (true, 0.24)] {
+        let gaps = default_character_steps(run, 2.5);
+        assert!(gaps.len() >= 4, "run {run}: {gaps:?}");
+        for gap in &gaps {
+            assert!(
+                (gap - every).abs() <= 0.15 * every,
+                "run {run}: a step {gap} s after the last, not about {every} s: {gaps:?}"
+            );
+        }
+    }
+}

@@ -518,8 +518,8 @@ mod tests {
         manifest.items[2].license = "CC BY-NC 4.0".into();
         manifest.items[3].license = "All rights reserved".into();
         let planned = plan(&manifest);
-        assert_eq!(planned[2].blocked, Some("its licence is non-commercial"));
-        assert_eq!(planned[3].blocked, Some("its licence is unknown"));
+        assert_eq!(planned[2].blocked, Some("its license is non-commercial"));
+        assert_eq!(planned[3].blocked, Some("its license is unknown"));
     }
 
     #[test]

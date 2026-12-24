@@ -172,7 +172,7 @@ TerrainLayer.AntiTiling: number
 TerrainLayer.MacroVariation: number
 ```
 
-0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
+0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 
 #### HeightBlend
 

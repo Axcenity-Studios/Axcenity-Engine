@@ -8,7 +8,7 @@ description: "The slots of an ItemContainer, drawn from this device's item recor
 Instance.new("ItemGrid")
 ```
 
-The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill.
+The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> color), the count with ::count and the durability bar with ::fill.
 
 It also has every member of [Instance](Instance.md).
 

@@ -68,16 +68,43 @@ fn a_skylight_cuts_its_hole_in_the_slope_and_sits_in_it_with_a_curb_and_glass() 
     assert!((cut / thickness - 12.0).abs() < 0.2, "{cut} {thickness}");
     let made = parts(&world, &[light]);
     let names: Vec<&str> = made.iter().map(|(n, ..)| n.as_str()).collect();
+    let count = |name: &str| names.iter().filter(|n| **n == name).count();
+    assert_eq!(names.len(), 13, "{names:?}");
     assert_eq!(
-        names,
-        [
-            "SkylightCurb",
-            "SkylightCurb",
-            "SkylightCurb",
-            "SkylightCurb",
-            "Glass"
-        ]
+        (
+            count("SkylightCurb"),
+            count("SkylightFlashing"),
+            count("Glass")
+        ),
+        (4, 8, 1),
+        "{names:?}"
     );
+    // A flashing collar round the curb: on each side a sheet lying on
+    // the slope (its top 0.015 over it, its underside just under it, so
+    // no gap shows) and one turned up 0.15 against the curb.
+    let pitch = 30f32.to_radians();
+    let surface_at = |z: f32| 10.0 + (z + 0.5) * pitch.tan() + thickness / pitch.cos();
+    let flashing: Vec<_> = made
+        .iter()
+        .filter(|(n, ..)| n == "SkylightFlashing")
+        .collect();
+    let (lying, standing): (Vec<_>, Vec<_>) = flashing
+        .into_iter()
+        .partition(|(_, _, size, _)| (size.y - 0.02).abs() < 1e-4);
+    assert_eq!((lying.len(), standing.len()), (4, 4));
+    for (_, at, size, _) in &lying {
+        // Measured square to the slope at its middle.
+        let off = (at.y - surface_at(at.z)) * pitch.cos();
+        assert!((off - 0.005).abs() < 2e-3, "{at} {size} {off}");
+    }
+    for (_, at, size, _) in &standing {
+        assert!((size.y - 0.15).abs() < 1e-4, "{size}");
+        let off = (at.y - surface_at(at.z)) * pitch.cos();
+        assert!((off - 0.07).abs() < 2e-3, "{at} {off}");
+    }
+    // Widest at the head, up the slope: the lying sheet furthest up.
+    let head = lying.iter().max_by(|a, b| a.1.z.total_cmp(&b.1.z)).unwrap();
+    assert!((head.2.z - 0.5).abs() < 1e-3, "{:?}", head.2);
     // The glass is over its point, above the roof there.
     let (_, glass, size, _) = made.iter().find(|(n, ..)| n == "Glass").unwrap();
     assert!(
@@ -108,3 +135,4 @@ fn a_skylight_cuts_its_hole_in_the_slope_and_sits_in_it_with_a_curb_and_glass() 
         assert!((roof_volume(&world, roof) - whole).abs() < 1e-2);
     }
 }
+
