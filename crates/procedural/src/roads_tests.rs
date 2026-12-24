@@ -200,6 +200,18 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     set(&mut world, path, "EdgeLines", Value::Bool(true));
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let lines = crate::roads::painted_lines(&settings);
+    // Each lane's middle lies halfway between the lines either side of it.
+    let (middles, lane_width) = crate::roads::lane_middles(&settings);
+    assert_eq!(middles.len(), 4);
+    let mut offsets: Vec<f64> = lines.iter().map(|l| l.0).collect();
+    offsets.sort_by(f64::total_cmp);
+    let mut middles_sorted = middles.clone();
+    middles_sorted.sort_by(f32::total_cmp);
+    for (k, middle) in middles_sorted.iter().enumerate() {
+        let between = (offsets[k] + offsets[k + 1]) / 2.0;
+        assert!((f64::from(*middle) - between).abs() < 1e-3, "{middle} vs {between}");
+    }
+    assert!((f64::from(lane_width) - (offsets[1] - offsets[0])).abs() < 1e-3);
     // The middle, one between the two lanes each side, an edge each side.
     assert_eq!(lines.len(), 5);
     assert_eq!(
@@ -394,6 +406,26 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
         .count();
     let in_gutters = worn.len() - on_asphalt;
     assert!(on_asphalt >= 2 && in_gutters >= 10, "{worn:?}");
+    // Every lane's wheel paths worn down it, each at its lane's middle.
+    let settings = PathSettings::of(world.get(street_path).unwrap()).unwrap();
+    let (lanes, _) = crate::roads::lane_middles(&settings);
+    let ruts: Vec<&(WearDecal, Vec3)> = worn
+        .iter()
+        .filter(|(d, _)| *d == WearDecal::WheelRuts)
+        .collect();
+    assert!(ruts.len() >= 4, "{ruts:?}");
+    for (_, at) in &ruts {
+        assert!(
+            lanes.iter().any(|middle| (at.z - middle).abs() < 0.01),
+            "{at} off every lane's middle {lanes:?}"
+        );
+    }
+    for middle in &lanes {
+        assert!(
+            ruts.iter().any(|(_, at)| (at.z - middle).abs() < 0.01),
+            "lane at {middle} has no worn stretch"
+        );
+    }
     // All on the road, within its curbs.
     assert!(
         worn.iter()
