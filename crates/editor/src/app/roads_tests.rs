@@ -590,3 +590,30 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
         );
     }
 }
+
+#[test]
+fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_edits_kept() {
+    let folder = super::tests::copy_of_example("part", "old-asphalt");
+    // The material file as an older engine wrote it (the smoother photo,
+    // 6 units a copy), and a colour map the project painted over.
+    let material = folder.join(super::roads::ASPHALT_MATERIAL);
+    std::fs::create_dir_all(material.parent().unwrap()).unwrap();
+    let written = super::roads::old_asphalt_json();
+    std::fs::write(&material, &written).unwrap();
+    let painted = folder.join("assets/roads/textures/asphalt_color.jpg");
+    std::fs::create_dir_all(painted.parent().unwrap()).unwrap();
+    std::fs::write(&painted, b"the project's own picture").unwrap();
+
+    let replaced = super::roads::refresh_old_asphalt(&folder);
+    assert_eq!(replaced, [super::roads::ASPHALT_MATERIAL]);
+    // Today's: the finer photo, 1.2 m a copy.
+    let today = std::fs::read_to_string(&material).unwrap();
+    assert_ne!(today, written);
+    assert!(today.contains("2.33"), "{today}");
+    assert_eq!(
+        std::fs::read(&painted).unwrap(),
+        b"the project's own picture"
+    );
+    // And again changes nothing.
+    assert!(super::roads::refresh_old_asphalt(&folder).is_empty());
+}

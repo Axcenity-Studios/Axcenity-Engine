@@ -363,7 +363,8 @@ pub struct Primitive {
     /// grew over, which is in the primitive too but drawn by no triangle.
     pub anchors: Vec<u32>,
     /// A hairstyle's strands ([`groom`]), drawn in its place up close: the
-    /// whole groom, then a share of it. Each is a primitive with
+    /// whole groom, then thin locks and stray hairs, then fewer, wider
+    /// locks (`groom::attach`). Each is a primitive with
     /// [`anchors`](Self::anchors) and no simpler copies; empty for any
     /// other primitive. Only drawing uses them: picking, posing on the CPU
     /// and everything else that reads a model's corners reads the

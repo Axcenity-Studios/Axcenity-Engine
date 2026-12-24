@@ -836,11 +836,20 @@ impl Scale {
         }
     }
 
-    /// `value` written as its box shows it: as [`shown`] evenly; by orders
-    /// of size, fewer decimals the larger it is ("150", "2.5", "0.35",
+    /// `value` written as its box shows it: as [`shown`] evenly, but a
+    /// whole number over a range a hundred or more wide without decimals
+    /// ("30 °", "100 %", "6000 rpm") and with one otherwise; by orders of
+    /// size, fewer decimals the larger it is ("150", "2.5", "0.35",
     /// "0.0040").
     pub fn text(self, value: f32, range: [f32; 2]) -> String {
         match self {
+            Scale::Linear if span(range) >= 100.0 => {
+                if value.fract() == 0.0 {
+                    format!("{value:.0}")
+                } else {
+                    format!("{value:.1}")
+                }
+            }
             Scale::Linear => shown(value, range),
             Scale::Log => {
                 let size = value.abs();
