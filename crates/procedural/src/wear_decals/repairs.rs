@@ -187,7 +187,8 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let t = grid.read(&hole, p, 9.0);
         if t < 1.0 { 0.0 } else { smooth(1.5, 1.0, t) }
     });
-    // Cracks running out of its corners, branching as they go.
+    // Cracks running out of its corners, thin at its rim, wandering and
+    // branching out to hairline tips (stout ones read as a spider's legs).
     let mut strokes = Strokes::new(canvas);
     let mut across = Vec::new();
     let mut starts = Vec::new();
@@ -209,34 +210,34 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     }
     let spec = Network {
         mains: (starts.len(), starts.len()),
-        length: (0.3, 0.65),
-        wander: 0.9,
+        length: (0.35, 0.75),
+        wander: 1.1,
         jag: 0.0015,
-        half: (0.003, 0.006),
-        branching: 1.5,
-        branch: (0.06, 0.2),
+        half: (0.0015, 0.003),
+        branching: 2.5,
+        branch: (0.08, 0.25),
     };
     network(canvas, &mut rng, &mut strokes, &spec, &starts);
     for (middle, heading, length) in across {
         let spec = Network {
             mains: (1, 1),
             length: (length * 1.05, length * 1.1),
-            wander: 0.4,
+            wander: 0.9,
             jag: 0.0015,
-            half: (0.002, 0.004),
-            branching: 0.0,
-            branch: (0.0, 0.0),
+            half: (0.001, 0.002),
+            branching: 1.0,
+            branch: (0.05, 0.15),
         };
         network(canvas, &mut rng, &mut strokes, &spec, &[(middle, heading)]);
     }
     let look = CrackLook {
         ground: GroundKind::Asphalt,
-        spall: 0.025,
-        spall_depth: 0.25,
-        chunk: 0.02,
+        spall: 0.012,
+        spall_depth: 0.2,
+        chunk: 0.015,
         floor: srgb(14, 13, 12),
-        grime: 0.02,
-        fresh: 0.15,
+        grime: 0.015,
+        fresh: 0.1,
     };
     for i in 0..canvas.w * canvas.h {
         if hole[i] < 1.02 {

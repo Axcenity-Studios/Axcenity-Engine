@@ -261,7 +261,7 @@ pub(super) fn asphalt_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f3
         length: (2.4, 3.8),
         wander: 0.65,
         jag: 0.002,
-        half: (0.012, 0.028),
+        half: (0.016, 0.034),
         branching: 1.8,
         branch: (0.25, 1.1),
     };
