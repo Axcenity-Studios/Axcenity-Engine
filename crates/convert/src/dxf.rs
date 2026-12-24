@@ -167,7 +167,8 @@ struct Lines<'a> {
     out: Drawing,
     points: usize,
     /// Entity kinds left out, with how many of each.
-    skipped: Vec<(&'static str, usize)>,
+    /// Each kind left out (one, many) and how many.
+    skipped: Vec<((&'static str, &'static str), usize)>,
     /// The drawing was too big and was cut short.
     capped: bool,
     deep: bool,
@@ -223,10 +224,15 @@ fn lines_of(drawing: &dxf::Drawing) -> Drawing {
         let list: Vec<String> = lines
             .skipped
             .iter()
-            .map(|(kind, count)| format!("{count} {kind}"))
+            .map(|&((one, many), count)| format!("{count} {}", if count == 1 { one } else { many }))
             .collect();
+        let were = if let [(_, 1)] = lines.skipped.as_slice() {
+            "was"
+        } else {
+            "were"
+        };
         lines.out.warnings.push(format!(
-            "only lines are traced, so {} were left out",
+            "only lines are traced, so {} {were} left out",
             list.join(", ")
         ));
     }
@@ -256,7 +262,7 @@ impl Lines<'_> {
         self.out.layers.len() - 1
     }
 
-    fn skip(&mut self, kind: &'static str) {
+    fn skip(&mut self, kind: (&'static str, &'static str)) {
         match self.skipped.iter_mut().find(|(seen, _)| *seen == kind) {
             Some((_, count)) => *count += 1,
             None => self.skipped.push((kind, 1)),
@@ -324,7 +330,7 @@ impl Lines<'_> {
             }
             EntityType::Polyline(polyline) => {
                 if polyline.is_polyface_mesh() || polyline.is_3d_polygon_mesh() {
-                    self.skip("3D meshes");
+                    self.skip(("3D mesh", "3D meshes"));
                     return;
                 }
                 let corners: Vec<([f64; 2], f64)> = polyline
@@ -436,16 +442,18 @@ impl Lines<'_> {
                 stack.pop();
             }
             EntityType::Text(_) | EntityType::MText(_) | EntityType::Attribute(_) => {
-                self.skip("texts")
+                self.skip(("text", "texts"))
             }
             EntityType::RotatedDimension(_)
             | EntityType::RadialDimension(_)
             | EntityType::DiameterDimension(_)
             | EntityType::AngularThreePointDimension(_)
             | EntityType::OrdinateDimension(_)
-            | EntityType::Leader(_) => self.skip("dimensions"),
-            EntityType::Solid(_) | EntityType::Face3D(_) => self.skip("filled shapes"),
-            _ => self.skip("other shapes"),
+            | EntityType::Leader(_) => self.skip(("dimension", "dimensions")),
+            EntityType::Solid(_) | EntityType::Face3D(_) => {
+                self.skip(("filled shape", "filled shapes"))
+            }
+            _ => self.skip(("other shape", "other shapes")),
         }
     }
 }

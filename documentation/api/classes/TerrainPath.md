@@ -206,6 +206,22 @@ TerrainPath.Crosswalks: boolean
 
 Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 
+#### JunctionControl
+
+```luau
+TerrainPath.JunctionControl: any
+```
+
+What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.
+
+#### StreetName
+
+```luau
+TerrainPath.StreetName: string
+```
+
+Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).
+
 #### Verge
 
 ```luau
@@ -405,6 +421,46 @@ TerrainPath.DelineatorSpacing: number
 ```
 
 Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
+
+#### Gantries
+
+```luau
+TerrainPath.Gantries: any
+```
+
+The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.
+
+#### GantrySpacing
+
+```luau
+TerrainPath.GantrySpacing: number
+```
+
+Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.
+
+#### GantryCatwalk
+
+```luau
+TerrainPath.GantryCatwalk: boolean
+```
+
+On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
+
+#### Mileposts
+
+```luau
+TerrainPath.Mileposts: any
+```
+
+The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.
+
+#### MilepostStart
+
+```luau
+TerrainPath.MilepostStart: number
+```
+
+The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
 
 #### RetainingWalls
 

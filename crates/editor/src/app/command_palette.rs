@@ -298,10 +298,14 @@ pub(super) enum Command {
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
+    /// Check Overlaps (the Measure group's Overlaps).
+    CheckOverlaps,
     /// A review pin (the Measure group's Pin).
     AddPin,
     /// The Measure tool's path kept as Dimensions.
     KeepDimensions,
+    /// The Phases window (the Measure group's Phases).
+    Phases,
     /// The review kit's panel (the Measure group's Review Panel).
     InsertReviewKit,
     MakeDrivable,
@@ -1609,6 +1613,21 @@ impl EditorApp {
             }),
         );
         add(
+            Command::Phases,
+            tr_key("Phases"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "renovation",
+                "existing",
+                "demolish",
+                "demolition",
+                "new construction",
+                "phase",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
             Command::InsertReviewKit,
             tr_key("Review Panel"),
             &ribbon(tr_key("Measure")),
@@ -1644,6 +1663,21 @@ impl EditorApp {
             ],
             None,
             when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::CheckOverlaps,
+            tr_key("Overlaps"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "interference",
+                "clash",
+                "collision",
+                "intersect",
+                "check",
+                "overlapping parts",
+            ],
+            None,
+            Ok(()),
         );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
@@ -2315,12 +2349,14 @@ impl EditorApp {
             Command::Road(preset) if !playing => self.toggle_road_tool(preset),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
+            Command::CheckOverlaps => self.check_overlaps(ctx),
             Command::AddPin if !playing => {
                 self.add_pin();
             }
             Command::KeepDimensions if !playing => {
                 self.keep_dimensions();
             }
+            Command::Phases if !playing => self.toggle_phases(ctx),
             Command::InsertReviewKit if !playing => self.insert_review_kit(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
@@ -2387,6 +2423,7 @@ impl EditorApp {
             | Command::Section
             | Command::AddPin
             | Command::KeepDimensions
+            | Command::Phases
             | Command::InsertReviewKit
             | Command::MakeDrivable
             | Command::InsertScript(_)
