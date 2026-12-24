@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Dune faces at sand's natural angle, and less grass in the taiga and swamp"
 details = "New desert landscapes' steep dune faces no longer turn to rock: they stop at the angle sand stands at, and the dunes are longer and taller. The Taiga Forest biome no longer grows grass over its needle floor, and the Swamp grows its reeds in beds with open mud between."
 features = ["terrain.studio"]
-prs = []
+prs = [1359]
