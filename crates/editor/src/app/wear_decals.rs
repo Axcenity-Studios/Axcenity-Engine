@@ -17,12 +17,12 @@ use std::sync::{Arc, OnceLock};
 use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::debris::Picture;
-use axcenity_procedural::orientation_from_rotation;
 use axcenity_procedural::wear_decals::{
-    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, WearProp, orientation_on,
+    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, keep_off_props,
+    orientation_on, prop_parts,
 };
 use axcenity_project::{ScatterDecal, ScatterPalette};
-use axcenity_render::glam::{Mat3, Quat, Vec3};
+use axcenity_render::glam::Vec3;
 
 use crate::app::EditorApp;
 use crate::scatter_pane::{PaletteEntry, unique_name};
@@ -246,80 +246,6 @@ fn lying_axis(normal: Vec3, forward: Vec3, decal: WearDecal) -> Vec3 {
     } else {
         -right
     }
-}
-
-/// How far a decal with 3D pieces over it reaches above the ground, in
-/// units (2 cm): it paints the ground and the pieces' feet, not the leaves
-/// standing up off it, which would look pasted flat.
-const ABOVE_PROPS: f32 = 0.06;
-
-/// Its box this deep, all but [`ABOVE_PROPS`] of it under the ground,
-/// for uneven ground below.
-const UNDER_PROPS_BOX: f32 = 0.6;
-
-/// Moves a wear decal's box (its `Position` and `Size` among `properties`,
-/// lying on a surface facing `normal`) down, so its top is just above the
-/// ground and it doesn't paint the 3D pieces over it.
-pub(crate) fn keep_off_props(properties: &mut [(&'static str, Value)], normal: Vec3) {
-    let normal = normal.normalize_or(Vec3::Y);
-    for (name, value) in properties.iter_mut() {
-        match (*name, value) {
-            ("Size", Value::Vector3(size)) => size.z = UNDER_PROPS_BOX,
-            ("Position", Value::Vector3(at)) => {
-                let down = normal * (UNDER_PROPS_BOX / 2.0 - ABOVE_PROPS);
-                *at = Vector3::new(at.x - down.x, at.y - down.y, at.z - down.z);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The MeshPart properties of a wear decal's 3D pieces ([`WearDecal::props`])
-/// for a decal lying at `centre` on a surface facing `normal`, its width
-/// along `width_along`. `size_of` gives a model's size in its file; a
-/// piece whose model can't be read is left out.
-fn prop_parts(
-    props: &[WearProp],
-    centre: Vec3,
-    normal: Vec3,
-    width_along: Vec3,
-    size_of: impl Fn(&str) -> Option<[f32; 3]>,
-) -> Vec<Vec<(&'static str, Value)>> {
-    let normal = normal.normalize_or(Vec3::Y);
-    let x = (width_along - normal * width_along.dot(normal))
-        .try_normalize()
-        .unwrap_or_else(|| normal.any_orthonormal_vector());
-    // The decal's picture's top edge (+Y of its box, whose +Z goes in).
-    let top = (-normal).cross(x);
-    props
-        .iter()
-        .filter_map(|prop| {
-            let size = Vec3::from_array(size_of(prop.model)?) * prop.scale;
-            let (sin, cos) = prop.turn.sin_cos();
-            let model_x = x * cos + top * sin;
-            let rotation =
-                Quat::from_mat3(&Mat3::from_cols(model_x, normal, model_x.cross(normal)));
-            // Sunk a little, so its edges meet the ground.
-            let middle = centre + x * prop.along + top * prop.toward_top + normal * (size.y * 0.4);
-            Some(vec![
-                ("MeshId", Value::String(prop.model.to_owned())),
-                ("Size", Value::Vector3(Vector3::new(size.x, size.y, size.z))),
-                (
-                    "Position",
-                    Value::Vector3(Vector3::new(middle.x, middle.y, middle.z)),
-                ),
-                (
-                    "Orientation",
-                    Value::Vector3(orientation_from_rotation(rotation)),
-                ),
-                ("Anchored", Value::Bool(true)),
-                ("CanCollide", Value::Bool(false)),
-                // Leaves a few centimetres high are finer than a shadow
-                // map: their own shadows only blot them dark.
-                ("CastShadow", Value::Bool(false)),
-            ])
-        })
-        .collect()
 }
 
 /// The wear decals the Road Wear palette scatters, each with its weight:
@@ -748,7 +674,7 @@ mod tests {
         };
         let top = at.y + size.z / 2.0;
         assert!(
-            (top - (centre.y + ABOVE_PROPS)).abs() < 1e-4,
+            (top - (centre.y + axcenity_procedural::wear_decals::ABOVE_PROPS)).abs() < 1e-4,
             "{at:?} {size:?}"
         );
         assert!(at.y - size.z / 2.0 < centre.y - 0.3);
