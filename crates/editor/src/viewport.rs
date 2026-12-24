@@ -39,7 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
-use axcenity_locale::{tr, tr_args};
+use axcenity_locale::tr_args;
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -974,6 +974,11 @@ pub struct Viewport {
     section: Option<section::SectionCut>,
     /// Each model's own box, for leaving out what a section cuts away.
     section_boxes: section::MeshBoxes,
+    /// How renovation phases are shown (Model ▸ Measure ▸ Phases), and
+    /// what that view needs from the world (`crate::phases`). The app
+    /// keeps the marks up to date (`EditorApp::update_layer_sets`).
+    pub phase_view: crate::phases::PhaseView,
+    pub phase_marks: crate::phases::PhaseMarks,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -1205,6 +1210,8 @@ impl Viewport {
             layer_unpickable: Default::default(),
             section: None,
             section_boxes: Default::default(),
+            phase_view: Default::default(),
+            phase_marks: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -1633,21 +1640,11 @@ impl Viewport {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
         // The renderer made while the project loaded isn't here yet: say
-        // so (the loading screen covers this while it's up), never wait
-        // for it, so the window keeps answering.
+        // so with the loading screen's sliding bar (the loading screen
+        // covers this while it's up), never wait for it, so the window
+        // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            let palette = theme::palette(ui.ctx());
-            let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 0, palette.app_bg);
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(theme::type_scale::BODY),
-                palette.text_secondary,
-            );
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            crate::loading::paint_scene_view_wait(ui, rect);
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
@@ -1880,9 +1877,9 @@ impl Viewport {
                 (None, false)
             };
         // The Floor Plan tools take the left button while a plan is edited,
-        // but for a Sketch drawing tool or New Sketch, which draw on its
-        // walls and floors.
-        let sketch_drawing = self.sketch.anywhere || self.sketch.placing;
+        // but for a Sketch drawing tool, New Sketch or Pull, which work on
+        // its walls and floors.
+        let sketch_drawing = self.sketch.anywhere || self.sketch.placing || pulling;
         let (plan, plan_taken) = if editing
             && !sketch_drawing
             && brush.is_none()
@@ -2120,6 +2117,9 @@ impl Viewport {
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
             section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+        }
+        if !game_playing {
+            self.phase_marks.tint(&mut draw_list, self.phase_view);
         }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {

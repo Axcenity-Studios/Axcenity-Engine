@@ -333,6 +333,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         evergreen,
         season_shift,
         draw_distance,
+        wire_radius: _,
         translucency,
         shading,
         defined_normal_texture,
@@ -1002,6 +1003,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         evergreen,
         season_shift,
         draw_distance,
+        // Only generators set it, and they cook nothing.
+        wire_radius: 0.0,
         translucency,
         shading,
         defined_normal_texture,

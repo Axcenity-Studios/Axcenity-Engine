@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Smooth junction corners where a side road curves"
+details = "Where a side road bends as it meets another road, the junction's rounded corner now starts on the side road's own edge, so no sliver of ground or sharp point is left at the corner."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -791,10 +791,18 @@ fn the_layout_page_draws_in_both_themes() {
 /// every language, since translations run longer than English, and with
 /// the assistant's model form open.
 ///
-/// It switches the interface language, which is one setting for the whole
-/// program: run it in its own process, as `cargo nextest` does.
+/// It switches the interface language on its own thread only
+/// (`axcenity_locale::on_this_thread`): the language is one setting for the
+/// whole program, and under `cargo test`, which runs tests side by side in
+/// one process, other tests saw this one's Chinese or German (the state
+/// machine tests missed the words they look for, the texture memory row
+/// read "自动（4096 MB）").
 #[test]
 fn settings_window_fits_its_top_bar_on_every_page_in_every_language() {
+    axcenity_locale::on_this_thread(settings_window_fits_in_every_language);
+}
+
+fn settings_window_fits_in_every_language() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
     app.settings.open = true;

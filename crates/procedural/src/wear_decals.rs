@@ -1508,12 +1508,19 @@ mod tests {
             // stay a car's track apart).
             assert_eq!(wear.scale, 1.0);
             let (width_along, normal) = wear.axes();
-            assert!(width_along.x.abs() > 0.99 && normal.y > 0.99, "{width_along} {normal}");
+            assert!(
+                width_along.x.abs() > 0.99 && normal.y > 0.99,
+                "{width_along} {normal}"
+            );
         }
         // More worn, more of it; the same seed, the same ruts.
         let light = wheel_paths(&line, &lanes, 10.0, 0.15, 7).len();
         let heavy = wheel_paths(&line, &lanes, 10.0, 1.0, 7).len();
-        assert!(heavy > placed.len() && placed.len() > light, "{light} {} {heavy}", placed.len());
+        assert!(
+            heavy > placed.len() && placed.len() > light,
+            "{light} {} {heavy}",
+            placed.len()
+        );
         assert_eq!(placed, wheel_paths(&line, &lanes, 10.0, 0.6, 7));
         // None unworn, none in a lane too narrow for a car's two wheels.
         assert!(wheel_paths(&line, &lanes, 10.0, 0.0, 7).is_empty());
