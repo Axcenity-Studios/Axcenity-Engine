@@ -315,14 +315,16 @@ pub const BILBERRY: RulePreset = RulePreset {
     sink: 0.02,
     ..LEAF_DRIFTS
 };
+/// Fallen cones, thick under the trees (the engine shots, 2026-12-24,
+/// showed hardly any against Paul's target).
 pub const PINE_CONES: RulePreset = RulePreset {
     name: "Pine Cones",
     models: "assets/plants/PineCones.glb",
-    spacing: 3.0,
-    density: 5.0,
+    spacing: 2.5,
+    density: 12.0,
     clumping: 0.5,
     clump_size: 20.0,
-    scale: (0.8, 1.2),
+    scale: (1.0, 1.4),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -357,16 +359,18 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     sink: 0.0,
     ..LEAF_DRIFTS
 };
-/// A pine floor's fallen wood: twigs and sticks twice as thick on the
-/// ground as under broadleaves, in patches (Paul's target image,
-/// 2026-12-24), with fewer stones.
+/// A pine floor's fallen wood and stones: twigs and sticks twice as thick
+/// on the ground as under broadleaves, in patches (Paul's target image,
+/// 2026-12-24), stones and pebbles between them, and now and then a log
+/// (in the engine shots logs stood out everywhere).
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
-    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
              assets/debris/ForestBranch.glb; assets/debris/ForestLog.glb; \
+             assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb; \
              assets/debris/ForestPebble.glb",
-    density: 7.0,
+    density: 10.0,
     clumping: 0.5,
     clump_size: 18.0,
     seed: 173.0,
@@ -376,8 +380,8 @@ pub const TAIGA_STICKS: RulePreset = RulePreset {
 pub const BARK_CHIPS: RulePreset = RulePreset {
     name: "Bark Chips",
     models: "assets/plants/BarkChips.glb",
-    spacing: 3.5,
-    density: 5.0,
+    spacing: 3.0,
+    density: 9.0,
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -408,10 +412,12 @@ pub const SWAMP_TREES: RulePreset = RulePreset {
 pub const CATTAILS: RulePreset = RulePreset {
     name: "Cattails",
     models: "assets/plants/Cattails.glb",
+    // In clumps along the water's edge, not a bed (the engine shots,
+    // 2026-12-24: reeds hid the water).
     spacing: 3.0,
-    density: 14.0,
+    density: 6.0,
     max_slope: 15.0,
-    clumping: 0.5,
+    clumping: 0.7,
     clump_size: 30.0,
     scale: (0.8, 1.2),
     seed: 131.0,
@@ -426,7 +432,7 @@ pub const SEDGES: RulePreset = RulePreset {
     name: "Sedges",
     models: "assets/plants/SedgeTuft.glb",
     spacing: 2.5,
-    density: 24.0,
+    density: 16.0,
     max_slope: 25.0,
     clumping: 0.3,
     clump_size: 12.0,

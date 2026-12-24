@@ -147,9 +147,12 @@ pub const MARSH_REEDS: GrassPreset = GrassPreset {
     name: "Marsh Reeds",
     hint: tr_key("Tall, dark reed beds with open mud between, for a swamp"),
     numbers: &[
-        ("BladeHeight", 3.2),
+        // Knee to waist high, in beds with open water and mud between:
+        // the engine shots of 2026-12-24 showed taller, thicker reeds
+        // hiding the swamp's water where Paul's target has grassy banks.
+        ("BladeHeight", 2.4),
         ("BladeWidth", 0.06),
-        ("Density", 5.0),
+        ("Density", 3.0),
         ("Clumping", 0.92),
         ("ClumpSize", 7.0),
         ("Lean", 0.15),

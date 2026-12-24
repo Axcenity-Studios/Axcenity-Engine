@@ -135,10 +135,10 @@ impl Preset {
             },
             Preset::DesertDunes => GeneratorSettings {
                 base_height: 0.2,
-                amplitude: 0.16,
+                amplitude: 0.3,
                 // Long dunes, so they can rise high and their slip faces
                 // still stand at sand\'s angle.
-                feature_size: 150.0,
+                feature_size: 260.0,
                 octaves: 3,
                 roughness: 0.05,
                 warp: 0.2,
@@ -432,6 +432,22 @@ impl HeightGenerator for Fractal {
     }
 }
 
+/// How big the dunes' branching ridges are beside the main ones (their
+/// spacing and height), version 2.
+const BRANCH: f32 = 0.6;
+
+/// How high the broad swells under version 2's dunes rise, beside the
+/// dunes themselves: gentle, so they lift the field without steepening a
+/// slip face.
+const DRAA: f32 = 0.6;
+
+/// The larger of `a` and `b`, rounded where they meet over `r`, so ridges
+/// join without a crease.
+fn smooth_max(a: f32, b: f32, r: f32) -> f32 {
+    let m = (0.5 + 0.5 * (a - b) / r).clamp(0.0, 1.0);
+    b + (a - b) * m + r * m * (1.0 - m) * 0.5
+}
+
 /// A crested dune's profile across it, 0 to 1, repeating every 1 of
 /// `phase`: up a long, gently curved windward side for 70% of it to a
 /// sharp crest, then down a steep slip face (sand's angle of repose, about
@@ -492,12 +508,24 @@ fn fractal_height(s: &GeneratorSettings, local: Vec2, world: Vec2) -> f32 {
         let (sin, cos) = s.dune_direction.to_radians().sin_cos();
         let across = (at.x * cos + at.y * sin) / (feature * 0.18);
         let bend = noise.offset(6).fbm(q.x * 0.6, q.y * 0.6, 2, 0.5, 2.0) * 3.0;
-        let wave = if s.version >= 2 {
-            crested((across + bend) / std::f32::consts::TAU)
+        let dune = if s.version >= 2 {
+            // The main ridges, their crests rising and falling along them,
+            // and smaller ridges branching off at an angle where the main
+            // ones run low: a dune field's folds, not parallel bars. All of
+            // it rides on broad swells, so the field rises and falls and
+            // far crests stand up against the sky.
+            let main = crested((across + bend) / std::f32::consts::TAU);
+            let (sin, cos) = (s.dune_direction + 55.0).to_radians().sin_cos();
+            let across = (at.x * cos + at.y * sin) / (feature * 0.18 * BRANCH);
+            let bend = noise.offset(8).fbm(q.x * 0.8 + 3.1, q.y * 0.8, 2, 0.5, 2.0) * 3.0;
+            let branch = crested((across + bend) / std::f32::consts::TAU);
+            let swell = noise.offset(7).fbm(q.x * 0.5, q.y * 0.5, 2, 0.5, 2.0) * 0.5 + 0.5;
+            let main = main * (0.35 + 0.65 * swell);
+            let branch = branch * BRANCH * (0.35 + 0.65 * (1.0 - swell));
+            smooth_max(main, branch, 0.15) * (0.75 + 0.25 * hills) + DRAA * (hills - 0.5)
         } else {
-            ((across + bend).sin() * 0.5 + 0.5).powf(2.2)
+            ((across + bend).sin() * 0.5 + 0.5).powf(2.2) * (0.6 + 0.4 * hills)
         };
-        let dune = wave * (0.6 + 0.4 * hills);
         shape = lerp(shape, dune, s.dunes.clamp(0.0, 1.0));
     }
     if s.roughness > 0.0 {

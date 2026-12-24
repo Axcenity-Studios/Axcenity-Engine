@@ -6,10 +6,12 @@ The small plants and ground cover the Terrain Studio's biomes scatter (`crates/e
 
 ```
 pip install bpy pillow
-python3 -I assets/plants/bake.py --fetch <empty download folder>
+python3 -I assets/plants/bake.py --fetch <empty download folder> [model ...]
 ```
 
-Each is one glTF binary with its maps inside (a PNG colour map with the cut-out in its alpha, glTF `MASK`; an OpenGL normal map; an ORM map), at real size in engine units (1 unit = 0.35 m), Y up, its foot at the origin. Colours are graded in linear light to a shaded plant's measured albedo (a fern about sRGB 70, 92, 38), far darker than a backlit scan. Each has two simpler copies, `<Name>_LOD1` and `<Name>_LOD2`, with fewer cards; the engine makes its far cards copy from the last ([docs/rendering/models.md](../../docs/rendering/models.md)).
+Names after the folder (`Fern`, `Duckweed`…) write only those models.
+
+Each is one glTF binary with its maps inside (a PNG colour map with the cut-out in its alpha, glTF `MASK`; an OpenGL normal map; an ORM map), at real size in engine units (1 unit = 0.35 m), Y up, its foot at the origin. Colours are graded in linear light to a shaded plant's measured albedo (a fern about sRGB 62, 82, 36), far darker than a backlit scan. Each has two simpler copies, `<Name>_LOD1` and `<Name>_LOD2`, with fewer cards; the engine makes its far cards copy from the last ([docs/rendering/models.md](../../docs/rendering/models.md)).
 
 | File | What | Size | Triangles (full, LOD1, LOD2) | Made from |
 |---|---|---|---|---|

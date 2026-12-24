@@ -179,9 +179,10 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
 /// then wide, joined-up pools rather than small, separate ones).
 pub const SWAMP_POOLS: BiomePools = BiomePools {
     pools: Pools {
-        share: 0.5,
+        share: 0.45,
         depth: 1.0,
         size: 22.0,
+        channels: 1.0,
         seed: 163,
     },
     look: SWAMP_WATER,
