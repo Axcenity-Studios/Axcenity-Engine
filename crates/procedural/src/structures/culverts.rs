@@ -70,13 +70,12 @@ const FINEST_OPENED: f64 = 2.05;
 const APRON: f64 = 0.25 * M;
 const CUTOFF: f64 = 0.6 * M;
 const CUTOFF_THICK: f64 = 0.3 * M;
-/// How far the apron's top stands over the bed found at the toe, and how
-/// far under it Apply lowers the ground between the wing walls.
-const BED_ABOVE: f64 = 0.03 * M;
-const LOWERED: f64 = 0.05 * M;
+/// How far the apron's top stands over the bed found at the toe: Apply
+/// lowers the ground between the wing walls to the bed, just under it.
+const BED_ABOVE: f64 = 0.08 * M;
 /// How much the graded outlet past an apron falls for each unit across
 /// to the box's line.
-const CROSS_FALL: f64 = 0.02;
+const CROSS_FALL: f64 = 0.004;
 /// A culvert's low point: the fill there at least this much deeper than
 /// `NEAR` units either way along the road, unless it's the fill's deepest.
 const DIP: f64 = 1.0;
@@ -195,6 +194,7 @@ pub(crate) fn culverts(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    tops: &impl Fn(DVec2) -> Option<f64>,
 ) -> Vec<Culvert> {
     if !path.culverts || line.len() < 2 {
         return Vec::new();
@@ -215,8 +215,8 @@ pub(crate) fn culverts(
             .map(|f| {
                 let top = f.at.y + edge;
                 Some([
-                    toe(ground, f, 1.0, shelf[0], top)?,
-                    toe(ground, f, -1.0, shelf[1], top)?,
+                    toe(ground, tops, f, 1.0, shelf[0], top)?,
+                    toe(ground, tops, f, -1.0, shelf[1], top)?,
                 ])
             })
             .collect();
@@ -237,6 +237,13 @@ pub(crate) fn culverts(
             .collect();
         // Deepest first, then along the road.
         candidates.sort_by(|&a, &b| depth(b).total_cmp(&depth(a)).then(a.cmp(&b)));
+        let beds_of = |f: &Frame| {
+            let top = f.at.y + edge;
+            Some([
+                toe(ground, tops, f, 1.0, shelf[0], top)?,
+                toe(ground, tops, f, -1.0, shelf[1], top)?,
+            ])
+        };
         let mut taken: Vec<f64> = Vec::new();
         for k in candidates {
             if found.len() + taken.len() >= MOST {
@@ -245,9 +252,49 @@ pub(crate) fn culverts(
             if taken.iter().any(|&t| (t - run[k].along).abs() < APART) {
                 continue;
             }
-            taken.push(run[k].along);
-            let f = run[k];
-            let bed = beds[k].unwrap().map(|b| b + BED_ABOVE);
+            // Where the road's toes stay in the same cells as this
+            // frame's is one place: the culvert goes in its middle, found
+            // to within a hundredth, so it's the same place however far
+            // apart the line's points are (Apply's and the road's differ)
+            // and whichever of its frames the ground made first.
+            let Some(found_beds) = beds[k] else {
+                continue;
+            };
+            let same = |b: Option<[f64; 2]>| {
+                b.is_some_and(|b| (0..2).all(|s| (b[s] - found_beds[s]).abs() < 1e-9))
+            };
+            let (mut lo, mut hi) = (k, k);
+            while lo > 0 && same(beds[lo - 1]) {
+                lo -= 1;
+            }
+            while hi + 1 < run.len() && same(beds[hi + 1]) {
+                hi += 1;
+            }
+            let edge_between = |inside: f64, outside: f64| {
+                let (mut inside, mut outside) = (inside, outside);
+                while (outside - inside).abs() > 0.01 {
+                    let m = (inside + outside) / 2.0;
+                    if same(beds_of(&frame_at(run, m))) {
+                        inside = m;
+                    } else {
+                        outside = m;
+                    }
+                }
+                inside
+            };
+            let from = if lo > 0 {
+                edge_between(run[lo].along, run[lo - 1].along)
+            } else {
+                run[lo].along
+            };
+            let to = if hi + 1 < run.len() {
+                edge_between(run[hi].along, run[hi + 1].along)
+            } else {
+                run[hi].along
+            };
+            let f = frame_at(run, (from + to) / 2.0);
+            taken.push(f.along);
+            let bed = found_beds.map(|b| b + BED_ABOVE);
             let room = f.at.y - ROAD_BURY - COVER - SLAB - bed[0].max(bed[1]);
             let rise = ((room / RISE_STEP).floor() * RISE_STEP).clamp(LOWEST_RISE, HIGHEST_RISE);
             let width = (rise * WIDTH_PER_RISE / RISE_STEP).round() * RISE_STEP;
@@ -285,12 +332,39 @@ pub(crate) fn culverts(
     found
 }
 
+/// The frame `along` units along `run` (frames in order), between its two
+/// nearest.
+fn frame_at(run: &[Frame], along: f64) -> Frame {
+    let j = run
+        .partition_point(|f| f.along < along)
+        .clamp(1, run.len().max(2) - 1);
+    if run.len() < 2 {
+        return run[0];
+    }
+    let (a, b) = (run[j - 1], run[j]);
+    let t = if b.along > a.along {
+        ((along - a.along) / (b.along - a.along)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let way = a.way.lerp(b.way, t).try_normalize().unwrap_or(a.way);
+    Frame {
+        at: a.at.lerp(b.at, t),
+        way,
+        right: right_of(way),
+        along,
+    }
+}
+
 /// The ground at the foot of the fill's slope `sign` (1 right, -1 left)
 /// of `frame`: walking out from `shelf`, the first ground not under the
 /// slope down from `top`. Before Apply that's where the slope would meet
 /// the ground; after it, the same ground just past the filled slope.
+/// Read as `tops` reads it there: the highest corner of the terrain's
+/// cell, which Apply never lowers the ground under.
 fn toe(
     ground: &impl Fn(DVec2) -> Option<f64>,
+    tops: &impl Fn(DVec2) -> Option<f64>,
     frame: &Frame,
     sign: f64,
     shelf: f64,
@@ -302,14 +376,14 @@ fn toe(
     while out_by <= f64::from(LONGEST_SKIRT) {
         let p = frame.at + frame.right * (sign * (shelf + out_by));
         let slope = top - out_by / run_per_up;
-        let g = ground(DVec2::new(p.x, p.z))?;
-        if g > slope + ON_SLOPE {
-            return Some(g);
+        let at = DVec2::new(p.x, p.z);
+        if ground(at)? > slope + ON_SLOPE {
+            return tops(at);
         }
-        last = Some(g);
+        last = Some(at);
         out_by += 1.0;
     }
-    last
+    last.and_then(tops)
 }
 
 /// Lays each of `culverts` into `out`.
@@ -520,39 +594,34 @@ fn apron(c: &Culvert, side: usize) -> Body {
 
 /// The height Apply lowers the ground at world (`x`, `z`) to near one of
 /// `culverts`, on terrain whose cells are `step` across, if it does: on
-/// an apron, just under its top, so the apron shows and water runs out
-/// over it; past an apron's far edge, level with the bed found at the
-/// toe for a cell and a half (so no cell slopes up over the apron's
-/// edge), then rising 1 in 2, an outlet graded out of the ground. The
-/// bed's own ground never moves, and the outlet falls a little to the
-/// box's line, so the road's other frames find their toes higher than
-/// the culvert's and the culvert is found in the same place after.
+/// an apron, to the bed just under its top, so the apron shows; past an
+/// apron's far edge, level with the bed for a cell and a half (so no cell
+/// slopes up over the apron's edge), then rising 1 in 2, an outlet graded
+/// out of the ground. Both fall a little to the box's line, and nowhere
+/// goes under the bed (the highest corner of the toe's cell): so no
+/// corner of a cell the bed was read from moves, the road's other frames
+/// find their toes higher than the culvert's, and the culvert is found in
+/// the same place after.
 pub(crate) fn lowered_at(culverts: &[Culvert], x: f32, z: f32, step: f64) -> Option<f32> {
     let p = DVec2::new(f64::from(x), f64::from(z));
     let flat = |v: DVec3| DVec2::new(v.x, v.z);
     let tan = FLARE_DEGREES.to_radians().tan();
     let lowered = culverts.iter().flat_map(|c| {
         [0, 1].into_iter().filter_map(move |side| {
-            if inside(&c.apron_outline(side), p) {
-                return Some(c.bed[side] - LOWERED);
-            }
             let (at, way, across) = c.mouth(side);
             let rel = p - flat(at);
-            let (out_by, aside) = (rel.dot(flat(way)), rel.dot(flat(across)));
+            let (out_by, aside) = (rel.dot(flat(way)), rel.dot(flat(across)).abs());
+            let bed = c.bed[side] - BED_ABOVE + aside * CROSS_FALL;
+            if inside(&c.apron_outline(side), p) {
+                return Some(bed);
+            }
             let long = c.apron_long();
             let past = out_by - long;
-            (past > 0.0 && past <= long && aside.abs() <= c.width / 2.0 + out_by * tan).then(|| {
-                c.bed[side] - BED_ABOVE
-                    + aside * CROSS_FALL
-                    + (past - 1.5 * step).max(0.0) / f64::from(SKIRT_RUN)
-            })
+            (past > 0.0 && past <= long && aside <= c.width / 2.0 + out_by * tan)
+                .then(|| bed + (past - 1.5 * step).max(0.0) / f64::from(SKIRT_RUN))
         })
     });
-    lowered
-        .fold(None, |low: Option<f64>, y| {
-            Some(low.map_or(y, |l| l.min(y)))
-        })
-        .map(|y| y as f32)
+    lowered.reduce(f64::min).map(|y| y as f32)
 }
 
 /// Whether `p` is inside the convex `outline` (either winding).

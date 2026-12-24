@@ -338,6 +338,7 @@ pub(crate) fn pieces(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    tops: &impl Fn(DVec2) -> Option<f64>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
     if line.len() < 2 {
@@ -357,7 +358,7 @@ pub(crate) fn pieces(
     }
     let shelf = crate::road_props::shelf_of(path, props).map(f64::from);
     culverts::lay(
-        &culverts::culverts(path, shelf, line, held, ground),
+        &culverts::culverts(path, shelf, line, held, ground, tops),
         &mut out,
     );
     Ok(out)
@@ -382,11 +383,14 @@ pub(crate) fn culverts_of(
     };
     let half = path.span();
     let shelf = path.shelf.map(|s| f64::from(s.max(half)));
-    culverts::culverts(path, shelf, &line, held, &ground)
+    let tops = |at: DVec2| {
+        crate::paths::cell_top_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    culverts::culverts(path, shelf, &line, held, &ground, &tops)
 }
 
-/// The height Apply lowers the ground at world (`x`, `z`) to, on one of
-/// `culverts`' aprons: just under it.
+/// The height Apply lowers the ground at world (`x`, `z`) to near one of
+/// `culverts`: see `culverts::lowered_at`.
 pub(crate) fn lower_culverts(
     culverts: &[culverts::Culvert],
     x: f32,

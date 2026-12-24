@@ -136,6 +136,7 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &line,
         &held,
         &ground_of(world),
+        &crate::road_props::cell_top_reader(world),
     )
     .unwrap()
 }
@@ -376,7 +377,9 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
 /// Returns how many samples and cells it changed.
 fn apply(world: &mut World, path: InstanceId) -> usize {
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
-    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    // Its slopes start past its barriers, as the editor sets them.
+    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
     let (line, held) = road_line_held(world, path, 0.5).unwrap();
     let mut data = TerrainData::clone(world.terrain(land).unwrap());
@@ -424,19 +427,27 @@ fn a_fill_over_a_stream_has_a_box_culvert_through_it_at_the_bed() {
     // One culvert, at the stream, square across the road (along Z) and
     // out past the fill's foot each side.
     let barrel: Vec<DVec3> = points(named(&pieces, "CulvertBarrels")).collect();
-    assert!(barrel.iter().all(|p| p.x.abs() < 7.0), "only at the stream");
+    let xs = barrel
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+    assert!(
+        barrel.iter().all(|p| p.x.abs() < 8.0),
+        "only at the stream {xs:?}"
+    );
     let reach = barrel.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
     assert!(reach > 20.0, "{reach}");
     // Its floor on the bed, its top under the road's buried surface.
     let low = barrel.iter().map(|p| p.y).fold(f64::MAX, f64::min);
     let high = barrel.iter().map(|p| p.y).fold(f64::MIN, f64::max);
-    assert!(low > 12.0 - 1.0 && low < 12.0, "{low}");
+    // (the bed is the highest corner of the toe's cell, here up to a cell
+    // up the stream's V from its bottom at 12)
+    assert!(low > 12.0 - 1.0 && low < 12.0 + 1.5, "{low}");
     assert!(high < 30.0 - 0.8 - 1.0, "{high}");
     // Aprons sit on the bed, beyond the headwalls.
     let apron_top = points(named(&pieces, "CulvertAprons"))
         .map(|p| p.y)
         .fold(f64::MIN, f64::max);
-    assert!((apron_top - 12.0).abs() < 0.2, "{apron_top}");
+    assert!(apron_top > 12.0 && apron_top < 12.0 + 1.5, "{apron_top}");
     // None without Culverts, and the same road on raised earth only.
     set(
         &mut world,
@@ -511,6 +522,13 @@ fn culverts_turned_on_after_a_first_apply_still_clear_their_aprons() {
     let mut world = World::new();
     let land = terrain(&mut world, stream);
     let path = culverted(&mut world);
+    // Guardrails, so its slopes start further out, as on a real road.
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
     set(
         &mut world,
         path,

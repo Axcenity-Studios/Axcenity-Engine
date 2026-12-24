@@ -578,6 +578,39 @@ pub(crate) fn ground_at(
         .reduce(f32::max)
 }
 
+/// The highest of `terrains`' cell corners round world `at` (X, Z), if
+/// it's over any: a reading Apply can't change by lowering the ground to
+/// it or above, as it can a reading between the corners.
+pub(crate) fn cell_top_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<f32> {
+    terrains
+        .iter()
+        .filter_map(|(placement, data)| cell_top_y(placement, data, at.x, at.y))
+        .reduce(f32::max)
+}
+
+/// The highest corner of `data`'s cell (placed by `placement`) round
+/// world (`x`, `z`), if it's over the terrain, holes or not.
+pub(crate) fn cell_top_y(placement: &Placement, data: &TerrainData, x: f32, z: f32) -> Option<f32> {
+    let grid = placement.to_grid(data, x, z);
+    let (size_x, size_z) = data.size();
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x > (size_x - 1) as f32 || grid.y > (size_z - 1) as f32
+    {
+        return None;
+    }
+    let (cx, cz) = (
+        (grid.x.floor() as usize).min(size_x - 2),
+        (grid.y.floor() as usize).min(size_z - 2),
+    );
+    let highest = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .map(|&(dx, dz)| data.heights()[(cz + dz) * size_x + cx + dx])
+        .fold(f32::NEG_INFINITY, f32::max);
+    Some(placement.world_y(highest))
+}
+
 /// The ground's height on `data` (placed by `placement`) at world (`x`,
 /// `z`), if it's over the terrain, holes or not: a road reads the hill
 /// its tunnel's mouth is holed in as still there, so the hole changes
