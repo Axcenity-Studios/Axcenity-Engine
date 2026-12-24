@@ -24,8 +24,9 @@ use crate::noise::{Noise, lerp, smoothstep};
 /// the older shapes for settings saved with an older version.
 ///
 /// 2: dunes are crested, a long gentle windward side and a steep slip face
-/// meeting at a sharp crest (Paul's target image, 2026-12-24); version 1's
-/// were rounded and alike on both sides.
+/// meeting at a sharp crest (Paul's target image, 2026-12-24), no steeper
+/// than sand stands on a default terrain; version 1's were rounded and
+/// alike on both sides.
 pub const GENERATOR_VERSION: u32 = 2;
 
 /// What the generator is asked to fill: `size_x` × `size_z` samples over
@@ -134,8 +135,10 @@ impl Preset {
             },
             Preset::DesertDunes => GeneratorSettings {
                 base_height: 0.2,
-                amplitude: 0.2,
-                feature_size: 120.0,
+                amplitude: 0.16,
+                // Long dunes, so they can rise high and their slip faces
+                // still stand at sand\'s angle.
+                feature_size: 150.0,
                 octaves: 3,
                 roughness: 0.05,
                 warp: 0.2,
@@ -430,20 +433,21 @@ impl HeightGenerator for Fractal {
 }
 
 /// A crested dune's profile across it, 0 to 1, repeating every 1 of
-/// `phase`: up a long, gently curved windward side for three quarters of
-/// it to a sharp crest, then down a steep slip face (sand's angle of
-/// repose, about 33 degrees, is far steeper than the windward 10 to 15).
+/// `phase`: up a long, gently curved windward side for 70% of it to a
+/// sharp crest, then down a steep slip face (sand's angle of repose, about
+/// 33 degrees, is far steeper than the windward 10 to 15). Not sharpened
+/// again as version 1's sine is: that made slip faces of 50 degrees and
+/// more, which no sand holds and which the Rock layer took over.
 fn crested(phase: f32) -> f32 {
-    const WINDWARD: f32 = 0.75;
+    const WINDWARD: f32 = 0.7;
     let t = phase - phase.floor();
     if t < WINDWARD {
         // Eases off the trough, steepest just below the crest.
-        let u = t / WINDWARD;
-        u * u * (1.5 - 0.5 * u)
+        (t / WINDWARD).powf(1.6)
     } else {
         // The slip face: nearly straight, rounding into the next trough.
         let u = (t - WINDWARD) / (1.0 - WINDWARD);
-        (1.0 - u).powf(1.3)
+        (1.0 - u).powf(1.2)
     }
 }
 
@@ -491,9 +495,9 @@ fn fractal_height(s: &GeneratorSettings, local: Vec2, world: Vec2) -> f32 {
         let wave = if s.version >= 2 {
             crested((across + bend) / std::f32::consts::TAU)
         } else {
-            (across + bend).sin() * 0.5 + 0.5
+            ((across + bend).sin() * 0.5 + 0.5).powf(2.2)
         };
-        let dune = wave.powf(2.2) * (0.6 + 0.4 * hills);
+        let dune = wave * (0.6 + 0.4 * hills);
         shape = lerp(shape, dune, s.dunes.clamp(0.0, 1.0));
     }
     if s.roughness > 0.0 {
@@ -606,11 +610,33 @@ mod tests {
 
     #[test]
     fn dunes_have_a_gentle_windward_side_and_a_steep_slip_face_from_version_2() {
-        // The profile: three quarters up, a quarter down, a sharp crest.
-        let rise = crested(0.74) - crested(0.70);
-        let fall = crested(0.76) - crested(0.80);
-        assert!(fall > rise * 2.0, "windward {rise}, slip face {fall}");
-        assert!(crested(0.75) > 0.99 && crested(0.0) < 0.01);
+        // The profile: 70% up, the rest down, a sharp crest.
+        let rise = crested(0.69) - crested(0.65);
+        let fall = crested(0.71) - crested(0.75);
+        assert!(fall > rise * 1.5, "windward {rise}, slip face {fall}");
+        assert!(crested(0.7) > 0.99 && crested(0.0) < 0.01);
+        // On a default terrain (512 units, 128 tall), the slip faces stay
+        // about as steep as sand stands, under the Rock layer's 34 degrees,
+        // and the windward sides gentle.
+        let settings = Preset::DesertDunes.settings();
+        let samples = 257;
+        let heights = make(&settings, samples);
+        let step = 512.0 / (samples - 1) as f32;
+        let mut slopes = Vec::new();
+        for z in 0..samples - 1 {
+            for x in 0..samples - 1 {
+                let h = |x: usize, z: usize| heights[z * samples + x] * 128.0;
+                let gx = (h(x + 1, z) - h(x, z)) / step;
+                let gz = (h(x, z + 1) - h(x, z)) / step;
+                slopes.push(gx.hypot(gz).atan().to_degrees());
+            }
+        }
+        slopes.sort_by(f32::total_cmp);
+        let steepest = slopes[slopes.len() * 999 / 1000];
+        let typical = slopes[slopes.len() / 2];
+        assert!(steepest < 34.0, "slip faces of {steepest} degrees");
+        assert!(steepest > 20.0, "but still steep: {steepest}");
+        assert!(typical < 15.0, "windward sides of {typical} degrees");
         // Version 1's settings still make version 1's rounded dunes.
         let new = Preset::DesertDunes.settings();
         let old = GeneratorSettings {

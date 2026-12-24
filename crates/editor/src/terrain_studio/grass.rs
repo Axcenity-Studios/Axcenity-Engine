@@ -142,6 +142,32 @@ pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
 /// Tall, dense reeds for the edges of water (the Swamp biome).
 pub const REEDS: GrassPreset = GRASS_PRESETS[6];
 
+/// A swamp's reeds (the Swamp biome): the Reeds' stems, but in tight beds
+/// with open mud between (Paul's notes, 2026-12-24: reeds over every bit
+/// of mud hid it), as reeds grow in a marsh.
+pub const MARSH_REEDS: GrassPreset = GrassPreset {
+    name: "Marsh Reeds",
+    hint: tr_key("Tall, dark reed beds with open mud between, for a swamp"),
+    numbers: &[
+        ("BladeHeight", 3.2),
+        ("BladeWidth", 0.06),
+        ("Density", 5.0),
+        ("Clumping", 0.92),
+        ("ClumpSize", 7.0),
+        ("Lean", 0.15),
+        ("Curvature", 0.2),
+        ("WindResponse", 0.7),
+        ("SeedHeads", 0.22),
+        ("Weeds", 0.0),
+        ("Flowers", 0.0),
+        ("Dryness", 0.2),
+    ],
+    colors: &[
+        ("RootColor", [0.14, 0.18, 0.08]),
+        ("TipColor", [0.36, 0.42, 0.18]),
+    ],
+};
+
 /// The grass a forest's floor gets with its trees and bushes (the Forest
 /// rules and the Lowland Forest biome): thinner, patchier and drier than a
 /// meadow, with weeds and dead brush.
