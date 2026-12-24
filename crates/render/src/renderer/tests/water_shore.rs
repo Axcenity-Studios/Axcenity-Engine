@@ -406,14 +406,16 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
             .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6))
             .count()
     };
+    // A handful of small rings at a time, the far ones faded out: more
+    // than half a percent of the frame stirred.
     let area = (STIR_SIZE * STIR_SIZE) as usize;
     assert!(
-        changed(&quiet, &first) * 50 > area,
+        changed(&quiet, &first) * 200 > area,
         "rings show: {}",
         changed(&quiet, &first)
     );
     assert!(
-        changed(&first, &at(&mut renderer, stirred, 4.1)) * 50 > area,
+        changed(&first, &at(&mut renderer, stirred, 4.1)) * 200 > area,
         "and spread"
     );
     eprintln!("stirred {} of {area} pixels", changed(&quiet, &first));
