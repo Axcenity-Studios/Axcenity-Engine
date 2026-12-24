@@ -622,10 +622,13 @@ pub struct EditorApp {
     sound_preview: Option<axcenity_audio::AudioEngine>,
     /// The Assets panel, which shares the bottom of the window with Output.
     asset_browser: AssetBrowser,
-    /// The Toolbox tab (`toolbox_panel.rs`, its actions `app/toolbox.rs`).
+    /// The Depot tab's Browse list (`toolbox_panel.rs`, its actions
+    /// `app/toolbox.rs`).
     toolbox: ToolboxPanel,
-    /// The Downloaded / Imported Assets tab.
+    /// The Depot tab's Downloaded / Imported list (`app/inventory.rs`).
     inventory: crate::asset_inventory::AssetInventory,
+    /// Which of the Depot's two lists shows.
+    depot_list: inventory::DepotList,
     /// Update checks and their settings (`app/updates.rs`).
     updates: updates::Updates,
     /// The Version Explorer tab (`version_explorer.rs`).
@@ -942,8 +945,7 @@ impl DockViewer<'_> {
             }
             Pane::Effect => self.app.effect_pane(ui, self.render_state),
             Pane::CharacterStudio => self.app.character_studio_pane(ui, self.render_state),
-            Pane::Toolbox => self.app.toolbox_pane(ui),
-            Pane::Inventory => self.app.inventory_pane(ui),
+            Pane::Toolbox => self.app.depot_pane(ui),
             Pane::VersionExplorer => self
                 .app
                 .version_explorer
@@ -1464,6 +1466,7 @@ impl EditorApp {
             asset_browser: AssetBrowser::default(),
             toolbox: ToolboxPanel::default(),
             inventory: Default::default(),
+            depot_list: inventory::DepotList::default(),
             version_explorer: Default::default(),
             updates: Default::default(),
             toolbox_imports: HashMap::new(),
