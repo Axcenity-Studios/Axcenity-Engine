@@ -35,6 +35,9 @@ const SYMBOL_SPACING: f64 = 50.0 / 0.35;
 /// they read from a bike's saddle, as they're painted.
 const STRETCH: f64 = 1.6;
 
+/// How much higher each of a symbol's strokes is than the one before.
+const STROKE_STEP: f64 = 0.0006;
+
 /// Green bike lane paint (sRGB).
 pub(crate) const BIKE_GREEN: Color3 = Color3::new(0.2, 0.52, 0.28);
 
@@ -214,6 +217,13 @@ fn symbol_length() -> f64 {
 /// the symbol's foot at Z 0): each stroke a flat solid `depth` deep.
 fn symbol(seat: &Seat, depth: f64) -> Body {
     let mut body = Body::default();
+    // Each stroke stands a hair above the last, so where two cross, one
+    // is on top rather than both fighting to be seen.
+    let level = std::cell::Cell::new(0.0);
+    let next = || {
+        level.set(level.get() + STROKE_STEP);
+        (-level.get(), depth)
+    };
     // Metres on the stencil (X the way the bicycle faces, Y up the
     // symbol, the way the riders go) to the seat's plane: the bicycle faces
     // left as riders come up to it, as stencilled.
@@ -225,10 +235,7 @@ fn symbol(seat: &Seat, depth: f64) -> Body {
         // Its ends run a little past the points, so strokes meet.
         let (a, b) = (a - along * across.length(), b + along * across.length());
         let quad = [a - across, b - across, b + across, a + across];
-        add(
-            &mut body,
-            fan(seat, quad[0], &quad[1..], (0.0, depth), false),
-        );
+        add(&mut body, fan(seat, quad[0], &quad[1..], next(), false));
     };
     // The frame and the rider.
     let (rear, front, crank) = ((-0.38, 0.28), (0.38, 0.28), (0.0, 0.28));
@@ -262,7 +269,7 @@ fn symbol(seat: &Seat, depth: f64) -> Body {
         let (inside, outside) = (ring(r0), ring(r1));
         for k in 0..inside.len() - 1 {
             let rim = [inside[k + 1], outside[k + 1], outside[k]];
-            add(&mut body, fan(seat, inside[k], &rim, (0.0, depth), false));
+            add(&mut body, fan(seat, inside[k], &rim, next(), false));
         }
     }
     // The head and the arrow's head.
@@ -270,12 +277,9 @@ fn symbol(seat: &Seat, depth: f64) -> Body {
         .into_iter()
         .map(|p| at(0.22 + p.x, 1.13 + p.y))
         .collect();
-    add(
-        &mut body,
-        fan(seat, at(0.22, 1.13), &head, (0.0, depth), true),
-    );
+    add(&mut body, fan(seat, at(0.22, 1.13), &head, next(), true));
     let tip = [at(0.24, 2.35), at(0.0, 2.9), at(-0.24, 2.35)];
-    add(&mut body, fan(seat, tip[0], &tip[1..], (0.0, depth), false));
+    add(&mut body, fan(seat, tip[0], &tip[1..], next(), false));
     body.pieces.clear();
     body
 }
