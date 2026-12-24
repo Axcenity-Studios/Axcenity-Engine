@@ -31,11 +31,15 @@ pub fn day_path(lighting: &Instance) -> Vec<(Vec3, f64)> {
         _ => sun::DEFAULT_DATE.to_owned(),
     };
     let place = sun::lighting_place(lighting);
+    let declination = match lighting.property("SunDeclination") {
+        Some(Value::Number(value)) if value.is_finite() => *value,
+        _ => 0.0,
+    };
     let count = (24.0 / STEP) as usize;
     (0..=count)
         .filter_map(|i| {
             let hour = i as f64 * STEP;
-            let [x, y, z] = sun::lighting_sun_direction(mode, hour, &date, place);
+            let [x, y, z] = sun::lighting_sun_direction(mode, hour, &date, place, declination);
             (y > 1e-6).then(|| (Vec3::new(x as f32, y as f32, z as f32), hour))
         })
         .collect()

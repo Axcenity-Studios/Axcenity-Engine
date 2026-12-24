@@ -641,13 +641,14 @@ impl GpuTimer {
     ) {
         let index = self.next_readback();
         let mapped = self.readbacks[index].mapped.clone();
-        self.readbacks[index]
-            .buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
+        crate::gpu_lock::map_async(
+            self.readbacks[index].buffer.slice(..),
+            wgpu::MapMode::Read,
+            move |result| {
                 let state = if result.is_ok() { MAPPED } else { FAILED };
                 mapped.store(state, Ordering::Release);
-            });
+            },
+        );
         // A frame that ran out of stamps gives no part times: some of its
         // parts would be missing from their sums.
         let parts = self.parts.as_ref().map_or_else(Vec::new, |parts| {
