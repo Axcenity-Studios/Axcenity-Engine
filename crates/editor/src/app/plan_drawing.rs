@@ -56,11 +56,7 @@ fn renaming_id() -> egui::Id {
 /// The Floor Plan panel's Drawing toggle.
 pub(super) fn drawing_button(ui: &mut egui::Ui) {
     let mut shown = settings(ui.ctx());
-    if ui
-            .selectable_label(
-                shown.open,
-                theme::with_icon(icons::MAP_TRIFOLD, "Drawing"),
-            )
+    if super::plan_tool_icons::drawing_card(ui, shown.open)
             .tip("Show the plan as a drawing: walls, doors and windows, stairs, each room's name and floor area, and dimensions. Click something in it to select it; double-click a room to name it.")
             .clicked()
         {

@@ -20,14 +20,17 @@ fn every_button(ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         for (shape, label) in [
             (StairShape::Straight, "Straight"),
-            (StairShape::L, "L (quarter turn)"),
-            (StairShape::U, "U (half turn)"),
+            (StairShape::L, "L-Shape"),
+            (StairShape::U, "U-Shape"),
             (StairShape::Spiral, "Spiral"),
         ] {
             stair_button(ui, shape == StairShape::L, shape, label, false);
         }
         // Turning left: the right turn's mirror image.
-        for (shape, label) in [(StairShape::L, "L, left"), (StairShape::U, "U, left")] {
+        for (shape, label) in [
+            (StairShape::L, "L-Shape, left"),
+            (StairShape::U, "U-Shape, left"),
+        ] {
             stair_button(ui, false, shape, label, true);
         }
         for shape in RoofShape::ALL {

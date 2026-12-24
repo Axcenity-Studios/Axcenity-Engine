@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A cleaner Properties panel: scrub boxes, switches, plain labels and an Exposure preset"
+details = "Numbers with a range are now one dark box as wide as the column, filled up to the value, with the unit inside its right edge: drag it sideways, click to type, and a changed value shows a reset arrow on hover. True/false settings are switches. Settings without a hand-written label read as spaced words without their section's name (Adaptation Speed under Exposure), and their hover still names the script property. Each section folds its rarely changed settings into an Advanced row that says how many are changed, and settings that do nothing while another is off are hidden. Lighting's exposure settings are their own Exposure section with a preset dropdown (Natural, Even, Interior, Night, Fixed) and one EV Range box for the darkest and brightest exposure; a preset or a range drag is one undo step."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1315]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

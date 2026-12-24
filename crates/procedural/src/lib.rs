@@ -146,6 +146,8 @@ pub struct Generators {
     /// Sketch items' formulas, worked out before anything is made.
     formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
+    /// The parts laid as ground that floor plans stand on (`Grade`).
+    ground_parts: Option<obstacles::Obstacles>,
 }
 
 struct Made {
@@ -195,7 +197,12 @@ impl Generators {
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
         // The ground under the plans, read once.
-        let grounds = floor_plan::Grade::terrains(world);
+        let ground_parts = self
+            .ground_parts
+            .get_or_insert_with(obstacles::Obstacles::grounds)
+            .update(world)
+            .to_vec();
+        let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
@@ -437,7 +444,7 @@ type PlanEntry = (
 fn plan_entry(
     plans: &mut HashMap<InstanceId, PlanEntry>,
     world: &World,
-    grounds: &floor_plan::Terrains,
+    grounds: &(floor_plan::Terrains, Vec<obstacles::Obstacle>),
     plan: InstanceId,
 ) -> PlanEntry {
     plans
@@ -489,7 +496,7 @@ fn plan_entry(
             // The ground under it, which its foundation reaches down to.
             let grade = plan
                 .as_ref()
-                .and_then(|plan| floor_plan::Grade::sample(plan, grounds));
+                .and_then(|plan| floor_plan::Grade::sample_on(plan, &grounds.0, &grounds.1));
             grade.as_ref().map(floor_plan::Grade::key).hash(&mut hasher);
             let layout = plan
                 .map(|plan| floor_plan::Layout::of(&plan))
