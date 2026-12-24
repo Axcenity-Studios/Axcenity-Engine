@@ -190,6 +190,7 @@ pub const LAYOUTS: &[Layout] = &[
                 ("Stiffness", tr_key("Stretch stiffness")),
                 ("Damping", tr_key("Swing damping")),
                 ("WindAffected", tr_key("Blown by wind")),
+                ("Folds", tr_key("Folds where the body bends")),
             ],
         )],
         advanced: &[],
