@@ -332,7 +332,8 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     let (w, h) = (canvas.width_m(), canvas.height_m());
     let centre =
         Vec2::new(w / 2.0, h / 2.0) + Vec2::new(rng.range(-0.1, 0.1), rng.range(-0.05, 0.05));
-    let half = Vec2::new(w * rng.range(0.38, 0.45), h * rng.range(0.22, 0.32));
+    // Room left round it in its picture for the road's cracks out of it.
+    let half = Vec2::new(w * rng.range(0.33, 0.4), h * rng.range(0.2, 0.28));
     let turn = rng.range(-0.04, 0.04);
     let (sin, cos) = turn.sin_cos();
     let local = |p: Vec2| {
@@ -349,12 +350,16 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     let edge_noise = canvas.noise(0.02, 3);
     // Traffic's grime streaked across it, the way the wheels run.
     let grime = canvas.noise_along(0.25, 4, 4.0, turn + std::f32::consts::FRAC_PI_2);
-    // Half are sealed: a band of tar over each saw cut.
-    let tar_half = if rng.unit() < 0.5 {
-        rng.range(0.02, 0.035)
-    } else {
-        0.0
-    };
+    // Most are filled with hot mix, darker and finer than the worn road
+    // round it; the rest with concrete. Its own stream, so the rest of a
+    // look is drawn as before.
+    let mut fill_rng = Rng::new(canvas.salt(), 14);
+    let hot_mix = fill_rng.unit() < 0.75;
+    let fill_offset = Vec2::new(fill_rng.range(0.0, 2.0), fill_rng.range(0.0, 2.0));
+    // Hot mix is always sealed, half the concrete ones: a band of tar over
+    // each saw cut.
+    let sealed = rng.unit() < 0.5 || hot_mix;
+    let tar_half = if sealed { rng.range(0.02, 0.035) } else { 0.0 };
     for i in 0..canvas.w * canvas.h {
         let p = canvas.at(i);
         let q = local(p);
@@ -365,13 +370,24 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let along_y = (q.x.abs() - half.x).abs() < 0.002
             && q.y.abs() < half.y + overcut[if q.y > 0.0 { 2 } else { 3 }];
         if inside > 0.0 {
-            let fill = concrete.read(p * 0.8);
-            // Old concrete in a road goes grey with dirt and rubber: about
-            // as light as worn asphalt, not a sidewalk's white.
             let dirty = (1.0 - 0.3 * smooth(0.5, 0.9, stains[i]))
                 * (1.0 - 0.3 * smooth(0.4, 0.85, grime[i]));
-            let grey = Vec3::splat(fill.color.dot(Vec3::splat(1.0 / 3.0)));
-            let color = fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty;
+            let (fill, color) = if hot_mix {
+                // Newer asphalt: darker than the road, its own finer grain,
+                // dusted grey where the wheels run over it.
+                let fill = asphalt.read(p * 1.4 + fill_offset);
+                let dust = 1.0 + 0.25 * smooth(0.5, 0.9, grime[i]);
+                (fill, fill.color * (0.45 + 0.2 * wear[i]) * dust)
+            } else {
+                // Old concrete in a road goes grey with dirt and rubber:
+                // about as light as worn asphalt, not a sidewalk's white.
+                let fill = concrete.read(p * 0.8);
+                let grey = Vec3::splat(fill.color.dot(Vec3::splat(1.0 / 3.0)));
+                (
+                    fill,
+                    fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty,
+                )
+            };
             canvas.paint(i, 1.0, color, fill.rough.max(0.7));
             // Proud of the road, settled a little lower in its middle; its
             // sawn edge a sharp step (a few millimetres in).
@@ -439,14 +455,79 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             strokes.id[i] = 0;
         }
     }
-    let look = CrackLook {
-        ground: GroundKind::Concrete,
-        spall: 0.015,
-        spall_depth: 0.2,
-        chunk: 0.015,
-        floor: srgb(22, 21, 20),
-        grime: 0.02,
-        fresh: 0.1,
+    // Hot mix's cracks are narrow and dark: its broken edges show its own
+    // darker grain, not the pale stone of broken concrete.
+    let look = if hot_mix {
+        CrackLook {
+            ground: GroundKind::Asphalt,
+            spall: 0.006,
+            spall_depth: 0.2,
+            chunk: 0.012,
+            floor: srgb(12, 11, 10),
+            grime: 0.015,
+            fresh: 0.0,
+        }
+    } else {
+        CrackLook {
+            ground: GroundKind::Concrete,
+            spall: 0.015,
+            spall_depth: 0.2,
+            chunk: 0.015,
+            floor: srgb(22, 21, 20),
+            grime: 0.02,
+            fresh: 0.1,
+        }
     };
     draw_cracks(canvas, grounds, &strokes, &look, depth_m);
+    // The road cracks out from the cut's corners, where it was weakened
+    // (each crack grows both ways: the half over the fill is left out).
+    let mut corners = Strokes::new(canvas);
+    let corner = |sx: f32, sy: f32| {
+        let q = Vec2::new(sx * half.x, sy * half.y);
+        centre + Vec2::new(q.x * cos - q.y * sin, q.x * sin + q.y * cos)
+    };
+    let mut starts = Vec::new();
+    for (sx, sy) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        if fill_rng.unit() < 0.8 {
+            let heading = sy.atan2(sx) + turn + fill_rng.range(-0.35, 0.35);
+            starts.push((corner(sx, sy), heading));
+        }
+    }
+    if starts.is_empty() {
+        starts.push((corner(1.0, 1.0), turn + 0.8));
+    }
+    // And a few out of its long sides.
+    for sy in [1.0f32, -1.0] {
+        for _ in 0..fill_rng.below(3) {
+            let sx = fill_rng.range(-0.7, 0.7);
+            let heading = sy * std::f32::consts::FRAC_PI_2 + turn + fill_rng.range(-0.4, 0.4);
+            starts.push((corner(sx, sy), heading));
+        }
+    }
+    let spec = Network {
+        mains: (starts.len(), starts.len()),
+        length: (0.4, 0.9),
+        wander: 0.5,
+        jag: 0.003,
+        half: (0.002, 0.0035),
+        branching: 0.8,
+        branch: (0.04, 0.12),
+    };
+    network(canvas, &mut fill_rng, &mut corners, &spec, &starts);
+    for i in 0..canvas.w * canvas.h {
+        let q = local(canvas.at(i));
+        if (half.x - q.x.abs()).min(half.y - q.y.abs()) > -0.006 {
+            corners.id[i] = 0;
+        }
+    }
+    let look = CrackLook {
+        ground: GroundKind::Asphalt,
+        spall: 0.03,
+        spall_depth: 0.3,
+        chunk: 0.02,
+        floor: srgb(13, 12, 11),
+        grime: 0.02,
+        fresh: 0.2,
+    };
+    draw_cracks(canvas, grounds, &corners, &look, depth_m);
 }
