@@ -101,7 +101,7 @@ pub const PAVER_MATERIAL: &str = "assets/materials/BrickPavers.material.json";
 pub(crate) const PAVERS: Color3 = Color3::new(0.52, 0.26, 0.19);
 pub(crate) const MULCH: Color3 = Color3::new(0.27, 0.18, 0.12);
 /// Bare garden soil, where a grass strip meets a curb or a sidewalk.
-pub(crate) const SOIL: Color3 = Color3::new(0.24, 0.19, 0.14);
+pub(crate) const SOIL: Color3 = Color3::new(0.34, 0.27, 0.2);
 /// Units of that soil along each edge of a grass strip (50 mm on
 /// average: it wanders from half that to half as much again).
 pub(crate) const SOIL_EDGE: f64 = 0.05 / 0.35;
