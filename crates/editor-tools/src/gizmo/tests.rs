@@ -1148,3 +1148,110 @@ fn custom_pivot_places_handles_and_rotates_part_around_pivot_and_angle() {
     assert!((round_trip.position.x - (-2.0)).abs() < 1e-4);
     assert!(Quat::from_array(round_trip.rotation).abs_diff_eq(pivot_rot, 1e-4));
 }
+
+fn exact_one(values: PartValues, name: &str) -> Vec3 {
+    vector(&values[0].1, name)
+}
+
+#[test]
+fn a_typed_distance_moves_exactly_that_far_the_way_the_mouse_went() {
+    let start = pose(Vec3::new(1.0, 2.0, 0.0), Vec3::ONE);
+    let mut drag = Drag::start(
+        Handle::Move(Axis::X),
+        some_part(),
+        start,
+        ray_through(1.5, 2.0),
+    )
+    .unwrap();
+    assert_eq!(drag.handle.measure(), Measure::Distance);
+    // Dragged back along -X a little (snapped to the grid, even): a typed
+    // 2.5 goes 2.5 that way, with no snapping.
+    drag.update(ray_through(0.9, 2.0), &Snap::default());
+    let values = drag.exact(2.5).unwrap();
+    assert_near(exact_one(values, "Position"), Vec3::new(-1.5, 2.0, 0.0));
+    assert_eq!(drag.amount(), 2.5);
+    // A minus goes back the other way.
+    let values = drag.exact(-2.5).unwrap();
+    assert_near(exact_one(values, "Position"), Vec3::new(3.5, 2.0, 0.0));
+    // The mouse's own amount is read the same way.
+    drag.update(ray_through(4.5, 2.0), &NO_SNAP);
+    assert!((drag.amount() - 3.0).abs() < 1e-4, "{}", drag.amount());
+}
+
+#[test]
+fn a_typed_size_sets_the_pulled_axis_and_keeps_the_opposite_face() {
+    let start = pose(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 1.0, 1.0));
+    let handle = Handle::Scale(Axis::X, Side::Plus);
+    let mut drag = Drag::start(handle, some_part(), start, ray_through(1.0, 0.0)).unwrap();
+    assert_eq!(handle.measure(), Measure::Size);
+    let values = drag.exact(5.0).unwrap();
+    assert_near(vector(&values[0].1, "Size"), Vec3::new(5.0, 1.0, 1.0));
+    // The -X face stays at -1.
+    assert_near(vector(&values[0].1, "Position"), Vec3::new(1.5, 0.0, 0.0));
+    assert!(drag.exact(0.0).is_none());
+    assert!(drag.exact(-1.0).is_none());
+    // Pulled by the mouse, the amount is the new size.
+    drag.update(ray_through(2.0, 0.0), &NO_SNAP);
+    assert!((drag.amount() - 3.0).abs() < 1e-4, "{}", drag.amount());
+}
+
+#[test]
+fn a_typed_size_with_both_directions_keeps_the_center() {
+    let parts = two_parts();
+    let modes = Modes {
+        directions: ResizeDirections::Both,
+        ..Modes::default()
+    };
+    let frame = parts[1].1;
+    let mut drag = Drag::begin(
+        Handle::Scale(Axis::Y, Side::Plus),
+        frame,
+        parts.clone(),
+        modes,
+        ray_through(2.0, 1.0),
+        None,
+    )
+    .unwrap();
+    let values = drag.exact(4.0).unwrap();
+    for (id, start) in &parts {
+        assert_near(value_of(&values, *id, "Size"), Vec3::new(1.0, 4.0, 1.0));
+        assert_near(value_of(&values, *id, "Position"), start.position);
+    }
+}
+
+#[test]
+fn a_typed_angle_turns_that_many_degrees_the_way_the_ring_went() {
+    let start = pose(Vec3::ZERO, Vec3::ONE);
+    let screen = screen_along_z(Vec3::ZERO, 0.0);
+    let handle = Handle::Rotate(Axis::Z);
+    let grab = ring_point(&screen, start, Axis::Z, 0.0);
+    let mut drag = Drag::turn(handle, some_part(), start, &screen, grab).unwrap();
+    assert_eq!(handle.measure(), Measure::Angle);
+    // Turned back a little, then 30 typed: 30° back.
+    turn_along(&mut drag, &screen, grab, -points_for(10.0), &NO_SNAP);
+    let values = drag.exact(30.0).unwrap();
+    assert_near(exact_one(values, "Orientation"), Vec3::new(0.0, 0.0, -30.0));
+    assert_eq!(drag.amount(), 30.0);
+    let values = drag.exact(-45.0).unwrap();
+    assert_near(exact_one(values, "Orientation"), Vec3::new(0.0, 0.0, 45.0));
+}
+
+#[test]
+fn a_typed_scale_makes_everything_that_many_times_bigger() {
+    let start = pose(Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 3.0));
+    let frame = pose(Vec3::ZERO, Vec3::ONE);
+    let mut drag = Drag::begin(
+        Handle::ScaleUniform,
+        frame,
+        vec![(some_part(), start)],
+        Modes::default(),
+        ray_through(0.0, 0.0),
+        None,
+    )
+    .unwrap();
+    assert_eq!(Handle::ScaleUniform.measure(), Measure::Scale);
+    let values = drag.exact(2.0).unwrap();
+    assert_near(vector(&values[0].1, "Size"), Vec3::new(2.0, 4.0, 6.0));
+    assert_near(vector(&values[0].1, "Position"), Vec3::new(4.0, 0.0, 0.0));
+    assert!(drag.exact(0.0).is_none());
+}

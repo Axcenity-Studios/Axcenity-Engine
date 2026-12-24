@@ -280,10 +280,13 @@ fn an_expression_is_previewed_on_the_face_and_never_saved() {
     for _ in 0..30 {
         workspace.step_by(1.0 / 30.0);
     }
+    // The body's own shape keys count too (the neutral face isn't 0), so
+    // what's left of the smile is measured from the neutral face.
+    let left = weights(&workspace) - neutral;
     assert!(
-        weights(&workspace) < happy * 0.5,
-        "the expression is gone: {}",
-        weights(&workspace)
+        left < (happy - neutral) * 0.5,
+        "the expression is gone: {left} of the smile's {} is left",
+        happy - neutral
     );
     let _ = std::fs::remove_dir_all(&folder);
 }

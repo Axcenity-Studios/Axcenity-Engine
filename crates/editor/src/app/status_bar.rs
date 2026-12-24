@@ -2,6 +2,10 @@
 //! newest Console message (click opens the Console at it), the error and
 //! warning counts, background work (which moves here from the Busy toast)
 //! and how many Instances are selected. Settings › Layout & ribbon hides it.
+//! At its left, one sentence says what to do next with the tool in use
+//! (`app/next_step.rs`). At its right end, while a part is dragged or
+//! straight after, the Measurements box shows how far it went and takes an
+//! exact number (`viewport/exact.rs`).
 
 use eframe::egui;
 
@@ -9,7 +13,9 @@ use super::EditorApp;
 use crate::output::{OutputKind, OutputLine};
 use crate::theme::{self, icons, type_scale};
 use crate::toast::Busy;
+use crate::viewport;
 use crate::widgets;
+use axcenity_locale::tr;
 
 /// The strip's height, in points.
 pub(crate) const HEIGHT: f32 = 22.0;
@@ -23,10 +29,25 @@ pub(crate) struct Status<'a> {
     pub warnings: usize,
     pub busy: Option<&'a Busy>,
     pub selected: usize,
+    /// The Measurements box, while there's a drag it can show or change.
+    pub measure: Option<Measurements>,
+    /// What to do next with the tool in use (`app/next_step.rs`).
+    pub next: Option<String>,
+}
+
+/// What the Measurements box shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Measurements {
+    /// Distance, Size, Scale or Angle.
+    pub name: &'static str,
+    /// The amount so far, as shown, or what's typed over the drag.
+    pub text: String,
+    /// A drag is under way: typing goes to the drag, so the box only shows.
+    pub live: bool,
 }
 
 /// What was clicked on the strip.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StatusClick {
     /// The message: open the Console at the newest line.
     pub message: bool,
@@ -34,6 +55,63 @@ pub(crate) struct StatusClick {
     pub errors: bool,
     /// The warning count: open the Console.
     pub warnings: bool,
+    /// A number typed into the Measurements box, with Enter.
+    pub measured: Option<String>,
+}
+
+/// How much of the strip's free width the next step takes when there's a
+/// message beside it.
+const NEXT_SHARE: f32 = 0.62;
+
+/// How wide the Measurements box is, in points.
+const MEASURE_WIDTH: f32 = 96.0;
+
+/// The Measurements box: its name and the amount, which can be typed over
+/// with Enter once the drag is let go. Returns what was typed.
+fn measurements(ui: &mut egui::Ui, font: &egui::FontId, measure: &Measurements) -> Option<String> {
+    let palette = theme::palette(ui.ctx());
+    let edit_id = egui::Id::new("status measurements");
+    let focused = ui.memory(|memory| memory.has_focus(edit_id));
+    let mut text: String = if focused && !measure.live {
+        ui.data(|data| data.get_temp(edit_id)).unwrap_or_default()
+    } else {
+        measure.text.clone()
+    };
+    let hint = if measure.live {
+        tr("Type a number while dragging for an exact amount, then press Enter or let go.")
+    } else {
+        tr("Type an exact amount and press Enter to change the last drag.")
+    };
+    let response = ui
+        .add_enabled(
+            !measure.live,
+            egui::TextEdit::singleline(&mut text)
+                .id(edit_id)
+                .font(font.clone())
+                .desired_width(MEASURE_WIDTH)
+                .vertical_align(egui::Align::Center)
+                .margin(egui::vec2(4.0, 0.0)),
+        )
+        .on_hover_text(hint)
+        .on_disabled_hover_text(hint);
+    widgets::describe(
+        &response,
+        egui::WidgetType::TextEdit,
+        None,
+        format!("{} {}", measure.name, measure.text),
+    );
+    ui.label(
+        egui::RichText::new(measure.name)
+            .font(font.clone())
+            .color(palette.text_secondary),
+    );
+    let entered = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(edit_id, text.clone()));
+    } else if response.gained_focus() || !focused {
+        ui.data_mut(|data| data.remove::<String>(edit_id));
+    }
+    entered.then_some(text)
 }
 
 /// Draws the strip into `ui`, which spans the window's width.
@@ -42,12 +120,19 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
     let palette = theme::palette(ui.ctx());
     let font = egui::FontId::proportional(type_scale::CAPTION);
     ui.spacing_mut().item_spacing.x = theme::space::S;
+    // The row is the strip's height, so its text and the Measurements box
+    // centre in the strip rather than in a taller control row.
+    ui.spacing_mut().interact_size.y = ui.available_height();
     ui.horizontal_centered(|ui| {
         ui.add_space(theme::space::S);
         // Right to left: the counts, then work, then the selection; the
         // message takes what's left, on the left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(theme::space::XS);
+            if let Some(measure) = &status.measure {
+                click.measured = measurements(ui, &font, measure);
+                ui.add_space(theme::space::S);
+            }
             let counts = [
                 (status.errors, icons::X_CIRCLE, palette.error, "errors", 0),
                 (
@@ -109,6 +194,28 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
                 );
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                // What to do next comes first: most of the width, and the
+                // newest message after it in what's left.
+                if let Some(next) = &status.next {
+                    let width = if status.last.is_some() {
+                        ui.available_width() * NEXT_SHARE
+                    } else {
+                        ui.available_width()
+                    };
+                    let galley = widgets::elided(
+                        ui,
+                        format!("{} {next}", icons::CURSOR_CLICK),
+                        font.clone(),
+                        palette.text,
+                        width.max(0.0),
+                        1,
+                    );
+                    let response = ui.label(galley).on_hover_text(next);
+                    widgets::describe(&response, egui::WidgetType::Label, None, next);
+                    if status.last.is_some() {
+                        ui.separator();
+                    }
+                }
                 let Some(line) = status.last else {
                     return;
                 };
@@ -141,6 +248,8 @@ impl EditorApp {
 
     /// Draws the strip under the dock and acts on its clicks.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let measure = self.status_measurements();
+        let next = self.next_step(ui.ctx());
         let last = self
             .output
             .lines()
@@ -153,14 +262,43 @@ impl EditorApp {
             warnings: self.output.count(OutputKind::Warning),
             busy: self.status_busy.as_ref(),
             selected: self.selection.len(),
+            measure,
+            next,
         };
         let click = draw(ui, &status);
-        if click.errors || (click.message && last.is_some_and(|l| l.kind == OutputKind::Error)) {
+        let last_kind = last.map(|line| line.kind);
+        if let Some(text) = &click.measured {
+            self.exact_redo(text);
+        }
+        if click.errors || (click.message && last_kind == Some(OutputKind::Error)) {
             self.layout.open(crate::layout::Pane::Console);
             self.output.reveal_last_error();
         } else if click.message || click.warnings {
             self.layout.open(crate::layout::Pane::Console);
         }
+    }
+
+    /// The Measurements box's reading: the drag under way, or the one let
+    /// go last while it can still be changed.
+    fn status_measurements(&mut self) -> Option<Measurements> {
+        if self
+            .viewport
+            .measurements()
+            .is_some_and(|reading| !reading.live)
+            && !self.exact_redo_ready()
+        {
+            return None;
+        }
+        let reading = self.viewport.measurements()?;
+        let text = match reading.typed {
+            Some(typed) => typed.to_owned(),
+            None => viewport::exact::amount_text(reading.measure, reading.amount),
+        };
+        Some(Measurements {
+            name: viewport::exact::name(reading.measure),
+            text,
+            live: reading.live,
+        })
     }
 
     /// Hands this frame's background work to the strip, or to the Busy
@@ -215,6 +353,9 @@ mod tests {
                         click.message |= drawn.message;
                         click.errors |= drawn.errors;
                         click.warnings |= drawn.warnings;
+                        if drawn.measured.is_some() {
+                            click.measured = drawn.measured;
+                        }
                     });
             }));
         }
@@ -248,6 +389,8 @@ mod tests {
             warnings: 1,
             busy: Some(&busy),
             selected: 3,
+            measure: None,
+            next: None,
         };
         let (_, labels) = drawn(&status, Vec::new());
         for wanted in [
@@ -292,5 +435,170 @@ mod tests {
         );
         assert!(click.message);
         assert!(!click.errors);
+    }
+
+    #[test]
+    fn the_measurements_box_shows_the_drag_then_takes_a_typed_amount() {
+        let mut measure = Measurements {
+            name: "Distance",
+            text: "2.5m".to_owned(),
+            live: true,
+        };
+        let live = Status {
+            selected: 1,
+            measure: Some(measure.clone()),
+            ..Default::default()
+        };
+        let (click, labels) = drawn(&live, Vec::new());
+        assert!(labels.iter().any(|l| l == "Distance"), "{labels:?}");
+        assert!(labels.iter().any(|l| l.contains("2.5m")), "{labels:?}");
+        assert_eq!(click.measured, None);
+
+        // Let go: click the box, type over it and press Enter.
+        measure.live = false;
+        let after = Status {
+            selected: 1,
+            measure: Some(measure),
+            ..Default::default()
+        };
+        let at = egui::pos2(
+            900.0 - theme::space::XS - MEASURE_WIDTH / 2.0,
+            200.0 - HEIGHT / 2.0,
+        );
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let (click, _) = drawn(
+            &after,
+            vec![
+                vec![egui::Event::PointerMoved(at)],
+                vec![press(true)],
+                vec![press(false)],
+                vec![key(egui::Key::A, egui::Modifiers::COMMAND)],
+                vec![egui::Event::Text("3ft".to_owned())],
+                vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+            ],
+        );
+        assert_eq!(click.measured.as_deref(), Some("3ft"));
+    }
+
+    /// With `AXCENITY_SNAPSHOTS`, saves `exact-numbers.png`: the number
+    /// typed by the cursor over a drag, and the status bar's Measurements
+    /// box at the bottom right.
+    #[test]
+    fn the_typed_number_shows_by_the_cursor_and_in_the_box() {
+        let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+            return;
+        };
+        let status = Status {
+            selected: 1,
+            measure: Some(Measurements {
+                name: "Distance",
+                text: "2.5m".to_owned(),
+                live: true,
+            }),
+            ..Default::default()
+        };
+        let path = std::path::PathBuf::from(folder).join("exact-numbers.png");
+        crate::snapshot::snapshot(&path, egui::vec2(900.0, 220.0), vec![Vec::new(); 3], |ui| {
+            egui::Panel::bottom("status")
+                .exact_size(HEIGHT)
+                .show(ui, |ui| {
+                    draw(ui, &status);
+                });
+            egui::CentralPanel::default().show(ui, |ui| {
+                let rect = ui.max_rect();
+                let painter = ui.painter();
+                painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(52, 58, 66));
+                let cursor = egui::pos2(560.0, 90.0);
+                painter.line_segment(
+                    [egui::pos2(380.0, 96.0), cursor],
+                    egui::Stroke::new(2.0, theme::overlay::MEASURE),
+                );
+                painter.circle_filled(cursor, 3.0, egui::Color32::WHITE);
+                crate::viewport::exact::paint_label(
+                    painter,
+                    rect,
+                    cursor,
+                    crate::gizmo::Measure::Distance,
+                    "2.5",
+                );
+            });
+        });
+    }
+
+    #[test]
+    fn the_next_step_comes_first_and_the_message_after_it() {
+        let saved = line(OutputKind::Info, "Saved");
+        let status = Status {
+            last: Some(&saved),
+            selected: 1,
+            next: Some("Click a part to move it.".to_owned()),
+            ..Default::default()
+        };
+        let (_, labels) = drawn(&status, Vec::new());
+        let at = |wanted: &str| {
+            labels
+                .iter()
+                .position(|l| l.contains(wanted))
+                .unwrap_or_else(|| panic!("{wanted}: {labels:?}"))
+        };
+        at("Click a part to move it.");
+        at("Saved");
+    }
+
+    /// With `AXCENITY_SNAPSHOTS`, saves `next-step-select.png` (the Select
+    /// tool with a message beside it) and `next-step-dragging.png` (a Move
+    /// drag, with the Measurements box).
+    #[test]
+    fn pictures_of_the_next_step() {
+        let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+            return;
+        };
+        let folder = std::path::PathBuf::from(folder);
+        let saved = line(OutputKind::Info, "Saved Touched");
+        let select = Status {
+            last: Some(&saved),
+            next: Some(
+                "Click something to select it. Shift or Ctrl+click adds more, \
+                 Ctrl+Alt+drag selects in a box."
+                    .to_owned(),
+            ),
+            ..Default::default()
+        };
+        let dragging = Status {
+            selected: 1,
+            next: Some(
+                "Drag an arrow to move it along, or the part itself. \
+                 Type a distance while dragging for an exact one."
+                    .to_owned(),
+            ),
+            measure: Some(Measurements {
+                name: "Distance",
+                text: "1.25m".to_owned(),
+                live: true,
+            }),
+            ..Default::default()
+        };
+        for (name, status) in [("select", &select), ("dragging", &dragging)] {
+            let path = folder.join(format!("next-step-{name}.png"));
+            crate::snapshot::snapshot(&path, egui::vec2(1100.0, 60.0), vec![Vec::new(); 3], |ui| {
+                egui::Panel::bottom("status")
+                    .exact_size(HEIGHT)
+                    .show(ui, |ui| {
+                        draw(ui, status);
+                    });
+            });
+        }
     }
 }

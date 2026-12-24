@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The status bar says what to do next"
+details = "The status bar now starts with one plain sentence on what to click or drag next with the tool you picked, and which keys change it. It follows each step: picking a part, dragging a handle, drawing a wall, a sketch or a road, a copy run or a physics drop. Settings › Layout & ribbon › Say what to do next turns it off."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1483]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

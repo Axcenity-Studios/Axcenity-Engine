@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Painted and buffered bike lanes"
+details = "A street can have bike lanes along each edge: a 1.5 m lane behind a solid white line, or with a hatched 600 mm buffer between two lines, optionally painted green, with a bicycle symbol and an arrow just past each junction and every 50 m. The lanes for cars share out what's left, each at least 3 m, and the Roads panel widens the road to fit. Set them in the Roads panel or on the road's properties (BikeLanes, BikeLaneGreen)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

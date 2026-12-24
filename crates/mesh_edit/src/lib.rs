@@ -53,10 +53,15 @@ mod bvh;
 mod csg;
 #[cfg(test)]
 mod csg_tests;
+pub mod curve_brush;
+#[cfg(test)]
+mod curve_brush_tests;
 mod cut;
 pub mod cut_lines;
 #[cfg(test)]
 mod cut_lines_tests;
+#[cfg(test)]
+mod deform_tests;
 pub mod detail_levels;
 #[cfg(test)]
 mod detail_levels_tests;
@@ -97,6 +102,9 @@ mod profile_finish_tests;
 mod profile_tests;
 #[cfg(test)]
 mod projector_tests;
+mod quad_remesh;
+#[cfg(test)]
+mod quad_remesh_tests;
 mod reference;
 #[cfg(test)]
 mod regions_tests;
@@ -104,6 +112,9 @@ mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
+pub mod scene_export;
+#[cfg(test)]
+mod scene_export_tests;
 pub mod sculpt;
 pub mod sculpt_layers;
 #[cfg(test)]
@@ -153,13 +164,16 @@ pub use model_doc::{
     capsule_piece, from_model,
 };
 pub use modifiers::{
-    Axis, Evaluated, MAX_COPIES, MAX_LEVELS, Modifier, ModifierKind, Purpose, clip, evaluate,
+    Axis, Evaluated, MAX_COPIES, MAX_LATTICE, MAX_LEVELS, MIN_LATTICE, Modifier, ModifierKind,
+    Purpose, bend_toward, clip, evaluate, lattice_index, lattice_lines, lattice_points,
+    lattice_size, mesh_bounds, resize_lattice,
 };
 pub use ops::{
     DeleteKind, DissolveKind, ExtrudeMode, KnifePoint, MergeAt, MeshOp, apply, check_manifold,
 };
 pub use paint::{MapKind, PaintSet, TexelMap, paint_folder};
 pub use primitives::{PrimitiveSettings, PrimitiveShape};
+pub use quad_remesh::{MAX_QUADS, MIN_QUADS, quad_remesh};
 pub use reference::{Reference, SurfacePoint};
 pub use rig::{ArmBone, Armature, Skin};
 pub use sculpt::{MeshFilter, Sculpt, subdivide, voxel_remesh};

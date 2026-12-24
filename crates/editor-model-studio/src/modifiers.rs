@@ -6,10 +6,14 @@
 //! Levels of detail fold (`lods.rs`).
 
 use axcenity_locale::{tr, tr_args};
-use axcenity_mesh_edit::{Axis, MAX_COPIES, MAX_LEVELS, Modifier, ModifierKind, Purpose};
+use axcenity_mesh_edit::{
+    Axis, MAX_COPIES, MAX_LATTICE, MAX_LEVELS, MIN_LATTICE, Modifier, ModifierKind, Purpose,
+    bend_toward, resize_lattice,
+};
 use eframe::egui;
 
-use super::StudioDoc;
+use super::lattice::LatticeEdit;
+use super::{Mode, StudioDoc};
 use crate::responsive;
 use crate::theme::{self, icons};
 use crate::widgets;
@@ -64,12 +68,14 @@ impl StudioDoc {
 }
 
 /// The Modifiers panel for the active object. `errors` are the modifiers
-/// that couldn't run last time, by place, and why.
+/// that couldn't run last time, by place, and why; `lattice` is whose
+/// points are being edited in the view.
 pub(super) fn panel(
     ui: &mut egui::Ui,
     doc: &mut StudioDoc,
     errors: &[(usize, String)],
     editable: bool,
+    lattice: &mut LatticeEdit,
     notices: &mut Vec<String>,
 ) {
     widgets::section_label(ui, tr("Modifiers"));
@@ -81,9 +87,11 @@ pub(super) fn panel(
         return;
     }
     let palette = theme::palette(ui.ctx());
+    let active = doc.active;
     let mut stack = object.modifiers.clone();
     let mut change: Option<String> = None;
     let mut apply = None;
+    let mut points_on = false;
     ui.add_enabled_ui(editable, |ui| {
         axcenity_editor_kit::widgets::menu_button(
             ui,
@@ -159,8 +167,36 @@ pub(super) fn panel(
                             &[("modifier", &modifier.kind.label())],
                         ));
                     }
+                    if let ModifierKind::Lattice { moves, .. } = &mut modifier.kind {
+                        let on = lattice.editing == Some((active, index));
+                        ui.horizontal(|ui| {
+                            if ui
+                                .selectable_label(on, tr("Edit Points"))
+                                .on_hover_text(tr(
+                                    "Drag the lattice's points in the view to reshape the model (Object mode)",
+                                ))
+                                .clicked()
+                            {
+                                lattice.toggle(active, index);
+                                points_on = !on;
+                            }
+                            let moved = moves.iter().any(|step| *step != [0.0; 3]);
+                            if ui
+                                .add_enabled(moved, egui::Button::new(tr("Reset Points")))
+                                .on_hover_text(tr("Every point back where it started"))
+                                .clicked()
+                            {
+                                moves.iter_mut().for_each(|step| *step = [0.0; 3]);
+                                change = Some(tr("Reset Lattice Points").to_owned());
+                            }
+                        });
+                    }
                 });
             });
+        }
+        if swap.is_some() || remove.is_some() {
+            // The lattice being edited may have moved in the stack.
+            lattice.stop();
         }
         if let Some(upper) = swap {
             stack.swap(upper, upper + 1);
@@ -174,6 +210,10 @@ pub(super) fn panel(
             stack.remove(index);
         }
     });
+    if points_on {
+        // Its points are dragged in Object mode.
+        doc.set_mode(Mode::Object);
+    }
     if let Some(label) = change {
         doc.set_modifiers(&label, stack);
     } else if let Some(index) = apply
@@ -182,7 +222,9 @@ pub(super) fn panel(
         notices.push(tr_args("Could not apply it: {why}", &[("why", &why)]));
     }
     // A drag or a typed number goes on changing the same step.
-    let busy = ui.ctx().dragged_id().is_some() || ui.ctx().memory(|m| m.focused().is_some());
+    let busy = ui.ctx().dragged_id().is_some()
+        || ui.ctx().memory(|m| m.focused().is_some())
+        || lattice.dragging();
     if !busy {
         doc.end_modifier_edit();
     }
@@ -309,7 +351,86 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, kind: &mut ModifierKind) -> bool {
             ui.weak(tr("Every face cut into triangles."));
             ui.end_row();
         }
+        ModifierKind::Bend {
+            axis,
+            toward,
+            angle,
+        } => {
+            changed |= axis_row(ui, tr("Along"), axis, tr("The length that bends"));
+            *toward = bend_toward(*axis, *toward);
+            ui.label(tr("Toward"));
+            ui.horizontal(|ui| {
+                for option in Axis::ALL.into_iter().filter(|option| option != axis) {
+                    changed |= ui.radio_value(toward, option, option.label()).changed();
+                }
+            });
+            ui.end_row();
+            changed |= angle_row(
+                ui,
+                angle,
+                tr("How far it curls: 360° closes it into a ring"),
+            );
+        }
+        ModifierKind::Twist { axis, angle } => {
+            changed |= axis_row(ui, tr("Along"), axis, tr("The line it turns round"));
+            changed |= angle_row(ui, angle, tr("How far the far end turns"));
+        }
+        ModifierKind::Taper { axis, end } => {
+            changed |= axis_row(ui, tr("Along"), axis, tr("The length that narrows"));
+            ui.label(tr("End size"));
+            changed |= ui
+                .add(egui::Slider::new(end, 0.0..=3.0))
+                .on_hover_text(tr(
+                    "The far end's size: 0 a point, 1 no change, 2 twice as wide",
+                ))
+                .changed();
+            ui.end_row();
+        }
+        ModifierKind::Lattice { size, moves } => {
+            ui.label(tr("Points"));
+            let mut new_size = *size;
+            ui.horizontal(|ui| {
+                for (value, axis) in new_size.iter_mut().zip(Axis::ALL) {
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .range(MIN_LATTICE..=MAX_LATTICE)
+                            .prefix(format!("{} ", axis.label())),
+                    )
+                    .on_hover_text(tr("Points along each side: more bend it in more places"));
+                }
+            });
+            if new_size != *size {
+                *moves = resize_lattice(*size, moves, new_size);
+                *size = new_size;
+                changed = true;
+            }
+            ui.end_row();
+        }
     });
+    changed
+}
+
+/// A row picking one of the object's axes.
+fn axis_row(ui: &mut egui::Ui, label: &str, axis: &mut Axis, hover: &str) -> bool {
+    let mut changed = false;
+    ui.label(label).on_hover_text(hover);
+    ui.horizontal(|ui| {
+        for option in Axis::ALL {
+            changed |= ui.radio_value(axis, option, option.label()).changed();
+        }
+    });
+    ui.end_row();
+    changed
+}
+
+/// An Angle row, in degrees, a whole turn either way.
+fn angle_row(ui: &mut egui::Ui, angle: &mut f32, hover: &str) -> bool {
+    ui.label(tr("Angle"));
+    let changed = ui
+        .add(egui::Slider::new(angle, -360.0..=360.0).suffix("°"))
+        .on_hover_text(hover)
+        .changed();
+    ui.end_row();
     changed
 }
 
@@ -330,5 +451,15 @@ fn tip(kind: &ModifierKind) -> &'static str {
         }
         ModifierKind::Decimate { .. } => tr("Fewer triangles, for a lighter model"),
         ModifierKind::Triangulate => tr("Cuts every face into triangles, as the game draws them"),
+        ModifierKind::Bend { .. } => tr(
+            "Curls it round an arc from its foot: arches, horns, bent pipes. Best on a mesh with many faces",
+        ),
+        ModifierKind::Twist { .. } => {
+            tr("Turns it more and more along its length: twisted columns, rope, drill bits")
+        }
+        ModifierKind::Taper { .. } => tr("Narrows it toward one end: table legs, spires, tusks"),
+        ModifierKind::Lattice { .. } => {
+            tr("A cage of points round it: drag the points and the shape follows, smoothly")
+        }
     }
 }

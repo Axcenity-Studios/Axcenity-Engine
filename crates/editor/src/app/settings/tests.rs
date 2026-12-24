@@ -715,10 +715,15 @@ fn the_layout_page_lists_ribbon_tabs_and_has_no_panel_checkboxes() {
         .into_iter()
         .map(|(label, _)| label)
         .collect();
-    // The status bar's switch (V22) is the page's own, not a panel's.
+    // The status bar's switches (V22 and what to do next) are the page's
+    // own, not a panel's.
     assert_eq!(
         checkboxes,
-        ["Show the status bar", "Fold the sidebar to its icons"]
+        [
+            "Show the status bar",
+            "Say what to do next",
+            "Fold the sidebar to its icons"
+        ]
     );
     let edit = labelled(Role::Button)
         .into_iter()

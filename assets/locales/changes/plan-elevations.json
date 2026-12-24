@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Elevations": "Ansichten",
+    "Sections": "Schnitte"
+  },
+  "es": {
+    "Elevations": "Alzados",
+    "Sections": "Secciones"
+  },
+  "fr": {
+    "Elevations": "Élévations",
+    "Sections": "Coupes"
+  },
+  "it": {
+    "Elevations": "Prospetti",
+    "Sections": "Sezioni"
+  },
+  "ja": {
+    "Elevations": "立面図",
+    "Sections": "断面図"
+  },
+  "ko": {
+    "Elevations": "입면도",
+    "Sections": "단면도"
+  },
+  "pl": {
+    "Elevations": "Elewacje",
+    "Sections": "Przekroje"
+  },
+  "pt-BR": {
+    "Elevations": "Elevações",
+    "Sections": "Cortes"
+  },
+  "ru": {
+    "Elevations": "Фасады",
+    "Sections": "Разрезы"
+  },
+  "tr": {
+    "Elevations": "Görünüşler",
+    "Sections": "Kesitler"
+  },
+  "zh-Hans": {
+    "Elevations": "立面图",
+    "Sections": "剖面图"
+  }
+}

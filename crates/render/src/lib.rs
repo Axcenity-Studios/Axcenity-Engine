@@ -12,6 +12,7 @@ mod atmosphere;
 mod decal;
 mod draw_list;
 mod fonts;
+mod gpu_lock;
 mod graphics;
 mod hardware;
 #[cfg(feature = "openxr")]
@@ -71,6 +72,7 @@ pub use draw_list::{
 pub use fonts::{
     BUILT_IN_FONTS, BuiltInFont, UiFont, font_families, web_streamed_files as streamed_font_files,
 };
+pub use gpu_lock::hold_queue;
 pub use graphics::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DecalLimits, DepthOfFieldQuality,
     EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, GrassDetail, GrassReach,
