@@ -828,6 +828,22 @@ mod tests {
             materials.contains(&"Silt") && materials.contains(&"Leaves"),
             "{materials:?}"
         );
+        // Its leaves flutter, a corner at a time (loose ones by their tips),
+        // still lit as dry leaves on the ground.
+        let leaves = model
+            .primitives
+            .iter()
+            .find(|primitive| primitive.material.name == "Leaves")
+            .unwrap();
+        assert!(leaves.material.flutter > 0.0 && leaves.material.foliage_data);
+        assert_eq!(leaves.material.translucency, 0.0);
+        assert!(leaves.material.evergreen, "the Season leaves them be");
+        assert_eq!(leaves.colors.len(), leaves.positions.len());
+        let stirring = leaves.colors.iter().filter(|c| c[2] > 0.0).count();
+        assert!(
+            stirring > 0 && stirring < leaves.colors.len() / 2,
+            "{stirring}"
+        );
         use axcenity_procedural::wear_decals::{CURB_FOOT_COLOR, LEAF_CARD_COLOR};
         assert!(folder.join(LEAF_CARD_COLOR).is_file());
         // The damp band up the curb's foot comes too, its picture written.

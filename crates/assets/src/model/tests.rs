@@ -1322,4 +1322,9 @@ fn a_model_made_at_runtime_gets_simpler_copies_when_asked() {
     assert!(!primitive.lods.is_empty(), "simplified copies");
     assert!(primitive.lods[0].indices.len() < primitive.indices.len());
     assert!(primitive.clusters.is_none());
+    // Too big to simplify each time it's made: none.
+    let big = RUNTIME_COPIES_MOST / 3200 + 1;
+    let many: Vec<Primitive> = (0..big).map(|_| sheet()).collect();
+    let copied = Model::from_primitives_with_copies(many, Vec::new()).unwrap();
+    assert!(copied.primitives.iter().all(|p| p.lods.is_empty()));
 }

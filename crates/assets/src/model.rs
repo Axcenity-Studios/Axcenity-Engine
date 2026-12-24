@@ -166,6 +166,14 @@ pub struct Model {
     pub(crate) identity_pose: Vec<BoneDelta>,
 }
 
+/// The most triangles a model made at runtime gets simpler copies for
+/// ([`Model::from_primitives_with_copies`]). Simplifying takes about 1.5 µs
+/// a triangle (release build, the cloud box): a causeway's 192,000
+/// triangles of riprap stones took 317 ms against 24 ms without copies,
+/// each time the road was made again. At this many, about 50 ms. A bigger
+/// one needs copies of its own (riprap: from its stones' simpler copies).
+pub const RUNTIME_COPIES_MOST: usize = 32_768;
+
 impl Model {
     /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
     /// tree's or a bush's crown, which rain and snow fall partly through.
@@ -198,12 +206,15 @@ impl Model {
     /// and swept pieces, a sketch's solids, road pieces), so a street of
     /// them doesn't draw every triangle far away. No clusters, which take
     /// longer to make than a model rebuilt as it's edited can wait, and
-    /// nothing kept on disk.
+    /// nothing kept on disk. Nor copies for one of more than
+    /// [`RUNTIME_COPIES_MOST`] triangles, which would hold up each rebuild.
     pub fn from_primitives_with_copies(
         primitives: Vec<Primitive>,
         pieces: Vec<Vec<[f32; 3]>>,
     ) -> Result<Model, ModelError> {
-        fit_with(primitives, pieces, Some(None), false)
+        let triangles: usize = primitives.iter().map(|p| p.indices.len() / 3).sum();
+        let simplify = (triangles <= RUNTIME_COPIES_MOST).then_some(None);
+        fit_with(primitives, pieces, simplify, false)
     }
 
     /// A new model of the same triangles with each primitive drawn by
@@ -515,6 +526,10 @@ impl Primitive {
 /// renderer keeps it in the fraction of a number, so it stays below 1.
 pub const MAX_FLUTTER: f32 = 0.95;
 
+/// The farthest a model's `axcenity_draw_distance` keeps it drawn, in
+/// units: as far as a painted model is ever drawn.
+pub const MAX_DRAW_DISTANCE: f32 = 1500.0;
+
 /// How much light a leaf lets through when the file doesn't say.
 pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 
@@ -531,6 +546,8 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// and `axcenity_evergreen` that it keeps its leaves all year
 /// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
+/// `axcenity_draw_distance` (units) keeps what's painted with it on a
+/// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -543,6 +560,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_foliage: Option<serde_json::Value>,
         axcenity_evergreen: Option<serde_json::Value>,
         axcenity_season_shift: Option<serde_json::Value>,
+        axcenity_draw_distance: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -562,6 +580,11 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         .and_then(|wind| number(&wind.axcenity_season_shift))
         .filter(|v| v.is_finite())
         .map_or(0.0, |v| v.clamp(-1.0, 1.0));
+    let draw_distance = wind
+        .as_ref()
+        .and_then(|wind| number(&wind.axcenity_draw_distance))
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map_or(0.0, |v| v.min(MAX_DRAW_DISTANCE));
     let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
         wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
@@ -591,6 +614,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         foliage_data,
         evergreen,
         season_shift,
+        draw_distance,
         translucency: translucency
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(leaf)
@@ -937,6 +961,11 @@ pub struct ModelMaterial {
     /// early, an oak's -0.5 late. From glTF `extras`:
     /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
     pub season_shift: f32,
+    /// How far, in units, what's painted with it on a terrain is drawn at
+    /// least, past the distance its size gives (0: by its size alone): a
+    /// small tuft that should still dot the far dunes. From glTF `extras`:
+    /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
+    pub draw_distance: f32,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -1069,6 +1098,7 @@ impl Default for ModelMaterial {
             foliage_data: false,
             evergreen: false,
             season_shift: 0.0,
+            draw_distance: 0.0,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,
