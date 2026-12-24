@@ -2270,6 +2270,37 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
     return weather_field[u32(cz * size + cx)];
 }
 
+// A cell's channel z: the prints' depth (0 to 1), and over it in
+// `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
+// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
+// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
+// ring for its band of the sky).
+const WEATHER_SKY_STEP: f32 = 2.0;
+const WEATHER_SKY_LEVELS: f32 = 15.0;
+fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
+    return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
+}
+fn weather_cell_sky(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+}
+
+// How open to the sky's light one `weather_field` cell is at `world_y`
+// (`sky_open`): 1 over its top, and under it the share its floor's rays
+// found (0 in a closed room, most of it under an open-sided canopy); a
+// painted cell is what it's painted. The snow's `weather_cell_exposure`
+// takes the drift instead, which comes mostly from straight up: read as
+// the sky's light, it left the floor under a low, open-sided slab with a
+// fourteenth of the sky in its middle (Paul's headset check, 2026-12-24).
+fn weather_cell_open(cell: vec4<f32>, world_y: f32) -> f32 {
+    if cell.y < -0.5 {
+        return 0.0;
+    }
+    if cell.y > 0.5 || cell.x <= -1.0e8 {
+        return 1.0;
+    }
+    return max(smoothstep(cell.x - 0.6, cell.x - 0.1, world_y), weather_cell_sky(cell));
+}
+
 // Exterior exposure (0 = sheltered interior, 1 = exposed to sky) for one
 // `weather_field` cell at `world_y`.
 fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
@@ -2663,7 +2694,8 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
     let near = vec4<f32>(exposure,
-        clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
+        clamp(mix(mix(weather_cell_pressed(c00), weather_cell_pressed(c10), f.x),
+            mix(weather_cell_pressed(c01), weather_cell_pressed(c11), f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
             mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),
         canopy);
@@ -2746,7 +2778,7 @@ fn haze_open() -> f32 {
         return 1.0;
     }
     let cell = weather_cell(i32(grid.x), i32(grid.y), size);
-    let camera = mix(1.0, weather_cell_exposure(cell, eye.y, false), frame.ambient.w);
+    let camera = mix(1.0, weather_cell_open(cell, eye.y), frame.ambient.w);
     return max(camera, surface_sky_open);
 }
 
@@ -2777,9 +2809,8 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
         let kept = corners * solid;
         let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
             dot(kept, vec4<f32>(1.0)) > 1e-4);
-        near = dot(weights, vec4<f32>(weather_cell_exposure(c00, p.y, false),
-            weather_cell_exposure(c10, p.y, false), weather_cell_exposure(c01, p.y, false),
-            weather_cell_exposure(c11, p.y, false)));
+        near = dot(weights, vec4<f32>(weather_cell_open(c00, p.y), weather_cell_open(c10, p.y),
+            weather_cell_open(c01, p.y), weather_cell_open(c11, p.y)));
         if fade >= 1.0 {
             return near;
         }
@@ -2787,9 +2818,9 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
     var far = 1.0;
     let c = weather_far_corners_known(p, true);
     if c.fade > 0.0 {
-        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, p.y, false),
-            weather_cell_exposure(c.c10, p.y, false), weather_cell_exposure(c.c01, p.y, false),
-            weather_cell_exposure(c.c11, p.y, false))), c.fade);
+        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_open(c.c00, p.y),
+            weather_cell_open(c.c10, p.y), weather_cell_open(c.c01, p.y),
+            weather_cell_open(c.c11, p.y))), c.fade);
     }
     return mix(far, near, fade);
 }

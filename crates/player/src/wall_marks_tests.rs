@@ -352,7 +352,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         // setting alone is read only when the GPU is opened.
         ("no-ray-tracing", |s, _, _| s.ray_tracing = Some(false)),
     ];
-    let scenes: [Scene; 7] = [
+    let scenes: [Scene; 8] = [
         ("open-room", open_room),
         ("closed-room", || {
             let camera =
@@ -364,6 +364,26 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         ("two-windows", || house(true)),
         ("room", || room(false)),
         ("room-ceiling", || room(true)),
+        // The character sample's LowCeiling (Paul's headset check,
+        // 2026-12-24): a slab 6 by 8, its underside 3.5 up, open all round.
+        ("open-slab", || {
+            let mut world = template_world();
+            block(
+                &mut world,
+                Vector3::new(400.0, 1.0, 400.0),
+                Vector3::new(0.0, -0.5, 0.0),
+                [0.2, 0.35, 0.12],
+            );
+            block(
+                &mut world,
+                Vector3::new(6.0, 3.0, 8.0),
+                Vector3::new(30.0, 5.0, -10.0),
+                [0.8, 0.8, 0.8],
+            );
+            let camera =
+                FlyCamera::looking_at(Vec3::new(27.0, 1.7, -2.0), Vec3::new(30.0, 0.5, -10.0));
+            (world, camera)
+        }),
     ];
     let assets = Assets::new(std::env::temp_dir());
     // `AXCENITY_MARKS_ONLY=yard` (or `yard-all`) draws only what starts so.

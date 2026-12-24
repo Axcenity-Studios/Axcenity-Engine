@@ -108,6 +108,18 @@ const WEATHER_LIGHT: f32 = 0.75;
 const FIELD_SIZE: usize = WEATHER_FIELD_SIZE as usize;
 /// World units per weather field cell.
 const FIELD_CELL_SIZE: f32 = 1.0;
+/// A field cell's channel 2 carries the prints' depth (0 to 1) and over it
+/// the share of the sky's light that reaches the floor under the cell's
+/// roof, in these steps (0 to `roof_drift::SKY_LEVELS`; lighting.wgsl's
+/// `weather_cell_sky` and `weather_cell_pressed`).
+pub(crate) const SKY_STEP: f32 = 2.0;
+
+/// The prints' depth in a field cell's channel 2, the sky's share over it
+/// left out ([`SKY_STEP`]).
+pub(crate) fn pressed_of(channel: f32) -> f32 {
+    channel - SKY_STEP * (channel / SKY_STEP).floor()
+}
+
 /// Sentinel `roof_y` meaning open sky (no solid blocker above).
 const OPEN_SKY_Y: f32 = -1.0e9;
 /// Maximum top-down sky-visibility rays cast per frame.
@@ -1868,6 +1880,16 @@ impl WeatherState {
         // corners; the prints' shapes are in the fine map.
         if prints.is_some() {
             self.prints.average_into(origin, FIELD_SIZE, &mut cells);
+        }
+        // How much of the sky's light reaches the floor under each roof
+        // rides over the prints' depth in channel 2 ([`SKY_STEP`]s).
+        if self.occlusion_enabled
+            && let Some(grid) = &self.sky_grid
+            && grid.origin == origin
+        {
+            for (cell, &sky) in cells.iter_mut().zip(grid.roof_drift.sky_codes()) {
+                cell[2] += SKY_STEP * f32::from(sky);
+            }
         }
 
         let far = self
@@ -3997,6 +4019,59 @@ mod tests {
     /// edge; a wall's cells are solid (the shaders leave them out of the
     /// blend, so the ground beside it keeps its snow); and none drifts into
     /// a closed room.
+    /// The sky's light under a roof (Paul's ablation audit and headset
+    /// check, 2026-12-24): under a low slab open on every side most of the
+    /// sky still reaches the floor, about as much as an even sky gives (the
+    /// slab covers 54% of it from the middle of its floor), more toward
+    /// its edges; inside a closed room none does, by its walls either.
+    #[test]
+    fn the_skys_light_reaches_under_an_open_slab_and_not_into_a_closed_room() {
+        let world = World::new();
+        let solids = [
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            // The character sample's LowCeiling: 6 by 8, 3.5 units up.
+            (Vec3::new(27.0, 3.5, -14.0), Vec3::new(33.0, 6.5, -6.0)),
+            // A closed room: four walls and a roof.
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(50.0, 6.0, 21.0)),
+            (Vec3::new(60.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 10.0)),
+            (Vec3::new(49.0, 0.0, 20.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 6.0, 9.0), Vec3::new(61.0, 6.5, 21.0)),
+        ];
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(40.0, 2.0, 0.0)));
+        for _ in 0..400 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("weather field populated");
+        let sky = |x: f32, z: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                / roof_drift::SKY_LEVELS
+        };
+        let middle = sky(30.5, -10.5);
+        let edge = sky(27.5, -10.5);
+        eprintln!("under the slab: {middle} in the middle, {edge} at its edge");
+        assert!((0.33..0.6).contains(&middle), "{middle}");
+        assert!(edge > middle, "{edge} against {middle}");
+        for (x, z) in [
+            (50.5, 15.5),
+            (59.5, 15.5),
+            (55.5, 10.5),
+            (55.5, 19.5),
+            (52.5, 12.5),
+        ] {
+            assert_eq!(sky(x, z), 0.0, "in the closed room at ({x}, {z})");
+        }
+    }
+
     #[test]
     fn snow_drifts_in_under_a_roofs_edge_and_not_into_a_room() {
         let (mut world, weather) = world_with_weather();
