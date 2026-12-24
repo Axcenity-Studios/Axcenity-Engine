@@ -23,8 +23,8 @@ use crate::paths::{
     CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
 };
 use crate::road_props;
-use crate::structures::{self, StructureSettings};
 use crate::sketch::material_look;
+use crate::structures::{self, StructureSettings};
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 
 /// Units every piece reaches below the road's line.

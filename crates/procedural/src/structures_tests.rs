@@ -56,14 +56,24 @@ fn road(world: &mut World, points: &[(f32, f32, &str)]) -> InstanceId {
     world.set_parent(spline, Some(workspace)).unwrap();
     for &(x, y, elevation) in points {
         let point = world.create(ClassName::SplinePoint).unwrap();
-        set(world, point, "Position", Value::Vector3(Vector3::new(x, y, 0.0)));
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, 0.0)),
+        );
         set(world, point, "Elevation", item("RoadElevation", elevation));
         world.set_parent(point, Some(spline)).unwrap();
     }
     let path = world.create(ClassName::TerrainPath).unwrap();
     world.set_parent(path, Some(spline)).unwrap();
     set(world, path, "Width", Value::Number(20.0));
-    set(world, path, "Surface", item("TerrainPathSurface", "Asphalt"));
+    set(
+        world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
     path
 }
 
@@ -119,7 +129,15 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
     let props = PropSettings::of(instance).filter(PropSettings::any);
     let (line, held) = road_line_held(world, path, SPACING).unwrap();
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
-    structures::pieces(&settings, &kinds, props.as_ref(), &line, &held, &ground_of(world)).unwrap()
+    structures::pieces(
+        &settings,
+        &kinds,
+        props.as_ref(),
+        &line,
+        &held,
+        &ground_of(world),
+    )
+    .unwrap()
 }
 
 fn named<'a>(pieces: &'a [Piece], name: &str) -> &'a Piece {
@@ -195,12 +213,14 @@ fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
     let lowest = points(piers).map(|p| p.y).fold(f64::MAX, f64::min);
     assert!(lowest < 0.0 && lowest > -3.0, "{lowest}");
     let feet: Vec<f64> = points(piers).filter(|p| p.y < 0.0).map(|p| p.x).collect();
-    assert!(feet.iter().any(|&x| x < -5.0) && feet.iter().any(|&x| x > 5.0), "{feet:?}");
+    assert!(
+        feet.iter().any(|&x| x < -5.0) && feet.iter().any(|&x| x > 5.0),
+        "{feet:?}"
+    );
     // A parapet along each edge, standing over the deck, past the road.
     let parapets = named(&pieces, "BridgeParapets");
-    let (right, left) = points(parapets).fold((f64::MIN, f64::MAX), |(r, l), p| {
-        (r.max(p.z), l.min(p.z))
-    });
+    let (right, left) =
+        points(parapets).fold((f64::MIN, f64::MAX), |(r, l), p| (r.max(p.z), l.min(p.z)));
     assert!(right > 10.5 && left < -10.5, "{right} {left}");
 
     // The road maker lays them as parts of the road.
@@ -218,7 +238,10 @@ fn every_bridge_kind_lays_its_own_structure() {
         ("Viaduct", &["BridgeGirders", "BridgePiers"]),
         ("Arch", &["BridgeArches", "ArchRings", "StoneParapets"]),
         ("Truss", &["BridgeTruss"]),
-        ("Suspension", &["BridgeTowers", "BridgeCables", "BridgeGirders"]),
+        (
+            "Suspension",
+            &["BridgeTowers", "BridgeCables", "BridgeGirders"],
+        ),
     ] {
         let mut world = World::new();
         terrain(&mut world, valley);
@@ -234,11 +257,15 @@ fn every_bridge_kind_lays_its_own_structure() {
             assert!(!piece.body.pieces.is_empty(), "{kind} {}", piece.name);
         }
         if kind == "Arch" {
-            // The arches spring from the valley's floor and keep under
-            // the road.
-            let arches = named(&pieces, "ArchRings");
-            let low = points(arches).map(|p| p.y).fold(f64::MAX, f64::min);
-            assert!(low < 6.0, "{low}");
+            // Half-circle arches as high as fit under the road, on stone
+            // piers down into the valley's floor.
+            let rings = named(&pieces, "ArchRings");
+            let (low, high) =
+                points(rings).fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+            assert!(low > 5.0 && high < 30.0 && high - low > 8.0, "{low} {high}");
+            let walls = named(&pieces, "BridgeArches");
+            let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
+            assert!(foot < 0.0, "{foot}");
             assert!(!names_of(&pieces).contains(&"BridgeDeck"));
         }
         update(&mut world);
@@ -253,10 +280,18 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
         let path = tunnel(&mut world);
         set(&mut world, path, "Tunnel", item("TerrainPathTunnel", kind));
         let pieces = structure(&world, path);
-        for name in ["TunnelLining", "TunnelPortals", "TunnelWalkways", "TunnelLamps"] {
+        for name in [
+            "TunnelLining",
+            "TunnelPortals",
+            "TunnelWalkways",
+            "TunnelLamps",
+        ] {
             named(&pieces, name);
         }
-        assert_eq!(names_of(&pieces).contains(&"PortalWings"), kind == "Mountain");
+        assert_eq!(
+            names_of(&pieces).contains(&"PortalWings"),
+            kind == "Mountain"
+        );
         // The lining keeps under the hill wherever it runs.
         let lining = named(&pieces, "TunnelLining");
         for p in points(lining) {
@@ -267,7 +302,10 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
         let portals = named(&pieces, "TunnelPortals");
         let xs: Vec<f64> = points(portals).map(|p| p.x).collect();
         assert!(xs.iter().any(|&x| x < -40.0) && xs.iter().any(|&x| x > 40.0));
-        assert!(xs.iter().all(|&x| x.abs() > 40.0 && x.abs() < 90.0), "{kind}");
+        assert!(
+            xs.iter().all(|&x| x.abs() > 40.0 && x.abs() < 90.0),
+            "{kind}"
+        );
         let top = points(portals).map(|p| p.y).fold(f64::MIN, f64::max);
         assert!(top > 10.0 + 18.0, "{kind} {top}");
 
@@ -328,16 +366,34 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         .filter(|p| p.x.abs() < 5.0 && p.z > 14.0 && p.z < 16.0)
         .map(|p| p.y)
         .collect();
-    let spread = tops.iter().fold(f64::MIN, |a, &b| a.max(b))
-        - tops.iter().fold(f64::MAX, |a, &b| a.min(b));
+    let spread =
+        tops.iter().fold(f64::MIN, |a, &b| a.max(b)) - tops.iter().fold(f64::MAX, |a, &b| a.min(b));
     assert!(spread > 0.3, "{spread}");
+
+    // Once Apply has filled the embankment, the same stone lies on it.
+    let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    let (line, held) = road_line_held(&world, path, 0.5).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    crate::paths::apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+    world.set_terrain(land, Arc::new(data));
+    let pieces = structure(&world, path);
+    let after = points(named(&pieces, "Riprap"))
+        .filter(|p| p.x.abs() < 5.0)
+        .map(|p| p.z)
+        .fold(f64::MIN, f64::max);
+    assert!((after - right).abs() < 2.0, "{after} {right}");
 }
 
 #[test]
 fn a_road_on_the_ground_lays_no_structure() {
     let mut world = World::new();
     terrain(&mut world, valley);
-    let path = road(&mut world, &[(-120.0, 30.0, "Ground"), (120.0, 30.0, "Ground")]);
+    let path = road(
+        &mut world,
+        &[(-120.0, 30.0, "Ground"), (120.0, 30.0, "Ground")],
+    );
     set(&mut world, path, "FollowGround", Value::Bool(true));
     assert!(structure(&world, path).is_empty());
     assert!(!structures::reads_ground(&world, path));
@@ -351,7 +407,12 @@ fn retaining_walls_and_streetlights_leave_a_tunnel_to_its_own_lamps() {
     terrain(&mut world, hill);
     let path = tunnel(&mut world);
     set(&mut world, path, "RetainingWalls", Value::Bool(true));
-    set(&mut world, path, "StreetLights", item("TerrainPathLights", "Arm"));
+    set(
+        &mut world,
+        path,
+        "StreetLights",
+        item("TerrainPathLights", "Arm"),
+    );
     set(&mut world, path, "StreetLightSpacing", Value::Number(20.0));
     update(&mut world);
     let children: Vec<_> = world
@@ -371,7 +432,10 @@ fn retaining_walls_and_streetlights_leave_a_tunnel_to_its_own_lamps() {
     let (a, b) = (line[bore.from].x, line[bore.to].x);
     let inside = |x: f64| x > a + 3.0 && x < b - 3.0;
     for light in children.iter().filter(|i| i.name() == "StreetLight") {
-        let at = light.property("Position").and_then(Value::as_vector3).unwrap();
+        let at = light
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
         assert!(!inside(f64::from(at.x)), "{at:?}");
     }
     assert!(children.iter().any(|i| i.name() == "StreetLight"));
@@ -405,7 +469,12 @@ fn a_deck_makes_room_for_a_barrier_and_lowers_its_edge_for_it() {
         .iter()
         .map(|p| f64::from(p[1]))
         .fold(f64::MIN, f64::max);
-    set(&mut world, path, "Barrier", item("TerrainPathBarrier", "Guardrail"));
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
     let pieces = structure(&world, path);
     let deck = named(&pieces, "BridgeDeck");
     let wide = points(deck).map(|p| p.z.abs()).fold(0.0, f64::max);

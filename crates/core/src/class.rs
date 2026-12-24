@@ -3790,7 +3790,10 @@ impl ClassName {
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
-                ("EmbankmentSides", enum_item("TerrainPathEmbankment", "Earth")),
+                (
+                    "EmbankmentSides",
+                    enum_item("TerrainPathEmbankment", "Earth"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

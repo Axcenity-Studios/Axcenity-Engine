@@ -100,7 +100,13 @@ pub(crate) fn frame_at(frames: &[Frame], along: f64) -> Frame {
 
 /// Frames from `from` to `to` units along `frames`, about `spacing`
 /// apart, with one exactly at each of `stops` between them.
-pub(crate) fn resample(frames: &[Frame], from: f64, to: f64, spacing: f64, stops: &[f64]) -> Vec<Frame> {
+pub(crate) fn resample(
+    frames: &[Frame],
+    from: f64,
+    to: f64,
+    spacing: f64,
+    stops: &[f64],
+) -> Vec<Frame> {
     let steps = ((to - from) / spacing).ceil().max(1.0) as usize;
     let mut at: Vec<f64> = (0..=steps)
         .map(|k| from + (to - from) * k as f64 / steps as f64)
@@ -157,8 +163,7 @@ fn jittered(p: DVec3, amount: f64) -> DVec3 {
         return p;
     }
     let key = |v: f64| (v * 8.0).round() as i64 as u64;
-    let mut h = key(p.x)
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    let mut h = key(p.x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ key(p.y).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
         ^ key(p.z).wrapping_mul(0x1656_67B1_9E37_79F9);
     let mut unit = || {
@@ -264,7 +269,11 @@ pub(crate) fn member(a: DVec3, b: DVec3, width: f64, depth: f64) -> Body {
         return Body::default();
     }
     let along = (b - a) / length;
-    let reference = if along.y.abs() > 0.95 { DVec3::X } else { DVec3::Y };
+    let reference = if along.y.abs() > 0.95 {
+        DVec3::X
+    } else {
+        DVec3::Y
+    };
     let up = (reference - along * along.dot(reference)).normalize();
     let side = up.cross(along);
     crate::road_props::cuboid(
@@ -341,7 +350,11 @@ pub(crate) fn rect(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
 
 /// `section` mirrored to the road's left.
 pub(crate) fn mirrored(section: &[DVec2]) -> Vec<DVec2> {
-    section.iter().rev().map(|p| DVec2::new(-p.x, p.y)).collect()
+    section
+        .iter()
+        .rev()
+        .map(|p| DVec2::new(-p.x, p.y))
+        .collect()
 }
 
 /// Adds `part` to `into`.

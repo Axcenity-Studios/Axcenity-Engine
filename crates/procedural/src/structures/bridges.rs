@@ -97,9 +97,23 @@ pub(super) fn bridge(
     }
     if kind != BridgeKind::Arch {
         slab(&span, out);
-        parapets(&span, barrier, Material::Concrete, DECK_CONCRETE, "BridgeParapets", out);
+        parapets(
+            &span,
+            barrier,
+            Material::Concrete,
+            DECK_CONCRETE,
+            "BridgeParapets",
+            out,
+        );
     } else {
-        parapets(&span, barrier, Material::Granite, STONE, "StoneParapets", out);
+        parapets(
+            &span,
+            barrier,
+            Material::Granite,
+            STONE,
+            "StoneParapets",
+            out,
+        );
     }
     for at_start in [true, false] {
         abutment(&span, at_start, ground, out);
@@ -130,7 +144,6 @@ impl Span<'_> {
     fn frame(&self, along: f64) -> Frame {
         frame_at(self.deck, along)
     }
-
 }
 
 /// Where a span `start` to `end` long needs supports so no stretch is
@@ -150,7 +163,10 @@ fn along(frames: &[Frame], section: &[DVec2]) -> Vec<Vec<DVec2>> {
 fn slab(span: &Span, out: &mut Vec<Piece>) {
     let section = rect(-span.half[1], span.half[0], span.top - SLAB, span.top);
     let body = loft(span.deck, &along(span.deck, &section), 0.0);
-    put(out, piece("BridgeDeck", body, Material::Concrete, DECK_CONCRETE));
+    put(
+        out,
+        piece("BridgeDeck", body, Material::Concrete, DECK_CONCRETE),
+    );
 }
 
 /// A parapet (or, where a barrier stands, a low edge beam) along each
@@ -199,7 +215,10 @@ fn girders(span: &Span, depth: f64, out: &mut Vec<Piece>) {
             rect(x - 1.0, x + 1.0, bottom - depth, bottom - depth + 0.5),
         ] {
             let body = loft(span.deck, &along(span.deck, &section), 0.0);
-            put(out, piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE));
+            put(
+                out,
+                piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE),
+            );
         }
     }
 }
@@ -229,7 +248,10 @@ fn girder(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pie
         let middle = (span.half[0] - span.half[1]) / 2.0;
         let reach = (span.half[0] + span.half[1]) / 2.0 - 0.6;
         let cap = block(f.point(middle, cap_top - 1.25), f.right, [reach, 1.25, 1.8]);
-        put(out, piece("BridgePiers", cap, Material::Concrete, PIER_CONCRETE));
+        put(
+            out,
+            piece("BridgePiers", cap, Material::Concrete, PIER_CONCRETE),
+        );
         let (left, right) = (-span.half[1] + 3.0, span.half[0] - 3.0);
         let count = (((right - left) / 14.0).round() as usize + 1).max(2);
         for k in 0..count {
@@ -247,7 +269,10 @@ fn girder(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pie
                 g - PIER_BURY,
                 column_top + 0.1,
             );
-            put(out, piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE));
+            put(
+                out,
+                piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE),
+            );
         }
     }
 }
@@ -268,7 +293,10 @@ fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pi
         DVec2::new(middle - wide * 0.42, bottom - depth),
     ];
     let body = loft(span.deck, &along(span.deck, &section), 0.0);
-    put(out, piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE));
+    put(
+        out,
+        piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE),
+    );
     for &a in &at {
         let f = span.frame(a);
         let head_top = f.at.y + bottom - depth;
@@ -277,7 +305,10 @@ fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pi
             f.right,
             [wide * 0.42, 1.5, 2.4],
         );
-        put(out, piece("BridgePiers", head, Material::Concrete, PIER_CONCRETE));
+        put(
+            out,
+            piece("BridgePiers", head, Material::Concrete, PIER_CONCRETE),
+        );
         let Some(g) = ground_beside(ground, &f, middle, 0.0) else {
             continue;
         };
@@ -291,7 +322,10 @@ fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pi
             g - PIER_BURY,
             column_top,
         );
-        put(out, piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE));
+        put(
+            out,
+            piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE),
+        );
     }
 }
 
@@ -322,8 +356,10 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
             .fold(f64::INFINITY, f64::min)
             + span.top
             - CROWN_COVER;
+        // A half circle as high up as fits, on piers down to the ground;
+        // flatter where the ground comes up close under the road.
         let half = (b - a) / 2.0;
-        let spring = lowest.unwrap_or(deck_low - half);
+        let spring = lowest.map_or(deck_low - half, |g| g.max(deck_low - half));
         let rise = (deck_low - spring).min(half);
         if rise >= 1.5 {
             openings.push((a, b, spring, rise));
@@ -340,7 +376,13 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
         .iter()
         .flat_map(|&(a, b, _, _)| [a - 0.01, a + 0.01, b - 0.01, b + 0.01])
         .collect();
-    let frames = resample(span.deck, span.deck[0].along, span.deck[span.deck.len() - 1].along, 0.5, &stops);
+    let frames = resample(
+        span.deck,
+        span.deck[0].along,
+        span.deck[span.deck.len() - 1].along,
+        0.5,
+        &stops,
+    );
     let (r, l) = (span.half[0], span.half[1]);
     let sections: Vec<Vec<DVec2>> = frames
         .iter()
@@ -355,7 +397,12 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
         .collect();
     put(
         out,
-        piece("BridgeArches", loft(&frames, &sections, 0.0), Material::Granite, STONE),
+        piece(
+            "BridgeArches",
+            loft(&frames, &sections, 0.0),
+            Material::Granite,
+            STONE,
+        ),
     );
     // A ring of lighter stone round each opening, a little proud of the
     // walls.
@@ -380,7 +427,12 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
                 .collect();
             put(
                 out,
-                piece("ArchRings", loft(&inside, &sections, 0.0), Material::Granite, RING_STONE),
+                piece(
+                    "ArchRings",
+                    loft(&inside, &sections, 0.0),
+                    Material::Granite,
+                    RING_STONE,
+                ),
             );
         }
     }
@@ -404,8 +456,15 @@ fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piec
         if pier_top - g < SHORTEST_PIER {
             continue;
         }
-        let body = prism(&plan_rect(c, f.right, f.way, wide, 1.8), g - PIER_BURY, pier_top);
-        put(out, piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE));
+        let body = prism(
+            &plan_rect(c, f.right, f.way, wide, 1.8),
+            g - PIER_BURY,
+            pier_top,
+        );
+        put(
+            out,
+            piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE),
+        );
     }
     let ends: Vec<f64> = std::iter::once(span.start)
         .chain(at.iter().copied())
@@ -424,35 +483,77 @@ fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piec
         };
         for &x in &xs {
             for i in 0..panels {
-                put(out, steel(member(node(i, x, false), node(i + 1, x, false), 1.1, 1.1)));
+                put(
+                    out,
+                    steel(member(node(i, x, false), node(i + 1, x, false), 1.1, 1.1)),
+                );
             }
             for i in 1..panels - 1 {
-                put(out, steel(member(node(i, x, true), node(i + 1, x, true), 1.1, 1.1)));
+                put(
+                    out,
+                    steel(member(node(i, x, true), node(i + 1, x, true), 1.1, 1.1)),
+                );
             }
             // Sloped end posts, verticals, and diagonals falling to the
             // middle (a Pratt truss).
-            put(out, steel(member(node(0, x, false), node(1, x, true), 1.1, 1.1)));
             put(
                 out,
-                steel(member(node(panels, x, false), node(panels - 1, x, true), 1.1, 1.1)),
+                steel(member(node(0, x, false), node(1, x, true), 1.1, 1.1)),
+            );
+            put(
+                out,
+                steel(member(
+                    node(panels, x, false),
+                    node(panels - 1, x, true),
+                    1.1,
+                    1.1,
+                )),
             );
             for i in 1..panels {
-                put(out, steel(member(node(i, x, false), node(i, x, true), 0.7, 0.7)));
+                put(
+                    out,
+                    steel(member(node(i, x, false), node(i, x, true), 0.7, 0.7)),
+                );
             }
             for i in 1..panels / 2 {
-                put(out, steel(member(node(i, x, true), node(i + 1, x, false), 0.6, 0.6)));
+                put(
+                    out,
+                    steel(member(node(i, x, true), node(i + 1, x, false), 0.6, 0.6)),
+                );
             }
             for i in panels / 2 + 1..panels {
-                put(out, steel(member(node(i, x, true), node(i - 1, x, false), 0.6, 0.6)));
+                put(
+                    out,
+                    steel(member(node(i, x, true), node(i - 1, x, false), 0.6, 0.6)),
+                );
             }
         }
         // Struts across the top, braced crosswise in every other panel.
         for i in 1..panels {
-            put(out, steel(member(node(i, xs[0], true), node(i, xs[1], true), 0.6, 0.8)));
+            put(
+                out,
+                steel(member(node(i, xs[0], true), node(i, xs[1], true), 0.6, 0.8)),
+            );
         }
         for i in (1..panels - 1).step_by(2) {
-            put(out, steel(member(node(i, xs[0], true), node(i + 1, xs[1], true), 0.4, 0.4)));
-            put(out, steel(member(node(i, xs[1], true), node(i + 1, xs[0], true), 0.4, 0.4)));
+            put(
+                out,
+                steel(member(
+                    node(i, xs[0], true),
+                    node(i + 1, xs[1], true),
+                    0.4,
+                    0.4,
+                )),
+            );
+            put(
+                out,
+                steel(member(
+                    node(i, xs[1], true),
+                    node(i + 1, xs[0], true),
+                    0.4,
+                    0.4,
+                )),
+            );
         }
     }
 }
@@ -467,7 +568,10 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
         let girder = rect(w - 0.2, w + 1.4, span.top - 3.2, span.top - 0.2);
         let girder = if side == 1 { mirrored(&girder) } else { girder };
         let body = loft(span.deck, &along(span.deck, &girder), 0.0);
-        put(out, piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE));
+        put(
+            out,
+            piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE),
+        );
     }
     let length = span.length();
     let towers = [span.start + length * 0.2, span.start + length * 0.8];
@@ -481,12 +585,22 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
         for &x in &xs {
             let foot = ground_beside(ground, &f, x, 0.0).map_or(f.at.y - 30.0, |g| g - PIER_BURY);
             let c = f.point(x, 0.0);
-            put(out, concrete(prism(&plan_rect(c, f.right, f.way, 1.3, 1.6), foot, top)));
+            put(
+                out,
+                concrete(prism(&plan_rect(c, f.right, f.way, 1.3, 1.6), foot, top)),
+            );
         }
         let middle = (xs[0] + xs[1]) / 2.0;
         let reach = (xs[0] - xs[1]) / 2.0;
-        for y in [span.top - 4.5, span.top + height * 0.55, span.top + height - 1.5] {
-            put(out, concrete(block(f.point(middle, y), f.right, [reach, 1.0, 1.2])));
+        for y in [
+            span.top - 4.5,
+            span.top + height * 0.55,
+            span.top + height - 1.5,
+        ] {
+            put(
+                out,
+                concrete(block(f.point(middle, y), f.right, [reach, 1.0, 1.2])),
+            );
         }
     }
     // The cables: straight down to anchorages at the ends, a parabola
@@ -512,7 +626,12 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
             let (a, b) = (pair[0], pair[1]);
             put(
                 out,
-                steel(member(a.point(x, cable_y(a.along)), b.point(x, cable_y(b.along)), 0.9, 0.9)),
+                steel(member(
+                    a.point(x, cable_y(a.along)),
+                    b.point(x, cable_y(b.along)),
+                    0.9,
+                    0.9,
+                )),
             );
         }
         let deck_x = if x > 0.0 { r + 0.6 } else { -(l + 0.6) };
@@ -524,7 +643,12 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
                 if y - span.top > 2.0 {
                     put(
                         out,
-                        steel(member(f.point(x, y), f.point(deck_x, span.top - 0.4), 0.18, 0.18)),
+                        steel(member(
+                            f.point(x, y),
+                            f.point(deck_x, span.top - 0.4),
+                            0.18,
+                            0.18,
+                        )),
                     );
                 }
             }
@@ -545,7 +669,12 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
 /// wall across the road down from the deck to under the ground, its wing
 /// walls sloping down each side as the fill's sides do, reaching back
 /// into the fill.
-fn abutment(span: &Span, at_start: bool, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
+fn abutment(
+    span: &Span,
+    at_start: bool,
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    out: &mut Vec<Piece>,
+) {
     let end = if at_start {
         span.run[0]
     } else {
@@ -574,5 +703,8 @@ fn abutment(span: &Span, at_start: bool, ground: &impl Fn(DVec2) -> Option<f64>,
     };
     let frames = [back, front];
     let body = loft(&frames, &along(&frames, &section), 0.0);
-    put(out, piece("BridgeAbutments", body, Material::Concrete, PIER_CONCRETE));
+    put(
+        out,
+        piece("BridgeAbutments", body, Material::Concrete, PIER_CONCRETE),
+    );
 }

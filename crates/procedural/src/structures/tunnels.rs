@@ -252,7 +252,8 @@ fn portal(
     // The cutting's floor and sides `x` across, above the line, as Apply
     // cuts them.
     let cutting = |x: f64| edge + (x.abs() - span).max(0.0) / f64::from(SKIRT_RUN);
-    let hill = |x: f64| ground_beside(ground, &end, x, inward * (PORTAL_IN + 1.0)).map(|g| g - end.at.y);
+    let hill =
+        |x: f64| ground_beside(ground, &end, x, inward * (PORTAL_IN + 1.0)).map(|g| g - end.at.y);
     let solid = bore.half + LINING;
     let least_top = bore.crown() + PORTAL_ABOVE;
     // How far out each side the face reaches: past the lining, and on

@@ -402,6 +402,12 @@ impl EditorApp {
                 let _ = self.world.set_property(path, name, value);
             }
         }
+        // What holds it up off the ground: its bridges' or tunnels' kind.
+        if lift.is_some() {
+            for (name, value) in self.road_draw.structure_properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
         let shaped = PathSettings::of(self.world.get(path)?)
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
             .is_some_and(|applied| applied.samples > 0);

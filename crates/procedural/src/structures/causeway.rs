@@ -18,9 +18,9 @@ use crate::paths::PathSettings;
 use crate::roads::Piece;
 
 /// Strips the stone is laid in down the slope, so it can be rough.
-const STRIPS: usize = 6;
+const STRIPS: usize = 12;
 /// Units the stone stands above the slope and reaches under it.
-const ABOVE: f64 = 0.35;
+const ABOVE: f64 = 0.5;
 const UNDER: f64 = 0.5;
 /// The most units a stone's corner is moved.
 const ROUGH: f64 = 0.35;
@@ -92,11 +92,13 @@ pub(super) fn riprap(
                     .zip(&smooth[start..k])
                     .map(|(_, &reach)| {
                         let at = |t: f64| {
-                            // From just under the road's edge to a little
-                            // past the foot.
-                            let out_by = -0.3 + (reach + 0.8) * t;
+                            // From the road's edge (its top kept under
+                            // it) to a little past the foot.
+                            let out_by = 0.2 + (reach + 0.6) * t;
                             let x = span + out_by;
-                            let y = edge - out_by.max(0.0) / run_per_up;
+                            let y = edge
+                                - out_by / run_per_up
+                                - if t == 0.0 { ABOVE + 0.1 } else { 0.0 };
                             (x * sign, y)
                         };
                         let t0 = strip as f64 / STRIPS as f64;
@@ -113,7 +115,12 @@ pub(super) fn riprap(
                     .collect();
                 put(
                     out,
-                    piece("Riprap", loft(frames, &sections, ROUGH), Material::Slate, RIPRAP),
+                    piece(
+                        "Riprap",
+                        loft(frames, &sections, ROUGH),
+                        Material::Slate,
+                        RIPRAP,
+                    ),
                 );
             }
         }

@@ -34,6 +34,9 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod elevation;
+#[cfg(test)]
+mod elevation_tests;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
@@ -77,9 +80,6 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
-pub mod elevation;
-#[cfg(test)]
-mod elevation_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
@@ -388,7 +388,13 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         else {
             continue;
         };
-        for name in ["Position", "TangentMode", "InTangent", "OutTangent", "Elevation"] {
+        for name in [
+            "Position",
+            "TangentMode",
+            "InTangent",
+            "OutTangent",
+            "Elevation",
+        ] {
             format!("{:?}", point.property(name)).hash(hasher);
         }
     }

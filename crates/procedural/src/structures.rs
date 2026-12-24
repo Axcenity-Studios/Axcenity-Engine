@@ -40,6 +40,9 @@ use shapes::Frame;
 
 /// The fewest points a part runs through to get a structure.
 const SHORTEST_PART: usize = 3;
+/// Units the ground under a road off the ground may stand above it and
+/// still be the fill Apply laid (more, it's a cutting).
+const FILL_ABOVE: f64 = 0.5;
 /// Units past each end of a part the props it stops stay away.
 const PART_MARGIN: f64 = 2.0;
 
@@ -63,6 +66,27 @@ pub enum BridgeKind {
     Viaduct,
 }
 
+impl BridgeKind {
+    pub const ALL: [BridgeKind; 5] = [
+        BridgeKind::Girder,
+        BridgeKind::Arch,
+        BridgeKind::Truss,
+        BridgeKind::Suspension,
+        BridgeKind::Viaduct,
+    ];
+
+    /// Its `Enum.TerrainPathBridge` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            BridgeKind::Girder => "Girder",
+            BridgeKind::Arch => "Arch",
+            BridgeKind::Truss => "Truss",
+            BridgeKind::Suspension => "Suspension",
+            BridgeKind::Viaduct => "Viaduct",
+        }
+    }
+}
+
 /// What a road's tunnels are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TunnelKind {
@@ -73,6 +97,18 @@ pub enum TunnelKind {
     /// A square concrete box, as built in a trench and covered over: an
     /// underpass under a road, a railway or a city block.
     Box,
+}
+
+impl TunnelKind {
+    pub const ALL: [TunnelKind; 2] = [TunnelKind::Mountain, TunnelKind::Box];
+
+    /// Its `Enum.TerrainPathTunnel` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            TunnelKind::Mountain => "Mountain",
+            TunnelKind::Box => "Box",
+        }
+    }
 }
 
 /// What a road's raised earth sides are.
@@ -160,7 +196,9 @@ fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
         (Elevation::Tunnel, None) => Some(Part::Bore),
         (Elevation::Bridge, Some(g)) if p.y - g > f64::from(BRIDGE_CLEAR) => Some(Part::Span),
         (Elevation::Tunnel, Some(g)) if g - p.y > f64::from(TUNNEL_COVER) => Some(Part::Bore),
-        (_, Some(g)) if p.y > g + 0.3 => Some(Part::Fill),
+        // Raised earth, or ground Apply has already filled up to the road
+        // (not a cutting, where the ground stands over the road).
+        (_, Some(g)) if g < p.y + FILL_ABOVE => Some(Part::Fill),
         _ => None,
     }
 }

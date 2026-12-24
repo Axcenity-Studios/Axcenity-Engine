@@ -14,6 +14,7 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
 use axcenity_locale::{tr, tr_args};
@@ -123,6 +124,11 @@ pub(crate) struct RoadDrawSettings {
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
+    /// What its bridges or tunnels are, and whether raised earth has
+    /// stone sides.
+    pub bridge: BridgeKind,
+    pub tunnel: TunnelKind,
+    pub riprap: bool,
 }
 
 impl Default for RoadDrawSettings {
@@ -134,6 +140,9 @@ impl Default for RoadDrawSettings {
             elevation: Elevation::Ground,
             height: 20.0,
             ramps: true,
+            bridge: BridgeKind::Girder,
+            tunnel: TunnelKind::Mountain,
+            riprap: false,
         }
     }
 }
@@ -155,6 +164,30 @@ impl RoadDrawSettings {
         };
         let ramp = self.ramps.then(|| height.abs() / steepest(kind));
         Some((height, ramp))
+    }
+
+    /// The next road's TerrainPath properties for what holds it up: its
+    /// bridge's or tunnel's kind, or its raised earth's sides. None on the
+    /// ground.
+    pub fn structure_properties(&self) -> Vec<(&'static str, Value)> {
+        let item = |enum_name: &str, item: &str| {
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            })
+        };
+        let sides = if self.riprap { "Riprap" } else { "Earth" };
+        match self.elevation {
+            Elevation::Ground => Vec::new(),
+            Elevation::Embankment => {
+                vec![("EmbankmentSides", item("TerrainPathEmbankment", sides))]
+            }
+            Elevation::Bridge => vec![
+                ("Bridge", item("TerrainPathBridge", self.bridge.name())),
+                ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
+            ],
+            Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+        }
     }
 }
 
@@ -439,7 +472,97 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             ));
             crate::widgets::toggle(ui, &mut draw.ramps);
             ui.end_row();
+            structure_settings(ui, draw);
         });
+}
+
+/// The next road's bridge or tunnel kind, or whether its raised earth has
+/// stone sides, as rows of the height grid.
+fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    match draw.elevation {
+        Elevation::Bridge => {
+            ui.label(tr("Bridge type")).on_hover_text(scripted(
+                tr("What the bridge is built as, where it stands over the ground."),
+                "Bridge",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in BridgeKind::ALL {
+                    let (name, tip) = bridge_label(kind);
+                    ui.selectable_value(&mut draw.bridge, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Tunnel => {
+            ui.label(tr("Tunnel type")).on_hover_text(scripted(
+                tr("What the tunnel is built as, where it runs under the ground."),
+                "Tunnel",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in TunnelKind::ALL {
+                    let (name, tip) = tunnel_label(kind);
+                    ui.selectable_value(&mut draw.tunnel, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Ground | Elevation::Embankment => {}
+    }
+    if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
+        ui.label(tr("Stone sides")).on_hover_text(scripted(
+            tr(
+                "Lay rough stone (riprap) on the raised earth's sloped sides, as a causeway \
+                 over wetland or water has.",
+            ),
+            "EmbankmentSides",
+        ));
+        crate::widgets::toggle(ui, &mut draw.riprap);
+        ui.end_row();
+    }
+}
+
+/// A bridge kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
+    match kind {
+        BridgeKind::Girder => (
+            tr("Girder"),
+            tr(
+                "A concrete deck on girders and piers about 16 m apart: creeks, ravines, small roads.",
+            ),
+        ),
+        BridgeKind::Arch => (
+            tr("Stone arch"),
+            tr("Stone arches with stone walls up to the road: an old country bridge or a culvert."),
+        ),
+        BridgeKind::Truss => (
+            tr("Truss"),
+            tr("A steel truss each side of the deck, over spans up to about 55 m."),
+        ),
+        BridgeKind::Suspension => (
+            tr("Suspension"),
+            tr(
+                "Two towers carrying cables the deck hangs from: a landmark over a river or a canyon.",
+            ),
+        ),
+        BridgeKind::Viaduct => (
+            tr("Viaduct"),
+            tr("A concrete box deck on tall single columns: a long road high over a valley."),
+        ),
+    }
+}
+
+/// A tunnel kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn tunnel_label(kind: TunnelKind) -> (&'static str, &'static str) {
+    match kind {
+        TunnelKind::Mountain => (
+            tr("Mountain"),
+            tr("A round-topped bore through a hill, lined in concrete, with stone wing walls."),
+        ),
+        TunnelKind::Box => (
+            tr("Box"),
+            tr("A square concrete box: an underpass under a road, a railway or a city block."),
+        ),
+    }
 }
 
 /// The rows of the next road's options.
