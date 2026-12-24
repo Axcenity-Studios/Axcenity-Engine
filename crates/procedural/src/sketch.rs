@@ -235,6 +235,26 @@ fn feed_sketch(world: &World, sketch: InstanceId, hasher: &mut DefaultHasher) {
     }
 }
 
+/// Feeds what `sketch` cuts with into `hasher`: the sketch, its shapes,
+/// and each of its Cut Extrudes and SketchHoles.
+pub(crate) fn feed_cuts(world: &World, sketch: InstanceId, hasher: &mut DefaultHasher) {
+    feed_sketch(world, sketch, hasher);
+    for &child in world.get(sketch).map_or(&[][..], |s| s.children()) {
+        let Some(instance) = world.get(child) else {
+            continue;
+        };
+        let cuts = match instance.class() {
+            ClassName::Extrude => is_cut(instance),
+            ClassName::SketchHole => true,
+            _ => false,
+        };
+        if cuts {
+            child.hash(hasher);
+            feed(instance, hasher);
+        }
+    }
+}
+
 /// Whether the Extrude `instance` cuts rather than makes a solid.
 pub fn is_cut(instance: &axcenity_core::Instance) -> bool {
     item(instance, "Operation") == "Cut"

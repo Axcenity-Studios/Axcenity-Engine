@@ -1,0 +1,68 @@
+{
+  "de": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Eine hohe, vor Ort gegossene Betonwand, jede Seite eine glatte Schräge, wie an neueren Autobahnen (ConstantSlope in Skripten).",
+    "Single slope": "Einfache Neigung",
+    "Tall F-shape": "Hohes F-Profil",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Höhere Fertigteil-Betonelemente, 1,07 m, die auch Lkw zurückhalten, wie an stark befahrenen Autobahnen (FShape in Skripten)."
+  },
+  "es": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Un muro alto de hormigón vertido in situ, cada cara una pendiente lisa, como en las autopistas más nuevas (ConstantSlope en scripts).",
+    "Single slope": "Pendiente única",
+    "Tall F-shape": "Perfil F alto",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Segmentos prefabricados de hormigón más altos, de 1,07 m, que contienen camiones, como en autopistas con mucho tráfico (FShape en scripts)."
+  },
+  "fr": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Un haut mur en béton coulé sur place, chaque face une pente lisse, comme sur les autoroutes récentes (ConstantSlope dans les scripts).",
+    "Single slope": "Pente unique",
+    "Tall F-shape": "Profil F haut",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Des éléments préfabriqués en béton plus hauts, 1,07 m, qui retiennent les camions, comme sur les autoroutes chargées (FShape dans les scripts)."
+  },
+  "it": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Un alto muro in calcestruzzo gettato in opera, ogni faccia un'unica pendenza liscia, come sulle autostrade più recenti (ConstantSlope negli script).",
+    "Single slope": "Pendenza unica",
+    "Tall F-shape": "Profilo F alto",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Elementi prefabbricati in calcestruzzo più alti, 1,07 m, che trattengono i camion, come sulle autostrade trafficate (FShape negli script)."
+  },
+  "ja": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "現場打ちの背の高いコンクリート壁。各面が一枚のなめらかな斜面で、新しい高速道路のように(スクリプトでは ConstantSlope)。",
+    "Single slope": "単一勾配",
+    "Tall F-shape": "背の高いF形",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "トラックも受け止める高さ 1.07 m のプレキャストコンクリート部材。交通量の多い高速道路のように(スクリプトでは FShape)。"
+  },
+  "ko": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "현장에서 타설한 높은 콘크리트 벽으로, 각 면이 하나의 매끈한 경사이며 새 고속도로처럼 (스크립트에서는 ConstantSlope).",
+    "Single slope": "단일 경사",
+    "Tall F-shape": "높은 F형",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "트럭도 막아 주는 높이 1.07 m의 프리캐스트 콘크리트 블록으로, 교통량이 많은 고속도로처럼 (스크립트에서는 FShape)."
+  },
+  "pl": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Wysoka betonowa ściana wylewana na miejscu, każda strona to jeden gładki skos, jak na nowszych autostradach (w skryptach ConstantSlope).",
+    "Single slope": "Jeden spadek",
+    "Tall F-shape": "Wysoki profil F",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Wyższe prefabrykowane elementy betonowe, 1,07 m, zatrzymujące ciężarówki, jak na ruchliwych autostradach (w skryptach FShape)."
+  },
+  "pt-BR": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Um muro alto de concreto moldado no local, cada face uma inclinação lisa, como nas rodovias mais novas (ConstantSlope nos scripts).",
+    "Single slope": "Inclinação única",
+    "Tall F-shape": "Perfil F alto",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Segmentos pré-moldados de concreto mais altos, 1,07 m, que seguram caminhões, como em rodovias movimentadas (FShape nos scripts)."
+  },
+  "ru": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Высокая бетонная стена, отлитая на месте, каждая сторона — один ровный уклон, как на новых автомагистралях (в скриптах ConstantSlope).",
+    "Single slope": "Один уклон",
+    "Tall F-shape": "Высокий F-профиль",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Более высокие сборные бетонные блоки, 1,07 м, удерживающие грузовики, как на загруженных автомагистралях (в скриптах FShape)."
+  },
+  "tr": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "Yerinde dökülmüş yüksek bir beton duvar, her yüzü tek düzgün bir eğim, yeni otoyollardaki gibi (betiklerde ConstantSlope).",
+    "Single slope": "Tek eğim",
+    "Tall F-shape": "Yüksek F profil",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "Kamyonları da durduran 1,07 m yüksekliğinde prefabrik beton bloklar, yoğun otoyollardaki gibi (betiklerde FShape)."
+  },
+  "zh-Hans": {
+    "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).": "现场浇筑的高混凝土墙，每面是一个平滑斜面，如较新的高速公路(脚本中为 ConstantSlope)。",
+    "Single slope": "单坡型",
+    "Tall F-shape": "高F型",
+    "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).": "更高的预制混凝土护栏段，高 1.07 米，能挡住卡车，如繁忙的高速公路(脚本中为 FShape)。"
+  }
+}

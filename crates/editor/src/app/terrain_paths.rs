@@ -221,6 +221,9 @@ impl EditorApp {
             // And kept level under what stands beside a raised road.
             settings.shelf = axcenity_procedural::road_props::shelf_sides(instance);
         }
+        // And kept at road level where a road it meets, or a corner
+        // between them, is paved beside it.
+        settings.beside = axcenity_procedural::junctions::paved_beside(&self.world, id);
         let settings = &settings;
         // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.
         let mut missing = [false; 2];

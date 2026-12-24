@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio rebuilds a sculpt as even quads"
+details = "Quad Remesh in the Sculpt panel's Detail section rebuilds the object as about the number of quads you ask for, all four-sided, evenly sized and lying on its shape: a clean base for Add Level, or a light copy to bake onto. It is one undo step. The edges come out even rather than in loops that follow the shape's creases."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1482]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -16,6 +16,7 @@
 
 use axcenity_core::{ClassName, InstanceId, PartType, Value, World};
 use axcenity_editor_tools::pull::{self, PrismFace};
+use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Quat, Vec3};
 use eframe::egui::{self, Color32, Stroke};
@@ -56,7 +57,8 @@ pub enum Target {
         normal: DVec2,
     },
     /// The flat shapes of a sketch that makes no solid yet, drawn on the
-    /// part `host`'s face if it is.
+    /// part `host`'s face if it is, or on a floor plan item (a wall, a
+    /// room's floor) `host` (`procedural::plan_sketches`).
     Shape {
         sketch: InstanceId,
         host: Option<InstanceId>,
@@ -735,14 +737,24 @@ fn shape_face(
         .filter(|hit| (hit.distance - distance).abs() <= 0.01 + distance * 1e-4)
         .filter(|hit| hit.normal.dot(normal) > 0.99)
         .map(|hit| hit.part)
-        .filter(|&part| {
-            world.get(part).is_some_and(|p| {
-                matches!(
-                    p.class(),
-                    ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
-                )
-            }) && !axcenity_core::spline::is_generated(world, part)
-        });
+        .and_then(|part| {
+            // A floor plan's wall or floor: the item, which a cut cuts live.
+            if let Some(item) = plan_sketches::item_of(world, part) {
+                return Some(item);
+            }
+            world
+                .get(part)
+                .is_some_and(|p| {
+                    matches!(
+                        p.class(),
+                        ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
+                    )
+                })
+                .then_some(part)
+                .filter(|&part| !axcenity_core::spline::is_generated(world, part))
+        })
+        // A sketch already drawn on a wall or floor is on it.
+        .or_else(|| plan_sketches::host_of(world, sketch));
     let loops = outlines
         .iter()
         .map(|o| {

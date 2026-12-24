@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Sand barrels and crash cushions at concrete barrier ends"
+details = "Where a road's concrete barrier begins in front of oncoming traffic, it can now be shielded by a crash cushion, picked in the Roads panel's Barrier ends row: an array of nine yellow sand-filled barrels with ribbed black lids, or a steel crash cushion 5.5 m long with telescoping three-ribbed side panels and a rounded nose striped yellow and black. A barrier down the middle of a road gets one at both ends. Scripts set it with TerrainPath.BarrierCushions."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
