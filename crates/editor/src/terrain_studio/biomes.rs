@@ -109,7 +109,7 @@ pub const SWAMP_WATER: WaterPreset = WaterPreset {
     turbidity: 0.1,
     turbidity_color: [0.3, 0.26, 0.15],
     depth_tint: 0.85,
-    disturbance: 0.4,
+    disturbance: 0.2,
 };
 
 impl BiomePreset {
