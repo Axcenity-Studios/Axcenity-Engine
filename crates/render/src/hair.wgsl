@@ -465,6 +465,16 @@ const LOCK_FIBRE_SPREAD: f32 = 0.5;
 // the dark gaps between the strands of a lock.
 const LOCK_FIBRE_GAP: f32 = 0.5;
 const LOCK_FIBRE_PIXELS: f32 = 1.5;
+// A lock is drawn as strands side by side with gaps between them that it
+// is see-through in (`lock_strands`): each strand this many pixels wide
+// (2 to 8 a lock, by halves), the gap this share of a strand's width,
+// and this much of the lock left in it. What shows through is the hair
+// under the lock, its own highlight elsewhere, so the lock breaks into
+// strands where shading alone barely could on dark hair (a strand line
+// 25% lighter is about 5 of 255 on dark brown: PC pictures, 2026-12-24).
+const LOCK_GAP_PIXELS: f32 = 2.5;
+const LOCK_GAP: f32 = 0.3;
+const LOCK_GAP_LEFT: f32 = 0.25;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -617,6 +627,32 @@ fn fibre_line(value: f32, across: f32, count: f32) -> vec2<f32> {
     return vec2<f32>((1.0 + LOCK_FIBRE_SPREAD * (own - 0.5)) * middle, own);
 }
 
+// How much of a lock is there at a pixel for the gaps between its strands
+// (`LOCK_GAP_PIXELS`): 1 on a strand, `LOCK_GAP_LEFT` in a gap. Blended
+// between the two nearest counts, as `lock_fibres` is, so a strand splits
+// in two as the lock nears; none on a lock under about 4 pixels wide.
+fn lock_strands(in: VertexOut) -> f32 {
+    let across = strand_across(in);
+    let pixels = 1.0 / max(fwidth(across), 1e-4);
+    let level = log2(pixels / LOCK_GAP_PIXELS);
+    let steps = clamp(level, 1.0, 3.0);
+    let low = floor(steps);
+    let split = select(steps - low, 0.0, low >= 3.0);
+    let count = exp2(low);
+    let gaps = mix(strand_gap(across, count), strand_gap(across, 2.0 * count), split);
+    let shown = smoothstep(0.7, 1.0, level);
+    return select(1.0, mix(1.0, gaps, shown), in.slab.y > 0.999);
+}
+
+// How much of a lock split into `count` strands is there `across` it:
+// `LOCK_GAP_LEFT` in the gap at each strand's edges, 1 along its middle.
+fn strand_gap(across: f32, count: f32) -> f32 {
+    let at = across * count;
+    let off_middle = abs(2.0 * (at - floor(at)) - 1.0);
+    let gap = smoothstep(1.0 - 2.0 * LOCK_GAP, 1.0 - LOCK_GAP, off_middle);
+    return mix(1.0, LOCK_GAP_LEFT, gap);
+}
+
 // A lock pixel's line (`lock_fibres`), as the surface found it, for
 // `hair_surface`: (1, the strand's own value) off a lock.
 var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
@@ -625,10 +661,12 @@ var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
 // drawn ribbon the strand really covers. A ribbon the strand covers whole
 // (a lock, wider than a pixel or two) fades out over its outer third each
 // side, so a lock is soft at its edges as a real one is, not a flat band,
-// and its tip frays (`lock_frayed`).
+// its tip frays (`lock_frayed`) and it's see-through between its strands
+// (`lock_strands`).
 fn strand_opacity(in: VertexOut) -> f32 {
     let across = abs(-in.rise - 2.0);
-    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in);
+    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in)
+        * lock_strands(in);
     return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 
