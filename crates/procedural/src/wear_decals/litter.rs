@@ -125,6 +125,85 @@ pub(super) fn gravel_drift(canvas: &mut Canvas, grounds: &Grounds) {
     );
 }
 
+/// Gravel and dirt carried onto asphalt where an unpaved road meets it:
+/// thick against the picture's top edge (where the unpaved road comes
+/// in), spreading wider and thinning out into the road, drawn out
+/// furthest down a car's two wheel tracks, dust staining round it.
+pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
+    let mut rng = Rng::new(canvas.salt(), 34);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let middle = w / 2.0 + rng.range(-0.15, 0.15);
+    // Half as wide as the way in where it starts, how far it spreads.
+    let mouth = rng.range(0.28, 0.36) * w;
+    let reach = rng.range(0.5, 0.75) * h;
+    let tracks = rng.unit() < 0.8;
+    let ragged = canvas.noise(0.4, 3);
+    let clumps = canvas.noise(0.2, 3);
+    let along = canvas.noise_along(0.25, 3, 4.0, std::f32::consts::FRAC_PI_2);
+    let wobble = rng.next();
+    let amount: Vec<f32> = (0..canvas.w * canvas.h)
+        .map(|i| {
+            let p = canvas.at(i);
+            let t = p.y / reach;
+            // Lobed and ragged at its sides, rounded where it starts.
+            let half = mouth * (0.85 + 0.75 * t.min(1.2)) * (0.75 + 0.5 * ragged[i]);
+            let across = (p.x - middle).abs() / half;
+            let body = (-2.2 * t.powf(0.8)).exp()
+                * smooth(1.0, 0.4, across)
+                * (0.5 + 0.7 * clumps[i]).min(1.0);
+            // Down the wheel tracks it's carried further, in broken
+            // smears.
+            let streak = if tracks {
+                [-1.0f32, 1.0]
+                    .iter()
+                    .map(|side| {
+                        let drift = 0.12 * (fbm(p.y / 1.2, *side, 2, wobble) - 0.5) * 2.0;
+                        let at = middle + side * (0.775 + 0.06 * t) + drift;
+                        smooth(1.0, 0.25, (p.x - at).abs() / 0.16)
+                    })
+                    .fold(0.0, f32::max)
+                    * (-1.6 * t).exp()
+                    * smooth(0.35, 0.75, along[i])
+            } else {
+                0.0
+            };
+            // Fading out before every edge.
+            let edges = smooth(0.0, 0.12, p.y)
+                * smooth(h, h - 0.4, p.y)
+                * smooth(0.0, 0.3, p.x)
+                * smooth(w, w - 0.3, p.x);
+            body.max(0.6 * streak) * edges
+        })
+        .collect();
+    for (i, a) in amount.iter().enumerate() {
+        canvas.stain(i, 0.55 * smooth(0.0, 0.3, *a), srgb(124, 108, 86));
+    }
+    sand(canvas, grounds, &amount, GroundKind::Asphalt);
+    let palette = stone_palette();
+    let grid = canvas.grid();
+    let count = 4500 + rng.below(2000);
+    scatter_stones(
+        canvas,
+        &mut rng,
+        count,
+        (0.003, 0.03),
+        &palette,
+        false,
+        |p| grid.read(&amount, p, 0.0).powf(0.9),
+    );
+    // A few strays kicked further.
+    scatter_stones(
+        canvas,
+        &mut rng,
+        160,
+        (0.004, 0.014),
+        &palette,
+        false,
+        |p| 0.35 * grid.read(&amount, p, 0.0).sqrt().min(1.0),
+    );
+}
+
 pub(super) fn vehicle_debris(canvas: &mut Canvas, grounds: &Grounds) {
     let mut rng = Rng::new(canvas.salt(), 31);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);

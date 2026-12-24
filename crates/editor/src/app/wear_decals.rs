@@ -50,6 +50,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,
+        WearDecal::GravelFan => icons::TRACTOR,
         WearDecal::VehicleDebris => icons::CAR,
         WearDecal::CurbGravel => icons::HEXAGON,
         WearDecal::CurbLeaves => icons::LEAF,

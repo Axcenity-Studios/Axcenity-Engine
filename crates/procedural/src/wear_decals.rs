@@ -67,6 +67,7 @@ pub enum WearDecal {
     Burnout,
     OilStain,
     GravelDrift,
+    GravelFan,
     VehicleDebris,
     CurbGravel,
     CurbLeaves,
@@ -126,7 +127,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 23] = [
+    pub const ALL: [WearDecal; 24] = [
         WearDecal::AsphaltCracks,
         WearDecal::AlligatorCracks,
         WearDecal::SealedCracks,
@@ -145,6 +146,7 @@ impl WearDecal {
         WearDecal::Burnout,
         WearDecal::OilStain,
         WearDecal::GravelDrift,
+        WearDecal::GravelFan,
         WearDecal::VehicleDebris,
         WearDecal::CurbGravel,
         WearDecal::CurbLeaves,
@@ -173,6 +175,7 @@ impl WearDecal {
             WearDecal::Burnout => "Burnout",
             WearDecal::OilStain => "OilStain",
             WearDecal::GravelDrift => "GravelDrift",
+            WearDecal::GravelFan => "GravelFan",
             WearDecal::VehicleDebris => "VehicleDebris",
             WearDecal::CurbGravel => "CurbGravel",
             WearDecal::CurbLeaves => "CurbLeaves",
@@ -202,6 +205,7 @@ impl WearDecal {
             | WearDecal::Burnout
             | WearDecal::OilStain => WearGroup::PaintAndRubber,
             WearDecal::GravelDrift
+            | WearDecal::GravelFan
             | WearDecal::VehicleDebris
             | WearDecal::CurbGravel
             | WearDecal::CurbLeaves
@@ -231,6 +235,7 @@ impl WearDecal {
             WearDecal::Burnout => "Burnout marks",
             WearDecal::OilStain => "Oil stain",
             WearDecal::GravelDrift => "Gravel and sand drift",
+            WearDecal::GravelFan => "Gravel spill from a dirt road",
             WearDecal::VehicleDebris => "Tire shreds and debris",
             WearDecal::CurbGravel => "Gravel along a curb",
             WearDecal::CurbLeaves => "Dirt and leaves along a curb",
@@ -308,6 +313,11 @@ impl WearDecal {
             }
             WearDecal::GravelDrift => {
                 "Sand and gravel washed or blown onto the road in a drift 2.5 m across."
+            }
+            WearDecal::GravelFan => {
+                "Gravel and dirt carried onto the asphalt where a dirt road meets it, \
+                 5 m across: thick at its top edge, fanning out and thinning, drawn \
+                 furthest down the wheel tracks."
             }
             WearDecal::VehicleDebris => {
                 "Debris from a crash or a truck, 2.5 m across: shreds of tire tread, \
@@ -390,6 +400,7 @@ impl WearDecal {
             WearDecal::Burnout => [4.0, 4.0],
             WearDecal::OilStain => [1.8, 1.8],
             WearDecal::GravelDrift | WearDecal::VehicleDebris => [2.5, 2.5],
+            WearDecal::GravelFan => [5.0, 4.0],
             WearDecal::CurbGravel | WearDecal::CurbLeaves => [3.0, 0.75],
             WearDecal::CurbLitter => [3.0, 0.9],
             WearDecal::DirtTrail => [4.0, 2.0],
@@ -418,7 +429,7 @@ impl WearDecal {
             WearDecal::SkidMarks | WearDecal::BendSkids | WearDecal::Burnout => 0.0,
             WearDecal::WheelRuts => 0.015,
             WearDecal::OilStain => 0.004,
-            WearDecal::GravelDrift => 0.01,
+            WearDecal::GravelDrift | WearDecal::GravelFan => 0.01,
             WearDecal::VehicleDebris => 0.008,
             WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter => 0.012,
             WearDecal::DirtTrail => 0.07,
@@ -629,6 +640,7 @@ impl WearDecal {
             WearDecal::Burnout => markings::burnout(&mut canvas, grounds),
             WearDecal::OilStain => markings::oil_stain(&mut canvas, grounds),
             WearDecal::GravelDrift => litter::gravel_drift(&mut canvas, grounds),
+            WearDecal::GravelFan => litter::gravel_fan(&mut canvas, grounds),
             WearDecal::VehicleDebris => litter::vehicle_debris(&mut canvas, grounds),
             WearDecal::CurbGravel => litter::curb_gravel(&mut canvas, grounds),
             WearDecal::CurbLeaves => litter::curb_leaves(&mut canvas, grounds),
@@ -1249,6 +1261,57 @@ pub fn fewer_skids(placed: Vec<PlacedWear>, share: f32, seed: u64) -> Vec<Placed
         })
         .map(|(_, wear)| wear)
         .collect()
+}
+
+/// Gravel carried onto asphalt where an unpaved road `width` units wide
+/// runs onto it: at each of `edges`, a place on an asphalt road's edge
+/// and the way onto that road there. Most edges (more the more
+/// `amount`, 0 to 1) get a [`WearDecal::GravelFan`] lying on the asphalt
+/// with its thick top edge along the road's edge, as wide as the way in
+/// and a little more, and now and then a smaller drift kicked further
+/// out. The same `seed` spills the same way.
+pub fn gravel_fans(edges: &[(Vec3, Vec3)], width: f32, amount: f32, seed: u64) -> Vec<PlacedWear> {
+    let mut placed = Vec::new();
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 || width.is_nan() || width <= 0.0 {
+        return placed;
+    }
+    let decal = WearDecal::GravelFan;
+    let [across, deep] = decal.size();
+    for (edge, &(at, onto)) in edges.iter().enumerate() {
+        let mut rng = Rng::new(seed, edge as u64);
+        if rng.unit() >= 0.5 + 0.5 * amount {
+            continue;
+        }
+        let onto = Vec3::new(onto.x, 0.0, onto.z).normalize_or(Vec3::X);
+        // Its top (right of its width) back up the unpaved road.
+        let width_along = onto.cross(Vec3::Y);
+        let scale = (width * rng.range(1.1, 1.4) / across).clamp(0.5, 1.6);
+        let look = road_look(decal, seed, rng.below(LOOKS_A_ROAD as usize) as u32);
+        // Its top edge fades over its first 12 cm: just back off the road.
+        let centre = at + onto * (deep * scale / 2.0 - 0.1 * UNITS_A_METRE);
+        placed.push(PlacedWear {
+            decal,
+            seed: look,
+            position: centre,
+            orientation: orientation_on(Vec3::Y, width_along),
+            scale,
+        });
+        if rng.unit() < 0.3 + 0.4 * amount {
+            let drift = WearDecal::GravelDrift;
+            let side = rng.range(-0.3, 0.3) * across * scale;
+            let further = deep * scale * rng.range(0.9, 1.4);
+            let turn = Quat::from_axis_angle(Vec3::Y, rng.range(0.0, std::f32::consts::TAU));
+            placed.push(PlacedWear {
+                decal: drift,
+                seed: road_look(drift, seed, rng.below(LOOKS_A_ROAD as usize) as u32),
+                position: at + onto * further + width_along * side,
+                orientation: orientation_on(Vec3::Y, turn * onto),
+                scale: rng.range(0.6, 0.9),
+            });
+        }
+    }
+    placed
 }
 
 /// Metres a re-striped road's old line lay from one of its lines now,
@@ -1877,6 +1940,38 @@ mod tests {
         // The same seed, the same ghosts; unworn, none.
         assert_eq!(seeds[3], ghost_lines(&line, &lines, 9.0, 0.6, 3));
         assert!((0..40).all(|seed| ghost_lines(&line, &lines, 9.0, 0.0, seed).is_empty()));
+    }
+
+    #[test]
+    fn a_dirt_road_spills_gravel_onto_the_asphalt_it_runs_onto() {
+        // Onto a road's edge at the origin, the road towards +Z.
+        let edges: Vec<(Vec3, Vec3)> = (0..30)
+            .map(|k| (Vec3::new(k as f32 * 100.0, 0.0, 0.0), Vec3::Z))
+            .collect();
+        let placed = gravel_fans(&edges, 12.0, 0.6, 5);
+        let fans: Vec<&PlacedWear> = placed
+            .iter()
+            .filter(|w| w.decal == WearDecal::GravelFan)
+            .collect();
+        assert!(fans.len() >= 20 && fans.len() <= 30, "{}", fans.len());
+        for fan in &fans {
+            let at = edges[(fan.position.x / 100.0).round() as usize].0;
+            // On the asphalt, its top edge just back at the road's edge,
+            // as wide as the way in and a little more.
+            let [across, deep] = WearDecal::GravelFan.size();
+            let near = fan.position.z - deep * fan.scale / 2.0;
+            assert!(near < 0.0 && near > -0.15 * UNITS_A_METRE, "{near}");
+            assert!((fan.position.x - at.x).abs() < 1e-3);
+            assert!(across * fan.scale >= 12.0, "{}", fan.scale);
+            let (width_along, normal) = fan.axes();
+            let top = width_along.cross(Vec3::Y);
+            assert!(normal.y > 0.99 && top.dot(-Vec3::Z) > 0.99, "{width_along}");
+        }
+        // Drifts kicked further, now and then, always onto the road.
+        assert!(placed.iter().any(|w| w.decal == WearDecal::GravelDrift));
+        assert!(placed.iter().all(|w| w.position.z > 0.0));
+        assert_eq!(placed, gravel_fans(&edges, 12.0, 0.6, 5));
+        assert!(gravel_fans(&edges, 12.0, 0.0, 5).is_empty());
     }
 
     #[test]

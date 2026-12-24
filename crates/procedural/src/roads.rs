@@ -43,7 +43,7 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, stop_drips, wear_along, wheel_paths,
+    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, gravel_fans, stop_drips, wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -1597,6 +1597,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     }
     let mut wear = wear_decals(&path, &line);
     let seed = wear_seed(&line).rotate_left(53);
+    // An unpaved road carries its gravel onto the asphalt it runs onto.
+    if path.surface == Surface::None && path.wear > 0.0 {
+        let edges = onto_asphalt(world, &line);
+        wear.extend(gravel_fans(
+            &edges,
+            path.width,
+            path.wear,
+            seed.rotate_left(7),
+        ));
+    }
     if !path.builds() && props.is_none() && !holds {
         // Only its wear (a worn trail).
         let results = wear
@@ -2681,6 +2691,48 @@ fn wear_seed(line: &[Vec3]) -> u64 {
     }
     bytes.extend((line.len() as u64).to_le_bytes());
     crate::terrain_scatter::fnv(&bytes)
+}
+
+/// Where a line (an unpaved road's, `line`) runs onto an asphalt road on
+/// the ground: each place it crosses such a road's edge (its curbs'
+/// gutters included) and the way onto the asphalt there.
+pub(crate) fn onto_asphalt(world: &World, line: &[Vec3]) -> Vec<(Vec3, Vec3)> {
+    let roads: Vec<Paved> = Paved::all(world, SPACING)
+        .into_iter()
+        .filter(|road| road.settings.surface == Surface::Asphalt && !road.lifted)
+        .collect();
+    if roads.is_empty() || line.len() < 2 {
+        return Vec::new();
+    }
+    let on_asphalt = |at: Vec3| {
+        let at = DVec2::new(f64::from(at.x), f64::from(at.z));
+        roads.iter().any(|road| {
+            junctions::nearest(&road.plan, &road.along, at).is_some_and(|near| {
+                near.beside && near.offset.abs() <= f64::from(road.settings.width) / 2.0
+            })
+        })
+    };
+    let mut edges = Vec::new();
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (on_a, on_b) = (on_asphalt(a), on_asphalt(b));
+        if on_a == on_b {
+            continue;
+        }
+        // Halved down to where it crosses the edge.
+        let (mut off, mut on) = if on_b { (a, b) } else { (b, a) };
+        for _ in 0..10 {
+            let middle = (off + on) / 2.0;
+            if on_asphalt(middle) {
+                on = middle;
+            } else {
+                off = middle;
+            }
+        }
+        let onto = (on - off).normalize_or(b - a);
+        edges.push(((off + on) / 2.0, onto));
+    }
+    edges
 }
 
 /// The oil dripped where cars wait at `path`'s stop lines (worn asphalt

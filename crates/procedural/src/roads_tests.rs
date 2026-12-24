@@ -1353,3 +1353,46 @@ fn a_worn_road_skids_round_its_sharp_corner_and_only_there() {
         assert!(at.x > -90.0 && at.z < 90.0, "{at}");
     }
 }
+
+#[test]
+fn a_gravel_road_spills_its_gravel_onto_the_asphalt_it_runs_onto() {
+    use crate::wear_decals::WearDecal;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // A street along X, 20 wide; a gravel road coming down to it from +Z
+    // and on across it.
+    let asphalt = road(&mut world, &[(-80.0, 0.0, 0.0), (80.0, 0.0, 0.0)]);
+    street(&mut world, asphalt);
+    let gravel = road(&mut world, &[(0.0, 0.0, 80.0), (0.0, 0.0, -80.0)]);
+    set(&mut world, gravel, "Width", Value::Number(12.0));
+    set(&mut world, gravel, "Layer", Value::String("Gravel".into()));
+    let line: Vec<Vec3> = crate::paths::road_line(&world, gravel, crate::roads::SPACING).unwrap();
+    // It runs onto the asphalt at both edges, onto it each time.
+    let edges = crate::roads::onto_asphalt(&world, &line);
+    assert_eq!(edges.len(), 2, "{edges:?}");
+    for (at, onto) in &edges {
+        assert!(
+            (at.z.abs() - 10.0).abs() < 0.05 && at.x.abs() < 0.01,
+            "{at}"
+        );
+        assert!(onto.z * at.z < 0.0, "{at} {onto}");
+    }
+    set(&mut world, gravel, "Wear", Value::Number(1.0));
+    Generators::default().update(&mut world, &assets);
+    let fans: Vec<Vec3> = made(&world, gravel)
+        .into_iter()
+        .filter_map(|(_, id)| {
+            let texture = world.get(id)?.property("Texture").and_then(Value::as_str)?;
+            (WearDecal::from_picture(texture)?.0 == WearDecal::GravelFan)
+                .then(|| vector(&world, id, "Position"))
+        })
+        .collect();
+    assert!(!fans.is_empty());
+    // On the asphalt, just inside its edges.
+    for at in &fans {
+        assert!(
+            at.z.abs() < 10.0 && at.z.abs() > 3.0 && at.x.abs() < 0.01,
+            "{at}"
+        );
+    }
+}
