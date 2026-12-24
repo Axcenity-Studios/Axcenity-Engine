@@ -20,7 +20,9 @@ use super::compare::{self, OTHER_AT};
 use super::intent::{Gesture, Intent};
 use super::numeric;
 use super::stage::{self, ViewPreset};
-use super::{Category, CharacterWorkspace, NOTICE_FOR, Saved, bottom_bar, nav, panel, toolbar};
+use super::{
+    Category, CharacterWorkspace, Motion, NOTICE_FOR, Saved, bottom_bar, nav, panel, toolbar,
+};
 use crate::dialog;
 use crate::theme::{self, icons};
 
@@ -341,7 +343,13 @@ impl CharacterWorkspace {
             Intent::SetLighting(lighting) => self.lighting = lighting,
             Intent::SetBackdrop(backdrop) => self.backdrop = backdrop,
             Intent::PreviewExpression(name) => self.preview_expression(name),
-            Intent::PreviewMotion(motion) => self.preview_motion(motion),
+            Intent::PreviewMotion(motion) => {
+                // Picking a motion while held is asking to see it move.
+                if motion != Motion::Still && motion != self.motion {
+                    self.let_go();
+                }
+                self.preview_motion(motion)
+            }
             Intent::SetLife(life) => self.set_life(life, true),
             Intent::PreviewFaceControl { name, value } => self.preview_face_control(&name, value),
             Intent::FacePreview(on) => self.face_preview(on),

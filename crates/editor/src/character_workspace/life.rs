@@ -15,8 +15,12 @@
 //!   seconds and never over an expression the Expressions page shows.
 //! - **How alive** ([`Life`]): Natural, Subtle or Hold still, a menu in the
 //!   bar under the viewport, kept with the person's favourites. Hold still
-//!   is for posing and pictures: no blinks, glances or breathing (the Pose
-//!   menu holds the body).
+//!   is for posing and pictures: no blinks, glances or breathing, and the
+//!   body's motion pauses where it is (its Animator's `Speed` 0; the face
+//!   still eases into an expression the page shows). Picking a motion
+//!   while held lets go of the hold, back to the life before it. (Paul's
+//!   PC, 2026-12-24: with only the face held, the Idle's head sway went
+//!   on.)
 //!
 //! All of it is editor state: never in the description, an undo step or
 //! a saved character. The workspace starts still (so pictures, tests and
@@ -38,7 +42,8 @@ pub enum Life {
     Natural,
     /// The same, quieter.
     Subtle,
-    /// Nothing moves by itself: for posing and pictures.
+    /// Nothing moves by itself, the body's motion paused: for posing and
+    /// pictures.
     #[default]
     Still,
 }
@@ -62,7 +67,7 @@ impl Life {
             ),
             Life::Subtle => tr("The same, quieter"),
             Life::Still => tr(
-                "No blinking, glancing or breathing: for posing and pictures (the pose and motion menu holds the body)",
+                "Nothing moves by itself: the face and body pause where they are, for posing and pictures",
             ),
         }
     }
@@ -127,6 +132,11 @@ pub struct Living {
     reacted: Option<f64>,
     /// The person's choice was read (the studio's first frame).
     woken: bool,
+    /// The person chose Hold still: the body's motion pauses too. (The
+    /// workspace's own still start, for tests and pictures, doesn't.)
+    held: bool,
+    /// The life before Hold still, to go back to.
+    unheld: Life,
 }
 
 impl Default for Living {
@@ -137,6 +147,8 @@ impl Default for Living {
             reaction: None,
             reacted: None,
             woken: cfg!(test),
+            held: false,
+            unheld: Life::Natural,
         }
     }
 }
@@ -150,7 +162,11 @@ impl CharacterWorkspace {
     /// Sets how alive the preview is; `keep` writes it to the favourites
     /// file (the person picked it).
     pub(super) fn set_life(&mut self, life: Life, keep: bool) {
+        if life == Life::Still && self.life != Life::Still {
+            self.living.unheld = self.life;
+        }
         self.life = life;
+        self.living.held = life == Life::Still;
         if keep {
             super::presets::write_life(&self.folder, life.key());
         }
@@ -159,6 +175,28 @@ impl CharacterWorkspace {
             self.end_reaction();
         }
         self.sync_preview_face(false);
+        self.hold_body();
+    }
+
+    /// Whether the person holds the preview still (body and all).
+    #[cfg(test)]
+    pub(super) fn held(&self) -> bool {
+        self.living.held
+    }
+
+    /// A motion was picked while held: back to the life before the hold.
+    pub(super) fn let_go(&mut self) {
+        if self.living.held {
+            self.set_life(self.living.unheld, true);
+        }
+    }
+
+    /// Pauses the body's motion while held, outside the face preview
+    /// (whose own Idle switch says whether the body moves), and lets it go
+    /// on otherwise.
+    fn hold_body(&mut self) {
+        let paused = self.living.held && self.face_view.is_none();
+        self.pause_previews(paused);
     }
 
     /// The studio's first frame: the preview comes alive with the person's
@@ -286,6 +324,8 @@ impl CharacterWorkspace {
     pub(super) fn live(&mut self, seconds: f64) {
         self.living.clock += seconds;
         let clock = self.living.clock;
+        // (A new body or a face preview opened or closed since.)
+        self.hold_body();
         if self.living.reaction.is_some_and(|(_, ends)| clock >= ends) {
             self.living.reaction = None;
             self.end_reaction();

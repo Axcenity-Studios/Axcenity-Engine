@@ -291,7 +291,7 @@ impl Life {
                     }
                 }
             }
-            let share = 0.5 * settings.head.clamp(0.0, 1.0) * self.head_amount;
+            let share = HEAD_SHARE * settings.head.clamp(0.0, 1.0) * self.head_amount;
             frame.head_point = self
                 .head_point
                 .filter(|_| share > 0.0)
@@ -410,9 +410,7 @@ impl LifeBones {
         let rotation = |bone: usize| world[bone].to_scale_rotation_translation().1.normalize();
         let live = |role: HumanBone| {
             let bone = map.get(role)?;
-            let parent_rest = rig.bones[bone]
-                .parent
-                .map_or(Quat::IDENTITY, &rotation);
+            let parent_rest = rig.bones[bone].parent.map_or(Quat::IDENTITY, &rotation);
             Some(LiveBone {
                 bone,
                 parent_rest,
@@ -447,10 +445,15 @@ fn turn_bone(pose: &mut Pose, bone: Option<LiveBone>, turn: Quat) {
     }
 }
 
+/// The share of the way the head turns toward what the eyes look at: the
+/// eyes do most of a look, the head a third of it. (Half, on Paul's PC,
+/// swung the whole head after the pointer in Character Studio.)
+const HEAD_SHARE: f32 = 0.35;
+
 /// The most the head turns toward what it looks at, in degrees: sideways,
 /// up and down.
-const HEAD_YAW: f32 = 45.0;
-const HEAD_PITCH: f32 = 25.0;
+const HEAD_YAW: f32 = 30.0;
+const HEAD_PITCH: f32 = 18.0;
 
 impl FaceRig {
     /// Turns the body in `pose` (of `rig`, done) by its life this frame:
@@ -667,13 +670,14 @@ mod tests {
         let face = FaceRig::for_life_test(&rig, axes(Vec3::X, Vec3::Y, Vec3::Z));
         let mut pose = rig.rest_pose();
         let life = LifeFrame {
-            head_point: Some((Vec3::new(5.0, 1.65, 5.0), 0.5)),
+            head_point: Some((Vec3::new(5.0, 1.65, 5.0), HEAD_SHARE)),
             ..LifeFrame::default()
         };
         face.live(&rig, &mut pose, &life, &Accent::default());
         let world = rig.world(&pose);
         let facing = world[4].transform_vector3(Vec3::Z);
         let yaw = facing.x.atan2(facing.z).to_degrees();
-        assert!((yaw - 22.5).abs() < 1.0, "half of 45 degrees: {yaw}");
+        let expected = 45.0 * HEAD_SHARE;
+        assert!((yaw - expected).abs() < 1.0, "a third of 45 degrees: {yaw}");
     }
 }

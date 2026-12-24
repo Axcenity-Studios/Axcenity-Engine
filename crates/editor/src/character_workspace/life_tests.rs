@@ -210,3 +210,42 @@ fn the_eyes_find_the_pointer_and_the_camera_and_a_change_gets_a_reaction() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Hold still pauses the body's Idle where it is, not only the face
+/// (Paul's PC, 2026-12-24: the Idle's head sway went on), while the face
+/// still eases into an expression; picking a motion lets go of the hold.
+#[test]
+fn hold_still_pauses_the_idle_where_it_is_and_a_picked_motion_lets_go() {
+    let folder = test_folder("life-hold");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.wake_for_test();
+    assert_eq!(workspace.motion, Motion::Idle);
+    run_for(&mut workspace, 1.0);
+    workspace.apply(Intent::SetLife(Life::Still));
+    assert!(workspace.held());
+    run_for(&mut workspace, 0.2);
+    let bones = joints(&workspace);
+    run_for(&mut workspace, 3.0);
+    assert!(
+        largest_difference(&bones, &joints(&workspace)) < 1e-5,
+        "the Idle is paused"
+    );
+
+    // An expression still comes in on the held face.
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::PreviewExpression(Some("Happy".into())));
+    let face = weights(&workspace);
+    run_for(&mut workspace, 1.0);
+    assert!(largest_difference(&face, &weights(&workspace)) > 0.1);
+    workspace.apply(Intent::PreviewExpression(None));
+    workspace.apply(Intent::PickCategory(Category::Body));
+
+    // Picking Walk is asking to see it move: back to Natural, walking.
+    workspace.apply(Intent::PreviewMotion(Motion::Walk));
+    assert_eq!(workspace.life(), Life::Natural);
+    assert!(!workspace.held());
+    let bones = joints(&workspace);
+    run_for(&mut workspace, 0.5);
+    assert!(largest_difference(&bones, &joints(&workspace)) > 1e-3);
+    let _ = std::fs::remove_dir_all(&folder);
+}
