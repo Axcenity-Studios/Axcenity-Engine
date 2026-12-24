@@ -2950,7 +2950,6 @@ var<private> weather_lows: vec2<f32> = vec2<f32>(-1.0);
 // holds the first water, and a wheel path's 0.3 holds some once the road is
 // soaked, the crown none but a few ragged spots.
 const LOWS_DEEPEST: f32 = 0.4;
-const LOWS_POOLED: vec2<f32> = vec2<f32>(0.35, 4.0);
 // From how much crown a partial share lies in patches, and from how much
 // wholly (`weather_crown`).
 const CROWN_PATCHES: vec2<f32> = vec2<f32>(0.05, 0.3);
@@ -3542,15 +3541,9 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
     // A road that marks its low spots holds water there, not in noise
-    // patches over its crown. Along a rut or a gutter it pools in stretches
-    // rather than one even strip: how deep the low spot counts varies with
-    // noise anchored to the world (LOWS_POOLED, the least share and how
-    // many units the stretches run), so the stretches stay put as you move.
+    // patches over its crown (`water_on_lows`).
     if !ground && weather_lows.x >= 0.0 {
-        let pooled = mix(LOWS_POOLED.x, 2.0 - LOWS_POOLED.x,
-            cloud_noise2(place / LOWS_POOLED.y + 61.0));
-        water = water_standing(place, up, wetness, cavity,
-            LOWS_DEEPEST * weather_lows.x * pooled, ground);
+        water = water_on_lows(place, up, wetness, weather_lows.x);
     }
     if ground {
         let hollows = weather_hollows(world_position);
@@ -3560,6 +3553,41 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let shown = exposure * near;
     return vec3<f32>(wet, water.x * shown, water.y * min(exposure, 1.0) * near);
+}
+
+// The water on a road that marks how low it lies (`weather_lows.x`, 0 on
+// the crown to 1 at a curb's foot), as `water_standing` gives it. Marks
+// change only across the road, so a plain threshold on them would draw
+// straight edges the length of it. Instead noise anchored to the world
+// (so it stays put as you move) breaks the low spots up: along the road
+// into pools a few units long with damp road between them
+// (`LOWS_POOLED`: how many units a stretch runs, and the least share a
+// gap keeps), and at their edges by up to `LOWS_RAGGED` of the marks
+// either way. The film of gathered water thins gradually from a pool to
+// the crown (`LOWS_FILM`, the lowness it starts and is whole at), and a
+// pool's mirror edge is feathered over `LOWS_FEATHER` units of depth.
+const LOWS_POOLED: vec2<f32> = vec2<f32>(5.0, 0.2);
+const LOWS_RAGGED: f32 = 0.16;
+const LOWS_FILM: vec2<f32> = vec2<f32>(0.04, 0.4);
+const LOWS_FEATHER: f32 = 0.035;
+fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32> {
+    let rising = smoothstep(WET_GATHER.x, WET_GATHER.y, wetness);
+    let level = smoothstep(0.75, 0.95, up);
+    if rising <= 0.0 || level <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    // Stretched along x and z alike: a road may run any way.
+    let stretch = 0.7 * cloud_noise2(place / LOWS_POOLED.x + 61.0)
+        + 0.3 * cloud_noise2(place / (0.4 * LOWS_POOLED.x) + 23.0);
+    let pooled = mix(LOWS_POOLED.y, 1.35, smoothstep(0.3, 0.7, stretch));
+    let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0) + 0.4 * cloud_noise2(place * 2.6 + 71.0) - 0.5;
+    let low = max(lows * pooled + 2.0 * LOWS_RAGGED * ragged * smoothstep(0.0, 0.15, lows), 0.0);
+    let film = level * rising * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
+    let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, smoothstep(PUDDLE_START, 1.0, wetness));
+    let depth = puddle_depth(place, LOWS_DEEPEST * low);
+    let standing = smoothstep(0.93, 0.995, up) * smoothstep(PUDDLE_START, 0.5, wetness)
+        * smoothstep(needed - LOWS_FEATHER, needed + LOWS_FEATHER, depth);
+    return vec2<f32>(standing, max(film, standing));
 }
 
 // The water standing on a surface at `place` facing `up`, for the ground's
