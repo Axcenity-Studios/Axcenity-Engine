@@ -26,9 +26,6 @@ pub(super) struct ShoreTexture {
     _texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
     _bytes: Counted,
-    /// World X and Z to texture coordinates (`u = x * place.x + place.z`).
-    pub(super) place: [f32; 4],
-    pub(super) reach: f32,
 }
 
 /// Every terrain's shore, by its [`crate::TerrainLayers::id`].
@@ -111,41 +108,46 @@ pub(super) fn shore_texels(field: &ShoreField) -> Vec<u8> {
     texels
 }
 
-fn make_shore(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    bytes: &GpuBytes,
-    field: &ShoreField,
-) -> Option<ShoreTexture> {
+/// World X and Z to `field`'s texture coordinates (`u = x * place.x +
+/// place.z`), or `None` when it holds no samples to make one of.
+pub(super) fn shore_place(field: &ShoreField) -> Option<[f32; 4]> {
     let (width, height) = (field.samples_x, field.samples_z);
     if width == 0 || height == 0 || field.samples.len() < (width * height) as usize {
         return None;
     }
-    let texels = shore_texels(field);
-    let (texture, view) = shore_texture(device, queue, width, height, &texels);
-    let levels: u64 = mip_levels(width, height, &texels)
-        .iter()
-        .map(|(w, h, _)| u64::from(*w) * u64::from(*h) * 4)
-        .sum();
     // Texel (i, j) is sample (i, j): its middle at the sample.
     let span = [
         field.cell[0].max(1e-4) * width as f32,
         field.cell[1].max(1e-4) * height as f32,
     ];
     let scale = [1.0 / span[0], 1.0 / span[1]];
-    let place = [
+    Some([
         scale[0],
         scale[1],
         (0.5 * field.cell[0] - field.origin[0]) * scale[0],
         (0.5 * field.cell[1] - field.origin[1]) * scale[1],
-    ];
+    ])
+}
+
+fn make_shore(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    bytes: &GpuBytes,
+    field: &ShoreField,
+) -> Option<ShoreTexture> {
+    shore_place(field)?;
+    let (width, height) = (field.samples_x, field.samples_z);
+    let texels = shore_texels(field);
+    let (texture, view) = shore_texture(device, queue, width, height, &texels);
+    let levels: u64 = mip_levels(width, height, &texels)
+        .iter()
+        .map(|(w, h, _)| u64::from(*w) * u64::from(*h) * 4)
+        .sum();
     Some(ShoreTexture {
         key: field.key,
         _texture: texture,
         view,
         _bytes: bytes.count(levels),
-        place,
-        reach: field.reach,
     })
 }
 
