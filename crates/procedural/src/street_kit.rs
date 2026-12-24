@@ -169,12 +169,6 @@ pub const KIT: &[KitPiece] = &[
         build: cabinets::handhole,
     },
     KitPiece {
-        name: "SignalControlCabinet",
-        group: "Utility boxes",
-        about: "A natural aluminium traffic signal control cabinet, 1.25 m tall, with a rain cap, louvred door and police panel, on a concrete base",
-        build: cabinets::control_cabinet,
-    },
-    KitPiece {
         name: "FireHydrant",
         group: "Hydrants and lids",
         about: "A red dry-barrel fire hydrant, 0.9 m tall, with two hose nozzles, a pumper nozzle toward the street and a pentagon operating nut",
