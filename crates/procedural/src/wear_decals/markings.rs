@@ -153,12 +153,13 @@ pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, ye
         } else {
             srgb(228, 228, 220)
         },
+        // Worn, but still plainly a line.
         wear: if yellow {
             rng.range(0.03, 0.3)
         } else {
-            rng.range(0.05, 0.4)
+            rng.range(0.04, 0.22)
         },
-        peeling: yellow || rng.unit() < 0.3,
+        peeling: yellow || rng.unit() < 0.2,
     };
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }

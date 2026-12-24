@@ -687,6 +687,20 @@ pub enum ClassName {
     /// at `Point` when `Direction` is zero. Shown only while editing, never
     /// in a game; drawing snaps to it.
     Guide,
+    /// A road sign on its post (road furniture): a stop sign, a speed
+    /// limit, a warning, a street name, a route shield and the rest, at
+    /// their real (MUTCD) shapes, colours and wording, its own text where
+    /// it has some. Its `Size` box holds it: the sign as wide as the box,
+    /// its top at the box's top, its post down to the box's bottom. What
+    /// it makes is made again whenever it changes and never saved.
+    RoadSign,
+    /// A traffic signal standing where it is: heads of red, yellow and
+    /// green lamps on a mast arm over the road, on a pedestal or hung from
+    /// a span wire, that light in turn on their own (or flash, go dark,
+    /// or show what a script sets). Its `Position` is its pole's foot.
+    /// What it makes is made again whenever it changes and never saved;
+    /// its lamps change without making it again.
+    TrafficSignal,
 }
 
 impl ClassName {
@@ -890,6 +904,8 @@ impl ClassName {
         ClassName::Revolve,
         ClassName::Loft,
         ClassName::Guide,
+        ClassName::RoadSign,
+        ClassName::TrafficSignal,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1079,6 +1095,8 @@ impl ClassName {
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
             ClassName::Guide => "Guide",
+            ClassName::RoadSign => "RoadSign",
+            ClassName::TrafficSignal => "TrafficSignal",
         }
     }
 
@@ -1702,6 +1720,10 @@ impl ClassName {
                 ("TimeZone", Value::Number(0.0)),
                 // Degrees north is turned from -Z, clockwise seen from above.
                 ("NorthOffset", Value::Number(0.0)),
+                // How far north of the equator the Simple sun stands, in
+                // degrees: 0 (the equinox day) by default, about +23.4 in
+                // June. A Climate with SeasonalDaylight sets it.
+                ("SunDeclination", Value::Number(0.0)),
                 // How lights are set (`photometry.rs`): lamps by Brightness
                 // (Artistic), or by Lumens with the sun SunIlluminance lux
                 // (Physical).
@@ -1979,9 +2001,23 @@ impl ClassName {
                 // during Play while ClockRunning is on, and a script can set
                 // it to jump.
                 ("Day", Value::Number(0.25)),
-                // Real seconds a game day takes.
+                // Real seconds a full 24-hour game day takes at an even
+                // pace (the inspector shows minutes).
                 ("DayLength", Value::Number(1200.0)),
                 ("ClockRunning", Value::Bool(true)),
+                // Game days in a year: the biome's seasons stretch to fit
+                // (a ClimateSeason's Length counts as it is).
+                ("DaysPerYear", Value::Number(28.0)),
+                // How many times longer daytime and night last than at an
+                // even pace (2: twice as long), and whether the clock holds
+                // at noon or midnight.
+                ("DaytimeScale", Value::Number(1.0)),
+                ("NightScale", Value::Number(1.0)),
+                ("EndlessDay", Value::Bool(false)),
+                ("EndlessNight", Value::Bool(false)),
+                // The sun follows the seasons from Lighting's latitude:
+                // short low winter days, long high summer ones.
+                ("SeasonalDaylight", Value::Bool(true)),
                 // How a ClimateSeason's Length reads
                 // (`Enum.ClimateLengthUnit`): GameDays or RealMinutes.
                 (
@@ -2011,6 +2047,9 @@ impl ClassName {
                 // day, the Clouds' Cover and Density from the storms, and
                 // the Workspace's GlobalWind.
                 ("DrivesClock", Value::Bool(true)),
+                // Its storms and the Weather (off: day and night, seasons
+                // and temperature only).
+                ("DrivesWeather", Value::Bool(true)),
                 ("DrivesClouds", Value::Bool(true)),
                 ("DrivesWind", Value::Bool(false)),
                 // Lying snow: the deepest it gets (studs, up to 2), studs an
@@ -2054,6 +2093,17 @@ impl ClassName {
                 ),
                 ("SeasonProgress", Value::Number(0.0)),
                 ("Storming", Value::Bool(false)),
+                // The calendar: the year (from 1), the day of the year and
+                // of the season (from 1); and the sun's day: whether it's
+                // up, when it rises and sets (clock hours) and how many
+                // hours it's up.
+                ("Year", Value::Number(1.0)),
+                ("DayOfYear", Value::Number(1.0)),
+                ("DayOfSeason", Value::Number(1.0)),
+                ("IsDaytime", Value::Bool(true)),
+                ("SunriseTime", Value::Number(6.0)),
+                ("SunsetTime", Value::Number(18.0)),
+                ("DaylightHours", Value::Number(12.0)),
                 // How deep snow lies now in the open and under a whole
                 // canopy, in studs.
                 ("SnowDepth", Value::Number(0.0)),
@@ -3762,6 +3812,18 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // A planting strip Verge units wide between the curb and
+                // the sidewalk (only with a sidewalk): Grass (the ground),
+                // Mulch or Pavers; cast iron tree grates every
+                // TreeGrateSpacing units in a paver strip (0 for none),
+                // Square or Round (TreeGrateShape);
+                // and, on, curb ramps with yellow tactile pads at its
+                // curbed corners.
+                ("Verge", Value::Number(0.0)),
+                ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
+                ("TreeGrateSpacing", Value::Number(0.0)),
+                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
+                ("CurbRamps", Value::Bool(true)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
@@ -3774,7 +3836,7 @@ impl ClassName {
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
                 // What stands along its edges (road_props): a Barrier
-                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
                 // point), and a concrete barrier down the middle.
                 ("Barrier", enum_item("TerrainPathBarrier", "None")),
@@ -3804,6 +3866,12 @@ impl ClassName {
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
+                ),
+                // How a guardrail's (or thrie-beam's) runs end: TurnedDown
+                // into the ground, or in an ExtruderHead crash terminal.
+                (
+                    "BarrierEnds",
+                    enum_item("TerrainPathBarrierEnds", "TurnedDown"),
                 ),
             ],
             ClassName::BuildingGenerator => vec![
@@ -4033,6 +4101,9 @@ impl ClassName {
                 // False leaves it open to the sky: no roof covers it (a
                 // courtyard, a walled garden, a yard).
                 ("HasRoof", Value::Bool(true)),
+                // Room labels: where its name and area sit in the plan
+                // drawing, from the room's middle (0, 0 is the middle).
+                ("LabelOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4269,6 +4340,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Gutter layout: Automatic puts a gutter only on eaves long
+                // enough to need one and a downspout for every 34 units of
+                // it; AtEveryEnd (houses saved before this) one on every
+                // eave with a downspout at each end.
+                (
+                    "GutterLayout",
+                    enum_item("PlanRoofGutterLayout", "Automatic"),
+                ),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4419,6 +4498,75 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::RoadSign => vec![
+                // The middle of the box it stands in: its post's foot is at
+                // the box's bottom, the sign's top at the box's top.
+                ("Position", Value::Vector3(Vector3::new(0.0, 4.15, 0.0))),
+                // Its face looks along -Z when this is zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The sign's width, from the ground to its top, and its
+                // depth (a stop sign 30 inches wide, its foot 7 feet up).
+                ("Size", Value::Vector3(Vector3::new(2.18, 8.3, 0.4))),
+                ("Sign", enum_item("RoadSignKind", "Stop")),
+                // Its words or number, for the signs that have their own:
+                // a speed, a street name, a route, a message. Empty gives
+                // the sign's usual one.
+                ("Text", Value::String(String::new())),
+                // A street name sign's second blade, across the first.
+                ("CrossStreet", Value::String(String::new())),
+                // The way its arrow or curve points, where it has one.
+                ("Direction", enum_item("RoadSignDirection", "Right")),
+                // A small sign under it on the same post.
+                ("Plaque", enum_item("RoadSignPlaque", "None")),
+                ("PlaqueText", Value::String(String::new())),
+                ("Post", enum_item("RoadSignPost", "UChannel")),
+                // How brightly its face shines back at headlights (new
+                // sheeting 1, old and faded less).
+                ("Fluorescent", Value::Bool(true)),
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::TrafficSignal => vec![
+                // Its pole's foot, on the ground (a span wire's first pole).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its heads look along -Z when this is zero, and a mast arm
+                // reaches along +X (over the road, from the right curb).
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Mount", enum_item("TrafficSignalMount", "MastArm")),
+                // How far the arm reaches over the road, or the span wire
+                // runs to its second pole (30 feet).
+                ("Reach", Value::Number(26.0)),
+                // Heads over the road, one a lane.
+                ("Heads", Value::Number(2.0)),
+                // A head for the left turn lane, at the arm's end.
+                ("TurnHead", enum_item("TrafficSignalTurnHead", "None")),
+                // A head on the pole too, for whoever stops beside it.
+                ("PoleHead", Value::Bool(true)),
+                // From the road to the bottom of the heads over it (16.5
+                // feet).
+                ("Clearance", Value::Number(14.4)),
+                ("Backplates", Value::Bool(true)),
+                ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
+                ("PreemptionDetector", Value::Bool(false)),
+                // Cycle lights them in turn; the rest flash, go dark or show
+                // Light.
+                ("Mode", enum_item("TrafficSignalMode", "Cycle")),
+                // What it shows: set it in Manual, read it in Cycle.
+                ("Light", enum_item("TrafficSignalLight", "Green")),
+                // Seconds of each in the cycle. Red is green and yellow
+                // and two seconds, so the cross street goes in between
+                // with a second of all red each way.
+                ("GreenTime", Value::Number(25.0)),
+                ("YellowTime", Value::Number(4.0)),
+                ("RedTime", Value::Number(31.0)),
+                // Seconds into the shared clock its green begins: a cross
+                // street's is its GreenTime + YellowTime + 1.
+                ("Offset", Value::Number(0.0)),
+                // How brightly its backplates' borders shine back at
+                // headlights.
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5367,7 +5515,6 @@ impl ClassName {
             | ClassName::Clouds
             | ClassName::Weather
             | ClassName::Season
-            | ClassName::Climate
             | ClassName::ClimateSeason
             | ClassName::Weathering
             | ClassName::OutlineEffect
@@ -5413,6 +5560,8 @@ impl ClassName {
             | ClassName::Revolve
             | ClassName::Loft
             | ClassName::Guide
+            | ClassName::RoadSign
+            | ClassName::TrafficSignal
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
@@ -5502,6 +5651,16 @@ impl ClassName {
             // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
+            // The clock: `DayStarted` (year, day of the year) at midnight,
+            // `Sunrise` and `Sunset`, `SeasonChanged` (the new season) and
+            // `YearStarted` (the new year), as Day passes them.
+            ClassName::Climate => &[
+                "DayStarted",
+                "Sunrise",
+                "Sunset",
+                "SeasonChanged",
+                "YearStarted",
+            ],
             // Fires once when it breaks past its BreakForce or BreakTorque.
             ClassName::WeldConstraint
             | ClassName::HingeConstraint

@@ -27,7 +27,7 @@ use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{ClassName, InstanceId, World};
 use glam::{DVec2, Vec3};
 
-use crate::paths::{GUTTER, PathSettings, Surface, curve_points, spline_of};
+use crate::paths::{GUTTER, PathSettings, PavedBeside, Surface, curve_points, spline_of};
 
 /// Units of curb return round a corner where both roads have curbs (about
 /// 4 m), at least the curb and sidewalk behind it and a little more.
@@ -282,6 +282,47 @@ impl Mouth {
     }
 }
 
+/// What the paved roads that meet the TerrainPath `id` pave beside it,
+/// for Apply to keep at road level: each one's paved width, and the
+/// corners rounded between it and them (whichever of the two lays them).
+/// Empty for a road that meets none. Its lines are a point every
+/// [`SPACING`](crate::roads::SPACING), as its road's are.
+pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
+    let spacing = crate::roads::SPACING;
+    let mut beside = PavedBeside::default();
+    let Some(me) = Paved::of(world, id, spacing) else {
+        return beside;
+    };
+    let flat = |p: DVec2| glam::Vec2::new(p.x as f32, p.y as f32);
+    for other in Paved::all(world, spacing).iter().filter(|o| o.id != id) {
+        // (Its mouths out of the bigger road, whichever that is.)
+        let met = if other.outranks(&me) {
+            mouths(&me, other)
+        } else {
+            mouths(other, &me)
+        };
+        if met.is_empty() {
+            continue;
+        }
+        beside.roads.push((
+            other.plan.iter().map(|&p| flat(p)).collect(),
+            other.settings.width / 2.0,
+        ));
+        for mouth in &met {
+            for (_, corner) in &mouth.corners {
+                beside.corners.push((
+                    flat(corner.center),
+                    corner.radius as f32,
+                    flat(corner.minor_tangent),
+                    flat(corner.major_tangent),
+                    corner.point.distance(corner.center) as f32,
+                ));
+            }
+        }
+    }
+    beside
+}
+
 /// The corners' arc radius for `minor` meeting `major`.
 fn corner_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
     if minor.curbs && major.curbs {
@@ -303,7 +344,7 @@ fn least_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
 
 /// Units of curb and sidewalk behind a corner's arc.
 fn behind(minor: &PathSettings, major: &PathSettings) -> f64 {
-    f64::from(crate::paths::CURB_WIDTH + minor.sidewalk.max(major.sidewalk))
+    f64::from(crate::paths::CURB_WIDTH + minor.walk_width().max(major.walk_width()))
 }
 
 /// Where lines `a + u·da` and `b + v·db` meet, if they aren't near
@@ -686,11 +727,37 @@ fn crossing_middle(minor: &Paved, major: &Paved, from: f64, to: f64) -> Option<f
     None
 }
 
+/// Where traffic stops coming up to a junction: one of a road's stop
+/// lines, for stop signs and signals to stand by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StopLine {
+    /// The middle of the line, at the top of its paint (world units).
+    pub middle: Vec3,
+    /// The way traffic drives up to it, seen from above (X and Z, unit
+    /// length): a sign faces the other way.
+    pub arriving: glam::Vec2,
+    /// Half its length across the lanes coming in.
+    pub half_width: f32,
+    /// Whether the road gives way here (a smaller road coming out of a
+    /// bigger one), or only stops for people on a crossing (a bigger
+    /// road with `Crosswalks`).
+    pub gives_way: bool,
+}
+
+/// The stop lines of the paved road `id` where it meets others: one where
+/// it gives way at each mouth, and with `Crosswalks` one on each side of
+/// where a smaller road comes out of it. They're where its stop lines are
+/// painted, and where they would be on a road without a centre line. None
+/// for a road without a surface or with lanes too narrow for one.
+pub fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
+    crate::roads::stop_lines(world, id)
+}
+
 /// Units past the bigger road's edge a smaller road's stop line stands: in
-/// front of its zebra crossing, if it has one.
+/// front of its zebra crossing, if it has one, set [`STOP_BACK`] behind it.
 pub fn stop_distance(path: &PathSettings) -> f64 {
     if path.crosswalks {
-        CROSSWALK_GAP + CROSSWALK_LENGTH + 1.5
+        CROSSWALK_GAP + CROSSWALK_LENGTH + STOP_BACK
     } else {
         1.5
     }
@@ -700,6 +767,9 @@ pub fn stop_distance(path: &PathSettings) -> f64 {
 /// stripes are along the road (3 m).
 pub const CROSSWALK_GAP: f64 = 1.0;
 pub const CROSSWALK_LENGTH: f64 = 8.6;
+/// Units a stop line stands back from the crosswalk in front of it (1.4
+/// m: 1.2 to 1.5 m is usual).
+pub const STOP_BACK: f64 = 1.4 / 0.35;
 
 /// Brings `line` (the paved road `path`'s, every `spacing` units) to the
 /// height of each bigger road it meets: fully inside it, blending back to

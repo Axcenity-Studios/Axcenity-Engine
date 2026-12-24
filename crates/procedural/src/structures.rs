@@ -451,6 +451,7 @@ fn piece(
         variant: String::new(),
         collides: true,
         shadow: true,
+        retroreflection: 0.0,
     }
 }
 

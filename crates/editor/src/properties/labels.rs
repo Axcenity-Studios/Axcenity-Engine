@@ -324,6 +324,7 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorMaterialVariant", tr_key("Floor material file")),
             ("Roof", tr_key("Own roof")),
             ("Point", tr_key("Point inside")),
+            ("LabelOffset", tr_key("Label offset")),
         ],
     },
     Layout {
@@ -520,6 +521,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
+                    ("GutterLayout", tr_key("Gutter layout")),
                     ("SplashBlocks", tr_key("Splash blocks")),
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
@@ -696,6 +698,76 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
             ("CastShadow", tr_key("Casts a shadow")),
         ],
+    },
+    // A road sign (traffic control): what it shows, then what holds it.
+    Layout {
+        class: ClassName::RoadSign,
+        sections: &[
+            (
+                tr_key("Sign"),
+                &[
+                    ("Sign", tr_key("Sign")),
+                    ("Text", tr_key("Text")),
+                    ("CrossStreet", tr_key("Cross street")),
+                    ("Direction", tr_key("Points")),
+                    ("Plaque", tr_key("Plaque")),
+                    ("PlaqueText", tr_key("Plaque text")),
+                    ("Fluorescent", tr_key("Fluorescent yellow-green")),
+                ],
+            ),
+            (
+                tr_key("Post"),
+                &[
+                    ("Post", tr_key("Post")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Size", tr_key("Size"))],
+            ),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A traffic signal: what holds its heads, then how it runs, then its
+    // look.
+    Layout {
+        class: ClassName::TrafficSignal,
+        sections: &[
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Reach", tr_key("Reach")),
+                    ("Heads", tr_key("Heads over the road")),
+                    ("TurnHead", tr_key("Left turn head")),
+                    ("PoleHead", tr_key("Head on the pole")),
+                    ("Clearance", tr_key("Clearance")),
+                ],
+            ),
+            (
+                tr_key("Timing"),
+                &[
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                    ("GreenTime", tr_key("Green seconds")),
+                    ("YellowTime", tr_key("Yellow seconds")),
+                    ("RedTime", tr_key("Red seconds")),
+                    ("Offset", tr_key("Offset seconds")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    ("Backplates", tr_key("Backplates")),
+                    ("HousingColor", tr_key("Housing color")),
+                    ("PreemptionDetector", tr_key("Emergency vehicle detector")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
     },
     Layout {
         class: ClassName::Guide,

@@ -76,3 +76,68 @@ fn a_building_inserted_in_a_selected_spline_uses_its_points_as_corners() {
         .count();
     assert!(wedges >= 6, "{wedges}");
 }
+
+#[test]
+fn an_inserted_road_sign_stands_in_front_of_the_camera_facing_it() {
+    let mut app = EditorApp::new(None);
+    let sign = inserted(&mut app, Insertable::RoadSign, None);
+    let instance = app.world.get(sign).unwrap();
+    assert_eq!(instance.class(), ClassName::RoadSign);
+    assert_eq!(app.history.undo_label(), Some("Insert RoadSign"));
+    // Its one model, made, not saved.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1);
+    assert_eq!(app.world.get(made[0]).unwrap().name(), "Sign");
+    // Its front (-Z turned by its Orientation) looks toward the camera.
+    let v = |name| {
+        let v = instance.property(name).unwrap().as_vector3().unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(sign, Edit::BakeSpline);
+    assert!(app.world.get(sign).is_some());
+}
+
+#[test]
+fn an_inserted_traffic_signal_stands_on_the_ground_its_lamps_lit() {
+    let mut app = EditorApp::new(None);
+    let spot = app.viewport.spawn_spot(&app.world);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    let instance = app.world.get(signal).unwrap();
+    assert_eq!(instance.class(), ClassName::TrafficSignal);
+    assert_eq!(app.history.undo_label(), Some("Insert TrafficSignal"));
+    // Its foot where the view looks (to the grid), not lifted.
+    let at = instance.property("Position").unwrap().as_vector3().unwrap();
+    assert!((at.y - spot.point.y).abs() < 0.51, "{at:?} {spot:?}");
+    // Its signal and a lamp of each colour in each of three heads, one
+    // lamp of each head lit, while editing too.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1 + 9);
+    let lit = made
+        .iter()
+        .filter(|&&id| {
+            app.world
+                .get(id)
+                .and_then(|p| p.property("MeshId"))
+                .and_then(Value::as_str)
+                .is_some_and(|mesh| mesh.ends_with("-lit.glb"))
+        })
+        .count();
+    assert_eq!(lit, 3);
+    // Editing leaves its Light as set (it's saved).
+    assert_eq!(
+        instance.property("Light"),
+        ClassName::TrafficSignal
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "Light")
+            .map(|(_, value)| value)
+    );
+    app.apply(signal, Edit::BakeSpline);
+    assert!(app.world.get(signal).is_some());
+}
