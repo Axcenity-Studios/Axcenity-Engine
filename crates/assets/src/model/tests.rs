@@ -27,6 +27,20 @@ fn a_fluttering_material_is_a_leaf_unless_it_says_otherwise() {
 }
 
 #[test]
+fn a_material_is_as_retroreflective_as_its_extras_say() {
+    let of = |text: &str| {
+        let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
+        super::retroreflection_of(&Some(raw))
+    };
+    assert_eq!(of(r#"{"axcenity_retroreflection":0.6}"#), 0.6);
+    assert_eq!(of(r#"{"axcenity_retroreflection":4}"#), 1.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":-1}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":"bright"}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_sway":0.1}"#), 0.0);
+    assert_eq!(super::retroreflection_of(&None), 0.0);
+}
+
+#[test]
 fn leaves_are_known_by_their_wind_their_light_or_a_cut_outs_name() {
     let of = |text: &str| {
         let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
@@ -642,6 +656,18 @@ fn a_gltf_materials_extras_say_how_it_moves_in_the_wind() {
     assert!(!foliage(r#"{"axcenity_sway": 0.2}"#));
     assert!(!foliage(r#"{"axcenity_foliage": "yes"}"#));
     assert!(!none.foliage_data);
+
+    // So are a road's marks of where water gathers, never with a plant's.
+    let lowness = |extras: &str| {
+        let raw = serde_json::value::RawValue::from_string(extras.to_owned()).unwrap();
+        super::wind_of(&Some(raw)).lowness_data
+    };
+    assert!(lowness(r#"{"axcenity_lowness": true}"#));
+    assert!(!lowness(r#"{"axcenity_lowness": false}"#));
+    assert!(!lowness(
+        r#"{"axcenity_lowness": true, "axcenity_foliage": true}"#
+    ));
+    assert!(!none.lowness_data);
 
     // A glossy leaf says so the same way.
     let glossy = |extras: &str| {
