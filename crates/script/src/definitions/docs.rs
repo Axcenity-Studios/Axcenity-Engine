@@ -4770,6 +4770,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::RoadSign,
+        "Fluorescent",
+        "Pedestrian and school signs in fluorescent yellow-green, as signs are made today (true, the default), or in yellow, the older pedestrian sign with its walker on a crosswalk's lines.",
+    ),
+    (
+        ClassName::RoadSign,
         "Reflectivity",
         "How brightly its sheeting shines back at headlights, from 0 (painted) to 1 (the default, sheeting as on real signs); daylight looks the same either way.",
     ),

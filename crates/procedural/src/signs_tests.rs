@@ -19,6 +19,7 @@ fn spec(kind: Kind) -> Spec {
         left: false,
         plaque: Plaque::None,
         plaque_text: String::new(),
+        fluorescent: true,
     }
 }
 
@@ -164,7 +165,7 @@ fn a_crossbuck_is_two_blades_crossed_square() {
     assert_ne!(
         stack.plates[0].face.image.rgba(),
         stack.plates[1].face.image.rgba(),
-        "RAIL on one, ROAD on the other"
+        "RAILROAD on one, CROSSING on the other"
     );
 }
 
@@ -252,4 +253,16 @@ fn dump_sign_faces() {
             n += 1;
         }
     }
+}
+
+#[test]
+fn a_pedestrian_sign_is_yellow_green_or_the_older_yellow() {
+    let mut sign = spec(Kind::PedestrianCrossing);
+    let ground = Vec2::new(0.0, 15.0);
+    assert!(is(color(&main_face(&sign), ground), faces::YELLOW_GREEN));
+    sign.fluorescent = false;
+    let older = main_face(&sign);
+    assert!(is(color(&older, ground), faces::YELLOW));
+    // The crosswalk's lines under the walker.
+    assert!(is(color(&older, Vec2::new(-7.0, -10.4)), faces::BLACK));
 }

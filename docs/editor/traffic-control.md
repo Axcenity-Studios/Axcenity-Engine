@@ -27,12 +27,15 @@ faces are drawn in memory (an in-file texture would be lost by
   SchoolCrossing, W10-1 RailroadAhead and Warning; work zone (orange, 48
   in) W20-1, W21-1a Workers, W20-3, W20-4, W3-4, M4-10 Detour and
   WorkZone; guide D3-1 StreetName, M1-1 Interstate, M1-4 USRoute, M1-5
-  StateRoute and Guide; R15-1 Crossbuck.
+  StateRoute and Guide; R15-1 Crossbuck (RAILROAD and CROSSING, each word split either side of the crossing).
 - **Text**: the speed, street, route number, or the lines of the "your
   words" kinds, split at `|` or a new line; empty gives the usual wording.
   Regulatory, warning and work zone words are capitals; street names are
   as typed. **CrossStreet** adds the upper blade, turned a quarter round.
   **Direction** flips arrows, curves, chevrons and walking figures.
+- **Fluorescent** (default true): pedestrian and school signs in
+  fluorescent yellow-green; false gives yellow, and the pedestrian sign
+  becomes the older one with its walker on a crosswalk's lines.
 - **Plaque** (`Enum.RoadSignPlaque`): AllWay (R1-3P), Ahead (W16-9P) or
   Text (`PlaqueText` in the sign family's colours), an inch under it.
 - **Post** (`Enum.RoadSignPost`): UChannel (3 lb/ft, 3/8 in holes every
@@ -58,6 +61,11 @@ street of the same sign shares one picture; a face drawn before the
 font arrives (the web) is drawn again once it does.
 
 Each plate is an 0.080 in aluminium sheet: its face textured (both sides
-for street names, mirrored behind), its back and edge mill finish.
+for street names, mirrored behind), its back and edge brushed mill
+finish. Posts and hardware are galvanized, their spangle a small
+repeating picture (`signs/finish.rs`, made once), a punched wall's holes
+cut out of it; a wooden post takes the built-in Wood look, its grain up
+the post. Bolted plates have a nut on the post's back; a pipe's band
+clamps have ears and a bolt behind it.
 Plates, post and hardware are one model with far copies
 (`Model::from_primitives_with_copies`) and a collision piece each.

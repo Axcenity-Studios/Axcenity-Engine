@@ -12,16 +12,17 @@
 
 pub(crate) mod canvas;
 pub mod faces;
+mod finish;
 
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,
     vector3,
 };
-use axcenity_assets::{AlphaMode, Assets, Image, Model, ModelMaterial, Primitive};
+use axcenity_assets::{AlphaMode, Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{InstanceId, Material, Value, World};
 use faces::{Face, Kind, Plaque, Spec};
 use glam::{Vec2, Vec3};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// One inch in units (a unit is 0.35 m).
 pub const INCH: f32 = 0.0254 / 0.35;
@@ -32,6 +33,9 @@ pub const CONVENTIONAL_WIDTH: f32 = 30.0 * INCH;
 
 /// How thick a plate is: 0.080 in aluminium.
 const PLATE: f32 = 0.08;
+
+/// How far a copy of galvanized steel's spangle reaches: four inches.
+const TILE: f32 = 4.0 * INCH;
 
 /// What holds a sign up (`Post`, `Enum.RoadSignPost`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +67,17 @@ impl Post {
     fn half_width(self) -> f32 {
         match self {
             Post::UChannel => 1.25,
+            Post::SquareTube => 1.0,
+            Post::RoundPipe => 1.19,
+            Post::Wood => 1.75,
+            Post::None => 0.0,
+        }
+    }
+
+    /// How far its back is from its middle, inches: where the nuts sit.
+    fn back(self) -> f32 {
+        match self {
+            Post::UChannel => 1.18,
             Post::SquareTube => 1.0,
             Post::RoundPipe => 1.19,
             Post::Wood => 1.75,
@@ -122,6 +137,7 @@ impl SignSettings {
                 left: item("Direction") == "Left",
                 plaque: Plaque::named(&item("Plaque")),
                 plaque_text: text("PlaqueText"),
+                fluorescent: instance.property("Fluorescent") != Some(&Value::Bool(false)),
             },
             post: Post::named(&item("Post")),
             reflectivity: instance
@@ -252,7 +268,7 @@ impl Mesh {
             let base = self.positions.len() as u32;
             for (a, b) in corners {
                 let p = center + n * half[axis] + axes[u] * (a * half[u]) + axes[v] * (b * half[v]);
-                self.corner(p, n, [a * half[u] / INCH, b * half[v] / INCH]);
+                self.corner(p, n, [a * half[u] / TILE, b * half[v] / TILE]);
             }
             self.indices
                 .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
@@ -273,11 +289,12 @@ impl Mesh {
             a * t.cos() + b * t.sin()
         };
         let base = self.positions.len() as u32;
+        let round = std::f32::consts::TAU * radius / TILE;
         for i in 0..=sides {
             let n = ring(i);
-            let u = i as f32 / sides as f32 * 4.0;
+            let u = i as f32 / sides as f32 * round;
             self.corner(from + n * radius, n, [u, 0.0]);
-            self.corner(to + n * radius, n, [u, (to - from).length() / INCH]);
+            self.corner(to + n * radius, n, [u, (to - from).length() / TILE]);
         }
         for i in 0..sides {
             let (p, q) = (base + 2 * i, base + 2 * i + 2);
@@ -289,6 +306,60 @@ impl Mesh {
                 points.reverse();
             }
             let uvs = vec![[0.0, 0.0]; points.len()];
+            self.polygon(&points, n, &uvs);
+        }
+    }
+
+    /// An upright box round `center`, `half` along each axis, its sides'
+    /// texture running up it (a wooden post's grain), a copy every four
+    /// units.
+    fn upright(&mut self, center: Vec3, half: Vec3) {
+        let per = 1.0 / 4.0;
+        for (n, across) in [
+            (Vec3::X, Vec3::Z),
+            (-Vec3::X, -Vec3::Z),
+            (Vec3::Z, -Vec3::X),
+            (-Vec3::Z, Vec3::X),
+        ] {
+            let mid = center + n * half.dot(n.abs());
+            let reach = half.dot(across.abs());
+            // Anticlockwise from outside: across, then up.
+            let corners = [
+                mid - across * reach - Vec3::Y * half.y,
+                mid + across * reach - Vec3::Y * half.y,
+                mid + across * reach + Vec3::Y * half.y,
+                mid - across * reach + Vec3::Y * half.y,
+            ];
+            let base = self.positions.len() as u32;
+            let start = center.dot(across) * per;
+            for (k, p) in corners.into_iter().enumerate() {
+                let u = start
+                    + if k == 1 || k == 2 {
+                        2.0 * reach * per
+                    } else {
+                        0.0
+                    };
+                self.corner(p, n, [u, -(p.y * per)]);
+            }
+            if across.cross(Vec3::Y).dot(n) > 0.0 {
+                self.indices
+                    .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+            } else {
+                self.indices
+                    .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+            }
+        }
+        for (y, n) in [(half.y, Vec3::Y), (-half.y, -Vec3::Y)] {
+            let mut points = vec![
+                center + Vec3::new(-half.x, y, -half.z),
+                center + Vec3::new(-half.x, y, half.z),
+                center + Vec3::new(half.x, y, half.z),
+                center + Vec3::new(half.x, y, -half.z),
+            ];
+            if n.y < 0.0 {
+                points.reverse();
+            }
+            let uvs: Vec<[f32; 2]> = points.iter().map(|p| [p.x * per, p.z * per]).collect();
             self.polygon(&points, n, &uvs);
         }
     }
@@ -377,6 +448,10 @@ pub(crate) fn sign_model(settings: &SignSettings) -> Result<Model, String> {
                 add_bolt(&mut hardware, &frame, bolt);
                 if post == Post::RoundPipe {
                     add_clamp(&mut hardware, &frame, bolt, scale);
+                } else if !plate.quarter {
+                    // Its nut on the post's back.
+                    let behind = (post.front() + post.back()) / scale + plate.forward;
+                    add_nut(&mut hardware, &frame, bolt, behind);
                 }
             }
         }
@@ -462,25 +537,61 @@ fn add_bolt(mesh: &mut Mesh, frame: &PlateFrame, at: Vec2) {
     mesh.bar(face + n * (0.06 * s), face + n * (0.22 * s), 0.3 * s, 8);
 }
 
-/// A band clamp round the pipe behind the bolt at `at`, and its bracket
+/// A hex nut `behind` inches behind the plate's back at `at`.
+fn add_nut(mesh: &mut Mesh, frame: &PlateFrame, at: Vec2, behind: f32) {
+    let s = frame.scale.sqrt() * INCH;
+    let back = frame.at(at, -behind);
+    mesh.bar(back, back - frame.normal * (0.28 * s), 0.29 * s, 6);
+    // The bolt's end through it.
+    mesh.bar(back, back - frame.normal * (0.45 * s), 0.15 * s, 6);
+}
+
+/// A band clamp round the pipe behind the bolt at `at`: the band, its
+/// two ears behind the pipe drawn together by a bolt, and the bracket out
 /// to the plate.
 fn add_clamp(mesh: &mut Mesh, frame: &PlateFrame, at: Vec2, scale: f32) {
     let y = frame.at(at, 0.0).y;
     let r = 1.19 * INCH;
-    let band = 0.75 * INCH;
+    let band = 0.6 * INCH;
     mesh.bar(
         Vec3::new(0.0, y - band, 0.0),
         Vec3::new(0.0, y + band, 0.0),
-        r + 0.06 * INCH,
-        16,
+        r + 0.1 * INCH,
+        20,
     );
+    // The ears and their bolt, behind the pipe.
+    let back = -frame.normal;
+    for side in [-1.0, 1.0] {
+        let ear = back * (r + 0.4 * INCH) + frame.right * (side * 0.32 * INCH) + Vec3::Y * y;
+        mesh.cuboid(
+            ear,
+            [frame.right, Vec3::Y, frame.normal],
+            [0.07 * INCH, band, 0.45 * INCH],
+        );
+    }
+    let bolt = back * (r + 0.55 * INCH) + Vec3::Y * y;
+    mesh.bar(
+        bolt - frame.right * (0.75 * INCH),
+        bolt + frame.right * (0.75 * INCH),
+        0.16 * INCH,
+        8,
+    );
+    for side in [-1.0, 1.0] {
+        let head = bolt + frame.right * (side * 0.45 * INCH);
+        mesh.bar(
+            head,
+            head + frame.right * (side * 0.25 * INCH),
+            0.28 * INCH,
+            6,
+        );
+    }
+    // The bracket from the band out to the plate's back.
     let depth = 0.75 / scale;
-    let back = frame.at(at, -depth / 2.0);
-    let axes = [frame.right, Vec3::Y, frame.normal];
+    let middle = frame.at(at, -depth / 2.0);
     mesh.cuboid(
-        back,
-        axes,
-        [0.6 * INCH, band, depth * scale * INCH / 2.0 + 0.05 * INCH],
+        middle,
+        [frame.right, Vec3::Y, frame.normal],
+        [0.8 * INCH, band, depth * scale * INCH / 2.0 + 0.1 * INCH],
     );
 }
 
@@ -579,7 +690,10 @@ fn add_post(
             );
         }
         Post::Wood => {
-            wood.cuboid(at(0.0, 0.0), axes, [1.75 * INCH, half_h, 1.75 * INCH]);
+            wood.upright(
+                Vec3::new(0.0, mid, 0.0),
+                Vec3::new(1.75 * INCH, half_h, 1.75 * INCH),
+            );
         }
         Post::None => {}
     }
@@ -645,24 +759,26 @@ fn face_material(face: &Face, reflectivity: f32) -> ModelMaterial {
     }
 }
 
-/// Mill finish aluminium, a plate's back and edge.
+/// Mill finish aluminium, brushed: a plate's back and edge.
 fn aluminium() -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignAluminium".to_owned(),
-        base_color: [0.62, 0.63, 0.64, 1.0],
+        base_color: [1.0; 4],
+        base_color_texture: Some(finish::aluminium_back()),
         metalness: 1.0,
-        roughness: 0.48,
+        roughness: 0.4,
         ..ModelMaterial::default()
     }
 }
 
-/// Hot-dip galvanized steel: posts, bolts, clamps.
+/// Hot-dip galvanized steel, its spangle showing: posts, bolts, clamps.
 fn galvanized() -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignGalvanized".to_owned(),
-        base_color: [0.53, 0.55, 0.56, 1.0],
+        base_color: [1.0; 4],
+        base_color_texture: Some(finish::galvanized()),
         metalness: 1.0,
-        roughness: 0.55,
+        roughness: 0.5,
         ..ModelMaterial::default()
     }
 }
@@ -671,7 +787,7 @@ fn galvanized() -> ModelMaterial {
 fn punched_steel(post: Post) -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignPunched".to_owned(),
-        base_color_texture: Some(holes(post == Post::SquareTube)),
+        base_color_texture: Some(finish::punched(post == Post::SquareTube)),
         alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
         double_sided: true,
         ..galvanized()
@@ -681,25 +797,4 @@ fn punched_steel(post: Post) -> ModelMaterial {
 /// Treated pine, weathered.
 fn treated_wood() -> ModelMaterial {
     crate::sketch::material_look(Material::Wood, axcenity_core::Color3::new(0.43, 0.37, 0.29))
-}
-
-/// One inch of a punched wall: a hole in its middle, 3/8 in across (7/16
-/// in on a square tube), white elsewhere. Made once.
-fn holes(square: bool) -> Arc<Image> {
-    static HOLES: OnceLock<[Arc<Image>; 2]> = OnceLock::new();
-    let made = HOLES.get_or_init(|| {
-        [0.375f32, 0.4375].map(|across| {
-            let n = 32usize;
-            let mut rgba = Vec::with_capacity(n * n * 4);
-            for y in 0..n {
-                for x in 0..n {
-                    let d = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / n as f32 - Vec2::splat(0.5);
-                    let alpha = if d.length() < across / 2.0 { 0 } else { 255 };
-                    rgba.extend([255, 255, 255, alpha]);
-                }
-            }
-            Arc::new(Image::new(n as u32, n as u32, rgba))
-        })
-    });
-    made[usize::from(square)].clone()
 }

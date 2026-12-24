@@ -710,6 +710,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Direction", tr_key("Points")),
                     ("Plaque", tr_key("Plaque")),
                     ("PlaqueText", tr_key("Plaque text")),
+                    ("Fluorescent", tr_key("Fluorescent yellow-green")),
                 ],
             ),
             (

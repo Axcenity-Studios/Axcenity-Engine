@@ -4452,6 +4452,7 @@ impl ClassName {
                 ("Post", enum_item("RoadSignPost", "UChannel")),
                 // How brightly its face shines back at headlights (new
                 // sheeting 1, old and faded less).
+                ("Fluorescent", Value::Bool(true)),
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],

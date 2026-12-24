@@ -9552,6 +9552,8 @@ declare extern type RoadSign extends Instance with
 	PlaqueText: string
 	--- What holds it up (Enum.RoadSignPost): UChannel (a punched galvanized channel), SquareTube (a perforated tube in a breakaway sleeve), RoundPipe (the plates in band clamps), Wood (a 4x4) or None (just the plates, to hang on something else). UChannel by default.
 	Post: any
+	--- Pedestrian and school signs in fluorescent yellow-green, as signs are made today (true, the default), or in yellow, the older pedestrian sign with its walker on a crosswalk's lines.
+	Fluorescent: boolean
 	--- How brightly its sheeting shines back at headlights, from 0 (painted) to 1 (the default, sheeting as on real signs); daylight looks the same either way.
 	Reflectivity: number
 	--- Whether bodies bump into its post and plates. True by default.

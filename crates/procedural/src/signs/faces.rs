@@ -222,6 +222,9 @@ pub struct Spec {
     pub left: bool,
     pub plaque: Plaque,
     pub plaque_text: String,
+    /// Pedestrian and school signs in fluorescent yellow-green (true) or
+    /// yellow, the older sign with its crosswalk lines.
+    pub fluorescent: bool,
 }
 
 /// A plate's shape and face.
@@ -268,6 +271,7 @@ pub(crate) fn stack(spec: &Spec) -> Stack {
         Kind::Crossbuck => crossbuck(),
         _ => {
             let main = face(spec);
+            let main_width = main.size.x;
             let mut plates = Vec::new();
             let h = main.size.y;
             let top_bolt = main.bolts.iter().map(|b| b.y).fold(f32::MIN, f32::max);
@@ -279,7 +283,7 @@ pub(crate) fn stack(spec: &Spec) -> Stack {
                 quarter: false,
                 forward: 0.0,
             });
-            if let Some(plaque) = plaque(spec) {
+            if let Some(plaque) = plaque(spec, main_width) {
                 let ph = plaque.size.y;
                 plates.push(Plate {
                     face: plaque,
@@ -519,13 +523,17 @@ fn prohibited(c: &mut Canvas, r: f32) {
 fn face(spec: &Spec) -> Arc<Face> {
     let caps = !matches!(spec.kind, Kind::StreetName);
     let text = lines_of(&spec.text, spec.kind.default_text(), caps).join("|");
-    let key = format!("{:?}|{}|{}", spec.kind, spec.left, text);
+    let key = format!(
+        "{:?}|{}|{}|{}",
+        spec.kind, spec.left, spec.fluorescent, text
+    );
     let lines: Vec<String> = text.split('|').map(str::to_owned).collect();
-    let left = spec.left;
-    kept(key, || draw(spec.kind, &lines, left))
+    let (left, fluorescent) = (spec.left, spec.fluorescent);
+    kept(key, || draw(spec.kind, &lines, left, fluorescent))
 }
 
-fn draw(kind: Kind, lines: &[String], left: bool) -> Drawn {
+fn draw(kind: Kind, lines: &[String], left: bool, fluorescent: bool) -> Drawn {
+    let school = if fluorescent { YELLOW_GREEN } else { YELLOW };
     let flip = |points: Vec<Vec2>| if left { mirrored(&points) } else { points };
     match kind {
         Kind::Stop => {
@@ -720,9 +728,21 @@ fn draw(kind: Kind, lines: &[String], left: bool) -> Drawn {
             Drawn::new(outline, Vec2::splat(2.0 * d), c, bolts(2.0 * d, 3.5))
         }
         Kind::PedestrianCrossing => {
-            // W11-2: fluorescent yellow-green, a person walking.
-            let (outline, mut c, d) = diamond(30.0, YELLOW_GREEN);
-            walker(&mut c, Vec2::new(0.0, -0.2), 1.0, left, BLACK);
+            // W11-2: a person walking; yellow, it's the older sign, the
+            // walker on a crosswalk's lines.
+            let (outline, mut c, d) = diamond(30.0, school);
+            if fluorescent {
+                walker(&mut c, Vec2::new(0.0, -0.2), 1.0, left, BLACK);
+            } else {
+                walker(&mut c, Vec2::new(0.0, 1.2), 0.92, left, BLACK);
+                for (y, half) in [(-10.4, 8.0), (-12.6, 6.0)] {
+                    c.fill(
+                        &[rect(Vec2::new(-half, y - 0.45), Vec2::new(half, y + 0.45))],
+                        &[],
+                        BLACK,
+                    );
+                }
+            }
             Drawn::new(outline, Vec2::splat(2.0 * d), c, bolts(2.0 * d, 3.5))
         }
         Kind::SchoolCrossing => {
@@ -735,7 +755,7 @@ fn draw(kind: Kind, lines: &[String], left: bool) -> Drawn {
                 Vec2::new(0.0, 18.0),
                 Vec2::new(-18.0, 2.0),
             ];
-            let mut c = canvas(size, YELLOW_GREEN);
+            let mut c = canvas(size, school);
             let (margin, width) = border_widths(36.0);
             border(&mut c, &base, 2.25, margin, width, BLACK);
             walker(&mut c, Vec2::new(-4.5, -2.5), 0.85, left, BLACK);
@@ -908,34 +928,7 @@ fn draw(kind: Kind, lines: &[String], left: bool) -> Drawn {
             let mut c = canvas(size, BLACK);
             let w = wide / 2.0 - 1.5;
             if kind == Kind::USRoute {
-                let mut shield = vec![
-                    Vec2::new(-w + 1.2, 10.5),
-                    Vec2::new(w - 1.2, 10.5),
-                    Vec2::new(w, 9.0),
-                    Vec2::new(w - 0.4, 3.0),
-                ];
-                shield.extend(
-                    curve(
-                        Vec2::new(w - 0.4, 3.0),
-                        Vec2::new(w * 0.8, -7.5),
-                        Vec2::new(0.0, -10.8),
-                        14,
-                    )
-                    .into_iter()
-                    .skip(1),
-                );
-                shield.extend(
-                    curve(
-                        Vec2::new(0.0, -10.8),
-                        Vec2::new(-w * 0.8, -7.5),
-                        Vec2::new(-w + 0.4, 3.0),
-                        14,
-                    )
-                    .into_iter()
-                    .skip(1),
-                );
-                shield.push(Vec2::new(-w, 9.0));
-                c.fill(&[shield], &[], WHITE);
+                c.fill(&[us_shield(w)], &[], WHITE);
             } else {
                 c.fill(
                     &[rounded(&rect_of(Vec2::new(2.0 * w, 21.0)), 4.0)],
@@ -967,13 +960,18 @@ fn draw(kind: Kind, lines: &[String], left: bool) -> Drawn {
             Drawn::new(outline, size, c, bolts(size.y, 1.5))
         }
         // Drawn by their own stacks.
-        Kind::StreetName | Kind::Crossbuck => draw(Kind::Stop, lines, left),
+        Kind::StreetName | Kind::Crossbuck => draw(Kind::Stop, lines, left, fluorescent),
     }
 }
 
-/// The plaque under a sign, or none.
-fn plaque(spec: &Spec) -> Option<Arc<Face>> {
-    let (ground, legend) = spec.kind.family().colors();
+/// The plaque under a sign `under` inches wide, or none: no wider than
+/// the sign (18 in at the least).
+fn plaque(spec: &Spec, under: f32) -> Option<Arc<Face>> {
+    let widest = under.max(18.0);
+    let (ground, legend) = match spec.kind.family() {
+        Family::School if !spec.fluorescent => (YELLOW, BLACK),
+        family => family.colors(),
+    };
     match spec.plaque {
         Plaque::None => None,
         Plaque::AllWay => Some(kept("plaque|AllWay".into(), || {
@@ -992,14 +990,14 @@ fn plaque(spec: &Spec) -> Option<Arc<Face>> {
         })),
         Plaque::Text => {
             let lines = lines_of(&spec.plaque_text, "500 FT", true);
-            let key = format!("plaque|{ground:?}|{}", lines.join("|"));
+            let key = format!("plaque|{ground:?}|{widest}|{}", lines.join("|"));
             Some(kept(key, || {
                 let lines: Vec<&str> = lines.iter().map(String::as_str).take(3).collect();
                 let cap = 4.0;
-                let widest = lines.iter().map(|l| text_width(l, cap)).fold(0.0, f32::max);
+                let wide = lines.iter().map(|l| text_width(l, cap)).fold(0.0, f32::max);
                 let n = lines.len() as f32;
                 let size = Vec2::new(
-                    ((widest + 2.5 * cap) / 6.0).ceil().clamp(3.0, 8.0) * 6.0,
+                    (((wide + 2.5 * cap) / 6.0).ceil() * 6.0).clamp(18.0, widest),
                     n * cap + (n - 1.0) * cap * 0.6 + 2.0 * cap,
                 );
                 let (outline, mut c) = panel(size, 0.75, ground, legend);
@@ -1074,16 +1072,17 @@ fn street_names(spec: &Spec) -> Stack {
     }
 }
 
-/// R15-1: two white blades, RAIL and ROAD, crossed at a right angle.
+/// R15-1: two white blades, RAILROAD and CROSSING, crossed at a right
+/// angle.
 fn crossbuck() -> Stack {
     let blade = |word: &'static str| {
         kept(format!("crossbuck|{word}"), move || {
             let size = Vec2::new(48.0, 9.0);
             let (outline, mut c) = panel(size, 0.75, WHITE, BLACK);
             // Each half either side of the crossing, which is left bare.
-            let (first, second) = word.split_at(2);
-            for (half, x) in [(first, -12.0), (second, 12.0)] {
-                c.text(half, Vec2::new(x, -3.0), 6.0, 13.5, BLACK);
+            let (first, second) = word.split_at(4);
+            for (half, x) in [(first, -12.75), (second, 12.75)] {
+                c.text(half, Vec2::new(x, -2.75), 5.5, 14.0, BLACK);
             }
             Drawn::new(outline, size, c, vec![Vec2::ZERO])
         })
@@ -1094,14 +1093,14 @@ fn crossbuck() -> Stack {
     Stack {
         plates: vec![
             Plate {
-                face: blade("RAIL"),
+                face: blade("RAILROAD"),
                 at: middle,
                 turn: -FRAC_PI_4,
                 quarter: false,
                 forward: 0.0,
             },
             Plate {
-                face: blade("ROAD"),
+                face: blade("CROSSING"),
                 at: middle,
                 turn: FRAC_PI_4,
                 quarter: false,
@@ -1111,4 +1110,55 @@ fn crossbuck() -> Stack {
         post_top: middle.y + 6.0,
         brackets: None,
     }
+}
+
+/// The US route shield (M1-4), `w` inches either side of its middle: its
+/// top corners drawn out into points over scalloped shoulders, the top
+/// dipping a little between them, the sides swelling down to the point.
+fn us_shield(w: f32) -> Vec<Vec2> {
+    let right = {
+        let mut side = Vec::new();
+        // From the top's middle out to the corner's point.
+        side.extend(curve(
+            Vec2::new(0.0, 9.6),
+            Vec2::new(w * 0.45, 9.4),
+            Vec2::new(w - 1.6, 10.1),
+            8,
+        ));
+        side.push(Vec2::new(w, 11.0));
+        // The scallop under the point, curving in.
+        side.extend(curve(
+            Vec2::new(w - 0.1, 9.4),
+            Vec2::new(w - 1.6, 8.2),
+            Vec2::new(w - 0.6, 5.8),
+            8,
+        ));
+        // The side swelling out, then down to the point.
+        side.extend(
+            curve(
+                Vec2::new(w - 0.6, 5.8),
+                Vec2::new(w + 0.4, 2.0),
+                Vec2::new(w - 0.6, -2.5),
+                8,
+            )
+            .into_iter()
+            .skip(1),
+        );
+        side.extend(
+            curve(
+                Vec2::new(w - 0.6, -2.5),
+                Vec2::new(w * 0.7, -9.0),
+                Vec2::new(0.0, -11.0),
+                12,
+            )
+            .into_iter()
+            .skip(1),
+        );
+        side
+    };
+    // The left side is the right mirrored, walked back up.
+    let mut outline: Vec<Vec2> = right.iter().rev().copied().collect();
+    outline.extend(right.iter().skip(1).map(|p| Vec2::new(-p.x, p.y)));
+    outline.pop();
+    super::canvas::anticlockwise(outline)
 }
