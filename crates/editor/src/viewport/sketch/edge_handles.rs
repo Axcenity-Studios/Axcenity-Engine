@@ -15,7 +15,7 @@ use axcenity_editor_tools::pull as math;
 use axcenity_render::glam::Vec3;
 use eframe::egui::{self, Color32, Stroke};
 
-use super::super::pull::{self, Face};
+use super::super::pull::Face;
 use super::SketchAction;
 use crate::screen::Screen;
 
@@ -79,7 +79,7 @@ fn item(world: &World, id: InstanceId, name: &str) -> Option<String> {
 }
 
 /// Extrude `id`'s taper ring and rounding arrow, standing on its top `cap`
-/// (as [`pull::far_cap`] gives it). None for a Both ways Extrude.
+/// (as `pull::far_cap` gives it). None for a Both ways Extrude.
 pub fn handles(world: &World, id: InstanceId, cap: &Face) -> Vec<Handle> {
     if item(world, id, "Direction").as_deref() == Some("Symmetric") {
         return Vec::new();
@@ -355,6 +355,7 @@ pub fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::viewport::pull;
     use axcenity_core::{ClassName, EnumItem};
 
     fn solid() -> (World, InstanceId) {
