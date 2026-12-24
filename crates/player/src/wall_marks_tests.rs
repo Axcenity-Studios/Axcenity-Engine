@@ -544,4 +544,24 @@ fn a_closed_room_takes_no_light_through_its_walls_with_ray_traced_gi() {
         brightest(&on),
         brightest(&off)
     );
+    // Values are the sum of a pixel's three channels (0 to 765). In the
+    // software GI path this was 64 on against 68 off, brightest 119
+    // against 131 (2026-12-24); the open room's shade is about 230.
+    assert!(
+        mean(&on) <= mean(&off) * 1.1,
+        "GI brightened the closed room: mean {} against {} off",
+        mean(&on),
+        mean(&off)
+    );
+    assert!(
+        brightest(&on) as f32 <= brightest(&off) as f32 * 1.15,
+        "a spot in the closed room is lit through its walls: {} against {} off",
+        brightest(&on),
+        brightest(&off)
+    );
+    assert!(
+        mean(&on) < 120.0,
+        "the closed room isn't dark: mean {}",
+        mean(&on)
+    );
 }
