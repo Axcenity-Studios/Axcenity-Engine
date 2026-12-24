@@ -47,9 +47,26 @@ pub const STRAND_CODE: f32 = 2.0;
 /// A strand's width in a corner's code: in millionths of its model's height.
 const WIDTH_STEPS: f32 = 1.0e6;
 
-/// The share of the strands the first simpler copy draws, each made wider
-/// by as much again, so the hair covers about as much of the picture.
-const SPARSE_SHARE: f32 = 0.3;
+/// The share of the strands the nearer simpler copy draws as thin locks of
+/// hair, each [`LOCK_WIDEN`] times as wide as the strand it follows (about
+/// 2 mm at the root): a head from about 145 to 370 pixels across, where a
+/// single hair is a few hundredths of a pixel and 22,000 of them only
+/// blended into the hairstyle's mesh (PC pictures, 2026-12-24), draws
+/// about 1,400 locks 1.5 to 3.5 pixels wide, each its own shade with its
+/// own highlight, over the mesh.
+const LOCK_SHARE: f32 = 0.06;
+const LOCK_WIDEN: f32 = 25.0;
+/// The farther copy's share and widening: a head from about 60 to 145
+/// pixels across draws half as many locks of the same strands (so one copy
+/// hands over to the next without the hair changing), about 3 mm wide.
+const FAR_LOCK_SHARE: f32 = 0.03;
+const FAR_LOCK_WIDEN: f32 = 40.0;
+/// The share of the strands both copies also draw as stray hairs, each
+/// [`STRAY_WIDEN`] times as wide (about half a millimetre): fine lines that
+/// break the outline and lie across the locks, taken from the end of the
+/// file's (random) order so they are never a lock.
+const STRAY_SHARE: f32 = 0.01;
+const STRAY_WIDEN: f32 = 6.0;
 
 /// The cells corners are found nearest in (metres).
 const CELL: f32 = 0.006;
@@ -258,26 +275,31 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     // The middle of the roots (about the head's): which way is out.
     let roots = (0..groom.strand_count()).map(|strand| Vec3::from(groom.strand(strand).0[0]));
     let middle = to_fitted.transform_point3(roots.sum::<Vec3>() / groom.strand_count() as f32);
-    let grow = |strands: usize, widen: f32| {
+    let grow = |picks: &[(std::ops::Range<usize>, f32)]| {
         strands_primitive(
             shell,
             groom,
-            strands,
-            widen,
+            picks,
             (&nearest, middle),
             (to_fitted, stretch, height),
         )
     };
     let all = groom.strand_count();
-    let sparse = ((all as f32 * SPARSE_SHARE).round() as usize).clamp(1, all);
-    let strands = vec![grow(all, 1.0), grow(sparse, 1.0 / SPARSE_SHARE)];
+    let share = |share: f32| ((all as f32 * share).round() as usize).clamp(1, all);
+    let (locks, far_locks) = (share(LOCK_SHARE), share(FAR_LOCK_SHARE));
+    let strays = (all - (all as f32 * STRAY_SHARE).round() as usize).max(locks)..all;
+    let strands = vec![
+        grow(&[(0..all, 1.0)]),
+        grow(&[(0..locks, LOCK_WIDEN), (strays.clone(), STRAY_WIDEN)]),
+        grow(&[(0..far_locks, FAR_LOCK_WIDEN), (strays, STRAY_WIDEN)]),
+    ];
     model.primitives[index].strands = strands;
     true
 }
 
-/// The shell (its corners and triangles) and then the first `strands`
-/// strands of `groom`, as ribbons of two corners a point, each `widen` times as wide as the file
-/// says. `near` finds the shell's corner nearest a place in the file's
+/// The shell (its corners and triangles) and then the strands of `groom`
+/// that `picks` names, as ribbons of two corners a point: each range of
+/// strands with how many times as wide as the file says it's drawn. `near` finds the shell's corner nearest a place in the file's
 /// units, `middle` is the inside of the hair (fitted), and `fit` turns the
 /// file's units into the model's fitted space (with how much it stretches
 /// each axis and the model's height in the file's units).
@@ -296,13 +318,16 @@ pub fn draw_strands_alone(alone: bool) {
 fn strands_primitive(
     shell: &Primitive,
     groom: &Groom,
-    strands: usize,
-    widen: f32,
+    picks: &[(std::ops::Range<usize>, f32)],
     (near, middle): (&Nearest, Vec3),
     (to_fitted, stretch, height): (glam::Mat4, Vec3, f32),
 ) -> Primitive {
     let shell_count = shell.positions.len();
-    let corners = shell_count + 2 * groom.first[strands] as usize;
+    let points: usize = picks
+        .iter()
+        .map(|(range, _)| (groom.first[range.end] - groom.first[range.start]) as usize)
+        .sum();
+    let corners = shell_count + 2 * points;
     let mut out = Primitive::new(
         Vec::new(),
         Vec::new(),
@@ -336,7 +361,10 @@ fn strands_primitive(
         out.indices.extend_from_slice(&shell.indices);
     }
 
-    for strand in 0..strands {
+    let picked = picks
+        .iter()
+        .flat_map(|(range, widen)| range.clone().map(move |strand| (strand, *widen)));
+    for (strand, widen) in picked {
         let (points, widths) = groom.strand(strand);
         let count = points.len();
         let first = out.positions.len() as u32;

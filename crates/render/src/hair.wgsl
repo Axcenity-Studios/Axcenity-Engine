@@ -401,8 +401,9 @@ const STRAND_MARK: f32 = 2.0;
 // A bigger map only gets strands a little wider and fainter than they
 // need be, which its filter averages the same.
 const STRAND_SHADOW_TEXELS: f32 = 2048.0;
-// How much darker or lighter one strand is than the next.
-const STRAND_SHADE_SPREAD: f32 = 0.2;
+// How much darker or lighter one strand is than the next (from 25%
+// darker to 25% lighter): a thin lock reads apart from its neighbours.
+const STRAND_SHADE_SPREAD: f32 = 0.5;
 // How far toward the camera a strand is drawn (units: 2 mm), so one lying
 // on the hairstyle's own mesh under it (assets' groom.rs `lifted_out`)
 // wins the depth test against it. Moved along the line of sight, a strand

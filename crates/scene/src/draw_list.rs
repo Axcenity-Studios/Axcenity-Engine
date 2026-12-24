@@ -421,6 +421,17 @@ pub fn build_draw_list_with_ui_interaction(
     (list, layout)
 }
 
+/// How big a hairstyle with strands counts on screen when its level of
+/// detail is picked: half its size, so with the renderer's thresholds
+/// (0.3, 0.12 and 0.05 of `screen_size`) a human's hairstyle draws every
+/// strand only while its head is over about 370 pixels across in a picture
+/// 1080 high, its thin locks ([`Primitive::strands`]'s second copy) down to
+/// about 145, the farther locks down to about 60, and its own mesh below
+/// that (a third person camera 12 back: about 35). Unscaled, 22,000 strands
+/// a few hundredths of a pixel wide drew at a head of 170 pixels, costing
+/// 0.9 ms and blending into the mesh (PC pictures, 2026-12-24).
+const STRAND_LEVELS: f32 = 0.5;
+
 /// Where a light shines from: just above the parent part, so the part's own
 /// top and the things around it are lit. A light at the part's center sits
 /// inside the mesh, and the outer faces point away from it.
@@ -861,7 +872,10 @@ fn mesh_part_draw_items(
             material::modulate(&mut material, instance, &primitive.material.name);
         }
         items.push(DrawItem {
-            lod_bias,
+            lod_bias: match primitive.strands.is_empty() {
+                true => lod_bias,
+                false => lod_bias * STRAND_LEVELS,
+            },
             shape: piece.shape.clone(),
             transform,
             material,
@@ -1135,7 +1149,7 @@ struct ModelMesh {
     index: usize,
     stand_in_primitive: bool,
     /// Which of its levels: for a hairstyle, first its strands (all of
-    /// them, then a share, `Primitive::strands`), then the primitive
+    /// them, then thin locks, then wider ones, `Primitive::strands`), then the primitive
     /// itself and then its simpler copies.
     level: usize,
     /// Its simpler copies, each made the first time it's drawn and kept:
