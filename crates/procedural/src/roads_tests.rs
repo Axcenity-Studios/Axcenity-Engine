@@ -621,6 +621,9 @@ fn a_long_road_is_cut_into_stretches_that_together_make_it() {
     };
     let cut = chunks(whole, &line);
     assert_eq!(cut.len(), 6);
+    // Every stretch collides, its piece of the solid cut to it.
+    let solids: Vec<usize> = cut.iter().map(|p| p.body.pieces.len()).collect();
+    assert!(solids.iter().all(|&n| n == 1), "{solids:?}");
     let triangles: usize = cut.iter().map(|p| p.body.indices.len()).sum();
     let collision: usize = cut.iter().map(|p| p.body.pieces.len()).sum();
     // Cut where they cross a stretch's end, so at least as many.
