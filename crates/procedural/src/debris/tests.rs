@@ -410,6 +410,32 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
     }
 }
 
+/// Moss is soft olive-brown: across many spots, red about as strong as
+/// green and not much brighter at its tips than in its gaps (a greener,
+/// dark-gapped moss read as neon and blotchy on a fallen log in Paul's
+/// taiga shots).
+#[test]
+fn moss_is_soft_olive_brown() {
+    let mut sum = Vec3::ZERO;
+    let (mut darkest, mut brightest) = (f32::MAX, 0.0f32);
+    for i in 0..4000 {
+        let t = i as f32;
+        let p = Vec3::new(t * 0.013, (t * 0.37).sin() * 2.0, t * 0.0071);
+        let c = bake::moss_at(p, 7).color;
+        assert!(c.x >= c.y * 0.85, "too green at {p}: {c}");
+        sum += c;
+        let luma = c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        darkest = darkest.min(luma);
+        brightest = brightest.max(luma);
+    }
+    let mean = sum / 4000.0;
+    assert!(mean.x >= mean.y * 0.95, "mean {mean} leans green");
+    assert!(
+        brightest < darkest * 6.0,
+        "cushion contrast {darkest}..{brightest}"
+    );
+}
+
 /// Every wood piece faces out: its triangles wind counter-clockwise seen
 /// from outside (a positive volume), and its triangles' corners' normals
 /// agree with them, so a renderer that culls back faces shows the bark.

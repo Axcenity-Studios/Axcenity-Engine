@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood: softer olive-brown moss"
+details = "Moss on generated logs, stumps, sticks and rocks is a soft olive-brown instead of a bright green, with gentler shading between its cushions and slow changes of tone, so a mossy log doesn't read as neon green or blotchy from a distance. Pieces made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
