@@ -35,6 +35,7 @@ mod cladding;
 mod finish;
 mod foundation;
 mod gable_accents;
+mod gables;
 mod grade;
 mod openings;
 mod porches;
