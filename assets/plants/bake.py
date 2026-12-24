@@ -162,6 +162,11 @@ FROND_RECTS = [
 ]
 
 
+# Linear-light tints of some of FROND_RECTS' pictures, by index: an older,
+# yellowing frond and a deeper green one.
+FROND_LOOKS = {1: (1.35, 1.12, 0.5), 3: (0.8, 0.88, 0.78)}
+
+
 def fern_maps(src: Path, out: Path):
     """The fronds, cleaned of the map's stray bits (only what joins each
     frond's midrib is kept), graded to a shaded fern's green."""
@@ -183,6 +188,20 @@ def fern_maps(src: Path, out: Path):
     # A shaded fern's green, darkish: lit through by the sun in the
     # engine, brighter grades read as flat, bright stars (2026-12-24).
     rgb = graded(rgb, (62, 82, 36), keep)
+    # Fronds that differ (Paul's notes, 2026-12-24: the tufts sat flat
+    # against the soil): one of the five pictures yellowing as an older
+    # frond does, one a deeper green; and every frond darker towards its
+    # foot, where the crown shades it, so the fern sits in the ground.
+    linear = srgb_to_linear(rgb)
+    for index, (x0, x1, y0, y1) in enumerate(FROND_RECTS):
+        look = FROND_LOOKS.get(index, (1.0, 1.0, 1.0))
+        rows = np.arange(y0, y1 + 1)
+        # 0 at the foot (the picture's bottom, y1), 1 at the tip.
+        t = (y1 - rows) / max(y1 - y0, 1)
+        shade = 0.45 + 0.55 * np.clip(t / 0.3, 0, 1) ** 1.5
+        box = linear[y0 : y1 + 1, x0 : x1 + 1]
+        box *= shade[:, None, None] * np.asarray(look, np.float32)
+    rgb = linear_to_srgb(np.clip(linear, 0, 1))
     rgb = bleed(rgb, alpha)
     save_png(out / "fern_color.png", rgb, alpha)
     save_jpg(out / "fern_normal.jpg", normal)

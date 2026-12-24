@@ -455,8 +455,9 @@ pub const DUCKWEED: RulePreset = RulePreset {
     scale: (0.5, 1.1),
     seed: 139.0,
     floats: true,
-    // Drifted against the banks and the reeds.
-    shore: 5.0,
+    // Drifted against the banks and the reeds, hugging them (Paul's
+    // notes, 2026-12-24).
+    shore: 3.0,
     ..LEAF_DRIFTS
 };
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {

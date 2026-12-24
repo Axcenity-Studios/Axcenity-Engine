@@ -15,7 +15,7 @@ Each is one glTF binary with its maps inside (a PNG colour map with the cut-out 
 
 | File | What | Size | Triangles (full, LOD1, LOD2) | Made from |
 |---|---|---|---|---|
-| `Fern.glb` | A fern's crown of 24 arching fronds, inner ones shorter and more upright | 0.8 m fronds | 768, 192, 96 | Poly Haven [Fern 02](https://polyhaven.com/a/fern_02)'s frond photographs (Rob Tuytel, Rico Cilliers) |
+| `Fern.glb` | A fern's crown of 24 arching fronds, inner ones shorter and more upright; one of the five frond pictures yellowing, one deeper green, all darker towards their foot (`FROND_LOOKS`) | 0.8 m fronds | 768, 192, 96 | Poly Haven [Fern 02](https://polyhaven.com/a/fern_02)'s frond photographs (Rob Tuytel, Rico Cilliers) |
 | `FernSmall.glb` | A young fern, 16 fronds | 0.45 m fronds | 512, 128, 48 | the same |
 | `WoodSorrel.glb` | A clump of 11 wood sorrel plants, some in flower | 22 cm across | 1,836, 491, 282 | Poly Haven [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) (Rico Cilliers) |
 | `OakSeedling.glb` | A thin oak stem with six young leaves on its top half | 22 cm tall | 64, 44, 28 | ambientCG [LeafSet016](https://ambientcg.com/a/LeafSet016) (young oak leaves) |
