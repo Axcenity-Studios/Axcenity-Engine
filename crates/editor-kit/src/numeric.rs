@@ -638,7 +638,12 @@ pub fn scrub<N: egui::emath::Numeric>(
         range: ends,
         unit: unit.trim(),
         default: default.map(|default| default.to_f64() as f32),
-        scale: Scale::Linear,
+        // A count (octaves, iterations) steps by whole numbers.
+        scale: if N::INTEGRAL {
+            Scale::Whole
+        } else {
+            Scale::Linear
+        },
     };
     scrub_with(ui, id_salt, value, &spec)
 }
@@ -763,6 +768,9 @@ pub fn scrub_box(
     // range, then back to a value.
     let mut out = match scale {
         Scale::Linear => drag(ui, &response, id, value, range),
+        Scale::Whole => {
+            drag(ui, &response, id, value, range).map(|(value, gesture)| (value.round(), gesture))
+        }
         Scale::Log => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
             .map(|(share, gesture)| (scale.value(share, range), gesture)),
     };
@@ -805,13 +813,16 @@ pub enum Scale {
     /// about the same drag, so small values are as easy to set as large
     /// ones. Dragged values keep three significant digits.
     Log,
+    /// Evenly, in whole steps without decimals: a count such as octaves
+    /// or iterations (what [`scrub`] uses for an integer).
+    Whole,
 }
 
 impl Scale {
     /// Where `value` is in `range`, 0 to 1, along the box.
     pub fn share(self, value: f32, range: [f32; 2]) -> f32 {
         match self {
-            Scale::Linear => share(value, range),
+            Scale::Linear | Scale::Whole => share(value, range),
             Scale::Log => {
                 let [low, high] = ends(range);
                 let knee = log_knee(range);
@@ -827,6 +838,7 @@ impl Scale {
         let [low, high] = ends(range);
         match self {
             Scale::Linear => low + share.clamp(0.0, 1.0) * (high - low),
+            Scale::Whole => (low + share.clamp(0.0, 1.0) * (high - low)).round(),
             Scale::Log => {
                 let knee = log_knee(range);
                 let whole = (1.0 + (high - low) / knee).ln();
@@ -851,6 +863,7 @@ impl Scale {
                 }
             }
             Scale::Linear => shown(value, range),
+            Scale::Whole => format!("{:.0}", value.round()),
             Scale::Log => {
                 let size = value.abs();
                 let decimals = if size >= 100.0 || value == 0.0 {
@@ -1317,6 +1330,9 @@ mod tests {
         // Evenly, the share is plain.
         assert_eq!(Scale::Linear.share(-2.0, [-8.0, 8.0]), 0.375);
         assert_eq!(Scale::Linear.value(0.25, [-8.0, 8.0]), -4.0);
+        // A count steps by whole numbers and reads without decimals.
+        assert_eq!(Scale::Whole.value(0.33, [1.0, 10.0]), 4.0);
+        assert_eq!(Scale::Whole.text(3.0, [1.0, 10.0]), "3");
     }
 
     use eframe::egui::{Modifiers, Vec2, vec2};

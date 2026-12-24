@@ -265,12 +265,14 @@ impl Budget {
                 slot.drawn = false;
                 slot.state.store(MAPPING, Ordering::Release);
                 let state = Arc::clone(&slot.state);
-                slot.readback
-                    .slice(..)
-                    .map_async(wgpu::MapMode::Read, move |result| {
+                crate::gpu_lock::map_async(
+                    slot.readback.slice(..),
+                    wgpu::MapMode::Read,
+                    move |result| {
                         let done = if result.is_ok() { MAPPED } else { FAILED };
                         state.store(done, Ordering::Release);
-                    });
+                    },
+                );
                 continue;
             }
             match slot.state.load(Ordering::Acquire) {
