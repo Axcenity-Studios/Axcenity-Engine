@@ -102,10 +102,10 @@ impl RoadOptions {
                 .find(|b| barrier_name(*b) == item("Barrier"))
                 .unwrap_or_default(),
             barrier_sides: sides("BarrierSides"),
-            barrier_ends: if item("BarrierEnds") == "ExtruderHead" {
-                Ends::ExtruderHead
-            } else {
-                Ends::TurnedDown
+            barrier_ends: match item("BarrierEnds").as_str() {
+                "ExtruderHead" => Ends::ExtruderHead,
+                "Rounded" => Ends::Rounded,
+                _ => Ends::TurnedDown,
             },
             median: on("MedianBarrier"),
             lights: LIGHTS
@@ -761,6 +761,7 @@ fn ends_name(ends: Ends) -> &'static str {
     match ends {
         Ends::TurnedDown => "TurnedDown",
         Ends::ExtruderHead => "ExtruderHead",
+        Ends::Rounded => "Rounded",
     }
 }
 
@@ -838,14 +839,21 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 Ends::TurnedDown,
                 tr("Turned down"),
                 tr(
-                    "Each end curves down into the ground, away from the road (TurnedDown in scripts).",
+                    "Each end curves down into a patch of bare soil, away from the road (TurnedDown in scripts).",
                 ),
             ),
             (
                 Ends::ExtruderHead,
                 tr("Crash head"),
                 tr(
-                    "Each end has a steel crash head with a yellow and black striped plate (ExtruderHead in scripts).",
+                    "Each end has a steel crash head with a yellow and black striped face (ExtruderHead in scripts).",
+                ),
+            ),
+            (
+                Ends::Rounded,
+                tr("Rounded"),
+                tr(
+                    "Each end curls back away from the road in a rounded steel end shoe (Rounded in scripts).",
                 ),
             ),
         ];

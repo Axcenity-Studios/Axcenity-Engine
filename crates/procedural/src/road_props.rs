@@ -24,8 +24,10 @@ use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, cut, flat, kept};
 
 mod guardrails;
+pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
+pub use steel::{GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
 
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
@@ -171,6 +173,7 @@ impl PropSettings {
             barrier_sides: sides("BarrierSides"),
             barrier_ends: match item("BarrierEnds") {
                 "ExtruderHead" => Ends::ExtruderHead,
+                "Rounded" => Ends::Rounded,
                 _ => Ends::TurnedDown,
             },
             median: on("MedianBarrier"),
@@ -234,10 +237,13 @@ fn on_side(sides: Sides, side: usize) -> bool {
     }
 }
 
-/// Whether `instance` has retaining walls, which read the ground, so it's
-/// made again when the ground changes.
+/// Whether `instance` has retaining walls or turned-down guardrail ends,
+/// which read the ground, so it's made again when the ground changes.
 pub(crate) fn reads_ground(instance: &Instance) -> bool {
-    PropSettings::of(instance).is_some_and(|props| props.walls)
+    PropSettings::of(instance).is_some_and(|props| {
+        let guardrail = matches!(props.barrier, Barrier::Guardrail | Barrier::ThrieBeam);
+        props.walls || (guardrail && props.barrier_ends == Ends::TurnedDown)
+    })
 }
 
 /// For a TerrainPath with retaining walls: each side's (right, then left)
@@ -556,6 +562,7 @@ pub(crate) fn pieces(
                 closed,
                 side,
                 cuts,
+                &ground,
                 &mut out,
             )?;
         }
@@ -588,6 +595,7 @@ fn barriers(
     closed: bool,
     side: usize,
     cuts: &Cuts,
+    ground: &dyn Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let face = barrier_anchor(path);
@@ -616,7 +624,7 @@ fn barriers(
                 if run.1 - run.0 < 6.0 {
                     continue;
                 }
-                guardrails::run(rail, ends, open, run, closed, face, foot, flip, out)?;
+                guardrails::run(rail, ends, open, run, closed, face, foot, flip, ground, out)?;
             }
         }
         Barrier::ConcreteBarrier => {

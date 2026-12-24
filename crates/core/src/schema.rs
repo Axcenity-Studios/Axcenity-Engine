@@ -150,7 +150,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathBarrierEnds",
-        items: &["TurnedDown", "ExtruderHead"],
+        items: &["TurnedDown", "ExtruderHead", "Rounded"],
     },
     PropertyEnum {
         name: "TerrainPathSides",
