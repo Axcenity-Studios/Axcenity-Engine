@@ -136,6 +136,7 @@ mod collab_setup;
 pub(crate) mod debris;
 mod floor_plan_panel;
 mod floor_plans;
+mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
