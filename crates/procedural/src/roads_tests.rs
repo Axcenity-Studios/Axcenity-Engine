@@ -711,6 +711,7 @@ fn a_long_road_is_cut_into_stretches_that_together_make_it() {
         variant: String::new(),
         collides: true,
         shadow: true,
+        retroreflection: 0.0,
     };
     let cut = chunks(whole, &line);
     assert_eq!(cut.len(), 6);
