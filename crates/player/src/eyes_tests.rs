@@ -135,7 +135,7 @@ fn from_the_eyes_looking_ahead_or_up_nothing_of_the_head_is_in_the_way() {
     };
     let stage = Stage::new("eyes-view", &repository_library()).expect("the stage");
     let evidence = std::env::var_os("AXCENITY_EYES_DIR").map(std::path::PathBuf::from);
-    for pitch in [0.0, 30.0, 75.0, -60.0] {
+    for pitch in [0.0, 30.0, 75.0, 85.0, -60.0, -85.0] {
         let with = seen(&device, &queue, &stage, pitch, true);
         if let Some(folder) = &evidence {
             let _ = std::fs::create_dir_all(folder);
