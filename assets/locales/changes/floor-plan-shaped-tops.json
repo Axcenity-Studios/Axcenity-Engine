@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Arch rise": "Bogenhöhe",
+    "Top shape": "Form oben"
+  },
+  "es": {
+    "Arch rise": "Flecha del arco",
+    "Top shape": "Forma superior"
+  },
+  "fr": {
+    "Arch rise": "Flèche de l'arc",
+    "Top shape": "Forme du haut"
+  },
+  "it": {
+    "Arch rise": "Freccia dell'arco",
+    "Top shape": "Forma superiore"
+  },
+  "ja": {
+    "Arch rise": "アーチの高さ",
+    "Top shape": "上部の形"
+  },
+  "ko": {
+    "Arch rise": "아치 높이",
+    "Top shape": "윗부분 모양"
+  },
+  "pl": {
+    "Arch rise": "Strzałka łuku",
+    "Top shape": "Kształt góry"
+  },
+  "pt-BR": {
+    "Arch rise": "Flecha do arco",
+    "Top shape": "Forma do topo"
+  },
+  "ru": {
+    "Arch rise": "Стрела арки",
+    "Top shape": "Форма верха"
+  },
+  "tr": {
+    "Arch rise": "Kemer yüksekliği",
+    "Top shape": "Üst biçimi"
+  },
+  "zh-Hans": {
+    "Arch rise": "拱高",
+    "Top shape": "顶部形状"
+  }
+}

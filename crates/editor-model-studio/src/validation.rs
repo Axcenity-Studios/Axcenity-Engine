@@ -138,6 +138,7 @@ impl ModelStudio {
         let mut fix_normals = false;
         let mut fix_weights = false;
 
+        let top = ui.cursor().top();
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -237,6 +238,11 @@ impl ModelStudio {
                 }
             }
         });
+        // How tall it drew (two lines in a narrow tab), so the next frame
+        // keeps that room for it with a little under it.
+        let height = ui.min_rect().bottom() - top + BAR_MARGIN;
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(bar_height_id(), height.max(MIN_BAR_HEIGHT)));
 
         if fix_collision
             && let Some(doc) = &mut self.doc
@@ -260,4 +266,13 @@ impl ModelStudio {
             self.weight_action(WeightAction::Normalize);
         }
     }
+}
+
+/// The Game Ready bar's least height, and the room kept under it.
+pub(super) const MIN_BAR_HEIGHT: f32 = 30.0;
+const BAR_MARGIN: f32 = 4.0;
+
+/// Where the bar's height as last drawn is kept.
+pub(super) fn bar_height_id() -> egui::Id {
+    egui::Id::new("studio validation bar height")
 }

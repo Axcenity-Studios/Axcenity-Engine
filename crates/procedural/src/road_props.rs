@@ -1,6 +1,6 @@
 //! What a TerrainPath stands along its edges: guardrails or concrete
 //! barriers, a barrier down its middle, streetlights (with the lights
-//! they shine), and retaining walls where the ground beside it stands
+//! they shine), delineator posts or snow poles, and retaining walls where the ground beside it stands
 //! higher than the road.
 //!
 //! Everything rides on the road's own line ([`road_line`](crate::paths::road_line))
@@ -21,9 +21,17 @@ use glam::{DVec2, DVec3, Vec2};
 
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
-use crate::roads::{Piece, cut, flat, kept};
+use crate::roads::{Piece, flat, kept};
 
+mod cables;
+mod cushions;
 mod guardrails;
+mod jersey;
+mod lights;
+mod water;
+pub use cushions::Cushions;
+pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
@@ -40,15 +48,7 @@ const JUNCTION_MARGIN: f64 = 3.0;
 const SHOULDER: f64 = 2.0;
 const BEHIND_CURB: f64 = 0.3;
 
-/// A concrete barrier's segments (3.8 m) and the gap between them.
-const BARRIER_SEGMENT: f64 = 11.0;
-const BARRIER_GAP: f64 = 0.08;
-/// A concrete barrier's width at its foot.
-const BARRIER_BASE: f64 = 1.75;
-
 /// An arm streetlight's pole (9 m) and arm (2 m), and a lantern's post (4 m).
-const ARM_POLE: f64 = 26.0;
-const ARM_REACH: f64 = 6.0;
 const LANTERN_POST: f64 = 11.0;
 /// Units from a road's line to a streetlight's pole on a road without
 /// curbs, past the asphalt's edge.
@@ -75,10 +75,12 @@ const WALL_CHAMFER: f64 = 0.2;
 /// Colours (sRGB) of what the props are made of.
 const BARRIER_CONCRETE: Color3 = Color3::new(0.74, 0.73, 0.7);
 const WALL_CONCRETE: Color3 = Color3::new(0.6, 0.59, 0.56);
-const POLE_GREY: Color3 = Color3::new(0.55, 0.57, 0.58);
 const LANTERN_BLACK: Color3 = Color3::new(0.07, 0.08, 0.08);
 /// A warm white, like an LED streetlight's.
 pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
+
+mod delineators;
+pub use delineators::Delineators;
 
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +94,36 @@ pub enum Barrier {
     /// A taller steel thrie-beam (three crests) on posts, for heavier
     /// vehicles and bridge approaches.
     ThrieBeam,
+    /// A taller (1070 mm) precast concrete F-shape, for trucks.
+    FShape,
+    /// A 1070 mm concrete barrier cast in place, each face one slope.
+    ConstantSlope,
+    /// Four steel wire ropes strung tight along posts.
+    Cable,
+    /// Orange and white plastic segments filled with water, as round
+    /// road works.
+    WaterFilled,
+}
+
+impl Barrier {
+    /// Whether it's one of the concrete barriers.
+    pub fn is_concrete(self) -> bool {
+        concrete_shape(self).is_some()
+    }
+}
+
+/// A concrete barrier's shape.
+fn concrete_shape(barrier: Barrier) -> Option<&'static jersey::Shape> {
+    match barrier {
+        Barrier::ConcreteBarrier => Some(&jersey::JERSEY),
+        Barrier::FShape => Some(&jersey::F_SHAPE),
+        Barrier::ConstantSlope => Some(&jersey::CONSTANT_SLOPE),
+        Barrier::None
+        | Barrier::Guardrail
+        | Barrier::ThrieBeam
+        | Barrier::Cable
+        | Barrier::WaterFilled => None,
+    }
 }
 
 /// Which edges of a road a prop stands on, right and left as seen going
@@ -111,12 +143,26 @@ pub enum Sides {
 pub enum Lights {
     #[default]
     None,
-    /// A tall grey pole with an arm reaching over the road: a highway's or
-    /// a main road's.
+    /// A cobra-head streetlight: a tapered galvanized pole 9.1 m tall
+    /// with an arm reaching over the road, as along highways and main
+    /// roads.
     Arm,
     /// A short black post with a lantern on top: a town street's or a
     /// park's.
     Lantern,
+    /// A high mast 30 m tall with a ring of floodlights, lighting a wide
+    /// stretch of highway or an interchange from far apart.
+    HighMast,
+}
+
+/// What a cobra-head streetlight's pole stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightBase {
+    /// A tapered square cover over the base plate and its anchor bolts.
+    #[default]
+    Cover,
+    /// The bare base plate, its anchor bolts and nuts showing.
+    Plate,
 }
 
 /// A TerrainPath's roadside settings.
@@ -126,6 +172,8 @@ pub struct PropSettings {
     pub barrier_sides: Sides,
     /// How a guardrail's runs end.
     pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends from oncoming traffic.
+    pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
     pub lights: Lights,
@@ -133,7 +181,14 @@ pub struct PropSettings {
     /// Units between one streetlight and the next on the same side.
     pub light_spacing: f64,
     pub light_color: Color3,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
     pub walls: bool,
+    /// The posts marking its edges where no barrier stands, on which
+    /// sides, and units apart on the straight (closer on curves).
+    pub delineators: Delineators,
+    pub delineator_sides: Sides,
+    pub delineator_spacing: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -168,9 +223,18 @@ impl PropSettings {
                 "Guardrail" => Barrier::Guardrail,
                 "ConcreteBarrier" => Barrier::ConcreteBarrier,
                 "ThrieBeam" => Barrier::ThrieBeam,
+                "FShape" => Barrier::FShape,
+                "ConstantSlope" => Barrier::ConstantSlope,
+                "Cable" => Barrier::Cable,
+                "WaterFilled" => Barrier::WaterFilled,
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
+            cushions: match item("BarrierCushions") {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             barrier_ends: match item("BarrierEnds") {
                 "ExtruderHead" => Ends::ExtruderHead,
                 "Rounded" => Ends::Rounded,
@@ -180,6 +244,7 @@ impl PropSettings {
             lights: match item("StreetLights") {
                 "Arm" => Lights::Arm,
                 "Lantern" => Lights::Lantern,
+                "HighMast" => Lights::HighMast,
                 _ => Lights::None,
             },
             light_sides: sides("StreetLightSides"),
@@ -193,7 +258,24 @@ impl PropSettings {
                 .property("StreetLightColor")
                 .and_then(Value::as_color3)
                 .unwrap_or(DEFAULT_LIGHT_COLOR),
+            light_base: match item("StreetLightBase") {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
             walls: on("RetainingWalls"),
+            delineators: match item("Delineators") {
+                "WhitePosts" => Delineators::WhitePosts,
+                "YellowPosts" => Delineators::YellowPosts,
+                "SnowPoles" => Delineators::SnowPoles,
+                _ => Delineators::None,
+            },
+            delineator_sides: sides("DelineatorSides"),
+            delineator_spacing: instance
+                .property("DelineatorSpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(140.0)
+                .clamp(10.0, 1000.0),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -201,7 +283,11 @@ impl PropSettings {
 
     /// Whether it stands anything beside the road.
     pub fn any(&self) -> bool {
-        self.barrier != Barrier::None || self.median || self.lights != Lights::None || self.walls
+        self.barrier != Barrier::None
+            || self.median
+            || self.lights != Lights::None
+            || self.walls
+            || self.delineators != Delineators::None
     }
 
     /// The edges (0 right, 1 left) its barriers stand on.
@@ -317,7 +403,9 @@ fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
         Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
-        Barrier::ConcreteBarrier => BARRIER_BASE,
+        Barrier::Cable => cables::depth(),
+        Barrier::WaterFilled => water::depth(),
+        concrete => concrete_shape(concrete).map_or(0.0, |shape| shape.depth()),
     }
 }
 
@@ -448,13 +536,6 @@ pub(crate) fn cuboid(center: DVec3, axes: [DVec3; 3], half: [f64; 3]) -> Body {
     body
 }
 
-/// A box standing square to the road at `at`, its X across the road
-/// (`right`), Y up and Z along it.
-fn upright(at: DVec3, right: DVec3, half: [f64; 3]) -> Body {
-    let along = right.cross(DVec3::Y).normalize_or_zero();
-    cuboid(at, [right, DVec3::Y, along], half)
-}
-
 fn add(into: &mut Body, part: Body) {
     let base = into.positions.len() as u32;
     into.positions.extend(part.positions);
@@ -495,22 +576,6 @@ fn piece(
     }
 }
 
-/// A concrete barrier across, its road-facing foot at X `face`, standing
-/// on Y `foot`: a short upright toe, a slope, then a steep face to a
-/// narrow top, the same both sides.
-fn barrier_outline(face: f64, foot: f64) -> Vec<DVec2> {
-    let side = [(0.0, 0.22), (0.55, 0.95), (0.66, 2.3)];
-    let mut outline = vec![DVec2::new(face, foot - BURY)];
-    outline.extend(side.iter().map(|&(x, y)| DVec2::new(face + x, foot + y)));
-    outline.extend(
-        side.iter()
-            .rev()
-            .map(|&(x, y)| DVec2::new(face + BARRIER_BASE - x, foot + y)),
-    );
-    outline.push(DVec2::new(face + BARRIER_BASE, foot - BURY));
-    outline
-}
-
 /// A circle of `sides` corners `radius` across, round (0, 0).
 fn round(radius: f64, sides: usize) -> Vec<DVec2> {
     (0..sides)
@@ -535,7 +600,8 @@ fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
 /// The pieces that stand along `path`'s road, laid along `line` (world
 /// points, as the road's own pieces are) less what `cuts` leaves out:
 /// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
-/// StreetLightPoles, StreetLightHeads and StreetLightLamps; and
+/// StreetLightPoles, StreetLightHeads and StreetLightLamps;
+/// DelineatorPosts, DelineatorBands and DelineatorBases; and
 /// RetainingWalls, reading the ground through `ground` (world X, Z to its
 /// height, or `None` off the terrain). An error says why one can't be made.
 pub(crate) fn pieces(
@@ -558,6 +624,7 @@ pub(crate) fn pieces(
                 path,
                 props.barrier,
                 props.barrier_ends,
+                props.cushions,
                 &open,
                 length,
                 closed,
@@ -572,11 +639,25 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, &mut out)?;
+        median(&open, length, cuts, props.cushions, &mut out)?;
     }
-    for light in streetlights(path, props, line, ring, cuts) {
-        light_pieces(props.lights, &light, props.light_color, &mut out)?;
+    let lights = streetlights(path, props, line, ring, cuts);
+    for light in &lights {
+        light_pieces(props, light, &mut out)?;
     }
+    delineators::delineators(
+        path,
+        props.delineators,
+        props.delineator_sides,
+        props.delineator_spacing,
+        |side| props.barrier_on(side),
+        &open,
+        length,
+        cuts,
+        &props.light_gaps,
+        &lights,
+        &mut out,
+    );
     Ok(out)
 }
 
@@ -591,6 +672,7 @@ fn barriers(
     path: &PathSettings,
     barrier: Barrier,
     ends: Ends,
+    cushions: Cushions,
     open: &[DVec3],
     length: f64,
     closed: bool,
@@ -602,12 +684,6 @@ fn barriers(
     let face = barrier_anchor(path);
     let foot = base(path, face);
     let flip = side == 1;
-    let how = |closed| Sweep {
-        closed,
-        flip,
-        tile: 8.0,
-        ..Sweep::default()
-    };
     let runs: Vec<(f64, f64)> = if closed {
         vec![(0.0, length)]
     } else {
@@ -628,27 +704,86 @@ fn barriers(
                 guardrails::run(rail, ends, open, run, closed, face, foot, flip, ground, out)?;
             }
         }
-        Barrier::ConcreteBarrier => {
-            let outline = barrier_outline(face, foot);
-            for &(a, b) in &runs {
-                let mut at = a;
-                while b - at > 1.0 {
-                    let to = (at + BARRIER_SEGMENT).min(b);
-                    let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
-                    if run.len() >= 2 {
-                        let body = profile::sweep(&outline, &run, &how(false))?;
-                        put(
-                            out,
-                            piece(
-                                "ConcreteBarriers",
-                                body,
-                                Material::Concrete,
-                                BARRIER_CONCRETE,
-                                true,
-                            ),
-                        );
-                    }
-                    at = to;
+        Barrier::Cable => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                cables::lay(
+                    &cables::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::WaterFilled => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                water::lay(
+                    &water::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
+            let shape = concrete_shape(barrier).expect("a concrete barrier");
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            let cushioned = cushions != Cushions::None && !closed;
+            for &(from, to) in &runs {
+                // Traffic on the right comes on along the line, on the
+                // left back along it: a cushion shields the end it meets
+                // first, which doesn't flare.
+                let (end, toward) = if side == 0 { (from, -1.0) } else { (to, 1.0) };
+                jersey::lay(
+                    &jersey::Run {
+                        shape,
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                        flare_from: !(cushioned && side == 0),
+                        flare_to: !(cushioned && side == 1),
+                        lens: jersey::LENS_WHITE,
+                        both_ways: false,
+                        name: "ConcreteBarriers",
+                    },
+                    out,
+                );
+                if cushioned {
+                    cushions::lay(
+                        cushions,
+                        &cushions::Spot {
+                            open,
+                            length,
+                            end,
+                            toward,
+                            middle: face + shape.depth() / 2.0,
+                            toe: face,
+                            sign,
+                            foot: &foot,
+                            median: false,
+                        },
+                        out,
+                    )?;
                 }
             }
         }
@@ -658,32 +793,57 @@ fn barriers(
 
 /// A concrete barrier down the road's middle, in segments, stopping where
 /// its paint does at a junction.
-fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) -> Result<(), String> {
-    let outline = barrier_outline(-BARRIER_BASE / 2.0, f64::from(SURFACE_RISE));
+fn median(
+    open: &[DVec3],
+    length: f64,
+    cuts: &Cuts,
+    cushions: Cushions,
+    out: &mut Vec<Piece>,
+) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
         .paint
         .iter()
         .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
         .collect();
-    for (a, b) in kept(length, &[&gone]) {
-        let mut at = a;
-        while b - at > 1.0 {
-            let to = (at + BARRIER_SEGMENT).min(b);
-            let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
-            if run.len() >= 2 {
-                let body = profile::sweep(&outline, &run, &Sweep::default())?;
-                put(
+    let foot = |_: f64| f64::from(SURFACE_RISE);
+    for (from, to) in kept(length, &[&gone]) {
+        jersey::lay(
+            &jersey::Run {
+                shape: &jersey::JERSEY,
+                open,
+                from,
+                to,
+                closed: false,
+                face: -jersey::JERSEY.depth() / 2.0,
+                foot: &foot,
+                sign: 1.0,
+                flare_from: false,
+                flare_to: false,
+                lens: jersey::LENS_YELLOW,
+                both_ways: true,
+                name: "MedianBarrier",
+            },
+            out,
+        );
+        // Traffic meets a median's ends from both ways.
+        if cushions != Cushions::None {
+            for (end, toward) in [(from, -1.0), (to, 1.0)] {
+                cushions::lay(
+                    cushions,
+                    &cushions::Spot {
+                        open,
+                        length,
+                        end,
+                        toward,
+                        middle: 0.0,
+                        toe: -jersey::JERSEY.depth() / 2.0,
+                        sign: 1.0,
+                        foot: &foot,
+                        median: true,
+                    },
                     out,
-                    piece(
-                        "MedianBarrier",
-                        body,
-                        Material::Concrete,
-                        BARRIER_CONCRETE,
-                        true,
-                    ),
-                );
+                )?;
             }
-            at = to;
         }
     }
     Ok(())
@@ -979,7 +1139,8 @@ pub(crate) fn streetlights(
                 let out = right_of(way) * sign;
                 let foot = p + out * out_x + DVec3::Y * foot_y;
                 let lamp = match props.lights {
-                    Lights::Arm => foot - out * ARM_REACH + DVec3::Y * (ARM_POLE - 0.2),
+                    Lights::Arm => lights::cobra_lamp(foot, -out),
+                    Lights::HighMast => lights::mast_lamp(foot),
                     _ => foot + DVec3::Y * (LANTERN_POST + 0.9),
                 };
                 lights.push(StreetLight {
@@ -995,63 +1156,17 @@ pub(crate) fn streetlights(
 }
 
 fn light_pieces(
-    kind: Lights,
+    props: &PropSettings,
     light: &StreetLight,
-    color: Color3,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
+    let (kind, color) = (props.lights, props.light_color);
     let StreetLight { foot, inward, .. } = light.clone();
     let along = inward.cross(DVec3::Y).normalize_or_zero();
     match kind {
         Lights::None => {}
-        Lights::Arm => {
-            // The pole, from under the ground to its top, eight-sided.
-            let pole = profile::sweep(
-                &round(0.3, 8),
-                &[foot - DVec3::Y * BURY, foot + DVec3::Y * ARM_POLE],
-                &Sweep {
-                    up: along,
-                    ..Sweep::default()
-                },
-            )?;
-            let base = upright(foot + DVec3::Y * 0.4, -inward, [0.55, 0.9, 0.55]);
-            // The arm, curving out from the pole over the road.
-            let top = foot + DVec3::Y * ARM_POLE;
-            let arm_path = [
-                top - DVec3::Y * 1.6,
-                top + inward * 1.5 - DVec3::Y * 0.4,
-                top + inward * 3.5,
-                top + inward * ARM_REACH + DVec3::Y * 0.15,
-            ];
-            let arm = profile::sweep(
-                &round(0.14, 6),
-                &arm_path,
-                &Sweep {
-                    joins: profile::Joins::Round { radius: 0.8 },
-                    ..Sweep::default()
-                },
-            )?;
-            let mut poles = pole;
-            add(&mut poles, base);
-            add(&mut poles, arm);
-            put(
-                out,
-                piece("StreetLightPoles", poles, Material::Metal, POLE_GREY, true),
-            );
-            // The head at the arm's end, and the lens under it.
-            let head_at = top + inward * (ARM_REACH + 0.6) + DVec3::Y * 0.1;
-            let head = cuboid(head_at, [inward, DVec3::Y, along], [1.2, 0.22, 0.45]);
-            put(
-                out,
-                piece("StreetLightHeads", head, Material::Metal, POLE_GREY, false),
-            );
-            let lens = cuboid(
-                head_at - DVec3::Y * 0.25,
-                [inward, DVec3::Y, along],
-                [0.8, 0.04, 0.3],
-            );
-            put(out, lamp_piece(lens, color));
-        }
+        Lights::Arm => lights::cobra_head(light, color, props.light_base, out)?,
+        Lights::HighMast => lights::high_mast(light, color, out)?,
         Lights::Lantern => {
             let post = profile::sweep(
                 &round(0.2, 8),
@@ -1145,6 +1260,18 @@ pub(crate) fn add_lights(
                         ("Range", Value::Number(80.0)),
                         ("Brightness", Value::Number(2.0)),
                         ("Lumens", Value::Number(12_000.0)),
+                        ("Color", color.clone()),
+                    ],
+                ),
+                Lights::HighMast => (
+                    ClassName::SpotLight,
+                    vec![
+                        ("Position", vector(lamp)),
+                        ("Direction", vector(-DVec3::Y)),
+                        ("Angle", Value::Number(150.0)),
+                        ("Range", Value::Number(260.0)),
+                        ("Brightness", Value::Number(3.0)),
+                        ("Lumens", Value::Number(150_000.0)),
                         ("Color", color.clone()),
                     ],
                 ),

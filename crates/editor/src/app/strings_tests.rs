@@ -245,7 +245,7 @@ fn the_strings_tab_lists_the_keys_and_fits_any_shape() {
     let (gui, _) = menu(&app);
     act(&mut app, DesignerAction::Select(Some(gui)));
     for size in [egui::vec2(260.0, 900.0), egui::vec2(900.0, 260.0)] {
-        app.ui_designer = UiDesigner::default();
+        *app.ui_designer = UiDesigner::default();
         let ctx = theme::test_context();
         let mut clock = 0.0;
         click_named(&mut app, &ctx, &mut clock, size, "Strings");

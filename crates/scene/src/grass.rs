@@ -269,6 +269,7 @@ impl GrassCache {
             let ground = self.uncovered(id, ground, &over, look.blade_height);
             fields.push(GrassField {
                 id: layer_id(id),
+                terrain: crate::terrain::layers_id(terrain),
                 ground,
                 look,
             });

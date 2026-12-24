@@ -51,6 +51,8 @@ pub struct GlbMaterial {
 #[derive(Clone, Debug)]
 pub struct EmbeddedImage {
     pub hash: u64,
+    /// The encoded image: PNG, or JPEG when [`EmbeddedImage::from_file_bytes`]
+    /// kept a JPEG file as it was.
     pub png: Arc<Vec<u8>>,
 }
 
@@ -69,6 +71,29 @@ impl std::hash::Hash for EmbeddedImage {
 }
 
 impl EmbeddedImage {
+    /// An image file's bytes kept as they are when they're PNG or JPEG
+    /// (glTF's two image formats), else decoded and written again as PNG.
+    /// `None` for bytes that aren't an image.
+    pub fn from_file_bytes(bytes: &[u8]) -> Option<Self> {
+        const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
+        if bytes.starts_with(PNG) || bytes.starts_with(JPEG) {
+            // Checked by decoding its header, so a damaged file isn't
+            // embedded for another program to trip on.
+            image::ImageReader::new(std::io::Cursor::new(bytes))
+                .with_guessed_format()
+                .ok()?
+                .into_dimensions()
+                .ok()?;
+            return Some(Self {
+                hash: fnv1a(bytes),
+                png: Arc::new(bytes.to_vec()),
+            });
+        }
+        let decoded = image::load_from_memory(bytes).ok()?.to_rgba8();
+        Self::from_rgba(decoded.width(), decoded.height(), decoded.as_raw())
+    }
+
     /// Encodes `rgba` (`width × height × 4` bytes) as PNG and hashes the
     /// result deterministically so identical textures share one buffer view.
     pub fn from_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<Self> {
@@ -400,6 +425,11 @@ pub(crate) struct File {
 }
 
 impl File {
+    /// How many textures it has so far.
+    pub(crate) fn texture_count(&self) -> usize {
+        self.textures.len()
+    }
+
     /// The texture showing the image file at `uri`, made the first time.
     fn texture(&mut self, uri: &str) -> usize {
         if let Some(&texture) = self.texture_of.get(uri) {
@@ -434,9 +464,16 @@ impl File {
             "byteLength": len,
         }));
         let view = self.buffer_views.len() - 1;
+        // A JPEG kept as it was (a model export embeds a project's own
+        // texture files unchanged); everything else made here is PNG.
+        let mime = if image.png.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else {
+            "image/png"
+        };
         self.images.push(json!({
             "bufferView": view,
-            "mimeType": "image/png",
+            "mimeType": mime,
         }));
         self.textures
             .push(json!({ "source": self.images.len() - 1 }));
@@ -565,6 +602,7 @@ impl File {
             || material.flutter > 0.0
             || material.translucency > 0.0
             || material.foliage_data
+            || material.lowness_data
             || material.evergreen
             || material.season_shift != 0.0
         {
@@ -584,6 +622,10 @@ impl File {
             // Its COLOR_0 is a plant's packed data, not colours.
             if material.foliage_data {
                 extras.insert("axcenity_foliage".into(), json!(true));
+            }
+            // Its COLOR_0 marks where water gathers on it (a road's).
+            if material.lowness_data {
+                extras.insert("axcenity_lowness".into(), json!(true));
             }
             // It keeps its leaves whatever the Season.
             if material.evergreen {
