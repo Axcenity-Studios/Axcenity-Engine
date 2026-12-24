@@ -185,8 +185,8 @@ def fern_maps(src: Path, out: Path):
 
 def litter_maps(src: Path, out: Path):
     """Leaf Set 012's eight dry oak leaves, each half size in a 4 x 8 grid
-    of 256 x 128 cells, four times over: fresh tan, orange-brown, an older
-    brown and dark, damp leaves, as a forest floor's are (the dry ones
+    of 256 x 128 cells, four times over: dry pale tan-ochre, orange-brown,
+    an older brown and dark, damp leaves, as a forest floor's are (the dry ones
     lighter than the soil they lie on, which is what makes them read as
     leaves; the damp ones lie beneath and at the rim)."""
     folder = src / "LeafSet012"
@@ -195,7 +195,7 @@ def litter_maps(src: Path, out: Path):
     normal = load(folder / "LeafSet012_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     rough = load(folder / "LeafSet012_1K-JPG_Roughness.jpg", "L", (1024, 1024))
     solid = alpha > 0.5
-    looks = [(156, 112, 64), (138, 84, 42), (104, 72, 46), (70, 50, 34)]
+    looks = [(184, 144, 84), (150, 100, 52), (112, 76, 46), (70, 50, 34)]
     atlas = np.zeros((1024, 1024, 3), np.float32)
     atlas_alpha = np.zeros((1024, 1024), np.float32)
     atlas_normal = np.zeros((1024, 1024, 3), np.float32) + [0.5, 0.5, 1.0]
@@ -280,7 +280,7 @@ def moss_maps(src: Path, out: Path):
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
-    rgb = graded(rgb, (74, 94, 32))
+    rgb = graded(rgb, (80, 102, 30))
     # Cushion moss isn't one green: brighter, yellower clumps and darker,
     # browner hollows, in patches a few centimetres across.
     rng = np.random.default_rng(41)
@@ -320,7 +320,8 @@ def moss_maps(src: Path, out: Path):
     grown = grown[::2, ::2]
     tips = rng.random(grown.shape) < 0.42 * np.clip(grown * 1.4, 0, 1)
     fuzz = np.where(tips, 1.0, 0.0)
-    tip_color = np.clip(atlas[::2, ::2] * np.array([1.35, 1.3, 0.95]), 0, 1)
+    # Olive to yellow-green, so the cushion's top still reads in shade.
+    tip_color = np.clip(atlas[::2, ::2] * np.array([1.55, 1.45, 0.75]), 0, 1)
     save_png(out / "mossfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
     save_jpg(out / "mossfuzz_normal.jpg", normal[:512:2, ::2])
     save_jpg(out / "mossfuzz_orm.jpg", orm(np.clip(ao[:512:2, ::2] * 0.5 + 0.5, 0, 1), rough[:512:2, ::2]))
@@ -607,7 +608,9 @@ def litter(name, maps, cells, leaves, radius, seed, spread=1.3):
         if layer < 0.4:
             look = rng.choice([looks - 1, looks - 1, looks - 2])
         else:
-            look = rng.choice([0, 0, 1, 1, 2, looks - 1])
+            # A quarter of the top leaves (about 15% of them all) are the
+            # dry pale ones, which break up the brown from a distance.
+            look = rng.choices([0, 1, 2, looks - 1], [25, 35, 25, 15])[0]
         shape = rng.random()
         if shape < 0.25:
             curl, cup = rng.uniform(0.05, 0.2), 0.0
@@ -660,7 +663,7 @@ def moss(name, maps, rect, size, seed):
             rng.uniform(-0.8, 0.8) * half,
             rng.uniform(-0.8, 0.8) * half,
             rng.uniform(0.04, 0.10) * metre,
-            rng.uniform(0.015, 0.045) * metre,
+            rng.uniform(0.02, 0.055) * metre,
         )
         for _ in range(int(14 * size / metre / 0.7) + 6)
     ]
