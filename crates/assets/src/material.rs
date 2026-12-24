@@ -65,6 +65,12 @@ pub struct MaterialFile {
     /// How blurred the coat's reflection is, 0 (mirror) to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_coat_roughness: Option<f32>,
+    /// How brightly it shines straight back at a light near the eye, 0
+    /// (not at all) to 1 (high-grade sign sheeting): road signs, lane
+    /// studs, reflectors and safety stripes, bright in headlights at night
+    /// and ordinary by day (`docs/rendering/retroreflection.md`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retroreflection: Option<f32>,
     #[serde(skip_serializing_if = "MaterialMaps::is_empty")]
     pub maps: MaterialMaps,
     /// How many times as often the maps repeat, across and down.
@@ -502,6 +508,7 @@ impl MaterialFile {
             alpha_cutoff: self.alpha_cutoff.or(base.alpha_cutoff),
             clear_coat: self.clear_coat.or(base.clear_coat),
             clear_coat_roughness: self.clear_coat_roughness.or(base.clear_coat_roughness),
+            retroreflection: self.retroreflection.or(base.retroreflection),
             maps: MaterialMaps {
                 color: map(&own.color, &below.color),
                 normal: map(&own.normal, &below.normal),
@@ -574,6 +581,10 @@ impl MaterialFile {
             clear_coat_roughness: self
                 .clear_coat_roughness
                 .unwrap_or(default.clear_coat_roughness),
+            retroreflection: self
+                .retroreflection
+                .filter(|share| share.is_finite())
+                .map_or(default.retroreflection, |share| share.clamp(0.0, 1.0)),
             maps: StandardMaps {
                 color: map(&maps.color, Channel::Red),
                 normal: map(&maps.normal, Channel::Red),
@@ -640,6 +651,8 @@ pub struct StandardMaterial {
     pub alpha_cutoff: f32,
     pub clear_coat: f32,
     pub clear_coat_roughness: f32,
+    /// 0 to 1: how brightly it shines back at a light near the eye.
+    pub retroreflection: f32,
     pub maps: StandardMaps,
     pub tiling: [f32; 2],
     pub offset: [f32; 2],
@@ -697,6 +710,7 @@ impl Default for StandardMaterial {
             alpha_cutoff: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            retroreflection: 0.0,
             maps: StandardMaps::default(),
             tiling: [1.0, 1.0],
             offset: [0.0, 0.0],
@@ -972,6 +986,7 @@ mod tests {
             alpha_cutoff: Some(0.3),
             clear_coat: Some(0.8),
             clear_coat_roughness: Some(0.1),
+            retroreflection: Some(0.6),
             maps: MaterialMaps {
                 color: Some(MapFile::of("assets/textures/brick.png")),
                 normal: Some(MapFile {
