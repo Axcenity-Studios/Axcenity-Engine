@@ -14,6 +14,7 @@ pub mod cabinets;
 pub mod hydrants;
 pub mod parking;
 pub mod poles;
+pub mod railroad;
 pub mod shapes;
 pub mod standing;
 pub mod stencil;
@@ -299,6 +300,30 @@ pub const KIT: &[KitPiece] = &[
         group: "Parking",
         about: "A yellow steel pipe guard, 168 mm across and 1.07 m tall, set in the ground",
         build: parking::pipe_guard,
+    },
+    KitPiece {
+        name: "RailCrossing",
+        group: "Railroad crossing",
+        about: "A grade crossing for a two-lane road: track on wood ties in ballast through three 2.44 m spans of concrete panels level with the rails, rubber flangeways and asphalt ramps up to it",
+        build: railroad::rail_crossing,
+    },
+    KitPiece {
+        name: "CrossingSignal",
+        group: "Railroad crossing",
+        about: "A railroad crossing's flashing-light signal: crossbuck, bell, two pairs of red lamps and its gate raised",
+        build: railroad::crossing_signal_gate_up,
+    },
+    KitPiece {
+        name: "CrossingSignalGateDown",
+        group: "Railroad crossing",
+        about: "The flashing-light signal with its striped gate down across the road and its lamps lit, as when a train comes",
+        build: railroad::crossing_signal_gate_down,
+    },
+    KitPiece {
+        name: "RelayBungalow",
+        group: "Railroad crossing",
+        about: "The steel relay house beside the line, 2.44 by 1.83 m and 2.5 m tall on its pad, with its door, air conditioner and conduits",
+        build: railroad::relay_bungalow,
     },
 ];
 

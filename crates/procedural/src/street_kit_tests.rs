@@ -827,6 +827,112 @@ fn a_clearance_bars_board_hangs_at_the_height_it_says() {
 }
 
 #[test]
+fn railroad_crossing_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("RailCrossing", 10.32, 6.82, 0.214, 0.148),
+        ("CrossingSignal", 1.4, 0.77, 6.7, 0.6),
+        ("CrossingSignalGateDown", 6.5, 0.77, 4.71, 0.6),
+        ("RelayBungalow", 3.1, 2.38, 2.6, 0.2),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_crossings_rails_are_standard_gauge_and_level_with_its_panels() {
+    let fixture = street_kit::make("RailCrossing").unwrap();
+    let body = |name: &str| {
+        corners(&fixture.parts.iter().find(|p| p.name == name).unwrap().body)
+            .map(|p| p * 0.35)
+            .collect::<Vec<_>>()
+    };
+    let heads = body("CrossingRailHeads");
+    let top = heads.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    let panels = body("CrossingPanels")
+        .iter()
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        (top - panels).abs() < 0.002,
+        "rails {top:.3}, panels {panels:.3}"
+    );
+    // The rails' inner faces (the steel, not only the polished head) are
+    // 1,435 mm apart.
+    let steel = body("CrossingRails");
+    let inner = steel
+        .iter()
+        .filter(|p| p.y > top - 0.03)
+        .map(|p| p.z.abs())
+        .fold(f64::MAX, f64::min);
+    assert!(
+        (2.0 * inner - 1.435).abs() < 0.003,
+        "gauge {:.3} m",
+        2.0 * inner
+    );
+}
+
+#[test]
+fn a_crossing_gate_reaches_across_the_road_when_down_and_stands_up_when_raised() {
+    let arm = |name: &str| {
+        let fixture = street_kit::make(name).unwrap();
+        let mut low = DVec3::splat(f64::MAX);
+        let mut high = DVec3::splat(f64::MIN);
+        for part in fixture
+            .parts
+            .iter()
+            .filter(|p| p.name.starts_with("CrossingGate"))
+        {
+            for p in corners(&part.body) {
+                low = low.min(p * 0.35);
+                high = high.max(p * 0.35);
+            }
+        }
+        let lit = fixture.parts.iter().any(|p| p.material == Material::Neon);
+        (low, high, lit)
+    };
+    let (low, high, lit) = arm("CrossingSignalGateDown");
+    assert!(
+        high.x > 5.5 && low.x > -0.7,
+        "down, it spans {low:.2} to {high:.2}"
+    );
+    assert!(
+        high.y < 1.4 && low.y > 0.3,
+        "down, it's {:.2}-{:.2} m up",
+        low.y,
+        high.y
+    );
+    assert!(lit, "its lamps are lit when the gate is down");
+    let (low, high, lit) = arm("CrossingSignal");
+    assert!(high.y > 6.5 && high.x < 0.5, "up, it reaches {high:.2}");
+    assert!(
+        low.y > 0.25,
+        "its counterweight stays off the ground: {:.2}",
+        low.y
+    );
+    assert!(!lit, "its lamps are dark with the gate up");
+}
+
+#[test]
 fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
     let fixture = street_kit::make("PadMountTransformer").unwrap();
     let cabinet = fixture
