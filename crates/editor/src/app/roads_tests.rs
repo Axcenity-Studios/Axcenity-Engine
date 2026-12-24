@@ -357,6 +357,33 @@ fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it
     }
 }
 
+/// A low bridge with ramps has its ramp points a few units in from each
+/// end of a long road; the curve through them used to swing back on
+/// itself there, and the road refused to build.
+#[test]
+fn a_low_bridge_with_ramps_on_a_long_road_builds() {
+    use axcenity_core::spline::Elevation;
+    let (mut app, _) = sloped_ground();
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 2.0;
+    assert!(app.road_draw.ramps);
+    let points = [Vec3::new(-110.0, 9.0, 0.0), Vec3::new(110.0, 31.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let refused: Vec<&str> = app
+        .output
+        .lines()
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("can't be made"))
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+    assert!(
+        !app.world.get(road).unwrap().children().is_empty(),
+        "the road was laid"
+    );
+}
+
 #[test]
 fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     use axcenity_core::spline::Elevation;
@@ -664,4 +691,23 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
     );
     // And again changes nothing.
     assert!(super::roads::refresh_old_asphalt(&folder).is_empty());
+}
+
+#[test]
+fn todays_asphalt_maps_are_none_of_the_old_ones_they_replace() {
+    use super::roads::{ASPHALT_MAPS, OLD_ASPHALT_MAPS, fnv1a};
+    for (file, bytes) in ASPHALT_MAPS {
+        assert!(
+            !OLD_ASPHALT_MAPS
+                .iter()
+                .any(|(old, length, hash)| *old == file
+                    && *length == bytes.len()
+                    && *hash == fnv1a(bytes)),
+            "{file} would be replaced by itself every time a project opens"
+        );
+    }
+    // Every old map is one of the asphalt's own files.
+    for (old, _, _) in OLD_ASPHALT_MAPS {
+        assert!(ASPHALT_MAPS.iter().any(|(file, _)| *file == old), "{old}");
+    }
 }
