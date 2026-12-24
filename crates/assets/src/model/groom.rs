@@ -16,8 +16,11 @@
 //! cards) does: each point takes the joints and weights of the shell's
 //! corner nearest it, and moves with that corner's blend shapes
 //! ([`Primitive::anchors`]). The shell's corners are put first in the
-//! strands' primitive for that, drawn by no triangle. The shell itself
-//! is drawn farther off, and is what everything but drawing reads.
+//! strands' primitive for that, with its triangles: the shell is drawn
+//! under the strands, covering the scalp between them and giving the hair
+//! its body (strands alone read as thin and see-through, the PC pictures
+//! of 2026-12-24). The shell itself is drawn farther off, and is what
+//! everything but drawing reads.
 
 use glam::Vec3;
 use std::collections::HashMap;
@@ -272,8 +275,8 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     true
 }
 
-/// The shell's corners and then the first `strands` strands of `groom`, as
-/// ribbons of two corners a point, each `widen` times as wide as the file
+/// The shell (its corners and triangles) and then the first `strands`
+/// strands of `groom`, as ribbons of two corners a point, each `widen` times as wide as the file
 /// says. `near` finds the shell's corner nearest a place in the file's
 /// units, `middle` is the inside of the hair (fitted), and `fit` turns the
 /// file's units into the model's fitted space (with how much it stretches
@@ -314,6 +317,10 @@ fn strands_primitive(
     }
     out.morphs = shell.morphs.clone();
     out.anchors = vec![NO_ANCHOR; shell_count];
+    // The shell itself is drawn under the strands, as it is without them:
+    // it covers the scalp between them and gives the hair its body from
+    // further off, the strands its fibres up close.
+    out.indices.extend_from_slice(&shell.indices);
 
     for strand in 0..strands {
         let (points, widths) = groom.strand(strand);

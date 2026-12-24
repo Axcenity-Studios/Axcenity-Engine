@@ -128,10 +128,17 @@ fn strands_grow_on_the_hair_and_keep_its_mesh_for_far_away() {
     assert!(!is_strands(hair));
     assert_eq!(hair.strands.len(), 2);
     let strands = &hair.strands[0];
-    // The shell's 4 corners, then 2 a point; 2 triangles a segment.
+    // The shell's 4 corners, then 2 a point. The shell's own triangles
+    // first (drawn under the strands), then 2 a segment.
     assert_eq!(strands.positions.len(), 4 + 2 * 5);
-    assert_eq!(strands.indices.len(), 6 * 3);
-    assert!(strands.indices.iter().all(|&corner| corner >= 4));
+    let shell_count = shell_triangles.len();
+    assert_eq!(strands.indices[..shell_count], shell_triangles[..]);
+    assert_eq!(strands.indices.len(), shell_count + 6 * 3);
+    assert!(
+        strands.indices[shell_count..]
+            .iter()
+            .all(|&corner| corner >= 4)
+    );
     assert_eq!(strands.anchors[..4], [NO_ANCHOR; 4]);
     assert!(is_strands(strands) && strands.lods.is_empty());
     // The first strand's root is nearest the shell's first corner, whose
