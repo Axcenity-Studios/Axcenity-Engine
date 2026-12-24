@@ -9,8 +9,9 @@
 //!   ("TreeTrunks") that does. In a paver strip each stands in a cast iron
 //!   grate ([`streetscape::tree_grates`](crate::streetscape::tree_grates)):
 //!   a grate is laid only under a tree.
-//! - **Benches** (`StripBenches`, in a paver strip): a backed bench of
-//!   wooden slats on bent steel ends with round-bent armrests, facing the sidewalk, in every third
+//! - **Benches** (`StripBenches`, in a paver strip): a park bench of
+//!   narrow wooden slats rolling from the seat into the back on cast iron
+//!   frames with scrolled armrests, facing the sidewalk, in every third
 //!   gap between trees (or every 30 m with none).
 //!
 //! All of it keeps clear of the last 7.5 m before a junction (corners,
@@ -144,29 +145,72 @@ pub(crate) const BENCH_STRIP: f64 = 1.2 / 0.35;
 const BENCH_EVERY: usize = 3;
 const BENCH_SPACING: f64 = 30.0 / 0.35;
 
-/// A bench: 1.8 m long, its seat 450 mm high and 450 mm deep, its back up
-/// to 850 mm, its slats 90 mm wide and 30 mm thick, on two ends of bent
-/// steel tube.
+/// A park bench, 1.8 m long: narrow wooden slats along one curve that
+/// rolls over at the seat's front (a waterfall edge), dips a little to
+/// the back, and turns up into a back leaning about 15 degrees, on three
+/// cast iron frames (one under each end, one in the middle). Each end is
+/// cast in one piece: a scrolled armrest curling down into an S-shaped
+/// front leg, a back leg splaying behind, an arched brace between them,
+/// and a flared foot under each leg.
 const BENCH_LONG: f64 = 1.8 / 0.35;
-const SEAT_HEIGHT: f64 = 0.45 / 0.35;
-const SEAT_DEEP: f64 = 0.45 / 0.35;
-const BACK_TOP: f64 = 0.85 / 0.35;
-const SLAT: f64 = 0.09 / 0.35;
+/// The curve the slats lie on, metres from under the seat's middle (X
+/// forward, the way a sitter faces; Y up): the slats' undersides.
+const SLAT_BED: [(f64, f64); 10] = [
+    (0.27, 0.395),
+    (0.245, 0.44),
+    (0.19, 0.458),
+    (0.0, 0.452),
+    (-0.15, 0.435),
+    (-0.215, 0.445),
+    (-0.245, 0.5),
+    (-0.275, 0.62),
+    (-0.305, 0.75),
+    (-0.325, 0.85),
+];
+/// A slat's width round the curve, its thickness and the gap between two.
+const SLAT: f64 = 0.058 / 0.35;
 const SLAT_THICK: f64 = 0.03 / 0.35;
-const SLAT_GAP: f64 = 0.012 / 0.35;
-/// The bent steel tube each end is made of: 40 mm in its own plane, 50 mm
-/// along the bench (an armrest's width under the hand), corners rounded
-/// 8 mm.
-const FRAME_TUBE: (f64, f64) = (0.04 / 0.35, 0.05 / 0.35);
-const FRAME_CORNER: f64 = 0.008 / 0.35;
-/// The armrest's top (680 mm up), and the bend from the front leg into
-/// it, round as a hand holds it.
-const ARM_TOP: f64 = 0.68 / 0.35;
-const ARM_BEND: f64 = 0.08 / 0.35;
-/// How far the back leans from upright, as run over rise.
-const BACK_LEAN: f64 = 0.22;
+const SLAT_GAP: f64 = 0.014 / 0.35;
+/// How far the slats run past the end frames.
+const SLAT_OVERHANG: f64 = 0.06 / 0.35;
+/// A cast member's section: 42 mm in its frame's plane, 26 mm across
+/// it, its corners cut 7 mm.
+const CASTING: (f64, f64) = (0.042 / 0.35, 0.026 / 0.35);
+const CASTING_CORNER: f64 = 0.007 / 0.35;
+/// The end frame's lines (metres, as [`SLAT_BED`]): the armrest from the
+/// back up and forward, rolling over and curling down into the front
+/// leg, its foot kicked forward; the back leg; the brace between them.
+const ARM_AND_FRONT_LEG: [(f64, f64); 13] = [
+    (-0.285, 0.6),
+    (-0.18, 0.645),
+    (-0.02, 0.655),
+    (0.15, 0.645),
+    (0.255, 0.62),
+    (0.3, 0.575),
+    (0.29, 0.53),
+    (0.255, 0.48),
+    (0.235, 0.4),
+    (0.245, 0.28),
+    (0.27, 0.15),
+    (0.3, 0.05),
+    (0.335, 0.012),
+];
+const BACK_LEG: [(f64, f64); 5] = [
+    (-0.14, 0.43),
+    (-0.18, 0.33),
+    (-0.23, 0.19),
+    (-0.28, 0.07),
+    (-0.325, 0.012),
+];
+const BRACE: [(f64, f64); 5] = [
+    (0.245, 0.27),
+    (0.12, 0.215),
+    (0.0, 0.2),
+    (-0.12, 0.225),
+    (-0.205, 0.26),
+];
 
-const SLAT_WOOD: Color3 = Color3::new(0.47, 0.32, 0.2);
+const SLAT_WOOD: Color3 = Color3::new(0.42, 0.27, 0.16);
 const BENCH_IRON: Color3 = Color3::new(0.09, 0.09, 0.09);
 const BARK: Color3 = Color3::new(0.3, 0.26, 0.22);
 
@@ -376,152 +420,165 @@ pub(crate) fn benches(
 }
 
 /// A bench at `seat` (its X the way a sitter faces, its middle under the
-/// seat's middle): its wooden slats, and its steel ends (each a tube bent
-/// from the front foot into the armrest, one up the back, a rail and feet).
+/// seat's middle): its wooden slats, and its cast iron frames with the
+/// slats' bolt heads.
 fn bench(seat: &Seat) -> (Body, Body) {
-    let (mut slats, mut ends) = (Body::default(), Body::default());
+    let (mut slats, mut frames) = (Body::default(), Body::default());
     let half_long = BENCH_LONG / 2.0;
-    let front = SEAT_DEEP / 2.0;
-    let back = -SEAT_DEEP / 2.0;
-    // A box from (x0, z0) to (x1, z1) seen from above, from y0 up to y1.
-    let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
-        seat.bar((x0, x1), (z0, z1), -y1, y1 - y0)
+    let metres = |points: &[(f64, f64)]| -> Vec<DVec2> {
+        points
+            .iter()
+            .map(|&(x, y)| DVec2::new(x, y) / 0.35)
+            .collect()
     };
-    // The seat's slats, along the bench.
-    let mut x = front;
-    while x - SLAT > back - 1e-6 {
+    let bed = smooth(&metres(&SLAT_BED), 6);
+    // The slats, one every pitch along the bed from its front edge, each
+    // turned to the curve where it lies, its face towards the sitter.
+    let mut along = vec![0.0];
+    for w in bed.windows(2) {
+        along.push(along.last().copied().unwrap_or(0.0) + w[0].distance(w[1]));
+    }
+    let length = along.last().copied().unwrap_or(0.0);
+    let at = |d: f64| -> (DVec2, DVec2) {
+        let k = along
+            .windows(2)
+            .position(|w| d <= w[1])
+            .unwrap_or(along.len().saturating_sub(2));
+        let t = ((d - along[k]) / (along[k + 1] - along[k]).max(1e-9)).clamp(0.0, 1.0);
+        let tangent = (bed[k + 1] - bed[k]).normalize_or_zero();
+        (bed[k].lerp(bed[k + 1], t), tangent)
+    };
+    let world = |p: DVec2| seat.right * p.x + DVec3::Y * p.y;
+    let slat_ends = half_long + SLAT_OVERHANG;
+    let frame_z = [-half_long, 0.0, half_long];
+    let mut d = SLAT / 2.0;
+    while d + SLAT / 2.0 <= length + 1e-6 {
+        let (p, tangent) = at(d);
+        // The tangent runs from the seat's front over to the back's top,
+        // so its right is the sitter's side.
+        let face = DVec2::new(tangent.y, -tangent.x);
+        let (a, b) = (world(tangent), world(face));
+        let middle = p + face * (SLAT_THICK / 2.0);
         add(
             &mut slats,
-            block(
-                (x - SLAT, x),
-                (SEAT_HEIGHT - SLAT_THICK, SEAT_HEIGHT),
-                (-half_long, half_long),
+            crate::road_props::cuboid(
+                seat.top + world(middle),
+                [a, b, seat.way],
+                [SLAT / 2.0, SLAT_THICK / 2.0, slat_ends],
             ),
         );
-        x -= SLAT + SLAT_GAP;
+        // A carriage bolt's round head over each frame.
+        for &z in &frame_z {
+            let head = p + face * (SLAT_THICK + 0.002 / 0.35);
+            add(
+                &mut frames,
+                crate::road_props::cuboid(
+                    seat.top + world(head) + seat.way * z,
+                    [a, b, seat.way],
+                    [0.008 / 0.35, 0.003 / 0.35, 0.008 / 0.35],
+                ),
+            );
+        }
+        d += SLAT + SLAT_GAP;
     }
-    // The back's slats, leaning back from the seat's back edge.
-    let lean = |height: f64| back - (height - SEAT_HEIGHT) * BACK_LEAN;
-    let mut y = SEAT_HEIGHT + 0.08 / 0.35;
-    while y + SLAT < BACK_TOP + 1e-6 {
-        let at = lean(y + SLAT / 2.0);
-        add(
-            &mut slats,
-            block(
-                (at - SLAT_THICK, at),
-                (y, y + SLAT),
-                (-half_long, half_long),
-            ),
-        );
-        y += SLAT + SLAT_GAP;
-    }
-    // Each end: two bent steel tubes, one from the front foot up into
-    // the armrest and on back to the upright, one from the back foot up
-    // and leaning back behind the back's slats; the rail under the seat
-    // between them; and a foot plate under each leg.
-    let (tube_in, tube_along) = FRAME_TUBE;
-    let tube = profile::outline(&profile::Shape::Rectangle {
-        center: DVec2::ZERO,
-        size: DVec2::new(tube_in, tube_along),
-        corner_radius: FRAME_CORNER,
-        rotation: 0.0,
-    });
-    // The upright's middle at `height`, just behind the back's slats.
-    let upright = |height: f64| lean(height) - SLAT_THICK - tube_in / 2.0;
-    let leg_front = front - 0.03 / 0.35;
-    let arm = ARM_TOP - tube_in / 2.0;
-    let back_foot = upright(SEAT_HEIGHT) - 0.05 / 0.35;
-    let rail = 0.05 / 0.35;
-    for z in [-half_long + 0.15 / 0.35, half_long - 0.15 / 0.35] {
-        let bent = |points: &[(f64, f64)], radius: f64| {
-            let line: Vec<DVec3> = fillet(points, radius)
-                .into_iter()
-                .map(|p| seat.at(p.x, p.y, z))
-                .collect();
+    // The frames: each line a cast member swept along it, smoothed. The
+    // rail under the slats follows the bed just below it.
+    let (cast_in, cast_across) = CASTING;
+    // Its corners cut off at 45 degrees, eight sides: rounded enough to
+    // shade as a casting, and light.
+    let (hx, hy, c) = (cast_in / 2.0, cast_across / 2.0, CASTING_CORNER);
+    let section = [
+        (hx, -hy + c),
+        (hx, hy - c),
+        (hx - c, hy),
+        (-hx + c, hy),
+        (-hx, hy - c),
+        (-hx, -hy + c),
+        (-hx + c, -hy),
+        (hx - c, -hy),
+    ]
+    .map(|(x, y)| DVec2::new(x, y));
+    let rail: Vec<DVec2> = bed
+        .windows(2)
+        .map(|w| {
+            let t = (w[1] - w[0]).normalize_or_zero();
+            w[0] - DVec2::new(t.y, -t.x) * (cast_in / 2.0)
+        })
+        .chain(bed.last().copied())
+        .collect();
+    for (k, &z) in frame_z.iter().enumerate() {
+        let end = k != 1;
+        // The end frames stand just inside the slats' ends.
+        let z = z - z.signum() * cast_across;
+        let cast = |line: &[DVec2], frames: &mut Body| {
+            let line: Vec<DVec3> = line.iter().map(|p| seat.at(p.x, p.y, z)).collect();
             let how = Sweep {
                 up: seat.way,
                 tile: 1.0,
                 ..Sweep::default()
             };
-            profile::sweep(&tube, &line, &how).unwrap_or_default()
-        };
-        add(
-            &mut ends,
-            bent(
-                &[
-                    (leg_front + 0.02 / 0.35, 0.0),
-                    (leg_front, arm),
-                    // Up against the back's slats, which it's bolted to.
-                    (lean(arm) + 0.002 / 0.35, arm),
-                ],
-                ARM_BEND,
-            ),
-        );
-        add(
-            &mut ends,
-            bent(
-                &[
-                    (back_foot, 0.0),
-                    (upright(SEAT_HEIGHT), SEAT_HEIGHT - SLAT_THICK),
-                    (upright(BACK_TOP), BACK_TOP),
-                ],
-                0.12 / 0.35,
-            ),
-        );
-        let z = (z - tube_along / 2.0, z + tube_along / 2.0);
-        add(
-            &mut ends,
-            block(
-                (back_foot, leg_front),
-                (SEAT_HEIGHT - SLAT_THICK - rail, SEAT_HEIGHT - SLAT_THICK),
-                (z.0 + 0.005 / 0.35, z.1 - 0.005 / 0.35),
-            ),
-        );
-        for x in [leg_front + 0.02 / 0.35, back_foot] {
             add(
-                &mut ends,
-                block(
-                    (x - 0.05 / 0.35, x + 0.05 / 0.35),
-                    (0.0, 0.01 / 0.35),
-                    (z.0 - 0.02 / 0.35, z.1 + 0.02 / 0.35),
+                frames,
+                profile::sweep(&section, &line, &how).unwrap_or_default(),
+            );
+        };
+        cast(&rail, &mut frames);
+        cast(&smooth(&metres(&BACK_LEG), 5), &mut frames);
+        let front = if end {
+            smooth(&metres(&ARM_AND_FRONT_LEG), 5)
+        } else {
+            // The middle frame has a plain front leg, no arm.
+            smooth(&metres(&ARM_AND_FRONT_LEG[7..]), 5)
+        };
+        cast(&front, &mut frames);
+        if end {
+            cast(&smooth(&metres(&BRACE), 5), &mut frames);
+        }
+        // A flared foot under each leg.
+        for foot in [ARM_AND_FRONT_LEG[12], BACK_LEG[4]] {
+            let foot = DVec2::new(foot.0, 0.0) / 0.35;
+            add(
+                &mut frames,
+                crate::road_props::cuboid(
+                    seat.at(foot.x, 0.006 / 0.35, z),
+                    [seat.right, DVec3::Y, -seat.way],
+                    [0.045 / 0.35, 0.006 / 0.35, 0.03 / 0.35],
                 ),
             );
         }
     }
-    (slats, ends)
+    (slats, frames)
 }
 
-/// `points` with each corner bent round an arc of `radius` (less where
-/// a stretch is too short), in steps small enough that a tube swept along
-/// it is shaded smooth round the bend.
-fn fillet(points: &[(f64, f64)], radius: f64) -> Vec<DVec2> {
-    const STEPS: usize = 12;
-    let points: Vec<DVec2> = points.iter().map(|&(x, y)| DVec2::new(x, y)).collect();
-    let mut out = Vec::with_capacity(points.len() * (STEPS + 1));
-    for (k, &corner) in points.iter().enumerate() {
-        if k == 0 || k + 1 == points.len() {
-            out.push(corner);
-            continue;
-        }
-        let (before, after) = (points[k - 1], points[k + 1]);
-        let (d0, d1) = ((corner - before).normalize(), (after - corner).normalize());
-        let turn = d0.angle_to(d1);
-        if turn.abs() < 1e-3 {
-            out.push(corner);
-            continue;
-        }
-        let half = (turn.abs() / 2.0).tan();
-        let back = (radius * half)
-            .min(corner.distance(before) / 2.0)
-            .min(corner.distance(after) / 2.0);
-        let (start, end) = (corner - d0 * back, corner + d1 * back);
-        // A quadratic Bezier from the bend's start to its end, its control
-        // at the corner: close to the arc and tangent to both stretches.
-        for i in 0..=STEPS {
-            let t = i as f64 / STEPS as f64;
-            out.push(start * (1.0 - t) * (1.0 - t) + corner * 2.0 * t * (1.0 - t) + end * t * t);
+/// A smooth line through `points` (Catmull-Rom), `steps` stretches
+/// between each two.
+fn smooth(points: &[DVec2], steps: usize) -> Vec<DVec2> {
+    let n = points.len();
+    if n < 3 {
+        return points.to_vec();
+    }
+    let get = |k: isize| points[k.clamp(0, n as isize - 1) as usize];
+    let mut out = Vec::with_capacity((n - 1) * steps + 1);
+    for k in 0..n - 1 {
+        let (p0, p1, p2, p3) = (
+            get(k as isize - 1),
+            get(k as isize),
+            get(k as isize + 1),
+            get(k as isize + 2),
+        );
+        for i in 0..steps {
+            let t = i as f64 / steps as f64;
+            let (t2, t3) = (t * t, t * t * t);
+            out.push(
+                (p1 * 2.0
+                    + (p2 - p0) * t
+                    + (p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3) * t2
+                    + (p1 * 3.0 - p0 - p2 * 3.0 + p3) * t3)
+                    * 0.5,
+            );
         }
     }
+    out.push(points[n - 1]);
     out
 }
 
