@@ -1,7 +1,8 @@
 //! Highway lighting at real sizes: the cobra-head streetlight (a tapered
-//! round galvanized pole 9.1 m tall on an anchor-bolted base plate and a
-//! concrete foundation, an upswept arm, and a cobra-head luminaire with a
-//! flat lens) and the high mast (a 16-sided tapered mast 30 m tall with a
+//! round galvanized pole 9.1 m tall on an anchor-bolted base plate, under
+//! a tapered base cover or bare, on a round concrete foundation; a trussed
+//! bracket arm; and a rounded light grey cobra-head luminaire with a flat
+//! lens) and the high mast (a 16-sided tapered mast 30 m tall with a
 //! ring of six floodlights at its head). Sizes in millimetres; a unit is
 //! 0.35 m.
 
