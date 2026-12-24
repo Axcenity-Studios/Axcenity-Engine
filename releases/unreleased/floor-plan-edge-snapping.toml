@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: corners snap to other parts"
-details = "Wall corners drawn or dragged in a floor plan now snap to the corners and edges of the parts around the plan, seen from above, so a house lines up with a road, a fence or a slab you already placed. The edge it snaps to is drawn while you draw."
-features = ["editor.floor-plans"]
-prs = [1037]

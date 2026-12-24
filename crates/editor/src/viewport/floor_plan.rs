@@ -44,7 +44,6 @@ const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
-const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
@@ -153,10 +152,6 @@ pub enum PlanAction {
 pub enum SnapKind {
     Corner,
     Wall(InstanceId),
-    /// A corner of a part's outline seen from above (edge snapping).
-    PartCorner,
-    /// On a part's outline edge, seen from above, on the plan.
-    PartEdge([Vec2; 2]),
     Grid,
     Free,
 }
@@ -210,10 +205,6 @@ pub struct PlanInput {
     /// The shape of stairs the Stairs tool makes, and which way they turn.
     pub stair_shape: StairShape,
     pub stair_turn_left: bool,
-    /// The outlines of the parts round the plan seen from above, on the
-    /// plan, for corners to snap to (edge snapping), worked out each frame
-    /// the mouse is over the view.
-    part_lines: Vec<[Vec2; 2]>,
 }
 
 impl Default for PlanInput {
@@ -232,60 +223,8 @@ impl Default for PlanInput {
                 .map(|kind| Preset::of_kind(kind).next().map_or(0, |(i, _)| i)),
             stair_shape: StairShape::Straight,
             stair_turn_left: true,
-            part_lines: Vec::new(),
         }
     }
-}
-
-/// How far above and below a plan's ground a part may reach and still be
-/// snapped to: parts standing round the house, not the sky's.
-const PART_REACH: f32 = 2.0;
-
-/// The outlines seen from above of the parts standing on or across
-/// `plan`'s ground near it (within its walls' height), on the plan: every
-/// edge of their boxes that isn't upright. The parts the plan (and any
-/// level above) made are left out.
-pub fn part_lines(world: &World, plan_id: InstanceId, plan: &Plan) -> Vec<[Vec2; 2]> {
-    let mut root = plan_id;
-    while let Some(parent) = world
-        .get(root)
-        .and_then(|i| i.parent())
-        .filter(|&p| world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
-    {
-        root = parent;
-    }
-    let own: std::collections::HashSet<InstanceId> = world.descendants(root).into_iter().collect();
-    let ground = plan.settings.origin.y;
-    let (low, high) = (
-        ground - PART_REACH,
-        ground + plan.settings.wall_height + PART_REACH,
-    );
-    let mut lines = Vec::new();
-    for obstacle in crate::snapping::obstacles(world, &[]) {
-        if !obstacle.visible || own.contains(&obstacle.id) {
-            continue;
-        }
-        let edges = obstacle.obb.edges();
-        let (bottom, top) = edges
-            .iter()
-            .flatten()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(b, t), p| {
-                (b.min(p.y), t.max(p.y))
-            });
-        if top < low || bottom > high {
-            continue;
-        }
-        for [a, b] in edges {
-            let (a, b) = (plan.to_plan(a), plan.to_plan(b));
-            if a.distance(b) > 0.05 {
-                lines.push([a, b]);
-            }
-        }
-        if lines.len() > 20_000 {
-            break;
-        }
-    }
-    lines
 }
 
 /// Where `ray` meets the plan's ground, on the plan.
@@ -390,54 +329,6 @@ impl PlanInput {
             .map(|(_, at)| at)
     }
 
-    /// The corner of a part's outline (seen from above, on the plan's
-    /// ground) under `pointer`.
-    fn part_corner_under(&self, screen: &Screen, plan: &Plan, pointer: egui::Pos2) -> Option<Vec2> {
-        self.part_lines
-            .iter()
-            .flatten()
-            .filter_map(|&at| {
-                let away = screen.point(plan.to_world(at, 0.0))?.distance(pointer);
-                (away <= CORNER_POINTS).then_some((away, at))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, at)| at)
-    }
-
-    /// The point on a part's outline edge nearest `ground` (the plan point
-    /// under the mouse), if the edge is within `WALL_POINTS` of it on
-    /// screen, on the grid along the edge; and the edge.
-    fn part_edge_under(
-        &self,
-        screen: &Screen,
-        plan: &Plan,
-        ground: Vec2,
-    ) -> Option<(Vec2, [Vec2; 2])> {
-        // How many units a point on screen is, here on the ground.
-        let here = screen.point(plan.to_world(ground, 0.0))?;
-        let step = [Vec2::X, Vec2::Y]
-            .into_iter()
-            .filter_map(|d| screen.point(plan.to_world(ground + d, 0.0)))
-            .map(|p| p.distance(here))
-            .fold(0.0f32, f32::max);
-        if step < 1e-3 {
-            return None;
-        }
-        let lift = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
-        let edges: Vec<[Vec3; 2]> = self
-            .part_lines
-            .iter()
-            .map(|&[a, b]| [lift(a), lift(b)])
-            .collect();
-        let reach = WALL_POINTS / step;
-        let (at, [a, b]) = crate::snapping::edges::onto_edge(lift(ground), &edges, reach)?;
-        let (a, b) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
-        // Along the edge on the grid, from its start.
-        let length = a.distance(b);
-        let along = round_to(Vec2::new(at.x, at.z).distance(a), self.grid).clamp(0.0, length);
-        Some((a + (b - a) / length.max(1e-6) * along, [a, b]))
-    }
-
     /// The wall of `plan` whose line is under `pointer`, and the point on
     /// it nearest, leaving out the walls in `skip`.
     fn wall_under(
@@ -492,23 +383,11 @@ impl PlanInput {
                 kind: SnapKind::Free,
             });
         }
-        if let Some(at) = self.part_corner_under(screen, plan, pointer) {
-            return Some(Snapped {
-                at,
-                kind: SnapKind::PartCorner,
-            });
-        }
         let walls: Vec<InstanceId> = skip.iter().map(|(id, _)| *id).collect();
         if let Some((wall, at)) = self.wall_under(screen, plan, pointer, &walls) {
             return Some(Snapped {
                 at,
                 kind: SnapKind::Wall(wall),
-            });
-        }
-        if let Some((at, edge)) = self.part_edge_under(screen, plan, ground) {
-            return Some(Snapped {
-                at,
-                kind: SnapKind::PartEdge(edge),
             });
         }
         if let Some(from) = from {
@@ -586,12 +465,6 @@ impl PlanInput {
         if self.chain.is_some_and(|(id, _)| id != plan_id) {
             self.chain = None;
         }
-        // The parts round the plan, for corners to snap to.
-        self.part_lines = if response.contains_pointer() && self.tool.opening().is_none() {
-            part_lines(world, plan_id, &plan)
-        } else {
-            Vec::new()
-        };
         let (pressed, down, pointer, origin, modifiers) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
@@ -1162,20 +1035,10 @@ pub fn paint(
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
-                SnapKind::Corner | SnapKind::PartCorner => SELECTED_COLOR,
+                SnapKind::Corner => SELECTED_COLOR,
                 SnapKind::Wall(_) => LINE_COLOR,
-                SnapKind::PartEdge(_) => PART_EDGE_COLOR,
                 _ => GHOST_COLOR,
             };
-            // The part's edge it's on, drawn along its length.
-            if let SnapKind::PartEdge([a, b]) = hover.kind
-                && let (Some(a), Some(b)) = (
-                    screen.point(plan.to_world(a, lift)),
-                    screen.point(plan.to_world(b, lift)),
-                )
-            {
-                painter.line_segment([a, b], egui::Stroke::new(2.0, PART_EDGE_COLOR));
-            }
             painter.circle_stroke(at, 7.0, egui::Stroke::new(2.0, color));
             painter.circle_filled(at, 2.5, color);
         }
@@ -1333,40 +1196,6 @@ mod tests {
         };
         assert_eq!(corners[1], Vec2::ZERO);
         assert!(!input.drawing());
-    }
-
-    #[test]
-    fn wall_corners_snap_to_the_corners_and_edges_of_parts_beside_the_plan() {
-        let (ctx, mut world, plan) = setup();
-        // A slab 12 x 12 standing off the grid: its outline from (3.3, 5.4)
-        // to (15.3, 17.4) seen from above.
-        let part = world.create(ClassName::Part).unwrap();
-        for (name, value) in [
-            ("Position", axcenity_core::Vector3::new(9.3, 1.0, 11.4)),
-            ("Size", axcenity_core::Vector3::new(12.0, 2.0, 12.0)),
-        ] {
-            world
-                .set_property(part, name, Value::Vector3(value))
-                .unwrap();
-        }
-        world.set_parent(part, Some(world.workspace())).unwrap();
-        let mut input = PlanInput {
-            tool: PlanTool::Wall,
-            ..PlanInput::default()
-        };
-        assert!(click(&ctx, &mut input, &world, plan, (3.35, 5.45)).is_empty());
-        let made = click(&ctx, &mut input, &world, plan, (15.35, 11.0));
-        let [PlanAction::AddWalls { corners, .. }] = made.as_slice() else {
-            panic!("{made:?}");
-        };
-        // On the slab's corner, then on its far side (on the grid along
-        // it, from its corner).
-        assert!(
-            corners[0].distance(Vec2::new(3.3, 5.4)) < 1e-3,
-            "{corners:?}"
-        );
-        assert!((corners[1].x - 15.3).abs() < 1e-3, "{corners:?}");
-        assert!((corners[1].y - 11.4).abs() < 1e-3, "{corners:?}");
     }
 
     #[test]
