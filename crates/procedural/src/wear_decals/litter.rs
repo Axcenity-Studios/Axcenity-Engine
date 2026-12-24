@@ -9,7 +9,7 @@ use glam::Vec2;
 use super::canvas::{Canvas, GroundKind, Grounds, fbm, smooth, srgb};
 use super::shapes::{
     Stone, can, leaf, leaf_palette, scatter_stones, scrap, shards, stone, stone_palette, twig,
-    tyre_shred,
+    tyre_shred, weathered,
 };
 use crate::rng::Rng;
 
@@ -158,14 +158,14 @@ pub(super) fn vehicle_debris(canvas: &mut Canvas, grounds: &Grounds) {
             srgb(180, 40, 30)
         };
         let spread = rng.range(0.2, 0.5);
-        shards(canvas, &mut rng, at, spread * 0.7, tint * 0.6);
+        shards(canvas, &mut rng, at, spread * 0.7, weathered(tint) * 0.7);
     }
     // Broken plastic: bits of trim, a lamp's lens.
     let plastic = [
         srgb(20, 20, 22),
         srgb(30, 30, 34),
-        srgb(170, 30, 25),
-        srgb(220, 120, 20),
+        weathered(srgb(170, 30, 25)),
+        weathered(srgb(220, 120, 20)),
         srgb(120, 120, 120),
     ];
     for _ in 0..6 + rng.below(10) {
@@ -370,11 +370,11 @@ pub(super) fn curb_litter(canvas: &mut Canvas, grounds: &Grounds) {
             stretch: if butt { 3.5 } else { 1.0 },
             height: if butt { 0.004 } else { 0.003 },
             color: if butt {
-                if rng.unit() < 0.5 {
+                weathered(if rng.unit() < 0.5 {
                     srgb(210, 200, 180)
                 } else {
                     srgb(190, 120, 60)
-                }
+                })
             } else {
                 srgb(170, 170, 175) * rng.range(0.5, 1.1)
             },

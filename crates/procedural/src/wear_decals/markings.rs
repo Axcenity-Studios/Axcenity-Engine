@@ -247,6 +247,8 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
         let offset = if set == 0 { 0.0 } else { rng.range(0.15, 0.35) };
         let dark = if set == 0 { 1.0 } else { 0.6 };
         for wheel in [-0.5, 0.5] {
+            // Each tyre locks and stops a little apart from the other.
+            let (start, end) = (start + rng.range(-0.2, 0.2), end + rng.range(-0.15, 0.1));
             let path: Vec<(Vec2, f32)> = (0..=120)
                 .map(|k| {
                     let t = k as f32 / 120.0;
@@ -256,8 +258,10 @@ pub(super) fn skid_marks(canvas: &mut Canvas, grounds: &Grounds) {
                         + swerve * smooth(0.2, 1.0, t)
                         + bend * (PI * t).sin()
                         + offset;
-                    // Faint as the tyres lock, darkest as the car slows.
-                    let darkness = smooth(0.0, 0.25, t) * (0.6 + 0.4 * t) * smooth(1.0, 0.96, t);
+                    // Faint as the tyres lock, darkest as the car slows,
+                    // fading out where it stopped rather than cut off.
+                    let darkness =
+                        smooth(0.0, 0.35, t).powf(1.5) * (0.6 + 0.4 * t) * smooth(1.0, 0.86, t);
                     (Vec2::new(x, y), darkness)
                 })
                 .collect();
@@ -313,7 +317,7 @@ pub(super) fn burnout(canvas: &mut Canvas, grounds: &Grounds) {
                 let p = c
                     + drift * t
                     + Vec2::new(local.x * co - local.y * s, local.x * s + local.y * co);
-                (p, smooth(0.0, 0.08, t) * smooth(1.0, 0.85, t))
+                (p, smooth(0.0, 0.2, t) * smooth(1.0, 0.8, t))
             })
             .collect();
         let half = rng.range(0.09, 0.13);
