@@ -189,7 +189,7 @@ fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
         let folder = std::path::PathBuf::from(folder);
         crate::snapshot::snapshot(
             &folder.join("roads-panel.png"),
-            egui::vec2(260.0, 720.0),
+            egui::vec2(260.0, 1000.0),
             vec![Vec::new(); 3],
             |ui| {
                 egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
@@ -397,5 +397,85 @@ fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
                 egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
             },
         );
+    }
+}
+
+#[test]
+fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photographs() {
+    let folder = super::tests::copy_of_example("part", "road-surfaces");
+    let mut app = EditorApp::new(Some(&folder));
+    let mut z = -60.0;
+    let mut drawn = Vec::new();
+    for kind in [
+        PathPreset::Highway,
+        PathPreset::CobblestoneStreet,
+        PathPreset::Alley,
+        PathPreset::Boardwalk,
+    ] {
+        let points = [Vec3::new(-60.0, 0.0, z), Vec3::new(60.0, 0.0, z)];
+        let path = app.draw_road(kind, &points).unwrap();
+        assert_eq!(PathPreset::of(app.world.get(path).unwrap()), Some(kind));
+        drawn.push((kind, path));
+        z += 40.0;
+    }
+    app.generate_frame();
+    let pieces = |path: InstanceId| -> Vec<String> {
+        app.world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    let variant = |path: InstanceId| {
+        app.world
+            .get(path)
+            .unwrap()
+            .property("SurfaceMaterialVariant")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    for (kind, path) in drawn {
+        let names = pieces(path);
+        assert!(names.iter().any(|n| n == "Surface"), "{kind:?}: {names:?}");
+        match kind {
+            PathPreset::Highway => {
+                assert!(names.iter().any(|n| n == "MedianBarrier"), "{names:?}");
+                assert_eq!(variant(path), super::roads::ASPHALT_MATERIAL);
+            }
+            PathPreset::CobblestoneStreet => {
+                let file = variant(path);
+                assert_eq!(file, super::roads::COBBLESTONE_MATERIAL);
+                // The material file and its photographs, in the project,
+                // turned so the rows of stones run across the road.
+                let text = std::fs::read_to_string(folder.join(&file)).unwrap();
+                assert!(text.contains("cobblestone_color.jpg"), "{text}");
+                assert!(text.contains("\"rotation\": 90"), "{text}");
+                for map in ["color", "normal", "rough_ao"] {
+                    let map = format!("assets/roads/textures/cobblestone_{map}.jpg");
+                    assert!(folder.join(&map).is_file(), "{map}");
+                }
+                let surface = app
+                    .world
+                    .get(path)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .copied()
+                    .find(|&id| app.world.get(id).unwrap().name() == "Surface")
+                    .unwrap();
+                assert_eq!(
+                    app.world.get(surface).unwrap().property("MaterialVariant"),
+                    Some(&Value::String(file))
+                );
+            }
+            PathPreset::Boardwalk => {
+                assert!(names.iter().any(|n| n == "Boards"), "{names:?}");
+                assert_eq!(variant(path), "");
+            }
+            _ => assert_eq!(variant(path), ""),
+        }
     }
 }
