@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "More fallen sticks and bark on the taiga floor"
 details = "The Taiga Forest biome now lays its own fallen twigs, sticks and branches, twice as thick as under broadleaf trees and gathered in patches, and more flakes of pine bark."
 features = ["terrain.studio"]
-prs = []
+prs = [1348]
