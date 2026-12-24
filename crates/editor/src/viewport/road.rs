@@ -19,11 +19,19 @@
 //! in Settings), its slope and its turn. A leg steeper than the kind of
 //! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
 //! red with the reason on the card, and a click there puts no point.
+//!
+//! The Roads panel picks how it draws (`road_draw.rs`): a line of clicks,
+//! curves (a click for where each stretch bends towards, then one for its
+//! end), freehand (drag; letting go finishes) or a grid of streets
+//! between two corners. The next point snaps to a road's end, then its
+//! middle (a junction in one click), then a nearby road's heading, then
+//! whole turns, each as the panel's Snap to boxes allow.
 
 use axcenity_core::World;
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui::{self, Color32, Stroke};
 
+use super::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps, Snapped};
 use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
@@ -138,9 +146,34 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
 pub enum RoadAction {
     /// A road through these points (two or more), in the world.
     Finish(Vec<Vec3>),
+    /// A grid of streets: a ring round it and the streets across it.
+    Grid(Vec<road_draw::Street>),
     /// Escape with nothing drawn: put the tool away.
     Stop,
 }
+
+/// How the road is being drawn this frame: what its kind allows, the
+/// mode and snaps picked in the Roads panel, and the roads already there.
+#[derive(Clone, Copy, Debug)]
+pub struct RoadDrawing<'a> {
+    pub limits: RoadLimits,
+    pub mode: DrawMode,
+    pub snaps: RoadSnaps,
+    /// About how far apart a grid's streets are (units).
+    pub block: f32,
+    pub roads: &'a [NearbyRoad],
+}
+
+/// Units between the points a curve stretch is laid through.
+const CURVE_STEP: f32 = 10.0;
+/// Units the mouse moves while drawing freehand before the next point.
+const FREE_STEP: f32 = 6.0;
+/// Units between the points a grid's street is laid through, so each
+/// follows the ground; its ring's are closer, about as far apart as
+/// those of its rounded corners, so the curve through them doesn't
+/// swing wide where a corner meets a side.
+const GRID_STEP: f32 = 30.0;
+const RING_STEP: f32 = 8.0;
 
 /// The road being drawn and where the next point would go.
 #[derive(Default)]
@@ -152,6 +185,12 @@ pub struct RoadToolInput {
     pub typed: String,
     /// Why the leg to `hover` can't be drawn, if it can't.
     pub blocked: Option<Blocked>,
+    /// What `hover` snapped to, if anything.
+    pub snapped: Option<Snapped>,
+    /// Drawing curves: where the stretch being drawn bends towards.
+    pub bend: Option<Vec3>,
+    /// The mode the points so far were drawn in: changing it starts again.
+    pub mode: DrawMode,
 }
 
 impl RoadToolInput {
@@ -160,8 +199,83 @@ impl RoadToolInput {
         *self = Self::default();
     }
 
-    /// The Draw Road tool's input: hover, clicks and keys. `step` is the
-    /// Rotate snap in degrees (0 when it's off); `limits` are the road's.
+    /// Where the mouse puts the next point: on a road or its end, then
+    /// beside a road, then at a whole turn, as `drawing`'s snaps allow
+    /// (Shift draws freely).
+    fn place(
+        &self,
+        world: &World,
+        at: Vec3,
+        free: bool,
+        step: f32,
+        drawing: &RoadDrawing,
+    ) -> (Vec3, Option<Snapped>) {
+        if let Some((point, kind)) = road_draw::snap_to_roads(at, drawing.roads, drawing.snaps) {
+            return (point, Some(kind));
+        }
+        if free || matches!(drawing.mode, DrawMode::Free | DrawMode::Grid) {
+            return (at, None);
+        }
+        // A curve's heading is its bend's.
+        let from = self.bend.or(self.points.last().copied());
+        if let Some(from) = from
+            && drawing.snaps.parallel
+        {
+            let way = Vec2::new(at.x - from.x, at.z - from.z);
+            if let Some(heading) = road_draw::parallel_heading(from, way, drawing.roads) {
+                let to = Vec2::new(from.x, from.z) + heading * way.length();
+                return (on_ground(world, to, at.y), Some(Snapped::Parallel));
+            }
+        }
+        if drawing.snaps.angles && self.bend.is_none() {
+            (snapped(world, &self.points, at, step), None)
+        } else {
+            (at, None)
+        }
+    }
+
+    /// The points a click at `at` adds while drawing curves: the stretch
+    /// from the last point bending towards `bend`, on the ground.
+    fn curve_to(&self, world: &World, bend: Vec3, at: Vec3) -> Vec<Vec3> {
+        let Some(&last) = self.points.last() else {
+            return vec![at];
+        };
+        let mut points: Vec<Vec3> = road_draw::curve_points(last, bend, at, CURVE_STEP)
+            .into_iter()
+            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+            .collect();
+        if let Some(end) = points.last_mut() {
+            *end = at;
+        }
+        points
+    }
+
+    /// Why the next stretch to `hover` can't be drawn, in this mode.
+    fn why_not(&self, world: &World, hover: Vec3, limits: RoadLimits) -> Option<Blocked> {
+        match (self.mode, self.bend) {
+            (DrawMode::Line, _) | (DrawMode::Curve, None) => blocked(&self.points, hover, limits),
+            (DrawMode::Curve, Some(bend)) => {
+                // Its first leg turns from the leg before; each leg climbs.
+                let mut legs = self.points.clone();
+                if let Some(turn) =
+                    blocked(&legs, bend, limits).filter(|b| matches!(b, Blocked::Sharp { .. }))
+                {
+                    return Some(turn);
+                }
+                for point in self.curve_to(world, bend, hover) {
+                    if let Some(steep @ Blocked::Steep { .. }) = blocked(&legs, point, limits) {
+                        return Some(steep);
+                    }
+                    legs.push(point);
+                }
+                None
+            }
+            (DrawMode::Free | DrawMode::Grid, _) => None,
+        }
+    }
+
+    /// The Draw Road tool's input: hover, clicks, drags and keys. `step`
+    /// is the Rotate snap in degrees (0 when it's off).
     pub fn input(
         &mut self,
         ui: &egui::Ui,
@@ -169,27 +283,27 @@ impl RoadToolInput {
         screen: &Screen,
         world: &World,
         step: f32,
-        limits: RoadLimits,
+        drawing: RoadDrawing,
     ) -> Option<RoadAction> {
+        if self.mode != drawing.mode {
+            self.stop();
+            self.mode = drawing.mode;
+        }
         let step = if step > 0.0 { step } else { TURN_STEP };
         let (pointer, free) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers.shift));
-        self.hover = pointer
+        let raw = pointer
             .filter(|_| response.contains_pointer())
-            .and_then(|pointer| surface_point(world, screen.ray(pointer)))
-            .map(|at| {
-                if free {
-                    at
-                } else {
-                    snapped(world, &self.points, at, step)
-                }
-            });
+            .and_then(|pointer| surface_point(world, screen.ray(pointer)));
+        let placed = raw.map(|at| self.place(world, at, free, step, &drawing));
+        self.hover = placed.map(|(at, _)| at);
+        self.snapped = placed.and_then(|(_, kind)| kind);
         self.blocked = self
             .hover
-            .and_then(|hover| blocked(&self.points, hover, limits));
+            .and_then(|hover| self.why_not(world, hover, drawing.limits));
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
-        if !self.points.is_empty() {
+        if !self.points.is_empty() && self.mode == DrawMode::Line {
             typed_line::take_typing(ui, &mut self.typed);
         }
         let mut typed = None;
@@ -225,9 +339,10 @@ impl RoadToolInput {
                 return Some(RoadAction::Stop);
             }
             self.stop();
+            self.mode = drawing.mode;
             return None;
         }
-        if back {
+        if back && self.bend.take().is_none() {
             self.points.pop();
         }
         if let (Some(line), Some(&last)) = (typed, self.points.last()) {
@@ -237,32 +352,118 @@ impl RoadToolInput {
             let way = line.direction(reference(&self.points), toward);
             let at = Vec2::new(last.x, last.z) + way * line.length;
             let next = on_ground(world, at, last.y);
-            if blocked(&self.points, next, limits).is_none() {
+            if blocked(&self.points, next, drawing.limits).is_none() {
                 self.points.push(next);
             }
         }
         let alt = ui.input(|input| input.modifiers.alt);
-        if response.clicked()
-            && !alt
-            && let Some(at) = self.hover
-        {
-            // A click on the last point again (a double-click's second
-            // click) finishes instead of doubling it.
-            let again = self
-                .points
-                .last()
-                .is_some_and(|last| last.distance(at) < 0.5);
-            if !again && self.blocked.is_none() {
-                self.points.push(at);
+        match self.mode {
+            DrawMode::Free => {
+                if !alt && let Some(at) = self.hover {
+                    if response.drag_started() {
+                        self.points = vec![at];
+                    } else if response.dragged()
+                        && self.points.last().is_some_and(|last| {
+                            Vec2::new(at.x - last.x, at.z - last.z).length() >= FREE_STEP
+                        })
+                    {
+                        self.points.push(at);
+                    }
+                }
+                if response.drag_stopped() {
+                    if let Some(at) = self.hover
+                        && self
+                            .points
+                            .last()
+                            .is_some_and(|last| last.distance(at) > 0.5)
+                    {
+                        self.points.push(at);
+                    }
+                    finish = true;
+                }
             }
-        }
-        if response.double_clicked() && !alt {
-            finish = true;
+            DrawMode::Grid => {
+                if response.clicked()
+                    && !alt
+                    && let Some(at) = self.hover
+                {
+                    match self.points.first().copied() {
+                        None => self.points.push(at),
+                        Some(corner) => {
+                            let streets: Vec<road_draw::Street> = road_draw::grid_streets(
+                                corner,
+                                at,
+                                drawing.block,
+                                drawing.limits.width / 2.0,
+                            )
+                            .into_iter()
+                            .map(|street| road_draw::Street {
+                                points: road_draw::filled(
+                                    &street.points,
+                                    if street.closed { RING_STEP } else { GRID_STEP },
+                                    street.closed,
+                                )
+                                .into_iter()
+                                .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+                                .collect(),
+                                closed: street.closed,
+                            })
+                            .collect();
+                            self.stop();
+                            self.mode = drawing.mode;
+                            if !streets.is_empty() {
+                                return Some(RoadAction::Grid(streets));
+                            }
+                        }
+                    }
+                }
+                // A grid is finished by its second corner.
+                finish = false;
+            }
+            DrawMode::Line | DrawMode::Curve => {
+                if response.clicked()
+                    && !alt
+                    && let Some(at) = self.hover
+                {
+                    // A click on the last point again (a double-click's
+                    // second click) finishes instead of doubling it.
+                    let again = self
+                        .points
+                        .last()
+                        .is_some_and(|last| last.distance(at) < 0.5);
+                    if !again && self.blocked.is_none() {
+                        match (self.mode, self.bend) {
+                            (DrawMode::Curve, None) if !self.points.is_empty() => {
+                                self.bend = Some(at);
+                            }
+                            (DrawMode::Curve, Some(bend)) => {
+                                // A click on the bend again is a straight
+                                // stretch to it.
+                                if bend.distance(at) < 0.5 {
+                                    self.points.push(at);
+                                } else {
+                                    let more = self.curve_to(world, bend, at);
+                                    self.points.extend(more);
+                                }
+                                self.bend = None;
+                            }
+                            _ => self.points.push(at),
+                        }
+                    }
+                }
+                if response.double_clicked() && !alt {
+                    finish = true;
+                }
+            }
         }
         if finish && self.points.len() >= 2 {
             let points = std::mem::take(&mut self.points);
             self.stop();
+            self.mode = drawing.mode;
             return Some(RoadAction::Finish(points));
+        }
+        if finish && self.mode == DrawMode::Free {
+            self.points.clear();
         }
         None
     }
@@ -329,15 +530,46 @@ fn reference(points: &[Vec3]) -> Vec2 {
 /// Draws the road being drawn: its points, its line (on to the mouse) and
 /// its strip `width` units wide, and the card with the next leg's length,
 /// slope and turn (red, with the reason, where it can't go).
-pub fn paint(painter: &egui::Painter, screen: &Screen, input: &RoadToolInput, width: f32) {
+pub fn paint(
+    painter: &egui::Painter,
+    screen: &Screen,
+    input: &RoadToolInput,
+    drawing: &RoadDrawing,
+) {
+    let width = drawing.limits.width;
+    if input.mode == DrawMode::Grid {
+        paint_grid(painter, screen, input, drawing);
+        return;
+    }
     let mut line: Vec<Vec3> = input.points.clone();
     if let Some(hover) = input.hover {
-        line.push(hover);
+        match (input.bend, input.points.last()) {
+            (Some(bend), Some(&last)) => {
+                line.extend(road_draw::curve_points(last, bend, hover, CURVE_STEP));
+            }
+            _ if input.mode == DrawMode::Free && input.points.is_empty() => {}
+            _ => line.push(hover),
+        }
     }
-    let legs = line.len().saturating_sub(1);
+    if let Some(at) = input.bend.and_then(|bend| screen.point(bend)) {
+        painter.circle_stroke(at, 5.0, Stroke::new(1.5, LINE_COLOR));
+        if let Some(from) = input.points.last().and_then(|&p| screen.point(p)) {
+            painter.add(egui::Shape::dashed_line(
+                &[from, at],
+                Stroke::new(1.0, EDGE_COLOR),
+                4.0,
+                4.0,
+            ));
+        }
+    }
+    if let (Some(kind), Some(at)) = (input.snapped, input.hover.and_then(|h| screen.point(h))) {
+        paint_snap_mark(painter, at, kind);
+    }
+    // The legs past the points placed are the ones the mouse would add.
+    let placed = input.points.len().saturating_sub(1);
     for (i, pair) in line.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let red = input.blocked.is_some() && i + 1 == legs && input.hover.is_some();
+        let red = input.blocked.is_some() && i >= placed && input.hover.is_some();
         let (line_color, edge_color) = if red {
             (BLOCKED_COLOR, BLOCKED_EDGE)
         } else {
@@ -370,13 +602,113 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &RoadToolInput, wi
         return;
     };
     let text = card_text(input, last, hover);
+    paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// A grid's outline and streets from its first corner to the mouse.
+fn paint_grid(
+    painter: &egui::Painter,
+    screen: &Screen,
+    input: &RoadToolInput,
+    drawing: &RoadDrawing,
+) {
+    let Some(hover) = input.hover else {
+        return;
+    };
+    let Some(&corner) = input.points.first() else {
+        if let Some(at) = screen.point(hover) {
+            painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
+        }
+        return;
+    };
+    let lines = road_draw::grid_streets(corner, hover, drawing.block, drawing.limits.width / 2.0);
+    // Each street's line, a little above the higher corner so it shows
+    // over the ground.
+    let y = corner.y.max(hover.y) + 0.2;
+    for street in &lines {
+        let mut points: Vec<egui::Pos2> = street
+            .points
+            .iter()
+            .filter_map(|p| screen.point(Vec3::new(p.x, y, p.z)))
+            .collect();
+        if points.len() != street.points.len() {
+            continue;
+        }
+        if street.closed
+            && let Some(&first) = points.first()
+        {
+            points.push(first);
+        }
+        painter.add(egui::Shape::line(points, Stroke::new(3.0, LINE_COLOR)));
+    }
+    let streets = lines.len();
+    let (low, high) = (corner.min(hover), corner.max(hover));
+    let size = Vec2::new(high.x - low.x, high.z - low.z);
+    let Some(at) = screen.point(corner.lerp(hover, 0.5)) else {
+        return;
+    };
+    let (across, along) = (
+        axcenity_editor_kit::lengths::text(f64::from(size.x)),
+        axcenity_editor_kit::lengths::text(f64::from(size.y)),
+    );
+    let text = axcenity_locale::tr_args(
+        "{streets} streets, {across} by {along}",
+        &[
+            ("streets", &streets),
+            ("across", &across),
+            ("along", &along),
+        ],
+    );
+    paint_card(painter, at, text, false);
+}
+
+/// The small mark at the mouse saying what it snapped to.
+fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped) {
+    let stroke = Stroke::new(2.0, Color32::WHITE);
+    match kind {
+        // A square on an end, a diamond on a road's middle.
+        Snapped::End => {
+            painter.rect_stroke(
+                egui::Rect::from_center_size(at, egui::vec2(12.0, 12.0)),
+                0.0,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        Snapped::Road => {
+            let r = 8.0;
+            let points = vec![
+                at + egui::vec2(0.0, -r),
+                at + egui::vec2(r, 0.0),
+                at + egui::vec2(0.0, r),
+                at + egui::vec2(-r, 0.0),
+            ];
+            painter.add(egui::Shape::closed_line(points, stroke));
+        }
+        // Two short lines, side by side.
+        Snapped::Parallel => {
+            for dx in [-3.0, 3.0] {
+                painter.line_segment(
+                    [
+                        at + egui::vec2(dx - 3.0, 9.0),
+                        at + egui::vec2(dx + 3.0, -9.0),
+                    ],
+                    stroke,
+                );
+            }
+        }
+    }
+}
+
+/// A card of `text` just above `at`, red when the stretch can't go there.
+fn paint_card(painter: &egui::Painter, at: egui::Pos2, text: String, red: bool) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
     let rect = egui::Rect::from_center_size(
         at - egui::vec2(0.0, 14.0 + galley.size().y / 2.0),
         galley.size() + egui::vec2(10.0, 6.0),
     );
-    let fill = if input.blocked.is_some() {
+    let fill = if red {
         Color32::from_rgba_unmultiplied(120, 20, 16, 220)
     } else {
         Color32::from_black_alpha(170)
@@ -470,6 +802,7 @@ mod tests {
                 hover: Some(Vec3::new(40.0, 3.0, 0.0)),
                 typed: String::new(),
                 blocked: Some(steep),
+                ..RoadToolInput::default()
             };
             let card = axcenity_editor_kit::lengths::showing(
                 axcenity_core::units::LengthUnit::Units,

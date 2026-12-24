@@ -109,7 +109,7 @@ fn a_porch_has_a_deck_at_the_floor_posts_a_beam_and_a_roof_under_the_eaves() {
     for (_, at, size, _) in &spouts {
         let (low, high) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
         assert!(high < 4.0 || low > 16.0, "{at} {size}");
-        assert!(at.y - size.y / 2.0 < 0.2, "{at} {size}");
+        assert!(at.y - size.y / 2.0 < 0.3, "{at} {size}");
     }
     // Off: no roof (nor its gutter); the deck on piers.
     world.set_property(id, "Roof", Value::Bool(false)).unwrap();

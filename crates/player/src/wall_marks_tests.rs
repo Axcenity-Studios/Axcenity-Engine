@@ -329,8 +329,13 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         ("plastic-walls", |_, _, r| *r = 0.5),
         ("no-ray-tracing", |s, _, _| s.ray_tracing = Some(false)),
     ];
-    let scenes: [Scene; 6] = [
+    let scenes: [Scene; 7] = [
         ("open-room", open_room),
+        ("closed-room", || {
+            let camera =
+                FlyCamera::looking_at(Vec3::new(-3.5, 6.0, 3.0), Vec3::new(3.0, 3.0, -3.5));
+            (closed_room(), camera)
+        }),
         ("yard", yard),
         ("attic", || house(false)),
         ("two-windows", || house(true)),
@@ -486,5 +491,77 @@ fn a_small_open_rooms_shade_isnt_black_with_ray_traced_gi() {
     assert!(
         dark_on > dark_off * 0.75,
         "no black patches: {dark_on} against {dark_off}"
+    );
+}
+
+/// `open_room` closed: a ceiling on its walls and no openings, at a fixed
+/// exposure so how dark it is inside can be compared.
+fn closed_room() -> World {
+    let (mut world, _) = open_room();
+    let room = world
+        .descendants(world.workspace())
+        .into_iter()
+        .find(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::PlanRoom)
+        })
+        .unwrap();
+    world
+        .set_property(room, "Ceiling", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(world.lighting(), "AutoExposure", Value::Bool(false))
+        .unwrap();
+    axcenity_procedural::Generators::default()
+        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    world
+}
+
+/// A closed room (no window, no door, a ceiling) stays dark inside with
+/// ray traced GI on: none of the sunlit yard's light bleeds through its
+/// walls or ceiling, and it's no brighter than with GI off, which lights
+/// it with the sky under a roof alone (`SKY_UNDER_ROOF`). The light the
+/// probes doubt goes to the sky only where nothing is over the spot
+/// (Paul, 2026-12-24: "test it in a closed room to make sure there is no
+/// bleed").
+#[test]
+fn a_closed_room_takes_no_light_through_its_walls_with_ray_traced_gi() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let world = closed_room();
+    let camera = FlyCamera::looking_at(Vec3::new(-3.5, 6.0, 3.0), Vec3::new(3.0, 3.0, -3.5));
+    let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
+    let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    let brightest = |pixels: &[u32]| *pixels.iter().max().unwrap();
+    eprintln!(
+        "inside the closed room: mean {} with GI on against {} off; brightest {} against {}",
+        mean(&on),
+        mean(&off),
+        brightest(&on),
+        brightest(&off)
+    );
+    // Values are the sum of a pixel's three channels (0 to 765). In the
+    // software GI path this was 64 on against 68 off, brightest 119
+    // against 131 (2026-12-24); the open room's shade is about 230.
+    assert!(
+        mean(&on) <= mean(&off) * 1.1,
+        "GI brightened the closed room: mean {} against {} off",
+        mean(&on),
+        mean(&off)
+    );
+    assert!(
+        brightest(&on) as f32 <= brightest(&off) as f32 * 1.15,
+        "a spot in the closed room is lit through its walls: {} against {} off",
+        brightest(&on),
+        brightest(&off)
+    );
+    assert!(
+        mean(&on) < 120.0,
+        "the closed room isn't dark: mean {}",
+        mean(&on)
     );
 }

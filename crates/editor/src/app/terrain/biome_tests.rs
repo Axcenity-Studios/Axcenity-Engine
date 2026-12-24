@@ -205,25 +205,78 @@ fn only_built_in_entries_name_plants_and_forest_pieces() {
     assert_eq!(built_in_debris("assets/models/ForestStick.glb"), None);
 }
 
-/// Writes a project with a deciduous forest over its whole terrain, its
-/// rules baked into painted foliage so the player's `shoot_project` draws
-/// them, for looking at by eye. `AXCENITY_BIOME_PROJECT` is the folder it
-/// goes in (`cargo test -p axcenity-editor --bin axcenity-editor
-/// deciduous_forest_project -- --ignored`).
+#[test]
+fn the_taiga_swamp_and_dunes_write_their_ground_and_plants() {
+    crate::app::tests::with_big_stack(taiga_swamp_and_dunes_files);
+}
+
+fn taiga_swamp_and_dunes_files() {
+    use crate::terrain_studio::biomes::{DESERT_DUNES, SWAMP, TAIGA_FOREST};
+    for (preset, ground, textures) in [
+        (TAIGA_FOREST, "Needle Litter", "needle_litter"),
+        (SWAMP, "Swamp Mud", "swamp_mud"),
+        (DESERT_DUNES, "Dune Sand", "dune_sand"),
+    ] {
+        let (mut app, parent, terrain) = app_with_terrain(textures);
+        app.terrain_action(TerrainAction::AddBiome(preset));
+        let biome = biomes(&app.world, terrain)[0];
+        assert_eq!(
+            app.world.get(biome).unwrap().property("GroundLayer"),
+            Some(&Value::String(ground.into())),
+            "{}",
+            preset.name
+        );
+        let rules = scatter_rules(&app.world, terrain);
+        assert_eq!(rules.len(), preset.rules.len(), "{}", preset.name);
+        let folder = app.project.as_ref().unwrap().folder.clone();
+        for &rule in &rules {
+            let Some(Value::String(models)) =
+                app.world.get(rule).unwrap().property("Models").cloned()
+            else {
+                panic!("a rule without models");
+            };
+            for entry in models.split(';') {
+                let path = folder.join(entry.trim());
+                assert!(
+                    path.is_file(),
+                    "{}: {} is missing",
+                    preset.name,
+                    path.display()
+                );
+            }
+        }
+        for file in crate::terrain_studio::ground_texture_files(textures) {
+            assert!(folder.join(&file).is_file(), "{file}");
+        }
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+}
+
+/// Writes a project with one biome over its whole terrain (the Deciduous
+/// Forest, or the one `AXCENITY_BIOME` names), its rules baked into
+/// painted foliage so the player's `shoot_project` draws them, for looking
+/// at by eye. `AXCENITY_BIOME_PROJECT` is the folder it goes in (`cargo
+/// test -p axcenity-editor --bin axcenity-editor deciduous_forest_project
+/// -- --ignored`).
 #[test]
 #[ignore = "writes a project to look at"]
 fn deciduous_forest_project() {
-    crate::app::tests::with_big_stack(write_deciduous_forest_project);
+    crate::app::tests::with_big_stack(write_biome_project);
 }
 
-fn write_deciduous_forest_project() {
-    use crate::terrain_studio::biomes::DECIDUOUS_FOREST;
+fn write_biome_project() {
+    use crate::terrain_studio::biomes::BIOME_PRESETS;
     let Some(parent) = std::env::var_os("AXCENITY_BIOME_PROJECT").map(PathBuf::from) else {
         eprintln!("skipped: set AXCENITY_BIOME_PROJECT");
         return;
     };
+    let name = std::env::var("AXCENITY_BIOME").unwrap_or_else(|_| "Deciduous Forest".into());
+    let preset = BIOME_PRESETS
+        .into_iter()
+        .find(|preset| preset.name == name)
+        .unwrap_or_else(|| panic!("no biome preset {name}"));
     std::fs::create_dir_all(&parent).unwrap();
-    let folder = axcenity_project::create_project(&parent, "Deciduous Forest Floor").unwrap();
+    let folder = axcenity_project::create_project(&parent, &name).unwrap();
     let mut app = EditorApp::new(Some(&folder));
     app.terrain_action(TerrainAction::Create {
         width: 160.0,
@@ -232,7 +285,7 @@ fn write_deciduous_forest_project() {
         samples: 81,
     });
     let terrain = app.terrain.target.unwrap();
-    app.terrain_action(TerrainAction::AddBiome(DECIDUOUS_FOREST));
+    app.terrain_action(TerrainAction::AddBiome(preset));
     let biome = biomes(&app.world, terrain)[0];
     for (name, value) in [
         ("MinHeight", 0.0),

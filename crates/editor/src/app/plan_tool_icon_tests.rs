@@ -1,7 +1,9 @@
 //! The Floor Plan panel's tool row as picture cards (`plan_tool_icons.rs`):
 //! every tool gets one that fits a narrow panel, and a click picks it.
 
-use super::plan_tool_icons::tool_button;
+use super::plan_tool_icons::{
+    drawing_card, level_button, roof_button, style_button, tool_button, top_button,
+};
 use super::tests::inserted;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -11,6 +13,12 @@ fn every_tool(ui: &mut egui::Ui) {
         for tool in PlanTool::ALL {
             tool_button(ui, tool == PlanTool::Wall, tool);
         }
+        top_button(ui);
+        level_button(ui);
+        roof_button(ui, false);
+        roof_button(ui, true);
+        style_button(ui);
+        drawing_card(ui, true);
     });
 }
 
@@ -30,7 +38,16 @@ fn every_tool_draws_a_picture_card_that_fits_a_narrow_panel() {
             assert!(ui.min_rect().width() <= 260.0, "{}", ui.min_rect().width());
         });
     });
-    // Each tool's name is drawn under its picture.
+    // Each tool's name is drawn under its picture, and the other buttons'.
+    for name in ["Top", "Add Level", "Add Roof", "Roof", "Style", "Drawing"] {
+        assert!(
+            output.shapes.iter().any(|clipped| matches!(
+                &clipped.shape,
+                egui::Shape::Text(text) if text.galley.text() == name
+            )),
+            "{name} has no card"
+        );
+    }
     for tool in PlanTool::ALL {
         assert!(
             output.shapes.iter().any(|clipped| matches!(
@@ -43,7 +60,7 @@ fn every_tool_draws_a_picture_card_that_fits_a_narrow_panel() {
     }
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         let path = std::path::PathBuf::from(folder).join("floor-plan-tool-icons.png");
-        crate::snapshot::snapshot(&path, egui::vec2(260.0, 240.0), vec![Vec::new(); 2], |ui| {
+        crate::snapshot::snapshot(&path, egui::vec2(260.0, 400.0), vec![Vec::new(); 2], |ui| {
             egui::CentralPanel::default().show(ui, every_tool);
         });
     }

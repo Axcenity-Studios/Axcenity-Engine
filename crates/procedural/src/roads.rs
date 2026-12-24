@@ -48,6 +48,9 @@ const SINK: f64 = 0.03;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
+/// Units a solid line must run to be painted: shorter, it's a stub left
+/// between two junctions.
+const SHORTEST_LINE: f64 = 8.0;
 const STRIPE: f64 = 1.4;
 
 /// Colours (sRGB) of what a road is made of.
@@ -394,6 +397,12 @@ fn pieces(
             if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
                 continue;
             }
+            // A solid line left only a stub between two junctions' stop
+            // lines isn't painted.
+            let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
+            if !dashed && !closed && long < SHORTEST_LINE {
+                continue;
+            }
             let how = Sweep {
                 closed: closed && !dashed,
                 ..how(false)
@@ -404,6 +413,11 @@ fn pieces(
     }
     for meeting in meetings {
         junction_pieces(path, &open, meeting, &mut pieces)?;
+    }
+    if path.surface != Surface::None {
+        for &crossing in &cuts.crossings {
+            crossing_pieces(path, &open, crossing, &mut pieces)?;
+        }
     }
     Ok(pieces)
 }
@@ -486,22 +500,37 @@ fn junction_pieces(
     if path.surface == Surface::None {
         return Ok(());
     }
-    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
-    let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let own = |reach: f64| {
         let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
         height_along(line, along)
     };
-    let across = right(mouth.out);
-    // The stop line, across the lanes coming in (on the left of the way
-    // out), with paint down the middle.
+    give_way(path, mouth.point, mouth.out, mouth.clear(), own, pieces)
+}
+
+/// Where `path` comes up to a junction at `point`, leaving it the way
+/// `out`: a stop line across the lanes coming in (on the left of the way
+/// out, right-hand traffic) and, with `Crosswalks`, a zebra crossing
+/// between it and the junction, both `clear` units further out than
+/// usual. `height(reach)` is the road's height `reach` units out.
+fn give_way(
+    path: &PathSettings,
+    point: DVec2,
+    out: DVec2,
+    clear: f64,
+    height: impl Fn(f64) -> f64,
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let top = f64::from(SURFACE_RISE);
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
+    let across = right(out);
     if path.center_line != Line::None && usable > 1.0 {
-        let reach = junctions::stop_distance(path);
-        let at = mouth.point + mouth.out * reach;
+        let reach = junctions::stop_distance(path) + clear;
+        let at = point + out * reach;
         let ends = [at - across * 0.2, at - across * (usable - 0.2)];
         let part = profile::sweep(
             &paint(-STOP_WIDTH / 2.0, STOP_WIDTH / 2.0),
-            &level(&ends, own(reach)),
+            &level(&ends, height(reach)),
             &Sweep::default(),
         )?;
         put(pieces, "WhiteLines", part, || {
@@ -512,19 +541,18 @@ fn junction_pieces(
         let count = ((2.0 * usable + STRIPE) / (2.0 * STRIPE)).floor().max(1.0) as usize;
         let total = (2 * count - 1) as f64 * STRIPE;
         let (near, far) = (
-            junctions::CROSSWALK_GAP,
-            junctions::CROSSWALK_GAP + junctions::CROSSWALK_LENGTH,
+            clear + junctions::CROSSWALK_GAP,
+            clear + junctions::CROSSWALK_GAP + junctions::CROSSWALK_LENGTH,
         );
         for k in 0..count {
             let middle = -total / 2.0 + STRIPE / 2.0 + 2.0 * STRIPE * k as f64;
             let ends = [
-                mouth.point + mouth.out * near + across * middle,
-                mouth.point + mouth.out * far + across * middle,
+                point + out * near + across * middle,
+                point + out * far + across * middle,
             ];
-            let y = own((near + far) / 2.0);
             let part = profile::sweep(
                 &paint(-STRIPE / 2.0, STRIPE / 2.0),
-                &level(&ends, y),
+                &level(&ends, height((near + far) / 2.0)),
                 &Sweep::default(),
             )?;
             put(pieces, "Crosswalks", part, || {
@@ -533,6 +561,62 @@ fn junction_pieces(
         }
     }
     Ok(())
+}
+
+/// Where a smaller road comes out of `line` (open, `length` long)
+/// between `from` and `to` along it: a stop line and zebra crossing on
+/// each side, facing away from the junction.
+fn crossing_pieces(
+    path: &PathSettings,
+    line: &[DVec3],
+    (from, to): (f64, f64),
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let length: f64 = line.windows(2).map(|p| flat(p[0], p[1])).sum();
+    for (along, back) in [(from, true), (to, false)] {
+        let room = junctions::stop_distance(path) + STOP_WIDTH;
+        let far_enough = if back {
+            along - room >= 0.0
+        } else {
+            along + room <= length
+        };
+        if !far_enough {
+            continue;
+        }
+        let Some((point, tangent)) = plan_along(line, along) else {
+            continue;
+        };
+        let out = if back { -tangent } else { tangent };
+        let sign = if back { -1.0 } else { 1.0 };
+        give_way(
+            path,
+            point,
+            out,
+            0.0,
+            |reach| height_along(line, along + sign * reach),
+            pieces,
+        )?;
+    }
+    Ok(())
+}
+
+/// Where `line` (open) is `along` units along it seen from above, and its
+/// way there.
+fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let length = flat(pair[0], pair[1]);
+        if walked + length >= along && length > 0.0 {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let (a, b) = (
+                DVec2::new(pair[0].x, pair[0].z),
+                DVec2::new(pair[1].x, pair[1].z),
+            );
+            return Some((a.lerp(b, t), (b - a) / length));
+        }
+        walked += length;
+    }
+    None
 }
 
 /// Where the two roads' surfaces' edges meet at `corner`: its point moved

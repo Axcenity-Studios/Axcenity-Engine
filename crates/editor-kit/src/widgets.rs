@@ -1656,7 +1656,13 @@ pub struct Section<'a> {
     forced: Option<bool>,
     remember: bool,
     hint: Option<&'a str>,
+    /// Drawn at the header's right end, this many points wide (a preset's
+    /// dropdown).
+    extra: Option<(f32, HeaderExtra<'a>)>,
 }
+
+/// What [`Section::header_extra`] draws.
+type HeaderExtra<'a> = Box<dyn FnOnce(&mut egui::Ui) + 'a>;
 
 /// What a [`Section`]'s state is kept under: kept as given, so a section
 /// moved onto it keeps the id it had.
@@ -1677,6 +1683,7 @@ pub fn section<'a>(icon: &'a str, title: &'a str) -> Section<'a> {
         forced: None,
         remember: false,
         hint: None,
+        extra: None,
     }
 }
 
@@ -1719,6 +1726,14 @@ impl<'a> Section<'a> {
         self
     }
 
+    /// Draws `extra` at the header's right end, `width` points wide, such
+    /// as a preset dropdown (inspector overhaul). A click on it doesn't
+    /// fold the section.
+    pub fn header_extra(mut self, width: f32, extra: impl FnOnce(&mut egui::Ui) + 'a) -> Self {
+        self.extra = Some((width, Box::new(extra)));
+        self
+    }
+
     /// Draws it, `contents` inside while open. Returns whether it's open.
     pub fn show(self, ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) -> bool {
         let palette = theme::palette(ui.ctx());
@@ -1753,8 +1768,24 @@ impl<'a> Section<'a> {
                 ui.data_mut(|d| d.insert_temp(memory, !was));
             }
         }
+        let header = response.header_response.rect;
         if let Some(hint) = self.hint {
             response.header_response.tip(hint);
+        }
+        if let Some((width, extra)) = self.extra {
+            // The header row runs to the section's right edge, whatever the
+            // header's own response covers.
+            let right = ui.max_rect().right().min(ui.clip_rect().right() - 2.0);
+            let rect = Rect::from_min_max(
+                egui::pos2((right - width).max(header.left() + 80.0), header.top()),
+                egui::pos2(right, header.bottom()),
+            );
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            extra(&mut child);
         }
         open
     }
@@ -1874,5 +1905,100 @@ pub fn info_card(ui: &mut egui::Ui, card: &InfoCard) {
     }
     if !card.how.is_empty() {
         ui.label(small(card.how.to_owned()).color(palette.text_weak));
+    }
+}
+
+/// An on/off switch (the inspector overhaul, Paul 2026-12-24): a pill in
+/// the accent colour with its knob at the right when on, a quiet inset with
+/// its knob at the left when off. A click or Space flips `on`; the
+/// response is `changed()` when it did. In place of a bare checkbox.
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
+    let height = (ui.spacing().interact_size.y - 4.0).clamp(12.0, 16.0);
+    let size = vec2(height * 1.8, height);
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, "")
+    });
+    if ui.is_rect_visible(rect) {
+        let palette = theme::palette(ui.ctx());
+        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
+        let hovered = response.hovered() || response.has_focus();
+        let track = if *on {
+            palette.accent
+        } else if hovered {
+            palette.control_hover
+        } else {
+            palette.control
+        };
+        let radius = rect.height() / 2.0;
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            radius,
+            track,
+            egui::Stroke::new(1.0, if *on { palette.accent } else { palette.border }),
+            egui::StrokeKind::Inside,
+        );
+        let knob_x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
+        let knob = if *on {
+            palette.on_accent
+        } else {
+            palette.text_secondary
+        };
+        painter.circle_filled(
+            egui::pos2(knob_x, rect.center().y),
+            radius - 3.0,
+            if ui.is_enabled() {
+                knob
+            } else {
+                knob.gamma_multiply(0.5)
+            },
+        );
+    }
+    response
+}
+
+#[cfg(test)]
+mod toggle_tests {
+    use super::*;
+
+    /// A click on the switch flips it and says it changed; drawing it again
+    /// changes nothing.
+    #[test]
+    fn a_click_flips_the_switch() {
+        let ctx = theme::test_context();
+        let mut on = false;
+        let rect = std::cell::Cell::new(Rect::NOTHING);
+        let frame = |events: Vec<egui::Event>, on: &mut bool| {
+            let mut changed = false;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(200.0, 100.0))),
+                events,
+                ..Default::default()
+            };
+            theme::run(&ctx, input, |ui| {
+                let response = toggle(ui, on);
+                rect.set(response.rect);
+                changed = response.changed();
+            });
+            changed
+        };
+        assert!(!frame(Vec::new(), &mut on));
+        let at = rect.get().center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(at), click(true)], &mut on);
+        assert!(frame(vec![click(false)], &mut on));
+        assert!(on);
+        assert!(!frame(Vec::new(), &mut on));
+        assert!(on);
     }
 }
