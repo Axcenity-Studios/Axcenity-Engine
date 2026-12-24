@@ -105,7 +105,7 @@ const HAIR_UNDER_GLOSS: f32 = 0.45;
 // darker hair between, not as one lit patch (still one patch with its
 // highlight alone dimmed: PC pictures, 2026-12-24). The locks take a
 // little more, so the hair is no darker for it.
-const HAIR_UNDER_SUN: f32 = 0.7;
+const HAIR_UNDER_SUN: f32 = 0.8;
 const HAIR_LOCK_SUN: f32 = 1.1;
 // How wide a lock is drawn where it's seen edge on, against its width
 // facing the camera (`strand_seen_width`): a lock lies on the head as a
@@ -522,6 +522,12 @@ const LOCK_FIBRE_SPREAD: f32 = 0.5;
 // the dark gaps between the strands of a lock.
 const LOCK_FIBRE_GAP: f32 = 0.5;
 const LOCK_FIBRE_PIXELS: f32 = 1.5;
+// A lock fades out over the end of its length, from this share of the way
+// along (x) to its tip, where this much of it is gone (y): a lock seen from
+// behind ended in a lit dab of a few pixels where it stopped over the
+// darker hair under it, which read as specks over a sunlit crown (PC
+// pictures, 2026-12-24: 168 against 108 without the locks' own light).
+const LOCK_TIP_FADE: vec2<f32> = vec2<f32>(0.55, 0.85);
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -685,7 +691,8 @@ var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
 // and its tip frays (`lock_frayed`).
 fn strand_opacity(in: VertexOut) -> f32 {
     let across = abs(-in.rise - 2.0);
-    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in);
+    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in)
+        * (1.0 - LOCK_TIP_FADE.y * smoothstep(LOCK_TIP_FADE.x, 1.0, in.slab.x));
     return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 
