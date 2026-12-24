@@ -383,6 +383,27 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
             reach_down * 2 > perched.len() - 1,
             "seed {seed}: roots float over the ground"
         );
+        // Its roots wind in an S instead of running out straight.
+        let winding = |root: &super::wood::Tube| {
+            let (first, last) = (root.points[0], *root.points.last().unwrap());
+            let chord = Vec3::new(last.x - first.x, 0.0, last.z - first.z);
+            let side = chord.normalize_or(Vec3::X).cross(Vec3::Y);
+            let off = root.points.iter().map(|p| (*p - first).dot(side));
+            off.clone().fold(f32::MIN, f32::max) - off.fold(f32::MAX, f32::min)
+        };
+        let wound = |tubes: &[super::wood::Tube]| {
+            tubes[1..]
+                .iter()
+                .map(|r| winding(r) / r.length())
+                .sum::<f32>()
+                / (tubes.len() - 1) as f32
+        };
+        assert!(
+            wound(&perched) > wound(&tall) * 1.3,
+            "seed {seed}: perched roots run straight ({} against {})",
+            wound(&perched),
+            wound(&tall)
+        );
         let trunk = &tall[0];
         if trunk.collapse.share > 0.0 {
             let (p, (n, b), r, _) = trunk.at(1.0);
