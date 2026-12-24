@@ -862,10 +862,15 @@ impl SketchInput {
             self.sizing = None;
         }
         if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
-            if let Some(pulled) =
-                self.arrow
-                    .input(ui, response, screen, world, self.extrude, self.grid)
-            {
+            if let Some(pulled) = self.arrow.input(
+                ui,
+                response,
+                screen,
+                world,
+                self.extrude,
+                self.grid,
+                self.tool == SketchTool::Select,
+            ) {
                 let action =
                     pulled.map(|(face, distance)| SketchAction::PullCap { face, distance });
                 return (action, true);

@@ -8618,6 +8618,8 @@ declare extern type TerrainPath extends Instance with
 	CurbHeight: number
 	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
 	SidewalkWidth: number
+	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	Crosswalks: boolean
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
@@ -8789,6 +8791,14 @@ declare extern type FloorPlan extends Instance with
 	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
+	--- The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
+	OutsideFinish: any
+	--- The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
+	OutsideFinishColor: Color
+	--- The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.
+	InsideFinish: any
+	--- The colour the inside finish is tinted; white (the default) shows it as pictured.
+	InsideFinishColor: Color
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -8816,6 +8826,14 @@ declare extern type PlanWall extends Instance with
 	Thickness: number
 	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
 	Rise: number
+	--- Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.
+	OutsideFinish: any
+	--- The colour its own outside finish is tinted; white shows it as pictured.
+	OutsideFinishColor: Color
+	--- Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.
+	InsideFinish: any
+	--- The colour its own inside finish is tinted; white shows it as pictured.
+	InsideFinishColor: Color
 	[string]: any
 end
 
@@ -8924,6 +8942,10 @@ declare extern type PlanRoom extends Instance with
 	Crown: boolean
 	--- The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
 	Roof: Instance?
+	--- The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.
+	WallFinish: any
+	--- The colour its wall finish is tinted; white (the default) shows it as pictured.
+	WallFinishColor: Color
 	[string]: any
 end
 

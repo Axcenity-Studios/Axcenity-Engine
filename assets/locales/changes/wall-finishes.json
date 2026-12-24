@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Inside finish": "Innenoberfläche",
+    "Inside tint": "Innentönung",
+    "Outside finish": "Außenoberfläche",
+    "Outside tint": "Außentönung",
+    "Wall finish": "Wandoberfläche",
+    "Wall finish tint": "Tönung der Wandoberfläche",
+    "Wall finishes": "Wandoberflächen"
+  },
+  "es": {
+    "Inside finish": "Acabado interior",
+    "Inside tint": "Tono interior",
+    "Outside finish": "Acabado exterior",
+    "Outside tint": "Tono exterior",
+    "Wall finish": "Acabado de pared",
+    "Wall finish tint": "Tono del acabado de pared",
+    "Wall finishes": "Acabados de pared"
+  },
+  "fr": {
+    "Inside finish": "Revêtement intérieur",
+    "Inside tint": "Teinte intérieure",
+    "Outside finish": "Revêtement extérieur",
+    "Outside tint": "Teinte extérieure",
+    "Wall finish": "Revêtement mural",
+    "Wall finish tint": "Teinte du revêtement mural",
+    "Wall finishes": "Revêtements muraux"
+  },
+  "it": {
+    "Inside finish": "Finitura interna",
+    "Inside tint": "Tinta interna",
+    "Outside finish": "Finitura esterna",
+    "Outside tint": "Tinta esterna",
+    "Wall finish": "Finitura della parete",
+    "Wall finish tint": "Tinta della finitura",
+    "Wall finishes": "Finiture delle pareti"
+  },
+  "ja": {
+    "Inside finish": "内側の仕上げ",
+    "Inside tint": "内側の色合い",
+    "Outside finish": "外側の仕上げ",
+    "Outside tint": "外側の色合い",
+    "Wall finish": "壁の仕上げ",
+    "Wall finish tint": "壁の仕上げの色合い",
+    "Wall finishes": "壁の仕上げ"
+  },
+  "ko": {
+    "Inside finish": "내부 마감",
+    "Inside tint": "내부 색조",
+    "Outside finish": "외부 마감",
+    "Outside tint": "외부 색조",
+    "Wall finish": "벽 마감재",
+    "Wall finish tint": "벽 마감 색조",
+    "Wall finishes": "벽 마감"
+  },
+  "pl": {
+    "Inside finish": "Wykończenie wewnętrzne",
+    "Inside tint": "Odcień wewnętrzny",
+    "Outside finish": "Wykończenie zewnętrzne",
+    "Outside tint": "Odcień zewnętrzny",
+    "Wall finish": "Wykończenie ściany",
+    "Wall finish tint": "Odcień wykończenia ściany",
+    "Wall finishes": "Wykończenia ścian"
+  },
+  "pt-BR": {
+    "Inside finish": "Acabamento interno",
+    "Inside tint": "Tom interno",
+    "Outside finish": "Acabamento externo",
+    "Outside tint": "Tom externo",
+    "Wall finish": "Acabamento da parede",
+    "Wall finish tint": "Tom do acabamento da parede",
+    "Wall finishes": "Acabamentos de parede"
+  },
+  "ru": {
+    "Inside finish": "Внутренняя отделка",
+    "Inside tint": "Внутренний оттенок",
+    "Outside finish": "Наружная отделка",
+    "Outside tint": "Наружный оттенок",
+    "Wall finish": "Отделка стены",
+    "Wall finish tint": "Оттенок отделки стены",
+    "Wall finishes": "Отделка стен"
+  },
+  "tr": {
+    "Inside finish": "İç kaplama",
+    "Inside tint": "İç ton",
+    "Outside finish": "Dış kaplama",
+    "Outside tint": "Dış ton",
+    "Wall finish": "Duvar kaplaması",
+    "Wall finish tint": "Duvar kaplaması tonu",
+    "Wall finishes": "Duvar kaplamaları"
+  },
+  "zh-Hans": {
+    "Inside finish": "内墙饰面",
+    "Inside tint": "内侧色调",
+    "Outside finish": "外墙饰面",
+    "Outside tint": "外侧色调",
+    "Wall finish": "墙面饰面",
+    "Wall finish tint": "墙面饰面色调",
+    "Wall finishes": "墙面饰面"
+  }
+}

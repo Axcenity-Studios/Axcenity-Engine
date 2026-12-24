@@ -172,6 +172,31 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // The finish on one side of a FloorPlan's walls (world building):
+    // Default takes the room's or plan's, Plain is none.
+    PropertyEnum {
+        name: "PlanWallFinish",
+        items: &[
+            "Default",
+            "Plain",
+            "Brick",
+            "LapSiding",
+            "BoardAndBatten",
+            "Fieldstone",
+            "Stucco",
+            "WoodShingles",
+            "Concrete",
+            "MetalCladding",
+            "Drywall",
+            "FloralWallpaper",
+            "GeometricWallpaper",
+            "Wainscoting",
+            "OldBrick",
+            "WoodPaneling",
+            "SubwayTile",
+            "VenetianPlaster",
+        ],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",
