@@ -42,7 +42,16 @@ pub struct BiomePreset {
     /// starts the world's Atmosphere fog [`FOREST_FOG_START`] units out,
     /// if its `FogStart` is still the default 0.
     pub clear_air: bool,
+    /// How hazy its air is: adding it sets the world's Atmosphere `Haze`
+    /// to this if that's still the default 0 (a swamp's damp air; Paul's
+    /// target, 2026-12-24). 0 leaves it.
+    pub haze: f64,
 }
+
+/// A swamp's Atmosphere `Haze`: damp air that greys the far banks and
+/// pales the sky its still water mirrors (the round 7 shots beside Paul's
+/// target: clear blue air and blue water where his is misty and dark).
+pub const SWAMP_HAZE: f64 = 1.0;
 
 /// Where a forest biome starts the Atmosphere's fog, in units (about
 /// 20 m): looking toward the sun under a dark canopy, fog from the camera
@@ -139,6 +148,7 @@ pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     grass: Some(FOREST_GRASS),
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 /// Paul's reference sheet's deciduous forest floor (2026-12-23): oak,
 /// maple and birch over a floor of brown leaf litter, with drifts of
@@ -163,6 +173,7 @@ pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
     grass: Some(WOODLAND_GRASS),
     pools: None,
     clear_air: true,
+    haze: 0.0,
 };
 /// A northern conifer forest (Paul's biome sheets, 2026-12-23): a floor of
 /// fallen needles under pines and spruces, with bilberry, moss, cones and
@@ -186,14 +197,17 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     grass: None,
     pools: None,
     clear_air: true,
+    haze: 0.0,
 };
-/// The Swamp's open water: about half of it, in wide pools some 8 m
+/// The Swamp's open water: over half of it, in wide pools some 8 m
 /// across that run into each other, 35 cm deep at their middles (Paul's
 /// notes, 2026-12-24: open water that catches the sky between the reeds,
-/// then wide, joined-up pools rather than small, separate ones).
+/// then wide, joined-up pools rather than small, separate ones; more of
+/// it after the round 7 shots, where the banks read as a lawn with thin
+/// water in it).
 pub const SWAMP_POOLS: BiomePools = BiomePools {
     pools: Pools {
-        share: 0.45,
+        share: 0.58,
         depth: 1.0,
         size: 22.0,
         channels: 1.0,
@@ -224,6 +238,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     grass: Some(MARSH_GRASS),
     pools: Some(&SWAMP_POOLS),
     clear_air: false,
+    haze: SWAMP_HAZE,
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
@@ -248,6 +263,7 @@ pub const DESERT_DUNES: BiomePreset = BiomePreset {
     grass: None,
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
@@ -266,6 +282,7 @@ pub const MEADOW: BiomePreset = BiomePreset {
     grass: Some(WILDFLOWERS),
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 pub const ALPINE: BiomePreset = BiomePreset {
     name: "Alpine",
@@ -284,6 +301,7 @@ pub const ALPINE: BiomePreset = BiomePreset {
     grass: Some(ALPINE_GRASS),
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 pub const BEACH: BiomePreset = BiomePreset {
     name: "Beach",
@@ -299,6 +317,7 @@ pub const BEACH: BiomePreset = BiomePreset {
     grass: None,
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 /// Covers nothing by itself until its settings are changed or its ground
 /// is painted; no rules yet.
@@ -313,6 +332,7 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
     grass: None,
     pools: None,
     clear_air: false,
+    haze: 0.0,
 };
 
 /// The biomes the Add menu offers.

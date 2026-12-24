@@ -41,13 +41,14 @@ SETS = {
 # as sRGB): Aerial Beach 01 is a wet, grey beach, and dry desert sand is
 # a warm golden tan; Forest Ground 03's needles are greyed, and a pine
 # floor's are warm brown (Paul's notes, 2026-12-24; less red after the
-# engine shots against his target); Mud Forest read
+# engine shots against his target, and darker, greyer soil brown after
+# the round 7 shots, where it read as one even orange); Mud Forest read
 # near black in a swamp, lifted to a wet olive brown (his next notes),
 # then a little darker again with its pale grit toned down (the engine
 # shots against his target, 2026-12-24: the bank read as pale gravel).
 GRADES = {
     "dune_sand": (198, 166, 126),
-    "needle_litter": (112, 86, 58),
+    "needle_litter": (98, 79, 60),
     "swamp_mud": (70, 56, 40),
 }
 # Sets whose colour's fine contrast is kept to this share (in linear

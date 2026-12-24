@@ -523,15 +523,26 @@ def blade_maps(src: Path, out: Path):
     # And a desert scrub's: the dry picture, darker and browner with a
     # little olive, so a far bush reads against pale sand (the round 6
     # shots: tan blades vanished into it).
+    # The dune grass's straw is the dry picture with its green taken out
+    # and graded paler (the round 7 shots: an olive tuft read as a house
+    # plant on the sand).
+    straw = dry.mean(axis=-1, keepdims=True) * 0.6 + dry * 0.4
     for stem, rgb, mean in (
         ("blades", green, (76, 94, 38)),
-        ("dryblades", dry, (150, 128, 84)),
+        ("dryblades", straw, (166, 142, 96)),
         ("scrubblades", dry * 0.6 + green * 0.4, (92, 82, 50)),
     ):
         save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
         save_jpg(out / f"{stem}_orm.jpg", rough)
     return rects
+
+
+def dry_stem_maps(out: Path):
+    """A dead grass stem's: flat grey-brown, a little paler along it."""
+    v = np.linspace(0.85, 1.1, 64)[:, None, None]
+    rgb = np.broadcast_to(np.array([0.46, 0.38, 0.27]) * v, (64, 64, 3)).copy()
+    flat_maps(out, "drystem", rgb, roughness=0.85)
 
 
 def spray_maps(src: Path, out: Path):
@@ -549,7 +560,13 @@ def spray_maps(src: Path, out: Path):
             rgb = graded(pixels[..., :3], (88, 114, 42), solid)
             save_png(out / f"{stem}_color.png", rgb, pixels[..., 3])
         else:
-            image.save(out / f"{stem}_color.png")
+            # A seedling in the open is lighter than a shaded tree's
+            # needles: theirs read nearly black from above (the round 7
+            # shots).
+            pixels = np.asarray(image, np.float32) / 255.0
+            solid = pixels[..., 3] > 0.5
+            rgb = graded(pixels[..., :3], (70, 92, 46), solid)
+            save_png(out / f"{stem}_color.png", rgb, pixels[..., 3])
         for kind in ("normal", "orm"):
             maps = Image.open(trees / f"{picture}_{kind}.jpg").convert("RGB").resize((1024, 1024), Image.LANCZOS)
             if kind == "orm" and stem == "spruce":
@@ -1301,14 +1318,17 @@ def sorrel(name, src, maps, plants, radius, seed):
     return objects
 
 
-def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0, far_widen=(1.0, 1.0)):
+def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0, far_widen=(1.0, 1.0), stems=0):
     """A tuft of grass blades from a foot `spread` units across, `blades`
     of them `height` units long at most (each 55 to 100% of it), leaving
     the foot between `rise` degrees (low, high) and bending down by `droop`
     degrees by their tips; three levels of detail with fewer blades and
     segments, the farther two's blades `far_widen` times as wide again, so
-    a tuft drawn far off still reads as one."""
+    a tuft drawn far off still reads as one. `stems` bare, dead stalks
+    stand up among the blades, kinked, a few of them branched (the nearer
+    two levels only)."""
     mat = material(f"{name}Blades", maps, stem, extras)
+    stalk_mat = material(f"{name}Stalks", maps, "drystem", {"axcenity_sway": 0.4}, cut_out=False) if stems else None
     objects = []
     for level, (keep, segments) in enumerate([(1.0, 5), (0.5, 3), (0.3, 1)]):
         rng = random.Random(seed)
@@ -1327,7 +1347,35 @@ def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, ext
                 wider = widen * (1.0, *far_widen)[level]
                 frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, wider)
         suffix = "" if level == 0 else f"_LOD{level}"
-        objects.append(builder.add_object(f"{name}{suffix}", mat))
+        tuft_object = builder.add_object(f"{name}{suffix}", mat)
+        if stems and level < 2:
+            sticks = Builder()
+            for i in range(stems):
+                yaw = rng.uniform(0, math.tau)
+                d = spread * 0.3 * math.sqrt(rng.random())
+                foot = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
+                length = height * rng.uniform(0.6, 1.05)
+                tilt = math.radians(rng.uniform(5, 35))
+                points, radii = [foot], [0.0025 * UNITS_PER_METRE]
+                heading = (math.sin(tilt) * math.cos(yaw), math.sin(tilt) * math.sin(yaw), math.cos(tilt))
+                for k in range(3):
+                    step = length / 3
+                    kink = math.radians(rng.uniform(-18, 18))
+                    heading = (heading[0] + math.sin(kink) * 0.5, heading[1] + math.cos(kink) * 0.2 * rng.uniform(-1, 1), heading[2])
+                    n = math.sqrt(sum(c * c for c in heading))
+                    heading = tuple(c / n for c in heading)
+                    points.append(tuple(points[-1][j] + heading[j] * step for j in range(3)))
+                    radii.append(0.0025 * UNITS_PER_METRE * (1 - (k + 1) / 3.5))
+                if i % (1 + level) == 0:
+                    tube(sticks, points, radii, 3, (0.0, 1.0), 1.0)
+                    if rng.random() < 0.4:
+                        # A side twig from the middle joint.
+                        mid = points[2]
+                        out_yaw = yaw + rng.uniform(0.6, 1.4) * rng.choice((-1, 1))
+                        tip = (mid[0] + math.cos(out_yaw) * length * 0.3, mid[1] + math.sin(out_yaw) * length * 0.3, mid[2] + length * 0.2)
+                        tube(sticks, [mid, tip], [radii[2] * 0.8, radii[2] * 0.3], 3, (0.0, 1.0), 1.0)
+            tuft_object = joined(tuft_object, sticks.add_object(f"{name}Stalks{suffix}", stalk_mat))
+        objects.append(tuft_object)
     return objects
 
 
@@ -1474,7 +1522,9 @@ def needle_carpet(name, maps, cards, radius, seed):
             a = rng.uniform(0, math.tau)
             d = min(radius, abs(rng.gauss(0.0, radius * 0.45)))
             centre = (d * math.cos(a), d * math.sin(a))
-            half = rng.uniform(0.075, 0.125) * metre
+            # 22 to 32 cm cards, so their needles are 5 to 8 cm long, a
+            # pine's (the round 7 shots: short ones read as grit).
+            half = rng.uniform(0.11, 0.16) * metre
             turn = rng.uniform(0, math.tau)
             rim = d / radius
             lift = (0.002 + 0.014 * (1 - rim) * rng.random() + 0.0004 * i / cards) * metre
@@ -1509,7 +1559,9 @@ def bark_chips(name, maps, count, radius, seed):
         rng = random.Random(seed)
         builder = Builder()
         for _ in range(count):
-            length = rng.uniform(0.08, 0.26) * metre
+            # Mostly flakes, one in four a slab (the target's bark lies in
+            # slabs as long as a cone is four times).
+            length = (rng.uniform(0.28, 0.42) if rng.random() < 0.25 else rng.uniform(0.08, 0.24)) * metre
             width = length * rng.uniform(0.35, 0.6)
             thick = rng.uniform(0.01, 0.022) * metre
             curl = rng.uniform(0.15, 0.45)
@@ -1773,6 +1825,7 @@ def build(src: Path, names: list[str]) -> None:
     patches = moss_maps(src, maps)
     sorrel_maps(src, maps)
     twig_maps(src, maps)
+    dry_stem_maps(maps)
     blades = blade_maps(src, maps)
     sprays = spray_maps(src, maps)
     cattail_maps(src, maps)
@@ -1794,7 +1847,7 @@ def build(src: Path, names: list[str]) -> None:
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
-        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
+        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 96, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 320.0}, 0.32, (2.0, 3.2), 14)),
         # A small, round dry bush (Paul's notes, 2026-12-24: a handful of
         # tiny, low scrub tufts across the midground ridges), sparse, drawn
         # out to 400 units (it would go at 200 by its size), the horizon
@@ -1805,7 +1858,7 @@ def build(src: Path, names: list[str]) -> None:
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),
-        ("BarkChips", lambda: bark_chips("BarkChips", maps, 9, 0.55 * UNITS_PER_METRE, 73)),
+        ("BarkChips", lambda: bark_chips("BarkChips", maps, 10, 0.65 * UNITS_PER_METRE, 73)),
         ("NeedleCarpet", lambda: needle_carpet("NeedleCarpet", maps, 80, 0.7 * UNITS_PER_METRE, 71)),
         ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
         ("Bilberry", lambda: spray_plant("Bilberry", maps, "bilberry", sprays, 26, 0.38 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),

@@ -303,9 +303,9 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
     // Many small ones in the wide view (Paul's target, 2026-12-24; more
-    // after the round 5 shots).
+    // after the round 5 and round 7 shots).
     spacing: 3.0,
-    density: 10.0,
+    density: 14.0,
     avoid: 1.5,
     clumping: 0.5,
     clump_size: 30.0,
@@ -352,14 +352,15 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     // Long drifts thinning out into tufts at their edges, turned every
     // way, overlapping into irregular carpets (Paul's notes, 2026-12-24:
     // no round, stamped pads).
-    // Mounds among the drifts (the target's wide view has moss mounds).
-    models: "assets/plants/MossDrift.glb; assets/plants/MossDrift.glb; \
-             assets/plants/MossPatch.glb",
-    spacing: 3.5,
-    density: 10.0,
+    // Mostly small, raised cushions, a drift among them (the round 7
+    // shots: big drifts read as flat green stains in the wide view).
+    models: "assets/plants/MossPatch.glb; assets/plants/MossPatch.glb; \
+             assets/plants/MossDrift.glb",
+    spacing: 3.0,
+    density: 14.0,
     clumping: 0.5,
-    clump_size: 20.0,
-    scale: (0.6, 1.5),
+    clump_size: 16.0,
+    scale: (0.5, 1.1),
     seed: 109.0,
     ..MOSS_PATCHES
 };
@@ -381,13 +382,15 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
 };
 /// A pine floor's fallen wood and stones: twigs and sticks several times
 /// as thick on the ground as under broadleaves, in patches (Paul's target
-/// image, 2026-12-24), stones and pebbles between them. Logs are a rule of
+/// image, 2026-12-24), stones and pebbles between them (more stones after
+/// the round 7 shots). Logs are a rule of
 /// their own, so this one's density doesn't multiply them.
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
              assets/debris/ForestBranch.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb; \
              assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb",
     // Closer spacing than the broadleaf debris', so the density can
     // reach this.
@@ -453,11 +456,12 @@ pub const CATTAILS: RulePreset = RulePreset {
     // 2026-12-24: reeds hid the water).
     spacing: 3.0,
     // The swamp's only tall reeds, now that its grass is low (the
-    // engine shots, 2026-12-24).
-    density: 8.0,
+    // engine shots, 2026-12-24), in more, smaller clumps after the round
+    // 7 shots, where few stood in the wide view.
+    density: 10.0,
     max_slope: 15.0,
     clumping: 0.7,
-    clump_size: 30.0,
+    clump_size: 14.0,
     scale: (0.8, 1.2),
     seed: 131.0,
     lean: 0.0,
@@ -499,18 +503,34 @@ pub const DUCKWEED: RulePreset = RulePreset {
     shore: 3.0,
     ..LEAF_DRIFTS
 };
-/// Sticks, branches and the odd stump on the margins and in the water
-/// (logs are a rule of their own, small: a full-sized one filled the wide
-/// view in the engine shots of 2026-12-24).
+/// Sticks and branches on the margins and in the water (logs and stumps
+/// are rules of their own, small and few: a full-sized log filled the
+/// wide view in the engine shots of 2026-12-24).
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     name: "Fallen Wood",
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
-             assets/debris/ForestBranch.glb; assets/debris/ForestStump.glb",
+             assets/debris/ForestBranch.glb",
     spacing: 6.0,
     density: 2.5,
     underwater: true,
     shore: 5.0,
     seed: 149.0,
+    ..FOREST_DEBRIS
+};
+
+/// A few old stumps at the water's edge, far apart (as a quarter of the
+/// fallen wood there were forty on a 160-unit swamp, and along the far
+/// banks they read as a row of cut-off trunks: the round 7 shots).
+pub const SWAMP_STUMPS: RulePreset = RulePreset {
+    name: "Old Stumps",
+    models: "assets/debris/ForestStump.glb",
+    spacing: 20.0,
+    density: 0.08,
+    clumping: 0.0,
+    scale: (0.7, 1.0),
+    underwater: true,
+    shore: 4.0,
+    seed: 199.0,
     ..FOREST_DEBRIS
 };
 
@@ -520,8 +540,10 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
 pub const SWAMP_LOGS: RulePreset = RulePreset {
     name: "Sunken Logs",
     models: "assets/debris/ForestLog.glb",
-    spacing: 24.0,
-    density: 0.08,
+    // A handful on a 160-unit swamp (with its wider water, fewer cells
+    // fell on a bank and the round 8 project had none).
+    spacing: 16.0,
+    density: 0.12,
     clumping: 0.0,
     scale: (0.45, 0.65),
     seed: 197.0,
@@ -529,7 +551,7 @@ pub const SWAMP_LOGS: RulePreset = RulePreset {
     // About half its thickness, at these sizes.
     sink: 0.35,
     underwater: true,
-    shore: 3.0,
+    shore: 4.0,
     ..FOREST_DEBRIS
 };
 /// Old, dark leaves blown onto a swamp's muddy banks, thinning out away
@@ -679,14 +701,15 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
 ];
 
 /// A swamp: a few trees, then cattails, sedges, duckweed, moss, fallen
-/// wood, a few small sunken logs and old leaves on the banks.
-pub const SWAMP_SET: [RulePreset; 8] = [
+/// wood, a few stumps and small sunken logs, and old leaves on the banks.
+pub const SWAMP_SET: [RulePreset; 9] = [
     SWAMP_TREES,
     CATTAILS,
     SEDGES,
     DUCKWEED,
     MOSS_PATCHES,
     SWAMP_DEBRIS,
+    SWAMP_STUMPS,
     SWAMP_LOGS,
     SWAMP_LEAVES,
 ];

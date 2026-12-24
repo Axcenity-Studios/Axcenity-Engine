@@ -149,25 +149,29 @@ pub const MARSH_GRASS: GrassPreset = GrassPreset {
     name: "Marsh Grass",
     hint: tr_key("Low, dense marsh grass for a swamp's banks"),
     numbers: &[
-        // Knee high at most (about 45 cm), thick on the banks.
+        // Knee high at most (about 45 cm), thick on the banks, in tussocks
+        // with mud between, half of them tan with dead blades (the round 7
+        // shots: an even olive lawn beside Paul's tan and olive clumps).
         ("BladeHeight", 1.3),
         ("BladeWidth", 0.045),
         ("Density", 16.0),
-        ("Clumping", 0.45),
-        ("ClumpSize", 6.0),
+        ("Clumping", 0.72),
+        ("ClumpSize", 9.0),
         ("Lean", 0.3),
         ("Curvature", 0.45),
         ("WindResponse", 0.8),
         ("SeedHeads", 0.08),
         ("Weeds", 0.03),
         ("Flowers", 0.0),
-        ("Dryness", 0.35),
+        ("Dryness", 0.5),
+        ("ColorVariation", 0.6),
     ],
     colors: &[
         ("RootColor", [0.13, 0.15, 0.06]),
-        ("TipColor", [0.36, 0.4, 0.17]),
-        // Dark, wet dead grass, as the reeds': its thatch lies on the mud.
-        ("DryColor", [0.33, 0.27, 0.16]),
+        ("TipColor", [0.4, 0.41, 0.19]),
+        // Wet dead grass, as the reeds': its thatch lies on the mud, so
+        // not pale (cream thatch read as blocks under the reeds).
+        ("DryColor", [0.38, 0.31, 0.18]),
     ],
 };
 
