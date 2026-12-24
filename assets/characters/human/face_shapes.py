@@ -175,7 +175,7 @@ BROW_DOWN = np.array([0.0, -0.0034, 0.0006])
 #: ends.
 BROW_BELOW, BROW_ABOVE, BROW_PAST = 0.011, 0.03, 0.01
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
-CHEEK_MOVE = np.array([0.0012, 0.0085, 0.005])
+CHEEK_MOVE = np.array([0.0015, 0.0106, 0.0062])
 CHEEK_SPREAD = 0.013
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
@@ -192,7 +192,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.007, 0.003, 0.008, 0.024
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.008, 0.003, 0.012, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the

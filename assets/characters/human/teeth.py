@@ -99,7 +99,7 @@ ENAMEL_TINT = np.array([0.92, 0.89, 0.84])
 #: The teeth further back darker (their share of light kept at
 #: `BACK_DEPTH` behind the front teeth, on top of `mouth.py`'s): Paul's
 #: smile darkens toward the corners, ours stayed bright to the last tooth.
-BACK_DARKEST, BACK_DEPTH = 0.85, 0.03
+BACK_DARKEST, BACK_DEPTH = 0.65, 0.03
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
