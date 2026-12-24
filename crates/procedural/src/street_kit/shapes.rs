@@ -356,6 +356,57 @@ pub fn block(a: DVec3, b: DVec3, bevel: f64, collides: bool) -> Body {
     )
 }
 
+/// [`block`] between two corners given in metres.
+pub fn mbox(a: [f64; 3], b: [f64; 3], bevel: f64, collides: bool) -> Body {
+    block(
+        DVec3::from(a) / 0.35,
+        DVec3::from(b) / 0.35,
+        super::m(bevel),
+        collides,
+    )
+}
+
+/// A smooth sheet over a grid of `rows` by `columns` steps, each corner
+/// at `at(u, v)` for `u` and `v` from 0 to 1, facing the way
+/// (d/du × d/dv) points. For ground-hugging shapes such as a speed hump,
+/// and paint laid over one.
+pub fn surface(rows: usize, columns: usize, at: impl Fn(f64, f64) -> DVec3) -> Body {
+    let mut body = Body::default();
+    let (rows, columns) = (rows.max(1), columns.max(1));
+    let step = 1e-3;
+    let normal = |u: f64, v: f64| {
+        let du = at((u + step).min(1.0), v) - at((u - step).max(0.0), v);
+        let dv = at(u, (v + step).min(1.0)) - at(u, (v - step).max(0.0));
+        du.cross(dv).normalize_or_zero()
+    };
+    for i in 0..=rows {
+        for j in 0..=columns {
+            let (u, v) = (i as f64 / rows as f64, j as f64 / columns as f64);
+            let p = at(u, v);
+            // Where the sheet pinches to a point (a triangle's apex), its
+            // way out is read from just inside.
+            let mut n = normal(u, v);
+            if n == DVec3::ZERO {
+                n = normal(u.clamp(0.01, 0.99), v.clamp(0.01, 0.99));
+            }
+            push(&mut body, p, n, [p.x / TILE, p.z / TILE]);
+        }
+    }
+    let width = columns as u32 + 1;
+    for i in 0..rows as u32 {
+        for j in 0..columns as u32 {
+            let (a, b, c, d) = (
+                i * width + j,
+                (i + 1) * width + j,
+                (i + 1) * width + j + 1,
+                i * width + j + 1,
+            );
+            body.indices.extend([a, b, c, a, c, d]);
+        }
+    }
+    body
+}
+
 /// A box from `a` to `b` (its length), `width` across and `depth` deep,
 /// its width turned square to `up` as near as the line lets it.
 pub fn bar(a: DVec3, b: DVec3, width: f64, depth: f64, up: DVec3, bevel: f64) -> Body {

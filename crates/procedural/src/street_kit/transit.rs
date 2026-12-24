@@ -11,7 +11,7 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::shapes::{self, bar, bevel_box, block, lathe};
+use super::shapes::{self, bar, bevel_box, lathe, mbox};
 use super::stencil::{letters, text_length};
 use super::{Fixture, Part, m, put};
 
@@ -65,16 +65,6 @@ fn roof_at(z: f64) -> f64 {
     let half = (back - front) / 2.0;
     let t = (z - mid) / half;
     EAVE + RISE * (1.0 - t * t)
-}
-
-/// A box between two corners given in metres.
-fn mbox(a: [f64; 3], b: [f64; 3], bevel: f64, collides: bool) -> Body {
-    block(
-        DVec3::from(a) / 0.35,
-        DVec3::from(b) / 0.35,
-        m(bevel),
-        collides,
-    )
 }
 
 /// A square post from the ground to `top` at (`x`, `z`), on its base

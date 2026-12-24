@@ -12,6 +12,7 @@
 
 pub mod cabinets;
 pub mod hydrants;
+pub mod parking;
 pub mod poles;
 pub mod shapes;
 pub mod standing;
@@ -222,6 +223,60 @@ pub const KIT: &[KitPiece] = &[
         group: "Transit stop",
         about: "The 6 by 3 m concrete pad a bus stop stands on, saw-cut into 1.5 m squares",
         build: transit::bus_stop_pad,
+    },
+    KitPiece {
+        name: "WheelStop",
+        group: "Parking",
+        about: "A precast concrete wheel stop, 1.83 m long and 0.13 m tall, pinned down",
+        build: parking::wheel_stop,
+    },
+    KitPiece {
+        name: "CartCorral",
+        group: "Parking",
+        about: "A shopping cart corral of galvanized tube, 3.6 m long and 1 m tall, flared open at the front",
+        build: parking::cart_corral,
+    },
+    KitPiece {
+        name: "PayStation",
+        group: "Parking",
+        about: "A parking pay station 1.65 m tall with its screen, keypad, card and coin slots, the blue P and a small solar panel",
+        build: parking::pay_station,
+    },
+    KitPiece {
+        name: "EvCharger",
+        group: "Parking",
+        about: "An EV charging pedestal 1.5 m tall on its pad, a connector holstered each side, the cables hanging in loops",
+        build: parking::ev_charger,
+    },
+    KitPiece {
+        name: "LotLight",
+        group: "Parking",
+        about: "A parking lot light: two LED shoebox heads on arms at the top of a 7.5 m pole on a concrete base",
+        build: parking::lot_light,
+    },
+    KitPiece {
+        name: "SpeedHump",
+        group: "Parking",
+        about: "A speed hump across a 3.6 m lane, 3.7 m long and 80 mm high, with yellow triangles and a white dashed crest",
+        build: parking::speed_hump,
+    },
+    KitPiece {
+        name: "SpeedTable",
+        group: "Parking",
+        about: "A speed table across a 3.6 m lane, 6.7 m long with a flat top 80 mm up",
+        build: parking::speed_table,
+    },
+    KitPiece {
+        name: "ClearanceBar",
+        group: "Parking",
+        about: "A yellow overhead clearance bar across a 4 m drive, its board hung on chains at 2.1 m",
+        build: parking::clearance_bar,
+    },
+    KitPiece {
+        name: "PipeGuard",
+        group: "Parking",
+        about: "A yellow steel pipe guard, 168 mm across and 1.07 m tall, set in the ground",
+        build: parking::pipe_guard,
     },
 ];
 

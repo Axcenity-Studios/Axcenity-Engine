@@ -682,6 +682,93 @@ fn transit_signs_face_the_street() {
 }
 
 #[test]
+fn parking_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("WheelStop", 1.83, 0.23, 0.13, 0.0),
+        ("CartCorral", 1.55, 4.1, 1.02, 0.0),
+        ("PayStation", 0.42, 0.33, 1.67, 0.0),
+        ("EvCharger", 0.7, 0.56, 1.51, 0.1),
+        ("LotLight", 2.68, 0.56, 8.25, 0.3),
+        ("SpeedHump", 3.6, 3.7, 0.08, 0.005),
+        ("SpeedTable", 3.6, 6.7, 0.08, 0.005),
+        ("ClearanceBar", 4.1, 0.3, 3.12, 0.0),
+        ("PipeGuard", 0.17, 0.17, 1.12, 0.9),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_speed_hump_faces_up_with_its_paint_on_top() {
+    for name in ["SpeedHump", "SpeedTable"] {
+        let fixture = street_kit::make(name).unwrap();
+        for part in &fixture.parts {
+            // Every corner of its sheets and paint faces up, the way
+            // tyres meet it.
+            assert!(
+                part.body.normals.iter().all(|n| n[1] > 0.5),
+                "{name}'s {} faces down somewhere",
+                part.name
+            );
+        }
+        // Over its crest it is 80 mm up and the paint sits just above.
+        let crest = |part: &str| {
+            let body = &fixture.parts.iter().find(|p| p.name == part).unwrap().body;
+            corners(body)
+                .filter(|p| p.x.abs() * 0.35 < 1.0)
+                .map(|p| p.y * 0.35)
+                .fold(f64::MIN, f64::max)
+        };
+        let (top, paint) = (crest("SpeedHumps"), crest("SpeedHumpLines"));
+        assert!((top - 0.075).abs() < 0.006, "{name} rises {top:.3} m");
+        assert!(
+            paint > top && paint < top + 0.01,
+            "{name}'s line at {paint:.3}"
+        );
+    }
+}
+
+#[test]
+fn a_clearance_bars_board_hangs_at_the_height_it_says() {
+    let fixture = street_kit::make("ClearanceBar").unwrap();
+    let steel = &fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "ClearanceBars")
+        .unwrap()
+        .body;
+    // The lowest steel between the posts is the board's foot, at 2.1 m.
+    let foot = corners(steel)
+        .filter(|p| p.x.abs() * 0.35 < 1.5)
+        .map(|p| p.y * 0.35)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        (foot - 2.1).abs() < 0.005,
+        "the board's foot is {foot:.3} m up"
+    );
+}
+
+#[test]
 fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
     let fixture = street_kit::make("PadMountTransformer").unwrap();
     let cabinet = fixture
