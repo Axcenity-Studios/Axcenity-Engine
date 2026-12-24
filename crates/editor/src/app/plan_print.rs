@@ -9,6 +9,7 @@
 
 use std::path::Path;
 
+use super::plan_elevations::{self, CutLine, Draw, Kind, View};
 use super::plan_sheet::{Dimension, Ink, Sheet};
 use super::*;
 use crate::sheets::{self, Align, Page, Paper, Text, font, rectangle};
@@ -38,12 +39,15 @@ pub(crate) const IMPERIAL_SCALES: [u32; 9] = [12, 16, 24, 32, 48, 64, 96, 192, 3
 /// What the person picked in the Print Floor Plan window, kept with the
 /// editor's window state.
 #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
 pub(crate) struct PrintSettings {
     /// `None`: A3, or Tabloid when lengths are shown in feet or inches.
     pub paper: Option<Paper>,
     pub scale: Scale,
     pub hide_dimensions: bool,
     pub hide_schedules: bool,
+    pub hide_elevations: bool,
+    pub hide_sections: bool,
     /// Empty: the building's name.
     pub title: String,
     pub drawn_by: String,
@@ -133,13 +137,22 @@ pub(crate) struct Job {
     pub north: Vec2,
     pub levels: Vec<Level>,
     pub marks: Vec<Mark>,
+    /// The elevations and sections ([`plan_elevations`]).
+    pub views: Vec<View>,
+    /// Where the sections cut the plans.
+    pub cut_lines: Vec<CutLine>,
 }
 
 /// The pages of a printout, and the scale they're drawn at.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Printed {
     pub pages: Vec<Page>,
+    /// Each page's name: its level, or Elevations or Sections.
+    pub names: Vec<String>,
+    /// The plans' scale.
     pub ratio: u32,
+    /// The elevations' and sections' scale.
+    pub view_ratio: u32,
     /// False when the scale picked draws the building bigger than the
     /// paper.
     pub fits: bool,
@@ -163,6 +176,7 @@ impl Job {
     /// asks; `None` if `plan` isn't in a FloorPlan.
     pub(crate) fn of(
         world: &World,
+        assets: &axcenity_assets::Assets,
         plan: InstanceId,
         settings: &PrintSettings,
         shown: LengthUnit,
@@ -208,6 +222,22 @@ impl Job {
             .collect();
         let name = world.get(root).map_or("", |i| i.name()).to_owned();
         let unit = print_unit(shown);
+        let north = north_on(world, root);
+        let named: Vec<(InstanceId, String)> =
+            levels.iter().map(|l| (l.id, l.name.clone())).collect();
+        let (views, cut_lines) = if settings.hide_elevations && settings.hide_sections {
+            (Vec::new(), Vec::new())
+        } else {
+            plan_elevations::views(
+                world,
+                assets,
+                root,
+                north,
+                &named,
+                !settings.hide_elevations,
+                !settings.hide_sections,
+            )
+        };
         Some(Job {
             title: if settings.title.trim().is_empty() {
                 name
@@ -221,9 +251,11 @@ impl Job {
             dimensions: !settings.hide_dimensions,
             schedules: !settings.hide_schedules,
             unit,
-            north: north_on(world, root),
+            north,
             levels,
             marks: marks(&openings),
+            views,
+            cut_lines,
         })
     }
 
@@ -231,7 +263,8 @@ impl Job {
         imperial(self.unit)
     }
 
-    /// The pages, one a level.
+    /// The pages: one a level, then the elevations and sections two to a
+    /// page.
     pub(crate) fn print(&self) -> Printed {
         let layout = Layout::of(self.paper.size());
         let low_high = self
@@ -244,7 +277,9 @@ impl Job {
             None => (Vec2::ZERO, Vec2::splat(1.0)),
         };
         // Dimension text stands past its line; tags past the walls.
-        let pad = if self.dimensions { 5.0 } else { 3.0 } + TAG_RADIUS;
+        let pad = if self.dimensions { 5.0 } else { 3.0 }
+            + TAG_RADIUS
+            + if self.cut_lines.is_empty() { 0.0 } else { 9.0 };
         let room = (layout.area_high - layout.area_low - Vec2::splat(pad * 2.0)).max(Vec2::ONE);
         // Millimetres on paper a plan unit can be.
         let most = (room.x / span.x).min(room.y / span.y);
@@ -267,25 +302,110 @@ impl Job {
                 }),
         };
         let k = real / ratio as f32;
-        let fits = k <= most * 1.0001;
+        let mut fits = k <= most * 1.0001;
         let map = Map {
             mid,
             centre: (layout.area_low + layout.area_high) / 2.0,
             k,
         };
-        let count = self.levels.len().max(1);
+        // The views, two to a page, one under the other.
+        let (view_ratio, view_fits) = self.view_scale(&layout, scales);
+        fits &= view_fits;
+        let groups = view_pages(&self.views);
+        let count = self.levels.len().max(1) + groups.len();
+        let mut names = Vec::new();
         let mut pages: Vec<Page> = self
             .levels
             .iter()
             .enumerate()
-            .map(|(index, level)| self.page(&layout, &map, ratio, level, index, count))
+            .map(|(index, level)| {
+                names.push(level.name.clone());
+                self.page(&layout, &map, ratio, level, index, count)
+            })
             .collect();
         if pages.is_empty() {
             let mut page = Page::new(layout.size.x, layout.size.y);
             page.frame(layout.border_low, layout.border_high, 0.5);
             pages.push(page);
+            names.push("Floor Plan".to_owned());
         }
-        Printed { pages, ratio, fits }
+        let first = pages.len();
+        for (offset, (name, views)) in groups.iter().enumerate() {
+            pages.push(self.view_page(&layout, view_ratio, name, views, first + offset, count));
+            names.push(name.clone());
+        }
+        Printed {
+            pages,
+            names,
+            ratio,
+            view_ratio,
+            fits,
+        }
+    }
+
+    /// The scale every elevation and section is drawn at, and whether
+    /// they fit their half of the page at it.
+    fn view_scale(&self, layout: &Layout, scales: &[u32]) -> (u32, bool) {
+        let real = METRES_PER_UNIT as f32 * 1000.0;
+        let room = view_room(layout);
+        let most = self
+            .views
+            .iter()
+            .map(|view| {
+                let span = (view.high - view.low).max(Vec2::splat(1.0));
+                (room.x / span.x).min(room.y / span.y)
+            })
+            .fold(f32::INFINITY, f32::min);
+        if !most.is_finite() {
+            return (100, true);
+        }
+        let ratio = match self.scale {
+            Scale::Ratio(ratio) => ratio.max(1),
+            Scale::Fit => scales
+                .iter()
+                .copied()
+                .find(|&ratio| real / ratio as f32 <= most)
+                .unwrap_or_else(|| ((real / most).ceil() as u32).div_ceil(500) * 500),
+        };
+        (ratio, real / ratio as f32 <= most * 1.0001)
+    }
+
+    /// A page of up to two elevations or sections.
+    fn view_page(
+        &self,
+        layout: &Layout,
+        ratio: u32,
+        name: &str,
+        views: &[&View],
+        index: usize,
+        count: usize,
+    ) -> Page {
+        let mut page = Page::new(layout.size.x, layout.size.y);
+        let k = METRES_PER_UNIT as f32 * 1000.0 / ratio as f32;
+        let height = (layout.area_high.y - layout.area_low.y) / 2.0;
+        for (slot, view) in views.iter().enumerate() {
+            let top = layout.area_low.y + height * slot as f32;
+            draw_view(
+                &mut page,
+                view,
+                Vec2::new(layout.area_low.x, top),
+                Vec2::new(layout.strip_left, top + height),
+                k,
+                ratio,
+                self.unit,
+                self.imperial(),
+            );
+        }
+        page.frame(layout.border_low, layout.border_high, 0.5);
+        page.line(
+            Vec2::new(layout.strip_left, layout.border_low.y),
+            Vec2::new(layout.strip_left, layout.border_high.y),
+            0.35,
+            0.0,
+        );
+        self.drawing_title(&mut page, layout, k, ratio, name, None);
+        self.title_block(&mut page, layout, ratio, name, index, count);
+        page
     }
 
     fn page(
@@ -325,20 +445,33 @@ impl Job {
             0.35,
             0.0,
         );
-        self.drawing_title(&mut page, layout, map, ratio, level);
+        if let Some(bounds) = sheet.bounds() {
+            for cut in &self.cut_lines {
+                draw_cut_line(&mut page, map, cut, bounds);
+            }
+        }
+        self.drawing_title(
+            &mut page,
+            layout,
+            map.k,
+            ratio,
+            &level.name,
+            Some(self.north),
+        );
         self.strip(&mut page, layout, ratio, level, index, count);
         page
     }
 
-    /// Under the drawing: the level's name and scale, the scale bar and
-    /// the north arrow.
+    /// Under the drawing: its name and scale, the scale bar and, for a
+    /// plan, the north arrow.
     fn drawing_title(
         &self,
         page: &mut Page,
         layout: &Layout,
-        map: &Map,
+        k: f32,
         ratio: u32,
-        level: &Level,
+        name: &str,
+        north: Option<Vec2>,
     ) {
         let top = layout.area_high.y;
         let left = layout.area_low.x + 5.0;
@@ -348,7 +481,7 @@ impl Job {
             0.25,
             0.0,
         );
-        let name = level.name.to_uppercase();
+        let name = name.to_uppercase();
         page.bold(Vec2::new(left, top + 8.0), name.as_str(), 4.0, Align::Left);
         let title_width = font::width(&name, 4.0, true);
         page.line(
@@ -364,17 +497,14 @@ impl Job {
             Align::Left,
         );
         let bar_left = left + title_width.max(40.0) + 12.0;
-        scale_bar(
-            page,
-            Vec2::new(bar_left, top + 13.5),
-            map.k,
-            self.imperial(),
-        );
-        north_arrow(
-            page,
-            Vec2::new(layout.strip_left - 12.0, top + TITLE_BAND / 2.0 + 1.5),
-            self.north,
-        );
+        scale_bar(page, Vec2::new(bar_left, top + 13.5), k, self.imperial());
+        if let Some(north) = north {
+            north_arrow(
+                page,
+                Vec2::new(layout.strip_left - 12.0, top + TITLE_BAND / 2.0 + 1.5),
+                north,
+            );
+        }
     }
 
     /// The right-hand strip: the schedules, then the title block.
@@ -412,7 +542,7 @@ impl Job {
                 self.room_table(page, left, right, y, level, left_rows);
             }
         }
-        self.title_block(page, layout, ratio, level, index, count);
+        self.title_block(page, layout, ratio, &level.name, index, count);
     }
 
     /// The door and window schedule; returns where it ends.
@@ -561,7 +691,7 @@ impl Job {
         page: &mut Page,
         layout: &Layout,
         ratio: u32,
-        level: &Level,
+        name: &str,
         index: usize,
         count: usize,
     ) {
@@ -584,7 +714,7 @@ impl Job {
         );
         page.text(
             Vec2::new(left + pad, top + 14.0),
-            font::fitted(&level.name, 3.0, false, width),
+            font::fitted(name, 3.0, false, width),
             3.0,
             Align::Left,
         );
@@ -601,7 +731,7 @@ impl Job {
             ],
             [
                 ("Sheet", format!("A-{}", 101 + index)),
-                ("Level", format!("{} of {count}", index + 1)),
+                ("Page", format!("{} of {count}", index + 1)),
             ],
         ];
         let mut y = top + 18.0;
@@ -657,14 +787,15 @@ impl Job {
         )
     }
 
-    /// An SVG for each level, with the level's name.
+    /// An SVG for each page, with the page's name.
     pub(crate) fn svgs(&self, printed: &Printed) -> Vec<(String, String)> {
-        self.levels
+        printed
+            .names
             .iter()
             .zip(&printed.pages)
-            .map(|(level, page)| {
-                let title = format!("{} – {}", self.title, level.name);
-                (level.name.clone(), sheets::svg::write(page, &title))
+            .map(|(name, page)| {
+                let title = format!("{} – {name}", self.title);
+                (name.clone(), sheets::svg::write(page, &title))
             })
             .collect()
     }
@@ -987,6 +1118,193 @@ fn draw_level(
     }
 }
 
+/// The views grouped two to a page, elevations then sections, with each
+/// page's name.
+fn view_pages(views: &[View]) -> Vec<(String, Vec<&View>)> {
+    let mut pages = Vec::new();
+    for (kind, name) in [(Kind::Elevation, "Elevations"), (Kind::Section, "Sections")] {
+        let of_kind: Vec<&View> = views.iter().filter(|v| v.kind == kind).collect();
+        let several = of_kind.len() > 2;
+        for (index, pair) in of_kind.chunks(2).enumerate() {
+            let name = if several {
+                format!("{name} {}", index + 1)
+            } else {
+                name.to_owned()
+            };
+            pages.push((name, pair.to_vec()));
+        }
+    }
+    pages
+}
+
+/// Millimetres left of a view's half page for the levels' names on its
+/// right.
+const LEVEL_ROOM: f32 = 34.0;
+/// And under it for its title.
+const VIEW_TITLE: f32 = 14.0;
+
+/// The room a view has in its half of the page.
+fn view_room(layout: &Layout) -> Vec2 {
+    let width = layout.strip_left - layout.area_low.x - LEVEL_ROOM - 12.0;
+    let height = (layout.area_high.y - layout.area_low.y) / 2.0 - VIEW_TITLE - 8.0;
+    Vec2::new(width, height).max(Vec2::ONE)
+}
+
+/// An elevation or section in the box `low`..`high`: its faces and edges
+/// far to near, a section's cut heavy, the ground, each level's floor
+/// with its name and height, and its title and scale under it.
+#[allow(clippy::too_many_arguments)]
+fn draw_view(
+    page: &mut Page,
+    view: &View,
+    low: Vec2,
+    high: Vec2,
+    k: f32,
+    ratio: u32,
+    unit: LengthUnit,
+    imperial: bool,
+) {
+    let region_low = low + Vec2::new(6.0, 6.0);
+    let region_high = high - Vec2::new(LEVEL_ROOM, VIEW_TITLE);
+    let span = view.high - view.low;
+    let left = region_low.x + ((region_high.x - region_low.x) - span.x * k).max(0.0) / 2.0;
+    let at = |p: Vec2| {
+        Vec2::new(
+            left + (p.x - view.low.x) * k,
+            region_high.y - (view.high.y - p.y) * k,
+        )
+    };
+    for draw in &view.draws {
+        match draw {
+            Draw::Face { points, grey } => {
+                let points: Vec<Vec2> = points.iter().map(|&p| at(p)).collect();
+                page.fill(points.clone(), *grey);
+                page.polyline(points, true, 0.06, *grey, None);
+            }
+            Draw::Edge { a, b } => page.line(at(*a), at(*b), 0.18, 0.0),
+        }
+    }
+    for [a, b] in &view.cuts {
+        page.line(at(*a), at(*b), 0.5, 0.0);
+    }
+    let ground = at(Vec2::new(view.low.x, view.ground)).y;
+    let (x0, x1) = (at(view.low).x, at(view.high).x);
+    page.line(
+        Vec2::new(x0 - 6.0, ground),
+        Vec2::new(x1 + 6.0, ground),
+        0.6,
+        0.0,
+    );
+    // Each level's floor, out to the right, with its name and height.
+    for (name, y) in &view.levels {
+        let y = at(Vec2::new(view.low.x, *y)).y;
+        let end = x1 + LEVEL_ROOM - 4.0;
+        page.polyline(
+            vec![Vec2::new(x1 + 2.0, y), Vec2::new(end, y)],
+            false,
+            0.15,
+            0.35,
+            Some([2.0, 1.0]),
+        );
+        page.fill(
+            vec![
+                Vec2::new(end, y),
+                Vec2::new(end - 1.2, y - 1.6),
+                Vec2::new(end + 1.2, y - 1.6),
+            ],
+            0.0,
+        );
+        page.text(
+            Vec2::new(end - 1.8, y - 0.8),
+            name.as_str(),
+            1.9,
+            Align::Right,
+        );
+        let height = f64::from((ground - y) / k);
+        let height = if height.abs() < 0.01 {
+            "±0".to_owned()
+        } else {
+            format!("+{}", format_length(height, unit))
+        };
+        page.push_text(Text {
+            at: Vec2::new(end - 1.8, y + 2.6),
+            text: height,
+            size: 1.8,
+            align: Align::Right,
+            angle: 0.0,
+            bold: false,
+            grey: 0.3,
+        });
+    }
+    let title = view.title.to_uppercase();
+    let baseline = high.y - 6.5;
+    page.bold(
+        Vec2::new(low.x + 6.0, baseline),
+        title.as_str(),
+        3.2,
+        Align::Left,
+    );
+    let width = font::width(&title, 3.2, true);
+    page.line(
+        Vec2::new(low.x + 6.0, baseline + 1.3),
+        Vec2::new(low.x + 6.0 + width, baseline + 1.3),
+        0.3,
+        0.0,
+    );
+    page.text(
+        Vec2::new(low.x + 6.0, baseline + 4.8),
+        format!("Scale {}", scale_label(ratio, imperial)),
+        2.2,
+        Align::Left,
+    );
+}
+
+/// Where a section cuts, on a plan: a long dashed line with the
+/// section's letter in a circle at each end and an arrow the way it
+/// looks.
+fn draw_cut_line(page: &mut Page, map: &Map, cut: &CutLine, (low, high): (Vec2, Vec2)) {
+    // Out past everything drawn, dimensions too, by 9 mm each end.
+    let past = Vec2::splat(9.0 / map.k);
+    let (low, high) = (low - past, high + past);
+    let (a, b) = if (cut.b - cut.a).x.abs() > (cut.b - cut.a).y.abs() {
+        let towards = (cut.b.x - cut.a.x).signum();
+        let (from, to) = if towards > 0.0 {
+            (low.x, high.x)
+        } else {
+            (high.x, low.x)
+        };
+        (Vec2::new(from, cut.a.y), Vec2::new(to, cut.a.y))
+    } else {
+        let towards = (cut.b.y - cut.a.y).signum();
+        let (from, to) = if towards > 0.0 {
+            (low.y, high.y)
+        } else {
+            (high.y, low.y)
+        };
+        (Vec2::new(cut.a.x, from), Vec2::new(cut.a.x, to))
+    };
+    let (a, b) = (map.at(a), map.at(b));
+    page.polyline(vec![a, b], false, 0.3, 0.0, Some([6.0, 1.5]));
+    let radius = 3.0;
+    let side = cut.look.perp();
+    for end in [a, b] {
+        let circle_points = circle(end, radius, 24);
+        page.fill(circle_points.clone(), 1.0);
+        page.polyline(circle_points, true, 0.3, 0.0, None);
+        let base = end + cut.look * radius;
+        page.fill(
+            vec![base + cut.look * 2.6, base + side * 1.6, base - side * 1.6],
+            0.0,
+        );
+        page.bold(
+            end + Vec2::new(0.0, 0.95),
+            cut.letter.to_string(),
+            2.6,
+            Align::Centre,
+        );
+    }
+}
+
 /// A mark's tag: a circle for a door, a hexagon for a window, a square
 /// for a plain opening, with its mark inside.
 fn draw_tag(page: &mut Page, at: Vec2, mark: &Mark) {
@@ -1224,7 +1542,7 @@ impl EditorApp {
         let key = (self.world.revision_version(), plan, settings.clone(), unit);
         let mut preview: Preview = ctx.data(|d| d.get_temp(preview_id())).unwrap_or_default();
         if preview.key.as_ref() != Some(&key) {
-            let job = Job::of(&self.world, plan, &settings, unit, today());
+            let job = Job::of(&self.world, &self.assets, plan, &settings, unit, today());
             preview.printed = job.as_ref().map(Job::print);
             preview.job = job;
             preview.key = Some(key);
@@ -1335,17 +1653,33 @@ impl EditorApp {
                     {
                         settings.hide_schedules = !schedules;
                     }
+                    let mut elevations = !settings.hide_elevations;
+                    if ui
+                        .checkbox(&mut elevations, tr("Elevations"))
+                        .tip("The building seen straight on from each side, named by the compass, with the ground and each level's floor marked.")
+                        .changed()
+                    {
+                        settings.hide_elevations = !elevations;
+                    }
+                    let mut sections = !settings.hide_sections;
+                    if ui
+                        .checkbox(&mut sections, tr("Sections"))
+                        .tip("The building cut through the middle both ways (A-A and B-B), the cut drawn heavy and marked on the plans.")
+                        .changed()
+                    {
+                        settings.hide_sections = !sections;
+                    }
                 });
                 ui.add_space(theme::space::S);
                 if let Some(page) = printed.pages.first() {
                     let width = ui.available_width().min(340.0);
                     paint_page(ui, page, width);
                 }
-                let levels = job.levels.len();
-                let note = if levels > 1 {
-                    format!("{levels} levels: one page each in a PDF, one file each as SVG.")
+                let pages = printed.pages.len();
+                let note = if pages > 1 {
+                    format!("{pages} pages: one PDF, or an SVG for each page.")
                 } else {
-                    "One level: one page.".to_owned()
+                    "One page.".to_owned()
                 };
                 ui.label(egui::RichText::new(note).small().color(palette.text_weak));
                 if !printed.fits {

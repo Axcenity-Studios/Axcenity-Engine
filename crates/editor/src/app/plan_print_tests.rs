@@ -29,7 +29,15 @@ fn texts(page: &crate::sheets::Page) -> Vec<String> {
 
 fn job(app: &EditorApp, settings: &PrintSettings, unit: LengthUnit) -> Job {
     let plan = first_building(&app.world).expect("a floor plan");
-    Job::of(&app.world, plan, settings, unit, "2026-12-24".into()).expect("a building")
+    Job::of(
+        &app.world,
+        &app.assets,
+        plan,
+        settings,
+        unit,
+        "2026-12-24".into(),
+    )
+    .expect("a building")
 }
 
 #[test]
@@ -40,6 +48,8 @@ fn two_rooms_print_on_one_a3_sheet_at_a_usual_scale_with_tags_and_schedules() {
         &app,
         &PrintSettings {
             drawn_by: "P. J.".into(),
+            hide_elevations: true,
+            hide_sections: true,
             ..PrintSettings::default()
         },
         LengthUnit::Metres,
@@ -187,9 +197,47 @@ fn the_sample_house_prints_a_page_a_level_as_pdf_and_svg() {
     assert_eq!(names, ["Ground Floor", "Level 2"]);
     assert_eq!(job.title, "House", "the building's name");
     let printed = job.print();
-    assert_eq!(printed.pages.len(), 2);
+    // Two plans, the four elevations two to a page, and both sections.
+    assert_eq!(
+        printed.names,
+        [
+            "Ground Floor",
+            "Level 2",
+            "Elevations 1",
+            "Elevations 2",
+            "Sections"
+        ]
+    );
     assert!(printed.fits);
-    for page in &printed.pages {
+    let titles: Vec<&str> = job.views.iter().map(|v| v.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "North Elevation",
+            "East Elevation",
+            "South Elevation",
+            "West Elevation",
+            "Section A-A",
+            "Section B-B"
+        ]
+    );
+    for view in &job.views {
+        assert!(
+            view.draws.len() > 50,
+            "{}: {}",
+            view.title,
+            view.draws.len()
+        );
+        let section = view.title.starts_with("Section");
+        assert_eq!(!view.cuts.is_empty(), section, "{}", view.title);
+        assert_eq!(view.levels.len(), 2, "both floors marked");
+    }
+    // Each section is marked at both ends on both plans.
+    for page in &printed.pages[..2] {
+        let texts = texts(page);
+        assert_eq!(texts.iter().filter(|t| *t == "A").count(), 2, "{texts:?}");
+    }
+    for page in &printed.pages[..2] {
         let texts = texts(page);
         for room in ["Living", "Kitchen", "Bedroom"] {
             if texts.iter().any(|t| t == "1 of 2") {
@@ -211,12 +259,18 @@ fn the_sample_house_prints_a_page_a_level_as_pdf_and_svg() {
         String::from_utf8_lossy(&bytes)
             .matches("/Type /Page ")
             .count(),
-        2
+        5
     );
 
     app.write_printout(&job, &printed, true, &out.join("floor-plan-sheet.svg"));
-    for level in &job.levels {
-        let svg = out.join(format!("floor-plan-sheet - {}.svg", level.name));
+    for name in [
+        "Ground Floor",
+        "Level 2",
+        "Elevations 1",
+        "Elevations 2",
+        "Sections",
+    ] {
+        let svg = out.join(format!("floor-plan-sheet - {name}.svg"));
         let text = std::fs::read_to_string(&svg).unwrap_or_else(|e| panic!("{svg:?}: {e}"));
         assert!(text.contains("<svg"), "{svg:?}");
     }
@@ -263,4 +317,42 @@ fn the_print_window_shows_its_choices_and_a_picture_of_the_sheet() {
             app.print_window(ui.ctx());
         });
     }
+}
+
+#[test]
+fn elevations_are_named_by_the_compass_and_turn_with_north() {
+    let mut app = EditorApp::new(None);
+    two_rooms(&mut app);
+    app.generate_frame();
+    let views = |app: &EditorApp| job(app, &PrintSettings::default(), LengthUnit::Metres).views;
+    let first = views(&app);
+    let titles: Vec<&str> = first.iter().map(|v| v.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "North Elevation",
+            "East Elevation",
+            "South Elevation",
+            "West Elevation",
+            "Section A-A",
+            "Section B-B"
+        ]
+    );
+    // The plan is 30 units along x and 20 along z: its north face (-z)
+    // is the long one.
+    let width = |view: &super::plan_elevations::View| view.high.x - view.low.x;
+    assert!(
+        width(&first[0]) > 29.0 && width(&first[1]) < 22.0,
+        "{} {}",
+        width(&first[0]),
+        width(&first[1])
+    );
+    // A-A runs along the longer side.
+    assert!(width(&first[4]) > 29.0);
+    let lighting = app.world.service(ClassName::Lighting).unwrap();
+    app.world
+        .set_property(lighting, "NorthOffset", Value::Number(90.0))
+        .unwrap();
+    let turned = views(&app);
+    assert!(width(&turned[0]) < 22.0, "north is now the short +x face");
 }

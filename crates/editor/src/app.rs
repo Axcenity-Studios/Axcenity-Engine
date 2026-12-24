@@ -136,6 +136,7 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_elevations;
 mod plan_sheet;
 mod plan_print;
 mod road_panel;
