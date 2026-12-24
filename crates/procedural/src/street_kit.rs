@@ -223,6 +223,12 @@ pub const KIT: &[KitPiece] = &[
         about: "The 6 by 3 m concrete pad a bus stop stands on, saw-cut into 1.5 m squares",
         build: transit::bus_stop_pad,
     },
+    KitPiece {
+        name: "LitterBin",
+        group: "Transit stop",
+        about: "A round litter bin 0.6 m across and 0.95 m tall, dark steel slats round a black liner, its lid open in the middle",
+        build: transit::litter_bin,
+    },
 ];
 
 impl Fixture {

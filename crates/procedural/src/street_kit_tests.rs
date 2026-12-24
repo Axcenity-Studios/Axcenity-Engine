@@ -606,6 +606,7 @@ fn a_bus_stops_pieces_stand_at_their_real_sizes() {
         ("BusStopSign", 0.64, 0.12, 3.05, 0.6),
         ("ArrivalSign", 0.95, 0.5, 3.75, 0.5),
         ("BusStopPad", 6.0, 3.0, 0.02, 0.13),
+        ("LitterBin", 0.61, 0.61, 0.95, 0.0),
     ] {
         let fixture = street_kit::make(name).unwrap();
         let (low, high) = metres_box(&fixture);
