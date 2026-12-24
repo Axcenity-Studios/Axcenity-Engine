@@ -362,6 +362,18 @@ def moss_maps(src: Path, out: Path):
     save_png(out / "mossfuzz_color.png", bleed(tip_color, fuzz, 4), fuzz)
     save_jpg(out / "mossfuzz_normal.jpg", normal[:512:2, ::2])
     save_jpg(out / "mossfuzz_orm.jpg", orm(np.clip(ao[:512:2, ::2] * 0.5 + 0.5, 0, 1), rough[:512:2, ::2]))
+    # A pine floor's moss in the open: the same cushions, paler and
+    # yellower, a little greyed (Paul's target: pale yellow-green mounds;
+    # the olive read dark and saturated beside it in the round 8 shots).
+    pale = graded(atlas, (112, 124, 62), alpha > 0.5)
+    pale = pale * 0.85 + pale.mean(axis=-1, keepdims=True) * 0.15
+    save_png(out / "mosspale_color.png", bleed(pale, alpha, 8), alpha)
+    save_jpg(out / "mosspale_normal.jpg", normal[:512])
+    save_jpg(out / "mosspale_orm.jpg", orm(ao[:512], rough[:512]))
+    pale_tips = np.clip(pale[::2, ::2] * np.array([1.15, 1.12, 0.9]), 0, 1)
+    save_png(out / "mosspalefuzz_color.png", bleed(pale_tips, fuzz, 4), fuzz)
+    save_jpg(out / "mosspalefuzz_normal.jpg", normal[:512:2, ::2])
+    save_jpg(out / "mosspalefuzz_orm.jpg", orm(np.clip(ao[:512:2, ::2] * 0.5 + 0.5, 0, 1), rough[:512:2, ::2]))
     return [(0.0, 0.5, 0.0, 1.0), (0.5, 1.0, 0.0, 1.0)]
 
 
@@ -520,17 +532,16 @@ def blade_maps(src: Path, out: Path):
         rects.append((x0 / 1024, (x1 + 1) / 1024, 1 - (y1 + 1) / 1024, 1 - y0 / 1024))
     alpha = np.where(keep, alpha, 0.0)
     rough = orm(arm[..., 0], np.clip(arm[..., 1] * 0.9 + 0.1, 0, 1))
-    # And a desert scrub's: the dry picture, darker and browner with a
-    # little olive, so a far bush reads against pale sand (the round 6
-    # shots: tan blades vanished into it).
     # The dune grass's straw is the dry picture with its green taken out
-    # and graded paler (the round 7 shots: an olive tuft read as a house
-    # plant on the sand).
+    # and graded pale; a desert scrub's is the same straw, darker and
+    # browner, so a far bush reads against pale sand (the round 6 shots:
+    # tan blades vanished into it) without the olive that made it a house
+    # plant on the sand (the round 7 and 8 shots).
     straw = dry.mean(axis=-1, keepdims=True) * 0.6 + dry * 0.4
     for stem, rgb, mean in (
         ("blades", green, (76, 94, 38)),
         ("dryblades", straw, (166, 142, 96)),
-        ("scrubblades", dry * 0.6 + green * 0.4, (92, 82, 50)),
+        ("scrubblades", straw, (124, 104, 70)),
     ):
         save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
@@ -562,10 +573,10 @@ def spray_maps(src: Path, out: Path):
         else:
             # A seedling in the open is lighter than a shaded tree's
             # needles: theirs read nearly black from above (the round 7
-            # shots).
+            # shots), and greyer (saturated beside the target, round 8).
             pixels = np.asarray(image, np.float32) / 255.0
             solid = pixels[..., 3] > 0.5
-            rgb = graded(pixels[..., :3], (70, 92, 46), solid)
+            rgb = graded(pixels[..., :3], (82, 98, 64), solid)
             save_png(out / f"{stem}_color.png", rgb, pixels[..., 3])
         for kind in ("normal", "orm"):
             maps = Image.open(trees / f"{picture}_{kind}.jpg").convert("RGB").resize((1024, 1024), Image.LANCZOS)
@@ -996,7 +1007,7 @@ def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None):
     # A drift (`aspect` 2: twice as long as wide) has its own maps and
     # materials; `solid` (its map's solid part) keeps the hummocks off its
     # thinning edge.
-    look = "Moss" if stem == "moss" else "MossDrift"
+    look = {"moss": "Moss", "mossdrift": "MossDrift", "mosspale": "MossPale"}[stem]
     mat = material(look, maps, stem, {})
     velvet = material(f"{look}Tips", maps, f"{stem}fuzz", {})
     u0, u1, v0, v1 = rect
@@ -1842,19 +1853,23 @@ def build(src: Path, names: list[str]) -> None:
         ("LeafLitter", lambda: litter("LeafLitter", maps, cells, 220, 0.45 * UNITS_PER_METRE, 11)),
         ("LeafLitterWide", lambda: litter("LeafLitterWide", maps, cells, 420, 0.9 * UNITS_PER_METRE, 13, 1.0)),
         ("MossPatch", lambda: moss("MossPatch", maps, patches[0], 0.7 * UNITS_PER_METRE, 17)),
+        # The taiga's: smaller, paler cushions (the round 8 shots).
+        ("MossCushion", lambda: moss("MossCushion", maps, patches[1], 0.55 * UNITS_PER_METRE, 21, "mosspale")),
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
-        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 96, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 320.0}, 0.32, (2.0, 3.2), 14)),
-        # A small, round dry bush (Paul's notes, 2026-12-24: a handful of
+        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 96, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 260.0}, 0.32, (2.0, 3.2), 14)),
+        # A small, round, dry, twiggy bush (Paul's notes, 2026-12-24: a handful of
         # tiny, low scrub tufts across the midground ridges), sparse, drawn
-        # out to 400 units (it would go at 200 by its size), the horizon
-        # left clear: many short blades domed over a wide foot, browner
-        # than the dune grass, its far levels' blades wider so a few
-        # pixels off it's a bush, not a scratch (the round 6 shots).
-        ("DuneScrub", lambda: tuft("DuneScrub", maps, "scrubblades", blades, 120, 0.28 * UNITS_PER_METRE, 83, (35, 88), (25, 75), 0.08 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.75, (1.5, 2.6))),
+        # out to 300 units (it would go at 200 by its size; at 400, as thick as
+        # it is now, the far band was a speckle), the horizon
+        # left clear: many short, fine blades domed over a wide foot with
+        # bare dead twigs among them, browner than the dune grass, its far
+        # levels' blades wider so a few pixels off it's a bush, not a
+        # scratch (the round 6 shots).
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "scrubblades", blades, 110, 0.28 * UNITS_PER_METRE, 83, (35, 88), (25, 75), 0.08 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 300.0}, 0.4, (2.2, 3.6), 24)),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

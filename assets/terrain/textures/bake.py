@@ -65,7 +65,12 @@ SOFTEN = {"swamp_mud": 0.7}
 # Forest Ground 03's needles too: flattened, the floor between the litter
 # read smooth and even (the round 6 shots), so the gaps between its
 # needles darken.
-TROUGHS = {"dune_sand": 0.3, "needle_litter": 0.4}
+# The dune sand's ripples twice as deep since the round 8 shots, where
+# close up they still read blurred beside the target's crisp ones.
+TROUGHS = {"dune_sand": 0.55, "needle_litter": 0.4}
+# Sets whose normal map's slopes are steepened by this factor, for the same
+# reason: the dune sand's ripples.
+STEEPEN = {"dune_sand": 1.6}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
@@ -160,6 +165,15 @@ def softened(image: Image.Image, keep: float) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
+def steepened(normal: Image.Image, factor: float) -> Image.Image:
+    """`normal` (a tangent-space map, OpenGL style) with its slopes times
+    `factor`, renormalised."""
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    n[..., :2] *= factor
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    return Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
 def bake(folder: Path, out: Path, names: list[str]) -> None:
     for name, set_id in SETS.items():
         if names and name not in names:
@@ -172,7 +186,10 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
         if name in GRADES:
             color = graded(color, GRADES[name])
         color.save(out / f"{name}_color.jpg", quality=90)
-        load(folder, set_id, "nor_gl", "RGB").save(out / f"{name}_normal.jpg", quality=92)
+        normal = load(folder, set_id, "nor_gl", "RGB")
+        if name in STEEPEN:
+            normal = steepened(normal, STEEPEN[name])
+        normal.save(out / f"{name}_normal.jpg", quality=92)
         packed = Image.merge(
             "RGB",
             (

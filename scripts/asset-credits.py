@@ -181,6 +181,7 @@ PLANT_MODELS = {
     # is the twigs' bark.
     "SpruceSeedling": ([], ["Bark016"]),
     "MossDrift": ([], ["Moss002"]),
+    "MossCushion": ([], ["Moss002"]),
     "BarkChips": ([], ["Bark014"]),
     # Drawn by bake.py itself.
     "Duckweed": ([], []),

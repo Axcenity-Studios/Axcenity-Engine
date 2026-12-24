@@ -77,10 +77,12 @@ pub const SWAMP_WATER: WaterPreset = WaterPreset {
     about: "Still, peat-dark water",
     color: [0.05, 0.055, 0.025],
     clarity: 1.5,
-    wave_height: 0.01,
-    wave_length: 3.0,
-    wave_speed: 0.3,
-    wave_variation: 0.9,
+    // Calmer than a pond's: still ripples read as a breeze on it in the
+    // round 8 shots (Paul likes calm water).
+    wave_height: 0.004,
+    wave_length: 5.0,
+    wave_speed: 0.2,
+    wave_variation: 0.4,
     current: 0.0,
     swell_height: 0.0,
     swell_length: 160.0,

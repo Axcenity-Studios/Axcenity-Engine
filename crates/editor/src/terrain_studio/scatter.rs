@@ -303,9 +303,9 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
     // Many small ones in the wide view (Paul's target, 2026-12-24; more
-    // after the round 5 and round 7 shots).
+    // after the round 5, 7 and 8 shots).
     spacing: 3.0,
-    density: 14.0,
+    density: 22.0,
     avoid: 1.5,
     clumping: 0.5,
     clump_size: 30.0,
@@ -352,9 +352,10 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     // Long drifts thinning out into tufts at their edges, turned every
     // way, overlapping into irregular carpets (Paul's notes, 2026-12-24:
     // no round, stamped pads).
-    // Mostly small, raised cushions, a drift among them (the round 7
-    // shots: big drifts read as flat green stains in the wide view).
-    models: "assets/plants/MossPatch.glb; assets/plants/MossPatch.glb; \
+    // Mostly small, raised, pale cushions, a drift among them (the round
+    // 7 shots: big drifts read as flat green stains in the wide view;
+    // round 8: the olive moss read dark beside the target's pale mounds).
+    models: "assets/plants/MossCushion.glb; assets/plants/MossCushion.glb; \
              assets/plants/MossDrift.glb",
     spacing: 3.0,
     density: 14.0,
@@ -372,8 +373,10 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     models: "assets/plants/NeedleCarpet.glb",
     spacing: 2.0,
     density: 24.0,
-    clumping: 0.1,
-    clump_size: 30.0,
+    // In drifts with darker soil between (the round 8 shots: one even
+    // layer of needles).
+    clumping: 0.45,
+    clump_size: 10.0,
     scale: (1.1, 1.6),
     seed: 167.0,
     lean: 0.9,
@@ -383,13 +386,14 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
 /// A pine floor's fallen wood and stones: twigs and sticks several times
 /// as thick on the ground as under broadleaves, in patches (Paul's target
 /// image, 2026-12-24), stones and pebbles between them (more stones after
-/// the round 7 shots). Logs are a rule of
+/// the round 7 shots, more thin branches in place of logs after round 8). Logs are a rule of
 /// their own, so this one's density doesn't multiply them.
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
-             assets/debris/ForestBranch.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestBranch.glb; assets/debris/ForestBranch.glb; \
+             assets/debris/ForestBranch2.glb; assets/debris/ForestStone.glb; \
              assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb; \
              assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb",
     // Closer spacing than the broadleaf debris', so the density can
@@ -403,12 +407,12 @@ pub const TAIGA_STICKS: RulePreset = RulePreset {
 };
 /// Now and then a fallen, mossy log (Paul likes them; in the engine shots
 /// of 2026-12-24 they stood out everywhere when they were a share of the
-/// sticks).
+/// sticks, and again in the round 8 wide view at 0.25).
 pub const TAIGA_LOGS: RulePreset = RulePreset {
     name: "Fallen Logs",
     models: "assets/debris/ForestLog.glb",
     spacing: 10.0,
-    density: 0.25,
+    density: 0.08,
     clumping: 0.0,
     seed: 181.0,
     ..FOREST_DEBRIS
@@ -427,10 +431,24 @@ pub const BARK_CHIPS: RulePreset = RulePreset {
     sink: 0.01,
     ..LEAF_DRIFTS
 };
+/// Stones half buried in the moss, as in Paul's target.
+pub const MOSS_STONES: RulePreset = RulePreset {
+    name: "Stones in the Moss",
+    models: "assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb",
+    spacing: 3.0,
+    density: 3.0,
+    clumping: 0.0,
+    scale: (0.6, 1.1),
+    seed: 201.0,
+    sink: 0.08,
+    gather: 0.6,
+    ..FOREST_DEBRIS
+};
 pub const TAIGA_FERNS: RulePreset = RulePreset {
     name: "Ferns",
     models: "assets/plants/FernSmall.glb",
-    density: 2.0,
+    // More after the round 8 shots, where none stood in the close view.
+    density: 4.0,
     seed: 113.0,
     ..FERNS
 };
@@ -444,7 +462,8 @@ pub const SWAMP_TREES: RulePreset = RulePreset {
     // target's swamp is open, its water winding between low grassy banks.
     models: "assets/trees/DeadTree.glb",
     spacing: 30.0,
-    density: 0.12,
+    // A few more after the round 8 shots (Paul's target has several).
+    density: 0.25,
     scale: (0.55, 0.9),
     seed: 127.0,
     ..FOREST_TREES
@@ -491,10 +510,11 @@ pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
     spacing: 2.0,
-    density: 24.0,
+    // Bigger rafts after the round 8 shots.
+    density: 32.0,
     max_slope: 30.0,
     clumping: 0.6,
-    clump_size: 6.0,
+    clump_size: 10.0,
     scale: (0.5, 1.1),
     seed: 139.0,
     floats: true,
@@ -520,12 +540,13 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
 
 /// A few old stumps at the water's edge, far apart (as a quarter of the
 /// fallen wood there were forty on a 160-unit swamp, and along the far
-/// banks they read as a row of cut-off trunks: the round 7 shots).
+/// banks they read as a row of cut-off trunks: the round 7 shots; at 0.08
+/// round 8 had three).
 pub const SWAMP_STUMPS: RulePreset = RulePreset {
     name: "Old Stumps",
     models: "assets/debris/ForestStump.glb",
     spacing: 20.0,
-    density: 0.08,
+    density: 0.2,
     clumping: 0.0,
     scale: (0.7, 1.0),
     underwater: true,
@@ -598,9 +619,11 @@ pub const DUNE_SCRUB: RulePreset = RulePreset {
     name: "Dune Scrub",
     models: "assets/plants/DuneScrub.glb",
     // Scattered loosely in patches, so the ridges have the target's
-    // rhythm: at 0.12 the round 6 shots showed only a few specks.
+    // rhythm: at 0.12 the round 6 shots showed only a few specks, and
+    // at 0.3 the round 8 crest view a dozen; bigger too.
     spacing: 12.0,
-    density: 0.3,
+    density: 0.8,
+    scale: (1.0, 1.8),
     clumping: 0.45,
     clump_size: 60.0,
     seed: 191.0,
@@ -624,7 +647,9 @@ pub const DESERT_LITTER: RulePreset = RulePreset {
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
              assets/debris/DesertPebble3.glb",
     spacing: 1.0,
-    density: 20.0,
+    // Half what it was, leaving room in the terrain's foliage for more
+    // scrub (pebbles were 16,000 of the dunes' 25,600).
+    density: 10.0,
     clumping: 0.0,
     scale: (0.3, 0.6),
     seed: 179.0,
@@ -687,11 +712,12 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 11] = [
     TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
     TAIGA_MOSS,
+    MOSS_STONES,
     TAIGA_FERNS,
     PINE_CONES,
     BARK_CHIPS,
