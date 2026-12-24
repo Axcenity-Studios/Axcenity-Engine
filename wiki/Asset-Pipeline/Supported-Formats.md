@@ -4,7 +4,7 @@ type: reference
 status: current
 verified: 2026-12-24
 verified_commit: af35bfe
-source: [Cargo.toml, crates/assets/src/lib.rs, crates/convert/src/lib.rs, crates/mesh_edit/src/scene_export.rs, crates/assets/src/sky_image.rs, crates/assets/src/fonts.rs]
+source: [Cargo.toml, crates/assets/src/lib.rs, crates/convert/src/lib.rs, crates/convert/src/dxf.rs, crates/mesh_edit/src/scene_export.rs, crates/assets/src/sky_image.rs, crates/assets/src/fonts.rs]
 docs: [docs/project/assets.md, docs/rendering/models.md, docs/rendering/sky.md, docs/editor/assets.md]
 tags: [asset-pipeline, reference]
 ---
@@ -19,6 +19,7 @@ Source asset formats the engine reads. Project data files (JSON) are in [File fo
 | Models | `.fbx` (binary, ASCII, any version) | `ufbx` 0.11 (vendored C) | Read from memory only; external files must be inside the model's folder |
 | Models | `.obj` + `.mtl` | `ufbx` 0.11 (`FileFormat::Obj`) | P7.1: the `mtllib` file is read from the model's folder and passed in; Y up, 1 unit = 1 unit; not cooked to `.axmodel` while it has a library |
 | Models (converted) | `.usd`, `.usda`, `.usdc`, `.usdz` | `openusd` 0.8 + `openusd-schemas` 0.8 (pure Rust), editor only (`convert`) | P7.2, [ADR-0027](../Architecture/Architecture-Decisions/ADR-0027-Convert-New-Model-Formats-To-glTF-On-Import.md): converted to `.glb` before the Import dialog; composed stage, units and up axis, UsdPreviewSurface materials; no UsdSkel yet |
+| Drawings (underlay) | `.dxf` (ASCII or binary, any version) | `dxf` 0.6 (pure Rust, MIT), editor only (`convert` `dxf.rs`) | Architecture stage 4: a floor plan laid under a FloorPlan level to trace walls over (`PlanUnderlay`); lines, polylines with bulges, arcs, circles, ellipses, splines, blocks; texts and hatches left out; DWG only after the user saves it as DXF (no reader licensed to ship) |
 | Textures | `.png`, `.jpg`/`.jpeg`, `.tga`, `.bmp` | `image` 0.25 | Decoded to RGBA8 unless a current cooked copy exists |
 | HDR sky images | `.exr`, `.hdr` | `image` (`exr`, `hdr` features) | Equirectangular 2:1; scaled down past 4096 wide. PNG/JPEG skies work but can't be brighter than white |
 | Sounds | what kira's decoders accept | `kira` 0.12 | Through `Assets::read_file` |

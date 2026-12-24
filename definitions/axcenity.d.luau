@@ -8700,17 +8700,21 @@ declare extern type TerrainPath extends Instance with
 	TreeGrateShape: any
 	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 	CurbRamps: boolean
+	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+	BikeLanes: any
+	--- Whether the bike lanes are painted green. Off by default.
+	BikeLaneGreen: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
-	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
+	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
 	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
 	BarrierSides: any
-	--- If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
+	--- If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 	MedianBarrier: boolean
 	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
 	StreetLights: any
@@ -8720,6 +8724,12 @@ declare extern type TerrainPath extends Instance with
 	StreetLightSpacing: number
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
+	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
+	Delineators: any
+	--- Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
+	DelineatorSides: any
+	--- Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
+	DelineatorSpacing: number
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
 	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
@@ -9056,6 +9066,7 @@ declare extern type PlanRoom extends Instance with
 	WallFinishColor: Color
 	--- If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.
 	HasRoof: boolean
+	--- Where its name and area sit in the Floor Plan panel's drawing, from the room's middle: (0, 0) is the middle. Dragging the label in the drawing sets it.
 	LabelOffset: Vector2
 	[string]: any
 end
@@ -9311,6 +9322,25 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	[string]: any
+end
+
+--- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
+declare extern type PlanUnderlay extends Instance with
+	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
+	File: string
+	--- Where the drawing's origin is on the plan (X across, Y deep, in units).
+	Offset: Vector2
+	--- Degrees the drawing is turned about its origin, counter-clockwise seen from above.
+	Rotation: number
+	--- Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).
+	Scale: number
+	--- How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).
+	Opacity: number
+	--- The drawing's layers left out, their names split at ";" (furniture, dimensions...).
+	HiddenLayers: string
+	--- Wall corners snap to its lines' ends and along its lines (on by default).
+	Snap: boolean
 	[string]: any
 end
 
@@ -9626,6 +9656,134 @@ declare extern type RoadSign extends Instance with
 	[string]: any
 end
 
+--- A traffic signal standing where it is (traffic control): heads of 12 inch LED lamps in sections with tunnel visors and backplates, on a tapered galvanized mast arm over the road, on an aluminium pedestal, or hung from a span wire between two wooden poles, with a head on the pole too. Its lamps light by themselves: green, yellow and red in turn (Mode Cycle, GreenTime, YellowTime and RedTime seconds, its green Offset seconds into a clock every device shares), flashing yellow or red, or dark; in Manual a script sets Light, and in Cycle Light says what it shows. A left turn head shows arrows, or a flashing yellow arrow while the others are green. Position is its pole's foot; its heads face its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that.
+declare extern type TrafficSignal extends Instance with
+	--- Its pole's foot on the ground, in units (a span wire's first pole; a pedestal's foot). The pole stands on the curb at the right of the traffic its heads face.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its heads look along its front (-Z turned by it), toward the traffic they serve, and a mast arm or span wire reaches along its +X, over the road. Keep it upright.
+	Orientation: Vector3
+	--- What holds its heads (Enum.TrafficSignalMount): MastArm (a tapered galvanized pole with an arm Reach units over the road, the heads hung under it), Pedestal (one head on an aluminium post, 10 feet up) or SpanWire (the heads hung from a wire sagging between two wooden poles Reach units apart). MastArm by default.
+	Mount: any
+	--- How far its mast arm reaches over the road, or its span wire runs to its second pole, in units. 26 (30 feet) by default.
+	Reach: number
+	--- How many three-lamp heads hang over the road, one a lane (12 feet apart), from the arm's end inward or round the span's middle. 2 by default.
+	Heads: number
+	--- A head for the left turn lane, at the arm's end (Enum.TrafficSignalTurnHead): None, Arrows (red, yellow and green arrows, which go with the other heads: for a road whose oncoming traffic stops meanwhile) or FlashingYellowArrow (four arrows: while the others are green its yellow arrow flashes, turn when it's clear). None by default.
+	TurnHead: any
+	--- If true (the default), a head on the pole's side too, its bottom 9 feet up, for whoever stops beside it. A pedestal always has its one head.
+	PoleHead: boolean
+	--- From the road to the bottom of the heads over it, in units. 14.4 (16.5 feet) by default; the arm or wire is as high as that takes.
+	Clearance: number
+	--- If true (the default), each head has a black backplate with a retroreflective yellow border round it, so it stands out against the sky.
+	Backplates: boolean
+	--- The colour of its heads' housings and visors: black by default; federal yellow and dark green are common too.
+	HousingColor: Color
+	--- If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.
+	PreemptionDetector: boolean
+	--- What it does (Enum.TrafficSignalMode): Cycle (green for GreenTime, yellow for YellowTime, red for RedTime, round and round), FlashingYellow or FlashingRed (once a second), Dark (off), or Manual (it shows Light, for a script to change). Cycle by default.
+	Mode: any
+	--- What it shows (Enum.TrafficSignalLight): Green, Yellow, Red, GreenArrow (its turn heads' green arrow, the others red) or YellowArrow (their yellow arrow, the others red). In Manual, set it to change what it shows; in Cycle, the game keeps it saying what it shows, so a script can read it or listen for its change (in the editor it's left as you set it).
+	Light: any
+	--- Seconds green each cycle. 25 by default.
+	GreenTime: number
+	--- Seconds yellow each cycle. 4 by default.
+	YellowTime: number
+	--- Seconds red each cycle. 31 by default: green and yellow and two seconds, so the cross street goes in between with a second of all red each way.
+	RedTime: number
+	--- Seconds into the cycle its green begins. Signals keep time by the clock (the time of day), so every signal and every player agree: signals with the same times and Offset change together, and a cross street's is GreenTime + YellowTime + 1 (30 by default). 0 by default.
+	Offset: number
+	--- How brightly its backplates' yellow borders shine back at headlights, from 0 to 1 (new sheeting). 1 by default.
+	Reflectivity: number
+	--- If true (the default), its pole, arm and heads are solid; its lamps never are.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that.
+declare extern type PedestrianSignal extends Instance with
+	--- Its post's foot on the ground, in units, or the middle of the pole it's clamped to (Mount Pole) on the ground.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its head looks along its front (-Z turned by it), across the street to whoever waits on the far side; its push button faces its +X, the arrow along the crosswalk. Keep it upright.
+	Orientation: Vector3
+	--- What holds it (Enum.PedestrianSignalMount): Post (its own 4.5 inch aluminium post, the head on top, its bottom 8 feet up) or Pole (clamped to a pole standing at its Position, such as a TrafficSignal's). Post by default.
+	Mount: any
+	--- The TrafficSignal for traffic going the same way: it shows WALK when that one turns green. With none it shows the raised hand.
+	Signal: Instance?
+	--- If true (the default), the head counts down the seconds left while the hand flashes, beside the symbols; false puts the hand and the person side by side.
+	Countdown: boolean
+	--- If true (the default), a push button with its sign 42 inches up, with a ProximityPrompt named Prompt in its part (PushButton) for players: listen to its Triggered.
+	Button: boolean
+	--- The way the push button sign's arrow points along the crosswalk (Enum.RoadSignDirection Right or Left). Right by default.
+	ButtonArrow: any
+	--- Seconds of WALK at the start of the green; then the hand flashes, counting down, until the yellow. 7 by default.
+	WalkTime: number
+	--- What it does (Enum.PedestrianSignalMode): Follow (as its Signal), Manual (it shows Light, for a script to change) or Dark. Follow by default; it's dark too while its Signal flashes or is dark.
+	Mode: any
+	--- What it shows (Enum.PedestrianSignalLight): Walk, FlashingDontWalk or DontWalk. In Manual, set it to change what it shows; in Follow, the game keeps it saying what it shows (in the editor it's left as you set it).
+	Light: any
+	--- The colour of its head's housing and hood: black by default.
+	HousingColor: Color
+	--- If true (the default), its post and head are solid; its lamps and push button never are.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved.
+declare extern type SignalCabinet extends Instance with
+	--- The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its door looks along its front (-Z turned by it). Keep it upright.
+	Orientation: Vector3
+	--- Which cabinet (Enum.SignalCabinetKind): BaseMounted (44 by 56 by 26 inches on a concrete pad), Tall (24 by 66 by 30, on a pad) or PoleMounted (24 by 40 by 16, 30 inches up on two band clamps round a 12 inch pole behind it). BaseMounted by default.
+	Kind: any
+	--- If true, the battery backup cabinet that keeps the signals running in a power cut stands on its left (its +X). False by default.
+	BatteryBackup: boolean
+	--- If true, the power company's meter pedestal stands on its own pad on its right (its -X). False by default.
+	ServiceMeter: boolean
+	--- If true, it's painted in PaintColor; false (the default) leaves it bare aluminium.
+	Painted: boolean
+	--- Its paint when Painted: a dark green by default.
+	PaintColor: Color
+	--- If true (the default), it and its pad are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved.
+declare extern type WorkZoneDevice extends Instance with
+	--- The ground under its middle, in units.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its front, the side traffic sees, looks along its -Z. Keep it upright. A rumble strip runs along its X, across the lane.
+	Orientation: Vector3
+	--- Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (a small white trailer with a white panel, SPEED over ShownSpeed in LED digits). Cone by default.
+	Device: any
+	--- Warning lights on a drum or barricade (Enum.WorkZoneLight): None, Flashing (about once a second, every one together) or Steady. A HazardBeacon always has its lamp: it flashes unless this is Steady. None by default.
+	WarningLight: any
+	--- The side traffic passes it on, seen from its front (Enum.RoadSignDirection Right or Left): a barricade's orange stripes slope down toward it. Right by default.
+	PassSide: any
+	--- If true (the default), a TypeIIIBarricade carries the ROAD CLOSED sign (R11-2) on its rails.
+	RoadClosed: boolean
+	--- What an ArrowBoard shows, its arrows pointing toward PassSide (Enum.WorkZoneArrowMode): FlashingArrow, SequentialArrow (its shaft lit a third at a time, then its head), SequentialChevron (three chevrons one after another), DoubleArrow (traffic passes either side) or Caution (the four corner lamps). Each shows 37.5 times a minute, every board together. FlashingArrow by default.
+	ArrowMode: any
+	--- A RollUpSign's face (Enum.RoadSignKind), in its usual words, its arrow or figure toward PassSide. RoadWorkAhead by default.
+	Sign: any
+	--- What a MessageBoard says: up to three lines of up to eight characters (letters, digits and - . , / ! ? : < > & '), split at |, each centred. ROAD|WORK|AHEAD by default.
+	Message: string
+	--- A second message a MessageBoard shows in turn with Message, each for 2.5 seconds, every board together. Empty (the default): Message stays.
+	SecondMessage: string
+	--- A SpeedTrailer's limit, miles an hour (5 to 85): over it the speed flashes, and its SPEED LIMIT sign (LimitSign) shows it. 25 by default.
+	SpeedLimit: number
+	--- The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.
+	ShownSpeed: number
+	--- If true, a SpeedTrailer carries the SPEED LIMIT sign over its panel. False by default.
+	LimitSign: boolean
+	--- How brightly its white bands, rails and sign shine back at headlights, 0 to 1. 1 by default.
+	Reflectivity: number
+	--- If true (the default), it's solid; its lamps never are.
+	CanCollide: boolean
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -9814,6 +9972,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "PlanPorch") -> PlanPorch)
+		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
@@ -9824,6 +9983,10 @@ declare extern type InstanceLibrary with
 		& ((className: "Loft") -> Loft)
 		& ((className: "Guide") -> Guide)
 		& ((className: "RoadSign") -> RoadSign)
+		& ((className: "TrafficSignal") -> TrafficSignal)
+		& ((className: "PedestrianSignal") -> PedestrianSignal)
+		& ((className: "SignalCabinet") -> SignalCabinet)
+		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

@@ -1014,7 +1014,7 @@ impl EditorApp {
     }
 
     /// The ground floor's plan of the building `plan` is a level of.
-    fn building_of(&self, plan: InstanceId) -> InstanceId {
+    pub(super) fn building_of(&self, plan: InstanceId) -> InstanceId {
         let mut plan = plan;
         while let Some(below) = self
             .world

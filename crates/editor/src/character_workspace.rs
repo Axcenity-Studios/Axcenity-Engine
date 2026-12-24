@@ -1135,8 +1135,10 @@ impl CharacterWorkspace {
 
     /// Frames `view`. The Face view aims at the character's head bone as
     /// it's posed, so a tall or short character's face is framed too
-    /// (audit D-06).
+    /// (audit D-06). A feature still being framed after a click stops
+    /// being framed: its glide would pull the camera off the view.
     pub fn focus(&mut self, view: ViewPreset) {
+        self.direct.stop_focus();
         self.orbit = view.orbit();
         if view == ViewPreset::Face
             && let Some(head) = self.head()
