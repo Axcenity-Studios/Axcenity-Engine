@@ -146,6 +146,14 @@ pub(super) fn values(
             changes,
             |file, value| file.clear_coat_roughness = value,
         );
+        number_row(
+            ui,
+            (tr("Reflects headlights"), "retroreflection"),
+            (file.retroreflection, base.retroreflection),
+            0.0..=1.0,
+            changes,
+            |file, value| file.retroreflection = value,
+        );
         color_row(
             ui,
             tr("Glow color"),

@@ -62,6 +62,7 @@ mod ray_scene_bench;
 mod ray_still_cache;
 mod ray_tracing;
 mod realtime_gi;
+mod retroreflection;
 mod reflection_probes;
 mod screen_reflections;
 mod screen_space_gi;
