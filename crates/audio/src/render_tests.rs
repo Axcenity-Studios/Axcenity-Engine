@@ -41,6 +41,9 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        // The rain's recordings, which the game decodes on a thread of
+        // their own, here before anything plays.
+        crate::rain_beds::RainBeds::wait();
         let mut engine = AudioEngine::<Capture>::with_backend(()).unwrap();
         engine.decoded.insert(NOISE.to_owned(), noise());
         engine.decoded.insert(STEPS.to_owned(), steps());
@@ -882,7 +885,16 @@ fn clear_weather_plays_nothing() {
 fn rain_is_a_bright_hiss_that_grows_and_wind_is_a_low_rush() {
     let mut rig = Rig::new();
     let mut hear = |rain: f32, snow: f32, wind: f32| {
-        let samples = weather_heard(&mut rig, WeatherLayers { rain, snow, wind }, 1.0);
+        let samples = weather_heard(
+            &mut rig,
+            WeatherLayers {
+                rain,
+                snow,
+                wind,
+                ..WeatherLayers::default()
+            },
+            1.0,
+        );
         (rms(&samples), brightness(&samples))
     };
     let (drizzle, _) = hear(0.2, 0.0, 0.0);
