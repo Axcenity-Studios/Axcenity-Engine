@@ -271,6 +271,7 @@ fn mesh_level(
     detail: Detail,
 ) -> TreeLevel {
     let stems = &skeleton.stems;
+    let unions = unions(stems);
     let mut kept = vec![false; stems.len()];
     let mut level = TreeLevel::default();
     for (index, stem) in stems.iter().enumerate() {
@@ -315,6 +316,12 @@ fn mesh_level(
             corners,
             parent_radius,
             weld,
+            unions: &unions[index],
+            seam: if base_end > 0 {
+                stem.along[base_end]
+            } else {
+                f32::NEG_INFINITY
+            },
             seed: recipe.seed ^ (index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
         };
         if base_end > 0 {
@@ -373,6 +380,8 @@ pub(super) fn welded_share(recipe: &TreeRecipe, skeleton: &Skeleton) -> Option<f
             corners: round,
             parent_radius: stems[parent].at(t).2,
             weld: Some(weld),
+            unions: &[],
+            seam: f32::NEG_INFINITY,
             seed: 0,
         };
         let picks = picks(stem, detail.spacing, detail.base_spacing, 0);
@@ -519,8 +528,60 @@ struct Tube<'a> {
     corners: usize,
     parent_radius: f32,
     weld: Option<Weld>,
+    /// Where its thick limbs leave it, which it swells out to meet.
+    unions: &'a [Union],
+    /// Units up it where the trunk's base meets the rest of it: no swell
+    /// there, so the two rings still lie on each other.
+    seam: f32,
     /// Picks its splinters, when it's broken.
     seed: u64,
+}
+
+/// Where a thick limb leaves the one it grows on: how far along the parent,
+/// which way the limb heads out from it, and how thick the limb is.
+#[derive(Clone, Copy, Debug)]
+struct Union {
+    along: f32,
+    out: Vec3,
+    radius: f32,
+    /// The parent's own radius there.
+    parent: f32,
+}
+
+/// A limb at least this share of its parent's radius thick swells its
+/// parent out where it leaves ([`unions`]).
+const UNION_SHARE: f32 = 0.4;
+/// How far the parent swells toward such a limb, as a share of the limb's
+/// radius.
+const UNION_SWELL: f32 = 0.7;
+
+/// Each limb's [`Union`]s: where its thick limbs leave it. A real fork's
+/// wood grows round both arms, so the parent fattens toward a thick limb
+/// just under and around where it leaves, rather than the limb being a
+/// plain tube pushed into it with a hard crease (Paul's hand test,
+/// 2026-12-23).
+fn unions(stems: &[Stem]) -> Vec<Vec<Union>> {
+    let mut unions = vec![Vec::new(); stems.len()];
+    for stem in stems {
+        let Some((parent, t)) = stem.parent else {
+            continue;
+        };
+        let (_, axis, parent_radius) = stems[parent].at(t);
+        if stem.points.len() < 2 || stem.radii[0] < parent_radius * UNION_SHARE {
+            continue;
+        }
+        let heading = stem.direction(0);
+        let Some(out) = (heading - axis * heading.dot(axis)).try_normalize() else {
+            continue;
+        };
+        unions[parent].push(Union {
+            along: stems[parent].length() * t,
+            out,
+            radius: stem.radii[0],
+            parent: parent_radius,
+        });
+    }
+    unions
 }
 
 impl Tube<'_> {
@@ -572,6 +633,27 @@ impl Tube<'_> {
         widened.min(radius.max(self.parent_radius * 0.95))
     }
 
+    /// How far out its surface swells at `along` units up it, round the
+    /// way `out`, to meet the thick limbs leaving it there ([`unions`]):
+    /// most just under a limb, toward it, fading over about two and a half
+    /// of its own radii below the limb and one above.
+    fn swell(&self, along: f32, out: Vec3) -> f32 {
+        self.unions
+            .iter()
+            .map(|union| {
+                let toward = out.dot(union.out).max(0.0);
+                if toward <= 0.0 {
+                    return 0.0;
+                }
+                let d = (along - union.along) / union.parent.max(1e-4);
+                let reach = if d < 0.0 { 2.5 } else { 1.0 };
+                let fade = (-(d / reach) * (d / reach)).exp();
+                let seam = ((along - self.seam) / union.parent.max(1e-4)).clamp(0.0, 1.0);
+                UNION_SWELL * union.radius * toward * toward * fade * seam
+            })
+            .fold(0.0, f32::max)
+    }
+
     /// How fast the radius shrinks along the limb at the `i`th of `picks`
     /// (which tips the normal toward the tip, as on a cone).
     fn slope(&self, picks: &[usize], i: usize) -> f32 {
@@ -594,11 +676,14 @@ impl Tube<'_> {
         let radius = self.radius(k);
         let slope = self.slope(picks, i);
         let mut ring = Ring::default();
+        let along = self.stem.along[k];
         for j in 0..=self.corners {
             let angle = std::f32::consts::TAU * j as f32 / self.corners as f32;
             let (sin, cos) = angle.sin_cos();
             let out = side * cos + other * sin;
-            ring.points.push(self.stem.points[k] + out * radius);
+            let swell = self.swell(along, out);
+            ring.points
+                .push(self.stem.points[k] + out * (radius + swell));
             ring.normals
                 .push((out + direction * slope).normalize_or(out));
             ring.tangents

@@ -291,6 +291,7 @@ pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
     shed(growth, &envelope, axis, &mut nodes);
     pipe_areas(&mut nodes);
     let (mut stems, tip) = chains(recipe, growth, &nodes, base_end);
+    clear_forks(&mut stems);
     // Leaves and twigs go on limbs up to a few times a shoot's tip thick.
     let leafy = tip * growth.leafy_below.max(1.0);
     stubs(growth, &envelope, &mut stems, seed);
@@ -1137,6 +1138,67 @@ fn resample(points: &[Vec3], radii: &[f32], fixed: usize, spacing: f32) -> (Vec<
         out_radii.push(rest_radii[i] + (rest_radii[i + 1] - rest_radii[i]) * f);
     }
     (out_points, out_radii)
+}
+
+/// How far along a thick limb, in its parent's radii, it is clear of the
+/// limb it grows on: a limb that hugs its parent further than this (it left
+/// at a narrow angle, or turned up at once) runs glued along the parent's
+/// side with a sliver of sky between them (Paul's hand test, 2026-12-23).
+const FORK_CLEAR: f32 = 2.5;
+/// The most [`clear_forks`] turns a limb out, in radians.
+const FORK_TURN: f32 = 0.35;
+
+/// Turns each thick limb (and everything on it) out about its base, away
+/// from the limb it grows on, until its surface is clear of the parent's
+/// within [`FORK_CLEAR`] of the parent's radii, as far as [`FORK_TURN`].
+fn clear_forks(stems: &mut [Stem]) {
+    for index in 1..stems.len() {
+        let Some((parent, t)) = stems[index].parent else {
+            continue;
+        };
+        let (_, axis, parent_radius) = stems[parent].at(t);
+        let stem = &stems[index];
+        if stem.radii[0] < parent_radius * 0.35 || stem.points.len() < 2 {
+            continue;
+        }
+        let base = stem.points[0];
+        let reach = FORK_CLEAR * parent_radius;
+        let k = stem
+            .along
+            .iter()
+            .position(|&along| along >= reach)
+            .unwrap_or(stem.points.len() - 1);
+        let to = stem.points[k] - base;
+        let forward = to.dot(axis);
+        let lateral = to - axis * forward;
+        let need = parent_radius + stem.radii[k] * 1.1;
+        let (side, length) = (lateral.length(), to.length());
+        if side >= need || side < 1e-5 || length <= need {
+            continue;
+        }
+        let now = side.atan2(forward);
+        let wanted = need.atan2((length * length - need * need).sqrt());
+        let turn = (wanted - now).clamp(0.0, FORK_TURN);
+        let Some(hinge) = axis.cross(lateral).try_normalize() else {
+            continue;
+        };
+        let rotation = Quat::from_axis_angle(hinge, turn);
+        // It and the limbs on it: each comes after the limb it grows on.
+        let mut moved = vec![false; stems.len()];
+        moved[index] = true;
+        for other in index..stems.len() {
+            if let Some((on, _)) = stems[other].parent
+                && moved[on]
+            {
+                moved[other] = true;
+            }
+            if moved[other] {
+                for point in &mut stems[other].points {
+                    *point = base + rotation * (*point - base);
+                }
+            }
+        }
+    }
 }
 
 /// Dead stubs on the bare trunk under the crown: what's left of the

@@ -8626,6 +8626,22 @@ declare extern type TerrainPath extends Instance with
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
+	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel beam on posts, its ends bent down into the ground) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins.
+	Barrier: any
+	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
+	BarrierSides: any
+	--- If true, a concrete barrier runs down the road's middle, stopping at junctions. False by default.
+	MedianBarrier: boolean
+	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+	StreetLights: any
+	--- Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
+	StreetLightSides: any
+	--- Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
+	StreetLightSpacing: number
+	--- The colour of the streetlights' lamps and the light they shine. A warm white by default.
+	StreetLightColor: Color
+	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
+	RetainingWalls: boolean
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
