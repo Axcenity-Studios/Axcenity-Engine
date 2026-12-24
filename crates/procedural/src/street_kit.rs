@@ -39,6 +39,16 @@ pub struct Part {
 }
 
 impl Part {
+    /// How it's drawn: its material in its colour, a wire's thickness
+    /// marked so the renderer keeps it smooth far away
+    /// ([`wires::radius_of`]).
+    pub fn look(&self) -> axcenity_assets::ModelMaterial {
+        axcenity_assets::ModelMaterial {
+            wire_radius: wires::radius_of(self.name),
+            ..crate::sketch::material_look(self.material, self.color)
+        }
+    }
+
     pub fn new(name: &'static str, body: Body, material: Material, color: Color3) -> Part {
         Part {
             name,
@@ -148,7 +158,7 @@ impl Fixture {
                     part.body.normals.clone(),
                     part.body.uvs.clone(),
                     part.body.indices.clone(),
-                    crate::sketch::material_look(part.material, part.color),
+                    part.look(),
                 )
             })
             .collect();

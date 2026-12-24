@@ -38,14 +38,13 @@ impl Wire {
         }
     }
 
-    /// Its radius in units (a little over the real one, about 2 cm across
-    /// for a primary, so it doesn't break up into dots far away).
+    /// Its radius in units: a bare conductor's 16 mm across, a phone
+    /// cable's 40 mm. Far away the renderer keeps it a pixel wide and fades
+    /// it ([`radius_of`]), so it needn't be drawn fatter than it is.
     pub fn radius(self) -> f64 {
         match self {
-            Wire::Primary => m(0.011),
-            Wire::Neutral => m(0.01),
-            Wire::Secondary => m(0.01),
-            Wire::Telecom => m(0.022),
+            Wire::Telecom => TELECOM_RADIUS,
+            _ => LINE_RADIUS,
         }
     }
 
@@ -66,6 +65,27 @@ impl Wire {
             _ => ("UtilityLines", Material::Metal, BARE),
         }
     }
+}
+
+/// A bare line's radius (primaries, neutral, secondaries and the
+/// transformer's leads): every tube of `UtilityLines` is this thick.
+pub const LINE_RADIUS: f64 = m(0.008);
+/// A phone cable's (`UtilityCables`).
+pub const TELECOM_RADIUS: f64 = m(0.02);
+/// A guy strand's (`UtilityGuys`; its anchor rod is thicker).
+pub const GUY_RADIUS: f64 = m(0.006);
+
+/// The radius of the wires a kit part of this name is made of, for the
+/// renderer's far wires (`ModelMaterial::wire_radius`), or 0 for a part
+/// that isn't wires. A part's tubes may be thicker than it (it only
+/// spreads a tube too thin to see), never thinner.
+pub fn radius_of(name: &str) -> f32 {
+    (match name {
+        "UtilityLines" => LINE_RADIUS,
+        "UtilityCables" => TELECOM_RADIUS,
+        "UtilityGuys" => GUY_RADIUS,
+        _ => 0.0,
+    }) as f32
 }
 
 /// The length of a line between two points `chord` apart that sags

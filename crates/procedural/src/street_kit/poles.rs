@@ -12,6 +12,7 @@
 //! so a road turns the pole's -X toward itself.
 
 use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::shapes::{Place, bar, bevel_box, lathe, sheds, tube};
@@ -52,9 +53,17 @@ pub struct Pole {
 }
 
 /// Colours (sRGB).
-const WOOD_POLE: Color3 = Color3::new(0.36, 0.29, 0.22);
-const WOOD_BUTT: Color3 = Color3::new(0.17, 0.13, 0.1);
-const CROSSARM: Color3 = Color3::new(0.47, 0.43, 0.37);
+/// A wooden pole's, up from the ground (Wood's grain map darkens what it
+/// tints by about a fifth): near-black tar where it soaked at the ground
+/// line, then the creosote's mid brown, weathered to grey-brown higher up,
+/// with dark checks (the cracks wood splits in as it dries) up its sides.
+const WOOD_TAR: Color3 = Color3::new(0.2, 0.15, 0.11);
+const WOOD_SOAK: Color3 = Color3::new(0.34, 0.26, 0.19);
+const WOOD_POLE: Color3 = Color3::new(0.58, 0.45, 0.33);
+const WOOD_FADING: Color3 = Color3::new(0.6, 0.5, 0.4);
+const WOOD_WEATHERED: Color3 = Color3::new(0.63, 0.56, 0.47);
+const WOOD_CHECK: Color3 = Color3::new(0.1, 0.075, 0.06);
+const CROSSARM: Color3 = Color3::new(0.56, 0.5, 0.42);
 const CONCRETE_POLE: Color3 = Color3::new(0.66, 0.65, 0.62);
 const CONCRETE_BUTT: Color3 = Color3::new(0.47, 0.45, 0.42);
 const GALVANIZED: Color3 = Color3::new(0.62, 0.64, 0.64);
@@ -104,6 +113,114 @@ pub fn arm_height(kind: PoleKind) -> f64 {
     kind.size().height - m(0.3)
 }
 
+/// How far a skin of colour stands out from the pole's own surface: a
+/// hair (3 mm), and its checks a hair over that.
+const SKIN: f64 = m(0.003);
+const CHECK_RISE: f64 = m(0.005);
+
+/// A skin over the pole between the heights `rings` (above the ground),
+/// following its taper.
+fn skin(size: &Size, heights: &[f64]) -> Body {
+    let rings: Vec<(f64, f64)> = heights
+        .iter()
+        .map(|&y| (y, radius_at(size, y) + SKIN))
+        .collect();
+    lathe(DVec3::ZERO, DVec3::Y, &rings, size.sides, false)
+}
+
+/// The checks up a wooden pole: where round it (degrees from +X), from
+/// and to what height (metres) and how wide at their widest (mm). Fixed,
+/// so a pole looks the same each time it's made.
+const CHECKS: [(f64, f64, f64, f64); 9] = [
+    (12.0, 0.4, 3.1, 9.0),
+    (71.0, 2.2, 4.0, 6.0),
+    (118.0, 0.9, 2.4, 7.0),
+    (160.0, 3.4, 7.2, 10.0),
+    (205.0, 0.2, 1.6, 6.0),
+    (238.0, 4.6, 6.1, 7.0),
+    (282.0, 1.3, 5.0, 11.0),
+    (317.0, 6.4, 8.6, 6.0),
+    (345.0, 2.8, 3.9, 5.0),
+];
+
+/// A wooden pole's weathering: the tar-dark foot and the soaked band over
+/// it, the grey-brown upper pole (each a skin over the pole, its top
+/// fading into the next) and the checks.
+fn wood_weathering(size: &Size, parts: &mut Vec<Part>) {
+    let h = size.height;
+    let bands: [(&'static str, Vec<f64>, Color3); 4] = [
+        ("UtilityPoleFeet", vec![-POLE_BURY * 0.3, m(0.9)], WOOD_TAR),
+        ("UtilityPoleSoak", vec![m(0.9), m(1.6)], WOOD_SOAK),
+        ("UtilityPoleFading", vec![m(5.4), m(6.4)], WOOD_FADING),
+        ("UtilityPoleTops", vec![m(6.4), h - m(0.05)], WOOD_WEATHERED),
+    ];
+    for (name, heights, color) in bands {
+        put(
+            parts,
+            Part::new(name, skin(size, &heights), Material::Wood, color),
+        );
+    }
+    // The top's cone, weathered with it.
+    let top = size.top_radius + SKIN;
+    put(
+        parts,
+        Part::new(
+            "UtilityPoleTops",
+            lathe(
+                DVec3::ZERO,
+                DVec3::Y,
+                &[
+                    (h - m(0.05), top),
+                    (h, top * 0.5),
+                    (h + m(0.015) + SKIN, 0.0),
+                ],
+                size.sides,
+                false,
+            ),
+            Material::Wood,
+            WOOD_WEATHERED,
+        ),
+    );
+    for (degrees, from, to, wide) in CHECKS {
+        put(
+            parts,
+            Part::new(
+                "UtilityPoleChecks",
+                check(size, degrees.to_radians(), m(from), m(to), m(wide / 1000.0)),
+                Material::Wood,
+                WOOD_CHECK,
+            ),
+        );
+    }
+}
+
+/// A check: a thin dark strip up the pole at `angle`, from `from` to `to`
+/// units above the ground, widest (`wide`) in its middle and closing to
+/// nothing at its ends, wandering a little round the pole as it rises.
+fn check(size: &Size, angle: f64, from: f64, to: f64, wide: f64) -> Body {
+    const STEPS: usize = 10;
+    let mut body = Body::default();
+    for step in 0..=STEPS {
+        let t = step as f64 / STEPS as f64;
+        let y = from + (to - from) * t;
+        let a = angle + 0.06 * (t * std::f64::consts::PI * 1.7 + angle).sin();
+        let out = DVec3::new(a.cos(), 0.0, a.sin());
+        let side = DVec3::new(-a.sin(), 0.0, a.cos());
+        let middle = out * (radius_at(size, y) + CHECK_RISE) + DVec3::Y * y;
+        let half = 0.5 * wide * (std::f64::consts::PI * t).sin().sqrt();
+        for p in [middle - side * half, middle + side * half] {
+            body.positions.push(p.as_vec3().to_array());
+            body.normals.push(out.as_vec3().to_array());
+            body.uvs.push([t as f32, 0.0]);
+        }
+    }
+    for step in 0..STEPS as u32 {
+        let a = step * 2;
+        body.indices.extend([a, a + 2, a + 3, a, a + 3, a + 1]);
+    }
+    body
+}
+
 /// A pole of `kind`, with a transformer when `transformer`.
 pub fn pole(kind: PoleKind, transformer: bool) -> Pole {
     let size = kind.size();
@@ -120,10 +237,10 @@ pub fn pole(kind: PoleKind, transformer: bool) -> Pole {
         (h, size.top_radius * 0.5),
         (h + m(0.015), 0.0),
     ];
-    let (pole_material, pole_color, butt_color) = if wood {
-        (Material::Wood, WOOD_POLE, WOOD_BUTT)
+    let (pole_material, pole_color) = if wood {
+        (Material::Wood, WOOD_POLE)
     } else {
-        (Material::Concrete, CONCRETE_POLE, CONCRETE_BUTT)
+        (Material::Concrete, CONCRETE_POLE)
     };
     put(
         &mut parts,
@@ -135,27 +252,22 @@ pub fn pole(kind: PoleKind, transformer: bool) -> Pole {
         )
         .colliding(),
     );
-    // The darker foot, where it's soaked and splashed: a skin a hair
-    // outside the pole.
-    let butt_top = if wood { m(0.5) } else { m(0.35) };
-    put(
-        &mut parts,
-        Part::new(
-            "UtilityPoleFeet",
-            lathe(
-                DVec3::ZERO,
-                DVec3::Y,
-                &[
-                    (-POLE_BURY * 0.3, size.foot_radius + 0.012),
-                    (butt_top, radius_at(&size, butt_top) + 0.012),
-                ],
-                size.sides,
-                false,
+    if wood {
+        wood_weathering(&size, &mut parts);
+    } else {
+        // The darker foot, where it's splashed: a skin a hair outside the
+        // pole.
+        let top = m(0.35);
+        put(
+            &mut parts,
+            Part::new(
+                "UtilityPoleFeet",
+                skin(&size, &[-POLE_BURY * 0.3, top]),
+                Material::Concrete,
+                CONCRETE_BUTT,
             ),
-            pole_material,
-            butt_color,
-        ),
-    );
+        );
+    }
 
     // The crossarm on the pole's front (-Z), through-bolted, on two
     // braces.
@@ -608,7 +720,7 @@ fn transformer_parts(
                 DVec3::new(r * 0.9, to.y - m(0.06), front * 0.6),
                 to,
             ],
-            m(0.008),
+            super::wires::LINE_RADIUS,
             5,
         ));
     }
@@ -633,7 +745,7 @@ pub fn guy_parts(attach: DVec3, anchor: DVec3, parts: &mut Vec<Part>) {
         parts,
         Part::new(
             "UtilityGuys",
-            tube(&[attach, anchor], m(0.006), 5),
+            tube(&[attach, anchor], super::wires::GUY_RADIUS, 5),
             Material::Metal,
             GALVANIZED,
         ),

@@ -20,7 +20,7 @@
 //! trail down an unpaved path that isn't gravel. Their seed comes from the
 //! road's line, so every device lays the same ones.
 
-use axcenity_assets::{Assets, Model, Primitive};
+use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
@@ -926,7 +926,11 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             piece.body.normals,
             piece.body.uvs,
             piece.body.indices,
-            material_look(piece.material, piece.color),
+            ModelMaterial {
+                // A street kit's wires stay smooth far away.
+                wire_radius: crate::street_kit::wires::radius_of(piece.name),
+                ..material_look(piece.material, piece.color)
+            },
         );
         let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
             Ok(model) => model,

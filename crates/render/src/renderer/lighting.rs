@@ -1825,9 +1825,12 @@ fn draw_key(
     // renderer/water.rs), and a Part's Decal is blended by its
     // texture's alpha even when solid. Worked out here, on the threads,
     // so the split below reads no item.
+    // A wire too, which is blended by how much of its pixel it covers far
+    // away (shader.wgsl's `main_pixel`).
     let see_through = material.opacity < 1.0
         || material.water.is_some()
-        || draw.item.decal_role == DecalRole::Decal;
+        || draw.item.decal_role == DecalRole::Decal
+        || is_wire(material);
     let class = match (material.opacity > 0.0, see_through) {
         (false, _) => DrawClass::Unseen,
         (true, true) => DrawClass::SeeThrough,
@@ -2078,7 +2081,9 @@ fn plan_part<'a>(
                 drawn: visible,
             });
         }
-        let caster = casters && !transparent && draw.casts_shadow;
+        // A wire is drawn with the see-through items but casts its shadow
+        // as a solid item does.
+        let caster = casters && (!transparent || is_wire(&item.material)) && draw.casts_shadow;
         if !visible {
             part.culled += 1;
             if !caster {
@@ -2905,6 +2910,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         && outline[3] == 0.0
         && aging == [0.0; 4]
         && aging_place[0] == 0.0
+        && item.material.wire_radius <= 0.0
     {
         return MaterialKey::default();
     }
@@ -3000,13 +3006,40 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         params,
         aging,
         aging_place,
-        levels: [0.0; 4],
+        // (`levels[0]` is set by `create_material`.) A wire's radius
+        // (shader.wgsl's `wire_spread`), standard shading only.
+        levels: [0.0, wire_radius(&item.material, standard), 0.0, 0.0],
     };
     MaterialKey {
         textures,
         maps: bytemuck::cast(uniform),
         terrain: Default::default(),
     }
+}
+
+/// A wire's radius as the shader takes it ([`Material::wire_radius`]): 0
+/// for anything else, and for a wire that isn't drawn with standard
+/// shading.
+fn wire_radius(material: &Material, standard: bool) -> f32 {
+    if standard && is_wire(material) {
+        material.wire_radius
+    } else {
+        0.0
+    }
+}
+
+/// Whether `material` is a wire's ([`Material::wire_radius`]) drawn as
+/// one: solid, with the standard shading, no holes and no shader of its
+/// own.
+pub(super) fn is_wire(material: &Material) -> bool {
+    material.wire_radius.is_finite()
+        && material.wire_radius > 0.0
+        && material.opacity >= 1.0
+        && material.alpha_cutoff <= 0.0
+        && matches!(material.shading, Shading::Standard)
+        && material.surface_shader.is_none()
+        && material.water.is_none()
+        && material.terrain.is_none()
 }
 
 /// The [`MapsUniform`] a key was made from. The default key's is the plain

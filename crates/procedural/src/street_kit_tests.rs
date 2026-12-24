@@ -294,3 +294,87 @@ fn both_sides_take_turns_and_concrete_poles_are_concrete() {
         first(&right)
     );
 }
+
+/// A colour's brightness, its channels' mean.
+fn bright(color: axcenity_core::Color3) -> f32 {
+    (color.r + color.g + color.b) / 3.0
+}
+
+#[test]
+fn a_wooden_pole_is_tar_dark_at_its_foot_weathered_up_high_and_checked() {
+    let pole = poles::pole(PoleKind::Wood, false);
+    let part = |name: &str| {
+        pole.parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let (foot, soak, shaft, top) = (
+        part("UtilityPoleFeet"),
+        part("UtilityPoleSoak"),
+        part("UtilityPoles"),
+        part("UtilityPoleTops"),
+    );
+    // Mid brown, not near black: Wood's grain map darkens it a fifth more.
+    assert!(bright(shaft.color) > 0.4, "{:?}", shaft.color);
+    assert!(
+        shaft.color.r > shaft.color.b + 0.15,
+        "brown: {:?}",
+        shaft.color
+    );
+    assert!(bright(foot.color) < bright(soak.color));
+    assert!(bright(soak.color) < bright(shaft.color));
+    // Weathered: lighter and greyer (bluer for its red) than the brown.
+    assert!(top.color.b / top.color.r > shaft.color.b / shaft.color.r);
+    // The skins stand a hair out of the pole, round it, at their heights.
+    let foot_top = corners(&foot.body).map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((foot_top - m(0.9)).abs() < 1e-6, "{foot_top}");
+    let top_low = corners(&top.body).map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(top_low > m(5.0), "the weathering starts high up: {top_low}");
+    // Its checks: thin strips up its sides, just outside the pole, and
+    // none of them inside out (their faces look out from the pole).
+    let checks = part("UtilityPoleChecks");
+    assert!(triangles(std::slice::from_ref(checks)) >= 9 * 10 * 2);
+    let positions = &checks.body.positions;
+    for triangle in checks.body.indices.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| {
+            let p = positions[triangle[k] as usize];
+            DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+        });
+        let facing = (b - a).cross(c - a);
+        let out = DVec3::new(a.x, 0.0, a.z);
+        assert!(facing.dot(out) >= 0.0, "a check faces into the pole");
+    }
+    for p in corners(&checks.body) {
+        let from_axis = p.x.hypot(p.z);
+        assert!(from_axis > m(0.1) && from_axis < m(0.17), "{from_axis}");
+        assert!(p.y > 0.0 && p.y < m(9.0));
+    }
+}
+
+#[test]
+fn wires_are_marked_for_the_renderer_and_nothing_else_is() {
+    for piece in KIT {
+        for part in (piece.build)().parts {
+            let look = part.look();
+            let expected = match part.name {
+                "UtilityLines" => wires::LINE_RADIUS as f32,
+                "UtilityCables" => wires::TELECOM_RADIUS as f32,
+                "UtilityGuys" => wires::GUY_RADIUS as f32,
+                _ => 0.0,
+            };
+            assert_eq!(look.wire_radius, expected, "{} {}", piece.name, part.name);
+        }
+    }
+    // Every line's tube is at least as thick as its mark says (the
+    // renderer only spreads a tube thinner than a pixel; a tube thinner
+    // than its mark would be drawn too fat far away).
+    for wire in [Wire::Primary, Wire::Neutral, Wire::Secondary, Wire::Telecom] {
+        let name = if wire == Wire::Telecom {
+            "UtilityCables"
+        } else {
+            "UtilityLines"
+        };
+        assert!(wire.radius() as f32 >= wires::radius_of(name));
+    }
+}
