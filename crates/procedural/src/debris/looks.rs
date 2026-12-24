@@ -187,12 +187,14 @@ impl Environment {
                 stone_tint: [1.0, 1.25, 1.6],
                 stone_roughness: 0.9,
                 bark: MapSet::BarkOak,
-                // Grey-brown dead wood; moss settles on it like on the rocks.
-                bark_tint: [0.8, 0.78, 0.74],
+                // Warm weathered brown dead wood (a cooler grey-brown read
+                // as charcoal on a dark forest floor, Paul's taiga review);
+                // moss settles on it like on the rocks.
+                bark_tint: [0.96, 0.8, 0.62],
                 heartwood: [0.32, 0.22, 0.13],
                 peeled: 0.45,
                 fungi: 1.0,
-                bare_wood: [0.26, 0.22, 0.17],
+                bare_wood: [0.3, 0.23, 0.15],
                 cover: moss,
                 worn: 0.1,
                 layered: 0.0,

@@ -313,11 +313,12 @@ impl Painter<'_> {
                     occlusion: read.occlusion,
                 };
                 let mut bark = self.peel(bark, round, along, radius, grain_across);
-                // Sticks and twigs dry out and weather paler and greyer
-                // than a trunk's bark: about 1.5 cm across and under.
+                // Sticks and twigs dry out and weather paler than a
+                // trunk's bark, a warm grey-brown: about 1.5 cm across and
+                // under.
                 let thin = smoothstep(0.25, 0.04, radius);
                 if thin > 0.0 {
-                    let weathered = Vec3::new(0.19, 0.15, 0.11) * (0.75 + 0.5 * read.height);
+                    let weathered = Vec3::new(0.22, 0.16, 0.1) * (0.75 + 0.5 * read.height);
                     bark.color = bark.color.lerp(weathered, 0.3 * thin) * (1.0 + 0.15 * thin);
                 }
                 bark
