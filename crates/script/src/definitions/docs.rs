@@ -4445,6 +4445,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Delineators",
+        "The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "DelineatorSides",
+        "Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "DelineatorSpacing",
+        "Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.",
+    ),
+    (
+        ClassName::TerrainPath,
         "RetainingWalls",
         "If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.",
     ),

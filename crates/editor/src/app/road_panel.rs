@@ -26,6 +26,7 @@ use super::*;
 use crate::viewport::road::{RoadDrawing, RoadLimits};
 use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
+use axcenity_procedural::road_props::Delineators;
 
 /// How big a kind's tile is, in points.
 const TILE: egui::Vec2 = vec2(104.0, 86.0);
@@ -56,6 +57,11 @@ pub(crate) struct RoadOptions {
     pub light_sides: Sides,
     /// Units between one streetlight and the next on a side.
     pub light_spacing: f64,
+    /// The posts marking its edges, on which sides, and units apart on
+    /// the straight.
+    pub delineators: Delineators,
+    pub delineator_sides: Sides,
+    pub delineator_spacing: f64,
     pub walls: bool,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
@@ -116,6 +122,14 @@ impl RoadOptions {
             light_spacing: get("StreetLightSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(90.0),
+            delineators: DELINEATORS
+                .into_iter()
+                .find(|d| delineators_name(*d) == item("Delineators"))
+                .unwrap_or_default(),
+            delineator_sides: sides("DelineatorSides"),
+            delineator_spacing: get("DelineatorSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(140.0),
             walls: on("RetainingWalls"),
             wear: number("Wear").clamp(0.0, 1.0),
         }
@@ -152,6 +166,15 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.light_sides)),
             ),
             ("StreetLightSpacing", Value::Number(self.light_spacing)),
+            (
+                "Delineators",
+                enum_value("TerrainPathDelineators", delineators_name(self.delineators)),
+            ),
+            (
+                "DelineatorSides",
+                enum_value("TerrainPathSides", sides_name(self.delineator_sides)),
+            ),
+            ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
             ("Wear", Value::Number(self.wear)),
         ]
@@ -745,6 +768,12 @@ const BARRIERS: [Barrier; 4] = [
     Barrier::ConcreteBarrier,
 ];
 const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+const DELINEATORS: [Delineators; 4] = [
+    Delineators::None,
+    Delineators::WhitePosts,
+    Delineators::YellowPosts,
+    Delineators::SnowPoles,
+];
 const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
 
 /// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
@@ -770,6 +799,15 @@ fn lights_name(lights: Lights) -> &'static str {
         Lights::None => "None",
         Lights::Arm => "Arm",
         Lights::Lantern => "Lantern",
+    }
+}
+
+fn delineators_name(delineators: Delineators) -> &'static str {
+    match delineators {
+        Delineators::None => "None",
+        Delineators::WhitePosts => "WhitePosts",
+        Delineators::YellowPosts => "YellowPosts",
+        Delineators::SnowPoles => "SnowPoles",
     }
 }
 
@@ -904,6 +942,8 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if options.lights != Lights::None {
         sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
     }
+    ui.add_space(4.0);
+    delineator_options(ui, options);
     ui.add_space(4.0);
     let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
         ui.label(name).on_hover_text(scripted(tip, script));
@@ -1167,6 +1207,115 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
                 black,
                 Stroke::NONE,
             ));
+        }
+    }
+}
+
+/// The posts marking the road's edges: a tile for each kind, then their
+/// sides and spacing.
+fn delineator_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Edge posts")).on_hover_text(scripted(
+        tr("Posts marking the edges where there's no barrier, so they show at night and in snow."),
+        "Delineators",
+    ));
+    let kinds = [
+        (
+            Delineators::None,
+            tr("None"),
+            tr("No posts along the edges."),
+        ),
+        (
+            Delineators::WhitePosts,
+            tr("White posts"),
+            tr(
+                "White flexible posts with reflective bands, which bend when hit (WhitePosts in scripts).",
+            ),
+        ),
+        (
+            Delineators::YellowPosts,
+            tr("Yellow posts"),
+            tr("Yellow flexible posts with white reflective bands (YellowPosts in scripts)."),
+        ),
+        (
+            Delineators::SnowPoles,
+            tr("Snow poles"),
+            tr("Tall orange poles that show where the road is under snow (SnowPoles in scripts)."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.delineators == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_delineators(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.delineators = kind;
+            }
+        }
+    });
+    if options.delineators != Delineators::None {
+        sides_row(ui, "DelineatorSides", &mut options.delineator_sides, false);
+        ui.horizontal(|ui| {
+            ui.label(tr("Post spacing")).on_hover_text(scripted(
+                tr("How far apart the posts are on the straight. On a curve they stand closer, so the bend shows ahead."),
+                "DelineatorSpacing",
+            ));
+            length_box(ui, &mut options.delineator_spacing, 10.0, 1000.0);
+        });
+    }
+}
+
+/// `kind` from the road: three posts going off along the verge, each
+/// banded near its top.
+fn paint_delineators(painter: &egui::Painter, rect: Rect, kind: Delineators) {
+    let ground = paint_roadside(painter, rect);
+    let (post, band, tall, wide) = match kind {
+        Delineators::None => return,
+        Delineators::WhitePosts => (
+            Color32::from_rgb(232, 232, 226),
+            Color32::from_rgb(160, 168, 178),
+            20.0,
+            3.0,
+        ),
+        Delineators::YellowPosts => (
+            Color32::from_rgb(240, 190, 30),
+            Color32::from_rgb(244, 244, 238),
+            20.0,
+            3.0,
+        ),
+        Delineators::SnowPoles => (
+            Color32::from_rgb(236, 92, 20),
+            Color32::from_rgb(232, 234, 236),
+            30.0,
+            1.5,
+        ),
+    };
+    for k in 0..3 {
+        let x = rect.min.x + rect.width() * (0.42 + 0.2 * k as f32);
+        let shrink = 1.0 - 0.15 * k as f32;
+        let top = ground - tall * shrink;
+        let half = wide * shrink;
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x - half..=x + half, top..=ground),
+            1.0,
+            post,
+        );
+        for (from, to) in [(0.08, 0.2), (0.27, 0.39)] {
+            let reach = tall * shrink;
+            painter.rect_filled(
+                Rect::from_x_y_ranges(x - half..=x + half, top + reach * from..=top + reach * to),
+                0.0,
+                band,
+            );
+        }
+        if kind != Delineators::SnowPoles {
+            painter.rect_filled(
+                Rect::from_x_y_ranges(x - 2.5 * half..=x + 2.5 * half, ground - 2.0..=ground),
+                1.0,
+                Color32::from_rgb(24, 24, 26),
+            );
         }
     }
 }
