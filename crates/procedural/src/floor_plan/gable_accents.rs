@@ -115,6 +115,9 @@ const CAP_COVER: f32 = 0.7;
 const PLINTH_CAP: (f32, f32) = (0.14, 0.1);
 /// Units a plinth's foot goes on down into the slope under it.
 const FOOT_SINK: f32 = 0.01;
+/// Units a plinth's saddle reaches on past the ridge cap's edge down the
+/// slope, and stands over the cap's top.
+const SADDLE: (f32, f32) = (0.06, 0.03);
 
 /// Units the shortest a gable accent may be across.
 const SMALLEST: f32 = 0.2;
@@ -203,8 +206,9 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
 /// on the roof's top at the ridge and a wedge each side (`FinialFoot`)
 /// carries it down to the boards' top along the slope, so its foot follows
 /// the pitch: square underneath, its corners stood clear of the boards'
-/// peak, which showed as a dark triangle under each from the front. A slim
-/// cap (`FinialCap`) stands out round its top.
+/// peak, which showed as a dark triangle under each from the front. Over a
+/// ridge cap, a saddle (`FinialSaddle`) down each slope covers the cap's
+/// end. A slim cap (`FinialCap`) stands out round its top.
 fn plinth(
     plan: &Plan,
     roof: &Roof,
@@ -269,6 +273,27 @@ fn plinth(
             size: Vec3::new(depth, fall, side / 2.0),
             look: wedge.clone(),
         });
+    }
+    // Over the ridge cap's end, a saddle each side (`FinialSaddle`): a
+    // plate down the slope, past the cap's edge and over its top, so its
+    // end doesn't show past the narrow body as a dark wing either side
+    // (head-on, on a steep roof).
+    if let Some((reach, stand)) = cap {
+        let length = reach / cos + SADDLE.0;
+        let thick = stand * cos + SADDLE.1;
+        let ridge = Vec3::new(middle.x, top, middle.z);
+        for out in [-1.0, 1.0] {
+            let outward = rotation * Vec3::X * out;
+            let down = outward * cos - Vec3::Y * peak.pitch.sin();
+            let normal = outward * peak.pitch.sin() + Vec3::Y * cos;
+            blocks.push(Block {
+                name: "FinialSaddle",
+                center: ridge + down * length / 2.0 + normal * (thick / 2.0 - FOOT_SINK),
+                rotation: Quat::from_mat3(&glam::Mat3::from_cols(down, normal, down.cross(normal))),
+                size: Vec3::new(length, thick, depth),
+                look: look.clone(),
+            });
+        }
     }
     (blocks, high)
 }

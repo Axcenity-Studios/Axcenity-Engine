@@ -281,7 +281,11 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             .collect()
     };
     let (bases, caps, feet) = (piece("FinialBase"), piece("FinialCap"), piece("FinialFoot"));
-    assert_eq!((bases.len(), caps.len(), feet.len()), (2, 2, 4));
+    let saddles = piece("FinialSaddle");
+    assert_eq!(
+        (bases.len(), caps.len(), feet.len(), saddles.len()),
+        (2, 2, 4, 4)
+    );
     let top = under + 0.8 / pitch.cos();
     let side = 0.3 * 0.75;
     for (((center, size), (cap, cap_size)), (_, finial, finial_size, _)) in
@@ -332,6 +336,28 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             let across = (*foot - *center).with_y(0.0).length();
             assert!((across - side / 4.0).abs() < 1e-3, "{foot} {center}");
         }
+        // And over the ridge cap's end, a saddle down each slope: on past
+        // the cap's edge (0.4 out, level) by 0.06 and over its top (0.08
+        // upright) by 0.03, 0.01 into the slope.
+        let (cos, sin) = (pitch.cos(), pitch.sin());
+        let (length, thick) = (0.4 / cos + 0.06, 0.08 * cos + 0.03);
+        let lift = thick / 2.0 - 0.01;
+        let beside: Vec<_> = saddles
+            .iter()
+            .filter(|(c, _)| c.distance(*center) < 1.0 + size.z)
+            .collect();
+        assert_eq!(beside.len(), 2, "{center}");
+        for (saddle, saddle_size) in beside {
+            let want = Vec3::new(length, thick, size.z);
+            assert!((*saddle_size - want).length() < 1e-3, "{saddle_size}");
+            let across = (*saddle - *center).with_y(0.0).length();
+            assert!(
+                (across - (cos * length / 2.0 + sin * lift)).abs() < 1e-3,
+                "{saddle}"
+            );
+            let y = top - sin * length / 2.0 + cos * lift;
+            assert!((saddle.y - y).abs() < 1e-3, "{saddle} vs {y}");
+        }
     }
     // Off again: none.
     world
@@ -341,7 +367,7 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     let made = parts(&world, &[roof]);
     assert!(made.iter().all(|(n, ..)| !matches!(
         n.as_str(),
-        "GableAccent" | "Finial" | "FinialBase" | "FinialCap" | "FinialFoot"
+        "GableAccent" | "Finial" | "FinialBase" | "FinialCap" | "FinialFoot" | "FinialSaddle"
     )));
 }
 
