@@ -652,9 +652,19 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
         .filter(|p| p.name.starts_with("Culvert"))
         .collect();
     let aprons = [named(&pieces, "CulvertAprons")];
+    let concrete: Vec<&Piece> = culvert
+        .iter()
+        .copied()
+        .filter(|p| p.name != "CulvertBackfill")
+        .collect();
     let soil = [named(&pieces, "CulvertBackfill")];
     let data = world.terrain(land).unwrap();
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    // The culverts the road finds on the ground as Apply left it.
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
+    let (line, held) = road_line_held(&world, path, 0.5).unwrap();
+    let culverts = structures::culverts_of(data, &placement, &settings, &line, &held);
     // Cells 2 units, from -128; every holed one has concrete (or the
     // backfill behind it) over all of it, so no sky shows through.
     let mut gaps = Vec::new();
@@ -695,7 +705,17 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
                     } else {
                         ground
                     };
-                    if cover_at(&culvert, x, z).is_none_or(|y| !open && y < ground - HOLE_STEP) {
+                    // (Where Apply grades the ground down round a wing
+                    // wall, no higher than that.)
+                    let graded = structures::cap_culverts(&culverts, x as f32, z as f32);
+                    let ground = graded.map_or(ground, |cap| ground.min(f64::from(cap)));
+                    // (Concrete on top, a wall's or the headwall's, is
+                    // what shows there.)
+                    let concrete = cover_at(&concrete, x, z);
+                    let on_top = concrete.is_some() && concrete >= cover_at(&soil, x, z);
+                    if cover_at(&culvert, x, z)
+                        .is_none_or(|y| !open && !on_top && y < ground - HOLE_STEP)
+                    {
                         gaps.push((x.round(), z.round()));
                     }
                 } else if let Some(top) = cover_at(&aprons, x, z) {
@@ -742,10 +762,6 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
     // Each wing wall's top slopes down in one straight line from the
     // headwall, never rising again, and the ground beside it is graded
     // down to it.
-    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
-    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
-    let (line, held) = road_line_held(&world, path, 0.5).unwrap();
-    let culverts = structures::culverts_of(data, &placement, &settings, &line, &held);
     assert!(!culverts.is_empty());
     for c in &culverts {
         for tops in c.wing_tops.iter().flatten() {
@@ -773,6 +789,19 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
         }
     }
     assert!(over.is_empty(), "ground over the wing walls {over:?}");
+    // No soil pokes up through a wall's top.
+    // (but inside the headwall, which stands higher)
+    let walls = [named(&pieces, "CulvertWingWalls")];
+    let headwalls = [named(&pieces, "CulvertHeadwalls")];
+    let soil_over: Vec<_> = points(soil[0])
+        .filter(|p| cover_at(&walls, p.x, p.z).is_some_and(|top| p.y > top - 0.01))
+        .filter(|p| cover_at(&headwalls, p.x, p.z).is_none_or(|top| p.y > top - 0.01))
+        .map(|p| (p.x.round(), p.z.round()))
+        .collect();
+    assert!(
+        soil_over.is_empty(),
+        "soil over the wing walls {soil_over:?}"
+    );
     // And Apply again changes nothing.
     assert_eq!(apply(&mut world, path), 0);
     // No soil pokes out of a wall's inner face over an apron.

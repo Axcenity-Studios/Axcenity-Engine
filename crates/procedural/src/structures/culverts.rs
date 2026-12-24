@@ -519,6 +519,26 @@ fn wing_walls(c: &Culvert, side: usize) -> Body {
             .map(|&top| rect(-WING / 2.0, WING / 2.0, -APRON, top))
             .collect();
         shapes::add(&mut body, loft(&frames, &sections, 0.0));
+        // The flared wall's root stands square to it, so its inner half
+        // stands out from the headwall's face: a wedge of the same wall
+        // fills the corner back to the face.
+        let (start, dir, outward, _) = c.wing(side, hand);
+        let (_, way, _) = c.mouth(side);
+        let inner = start - outward * (WING / 2.0);
+        let ahead = (inner - start).dot(way);
+        if ahead > 1e-9 {
+            let back = inner - dir * (ahead / dir.dot(way));
+            let flat = |p: DVec3| DVec2::new(p.x, p.z);
+            let y = c.bed[side];
+            shapes::add(
+                &mut body,
+                prism(
+                    &[flat(start), flat(inner), flat(back)],
+                    y - APRON,
+                    y + c.wing_tops[side][h][0],
+                ),
+            );
+        }
     }
     body
 }
@@ -579,6 +599,10 @@ fn backfill(
             }
         }
         let mut y = here - bend.min(BACKFILL_BEND) - BACKFILL_UNDER;
+        // Under the ground Apply grades round the wing walls, too.
+        if let Some(cap) = capped_at(std::slice::from_ref(c), p.x as f32, p.y as f32) {
+            y = y.min(f64::from(cap) - BACKFILL_UNDER);
+        }
         if out_by < 0.0 && aside.abs() < beside {
             y = y.max(box_top);
         }
@@ -671,7 +695,13 @@ fn backfill(
             rel.dot(DVec2::new(way.x, way.z)),
             rel.dot(DVec2::new(across.x, across.z)),
         );
-        if out_by < 1e-6 && aside.abs() < beside {
+        // Behind the headwall's face over the box, and on the face across
+        // the mouth, kept over the box's top so it can't hang across the
+        // opening (but not on the face past it, where a wing wall's root
+        // stands lower).
+        let behind = out_by < -1e-6 && aside.abs() < beside;
+        let on_face = out_by < 1e-6 && aside.abs() < c.width / 2.0 + 1e-6;
+        if behind || on_face {
             DVec3::new(p.x, p.y.max(box_top), p.z)
         } else {
             p
@@ -734,7 +764,19 @@ fn backfill(
                 let q = [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)];
                 for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
                     for part in outside_of(&outline, &tri) {
-                        let part: Vec<DVec3> = part.into_iter().map(lift).collect();
+                        // No higher than Apply grades the ground round the
+                        // wing walls, so none pokes up through a wall's top.
+                        let part: Vec<DVec3> = part
+                            .into_iter()
+                            .map(|p| {
+                                let p = lift(p);
+                                let cap =
+                                    capped_at(std::slice::from_ref(c), p.x as f32, p.z as f32);
+                                let y = cap
+                                    .map_or(p.y, |cap| p.y.min(f64::from(cap) - BACKFILL_ON_HOLES));
+                                DVec3::new(p.x, y, p.z)
+                            })
+                            .collect();
                         hull.extend(part.iter().copied());
                         shapes::upward(&mut body, &part);
                     }
@@ -861,15 +903,16 @@ pub(crate) fn capped_at(culverts: &[Culvert], x: f32, z: f32) -> Option<f32> {
         [0, 1].into_iter().flat_map(move |side| {
             HANDS.into_iter().enumerate().filter_map(move |(h, hand)| {
                 let (start, dir, outward, long) = c.wing(side, hand);
+                let (_, way, _) = c.mouth(side);
                 let (start, dir) = (flat(start), flat(dir).normalize());
                 let along = (p - start).dot(dir);
                 let out = (p - start).dot(flat(outward).normalize());
                 // Only in front of the headwall's face, and outside the
                 // wall but past its end (the apron inside is lowered).
-                if along < 0.0 || (out < -WING / 2.0 && along <= long) {
+                if (p - start).dot(flat(way)) < -1e-4 || (out < -WING / 2.0 && along <= long) {
                     return None;
                 }
-                let t = along.min(long);
+                let t = along.clamp(0.0, long);
                 let away = (p.distance(start + dir * t) - WING / 2.0).max(0.0);
                 if away > reach {
                     return None;
