@@ -124,7 +124,12 @@ impl Step {
                 PlanTool::Ramp,
                 PlanTool::Railing,
             ],
-            Step::Roof => &[PlanTool::Select, PlanTool::Skylight],
+            Step::Roof => &[
+                PlanTool::Select,
+                PlanTool::Skylight,
+                PlanTool::Gutter,
+                PlanTool::Downspout,
+            ],
             Step::Structure => &[
                 PlanTool::Select,
                 PlanTool::Porch,
@@ -150,7 +155,10 @@ impl Step {
             ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
                 Some(Step::Stairs)
             }
-            ClassName::PlanRoof | ClassName::PlanSkylight => Some(Step::Roof),
+            ClassName::PlanRoof
+            | ClassName::PlanSkylight
+            | ClassName::PlanGutter
+            | ClassName::PlanDownspout => Some(Step::Roof),
             ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
                 Some(Step::Structure)
             }
@@ -238,6 +246,7 @@ struct Asks {
     center_labels: bool,
     // Gutter layout:
     fewer_gutters: bool,
+    gutters: Option<super::plan_gutters::GutterChoice>,
 }
 
 impl EditorApp {
@@ -657,6 +666,7 @@ impl EditorApp {
                             asks.roof_covering =
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
+                        asks.gutters = super::plan_gutters::gutter_row(ui, roof);
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -866,6 +876,9 @@ impl EditorApp {
         }
         if asks.fewer_gutters {
             self.use_fewer_gutters(plan);
+        }
+        if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
+            self.choose_gutters(plan, roof.id, choice);
         }
     }
 }

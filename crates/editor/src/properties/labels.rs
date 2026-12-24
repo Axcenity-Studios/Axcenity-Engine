@@ -450,6 +450,16 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanGutter,
+        sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::PlanDownspout,
+        sections: &[(tr_key("Downspout"), &[("Point", tr_key("Under the gutter at"))])],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanBeam,
         sections: &[
             (
