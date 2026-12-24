@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Ragdolls' arms stay out of their torso, and their joints no longer stick past their limits after a hard fall"
+details = "A ragdoll lying on its arm no longer presses it into its chest: BallSocketConstraint gains CollideBeyond, and above 0 its two parts collide everywhere farther than that from the joint, which a humanoid ragdoll's shoulders now use, with a narrower shoulder range. Joint limits push a joint that went past them back at up to 30 radians a second instead of 3, so a fallen ragdoll's hips, wrists and elbows no longer stay bent tens of degrees past their limits."
+features = ["physics.ragdolls", "physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
