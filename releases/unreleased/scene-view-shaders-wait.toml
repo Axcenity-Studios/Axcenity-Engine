@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The Scene View keeps showing progress while shaders finish"
+details = "If the first open after an update takes longer than the loading screen waits, the Scene View now keeps a moving bar and explains that shaders are being compiled for your graphics card, instead of a still line that looked frozen. The rest of the editor can be used meanwhile."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -69,6 +69,29 @@ fn a_click_gives_the_whole_part_a_built_in_material_and_keeps_its_colour() {
 }
 
 #[test]
+fn an_alt_click_picks_up_and_never_drops_the_loaded_material() {
+    let folder = copy_of_example("touched", "dropper-alt");
+    let mut app = EditorApp::new(Some(&folder));
+    app.tool = crate::gizmo::Tool::Material;
+    let pad = part(&app, "Pad");
+    let before = material(&app, pad, "Material");
+    app.dropper.loaded = Some(PickedMaterial::BuiltIn(Material::Marble));
+    app.dropper.hover = Some(spot(pad, Vec3::Y, &app));
+    // Alt held: the Scene view's own pass picks up; the click drops nothing.
+    app.dropper.alt = true;
+    app.material_dropper_clicked(pad);
+    assert_eq!(material(&app, pad, "Material"), before);
+    // Without Alt the same click drops.
+    app.dropper.alt = false;
+    app.material_dropper_clicked(pad);
+    assert_eq!(
+        material(&app, pad, "Material"),
+        Some(Value::Material(Material::Marble))
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
 fn one_face_covers_only_the_clicked_side_as_surface_paint_in_one_step() {
     let folder = copy_of_example("touched", "dropper-face");
     let mut app = EditorApp::new(Some(&folder));
@@ -101,6 +124,20 @@ fn one_face_covers_only_the_clicked_side_as_surface_paint_in_one_step() {
     assert_eq!(
         app.history.undo_label(),
         Some("Material Concrete on a face")
+    );
+    // The face keeps the part's colour, as a whole-object drop does.
+    assert_eq!(
+        material(&app, layers[0], "Color"),
+        material(&app, pad, "Color")
+    );
+    // The same material again changes nothing and makes no undo step.
+    app.history.seal();
+    let before = app.world.clone();
+    app.drop_material(&top, &PickedMaterial::BuiltIn(Material::Concrete));
+    assert_eq!(paint_layers(&app, pad).len(), 1);
+    assert_eq!(
+        app.world.get(paint).unwrap().property("Data"),
+        before.get(paint).unwrap().property("Data")
     );
     app.undo();
     assert!(paint_layers(&app, pad).is_empty());

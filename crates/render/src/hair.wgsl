@@ -327,7 +327,8 @@ fn hair_surface(
     var data = select(HAIR_NO_DATA, data_texel, hair_has_data());
     if is_strand_pixel(in) {
         // A strand knows how far along it the pixel is and its own value.
-        data = vec4<f32>(in.slab.x, in.slab.z, data.b, data.a);
+        // On a lock, the value of the strand line the pixel is on.
+        data = vec4<f32>(in.slab.x, lock_line.y, data.b, data.a);
     }
     // (Never quite black: the lobes raise it to powers.)
     let colour = max(hair_colour(shaded.base_color, data.r, data.b), vec3<f32>(1e-4));
@@ -383,7 +384,9 @@ fn hair_surface(
         + lit_around.light * (colour + hair_within(colour))
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
             pixel, solid, lit_around) * reflectance);
-    return lit + ambient;
+    // A lock's strand lines darken or lighten all its light, its highlight
+    // too.
+    return (lit + ambient) * select(1.0, lock_line.x, is_strand_pixel(in));
     // PHONE END
 }
 
@@ -447,6 +450,21 @@ const STRAND_LEAST_PIXELS: f32 = 1.0;
 const STRAND_SOFT_EDGE: f32 = 0.6;
 // How much lighter a lock is in its middle and darker at its edges.
 const LOCK_EDGE_SHADE: f32 = 0.2;
+// A lock (assets' groom.rs: one a clump of strands) is drawn as this many
+// strands side by side at its tip, each ending at its own length, the
+// shortest `LOCK_FRAY` of the lock short of its end, and coming to its
+// own point: so a lock's tip frays out into hairs, not a flat end.
+const LOCK_FRAY_STRANDS: f32 = 5.0;
+const LOCK_FRAY: f32 = 0.35;
+// How much darker or lighter one strand line drawn along a lock is than
+// the next (`lock_fibres`), and how many pixels across the finest are:
+// from 2 to 16 lines a lock, as many as are this wide.
+const LOCK_FIBRE_SPREAD: f32 = 0.5;
+// How much darker a lock's line is at its edges than along its middle
+// (as much lighter there as darker at the edges, on average the same):
+// the dark gaps between the strands of a lock.
+const LOCK_FIBRE_GAP: f32 = 0.5;
+const LOCK_FIBRE_PIXELS: f32 = 1.5;
 // A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
 const STRAND_MARK: f32 = 2.0;
 // Shadow maps are taken to be this many texels across when a strand is
@@ -533,13 +551,84 @@ fn lock_edge_shade(in: VertexOut) -> f32 {
     return select(1.0, edge, in.slab.y > 0.999);
 }
 
+// A small hash of a strand's own value and `index`, from 0 to 1.
+fn lock_hash(value: f32, index: u32) -> f32 {
+    var h = bitcast<u32>(value) ^ (index * 0x9e3779b9u);
+    h ^= h >> 16u;
+    h *= 0x7feb352du;
+    h ^= h >> 15u;
+    h *= 0x846ca68bu;
+    h ^= h >> 16u;
+    return f32(h >> 8u) / 16777216.0;
+}
+
+// Where across its ribbon a strand pixel is, from 0 on one side to 1 on
+// the other.
+fn strand_across(in: VertexOut) -> f32 {
+    return clamp((-in.rise - 1.0) * 0.5, 0.0, 1.0);
+}
+
+// How much of a lock's tip is there at a pixel (0 or 1): the lock is
+// `LOCK_FRAY_STRANDS` strands across, each ending at its own length (as
+// far along the lock as `in.slab.x`, 0 the root), narrowing to a point
+// over the last 6% of it.
+fn lock_frayed(in: VertexOut) -> f32 {
+    let at = strand_across(in) * LOCK_FRAY_STRANDS;
+    let strand = min(floor(at), LOCK_FRAY_STRANDS - 1.0);
+    let end = 1.0 - LOCK_FRAY * lock_hash(in.slab.z, u32(strand) + 17u);
+    let left = (end - in.slab.x) / 0.06;
+    let off_middle = abs(2.0 * (at - strand) - 1.0);
+    return select(0.0, 1.0, off_middle <= left);
+}
+
+// A lock's colour factor for the strand lines along it: the lock split
+// into as many lines as are `LOCK_FIBRE_PIXELS` wide (2 to 16, by halves,
+// blended between the two nearest so a line splits in two as the lock
+// nears instead of sliding), each a little darker or lighter than the
+// next, lighter along its middle and darker at its edges, with its own
+// highlight shift (its value, `y`): so the white highlight, which colour
+// alone doesn't touch, breaks up line by line instead of lying over a
+// lock as one bright sheet (PC pictures, 2026-12-24). A lock under 3
+// pixels wide shows none, which would only sparkle. `x` is the factor for
+// all its light (`hair_surface`), 1 off a lock.
+fn lock_fibres(in: VertexOut) -> vec2<f32> {
+    let across = strand_across(in);
+    let pixels = 1.0 / max(fwidth(across), 1e-4);
+    let level = log2(pixels / LOCK_FIBRE_PIXELS);
+    let steps = clamp(level, 1.0, 4.0);
+    let low = floor(steps);
+    let split = select(steps - low, 0.0, low >= 4.0);
+    let count = exp2(low);
+    let lines = mix(fibre_line(in.slab.z, across, count),
+        fibre_line(in.slab.z, across, 2.0 * count), split);
+    let shown = smoothstep(0.5, 1.0, level);
+    let line = mix(vec2<f32>(1.0, in.slab.z), lines, shown);
+    return select(vec2<f32>(1.0, in.slab.z), line, in.slab.y > 0.999);
+}
+
+// The line `across` (0 to 1) falls on when a lock of strand value `value`
+// is split into `count` lines: its light's factor (`x`) and its own value
+// (`y`, 0 to 1).
+fn fibre_line(value: f32, across: f32, count: f32) -> vec2<f32> {
+    let at = across * count;
+    let line = min(floor(at), count - 1.0);
+    let own = lock_hash(value, u32(count) * 32u + u32(line));
+    let middle = 1.0 + LOCK_FIBRE_GAP * (0.5 - abs(at - line - 0.5)) * 2.0 - LOCK_FIBRE_GAP * 0.5;
+    return vec2<f32>((1.0 + LOCK_FIBRE_SPREAD * (own - 0.5)) * middle, own);
+}
+
+// A lock pixel's line (`lock_fibres`), as the surface found it, for
+// `hair_surface`: (1, the strand's own value) off a lock.
+var<private> lock_line: vec2<f32> = vec2<f32>(1.0, 0.5);
+
 // A strand pixel's opacity: its colour's alpha times the share of the
 // drawn ribbon the strand really covers. A ribbon the strand covers whole
 // (a lock, wider than a pixel or two) fades out over its outer third each
-// side, so a lock is soft at its edges as a real one is, not a flat band.
+// side, so a lock is soft at its edges as a real one is, not a flat band,
+// and its tip frays (`lock_frayed`).
 fn strand_opacity(in: VertexOut) -> f32 {
     let across = abs(-in.rise - 2.0);
-    let edge = 1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across);
+    let edge = (1.0 - smoothstep(STRAND_SOFT_EDGE, 1.0, across)) * lock_frayed(in);
     return in.base_color.a * in.slab.y * select(1.0, edge, in.slab.y > 0.999);
 }
 

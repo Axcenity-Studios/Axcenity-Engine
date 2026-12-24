@@ -756,6 +756,8 @@ impl EditorApp {
             .get(plan)
             .map(|i| i.name().to_owned())
             .unwrap_or_default();
+        let to_review = self.clearances.as_ref().map(|cache| cache.to_review());
+        let code_checks = &mut self.overlays.clearances;
         let input = &mut self.viewport.plan;
         ui.horizontal_wrapped(|ui| {
             let colors = theme::palette(ui.ctx());
@@ -786,6 +788,7 @@ impl EditorApp {
                 asks.top_view = true;
             }
             super::plan_drawing::drawing_toggle(ui);
+            super::clearances::code_checks::toggle(ui, code_checks, to_review);
             // Over the view it can be docked; as a tab it closes from its
             // tab, which puts it back over the view.
             if !docked
