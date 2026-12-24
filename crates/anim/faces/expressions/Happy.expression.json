@@ -3,15 +3,10 @@
   "intensity": 1.0,
   "transition": 0.25,
   "controls": {
-    "Brow_Inward_Left": 0.75,
-    "Brow_Inward_Right": 0.75,
-    "Brow_Raise_Left": 0.35,
-    "Brow_Raise_Right": 0.35,
     "Cheek_Raise_Left": 1,
     "Cheek_Raise_Right": 1,
     "Eye_Squint_Left": 0.45,
     "Eye_Squint_Right": 0.45,
-    "Jaw_Open": 0.06,
     "Mouth_Smile_Left": 0.9,
     "Mouth_Smile_Right": 0.9,
     "Upper_Lip_Raise": 0.85

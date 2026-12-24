@@ -13,14 +13,18 @@ This step, in plain Python with NumPy:
 
 - **The upper crowns are longer.** Every upper tooth corner below the front
   gum line (`GUM`, read from the teeth's own map: the enamel's last texel)
-  is moved down from it by `LONGER` times its distance, so the enamel runs
-  from the same gum to an edge 4.3 mm lower: 9.6 mm of enamel, so a smile
-  that lifts the upper lip as far as Paul's shows teeth under it, not a
-  strip of gum (at 1.45 times it still did).
-- **The front teeth come forward** (`FORWARD`, most at the middle, none by
-  the premolars, less up the gum): the lips' inner side lay 5 to 6 mm in
-  front of the middle teeth (1.4 mm at the canines), so a lifted upper lip
-  showed its own pink inside and a dark gap instead of resting on them.
+  is moved down from it by `LONGER` times its distance, and the whole upper
+  set goes up by `DOWN`'s 2 mm, so the gum stays under the lifted lip and
+  the edge ends 1.6 mm lower: a smile that lifts the upper lip as far as
+  Paul's shows teeth under it, not a strip of gum. (At 1.75 times the
+  front two read as oversized, the coordinator beside his sheet.)
+- **The front teeth come forward** (`FORWARD`, most at the middle, fading
+  over `FORWARD_SPREAD` so the arch keeps its curve, less up the gum): the
+  lips' inner side lay 5 to 6 mm in front of the middle teeth (1.4 mm at
+  the canines), so a lifted upper lip showed its own pink inside and a dark
+  gap instead of resting on them.
+- **The sets widen behind the canines** (`WIDER`), so the teeth fill the
+  smile toward its corners instead of ending in dark wedges.
 - **The lower teeth go down with them** (`LOWER`, the corners the jaw
   carries, and the tongue), so the bite stays as it was.
 
@@ -54,15 +58,19 @@ VERSION = 1
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
 #: How many times longer the upper crowns are.
-LONGER = 1.75
+LONGER = 1.6
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
-LOWER = 0.0023
+LOWER = 0.0016
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.002
+#: How far the upper and lower sets widen behind the canines (metres), from
+#: how far out it starts, over how far: MakeHuman's arch is narrow for a
+#: smile as wide as Paul's, whose teeth fill it nearly to the corners.
+WIDER, WIDER_FROM, WIDER_OVER = 0.0025, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
-FORWARD, FORWARD_SPREAD = 0.004, 0.011
+FORWARD, FORWARD_SPREAD = 0.003, 0.018
 
 
 def jaw_share(model, name):
@@ -104,6 +112,8 @@ def main():
     # Not into the skin over the upper gum.
     forward[~lower] *= 1.0 - smooth((teeth[~lower, 1] - (GUM + 0.002)) / 0.006)
     moved[:, 2] += forward
+    out = np.abs(teeth[:, 0])
+    moved[:, 0] += np.sign(teeth[:, 0]) * WIDER * smooth((out - WIDER_FROM) / WIDER_OVER)
     write_positions(model, teeth_primitive["attributes"]["POSITION"], moved)
     tongue_primitive, tongue = part(model, "Tongue")
     tongue_moved = tongue - np.array([0.0, LOWER, 0.0])

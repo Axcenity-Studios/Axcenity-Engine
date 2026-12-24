@@ -147,7 +147,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0006, 0.0]), 0.011
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
-CHEEK_MOVE = np.array([0.0012, 0.005, 0.0038])
+CHEEK_MOVE = np.array([0.0012, 0.0065, 0.0038])
 CHEEK_SPREAD = 0.013
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
@@ -164,17 +164,17 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0034, 0.0018, 0.006, 0.018
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.003, 0.003, 0.012, 0.022
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
-LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.004, -0.0015]), 0.014
+LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
 #: The lower lip's middle lifted over the lower teeth, so that a smile shows
 #: the upper ones (none at the lip's foot), and the lip's height.
-LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.004, 0.001]), 0.012
+LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.002, 0.001]), 0.012
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
-UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.0035, -0.001]), 0.022
+UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.005, 0.0]), 0.022
 
 RACES = face.RACES
 SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
@@ -374,7 +374,7 @@ def sculpted(body, human, model):
     across = np.linalg.norm((rest - middle)[:, :2], axis=1)
     facing = smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02)
     lift = np.exp(-(across / CHEEK_SPREAD) ** 2) * facing * left
-    lift *= smooth((rest[:, 1] - (corner[1] + 0.002)) / 0.012)
+    lift *= smooth((rest[:, 1] - (corner[1] - 0.006)) / 0.02)
     lift *= smooth((reach - radius) / 0.006)
     out["cheek"] = lift[:, None] * CHEEK_MOVE
     # The puffed cheek: out of the skin between the mouth's corner and the
@@ -433,7 +433,7 @@ def sculpted(body, human, model):
     lip = smooth(rise / 0.1) * np.clip(1.0 - rise, 0.0, 1.0) * (1.0 - body.jaw) ** 2
     # Half of it on each side at the middle (a smoothstep and its mirror
     # sum to one), where `left` would give none.
-    lip *= smooth((abs(corner[0]) - rest[:, 0]) / 0.008) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
+    lip *= smooth((abs(corner[0]) - 0.004 - rest[:, 0]) / 0.012) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
     lip *= smooth(0.5 + rest[:, 0] / 0.012)
     # The lower lip, on the skin the jaw carries, lifted toward the upper
     # teeth's edges as the corners go up, so that it stays a shallow curve
@@ -446,7 +446,7 @@ def sculpted(body, human, model):
     # The whole upper lip up, and the skin above it less toward the nose.
     above = (rest[:, 1] - (corner[1] + 0.004)) / (UPPER_FADE - 0.004)
     whole = smooth((rest[:, 1] - (corner[1] - 0.003)) / 0.002) * (1.0 - smooth(above))
-    whole *= (1.0 - body.jaw) ** 2 * smooth((abs(corner[0]) + 0.004 - rest[:, 0]) / 0.012)
+    whole *= (1.0 - body.jaw) ** 2 * smooth((abs(corner[0]) - 0.003 - rest[:, 0]) / 0.014)
     whole *= smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004) * smooth(0.5 + rest[:, 0] / 0.012)
     smile += whole[:, None] * UPPER_LIFT
     smile += lower[:, None] * LOWER_LIFT
