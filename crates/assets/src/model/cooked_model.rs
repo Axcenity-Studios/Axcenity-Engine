@@ -248,6 +248,8 @@ fn encode_primitive(out: &mut Output, images: &mut Images, primitive: &Primitive
         lods,
         clusters,
         level,
+        // Only what reading needs: matched by the time it's cooked.
+        object: _,
     } = primitive;
     out.array(positions);
     out.array(normals);
@@ -854,6 +856,7 @@ fn decode_primitive(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Prim
         lods,
         clusters,
         level,
+        object: String::new(),
     })
 }
 

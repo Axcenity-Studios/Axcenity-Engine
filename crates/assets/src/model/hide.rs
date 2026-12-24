@@ -291,6 +291,7 @@ fn without(primitive: &Primitive, kept: &dyn Fn(&Primitive) -> Kept) -> Primitiv
             .collect(),
         clusters: None,
         level: primitive.level,
+        object: primitive.object.clone(),
     }
 }
 

@@ -233,6 +233,7 @@ impl Model {
                     // The same triangles, so the same clusters.
                     clusters: primitive.clusters.clone(),
                     level: primitive.level,
+                    object: primitive.object.clone(),
                 }
             })
             .collect();
@@ -337,6 +338,9 @@ pub struct Primitive {
     pub clusters: Option<Arc<ClusterMesh>>,
     /// While reading: 0 for the full model, or which simpler copy this is.
     level: u8,
+    /// While reading: the object it was read from, for finding a copy's
+    /// full primitive ([`lod::object_path`]); empty when unknown.
+    object: String,
 }
 
 impl Primitive {
@@ -420,6 +424,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         }
     }
 
@@ -448,6 +453,7 @@ impl Primitive {
             lods: self.lods.iter().map(Primitive::shared).collect(),
             clusters: self.clusters.clone(),
             level: self.level,
+            object: self.object.clone(),
         }
     }
 }
@@ -1778,6 +1784,7 @@ fn read(
         wanted: None,
         found: HashSet::new(),
         level: 0,
+        object: String::new(),
         pieces: collision::Pieces::default(),
         joints: Vec::new(),
         skins: HashMap::new(),
@@ -2140,6 +2147,8 @@ struct Reader<'a> {
     found: HashSet<String>,
     /// The level of detail of the objects being read (see [`lod::level_of`]).
     level: u8,
+    /// The object being read, its copies' too ([`lod::object_path`]).
+    object: String,
     /// The collision pieces read (see [`collision`]).
     pieces: collision::Pieces,
     /// The skins' joints so far, each a node and its inverse bind matrix,
@@ -2210,6 +2219,10 @@ impl Reader<'_> {
         // Everything inside a `_LOD1` node is part of that copy.
         let outer = self.level;
         self.level = self.level.max(lod::level_of(&node_name(node)));
+        // Outside a copy, each object is its own; inside one, the object
+        // the copy is of.
+        let outer_object =
+            (outer == 0).then(|| std::mem::replace(&mut self.object, lod::object_path(path)));
         // And everything inside a `_COL` node is part of that piece.
         let outer_piece = self.pieces.enter(&node_name(node));
         if let Some(mesh) = node.mesh()
@@ -2229,6 +2242,9 @@ impl Reader<'_> {
             self.node(&child, transform, depth + 1, &child_path)?;
         }
         self.level = outer;
+        if let Some(object) = outer_object {
+            self.object = object;
+        }
         self.pieces.leave(outer_piece);
         Ok(())
     }
@@ -2423,6 +2439,7 @@ impl Reader<'_> {
                 lods: Vec::new(),
                 clusters: None,
                 level: self.level,
+                object: self.object.clone(),
             });
         }
         Ok(())
