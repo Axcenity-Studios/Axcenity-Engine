@@ -25,7 +25,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
-use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
+use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
 use crate::paths::{
     CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
 };
@@ -647,10 +647,9 @@ fn give_way(
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let across = right(out);
-    if path.center_line != Line::None && usable > 1.0 {
-        let reach = junctions::stop_distance(path) + clear;
-        let at = point + out * reach;
-        let ends = [at - across * 0.2, at - across * (usable - 0.2)];
+    if path.center_line != Line::None
+        && let Some((reach, ends)) = stop_ends(path, point, out, clear)
+    {
         let part = profile::sweep(
             &paint(-STOP_WIDTH / 2.0, STOP_WIDTH / 2.0),
             &level(&ends, height(reach)),
@@ -692,10 +691,33 @@ fn give_way(
 fn crossing_pieces(
     path: &PathSettings,
     line: &[DVec3],
-    (from, to): (f64, f64),
+    crossing: (f64, f64),
     pieces: &mut Vec<Piece>,
 ) -> Result<(), String> {
+    for (point, out, along, sign) in crossing_ends(path, line, crossing) {
+        give_way(
+            path,
+            point,
+            out,
+            0.0,
+            |reach| height_along(line, along + sign * reach),
+            pieces,
+        )?;
+    }
+    Ok(())
+}
+
+/// The two sides of a crossing `from` to `to` along `line` (open) that
+/// have room for a stop line: each one's point and way out (away from the
+/// junction), how far along it is, and which way along `line` out is (1
+/// on, -1 back).
+fn crossing_ends(
+    path: &PathSettings,
+    line: &[DVec3],
+    (from, to): (f64, f64),
+) -> Vec<(DVec2, DVec2, f64, f64)> {
     let length: f64 = line.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let mut ends = Vec::new();
     for (along, back) in [(from, true), (to, false)] {
         let room = junctions::stop_distance(path) + STOP_WIDTH;
         let far_enough = if back {
@@ -711,16 +733,9 @@ fn crossing_pieces(
         };
         let out = if back { -tangent } else { tangent };
         let sign = if back { -1.0 } else { 1.0 };
-        give_way(
-            path,
-            point,
-            out,
-            0.0,
-            |reach| height_along(line, along + sign * reach),
-            pieces,
-        )?;
+        ends.push((point, out, along, sign));
     }
-    Ok(())
+    ends
 }
 
 /// Where `line` (open) is `along` units along it seen from above, and its
@@ -838,6 +853,115 @@ fn corner_fill(inner: DVec2, arc: &[DVec2], top: f64, bottom: f64) -> Body {
 
 /// A TerrainPath's road: MeshParts named Surface, Curbs, Sidewalks,
 /// CenterLine and WhiteLines (as it has them), anchored, along its line.
+/// Where the road `id` meets other paved roads: what it leaves out, and
+/// the mouths it gives way at ([`junctions::layout`]).
+fn layout_of(world: &World, id: InstanceId) -> (Cuts, Vec<Meeting>) {
+    let Some(me) = Paved::of(world, id, SPACING) else {
+        return (Cuts::default(), Vec::new());
+    };
+    let all = Paved::all(world, SPACING);
+    let mut lines = std::collections::HashMap::new();
+    junctions::layout(&me, &all, |major, along| {
+        let line = lines
+            .entry(major.id)
+            .or_insert_with(|| road_line(world, major.id, SPACING).unwrap_or_default());
+        junctions::height_at(major, line, along)
+    })
+}
+
+/// Where traffic on the road `id` stops at its junctions
+/// ([`junctions::stop_lines`]): as its stop lines are painted, and where
+/// they would be on a road without a centre line.
+pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
+    let Some(path) = world.get(id).and_then(PathSettings::of) else {
+        return Vec::new();
+    };
+    if path.surface == Surface::None {
+        return Vec::new();
+    }
+    let Some((line, _)) = road_line_held(world, id, SPACING) else {
+        return Vec::new();
+    };
+    let ring = crate::paths::spline_of(world, id)
+        .and_then(|spline| world.get(spline))
+        .is_some_and(|spline| spline.property("Closed") == Some(&Value::Bool(true)));
+    // As `pieces` lays them: a ring as a line from its first point round
+    // to it again.
+    let mut open: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
+    if ring && let Some(&first) = open.first() {
+        open.push(first);
+    }
+    if open.len() < 2 {
+        return Vec::new();
+    }
+    let (cuts, meetings) = layout_of(world, id);
+    let mut stops = Vec::new();
+    for meeting in &meetings {
+        let mouth = &meeting.mouth;
+        let own = |reach: f64| {
+            let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
+            height_along(&open, along)
+        };
+        stops.extend(stop_line(
+            &path,
+            mouth.point,
+            mouth.out,
+            mouth.clear(),
+            own,
+            true,
+        ));
+    }
+    for &crossing in &cuts.crossings {
+        for (point, out, along, sign) in crossing_ends(&path, &open, crossing) {
+            let height = |reach| height_along(&open, along + sign * reach);
+            stops.extend(stop_line(&path, point, out, 0.0, height, false));
+        }
+    }
+    stops
+}
+
+/// The stop line `path` has where it comes up to a junction at `point`,
+/// leaving it the way `out` ([`give_way`]), if its lanes are wide enough
+/// for one.
+fn stop_line(
+    path: &PathSettings,
+    point: DVec2,
+    out: DVec2,
+    clear: f64,
+    height: impl Fn(f64) -> f64,
+    gives_way: bool,
+) -> Option<StopLine> {
+    let (reach, [a, b]) = stop_ends(path, point, out, clear)?;
+    let middle = (a + b) / 2.0;
+    let y = height(reach) + f64::from(SURFACE_RISE) + LINE_RISE;
+    Some(StopLine {
+        middle: DVec3::new(middle.x, y, middle.y).as_vec3(),
+        arriving: (-out).normalize_or_zero().as_vec2(),
+        half_width: (a.distance(b) / 2.0) as f32,
+        gives_way,
+    })
+}
+
+/// How far out from `point` the stop line of `path` stands coming up to
+/// a junction the way `-out`, and its two ends: across the lanes coming
+/// in (on the left of the way out, right-hand traffic). None where the
+/// lanes are too narrow for one.
+fn stop_ends(
+    path: &PathSettings,
+    point: DVec2,
+    out: DVec2,
+    clear: f64,
+) -> Option<(f64, [DVec2; 2])> {
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    if usable <= 1.0 {
+        return None;
+    }
+    let across = right(out);
+    let reach = junctions::stop_distance(path) + clear;
+    let at = point + out * reach;
+    Some((reach, [at - across * 0.2, at - across * (usable - 0.2)]))
+}
+
 pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
     let nothing = (Vec::new(), Vec::new(), None);
     let Some(instance) = world.get(id) else {
@@ -877,19 +1001,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if let (Some(props), Some(ground)) = (&mut props, &under) {
         (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
-    let (cuts, meetings) = match Paved::of(world, id, SPACING) {
-        Some(me) => {
-            let all = Paved::all(world, SPACING);
-            let mut lines = std::collections::HashMap::new();
-            junctions::layout(&me, &all, |major, along| {
-                let line = lines
-                    .entry(major.id)
-                    .or_insert_with(|| road_line(world, major.id, SPACING).unwrap_or_default());
-                junctions::height_at(major, line, along)
-            })
-        }
-        None => (Cuts::default(), Vec::new()),
-    };
+    let (cuts, meetings) = layout_of(world, id);
     let made = pieces(&path, &line, closed, &cuts, &meetings).and_then(|mut pieces| {
         if let Some(props) = &props {
             let ground = road_props::ground_reader(world);

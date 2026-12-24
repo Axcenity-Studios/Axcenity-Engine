@@ -498,3 +498,76 @@ fn a_street_coming_out_at_an_angle_keeps_its_crossing_out_of_the_avenue() {
     let (at, size) = piece(&world, minor, "Crosswalks");
     assert!(at.z - size.z / 2.0 > 15.0, "{at} {size}");
 }
+
+#[test]
+fn stop_lines_stand_where_they_are_painted_across_the_lanes_coming_in() {
+    let mut world = World::new();
+    let (major, minor) = tee(&mut world, true);
+    // The street gives way once: coming down -Z to the avenue's edge (15
+    // out) and its stop line 1.5 past that, at the avenue's height (2).
+    let stops = junctions::stop_lines(&world, minor);
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    let stop = stops[0];
+    assert!(stop.gives_way);
+    assert!(
+        stop.arriving.distance(glam::Vec2::new(0.0, -1.0)) < 1e-3,
+        "{stop:?}"
+    );
+    assert!((stop.middle.z - 16.5).abs() < 0.2, "{stop:?}");
+    assert!(
+        (stop.middle.y - (2.0 + SURFACE_RISE + 0.02)).abs() < 0.05,
+        "{stop:?}"
+    );
+    // Across the lanes coming in: on the right of the way traffic drives
+    // up, from 0.2 off the middle to 0.2 short of the gutter.
+    let usable = 10.0 - crate::paths::GUTTER;
+    let ahead = glam::DVec2::new(f64::from(stop.arriving.x), f64::from(stop.arriving.y));
+    let side = junctions::right(ahead).dot(glam::DVec2::new(f64::from(stop.middle.x), 0.0));
+    assert!((side as f32 - usable / 2.0).abs() < 0.05, "{side} {stop:?}");
+    assert!(
+        (stop.half_width - (usable - 0.4) / 2.0).abs() < 0.05,
+        "{stop:?}"
+    );
+    // The same place the painted one is, which `make_road` lays.
+    let mut generators = Generators::default();
+    let assets = Assets::new(std::env::temp_dir());
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let (at, size) = piece(&world, minor, "WhiteLines");
+    assert!(
+        (at.x - stop.middle.x).abs() < 0.05 && (at.z - stop.middle.z).abs() < 0.05,
+        "{at} {stop:?}"
+    );
+    assert!(
+        (size.x / 2.0 - stop.half_width).abs() < 0.05,
+        "{size} {stop:?}"
+    );
+
+    // The avenue carries through without stopping, until it has
+    // crosswalks: then it stops for them on each side, not giving way.
+    assert!(junctions::stop_lines(&world, major).is_empty());
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    let stops = junctions::stop_lines(&world, major);
+    assert_eq!(stops.len(), 2, "{stops:?}");
+    assert!(stops.iter().all(|stop| !stop.gives_way));
+    assert!(
+        stops[0].arriving.dot(stops[1].arriving) < -0.99,
+        "{stops:?}"
+    );
+    for stop in &stops {
+        // Outside the street's corners, coming up to them.
+        assert!(stop.middle.x.abs() > 10.0, "{stop:?}");
+        assert!(stop.arriving.x * stop.middle.x < 0.0, "{stop:?}");
+        assert!(
+            stop.middle.z.abs() > 0.2 && stop.middle.z.abs() < 15.0,
+            "{stop:?}"
+        );
+    }
+    // A path without a surface has none.
+    set(
+        &mut world,
+        minor,
+        "Surface",
+        item("TerrainPathSurface", "None"),
+    );
+    assert!(junctions::stop_lines(&world, minor).is_empty());
+}
