@@ -80,11 +80,11 @@ The server's "no" column is roadmap M8 (PR #13): `script` takes its render data 
 | `physics → character / nav`, `character → nav` | Queries flow one way: nav and characters ask physics | `scripts/check-crates.py` |
 | `sim → render / wgpu / egui / winit / kira / cpal` | The server links `sim` | `scripts/check-crates.py` |
 | `mesh_edit → render / physics` | Pure CPU geometry, reusable by script, editor and tests | `scripts/check-crates.py` |
-| `terrain` → anything but `core` (and `bench`, std-only timing) | Algorithms only; `project` does files, `scene` draws, `physics` collides | `scripts/check-crates.py` |
+| `terrain` → anything but `core` (and `bench`, std-only timing, and `platform`, std-only files and clocks) | Algorithms only; `project` does files, `scene` draws, `physics` collides | `scripts/check-crates.py` |
 | `blocks-runtime` → any engine crate | Must stay safe for the player | `scripts/check-crates.py` |
 | `platform` → any crate | `render` reads it and must not depend on `core`; a host sets its folders before anything else runs | `scripts/check-crates.py` |
 | `save` → anything but `core`, `platform` (and `bench`); never the project folder | Saves live in the player's data folder | `scripts/check-crates.py` |
-| `avatar` → anything but `assets` and `core` (and `bench`) | Character Data is shared by the editor, player and server; no rendering, UI or Instances ([ADR-0033](Architecture-Decisions/ADR-0033-One-Character-Description-Read-By-Every-Host.md)) | `scripts/check-crates.py` |
+| `avatar` → anything but `assets` and `core` (and `bench`, `platform`, and `render-types`' plain data through `assets`) | Character Data is shared by the editor, player and server; no rendering, UI or Instances ([ADR-0033](Architecture-Decisions/ADR-0033-One-Character-Description-Read-By-Every-Host.md)) | `scripts/check-crates.py` |
 | Any cycle | Move the shared type into `core` | Cargo |
 
 ## Where `docs/architecture/crates.md` and the manifests differ
