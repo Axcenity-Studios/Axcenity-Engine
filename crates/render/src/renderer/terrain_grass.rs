@@ -39,10 +39,11 @@ pub(super) const GRASS_LAYERS: usize = 4;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub(super) struct GrassFarRaw {
     /// The grass's colour seen from afar (linear, lit as ground), and how
-    /// much of the ground it hides where it grows fully (0 to 1).
+    /// fast it hides the ground as more of it grows ([`far_hiding`]'s x).
     pub(super) color: [f32; 4],
     /// x: the distance it starts to thin out at, y: where it's all gone,
-    /// z: the share of its colour the ground takes nearer than x.
+    /// z: the share of its colour the ground takes nearer than x, w: the
+    /// most of the ground it hides ([`far_hiding`]'s y).
     pub(super) reach: [f32; 4],
 }
 
@@ -174,20 +175,32 @@ pub(super) fn far_color(look: &GrassLook, season: [f32; 4]) -> [f32; 3] {
     mix(root, tip, FAR_TIP).map(|c| c * tuning().shade)
 }
 
-/// How much of the ground `look` hides where it grows fully, seen from
-/// afar: by its blades' area over the ground (so a few sparse tufts on sand
-/// tint it only a little), and a little less the more it's gathered into
-/// clumps with bare ground between (`Clumping`).
-pub(super) fn far_strength(look: &GrassLook) -> f32 {
+/// How `look` hides the ground from afar: x how fast its blades hide it
+/// as more of it grows (its blades' area over a square unit where it grows
+/// fully, times `FAR_COVER`), y the most it hides (a little less the more
+/// it's gathered into clumps with bare ground between, `Clumping`). Where
+/// `cover` of it grows it hides `y * (1 - exp(-x * cover))`: a thin
+/// sprinkling of tall grass still hides most of the ground seen from afar
+/// (Overgrown Street's painted lawn grows at about 0.3 and reads as grass;
+/// hiding only 0.3 of the ground left it the soil's lighter green, PC
+/// 2026-12-24), while a few sparse tufts on sand hide it only a little.
+pub(super) fn far_hiding(look: &GrassLook) -> [f32; 2] {
     let area = 0.5
         * look.density.clamp(0.05, 64.0)
         * 6.0
         * look.blade_width.max(0.002)
         * look.blade_height.max(0.01);
     let tuning = tuning();
-    let hides = 1.0 - (-tuning.cover * area).exp();
     let fill = 1.0 - tuning.clumps * look.clumping.clamp(0.0, 1.0);
-    (hides * fill).clamp(0.0, 1.0)
+    [tuning.cover * area, fill.clamp(0.0, 1.0)]
+}
+
+/// How much of the ground `look` hides from afar where `cover` of it grows
+/// (as `under_grass` works it out).
+#[cfg(test)]
+fn far_strength(look: &GrassLook, cover: f32) -> f32 {
+    let [rate, most] = far_hiding(look);
+    most * (1.0 - (-rate * cover).exp())
 }
 
 /// A layer as the ground reads it, at the time of year `season` and the
@@ -196,14 +209,15 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let ends = (look.max_distance * reach.farthest).max(1.0);
     let full = full_distance(ends, reach.full);
     let color = far_color(look, season);
+    let hiding = far_hiding(look);
     // Its tufts thin by a quarter each time the distance doubles from
     // `full`, and past the third time only a sparse last level is left (to
     // `ends`): by there the ground must look like the grass.
     let thin = full.max(THIN_FROM * ends).min(ends * 0.9);
     let all = (4.0 * full).clamp(thin + 1.0, ends);
     GrassFarRaw {
-        color: [color[0], color[1], color[2], far_strength(look)],
-        reach: [thin, all, tuning().near, 0.0],
+        color: [color[0], color[1], color[2], hiding[0]],
+        reach: [thin, all, tuning().near, hiding[1]],
     }
 }
 
@@ -459,18 +473,35 @@ mod tests {
 
     #[test]
     fn thin_or_clumped_grass_hides_less_of_the_ground() {
-        let full = far_strength(&GrassLook::default());
-        let thin = far_strength(&GrassLook {
-            density: 0.5,
-            ..GrassLook::default()
-        });
-        let clumped = far_strength(&GrassLook {
-            clumping: 1.0,
-            ..GrassLook::default()
-        });
-        assert!(full > 0.5 && full <= 1.0, "{full}");
-        assert!(thin < 0.5 * full, "{thin} vs {full}");
+        let full = far_strength(&GrassLook::default(), 1.0);
+        let thin = far_strength(
+            &GrassLook {
+                density: 0.5,
+                ..GrassLook::default()
+            },
+            1.0,
+        );
+        let clumped = far_strength(
+            &GrassLook {
+                clumping: 1.0,
+                ..GrassLook::default()
+            },
+            1.0,
+        );
+        assert!(full > 0.75 && full <= 1.0, "{full}");
+        assert!(thin < 0.75 * full, "{thin} vs {full}");
         assert!(clumped < full, "{clumped} vs {full}");
+        // Overgrown Street's lawn (tall, density 10) painted at 0.3 hides
+        // nearly as much as where it grows fully.
+        let lawn = GrassLook {
+            density: 10.0,
+            blade_height: 1.77,
+            clumping: 0.5,
+            ..GrassLook::default()
+        };
+        let sprinkled = far_strength(&lawn, 0.3);
+        assert!(sprinkled > 0.8 * far_strength(&lawn, 1.0), "{sprinkled}");
+        assert_eq!(far_strength(&lawn, 0.0), 0.0);
     }
 
     #[test]

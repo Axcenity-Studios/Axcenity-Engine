@@ -31,11 +31,13 @@ struct TerrainLayer {
 // A grass layer as the ground under it reads it. Must match `GrassFarRaw`
 // in renderer/terrain_grass.rs.
 struct GrassFar {
-    // rgb: the grass's colour seen from afar (linear), w: how much of the
-    // ground it hides where it grows fully.
+    // rgb: the grass's colour seen from afar (linear), w: how fast it
+    // hides the ground as more of it grows.
     color: vec4<f32>,
-    // x: the distance it starts to thin out at, y: where it's all gone,
-    // z: the share of its colour the ground takes nearer than x.
+    // x: the distance it starts to thin out at, y: where only its sparse
+    // last tufts are left, z: the share of its colour the ground takes
+    // nearer than x, w: the most of the ground it hides (it hides
+    // w * (1 - exp(-color.w * cover)) where `cover` of it grows).
     reach: vec4<f32>,
 }
 
@@ -540,7 +542,8 @@ fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32) -> vec4<f32> {
     for (var i = 0u; i < 4u; i++) {
         let layer = terrain.grass[i];
         let far = smoothstep(layer.reach.x, layer.reach.y, distance);
-        let s = cover[i] * layer.color.w * mix(layer.reach.z, 1.0, far);
+        let hides = layer.reach.w * (1.0 - exp(-layer.color.w * cover[i]));
+        let s = hides * mix(layer.reach.z, 1.0, far);
         tint += layer.color.rgb * s;
         share += s;
     }
