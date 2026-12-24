@@ -55,8 +55,8 @@ TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
-WEAR_DECALS = ASSETS / "decals"
 FINISHES = ASSETS / "finishes"
+WEAR_DECALS = ASSETS / "decals"
 ROADS = ASSETS / "roads" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
@@ -542,42 +542,6 @@ def debris(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
-def wear_decals(credited: set[str], problems: Problems) -> list[str]:
-    out = heading("Wear decals")
-    out.append(
-        fill(
-            "assets/decals/ (built into the editor and written into a project "
-            "when one is used) are baked by bake.py: shapes drawn from seeded "
-            "noise (cracks, a patch, worn paint, tracks, a stain, curb debris, "
-            "a trail) mask Poly Haven's 2K scans (https://polyhaven.com) into a "
-            "colour picture, an OpenGL normal map, a roughness map and a height "
-            "map each. TireMarks and OilStain are drawn from noise alone. "
-            f"Licence of every set: {CC0}."
-        )
-    )
-    used: dict[str, list[str]] = defaultdict(list)
-    for path in tracked(WEAR_DECALS):
-        name = Path(path).name
-        if not name.endswith((".png", ".jpg")):
-            continue
-        prefix = next((p for p in WEAR_DECAL_USES if name.startswith(p + "_")), None)
-        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to WEAR_DECAL_USES")
-        if prefix:
-            credited.add(path)
-            for set_id in WEAR_DECAL_USES[prefix]:
-                used[set_id].append(f"{prefix}_*")
-    for set_id, (title, authors) in WEAR_DECAL_SCANS.items():
-        if set_id not in used:
-            continue
-        out.append(
-            item(
-                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
-                f"{', '.join(sorted(set(used[set_id])))}."
-            )
-        )
-    return out
-
-
 # The floor plan's wall finishes (assets/finishes/bake.py): each one's
 # ambientCG set, or None for the ones the script draws itself.
 FINISH_MAPS = {
@@ -636,6 +600,42 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             else "Drawn by assets/finishes/bake.py (Axcenity Engine's own)"
         )
         out.append(item(f"{source}: {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
+def wear_decals(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Wear decals")
+    out.append(
+        fill(
+            "assets/decals/ (built into the editor and written into a project "
+            "when one is used) are baked by bake.py: shapes drawn from seeded "
+            "noise (cracks, a patch, worn paint, tracks, a stain, curb debris, "
+            "a trail) mask Poly Haven's 2K scans (https://polyhaven.com) into a "
+            "colour picture, an OpenGL normal map, a roughness map and a height "
+            "map each. TireMarks and OilStain are drawn from noise alone. "
+            f"Licence of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(WEAR_DECALS):
+        name = Path(path).name
+        if not name.endswith((".png", ".jpg")):
+            continue
+        prefix = next((p for p in WEAR_DECAL_USES if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to WEAR_DECAL_USES")
+        if prefix:
+            credited.add(path)
+            for set_id in WEAR_DECAL_USES[prefix]:
+                used[set_id].append(f"{prefix}_*")
+    for set_id, (title, authors) in WEAR_DECAL_SCANS.items():
+        if set_id not in used:
+            continue
+        out.append(
+            item(
+                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                f"{', '.join(sorted(set(used[set_id])))}."
+            )
+        )
     return out
 
 
@@ -885,8 +885,8 @@ def generate() -> tuple[str, Problems]:
         ground(credited, problems),
         surfaces(credited, problems),
         debris(credited, problems),
-        wear_decals(credited, problems),
         finishes(credited, problems),
+        wear_decals(credited, problems),
         roads(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
