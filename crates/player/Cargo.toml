@@ -57,6 +57,8 @@ wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
 
 [dev-dependencies]
+# The floor plan walls of `wall_marks_tests.rs`.
+axcenity-procedural.workspace = true
 # Tests apply character descriptions and capture them (character_capture.rs).
 axcenity-avatar.workspace = true
 # Tests check the example's Fracture pieces match what Generate makes.

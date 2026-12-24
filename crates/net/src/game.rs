@@ -265,6 +265,9 @@ pub struct Network {
     steam: Option<std::rc::Rc<axcenity_steam::Steam>>,
     /// Hosting on Steam also opens the UDP port (`steam.also_direct`).
     steam_direct: bool,
+    /// Hosting also takes players in web pages on this TCP port (browser
+    /// plan W6, `--websocket`).
+    websocket_port: Option<u16>,
     /// The Steam lobbies this device made or is in (SH4).
     lobbies: steam_lobby::Lobbies,
     /// Tests' fake routers.
@@ -394,6 +397,7 @@ impl Network {
             lan_address: None,
             steam: None,
             steam_direct: false,
+            websocket_port: None,
             lobbies: steam_lobby::Lobbies::default(),
             #[cfg(test)]
             map_gateways: None,
@@ -1175,7 +1179,15 @@ impl Network {
                 .start_steam(steam, max_players + SPARE_CONNECTIONS)
                 .map_err(|err| format!("Can't host on Steam: {err}."))?;
         }
+        if let Some(websocket) = self.websocket_port {
+            server
+                .start_websocket(websocket, max_players + SPARE_CONNECTIONS)
+                .map_err(|err| {
+                    format!("Can't take players in web pages on TCP port {websocket}: {err}.")
+                })?;
+        }
         let port = server.port().unwrap_or(port);
+        let websocket = server.websocket_port();
         // Without a network, only this computer can join.
         let ip = crate::port_map::this_computers_address().unwrap_or(std::net::Ipv4Addr::LOCALHOST);
         self.lan_address = Some(std::net::SocketAddr::from((ip, port)));
@@ -1229,6 +1241,16 @@ impl Network {
                  and anyone who can reach the port can try to join."
                     .to_owned(),
             ),
+        }
+        if let Some(websocket) = websocket {
+            let ip = self
+                .lan_address
+                .map_or(std::net::Ipv4Addr::LOCALHOST.into(), |address| address.ip());
+            self.log.push(format!(
+                "Players in web pages join at ws://{ip}:{websocket} (TCP). Not encrypted: on the \
+                 internet, put a web server with a certificate in front and give them its \
+                 wss:// address."
+            ));
         }
         self.start_relay();
         self.start_port_mapping(port);
@@ -1336,6 +1358,22 @@ impl Network {
     /// Takes effect at the next [`host`](Self::host).
     pub fn set_port_mapping(&mut self, on: bool) {
         self.port_mapping = on;
+    }
+
+    /// Hosting also takes players in web pages, over WebSockets on TCP
+    /// `port` (browser plan W6; 0 picks a free one); `None` doesn't. Takes
+    /// effect at the next [`host`](Self::host).
+    pub fn set_websocket_port(&mut self, port: Option<u16>) {
+        self.websocket_port = port;
+    }
+
+    /// Hosting: the TCP port players in web pages join on, if it takes
+    /// them.
+    pub fn hosted_websocket_port(&self) -> Option<u16> {
+        match &self.session {
+            Session::Hosting(host) => host.server().websocket_port(),
+            _ => None,
+        }
     }
 
     /// Hosting: the router's outside address and port that it forwards to
@@ -1571,6 +1609,20 @@ impl Network {
 
     /// A client joining `to`, secured when the server is.
     fn client_for(&mut self, to: &JoinedTo, user_id: u64) -> std::io::Result<Client> {
+        if crate::websocket::is_websocket(&to.address) {
+            if to
+                .password
+                .as_deref()
+                .is_some_and(|password| !password.is_empty())
+                && !crate::websocket::may_send_password(&to.address)
+            {
+                return Err(std::io::Error::other(
+                    "a password isn't sent over an unencrypted ws:// address on the internet: \
+                     join the host's wss:// address",
+                ));
+            }
+            return Client::connect_websocket(&to.address);
+        }
         if let Some(host) = steam_host(&to.address) {
             let Some(steam) = self.steam.clone() else {
                 return Err(std::io::Error::other(
@@ -1595,6 +1647,14 @@ impl Network {
     /// What `text` joins: an address, a code on the relay set, or a link
     /// with either (`axcenity://join/relay:port/CODE#fingerprint`).
     fn join_target(&self, text: &str, password: Option<String>) -> Result<JoinedTo, String> {
+        if crate::websocket::is_websocket(text) {
+            return Ok(JoinedTo {
+                address: text.trim().to_owned(),
+                code: None,
+                password,
+                trust: Trust::Any,
+            });
+        }
         if text.trim().starts_with("steam:") {
             if steam_host(text).is_none() {
                 return Err(format!(

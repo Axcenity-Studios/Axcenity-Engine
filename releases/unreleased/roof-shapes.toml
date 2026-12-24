@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plans: gambrel, mansard, saltbox, Dutch gable, clipped gable and pyramid roofs"
 details = "A floor plan's roof can now be a gambrel (barn), mansard, saltbox, Dutch gable, clipped gable or pyramid as well as flat, shed, gable or hip: pick one in the Floor Plan panel's Roof row, where each has a tip. Peak height sets how high the roof stands over the walls instead of its pitch, and Lower pitch and Break height shape where a gambrel or mansard bends, where a Dutch gable's small gables start and where a clipped gable's hips start."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1286]

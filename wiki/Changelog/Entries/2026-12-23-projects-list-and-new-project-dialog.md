@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Projects list rows on panels, a tighter New Project dialog** (`editor` `start/cards.rs` `project_row`, `start/dialogs.rs` `template_row`, `suggested_name`): on request, each project in the start screen's list view sits on its own soft panel, 6 points apart, so the rows read as separate items over the scene. New Project lists its templates as full-width rows (the drawn scene, the name, and the whole of `Template::details` on two lines, a tick on the picked one) instead of four-wide tiles that left most of the row empty and cut descriptions to a few words; your templates scroll after three rows; Browse… sits after the location field; one fixed-height status line replaces the reserved block under the fields. The name starts as "New Project" ("New Project 2" when taken), selected, so Enter makes it; `--new-project` defaults to that name too (was "My Game"). `docs/project/templates.md`.

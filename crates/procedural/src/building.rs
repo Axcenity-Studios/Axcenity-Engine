@@ -781,22 +781,22 @@ pub const TILE_SIZE: f32 = 8.0;
 
 /// `block` (a part) with its textures placed so that, on the face looking
 /// up, they sit where one copy laid over the whole ground would: U along
-/// +X, V along -Z (as an unturned part's top has them), from the origin,
+/// +X, V along +Z (as an unturned part's top has them), from the origin,
 /// `TILE_SIZE` units a copy. Floor pieces
 /// placed this way meet without seams, however they are cut and turned. A
 /// wedge whose up face would show its textures mirrored is turned over
 /// onto its other side first (the same triangle). A block with no face
 /// looking straight up, or a model, comes back as it was.
 pub(crate) fn lined_up(block: &Block) -> Block {
-    lined_up_on(block, Vec3::ZERO, Vec3::X, Vec3::NEG_Z)
+    lined_up_on(block, Vec3::ZERO, Vec3::X, Vec3::Z)
 }
 
 /// `block` (a part) with its textures placed on its face that lies in the
 /// plane through `origin` along `u` and `v` (unit, at right angles; the
-/// face looks along `u × v`) so that they sit where one copy laid over the
+/// face looks along `v × u`) so that they sit where one copy laid over the
 /// whole plane from `origin` would: U along `u`, V along `v`, `TILE_SIZE`
 /// units a copy. [`lined_up`] is the ground's case; a roof slope's is U
-/// along its eave and V up the slope (`floor_plan/roofing.rs`), so pieces
+/// along its eave and V down the slope (`floor_plan/roofing.rs`), so pieces
 /// of one slope meet without seams and its courses run level. A wedge whose
 /// face would show its textures mirrored is turned over onto its other
 /// side first (the same triangle). A block with no face in the plane's
@@ -806,11 +806,13 @@ pub(crate) fn lined_up_on(block: &Block, origin: Vec3, u: Vec3, v: Vec3) -> Bloc
     let Look::Part { wedge, place, .. } = &mut block.look else {
         return block;
     };
-    let normal = u.cross(v);
+    // The face looks along `v × u` (U to the right seen from outside, V
+    // down the picture, as the built-in meshes lay their sides out).
+    let normal = v.cross(u);
     let facing = |local: Vec3, rotation: Quat| (rotation * local).dot(normal) > 0.999;
-    // A wedge's triangular sides: the -X side shows its texture
-    // unmirrored. With +X facing out, the same triangle is the wedge turned
-    // so its legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X out.
+    // A wedge's triangular sides: only the -X side is looked up below.
+    // With +X facing out, the same triangle is the wedge turned so its
+    // legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X out.
     if *wedge && facing(Vec3::X, block.rotation) {
         let m = Mat3::from_quat(block.rotation);
         block.rotation = Quat::from_mat3(&Mat3::from_cols(-m.x_axis, -m.z_axis, -m.y_axis));
@@ -820,7 +822,7 @@ pub(crate) fn lined_up_on(block: &Block, origin: Vec3, u: Vec3, v: Vec3) -> Bloc
     // The face: its outward normal, and the directions its texture's U
     // and V run (the built-in meshes' layout, `render::mesh`), all local.
     let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
-        &[(Vec3::NEG_X, Vec3::Z, Vec3::Y)]
+        &[(Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y)]
     } else {
         &axcenity_mesh_edit::BLOCK_FACES
     };

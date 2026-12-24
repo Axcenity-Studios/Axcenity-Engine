@@ -142,6 +142,8 @@ fn encode(model: &Model) -> Option<Vec<u8>> {
         collision,
         proxy,
         warnings,
+        // Only an import reads it, from the file itself.
+        maps_found: _,
         rig,
         morph_targets,
         // A derived model is made again from its base, never kept.
@@ -333,6 +335,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         clear_coat,
         hair_shell,
         surface,
+        height_texture,
+        parallax_depth,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -409,6 +413,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     }
     out.u8(u8::from(*hair_shell));
     out.text(surface);
+    images.write_channel(out, height_texture.as_ref());
+    out.floats(&[*parallax_depth]);
     Some(())
 }
 
@@ -744,6 +750,7 @@ fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model
         collision,
         proxy,
         warnings: Vec::new(),
+        maps_found: Vec::new(),
         rig,
         morph_targets,
         identity_pose: Vec::new(),
@@ -947,6 +954,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     };
     let hair_shell = input.bool()?;
     let surface = input.text()?;
+    let height_texture = channel(input)?;
+    let parallax_depth = input.f32()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -987,6 +996,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         clear_coat,
         hair_shell,
         surface,
+        height_texture,
+        parallax_depth,
     })
 }
 

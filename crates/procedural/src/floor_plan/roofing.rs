@@ -343,9 +343,12 @@ impl Frame {
         self.origin + self.u * uv.x + self.v * uv.y + self.n * up
     }
 
-    /// Texture coordinates of `p`, as the slope's own textures have them.
+    /// Texture coordinates of `p`, as the slope's own textures have them:
+    /// V runs down the picture, so down the slope (the picture's top is up
+    /// the slope).
     fn uv(&self, p: Vec3) -> Vec2 {
-        self.at(p) / TILE_SIZE
+        let at = self.at(p);
+        Vec2::new(at.x, -at.y) / TILE_SIZE
     }
 }
 
@@ -354,7 +357,8 @@ impl Frame {
 /// same frame for every piece of the face, so they meet without seams.
 pub fn lay(block: &Block, face: &RoofFace) -> Block {
     let frame = Frame::of(face);
-    lined_up_on(block, frame.origin, frame.u, frame.v)
+    // The texture's V runs down the slope ([`Frame::uv`]).
+    lined_up_on(block, frame.origin, frame.u, -frame.v)
 }
 
 /// `face`'s upward normal, from its corners (its own when they're in a
@@ -403,7 +407,7 @@ pub fn lay_from_eave(block: &Block, eave: Vec3, up_slope: Vec3) -> Block {
     if v == Vec3::ZERO || n == Vec3::ZERO {
         return block.clone();
     }
-    lined_up_on(block, eave, v.cross(n), v)
+    lined_up_on(block, eave, v.cross(n), -v)
 }
 
 /// A model being built, in plan space; its texture coordinates from the

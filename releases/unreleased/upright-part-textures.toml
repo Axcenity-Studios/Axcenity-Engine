@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "renderer"
+title = "Textures stand upright on a part's sides, and bumps light the right way"
+details = "A texture on a part's side used to show upside down: its top row was at the bottom of the side. Every side of a block, wedge, corner wedge, ball and cylinder (and grouped parts, cut faces, Extrudes and floor plan pieces) now shows a texture upright and unmirrored, the way the picture looks in a file. Normal maps on built-in shapes were also lit upside down, so dents looked like bumps when the light came from above; they now match model files. Textured parts in existing projects show their sides flipped top to bottom and their tops flipped front to back, and a TextureOffset Y set by hand moves the texture the other way on those faces."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

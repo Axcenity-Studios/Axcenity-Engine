@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Road junctions and crossings"
+details = "Roads that meet now join: the smaller road rises or dips to meet the bigger one, gives way at a painted stop line (and a zebra crossing on streets), and gets rounded corners with curbs and sidewalks round them, while the bigger road opens its curb. Move either road and the junction follows."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

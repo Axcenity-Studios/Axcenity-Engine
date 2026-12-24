@@ -19,6 +19,11 @@
 //! is used ([`Finish::material_file`]); until one is there a skin is drawn
 //! with the finish's nearest built-in material.
 
+mod relief;
+
+pub use relief::Relief;
+pub(in crate::floor_plan) use relief::relief_block;
+
 use super::cladding::{Layer, skin};
 use super::finish::faces;
 use super::*;
@@ -344,16 +349,17 @@ pub(super) fn rooms_and_faces<'a>(
 }
 
 /// `block` (a skin piece on a face running `along`, its visible face its
-/// +Z, whose texture starts at its -X -Y corner) with its texture placed
-/// so every piece on a line of faces shares one: across from where `along`
-/// crosses the plan's origin, up from the plan's ground.
+/// +Z, whose texture starts at its top -X corner and runs down, as
+/// `axcenity_mesh_edit::BLOCK_FACES` has it) with its texture placed so
+/// every piece on a line of faces shares one: across from where `along`
+/// crosses the plan's origin, down from the plan's ground.
 pub(super) fn lined_up_on_face(mut block: Block, along: Vec2) -> Block {
     if let Look::Part { place, .. } = &mut block.look {
-        let corner = block.center - block.rotation * (block.size / 2.0);
+        let corner = block.center + block.rotation * (block.size * Vec3::new(-0.5, 0.5, -0.5));
         let u = Vec2::new(corner.x, corner.z).dot(along);
         *place = Some(TexturePlace {
             degrees: 0.0,
-            offset: Vec2::new(u.rem_euclid(TILE_SIZE), corner.y.rem_euclid(TILE_SIZE)),
+            offset: Vec2::new(u.rem_euclid(TILE_SIZE), (-corner.y).rem_euclid(TILE_SIZE)),
         });
     }
     block
@@ -389,11 +395,17 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             }
             let depth = layer.thickness.min(wall.thickness / 2.0);
             let d = (face.b - face.a).normalize_or_zero();
-            out.extend(
+            let pieces: Vec<Block> =
                 skin(face, "Finish", (0.0, top), (-depth, PROUD), false, &look)
                     .into_iter()
-                    .map(|block| lined_up_on_face(block, d)),
+                    .map(|block| lined_up_on_face(block, d))
+                    .collect();
+            out.extend(
+                side.finish
+                    .relief()
+                    .and_then(|r| relief_block(r, &pieces, &look)),
             );
+            out.extend(pieces);
         }
     }
     out

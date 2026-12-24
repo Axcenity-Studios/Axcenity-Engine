@@ -1,0 +1,46 @@
+{
+  "de": {
+    "One of your templates.": "Eine deiner Vorlagen.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Wähle, womit die Welt beginnt, gib dem Projekt einen Namen und wähle, wo es gespeichert wird."
+  },
+  "es": {
+    "One of your templates.": "Una de tus plantillas.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Elige con qué empieza el mundo, ponle nombre al proyecto y elige dónde guardarlo."
+  },
+  "fr": {
+    "One of your templates.": "Un de vos modèles.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Choisissez ce que contient le monde au départ, nommez le projet et choisissez où l’enregistrer."
+  },
+  "it": {
+    "One of your templates.": "Uno dei tuoi modelli.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Scegli con cosa inizia il mondo, dai un nome al progetto e scegli dove salvarlo."
+  },
+  "ja": {
+    "One of your templates.": "あなたのテンプレートの一つです。",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "ワールドの初期内容を選び、プロジェクト名と保存場所を決めてください。"
+  },
+  "ko": {
+    "One of your templates.": "내 템플릿 중 하나입니다.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "월드의 시작 구성을 고른 뒤 프로젝트 이름과 저장할 위치를 정하세요."
+  },
+  "pl": {
+    "One of your templates.": "Jeden z Twoich szablonów.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Wybierz, od czego zaczyna się świat, nadaj projektowi nazwę i wybierz, gdzie go zapisać."
+  },
+  "pt-BR": {
+    "One of your templates.": "Um dos seus modelos.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Escolha com o que o mundo começa, dê um nome ao projeto e escolha onde salvá-lo."
+  },
+  "ru": {
+    "One of your templates.": "Один из ваших шаблонов.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Выберите, с чего начинается мир, назовите проект и укажите, где его хранить."
+  },
+  "tr": {
+    "One of your templates.": "Şablonlarınızdan biri.",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "Dünyanın neyle başlayacağını seçin, projeye bir ad verin ve nereye kaydedileceğini belirleyin."
+  },
+  "zh-Hans": {
+    "One of your templates.": "你的一个模板。",
+    "Pick what the world starts with, then name the project and choose where to keep it.": "选择世界的初始内容，然后为项目命名并选择保存位置。"
+  }
+}
