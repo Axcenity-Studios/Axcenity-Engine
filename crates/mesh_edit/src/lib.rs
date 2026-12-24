@@ -53,11 +53,11 @@ mod bvh;
 mod csg;
 #[cfg(test)]
 mod csg_tests;
-mod cut;
 pub mod curve_brush;
-pub mod cut_lines;
 #[cfg(test)]
 mod curve_brush_tests;
+mod cut;
+pub mod cut_lines;
 #[cfg(test)]
 mod cut_lines_tests;
 #[cfg(test)]

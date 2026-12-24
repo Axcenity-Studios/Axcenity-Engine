@@ -12,7 +12,7 @@
 //! than on a real road so a dash shows.
 
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Delineators, Lights};
+use axcenity_procedural::road_props::{Barrier, Delineators, Lights, Poles};
 use axcenity_render::glam::Vec3;
 use egui::{Color32, Painter, Pos2, Rect, Stroke};
 
@@ -53,6 +53,12 @@ const IRON: Color32 = Color32::from_rgb(44, 44, 48);
 const BAND: Color32 = Color32::from_rgb(176, 186, 198);
 const ORANGE: Color32 = Color32::from_rgb(238, 100, 26);
 const POST_YELLOW: Color32 = Color32::from_rgb(242, 192, 32);
+const POLE_WOOD: Color32 = Color32::from_rgb(112, 86, 62);
+const ARM_WOOD: Color32 = Color32::from_rgb(138, 118, 94);
+const POLE_CONCRETE: Color32 = Color32::from_rgb(182, 180, 174);
+const INSULATOR: Color32 = Color32::from_rgb(222, 226, 228);
+const TRANSFORMER: Color32 = Color32::from_rgb(150, 160, 156);
+const WIRE: Color32 = Color32::from_rgb(52, 54, 58);
 
 /// From the front right and above, lit from the back left: as the Floor
 /// Plan panel's roofs are, from a little higher, so a road's top shows.
@@ -737,6 +743,67 @@ pub(crate) fn draw_posts(painter: &Painter, rect: Rect, kind: Delineators) {
                 Vec3::new(x + wide, 0.25 + pair[1] * tall, z + wide),
                 color,
             );
+        }
+    }
+    scene.paint(painter, rect);
+}
+
+/// A utility pole card: a pole beside the road with its crossarm,
+/// insulators and lines sagging away along the road both ways.
+pub(crate) fn draw_poles(painter: &Painter, rect: Rect, poles: Poles) {
+    let mut scene = scene();
+    roadside(&mut scene);
+    let (pole, arm, half) = match poles {
+        Poles::None => {
+            scene.paint(painter, rect);
+            none_sign(painter, rect);
+            return;
+        }
+        Poles::Wood => (POLE_WOOD, ARM_WOOD, 0.3),
+        Poles::Concrete => (POLE_CONCRETE, STEEL, 0.34),
+    };
+    let (x, top) = (PROP_X + 1.0, 10.0);
+    scene.cuboid(
+        Vec3::new(x - half, 0.0, -half),
+        Vec3::new(x + half, top, half),
+        pole,
+    );
+    // The crossarm runs across the road, the lines along it.
+    let arm_y = top - 0.9;
+    scene.cuboid(
+        Vec3::new(x - 2.2, arm_y - 0.3, -0.18),
+        Vec3::new(x + 2.2, arm_y, 0.18),
+        arm,
+    );
+    let wires = [x - 1.8, x + 1.8, x + 0.75];
+    for wx in wires {
+        scene.cuboid(
+            Vec3::new(wx - 0.14, arm_y, -0.14),
+            Vec3::new(wx + 0.14, arm_y + 0.45, 0.14),
+            INSULATOR,
+        );
+    }
+    if poles == Poles::Wood {
+        // The transformer can, hung on the pole's road side.
+        scene.cuboid(
+            Vec3::new(x - half - 0.9, arm_y - 3.0, -0.45),
+            Vec3::new(x - half, arm_y - 1.2, 0.45),
+            TRANSFORMER,
+        );
+    }
+    // Each line dips away from the pole to the card's edges.
+    let along = SIDE_HALF.1;
+    let wire = Stroke::new(1.0, WIRE);
+    let line_y = arm_y + 0.45;
+    for wx in wires {
+        for side in [-1.0f32, 1.0] {
+            let points = (0..=6)
+                .map(|k| {
+                    let t = k as f32 / 6.0;
+                    Vec3::new(wx, line_y - 0.9 * t * (2.0 - t), side * (0.15 + t * along))
+                })
+                .collect();
+            scene.line(points, wire);
         }
     }
     scene.paint(painter, rect);

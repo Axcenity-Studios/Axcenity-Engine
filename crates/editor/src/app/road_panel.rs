@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Sides};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Poles, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Rect, vec2};
@@ -77,6 +77,11 @@ pub(crate) struct RoadOptions {
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
     pub walls: bool,
+    /// Utility poles strung with their lines (`procedural::street_kit`),
+    /// on which edges and how far apart (units).
+    pub poles: Poles,
+    pub pole_sides: Sides,
+    pub pole_spacing: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
 }
@@ -161,6 +166,17 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
             walls: on("RetainingWalls"),
+            poles: POLES
+                .into_iter()
+                .find(|p| poles_name(*p) == item("UtilityPoles"))
+                .unwrap_or_default(),
+            pole_sides: match item("UtilityPoleSides").as_str() {
+                "" => Sides::Right,
+                _ => sides("UtilityPoleSides"),
+            },
+            pole_spacing: get("UtilityPoleSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             wear: number("Wear").clamp(0.0, 1.0),
         }
     }
@@ -236,6 +252,15 @@ impl RoadOptions {
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
+            (
+                "UtilityPoles",
+                enum_value("TerrainPathUtilityPoles", poles_name(self.poles)),
+            ),
+            (
+                "UtilityPoleSides",
+                enum_value("TerrainPathSides", sides_name(self.pole_sides)),
+            ),
+            ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
         ]
     }
@@ -1069,6 +1094,16 @@ const DELINEATORS: [Delineators; 4] = [
     Delineators::SnowPoles,
 ];
 const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
+const POLES: [Poles; 3] = [Poles::None, Poles::Wood, Poles::Concrete];
+
+/// The names scripts and saved files use (`Enum.TerrainPathUtilityPoles`).
+fn poles_name(poles: Poles) -> &'static str {
+    match poles {
+        Poles::None => "None",
+        Poles::Wood => "Wood",
+        Poles::Concrete => "Concrete",
+    }
+}
 
 /// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
 fn barrier_name(barrier: Barrier) -> &'static str {
@@ -1381,6 +1416,60 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 tr("A concrete wall wherever the ground beside the road is higher than it, holding the hill back."),
             );
             crate::widgets::toggle(ui, &mut options.walls);
+            ui.end_row();
+        });
+    utility_options(ui, options);
+}
+
+/// The Roadside section's utility poles: their kind as tiles, their
+/// edges and how far apart they stand.
+fn utility_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.add_space(4.0);
+    ui.label(tr("Utility poles")).on_hover_text(scripted(
+        tr("Power and phone poles beside the road, with their lines hanging from pole to pole."),
+        "UtilityPoles",
+    ));
+    let poles = [
+        (Poles::None, tr("None"), tr("No utility poles.")),
+        (
+            Poles::Wood,
+            tr("Wood"),
+            tr(
+                "Wooden poles with a timber crossarm, porcelain insulators and a transformer on some.",
+            ),
+        ),
+        (
+            Poles::Concrete,
+            tr("Concrete"),
+            tr("Concrete poles with a steel crossarm and grey polymer insulators."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in poles {
+            let on = options.poles == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                super::road_pictures::draw_poles(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.poles = kind;
+            }
+        }
+    });
+    if options.poles == Poles::None {
+        return;
+    }
+    sides_row(ui, "UtilityPoleSides", &mut options.pole_sides, false);
+    egui::Grid::new("road utility poles")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            ui.label(tr("Pole spacing")).on_hover_text(scripted(
+                tr("How far apart the poles on one side are. Real lines are strung 30 to 50 m apart."),
+                "UtilityPoleSpacing",
+            ));
+            length_box(ui, &mut options.pole_spacing, 40.0, 400.0);
             ui.end_row();
         });
 }

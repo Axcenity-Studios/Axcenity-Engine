@@ -670,6 +670,54 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
 }
 
 #[test]
+fn the_roads_panel_strings_utility_poles_along_the_next_road() {
+    use axcenity_procedural::road_props::{Poles, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.poles, Poles::None, "no poles beside a road at first");
+    assert_eq!(own.pole_sides, Sides::Right);
+    app.road_options.poles = Poles::Concrete;
+    app.road_options.pole_sides = Sides::Left;
+    app.road_options.pole_spacing = 100.0;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let instance = app.world.get(path).unwrap();
+    let item = |name: &str| match instance.property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("UtilityPoles"), "Concrete");
+    assert_eq!(item("UtilityPoleSides"), "Left");
+    assert_eq!(
+        instance.property("UtilityPoleSpacing"),
+        Some(&Value::Number(100.0))
+    );
+    let props = axcenity_procedural::road_props::PropSettings::of(instance).unwrap();
+    assert_eq!(props.poles, Poles::Concrete);
+    assert_eq!(props.pole_sides, Sides::Left);
+    // The tab draws the poles' tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-utility-poles.png"),
+            egui::vec2(260.0, 1900.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
 fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_edits_kept() {
     let folder = super::tests::copy_of_example("part", "old-asphalt");
     // The material file as an older engine wrote it (the smoother photo,
