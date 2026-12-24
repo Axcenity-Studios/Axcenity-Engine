@@ -5097,7 +5097,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::FloorPlan,
         Function {
             name: "GetQuantities",
-            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give meters, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.",
+            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give meters, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material, a door and window `schedule` (alike openings counted, with their names as marks) and `phaseTotals` (walls, openings, floor area and stairs added up by renovation phase: Existing, Demolish, New; each wall, room, opening, stair and railing also has its `phase`). The editor's Quantities panel shows the same figures.",
             params: &[("unit", "string?")],
             returns: "{[string]: any}",
         },

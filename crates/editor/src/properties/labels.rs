@@ -35,6 +35,8 @@ const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
 /// The sketch items' formulas: one line a setting, worked out from the
 /// parameters (the Sketch panel edits them line by line).
 const FORMULAS: (&str, &str) = ("Formulas", tr_key("Formulas"));
+/// A sketch feature's or hole's switch: off, it makes and cuts nothing.
+const FEATURE_ON: (&str, &str) = ("Enabled", tr_key("On"));
 /// Copies of a sketch solid or hole in a row, a grid or a circle.
 const PATTERN: LabeledSection = (
     tr_key("Pattern"),
@@ -456,7 +458,10 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanDownspout,
-        sections: &[(tr_key("Downspout"), &[("Point", tr_key("Under the gutter at"))])],
+        sections: &[(
+            tr_key("Downspout"),
+            &[("Point", tr_key("Under the gutter at"))],
+        )],
         advanced: &[],
     },
     Layout {
@@ -632,6 +637,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Hole"),
                 &[
+                    FEATURE_ON,
                     ("HoleType", tr_key("Kind")),
                     ("Diameter", tr_key("Diameter")),
                     ("Depth", tr_key("Depth")),
@@ -651,6 +657,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Extrude"),
                 &[
+                    FEATURE_ON,
                     ("Operation", tr_key("Makes")),
                     ("Distance", tr_key("Distance")),
                     ("Direction", tr_key("Direction")),
@@ -685,6 +692,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Sweep"),
                 &[
+                    FEATURE_ON,
                     ("Path", tr_key("Path")),
                     ("Joins", tr_key("Corners")),
                     ("JoinRadius", tr_key("Corner radius")),
@@ -707,7 +715,11 @@ pub const LAYOUTS: &[Layout] = &[
         sections: &[
             (
                 tr_key("Revolve"),
-                &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
+                &[
+                    FEATURE_ON,
+                    ("Axis", tr_key("Turns round")),
+                    ("Angle", tr_key("Angle")),
+                ],
             ),
             PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
@@ -723,7 +735,7 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::Loft,
         sections: &[
-            (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
+            (tr_key("Loft"), &[FEATURE_ON, ("To", tr_key("Grows into"))]),
             PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],

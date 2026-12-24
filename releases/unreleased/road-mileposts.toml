@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Mileposts along roads"
+details = "A road can now stand mileposts along its right edge, as US reference location signs: a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a divided road), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel. Pick every mile or every tenth of a mile and the mile the road starts at in the Roads panel; scripts set TerrainPath.Mileposts = Miles or Tenths and MilepostStart."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

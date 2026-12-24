@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Benches": "Bänke",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Bänke im Pflasterstreifen, zum Gehweg gewandt, zwischen jeweils einigen Bäumen (Streifen ab 1,2 m Breite).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Straßenbäume im Pflanzstreifen in diesem Abstand (üblich sind 9 bis 12 m), mit Abstand zu Ecken, Bordsteinrampen und Straßenlaternen; in einem Pflasterstreifen steht jeder in einem gusseisernen Baumrost. 0 für keine.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "Die Art des Straßenbaums, jung gewachsen und über dem Gehweg aufgeastet.",
+    "Tree kind": "Baumart",
+    "Trees": "Bäume"
+  },
+  "es": {
+    "Benches": "Bancos",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Bancos en la franja de adoquines, mirando a la acera, cada pocos árboles (franja de 1,2 m o más).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Árboles de calle en la franja de plantación, a esta distancia (lo habitual es de 9 a 12 m), lejos de esquinas, rampas y farolas; en una franja de adoquines cada uno en un alcorque de hierro fundido. 0 para ninguno.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "El tipo de árbol de calle, joven y con la copa elevada sobre la acera.",
+    "Tree kind": "Tipo de árbol",
+    "Trees": "Árboles"
+  },
+  "fr": {
+    "Benches": "Bancs",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Des bancs dans la bande pavée, face au trottoir, tous les quelques arbres (bande de 1,2 m ou plus).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Arbres d'alignement dans la bande plantée, à cet écartement (9 à 12 m en général), à l'écart des angles, des bateaux et des lampadaires ; dans une bande pavée, chacun dans une grille d'arbre en fonte. 0 pour aucun.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "L'essence de l'arbre d'alignement, jeune et élagué au-dessus du trottoir.",
+    "Tree kind": "Essence",
+    "Trees": "Arbres"
+  },
+  "it": {
+    "Benches": "Panchine",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Panchine nella fascia di masselli, rivolte al marciapiede, ogni pochi alberi (fascia di almeno 1,2 m).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Alberi stradali nella fascia verde, a questa distanza (di solito da 9 a 12 m), lontani da angoli, rampe e lampioni; in una fascia di masselli ognuno in una griglia in ghisa. 0 per nessuno.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "La specie dell'albero stradale, giovane e con la chioma rialzata sopra il marciapiede.",
+    "Tree kind": "Specie",
+    "Trees": "Alberi"
+  },
+  "ja": {
+    "Benches": "ベンチ",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "舗装の帯に、歩道向きのベンチを数本の木ごとに置きます（帯の幅1.2 m以上）。",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "植栽帯の街路樹をこの間隔で植えます（通常は9〜12 m）。角、縁石スロープ、街灯の近くは避けます。舗装の帯では1本ずつ鋳鉄のツリーサークルに立ちます。0でなし。",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "街路樹の種類。若木で、歩道の上は枝を払ってあります。",
+    "Tree kind": "樹種",
+    "Trees": "街路樹"
+  },
+  "ko": {
+    "Benches": "벤치",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "포장 띠에 보도를 향한 벤치를 나무 몇 그루마다 놓습니다(폭 1.2 m 이상).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "식재대에 이 간격으로 가로수를 심습니다(보통 9~12 m). 모퉁이, 연석 경사로, 가로등 근처는 비웁니다. 포장 띠에서는 나무마다 주철 보호판에 섭니다. 0이면 없음.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "가로수 종류. 어린 나무로, 보도 위로는 가지를 쳐 올렸습니다.",
+    "Tree kind": "나무 종류",
+    "Trees": "가로수"
+  },
+  "pl": {
+    "Benches": "Ławki",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Ławki w pasie z kostki, przodem do chodnika, co kilka drzew (pas od 1,2 m szerokości).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Drzewa uliczne w pasie zieleni w takim odstępie (zwykle 9 do 12 m), z dala od narożników, obniżeń krawężnika i latarni; w pasie z kostki każde w żeliwnej kracie. 0 – brak.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "Gatunek drzewa ulicznego, młodego i podkrzesanego nad chodnikiem.",
+    "Tree kind": "Gatunek",
+    "Trees": "Drzewa"
+  },
+  "pt-BR": {
+    "Benches": "Bancos",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Bancos na faixa de pavers, virados para a calçada, a cada poucas árvores (faixa de 1,2 m ou mais).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Árvores na faixa de plantio, com este espaçamento (o usual é de 9 a 12 m), longe de esquinas, rampas e postes; numa faixa de pavers cada uma numa grelha de ferro fundido. 0 para nenhuma.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "A espécie da árvore, jovem e com a copa erguida acima da calçada.",
+    "Tree kind": "Espécie",
+    "Trees": "Árvores"
+  },
+  "ru": {
+    "Benches": "Скамейки",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Скамейки в мощёной полосе лицом к тротуару через каждые несколько деревьев (полоса от 1,2 м).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Уличные деревья в полосе озеленения на таком расстоянии (обычно 9–12 м), в стороне от углов, пандусов и фонарей; в мощёной полосе каждое в чугунной приствольной решётке. 0 — нет.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "Порода уличного дерева, молодого, с поднятой над тротуаром кроной.",
+    "Tree kind": "Порода",
+    "Trees": "Деревья"
+  },
+  "tr": {
+    "Benches": "Banklar",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "Parke şeritte, kaldırıma bakan banklar, birkaç ağaçta bir (şerit en az 1,2 m).",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "Dikim şeridinde bu aralıkla sokak ağaçları (genellikle 9–12 m); köşelerden, rampalardan ve sokak lambalarından uzak; parke şeritte her biri dökme demir ızgarada. 0 ise yok.",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "Sokak ağacının türü; genç, kaldırımın üstünde dalları budanmış.",
+    "Tree kind": "Ağaç türü",
+    "Trees": "Ağaçlar"
+  },
+  "zh-Hans": {
+    "Benches": "长椅",
+    "Benches in the paver strip, facing the sidewalk, between every few trees (a strip 1.2 m or wider).": "铺砖带里面向人行道的长椅，每隔几棵树一张（带宽 1.2 米及以上）。",
+    "Street trees in the planting strip, this far apart (9 to 12 m is usual), kept clear of corners, curb ramps and street lights; in a paver strip each stands in a cast iron grate. 0 for none.": "种植带里的行道树，按此间距种植（通常 9 到 12 米），避开转角、路缘坡道和路灯；铺砖带里每棵树立在铸铁树篦里。0 为无。",
+    "The kind of street tree, grown young and limbed up over the sidewalk.": "行道树的树种，幼树，人行道上方的枝条已修去。",
+    "Tree kind": "树种",
+    "Trees": "行道树"
+  }
+}

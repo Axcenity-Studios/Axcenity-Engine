@@ -1,0 +1,79 @@
+{
+  "de": {
+    "A share of the parent's size: 1 is all of it.": "Ein Anteil an der Größe des Elternelements: 1 ist die ganze Größe.",
+    "No": "Nein",
+    "Pixels added after the scale.": "Pixel, die nach dem Anteil hinzukommen.",
+    "Worked out while the game runs; scripts read it.": "Wird während des Spiels berechnet; Skripte lesen es.",
+    "Yes": "Ja"
+  },
+  "es": {
+    "A share of the parent's size: 1 is all of it.": "Una parte del tamaño del padre: 1 es todo.",
+    "No": "No",
+    "Pixels added after the scale.": "Píxeles que se suman tras la escala.",
+    "Worked out while the game runs; scripts read it.": "Se calcula mientras se juega; los scripts lo leen.",
+    "Yes": "Sí"
+  },
+  "fr": {
+    "A share of the parent's size: 1 is all of it.": "Une part de la taille du parent : 1 correspond à toute la taille.",
+    "No": "Non",
+    "Pixels added after the scale.": "Pixels ajoutés après l'échelle.",
+    "Worked out while the game runs; scripts read it.": "Calculé pendant la partie ; les scripts le lisent.",
+    "Yes": "Oui"
+  },
+  "it": {
+    "A share of the parent's size: 1 is all of it.": "Una quota della dimensione del genitore: 1 è tutta.",
+    "No": "No",
+    "Pixels added after the scale.": "Pixel aggiunti dopo la scala.",
+    "Worked out while the game runs; scripts read it.": "Calcolato mentre il gioco è in corso; gli script lo leggono.",
+    "Yes": "Sì"
+  },
+  "ja": {
+    "A share of the parent's size: 1 is all of it.": "親のサイズに対する割合です。1 で全体になります。",
+    "No": "いいえ",
+    "Pixels added after the scale.": "スケールの後に加えるピクセル数です。",
+    "Worked out while the game runs; scripts read it.": "ゲーム実行中に計算され、スクリプトが読み取ります。",
+    "Yes": "はい"
+  },
+  "ko": {
+    "A share of the parent's size: 1 is all of it.": "부모 크기에 대한 비율입니다. 1은 전체입니다.",
+    "No": "아니요",
+    "Pixels added after the scale.": "비율 다음에 더하는 픽셀입니다.",
+    "Worked out while the game runs; scripts read it.": "게임이 실행되는 동안 계산되며 스크립트가 읽습니다.",
+    "Yes": "예"
+  },
+  "pl": {
+    "A share of the parent's size: 1 is all of it.": "Część rozmiaru rodzica: 1 to całość.",
+    "No": "Nie",
+    "Pixels added after the scale.": "Piksele dodawane po skali.",
+    "Worked out while the game runs; scripts read it.": "Obliczane podczas gry; skrypty to odczytują.",
+    "Yes": "Tak"
+  },
+  "pt-BR": {
+    "A share of the parent's size: 1 is all of it.": "Uma parte do tamanho do pai: 1 é o tamanho todo.",
+    "No": "Não",
+    "Pixels added after the scale.": "Pixels somados depois da escala.",
+    "Worked out while the game runs; scripts read it.": "Calculado durante o jogo; scripts leem esse valor.",
+    "Yes": "Sim"
+  },
+  "ru": {
+    "A share of the parent's size: 1 is all of it.": "Доля размера родителя: 1 — весь размер.",
+    "No": "Нет",
+    "Pixels added after the scale.": "Пиксели, добавляемые после доли.",
+    "Worked out while the game runs; scripts read it.": "Вычисляется во время игры; скрипты читают это значение.",
+    "Yes": "Да"
+  },
+  "tr": {
+    "A share of the parent's size: 1 is all of it.": "Üst öğenin boyutundan bir pay: 1 tamamıdır.",
+    "No": "Hayır",
+    "Pixels added after the scale.": "Ölçekten sonra eklenen pikseller.",
+    "Worked out while the game runs; scripts read it.": "Oyun çalışırken hesaplanır; betikler bunu okur.",
+    "Yes": "Evet"
+  },
+  "zh-Hans": {
+    "A share of the parent's size: 1 is all of it.": "占父级大小的比例：1 表示全部。",
+    "No": "否",
+    "Pixels added after the scale.": "在比例之后加上的像素。",
+    "Worked out while the game runs; scripts read it.": "在游戏运行时计算，脚本会读取它。",
+    "Yes": "是"
+  }
+}

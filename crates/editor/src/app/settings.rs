@@ -748,9 +748,9 @@ impl EditorApp {
             (
                 &mut o.clearances,
                 icons::RULER,
-                tr_key("Show clearances"),
+                tr_key("Show code checks"),
                 tr_key(
-                    "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+                    "Floor plans' door swings and opening widths, their stairs' risers, treads and headroom, rooms' ceilings and ways in and out, against common building-code limits (design hints, not a code review).",
                 ),
             ),
         ];

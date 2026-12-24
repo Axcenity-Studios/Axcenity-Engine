@@ -699,6 +699,7 @@ impl CharacterWorkspace {
             &mut axcenity_scene::TerrainCache::new(),
         );
         stage::backdrop(&mut list, self.backdrop);
+        stage::stage_lights(&mut list, self.lighting);
         list
     }
 
