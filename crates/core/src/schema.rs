@@ -494,6 +494,24 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RoadSignPost",
         items: &["UChannel", "SquareTube", "RoundPipe", "Wood", "None"],
     },
+    // What holds a TrafficSignal's heads up, its left turn head, what it
+    // does and what it shows (`procedural`'s `signals`).
+    PropertyEnum {
+        name: "TrafficSignalMount",
+        items: &["MastArm", "Pedestal", "SpanWire"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalTurnHead",
+        items: &["None", "Arrows", "FlashingYellowArrow"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalMode",
+        items: &["Cycle", "FlashingYellow", "FlashingRed", "Dark", "Manual"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalLight",
+        items: &["Green", "Yellow", "Red", "GreenArrow", "YellowArrow"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.

@@ -4894,6 +4894,101 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Where the plan's ground is, in units: the top of its room floors, and the foot of its walls. Its walls, openings and rooms are placed from here.",
     ),
     (
+        ClassName::TrafficSignal,
+        "Position",
+        "Its pole's foot on the ground, in units (a span wire's first pole; a pedestal's foot). The pole stands on the curb at the right of the traffic its heads face.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Orientation",
+        "Its turn (degrees, as any part's): its heads look along its front (-Z turned by it), toward the traffic they serve, and a mast arm or span wire reaches along its +X, over the road. Keep it upright.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Mount",
+        "What holds its heads (Enum.TrafficSignalMount): MastArm (a tapered galvanized pole with an arm Reach units over the road, the heads hung under it), Pedestal (one head on an aluminium post, 10 feet up) or SpanWire (the heads hung from a wire sagging between two wooden poles Reach units apart). MastArm by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Reach",
+        "How far its mast arm reaches over the road, or its span wire runs to its second pole, in units. 26 (30 feet) by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Heads",
+        "How many three-lamp heads hang over the road, one a lane (12 feet apart), from the arm's end inward or round the span's middle. 2 by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "TurnHead",
+        "A head for the left turn lane, at the arm's end (Enum.TrafficSignalTurnHead): None, Arrows (red, yellow and green arrows, which go with the other heads: for a road whose oncoming traffic stops meanwhile) or FlashingYellowArrow (four arrows: while the others are green its yellow arrow flashes, turn when it's clear). None by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "PoleHead",
+        "If true (the default), a head on the pole's side too, its bottom 9 feet up, for whoever stops beside it. A pedestal always has its one head.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Clearance",
+        "From the road to the bottom of the heads over it, in units. 14.4 (16.5 feet) by default; the arm or wire is as high as that takes.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Backplates",
+        "If true (the default), each head has a black backplate with a retroreflective yellow border round it, so it stands out against the sky.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "HousingColor",
+        "The colour of its heads' housings and visors: black by default; federal yellow and dark green are common too.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "PreemptionDetector",
+        "If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Mode",
+        "What it does (Enum.TrafficSignalMode): Cycle (green for GreenTime, yellow for YellowTime, red for RedTime, round and round), FlashingYellow or FlashingRed (once a second), Dark (off), or Manual (it shows Light, for a script to change). Cycle by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Light",
+        "What it shows (Enum.TrafficSignalLight): Green, Yellow, Red, GreenArrow (its turn heads' green arrow, the others red) or YellowArrow (their yellow arrow, the others red). In Manual, set it to change what it shows; in Cycle, the game keeps it saying what it shows, so a script can read it or listen for its change (in the editor it's left as you set it).",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "GreenTime",
+        "Seconds green each cycle. 25 by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "YellowTime",
+        "Seconds yellow each cycle. 4 by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "RedTime",
+        "Seconds red each cycle. 31 by default: green and yellow and two seconds, so the cross street goes in between with a second of all red each way.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Offset",
+        "Seconds into the cycle its green begins. Signals keep time by the clock (the time of day), so every signal and every player agree: signals with the same times and Offset change together, and a cross street's is GreenTime + YellowTime + 1 (30 by default). 0 by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "Reflectivity",
+        "How brightly its backplates' yellow borders shine back at headlights, from 0 to 1 (new sheeting). 1 by default.",
+    ),
+    (
+        ClassName::TrafficSignal,
+        "CanCollide",
+        "If true (the default), its pole, arm and heads are solid; its lamps never are.",
+    ),
+    (
         ClassName::FloorPlan,
         "Orientation",
         "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
@@ -10097,6 +10192,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RoadSign => {
             "A road sign standing where it is (traffic control): plates of thin aluminium with rounded corners and faces of retroreflective sheeting, drawn as the MUTCD's sign book draws each sign in its colours and real wording (a speed, a street or a route number is what you type in Text), bolted to a punched U-channel, a perforated square tube, a round pipe in band clamps or a wooden post, or street name blades in brackets on the post's top. Its box is Position, Orientation and Size: it stands on the box's bottom, its top Size.Y above, its face looking along its front (-Z). Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a model."
+        }
+        ClassName::TrafficSignal => {
+            "A traffic signal standing where it is (traffic control): heads of 12 inch LED lamps in sections with tunnel visors and backplates, on a tapered galvanized mast arm over the road, on an aluminium pedestal, or hung from a span wire between two wooden poles, with a head on the pole too. Its lamps light by themselves: green, yellow and red in turn (Mode Cycle, GreenTime, YellowTime and RedTime seconds, its green Offset seconds into a clock every device shares), flashing yellow or red, or dark; in Manual a script sets Light, and in Cycle Light says what it shows. A left turn head shows arrows, or a flashing yellow arrow while the others are green. Position is its pole's foot; its heads face its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

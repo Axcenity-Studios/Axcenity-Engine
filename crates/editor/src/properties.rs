@@ -317,10 +317,12 @@ pub fn show(
                     | ClassName::SketchPoint
             );
             let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
-            // A road sign is made on every device as it is: nothing to bake.
+            // A road sign or signal is made on every device as it is:
+            // nothing to bake.
             if !playing
                 && generator
                 && instance.class() != ClassName::RoadSign
+                && instance.class() != ClassName::TrafficSignal
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(

@@ -694,6 +694,13 @@ pub enum ClassName {
     /// its top at the box's top, its post down to the box's bottom. What
     /// it makes is made again whenever it changes and never saved.
     RoadSign,
+    /// A traffic signal standing where it is: heads of red, yellow and
+    /// green lamps on a mast arm over the road, on a pedestal or hung from
+    /// a span wire, that light in turn on their own (or flash, go dark,
+    /// or show what a script sets). Its `Position` is its pole's foot.
+    /// What it makes is made again whenever it changes and never saved;
+    /// its lamps change without making it again.
+    TrafficSignal,
 }
 
 impl ClassName {
@@ -898,6 +905,7 @@ impl ClassName {
         ClassName::Loft,
         ClassName::Guide,
         ClassName::RoadSign,
+        ClassName::TrafficSignal,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1088,6 +1096,7 @@ impl ClassName {
             ClassName::Loft => "Loft",
             ClassName::Guide => "Guide",
             ClassName::RoadSign => "RoadSign",
+            ClassName::TrafficSignal => "TrafficSignal",
         }
     }
 
@@ -4517,6 +4526,47 @@ impl ClassName {
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::TrafficSignal => vec![
+                // Its pole's foot, on the ground (a span wire's first pole).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its heads look along -Z when this is zero, and a mast arm
+                // reaches along +X (over the road, from the right curb).
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Mount", enum_item("TrafficSignalMount", "MastArm")),
+                // How far the arm reaches over the road, or the span wire
+                // runs to its second pole (30 feet).
+                ("Reach", Value::Number(26.0)),
+                // Heads over the road, one a lane.
+                ("Heads", Value::Number(2.0)),
+                // A head for the left turn lane, at the arm's end.
+                ("TurnHead", enum_item("TrafficSignalTurnHead", "None")),
+                // A head on the pole too, for whoever stops beside it.
+                ("PoleHead", Value::Bool(true)),
+                // From the road to the bottom of the heads over it (16.5
+                // feet).
+                ("Clearance", Value::Number(14.4)),
+                ("Backplates", Value::Bool(true)),
+                ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
+                ("PreemptionDetector", Value::Bool(false)),
+                // Cycle lights them in turn; the rest flash, go dark or show
+                // Light.
+                ("Mode", enum_item("TrafficSignalMode", "Cycle")),
+                // What it shows: set it in Manual, read it in Cycle.
+                ("Light", enum_item("TrafficSignalLight", "Green")),
+                // Seconds of each in the cycle. Red is green and yellow
+                // and two seconds, so the cross street goes in between
+                // with a second of all red each way.
+                ("GreenTime", Value::Number(25.0)),
+                ("YellowTime", Value::Number(4.0)),
+                ("RedTime", Value::Number(31.0)),
+                // Seconds into the shared clock its green begins: a cross
+                // street's is its GreenTime + YellowTime + 1.
+                ("Offset", Value::Number(0.0)),
+                // How brightly its backplates' borders shine back at
+                // headlights.
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5511,6 +5561,7 @@ impl ClassName {
             | ClassName::Loft
             | ClassName::Guide
             | ClassName::RoadSign
+            | ClassName::TrafficSignal
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

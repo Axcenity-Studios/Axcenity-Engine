@@ -52,18 +52,18 @@ impl EditorApp {
         self.generate_frame();
     }
 
-    /// Insert > Road Sign: standing on what the view looks at, upright,
-    /// its face turned toward the camera. Selected, so its handles move
-    /// and turn it.
-    pub(super) fn insert_road_sign(&mut self) {
-        let what = Insertable::RoadSign;
+    /// Insert > Road Sign or Traffic Signal: standing on what the view
+    /// looks at, upright, its face turned toward the camera. Selected, so
+    /// its handles move and turn it. (A signal's Position is its foot; a
+    /// sign's the middle of its box.)
+    pub(super) fn insert_road_sign(&mut self, what: Insertable) {
         let size = what
             .class()
             .default_properties()
             .iter()
             .find(|(name, _)| *name == "Size")
             .and_then(|(_, value)| value.as_vector3())
-            .unwrap_or(Vector3::new(2.18, 8.3, 0.4));
+            .unwrap_or(Vector3::new(0.0, 0.0, 0.0));
         let spot = self.viewport.spawn_spot(&self.world);
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let spot = crate::spawning::Spot {
@@ -86,7 +86,7 @@ impl EditorApp {
         self.insert_named(
             what,
             None,
-            "RoadSign",
+            what.class().as_str(),
             vec![
                 ("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),

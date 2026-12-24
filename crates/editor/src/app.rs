@@ -2415,6 +2415,14 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Draw again when a traffic signal's lamp changes.
+        if self.play.is_none()
+            && let Some(wait) = self
+                .generators
+                .next_signal_change(&self.world, axcenity_procedural::signal_clock())
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait.max(0.02)));
+        }
         self.refresh_fractures();
         // Before the editor's keys: a drop takes Enter and Escape.
         self.physics_drop_frame(ctx);
