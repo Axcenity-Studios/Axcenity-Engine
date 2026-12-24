@@ -244,6 +244,9 @@ pub fn show(
     project_root: Option<&Path>,
     show_select_button: bool,
 ) -> Option<WeatherInspectorAction> {
+    // Shown from Lighting or with nothing selected; the Weather selected
+    // shows its own rows.
+    let quick = show_select_button;
     state.sync_project(project_root);
     let palette = theme::palette(ui.ctx());
     let mut action = None;
@@ -287,124 +290,129 @@ pub fn show(
     .id_salt("environment_weather_inspector")
     .default_open(true)
     .show(ui, |ui| {
-        // Enable toggle + quick jump to Weather instance.
-        ui.horizontal(|ui| {
-            let mut on = enabled;
-            if ui
-                .checkbox(&mut on, tr("Weather Enabled"))
-                .on_hover_text(tr("Quickly enable or disable precipitation and weathered surfaces"))
-                .changed()
-            {
-                action = Some(WeatherInspectorAction::ToggleEnabled(on));
-            }
-            if show_select_button && weather_id.is_some() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // The quick controls, for when the Weather itself isn't selected:
+        // with it selected, its own rows in Properties (and the preset in
+        // its section's header) do all of this (inspector overhaul).
+        if quick {
+            // Enable toggle + quick jump to Weather instance.
+            ui.horizontal(|ui| {
+                let mut on = enabled;
+                if ui
+                    .checkbox(&mut on, tr("Weather Enabled"))
+                    .on_hover_text(tr("Quickly enable or disable precipitation and weathered surfaces"))
+                    .changed()
+                {
+                    action = Some(WeatherInspectorAction::ToggleEnabled(on));
+                }
+                if show_select_button && weather_id.is_some() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .small_button(tr("Inspect"))
+                            .on_hover_text(tr("Select Lighting/Weather to inspect all properties"))
+                            .clicked()
+                        {
+                            action = Some(WeatherInspectorAction::SelectWeather);
+                        }
+                    });
+                }
+            });
+
+            // Quick precipitation type swap.
+            ui.add_space(theme::space::XS);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(tr("Particles:")).color(palette.text_weak));
+                for (label, value) in [
+                    (tr("None"), "None"),
+                    (tr("Rain"), "Rain"),
+                    (tr("Snow"), "Snow"),
+                    (tr("Sleet"), "Sleet"),
+                ] {
+                    let active = enabled && precip == value;
+                    if ui.selectable_label(active, label).clicked() {
+                        action = Some(WeatherInspectorAction::SetPrecipitation(value));
+                    }
+                }
+            });
+
+            // Quick Intensity and Snow Thickness sliders.
+            if weather.is_some() {
+                let mut int_val = intensity;
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(tr("Intensity")).color(palette.text_weak));
                     if ui
-                        .small_button(tr("Inspect"))
-                        .on_hover_text(tr("Select Lighting/Weather to inspect all properties"))
-                        .clicked()
+                        .add(
+                            egui::Slider::new(&mut int_val, 0.0..=1.0)
+                                .clamping(egui::SliderClamping::Always),
+                        )
+                        .changed()
                     {
-                        action = Some(WeatherInspectorAction::SelectWeather);
+                        action = Some(WeatherInspectorAction::SetNumber(tr("Intensity"), int_val));
+                    }
+                });
+                let mut thick_val = snow_thickness;
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut thick_val, 0.0..=2.0)
+                                .clamping(egui::SliderClamping::Always)
+                                .suffix(" st"),
+                        )
+                        .changed()
+                    {
+                        action = Some(WeatherInspectorAction::SetNumber("SnowThickness", thick_val));
                     }
                 });
             }
-        });
 
-        // Quick precipitation type swap.
-        ui.add_space(theme::space::XS);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(tr("Particles:")).color(palette.text_weak));
-            for (label, value) in [
-                (tr("None"), "None"),
-                (tr("Rain"), "Rain"),
-                (tr("Snow"), "Snow"),
-                (tr("Sleet"), "Sleet"),
-            ] {
-                let active = enabled && precip == value;
-                if ui.selectable_label(active, label).clicked() {
-                    action = Some(WeatherInspectorAction::SetPrecipitation(value));
-                }
-            }
-        });
-
-        // Quick Intensity and Snow Thickness sliders.
-        if weather.is_some() {
-            let mut int_val = intensity;
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(tr("Intensity")).color(palette.text_weak));
-                if ui
-                    .add(
-                        egui::Slider::new(&mut int_val, 0.0..=1.0)
-                            .clamping(egui::SliderClamping::Always),
-                    )
-                    .changed()
-                {
-                    action = Some(WeatherInspectorAction::SetNumber(tr("Intensity"), int_val));
+            // Quick presets grid.
+            ui.add_space(theme::space::XS);
+            ui.label(
+                egui::RichText::new(tr("Presets"))
+                    .size(theme::type_scale::SMALL)
+                    .color(palette.text_weak),
+            );
+            ui.horizontal_wrapped(|ui| {
+                for preset in built_in_profiles() {
+                    if ui
+                        .small_button(&preset.name)
+                        .on_hover_text(format!(
+                            "Apply {} ({} {:.0}%)",
+                            preset.name,
+                            preset.precipitation,
+                            preset.intensity * 100.0
+                        ))
+                        .clicked()
+                    {
+                        action = Some(WeatherInspectorAction::ApplyProfile(preset));
+                    }
                 }
             });
-            let mut thick_val = snow_thickness;
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
+
+            // Surface occlusion & footprints toggles + manual paint brush.
+            ui.add_space(theme::space::S);
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                let mut occ = occlusion;
                 if ui
-                    .add(
-                        egui::Slider::new(&mut thick_val, 0.0..=2.0)
-                            .clamping(egui::SliderClamping::Always)
-                            .suffix(" st"),
+                    .checkbox(&mut occ, tr("Roof Occlusion"))
+                    .on_hover_text(
+                        tr("Auto-detect exposed exterior surfaces via sky raycasts and stop rain/snow under roofs"),
                     )
                     .changed()
                 {
-                    action = Some(WeatherInspectorAction::SetNumber("SnowThickness", thick_val));
+                    action = Some(WeatherInspectorAction::SetBool("OcclusionEnabled", occ));
+                }
+                let mut fp = footprints;
+                if ui
+                    .checkbox(&mut fp, tr("Snow Footprints"))
+                    .on_hover_text(tr("Stamp dynamic trails and footprints into snow as characters move"))
+                    .changed()
+                {
+                    action = Some(WeatherInspectorAction::SetBool("FootprintsEnabled", fp));
                 }
             });
         }
-
-        // Quick presets grid.
-        ui.add_space(theme::space::XS);
-        ui.label(
-            egui::RichText::new(tr("Presets"))
-                .size(theme::type_scale::SMALL)
-                .color(palette.text_weak),
-        );
-        ui.horizontal_wrapped(|ui| {
-            for preset in built_in_profiles() {
-                if ui
-                    .small_button(&preset.name)
-                    .on_hover_text(format!(
-                        "Apply {} ({} {:.0}%)",
-                        preset.name,
-                        preset.precipitation,
-                        preset.intensity * 100.0
-                    ))
-                    .clicked()
-                {
-                    action = Some(WeatherInspectorAction::ApplyProfile(preset));
-                }
-            }
-        });
-
-        // Surface occlusion & footprints toggles + manual paint brush.
-        ui.add_space(theme::space::S);
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            let mut occ = occlusion;
-            if ui
-                .checkbox(&mut occ, tr("Roof Occlusion"))
-                .on_hover_text(
-                    tr("Auto-detect exposed exterior surfaces via sky raycasts and stop rain/snow under roofs"),
-                )
-                .changed()
-            {
-                action = Some(WeatherInspectorAction::SetBool("OcclusionEnabled", occ));
-            }
-            let mut fp = footprints;
-            if ui
-                .checkbox(&mut fp, tr("Snow Footprints"))
-                .on_hover_text(tr("Stamp dynamic trails and footprints into snow as characters move"))
-                .changed()
-            {
-                action = Some(WeatherInspectorAction::SetBool("FootprintsEnabled", fp));
-            }
-        });
 
         ui.add_space(theme::space::XS);
         ui.label(
