@@ -144,8 +144,10 @@ pub enum Line {
 
 /// Units across a curb's top (about 15 cm).
 pub const CURB_WIDTH: f32 = 0.45;
-/// Units of concrete gutter in front of a curb, inside the road's width.
-pub const GUTTER: f32 = 1.5;
+/// Units of concrete gutter pan in front of a curb, inside the road's
+/// width: about 450 mm, the wide end of a street's 300 to 450 mm pan, so
+/// a catch basin's grate fits in it.
+pub const GUTTER: f32 = 1.3;
 /// Units a road's surface stands above its line (and the ground Apply
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
