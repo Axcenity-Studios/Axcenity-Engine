@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Rocks and wood: low stumps perch on a rock on a web of arching roots"
-details = "A new Height setting for stumps in the Debris Studio. Turned down, the stump becomes one that grew over a rock: a short, narrow trunk on roots that wind and arch down over a mound and dive into the ground, with thin tendrils branching off them, ready for a boulder underneath. Bracket fungi on stumps are bigger and stack in columns on the bark. A broken stump top now slumps lower on one side, and big trunks' bark no longer looks evenly fluted. Stumps made before are made again the next time the project opens."
+details = "A new Height setting for stumps in the Debris Studio. Turned down, the stump becomes one that grew over a rock: a short, narrow trunk on roots that arch down over a mound to the ground, with thin tendrils branching off them, ready for a boulder underneath. A broken stump top now slumps lower on one side, and big trunks' bark no longer looks evenly fluted. Stumps made before are made again the next time the project opens."
 features = ["editor.building-tools"]
 fixes = []
 introduces_issues = []
