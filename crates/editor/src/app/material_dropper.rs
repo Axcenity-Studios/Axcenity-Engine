@@ -657,6 +657,9 @@ impl EditorApp {
         }
         let mut actions = Vec::new();
         let parts = self.tool_parts();
+        if self.dropper.loaded.is_some() && !parts.is_empty() {
+            ui.separator();
+        }
         if let Some(pick) = self.dropper.loaded.clone()
             && !parts.is_empty()
             && ui

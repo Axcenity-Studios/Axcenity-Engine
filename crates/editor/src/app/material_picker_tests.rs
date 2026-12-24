@@ -61,7 +61,7 @@ fn recent_puts_the_newest_first_once_and_favorites_toggle() {
     assert_eq!(brick.name(), "Brick");
     assert_eq!(
         PickedMaterial::BuiltIn(Material::SmoothPlastic).name(),
-        "Smooth Plastic"
+        "Smooth plastic"
     );
     assert_eq!(oak.name(), "Oak");
 }
@@ -115,10 +115,20 @@ fn a_wall_finish_tile_is_written_into_the_project_when_picked() {
 }
 
 #[test]
+fn names_read_in_sentence_case_like_the_wall_finishes() {
+    assert_eq!(
+        PickedMaterial::BuiltIn(Material::WoodPlanks).name(),
+        "Wood planks"
+    );
+    assert_eq!(sentence_case("Asphalt Shingles"), "Asphalt shingles");
+    assert_eq!(sentence_case("Gravel"), "Gravel");
+}
+
+#[test]
 fn tiles_share_a_row_evenly_and_never_get_narrower_than_a_tile() {
-    // Four fit in 236 points, with three 4-point gaps between them.
-    assert_eq!(tile_width(236.0), 56.0);
-    assert!(tile_width(TILE * 2.0 + 4.0) == TILE);
+    // Four fit in 236 points, with three 8-point gaps between them.
+    assert_eq!(tile_width(236.0), 53.0);
+    assert!(tile_width(TILE * 2.0 + 8.0) == TILE);
     // Too narrow for even one: one tile anyway.
     assert_eq!(tile_width(30.0), TILE);
 }

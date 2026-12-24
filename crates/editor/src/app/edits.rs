@@ -999,7 +999,13 @@ impl EditorApp {
                         .inner_margin(egui::Margin::same(10))
                         .show(ui, |ui| {
                             ui.set_max_width(260.0);
-                            self.material_tool_panel(ui)
+                            // In a short Scene View the whole panel scrolls,
+                            // so nothing at its bottom is cut off.
+                            egui::ScrollArea::vertical()
+                                .id_salt("material tool panel")
+                                .max_height((below_bar.height() - 40.0).max(120.0))
+                                .show(ui, |ui| self.material_tool_panel(ui))
+                                .inner
                         })
                         .inner
                 })

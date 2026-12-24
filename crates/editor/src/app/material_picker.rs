@@ -26,8 +26,9 @@ use crate::theme::{self, icons};
 /// A tile's narrowest width, in points: as many tiles as fit side by side
 /// share a row's width evenly.
 pub(crate) const TILE: f32 = 52.0;
-/// The space between tiles, in points.
-const GAP: f32 = 4.0;
+/// The space between tiles, in points. A long name may reach a quarter of
+/// it on each side, so two names still keep half of it between them.
+const GAP: f32 = 8.0;
 /// The height kept under every picture for its name: two lines, so every
 /// row lines up whether a name takes one line or two.
 const LABEL_HEIGHT: f32 = 28.0;
@@ -49,22 +50,40 @@ impl PickedMaterial {
     pub(crate) fn name(&self) -> String {
         match self {
             PickedMaterial::BuiltIn(material) => spaced(material.as_str()),
-            PickedMaterial::File(path) => display_name(path),
+            PickedMaterial::File(path) => RoofCovering::ALL
+                .into_iter()
+                .find(|covering| covering.material_file().as_ref() == Some(path))
+                .map(|covering| sentence_case(super::roof_coverings::words(covering).0))
+                .unwrap_or_else(|| display_name(path)),
         }
     }
 }
 
-/// `Name` with a space before each capital after the first
-/// (`SmoothPlastic` → `Smooth Plastic`).
+/// `Name` in sentence case, a space before each capital after the first
+/// (`SmoothPlastic` → `Smooth plastic`), as the wall finishes are named.
 fn spaced(name: &str) -> String {
     let mut label = String::new();
     for (i, letter) in name.char_indices() {
         if i > 0 && letter.is_uppercase() {
             label.push(' ');
+            label.extend(letter.to_lowercase());
+        } else {
+            label.push(letter);
         }
-        label.push(letter);
     }
     label
+}
+
+/// A roof covering's name in sentence case (`Asphalt Shingles` →
+/// `Asphalt shingles`), as the wall finishes are named.
+fn sentence_case(name: &str) -> String {
+    let mut words = name.split(' ');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |mut label, word| {
+        label.push(' ');
+        label.push_str(&word.to_lowercase());
+        label
+    })
 }
 
 /// What the picker keeps while the editor runs: each picker's search,
@@ -260,8 +279,7 @@ fn tile_button(
         egui::pos2(rect.center().x - side / 2.0, rect.min.y),
         egui::vec2(side, side),
     );
-    // The name may reach into half the gap on each side.
-    let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 2.0, 0.0)));
+    let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 4.0, 0.0)));
     match tile.picture {
         Some(id) => {
             painter.image(
@@ -295,7 +313,7 @@ fn tile_button(
     // The name under the picture, on two lines at most (the hover has it
     // whole), a little smaller where one word wouldn't fit the width, so
     // no word is broken in two.
-    let galley = name_galley(ui, &tile.name, width + GAP, ui.visuals().text_color());
+    let galley = name_galley(ui, &tile.name, width + GAP / 2.0, ui.visuals().text_color());
     painter.galley(
         egui::pos2(rect.center().x, picture.bottom() + 1.0),
         galley,
@@ -305,42 +323,62 @@ fn tile_button(
 }
 
 /// `name` laid out centered in two lines `width` points wide, in the small
-/// type size, or smaller (down to [`SMALLEST_NAME`]) until its longest word
-/// fits.
+/// type size, or smaller (down to [`SMALLEST_NAME`]) until it fits in two
+/// lines with no word broken.
 fn name_galley(
     ui: &egui::Ui,
     name: &str,
     width: f32,
     color: egui::Color32,
 ) -> std::sync::Arc<egui::Galley> {
-    let widest = |size: f32| {
-        name.split_whitespace()
+    let layout = |size: f32, max_rows: usize| {
+        let font = egui::FontId::proportional(size);
+        let mut job = egui::text::LayoutJob::simple(name.to_owned(), font, color, width);
+        job.wrap = egui::text::TextWrapping {
+            max_width: width,
+            max_rows,
+            break_anywhere: false,
+            overflow_character: Some('…'),
+        };
+        job.halign = egui::Align::Center;
+        ui.painter().layout_job(job)
+    };
+    let fits = |size: f32| {
+        let widest = name
+            .split_whitespace()
             .map(|word| {
+                let font = egui::FontId::proportional(size);
                 ui.painter()
-                    .layout_no_wrap(word.to_owned(), egui::FontId::proportional(size), color)
+                    .layout_no_wrap(word.to_owned(), font, color)
                     .size()
                     .x
             })
-            .fold(0.0, f32::max)
+            .fold(0.0, f32::max);
+        widest <= width && layout(size, usize::MAX).rows.len() <= 2
     };
     let mut size = theme::type_scale::SMALL;
-    while size > SMALLEST_NAME && widest(size) > width {
+    while size > SMALLEST_NAME && !fits(size) {
         size -= 0.5;
     }
-    let mut job = egui::text::LayoutJob::simple(
-        name.to_owned(),
-        egui::FontId::proportional(size),
-        color,
-        width,
-    );
-    job.wrap = egui::text::TextWrapping {
-        max_width: width,
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
-    job.halign = egui::Align::Center;
-    ui.painter().layout_job(job)
+    layout(size, 2)
+}
+
+/// Fades the bottom of `view` into `color`, to show it scrolls on.
+fn fade_bottom(ui: &egui::Ui, view: egui::Rect, color: egui::Color32) {
+    let fade = egui::Rect::from_min_max(egui::pos2(view.left(), view.bottom() - 18.0), view.max);
+    let mut mesh = egui::Mesh::default();
+    let clear = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0);
+    for (corner, tint) in [
+        (fade.left_top(), clear),
+        (fade.right_top(), clear),
+        (fade.right_bottom(), color),
+        (fade.left_bottom(), color),
+    ] {
+        mesh.colored_vertex(corner, tint);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
 }
 
 /// The smallest type a tile's name shrinks to, in points.
@@ -403,7 +441,7 @@ fn tiles(app: &mut EditorApp, ctx: &egui::Context, group: Group, budget: &mut u3
                 let (name, hover) = super::roof_coverings::words(covering);
                 Tile {
                     kind: TileKind::Covering(covering),
-                    name: name.to_owned(),
+                    name: sentence_case(name),
                     hover: hover.to_owned(),
                     picture: super::roof_coverings::thumbnail(ctx, covering).map(|t| t.id()),
                     entry: None,
@@ -584,12 +622,14 @@ impl EditorApp {
         };
         // A box of its own with a solid scroll bar, so a row cut off at its
         // bottom reads as more to scroll to, not as clipped.
+        let well = ui.visuals().extreme_bg_color;
         let frame = egui::Frame::new()
+            .fill(well)
             .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
             .inner_margin(egui::Margin::same(4));
         frame.show(ui, |ui| {
         ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-        egui::ScrollArea::vertical()
+        let scrolled = egui::ScrollArea::vertical()
             .id_salt(("material picker", id_salt))
             .max_height(max_height - 8.0)
             .auto_shrink([false, true])
@@ -633,6 +673,11 @@ impl EditorApp {
                     });
                 }
             });
+            // More below: the bottom fades out, over the tiles still to come.
+            let view = scrolled.inner_rect;
+            if scrolled.state.offset.y + view.height() < scrolled.content_size.y - 1.0 {
+                fade_bottom(ui, view, well);
+            }
         });
         self.material_shelf.prototype_palette = palette;
         ui.add_space(4.0);
