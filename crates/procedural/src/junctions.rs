@@ -27,7 +27,7 @@ use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{ClassName, InstanceId, World};
 use glam::{DVec2, Vec3};
 
-use crate::paths::{GUTTER, PathSettings, Surface, curve_points, spline_of};
+use crate::paths::{GUTTER, PathSettings, PavedBeside, Surface, curve_points, spline_of};
 
 /// Units of curb return round a corner where both roads have curbs (about
 /// 4 m), at least the curb and sidewalk behind it and a little more.
@@ -280,6 +280,47 @@ impl Mouth {
             .map(|(_, corner)| (corner.point - self.point).dot(self.out))
             .fold(0.0, f64::max)
     }
+}
+
+/// What the paved roads that meet the TerrainPath `id` pave beside it,
+/// for Apply to keep at road level: each one's paved width, and the
+/// corners rounded between it and them (whichever of the two lays them).
+/// Empty for a road that meets none. Its lines are a point every
+/// [`SPACING`](crate::roads::SPACING), as its road's are.
+pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
+    let spacing = crate::roads::SPACING;
+    let mut beside = PavedBeside::default();
+    let Some(me) = Paved::of(world, id, spacing) else {
+        return beside;
+    };
+    let flat = |p: DVec2| glam::Vec2::new(p.x as f32, p.y as f32);
+    for other in Paved::all(world, spacing).iter().filter(|o| o.id != id) {
+        // (Its mouths out of the bigger road, whichever that is.)
+        let met = if other.outranks(&me) {
+            mouths(&me, other)
+        } else {
+            mouths(other, &me)
+        };
+        if met.is_empty() {
+            continue;
+        }
+        beside.roads.push((
+            other.plan.iter().map(|&p| flat(p)).collect(),
+            other.settings.width / 2.0,
+        ));
+        for mouth in &met {
+            for (_, corner) in &mouth.corners {
+                beside.corners.push((
+                    flat(corner.center),
+                    corner.radius as f32,
+                    flat(corner.minor_tangent),
+                    flat(corner.major_tangent),
+                    corner.point.distance(corner.center) as f32,
+                ));
+            }
+        }
+    }
+    beside
 }
 
 /// The corners' arc radius for `minor` meeting `major`.
