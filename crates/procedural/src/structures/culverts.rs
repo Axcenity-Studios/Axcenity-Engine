@@ -105,7 +105,7 @@ const ON_SLOPE: f64 = 0.2;
 /// precast pieces are.
 const CULVERT_CONCRETE: Color3 = Color3::new(0.64, 0.63, 0.6);
 /// The backfill's soil, as the fill's slope reads.
-const BACKFILL_SOIL: Color3 = Color3::new(0.5, 0.42, 0.3);
+const BACKFILL_SOIL: Color3 = Color3::new(0.56, 0.46, 0.33);
 
 /// One box culvert through a road's fill, square across the road.
 #[derive(Clone, Copy, Debug, PartialEq)]
