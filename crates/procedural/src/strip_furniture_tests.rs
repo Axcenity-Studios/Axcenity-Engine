@@ -260,7 +260,8 @@ fn in_a_paver_strip_a_grate_lies_only_under_a_tree_with_benches_between() {
     }
     assert!(!clusters(&benches, -1.0, 6.0).is_empty());
     // Both sides' benches face out (their triangles wound round their
-    // normals), so none is drawn inside out.
+    // normals, in the world: a model is scaled by its part's Size, its
+    // normals by its inverse), so none is drawn inside out.
     for id in children(&world, path, "Benches")
         .into_iter()
         .chain(children(&world, path, "BenchFrames"))
@@ -268,12 +269,16 @@ fn in_a_paver_strip_a_grate_lies_only_under_a_tree_with_benches_between() {
         let Some(Value::String(mesh)) = world.get(id).unwrap().property("MeshId") else {
             panic!("no mesh");
         };
+        let size = vector(&world, id, "Size");
         let model = assets.model_blocking(mesh).unwrap();
         for primitive in &model.primitives {
             for t in primitive.indices.chunks(3) {
-                let p = |k: usize| Vec3::from(primitive.positions[t[k] as usize]);
+                let p = |k: usize| Vec3::from(primitive.positions[t[k] as usize]) * size;
                 let wound = (p(1) - p(0)).cross(p(2) - p(0));
-                let normal = Vec3::from(primitive.normals[t[0] as usize]);
+                if wound.length() < 1e-6 {
+                    continue;
+                }
+                let normal = Vec3::from(primitive.normals[t[0] as usize]) / size;
                 assert!(wound.dot(normal) > 0.0, "a bench face inside out");
             }
         }
