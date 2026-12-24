@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Rain sounds like the outdoors, and about half as loud"
+details = "The built-in rain played as one narrow sound from overhead and was mostly a low rumble, so out of doors it sounded like rain on a roof heard from inside, and at full Intensity it was overwhelming. Weather sounds and Outdoors ambience beds now stay wide out of doors and narrow toward the openings indoors, and the rain is mostly bright hiss and patter, about 8 dB quieter at every Intensity. SoundService.RainVolume (0 to 4) sets it louder or quieter."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

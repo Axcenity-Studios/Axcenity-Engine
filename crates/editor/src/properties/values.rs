@@ -122,6 +122,11 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
             (0.01, 0.0..=1.0)
         }
         "PlaybackSpeed" => (0.01, 0.01..=20.0),
+        // SoundService's weather sound volumes: 1 as built, 0 off, past 1
+        // only louder, to 4 (`sim::weather_sounds`).
+        "WeatherVolume" | "RainVolume" | "SnowVolume" | "WindVolume" | "ThunderVolume" => {
+            (0.01, 0.0..=4.0)
+        }
         "RollOffMinDistance" | "RollOffMaxDistance" => (1.0, 0.0..=100_000.0),
         "NormalStrength" | "EmissiveStrength" | "TextSize" => (0.01, 0.0..=f64::INFINITY),
         "DesignWidth" | "DesignHeight" => (1.0, 1.0..=10_000.0),
