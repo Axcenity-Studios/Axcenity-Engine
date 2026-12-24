@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Drag a sketch solid down into a part to cut it"
+details = "Drag the extrude arrow down through the sketch into the part under it: the arrow turns red and reads Cut, and letting go cuts the shape into the part as one undo step."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1278]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

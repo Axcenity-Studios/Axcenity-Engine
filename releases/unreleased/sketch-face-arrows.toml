@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Drag any side of a sketch solid to resize it"
+details = "With a sketch solid selected and the Select tool, hover any of its faces: an arrow stands on it, and dragging a side moves that edge (a rectangle's width or depth, a circle's radius), with the distance shown. No need to switch to the Pull tool."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1282]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

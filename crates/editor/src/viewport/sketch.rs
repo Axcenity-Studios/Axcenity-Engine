@@ -269,6 +269,8 @@ pub struct SketchInput {
     pub sized: Option<InstanceId>,
     /// The size on the sketch being typed into.
     sizing: Option<sizes::Sizing>,
+    /// The Sketch panel's More options are open (they stay open).
+    pub more: bool,
     pressed: bool,
     released: bool,
 }
@@ -304,6 +306,7 @@ impl Default for SketchInput {
             camera_before: None,
             sized: None,
             sizing: None,
+            more: false,
             pressed: false,
             released: false,
         }
@@ -859,10 +862,15 @@ impl SketchInput {
             self.sizing = None;
         }
         if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
-            if let Some(pulled) =
-                self.arrow
-                    .input(ui, response, screen, world, self.extrude, self.grid)
-            {
+            if let Some(pulled) = self.arrow.input(
+                ui,
+                response,
+                screen,
+                world,
+                self.extrude,
+                self.grid,
+                self.tool == SketchTool::Select,
+            ) {
                 let action =
                     pulled.map(|(face, distance)| SketchAction::PullCap { face, distance });
                 return (action, true);

@@ -1,5 +1,6 @@
-//! The studio's one numeric-drag helper (RA1; Paul's drag rule of
-//! 2026-11-18). Every numeric customization control uses it: the body's
+//! The editor's one rule for dragging and typing numbers (Character Studio
+//! RA1, Paul's drag rule of 2026-11-18; shared by the whole editor since
+//! ease-of-use M9). Character Studio's controls use it: the body's
 //! and the face's slider rows, the Skin page's values, makeup and
 //! markings (`panel/row.rs`), and the handles on the character
 //! (`direct.rs`). Paul's rule is **consistency**: the same drag does the
@@ -34,14 +35,29 @@
 //! panel's slider row, which uses them), and a drag elsewhere goes through
 //! [`NumberDrag`] or [`Travel`] and [`points_per_unit`].
 //!
-//! [`Intent::CancelEdit`]: super::intent::Intent::CancelEdit
+//! Elsewhere in the editor, [`slider`] is the same rule as one widget, in
+//! place of a bare `egui::Slider`.
+//!
+//! [`Intent::CancelEdit`]: Character Studio's `Intent::CancelEdit`
 
 use std::ops::{Add, Mul};
 
 use eframe::egui;
 
-use super::intent::Gesture;
+use axcenity_locale::tr_args;
+
 use crate::theme;
+
+/// What a change of a number is part of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    /// Part of a drag that goes on: the drag's first change opens one undo
+    /// step, and the preview may lag a little (each apply bakes).
+    Drag,
+    /// The last change of a drag, or a change on its own (a click, a typed
+    /// number): closes the step and shows it at once.
+    Commit,
+}
 
 /// Points of drag for a whole range, at normal speed.
 pub const FULL_RANGE: f32 = 110.0;
@@ -349,10 +365,11 @@ pub fn track(
     let shown = out.map_or(value, |(value, _)| value);
     response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(shown), about));
     paint_track(ui, &response, rect, shown, range);
-    #[cfg(test)]
+    // Where it was drawn, for tests that drag it.
+    #[cfg(any(test, feature = "test-support"))]
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::new(("numeric track", row)), rect));
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = row;
     (response, out)
 }
@@ -467,10 +484,9 @@ pub fn field(ui: &mut egui::Ui, row: &str, value: f32, range: [f32; 2]) -> Optio
                     egui::Sense::click_and_drag(),
                 )
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-                .on_hover_text(format!(
-                    "Click to type a value ({} to {}), or drag. Shift: finer; Ctrl: coarser",
-                    shown(low, range),
-                    shown(high, range)
+                .on_hover_text(tr_args(
+                    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser",
+                    &[("low", &shown(low, range)), ("high", &shown(high, range))],
                 ));
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &text)
@@ -499,10 +515,10 @@ pub fn field(ui: &mut egui::Ui, row: &str, value: f32, range: [f32; 2]) -> Optio
             }
         }
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::new(("numeric field", row)), rect));
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = rect;
     out
 }
@@ -536,19 +552,22 @@ fn typed(
         Typed::Value { value, clamped } => (
             Some((value, Gesture::Commit)),
             clamped.then(|| {
-                format!(
-                    "{} is outside {low} to {high}: set to {}",
-                    text.trim(),
-                    shown(value, range)
+                tr_args(
+                    "{typed} is outside {low} to {high}: set to {value}",
+                    &[
+                        ("typed", &text.trim()),
+                        ("low", &low),
+                        ("high", &high),
+                        ("value", &shown(value, range)),
+                    ],
                 )
             }),
         ),
         Typed::NotANumber => (
             None,
-            Some(format!(
-                "\"{}\" isn't a number: kept {}",
-                text.trim(),
-                shown(value, range)
+            Some(tr_args(
+                "\"{typed}\" isn't a number: kept {value}",
+                &[("typed", &text.trim()), ("value", &shown(value, range))],
             )),
         ),
     };
@@ -584,14 +603,84 @@ pub fn note(ui: &mut egui::Ui, row: &str) {
     );
 }
 
+/// A number in `range` as one widget by this module's rule, for anywhere a
+/// bare `egui::Slider` would go (ease-of-use M9): a track
+/// `ui.spacing().slider_width` wide, then the value, then `suffix`
+/// (" stops", "°"). A whole range takes [`FULL_RANGE`] points of drag
+/// however wide the track is, Shift is finer and Ctrl coarser, a press on
+/// the track doesn't jump the value to the pointer, and a click on the
+/// value types one, kept to the range (a note under it says so). The
+/// response is `changed()` when the value changes. `id_salt` tells it from
+/// the other sliders in the same `Ui` (a property's name).
+pub fn slider<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    suffix: &str,
+) -> egui::Response {
+    let row = format!("{:?}", ui.id().with(&id_salt));
+    let ends = [range.start().to_f64() as f32, range.end().to_f64() as f32];
+    let current = value.to_f64() as f32;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        // As wide as egui's slider would be, but never so wide that the
+        // value and its suffix go past the column.
+        let suffix_width = if suffix.trim().is_empty() {
+            0.0
+        } else {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            ui.painter()
+                .layout_no_wrap(suffix.trim().to_owned(), font, egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+                + ui.spacing().item_spacing.x
+        };
+        // What's left of the row as far as it can be seen: in a grid, the
+        // available width can run past the panel's edge.
+        let visible = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width());
+        let room = visible - FIELD_WIDTH - suffix_width - 2.0 * ui.spacing().item_spacing.x - 4.0;
+        let width = ui.spacing().slider_width.min(room).max(40.0);
+        let (mut response, from_track) = track(ui, &row, current, ends, suffix.trim(), width);
+        #[cfg(any(test, feature = "test-support"))]
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new(("numeric slider", format!("{id_salt:?}"))),
+                response.rect,
+            )
+        });
+        let from_field = field(ui, &row, current, ends);
+        if !suffix.trim().is_empty() {
+            ui.weak(suffix.trim());
+        }
+        // In the row, so a grid of rows keeps its shape.
+        note(ui, &row);
+        if let Some((asked, _)) = from_track.or(from_field) {
+            let asked = N::from_f64(f64::from(asked));
+            if asked.to_f64() != value.to_f64() {
+                *value = asked;
+                response.mark_changed();
+            }
+        }
+        response
+    })
+    .inner
+}
+
+/// Where the [`slider`] named `id_salt` drew its track last.
+#[cfg(any(test, feature = "test-support"))]
+pub fn slider_track(ctx: &egui::Context, id_salt: impl std::fmt::Debug) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(egui::Id::new(("numeric slider", format!("{id_salt:?}")))))
+}
+
 /// Where row `row`'s track was drawn last.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn track_rect(ctx: &egui::Context, row: &str) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp(egui::Id::new(("numeric track", row))))
 }
 
 /// Where row `row`'s value was drawn last.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn field_rect(ctx: &egui::Context, row: &str) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp(egui::Id::new(("numeric field", row))))
 }
@@ -731,6 +820,68 @@ mod tests {
         assert_eq!(parse_typed("", WAIST), Typed::NotANumber);
         assert_eq!(parse_typed("NaN", WAIST), Typed::NotANumber);
         assert_eq!(parse_typed("inf", WAIST), Typed::NotANumber);
+    }
+
+    /// The [`slider`] widget, used where a bare egui slider was: a whole
+    /// range in 110 points however wide its track, Shift a quarter of that.
+    #[test]
+    fn the_slider_widget_takes_a_whole_range_in_110_points_however_wide() {
+        for (width, shift, expected) in [
+            (80.0, false, 0.5),
+            (400.0, false, 0.5),
+            (400.0, true, 0.125),
+        ] {
+            let ctx = theme::test_context();
+            let mut value = 0.0_f64;
+            let mut row = String::new();
+            let modifiers = egui::Modifiers {
+                shift,
+                ..egui::Modifiers::NONE
+            };
+            let frame = |events: Vec<egui::Event>, value: &mut f64, row: &mut String| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(800.0, 200.0),
+                    )),
+                    events: std::iter::once(egui::Event::ModifiersChanged(modifiers))
+                        .chain(events)
+                        .collect(),
+                    ..Default::default()
+                };
+                theme::run(&ctx, input, |ui| {
+                    ui.spacing_mut().slider_width = width;
+                    *row = format!("{:?}", ui.id().with("Softness"));
+                    slider(ui, "Softness", value, 0.0..=1.0, "");
+                });
+            };
+            frame(Vec::new(), &mut value, &mut row);
+            let track = track_rect(&ctx, &row).expect("the track is drawn");
+            let start = track.left_center() + vec2(2.0, 0.0);
+            let button = |pressed| egui::Event::PointerButton {
+                pos: start,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            };
+            frame(
+                vec![egui::Event::PointerMoved(start), button(true)],
+                &mut value,
+                &mut row,
+            );
+            for step in [10.0, 30.0, 55.0] {
+                frame(
+                    vec![egui::Event::PointerMoved(start + vec2(step, 0.0))],
+                    &mut value,
+                    &mut row,
+                );
+            }
+            frame(vec![button(false)], &mut value, &mut row);
+            assert!(
+                (value - expected).abs() < 1.0e-3,
+                "{width} points wide, Shift {shift}: {value}"
+            );
+        }
     }
 
     /// Two decimals, or three where the range's ends need them.

@@ -87,6 +87,7 @@ pub(super) fn decals(lines: &[DripLine], wet: f32, camera: Vec3) -> Vec<Decal> {
             fade_angle: FADE_ANGLE,
             ignore_characters: true,
             only_on_snow,
+            surface: Default::default(),
         };
         decals.push(decal(WET_COLOR, WET_MOST * wet, false));
         decals.push(decal(SLUSH_COLOR, SLUSH_MOST * wet, true));

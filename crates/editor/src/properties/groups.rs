@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 40] = [
+pub(super) const GROUPS: [(&str, &[&str]); 41] = [
     (
         tr_key("Appearance"),
         &[
@@ -83,6 +83,19 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "FadeAngle",
             "IgnoreCharacters",
             "OnlyOnSnow",
+        ],
+    ),
+    // A ProjectedDecal's maps: grooves, shine and depth (cracks, oil,
+    // gravel).
+    (
+        tr_key("Decal Surface"),
+        &[
+            "NormalMap",
+            "RoughnessMap",
+            "HeightMap",
+            "Roughness",
+            "NormalStrength",
+            "Depth",
         ],
     ),
     (tr_key("Box"), &["Position", "Orientation", "Size"]),
@@ -586,7 +599,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 instance.class(),
                 ClassName::Decal | ClassName::ProjectedDecal
             ),
-            "Box" => instance.class() == ClassName::ProjectedDecal,
+            "Box" | "Decal Surface" => instance.class() == ClassName::ProjectedDecal,
             "Tiling" => {
                 instance.class().is_base_part()
                     || matches!(
