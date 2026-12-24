@@ -1,6 +1,7 @@
 //! A tool, not a test: makes a project with every kind of road structure
-//! (every kind of bridge over a valley, both tunnels through a ridge and a
-//! causeway with stone sides), drawn with the Roads tool as a person
+//! (every kind of bridge over a valley, a girder bridge between high
+//! embankments at x = 0, both tunnels through a ridge and a causeway with
+//! stone sides), drawn with the Roads tool as a person
 //! draws them, to look at in the real renderer with the player's
 //! `shoot_project` (`AXCENITY_SHOT_GENERATE=1`).
 //!
@@ -89,6 +90,54 @@ fn make_road_structures_project() {
             &mut app,
             [Vec3::new(x, 20.0, -500.0), Vec3::new(x, 20.0, -100.0)],
         );
+    }
+    // And a girder bridge over the valley between embankments 10 over
+    // the flat ground, at x = 0: its abutments stand on precast panel
+    // walls. Drawn as a bridge, so its first Apply leaves the valley, and
+    // then the stretches either side made embankments and applied again.
+    if wanted(BridgeKind::Girder) {
+        app.road_draw.bridge = BridgeKind::Girder;
+        app.road_draw.height = 10.0;
+        let road = app
+            .draw_road(
+                PathPreset::Road,
+                &[
+                    Vec3::new(0.0, 20.0, -500.0),
+                    Vec3::new(0.0, 20.0, -360.0),
+                    Vec3::new(0.0, 20.0, -240.0),
+                    Vec3::new(0.0, 20.0, -100.0),
+                ],
+            )
+            .unwrap();
+        // The bridge is the stretch from z = -360 to -240.
+        let spline = app.world.get(road).and_then(|r| r.parent()).unwrap();
+        let points: Vec<InstanceId> = app.world.get(spline).unwrap().children().to_vec();
+        let bridge = Value::EnumItem(EnumItem {
+            enum_name: "RoadElevation".to_owned(),
+            item: "Bridge".to_owned(),
+        });
+        for point in points {
+            let Some(instance) = app.world.get(point) else {
+                continue;
+            };
+            let (Some(Value::Vector3(at)), Some(elevation)) = (
+                instance.property("Position"),
+                instance.property("Elevation"),
+            ) else {
+                continue;
+            };
+            if *elevation == bridge && (at.z + 360.0).abs() > 1.0 {
+                let embankment = Value::EnumItem(EnumItem {
+                    enum_name: "RoadElevation".to_owned(),
+                    item: "Embankment".to_owned(),
+                });
+                app.world
+                    .set_property(point, "Elevation", embankment)
+                    .unwrap();
+            }
+        }
+        app.apply_terrain_path(road);
+        app.road_draw.height = 2.0;
     }
     if only.is_some() {
         app.generate_frame();
