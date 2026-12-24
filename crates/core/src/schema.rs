@@ -194,6 +194,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLightBases",
         items: &["Cover", "Plate"],
     },
+    // The utility poles strung along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathUtilityPoles",
+        items: &["None", "Wood", "Concrete"],
+    },
     // The posts marking a TerrainPath's edges.
     PropertyEnum {
         name: "TerrainPathDelineators",
