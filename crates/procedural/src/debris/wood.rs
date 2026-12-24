@@ -326,7 +326,8 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
     let perch = smoothstep_f(0.55, 0.2, shape.height);
     let tall = (shape.height / 0.8).clamp(0.3, 2.5);
     let radius = size * (0.14 + 0.1 * shape.thickness) * (1.0 - 0.45 * perch);
-    let height = size * rng.range(0.42, 0.58) * tall;
+    // A perched trunk still stands clear of its roots, a hub above them.
+    let height = size * rng.range(0.42, 0.58) * tall * (1.0 + 0.4 * perch);
     let mound = Mound {
         height: size * 0.34 * perch,
         radius: size * 0.42,
@@ -396,10 +397,16 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
             heading,
             root_length,
             root_radius,
-            0.85,
+            0.85 + 0.08 * perch,
             wander,
             (End::Hidden, End::Tip),
         );
+        // Over a mound, roots snake: an S bend to one side and back, so
+        // they wind round and under each other.
+        if perch > 0.0 {
+            let (amount, phase) = (rng.range(0.08, 0.17) * perch, rng.range(-0.6, 0.6));
+            snake(&mut root, amount, phase);
+        }
         // Over the ground, not into it: a root arches down from the trunk,
         // then up over the soil (or the mound) with a gap under it before
         // it dives.
@@ -481,12 +488,35 @@ fn branch_root(
         heading,
         length,
         radius,
-        0.85,
+        if mound.height > 0.0 { 0.9 } else { 0.85 },
         wander,
         (End::Hidden, End::Tip),
     );
+    if mound.height > 0.0 {
+        let (amount, phase) = (rng.range(0.05, 0.12), rng.range(-0.6, 0.6));
+        snake(&mut root, amount, phase);
+    }
     lay_along_ground(&mut root, radius, 0.0, arch, mound);
     root
+}
+
+/// Winds `root` sideways in an S: out to one side and back across, by
+/// `amount` of its length, starting `phase` (radians) into the bend. Its
+/// start stays where it leaves its parent.
+fn snake(root: &mut Tube, amount: f32, phase: f32) {
+    let count = root.points.len();
+    let (first, last) = (root.points[0], root.points[count - 1]);
+    let flat = Vec3::new(last.x - first.x, 0.0, last.z - first.z);
+    let length = root.length();
+    let side = flat.normalize_or(Vec3::X).cross(Vec3::Y);
+    for (k, p) in root.points.iter_mut().enumerate() {
+        let t = k as f32 / (count - 1) as f32;
+        let hold = smoothstep_f(0.0, 0.2, t);
+        *p += side
+            * (amount * length * (TAU * t + phase).sin() - (phase).sin() * amount * length)
+            * hold;
+    }
+    root.refresh_frames();
 }
 
 /// Bends `root` (of radius `radius`) down from where it starts until it's
@@ -497,6 +527,7 @@ fn branch_root(
 fn lay_along_ground(root: &mut Tube, radius: f32, reach: f32, arch: f32, mound: Mound) {
     let start_y = root.points[0].y;
     let seed = root.seed;
+    let perched = (mound.height / (mound.radius * 0.8).max(1e-4)).min(1.0);
     let count = root.points.len();
     for (k, p) in root.points.iter_mut().enumerate() {
         let t = k as f32 / (count - 1) as f32;
@@ -508,7 +539,10 @@ fn lay_along_ground(root: &mut Tube, radius: f32, reach: f32, arch: f32, mound: 
         let ripple = noise(Vec3::new(t * 4.0, 0.5, 0.5), seed ^ 0x2007) * radius * 0.35;
         let span = ((t - reach) / (0.9 - reach)).clamp(0.0, 1.0);
         let lift = (span * std::f32::consts::PI).sin().max(0.0).powf(0.8) * arch * radius;
-        let floor = mound.surface(*p) - radius * 0.3;
+        // Off a mound, its tip goes on down into the soil instead of
+        // lying on it.
+        let dive = smoothstep_f(0.82, 1.0, t) * radius * 1.4 * perched;
+        let floor = mound.surface(*p) - radius * 0.3 - dive;
         p.y = start_y + (floor - start_y) * down + (ripple + lift) * down;
     }
     root.refresh_frames();
