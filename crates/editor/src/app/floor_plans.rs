@@ -1038,13 +1038,14 @@ impl EditorApp {
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
                 for shape in StairShape::ALL {
-                    let label = match shape {
-                        StairShape::Straight => "Straight",
-                        StairShape::L => "L (quarter turn)",
-                        StairShape::U => "U (half turn)",
-                        StairShape::Spiral => "Spiral",
+                    let (label, tip) = match shape {
+                        StairShape::Straight => ("Straight", "One straight flight."),
+                        StairShape::L => ("L-Shape", "Two flights at a quarter turn, a landing between them."),
+                        StairShape::U => ("U-Shape", "Two flights side by side, turning back (a half turn) at a landing across both."),
+                        StairShape::Spiral => ("Spiral", "Wedge treads winding round a pole."),
                     };
                     if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
+                        .tip(tip)
                         .clicked()
                     {
                         input.stair_shape = shape;

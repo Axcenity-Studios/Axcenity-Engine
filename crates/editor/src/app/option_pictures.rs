@@ -104,7 +104,10 @@ pub(super) fn card(
     );
     draw(&painter, picture, colors.accent);
     let ink = if on { colors.accent_text } else { colors.text };
-    painter.galley(pos2(rect.center().x, picture.max.y + 3.0), galley, ink);
+    // The name in the middle of the room for two lines, so one-line and
+    // two-line names line up along the row.
+    let top = picture.max.y + 3.0 + (two_lines - galley.size().y) / 2.0;
+    painter.galley(pos2(rect.center().x, top), galley, ink);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
