@@ -153,12 +153,13 @@ pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, ye
         } else {
             srgb(228, 228, 220)
         },
+        // Worn, but still plainly a line.
         wear: if yellow {
             rng.range(0.03, 0.3)
         } else {
-            rng.range(0.05, 0.4)
+            rng.range(0.04, 0.22)
         },
-        peeling: yellow || rng.unit() < 0.3,
+        peeling: yellow || rng.unit() < 0.2,
     };
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }
@@ -431,6 +432,86 @@ pub(super) fn oil_stain(canvas: &mut Canvas, grounds: &Grounds) {
             let sheen = wet * 0.22 * smooth(0.3, 0.7, film[i]);
             canvas.color[i] = canvas.color[i] * (1.0 - sheen) + rainbow * 0.25 * sheen;
             canvas.detail[i] *= 1.0 - 0.7 * wet;
+        }
+    }
+}
+
+/// Metres from a lane's middle to each of its wheel paths (a car's track
+/// is about 1.55 to 1.8 m).
+pub(super) const WHEEL_PATH: f32 = 0.85;
+
+/// A lane's two wheel paths worn by years of traffic: darker with rubber
+/// and oil, polished smooth, the binder worn off the odd stone, sunk a
+/// little into ruts, with oil drips between them down the lane's middle.
+/// The picture's width runs down the lane, its middle the lane's middle;
+/// it fades out at both ends, so a road chains them overlapping.
+pub(super) fn wheel_ruts(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 26);
+    let asphalt = grounds.get(GroundKind::Asphalt);
+    canvas.lay_grain(asphalt, 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let middle = h / 2.0;
+    // How worn this stretch is, and how it varies down it.
+    let worn = rng.range(0.55, 1.0);
+    let patchy = canvas.noise_along(0.8, 3, 4.0, 0.0);
+    let streaks = canvas.noise_along(0.12, 3, 8.0, 0.0);
+    let stones = canvas.noise(0.012, 2);
+    let seeds = [rng.next(), rng.next()];
+    let halves = [rng.range(0.24, 0.32), rng.range(0.24, 0.32)];
+    let offsets = [rng.range(-0.06, 0.06), rng.range(-0.06, 0.06)];
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        // Faded in and out over the ends, so neighbours overlap smoothly.
+        let ends = smooth(0.0, 0.9, p.x) * smooth(w, w - 0.9, p.x);
+        if ends <= 0.0 {
+            continue;
+        }
+        let strength = worn * ends * (0.55 + 0.6 * patchy[i]).min(1.0);
+        for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+            // Each wheel path wanders a little down the lane.
+            let wander = 0.05 * (fbm(p.x / 1.5, 0.0, 2, seeds[k]) - 0.5) * 2.0;
+            let centre = middle + side * WHEEL_PATH + offsets[k] + wander;
+            let d = (p.y - centre).abs() / halves[k];
+            if d >= 1.0 {
+                continue;
+            }
+            // Softest at its edges, most worn in the middle of the tyre's
+            // track, streaked down the lane.
+            let across = smooth(1.0, 0.35, d);
+            let a = strength * across * (0.7 + 0.45 * streaks[i]);
+            // Rubber and oil darken it; traffic polishes it smoother.
+            canvas.paint(i, (1.15 * a).min(0.82), srgb(36, 35, 33), 0.45);
+            canvas.detail[i] *= 1.0 - 0.55 * a;
+            // A shallow rut, deepest under the tyres.
+            canvas.dig(i, 0.6 * a * (1.0 - d * d), depth_m);
+            // The binder worn off the odd stone: pale, polished aggregate.
+            if stones[i] > 0.83 && a > 0.35 {
+                let shine = smooth(0.83, 0.9, stones[i]) * a;
+                canvas.paint(i, 0.5 * shine, srgb(118, 114, 108), 0.35);
+                canvas.raise(i, 0.0006 * shine);
+            }
+        }
+    }
+    // Oil dripped down the lane's middle, between the wheel paths: drops
+    // and short smears, thicker where cars wait.
+    let drips = 20 + rng.below(40);
+    for _ in 0..drips {
+        let at = Vec2::new(
+            rng.range(0.4, w - 0.4),
+            middle + rng.range(-0.35, 0.35) * rng.unit(),
+        );
+        let reach = rng.range(0.015, 0.06) * worn;
+        let stretch = rng.range(1.0, 2.5);
+        let (x0, y0, x1, y1) = canvas.window(at, Vec2::new(reach * stretch, reach));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = y * canvas.w + x;
+                let q = canvas.at(i) - at;
+                let d = Vec2::new(q.x / stretch, q.y).length() / reach;
+                if d < 1.0 {
+                    canvas.paint(i, 0.55 * smooth(1.0, 0.3, d), srgb(14, 13, 12), 0.3);
+                }
+            }
         }
     }
 }

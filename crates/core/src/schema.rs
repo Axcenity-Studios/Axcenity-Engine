@@ -142,11 +142,30 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
     },
+    // What a TerrainPath's planting strip is.
+    PropertyEnum {
+        name: "TerrainPathVerge",
+        items: &["Grass", "Mulch", "Pavers"],
+    },
+    // The shape of a TerrainPath's tree grates.
+    PropertyEnum {
+        name: "TerrainPathTreeGrate",
+        items: &["Square", "Round"],
+    },
+    // A TerrainPath's bike lanes.
+    PropertyEnum {
+        name: "TerrainPathBikeLane",
+        items: &["None", "Painted", "Buffered"],
+    },
     // What stands along a TerrainPath's edges, which edges, and its
     // streetlights.
     PropertyEnum {
         name: "TerrainPathBarrier",
-        items: &["None", "Guardrail", "ConcreteBarrier"],
+        items: &["None", "Guardrail", "ConcreteBarrier", "ThrieBeam"],
+    },
+    PropertyEnum {
+        name: "TerrainPathBarrierEnds",
+        items: &["TurnedDown", "ExtruderHead", "Rounded"],
     },
     PropertyEnum {
         name: "TerrainPathSides",
@@ -160,6 +179,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "TerrainPathUtilityPoles",
         items: &["None", "Wood", "Concrete"],
+    },
+    // The posts marking a TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathDelineators",
+        items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
     },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
@@ -208,6 +232,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
+    },
+    // The shape of a PlanOpening's top (world building).
+    PropertyEnum {
+        name: "PlanOpeningTop",
+        items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
@@ -281,6 +310,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Copper",
             "Gravel",
         ],
+    },
+    // How a PlanRoof's gutters and downspouts are laid out (world building).
+    PropertyEnum {
+        name: "PlanRoofGutterLayout",
+        items: &["Automatic", "AtEveryEnd"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
@@ -426,6 +460,126 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "CameraShake",
         items: &crate::camera_rig::ShakeProfile::NAMES,
+    },
+    // Which sign a RoadSign is (regulatory, warning, work zone, guide,
+    // railroad), the way its arrow points, the plaque under it and its
+    // post (`procedural`'s `signs`).
+    PropertyEnum {
+        name: "RoadSignKind",
+        items: &[
+            "Stop",
+            "Yield",
+            "SpeedLimit",
+            "DoNotEnter",
+            "OneWay",
+            "NoLeftTurn",
+            "NoRightTurn",
+            "NoUTurn",
+            "NoParking",
+            "RoadClosed",
+            "Regulatory",
+            "Turn",
+            "Curve",
+            "Chevron",
+            "StopAhead",
+            "SignalAhead",
+            "PedestrianCrossing",
+            "SchoolCrossing",
+            "RailroadAhead",
+            "Warning",
+            "RoadWorkAhead",
+            "Workers",
+            "RoadClosedAhead",
+            "OneLaneRoadAhead",
+            "BePreparedToStop",
+            "Detour",
+            "WorkZone",
+            "StreetName",
+            "Interstate",
+            "USRoute",
+            "StateRoute",
+            "Guide",
+            "Crossbuck",
+        ],
+    },
+    PropertyEnum {
+        name: "RoadSignDirection",
+        items: &["Right", "Left"],
+    },
+    PropertyEnum {
+        name: "RoadSignPlaque",
+        items: &["None", "AllWay", "Ahead", "Text"],
+    },
+    PropertyEnum {
+        name: "RoadSignPost",
+        items: &["UChannel", "SquareTube", "RoundPipe", "Wood", "None"],
+    },
+    // What holds a TrafficSignal's heads up, its left turn head, what it
+    // does and what it shows (`procedural`'s `signals`).
+    PropertyEnum {
+        name: "TrafficSignalMount",
+        items: &["MastArm", "Pedestal", "SpanWire"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalTurnHead",
+        items: &["None", "Arrows", "FlashingYellowArrow"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalMode",
+        items: &["Cycle", "FlashingYellow", "FlashingRed", "Dark", "Manual"],
+    },
+    PropertyEnum {
+        name: "TrafficSignalLight",
+        items: &["Green", "Yellow", "Red", "GreenArrow", "YellowArrow"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMount",
+        items: &["Post", "Pole"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalMode",
+        items: &["Follow", "Manual", "Dark"],
+    },
+    PropertyEnum {
+        name: "PedestrianSignalLight",
+        items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
+    PropertyEnum {
+        name: "SignalCabinetKind",
+        items: &["BaseMounted", "Tall", "PoleMounted"],
+    },
+    PropertyEnum {
+        name: "WorkZoneDeviceKind",
+        items: &[
+            "Cone",
+            "SmallCone",
+            "ChannelizerCone",
+            "TubularMarker",
+            "Drum",
+            "TypeIIBarricade",
+            "TypeIIIBarricade",
+            "FoldingBarricade",
+            "HazardBeacon",
+            "RumbleStrip",
+            "ArrowBoard",
+            "RollUpSign",
+            "MessageBoard",
+            "SpeedTrailer",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneArrowMode",
+        items: &[
+            "FlashingArrow",
+            "SequentialArrow",
+            "SequentialChevron",
+            "DoubleArrow",
+            "Caution",
+        ],
+    },
+    PropertyEnum {
+        name: "WorkZoneLight",
+        items: &["None", "Flashing", "Steady"],
     },
 ];
 
@@ -611,6 +765,41 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "Storming",
         "Climate.Storming is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "Year",
+        "Climate.Year is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfYear",
+        "Climate.DayOfYear is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfSeason",
+        "Climate.DayOfSeason is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "IsDaytime",
+        "Climate.IsDaytime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunriseTime",
+        "Climate.SunriseTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunsetTime",
+        "Climate.SunsetTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DaylightHours",
+        "Climate.DaylightHours is read-only: the climate works it out during Play",
     ),
     (
         ClassName::Climate,

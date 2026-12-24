@@ -150,7 +150,9 @@ pub fn angle_text(degrees: f32) -> String {
 /// to `reference` (the line before, else the X axis).
 pub fn label(typed: &str, (from, to): (Vec2, Vec2), reference: Vec2) -> String {
     if !typed.is_empty() {
-        return format!("{typed}▏ ⏎");
+        // A plain bar for the caret: "▏" isn't in the editor's font, so
+        // it showed as an empty box.
+        return format!("{typed}| ⏎");
     }
     let length = axcenity_editor_kit::lengths::text(f64::from(from.distance(to)));
     match (to - from).try_normalize() {
@@ -162,6 +164,12 @@ pub fn label(typed: &str, (from, to): (Vec2, Vec2), reference: Vec2) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_label_has_a_caret_the_font_can_draw() {
+        let label = label("12", (Vec2::ZERO, Vec2::X), Vec2::X);
+        assert_eq!(label, "12| ⏎");
+    }
 
     fn typed(keys: &str) -> String {
         let mut out = String::new();
