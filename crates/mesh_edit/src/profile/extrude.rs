@@ -421,7 +421,9 @@ fn cap(
         body.push(
             DVec3::new(p.x, h, p.y),
             DVec3::new(0.0, facing, 0.0),
-            *p / tile,
+            // As a Part's top and bottom (`crate::BLOCK_FACES`): unmirrored
+            // from outside.
+            DVec2::new(p.x, p.y * facing) / tile,
         );
     }
     for &[a, b, c] in triangles {
@@ -566,26 +568,29 @@ fn wall(
         for i in 0..n {
             let j = (i + 1) % n;
             let base = body.positions.len() as u32;
-            let (u0, u1) = (along[i] / tile, along[i + 1] / tile);
+            // A picture's U runs right and V down, as on a Part's sides
+            // (`crate::BLOCK_FACES`): the sides go round to the left
+            // seen from outside, and up.
+            let (u0, u1) = (-along[i] / tile, -along[i + 1] / tile);
             body.push(
                 corner(band, i),
                 normal(band, band, i, i),
-                DVec2::new(u0, up[band][i] / tile),
+                DVec2::new(u0, -up[band][i] / tile),
             );
             body.push(
                 corner(band, i + 1),
                 normal(band, band, i + 1, i),
-                DVec2::new(u1, up[band][j] / tile),
+                DVec2::new(u1, -up[band][j] / tile),
             );
             body.push(
                 corner(band + 1, i + 1),
                 normal(band, band + 1, i + 1, i),
-                DVec2::new(u1, up[band + 1][j] / tile),
+                DVec2::new(u1, -up[band + 1][j] / tile),
             );
             body.push(
                 corner(band + 1, i),
                 normal(band, band + 1, i, i),
-                DVec2::new(u0, up[band + 1][i] / tile),
+                DVec2::new(u0, -up[band + 1][i] / tile),
             );
             body.indices
                 .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
