@@ -727,6 +727,32 @@ fn crossing_middle(minor: &Paved, major: &Paved, from: f64, to: f64) -> Option<f
     None
 }
 
+/// Where traffic stops coming up to a junction: one of a road's stop
+/// lines, for stop signs and signals to stand by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StopLine {
+    /// The middle of the line, at the top of its paint (world units).
+    pub middle: Vec3,
+    /// The way traffic drives up to it, seen from above (X and Z, unit
+    /// length): a sign faces the other way.
+    pub arriving: glam::Vec2,
+    /// Half its length across the lanes coming in.
+    pub half_width: f32,
+    /// Whether the road gives way here (a smaller road coming out of a
+    /// bigger one), or only stops for people on a crossing (a bigger
+    /// road with `Crosswalks`).
+    pub gives_way: bool,
+}
+
+/// The stop lines of the paved road `id` where it meets others: one where
+/// it gives way at each mouth, and with `Crosswalks` one on each side of
+/// where a smaller road comes out of it. They're where its stop lines are
+/// painted, and where they would be on a road without a centre line. None
+/// for a road without a surface or with lanes too narrow for one.
+pub fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
+    crate::roads::stop_lines(world, id)
+}
+
 /// Units past the bigger road's edge a smaller road's stop line stands: in
 /// front of its zebra crossing, if it has one, set [`STOP_BACK`] behind it.
 pub fn stop_distance(path: &PathSettings) -> f64 {
