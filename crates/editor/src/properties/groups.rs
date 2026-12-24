@@ -522,6 +522,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 96] = [
             "Length",
             "BreakForce",
             "BreakTorque",
+            "CollideBeyond",
         ],
     ),
     (
@@ -1340,10 +1341,11 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "LightInfluence",
                 "Brightness",
             ],
-            // What breaks a joint, how water slows a spin, and which input
-            // and how many prompts at once.
+            // What breaks a joint (and how far from a ball socket its two
+            // parts start to collide), how water slows a spin, and which
+            // input and how many prompts at once.
             class if class.is_joint() || class == ClassName::WeldConstraint => {
-                &["BreakForce", "BreakTorque"]
+                &["BreakForce", "BreakTorque", "CollideBeyond"]
             }
             ClassName::Terrain => &["FluidAngularDrag"],
             ClassName::ProximityPrompt => &["Action", "Exclusivity"],
@@ -1751,6 +1753,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         }
         (ClassName::CylindricalConstraint, "AngularLimitsEnabled") => tr_key("Turn Limited"),
         (ClassName::BallSocketConstraint, "LimitsEnabled") => tr_key("Cone Limit"),
+        (ClassName::BallSocketConstraint, "CollideBeyond") => tr_key("Parts Collide Past"),
         (ClassName::BallSocketConstraint, "UpperAngle") => tr_key("Cone Angle"),
         (ClassName::BallSocketConstraint, "TwistLimitsEnabled") => tr_key("Twist Limit"),
         (ClassName::BallSocketConstraint, "TwistLowerAngle") => tr_key("Twist"),

@@ -1214,6 +1214,23 @@ mod tests {
                 let high = leaves.positions.iter().map(|p| p[1]).fold(0.0, f32::max);
                 assert!(high > top * 0.8, "highest leaf {high}");
             }
+            // Some stir in the wind, by their tips, their stalks held;
+            // most lie still.
+            assert_eq!(leaves.flutter.len(), leaves.positions.len());
+            let corners = leaves.positions.len() / count;
+            let loose: Vec<&[f32]> = leaves
+                .flutter
+                .chunks(corners)
+                .filter(|card| card.iter().any(|&share| share > 0.0))
+                .collect();
+            let share = loose.len() as f32 / count as f32;
+            assert!((0.1..0.45).contains(&share), "{share} of the leaves stir");
+            let across = [5, 2, 0][index];
+            for card in loose {
+                assert_eq!(card[0], 0.0, "a stalk stays put");
+                assert!(card[across - 1] > 0.4, "a tip stirs: {card:?}");
+                assert!(card.iter().all(|share| (0.0..=1.0).contains(share)));
+            }
         }
         // Each coarser level has fewer.
         assert!(
