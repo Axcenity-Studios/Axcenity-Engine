@@ -74,6 +74,7 @@ fn facing_up(center: Vec3, size: Vec3) -> Decal {
         fade_angle: 90.0,
         ignore_characters: true,
         only_on_snow: false,
+        surface: Default::default(),
     }
 }
 
@@ -512,4 +513,182 @@ fn a_decal_only_on_snow_is_slush_in_the_snow_and_gone_without_it() {
         with.abs_diff(bare) <= 3,
         "no snow, no slush: {with} with the decal, {bare} without"
     );
+}
+
+/// 8 × 8 pixels of one color, under a key of its own.
+struct Flat {
+    key: u64,
+    rgba: Vec<u8>,
+}
+
+impl Flat {
+    fn shared(key: u64, rgba: [u8; 4]) -> Arc<dyn TextureSource> {
+        Arc::new(Self {
+            key,
+            rgba: rgba.repeat(64),
+        })
+    }
+}
+
+impl TextureSource for Flat {
+    fn key(&self) -> u64 {
+        self.key
+    }
+    fn size(&self) -> (u32, u32) {
+        (8, 8)
+    }
+    fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+}
+
+/// How bright pixel (x, y) is, from 0 to 765.
+fn brightness(pixels: &[u8], x: u32, y: u32) -> u32 {
+    pixel(pixels, x, y).iter().map(|&c| u32::from(c)).sum()
+}
+
+/// A white decal on a dark floor seen from above, with `surface`, rendered
+/// at High: how bright the middle of it is.
+fn decal_middle(renderer: &mut TextureRenderer, surface: crate::DecalSurface, ambient: f32) -> u32 {
+    let floor = unlit(
+        Shape::Block,
+        [0.1, 0.1, 0.1],
+        Mat4::from_scale_rotation_translation(
+            Vec3::new(40.0, 1.0, 40.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+    );
+    let mut list = lit_list(vec![floor], Vec3::new(0.0, 12.0, -0.01), Vec3::ZERO);
+    list.ambient.intensity = ambient;
+    let mut decal = facing_up(Vec3::ZERO, Vec3::new(8.0, 8.0, 2.0));
+    decal.color = [0.6; 3];
+    decal.surface = surface;
+    list.decals = vec![decal];
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let middle = SIZE / 2;
+    brightness(&pixels, middle, middle)
+}
+
+/// A decal's normal map tips the surface it lies on: tipped 60° away from
+/// the sun overhead it's darker than flat, and at NormalStrength 0 it's
+/// flat again. A flat normal map changes nothing.
+#[test]
+fn a_decals_normal_map_tips_the_surface_under_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue, Quality::High);
+    let flat = decal_middle(&mut renderer, Default::default(), 0.1);
+    // Straight out of the picture: (0, 0, 1).
+    let level = crate::DecalSurface {
+        normal_map: Some(Flat::shared(0xdeca2, [128, 128, 255, 255])),
+        ..Default::default()
+    };
+    let level = decal_middle(&mut renderer, level, 0.1);
+    assert!(
+        level.abs_diff(flat) <= flat / 20 + 6,
+        "a flat map is flat: {level} vs {flat}"
+    );
+    // Tipped 60° toward the picture's right: (0.87, 0, 0.5).
+    let tipped = || crate::DecalSurface {
+        normal_map: Some(Flat::shared(0xdeca3, [238, 128, 191, 255])),
+        ..Default::default()
+    };
+    let tipped_bright = decal_middle(&mut renderer, tipped(), 0.1);
+    assert!(
+        tipped_bright * 100 < flat * 80,
+        "tipped away from the sun it's darker: {tipped_bright} vs {flat}"
+    );
+    let untipped = decal_middle(
+        &mut renderer,
+        crate::DecalSurface {
+            normal_strength: 0.0,
+            ..tipped()
+        },
+        0.1,
+    );
+    assert!(
+        untipped.abs_diff(flat) <= flat / 20 + 6,
+        "strength 0 lays it flat: {untipped} vs {flat}"
+    );
+}
+
+/// A decal's height map shades its low parts as hollows: where it's black
+/// less ambient light reaches than where it's white, which is as bright as
+/// a decal without one.
+#[test]
+fn a_decals_height_map_shades_its_hollows() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue, Quality::High);
+    let plain = decal_middle(&mut renderer, Default::default(), 1.0);
+    let with_height = |value: u8, key| crate::DecalSurface {
+        height_map: Some(Flat::shared(key, [value, value, value, 255])),
+        ..Default::default()
+    };
+    let high = decal_middle(&mut renderer, with_height(255, 0xdeca4), 1.0);
+    let low = decal_middle(&mut renderer, with_height(0, 0xdeca5), 1.0);
+    assert!(high.abs_diff(plain) <= plain / 20 + 6, "{high} vs {plain}");
+    assert!(low < high, "a hollow is darker: {low} vs {high}");
+}
+
+/// A sunk height map (Depth above 0) is drawn by parallax: seen at a slant
+/// the picture's edge moves away from where a flat one lies, and from far
+/// off (past 40 units) it's drawn flat.
+#[test]
+fn a_decals_depth_sinks_it_by_parallax_up_close() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let floor = unlit(
+        Shape::Block,
+        [0.1, 0.1, 0.1],
+        Mat4::from_scale_rotation_translation(
+            Vec3::new(400.0, 1.0, 400.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+    );
+    // One renderer for every frame: each new one costs seconds and memory
+    // on a software GPU.
+    let mut renderer = renderer(&device, &queue, Quality::High);
+    let mut reds = |eye: Vec3, depth: f32| -> Vec<bool> {
+        let mut list = lit_list(vec![floor.clone()], eye, Vec3::ZERO);
+        let mut decal = facing_up(Vec3::ZERO, Vec3::new(8.0, 8.0, 4.0));
+        decal.texture = Some(Arc::new(HalfRed::new()));
+        decal.surface = crate::DecalSurface {
+            height_map: Some(Flat::shared(0xdeca6, [0, 0, 0, 255])),
+            depth,
+            ..Default::default()
+        };
+        list.decals = vec![decal];
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        (0..SIZE * SIZE)
+            .map(|i| {
+                let [r, g, _] = pixel(&pixels, i % SIZE, i / SIZE);
+                r > 120 && g < 80
+            })
+            .collect()
+    };
+    let changed = |a: &[bool], b: &[bool]| a.iter().zip(b).filter(|(a, b)| a != b).count();
+    // At a slant across the picture's red and clear halves.
+    let near = Vec3::new(8.0, 6.0, 0.5);
+    let flat = reds(near, 0.0);
+    let sunk = reds(near, 1.0);
+    assert!(flat.iter().filter(|&&red| red).count() > 300);
+    assert!(
+        changed(&flat, &sunk) > 40,
+        "the edge moves: {} pixels",
+        changed(&flat, &sunk)
+    );
+    let far = Vec3::new(60.0, 45.0, 3.0);
+    let (far_flat, far_sunk) = (reds(far, 0.0), reds(far, 1.0));
+    assert_eq!(changed(&far_flat, &far_sunk), 0, "flat far off");
 }
