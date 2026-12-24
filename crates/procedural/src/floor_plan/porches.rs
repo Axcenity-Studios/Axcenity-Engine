@@ -541,6 +541,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         height: 0.0,
         lower_pitch: 0.0,
         break_height: 0.0,
+        parapet: 0.0,
         overhang: o,
         thickness: ROOF,
         material: Material::Slate,
