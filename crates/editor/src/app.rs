@@ -170,6 +170,7 @@ pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_pre
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
+pub(crate) mod wear_decals;
 mod welcome;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -530,6 +531,9 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// The Play menu's Play in Browser: its build, then the page it serves
+    /// (`app/files/play_in_browser.rs`).
+    browser_play: files::BrowserPlay,
     /// The baked LightProbeVolumes out of date, as of a history revision
     /// (`app/probes.rs`).
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
@@ -1417,6 +1421,7 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
@@ -2895,7 +2900,11 @@ impl EditorApp {
             }
         });
         let building = self.build_game_frame(ctx);
-        let busy = building.or_else(|| self.engine_busy()).or(textures);
+        let browser = self.browser_play_frame(ctx);
+        let busy = building
+            .or(browser)
+            .or_else(|| self.engine_busy())
+            .or(textures);
         self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);

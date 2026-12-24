@@ -1,0 +1,57 @@
+{
+  "de": {
+    "\"{typed}\" isn't a number: kept {value}": "„{typed}“ ist keine Zahl: {value} beibehalten",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Klicken, um einen Wert einzugeben ({low} bis {high}), oder ziehen. Umschalt: feiner; Strg: gröber",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} liegt außerhalb von {low} bis {high}: auf {value} gesetzt"
+  },
+  "es": {
+    "\"{typed}\" isn't a number: kept {value}": "«{typed}» no es un número: se mantiene {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Haz clic para escribir un valor ({low} a {high}) o arrastra. Mayús: más fino; Ctrl: más grueso",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} está fuera de {low} a {high}: se pone {value}"
+  },
+  "fr": {
+    "\"{typed}\" isn't a number: kept {value}": "« {typed} » n’est pas un nombre : {value} conservé",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Cliquez pour saisir une valeur ({low} à {high}), ou faites glisser. Maj : plus fin ; Ctrl : plus grossier",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} est hors de {low} à {high} : réglé sur {value}"
+  },
+  "it": {
+    "\"{typed}\" isn't a number: kept {value}": "«{typed}» non è un numero: mantenuto {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Fai clic per scrivere un valore ({low} a {high}) o trascina. Maiusc: più fine; Ctrl: più grossolano",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} è fuori da {low} a {high}: impostato a {value}"
+  },
+  "ja": {
+    "\"{typed}\" isn't a number: kept {value}": "「{typed}」は数値ではありません: {value} のままです",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "クリックして値を入力 ({low}～{high})、またはドラッグ。Shift: 細かく / Ctrl: 大きく",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} は {low}～{high} の範囲外です: {value} にしました"
+  },
+  "ko": {
+    "\"{typed}\" isn't a number: kept {value}": "\"{typed}\"은(는) 숫자가 아닙니다: {value} 유지",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "클릭해 값을 입력하거나({low}~{high}) 드래그하세요. Shift: 더 세밀하게, Ctrl: 더 크게",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed}은(는) {low}~{high} 범위 밖입니다: {value}(으)로 설정"
+  },
+  "pl": {
+    "\"{typed}\" isn't a number: kept {value}": "„{typed}” nie jest liczbą: zostaje {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Kliknij, aby wpisać wartość ({low} do {high}), albo przeciągnij. Shift: dokładniej; Ctrl: zgrubniej",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} jest poza zakresem {low}–{high}: ustawiono {value}"
+  },
+  "pt-BR": {
+    "\"{typed}\" isn't a number: kept {value}": "\"{typed}\" não é um número: mantido {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Clique para digitar um valor ({low} a {high}) ou arraste. Shift: mais fino; Ctrl: mais grosso",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} está fora de {low} a {high}: definido como {value}"
+  },
+  "ru": {
+    "\"{typed}\" isn't a number: kept {value}": "«{typed}» — не число: оставлено {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Щёлкните, чтобы ввести значение ({low}–{high}), или перетащите. Shift: точнее; Ctrl: грубее",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} вне диапазона {low}–{high}: установлено {value}"
+  },
+  "tr": {
+    "\"{typed}\" isn't a number: kept {value}": "\"{typed}\" bir sayı değil: {value} korundu",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "Değer yazmak için tıklayın ({low} - {high}) ya da sürükleyin. Shift: daha ince; Ctrl: daha kaba",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed}, {low} - {high} aralığının dışında: {value} yapıldı"
+  },
+  "zh-Hans": {
+    "\"{typed}\" isn't a number: kept {value}": "“{typed}”不是数字：保持 {value}",
+    "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser": "点击输入数值（{low} 到 {high}），或拖动。Shift：更细；Ctrl：更粗",
+    "{typed} is outside {low} to {high}: set to {value}": "{typed} 超出 {low} 到 {high} 的范围：已设为 {value}"
+  }
+}

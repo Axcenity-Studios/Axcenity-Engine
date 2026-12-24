@@ -74,6 +74,12 @@ fn make_decal(world: &mut World, folder: InstanceId, decal: &PlacedDecal) -> Opt
     ] {
         let _ = world.set_property(id, name, value);
     }
+    // One of the wear decals' pictures brings its normal, roughness and
+    // height maps along.
+    let longer = decal.size.x.max(decal.size.y);
+    for (name, value) in super::wear_decals::scattered_surface(&decal.texture, longer) {
+        let _ = world.set_property(id, name, value);
+    }
     world.set_parent(id, Some(folder)).ok()?;
     Some(id)
 }

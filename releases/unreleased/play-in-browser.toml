@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Play in Browser"
+details = "The Play menu's Play in Browser builds the game for the web and opens it in your browser, served from your own computer, to try the web version before uploading it. Build Game > Web still makes the folder to upload."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

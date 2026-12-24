@@ -297,6 +297,65 @@ pub fn take_typed(ui: &egui::Ui, typed: &mut String) {
     });
 }
 
+/// How far into a solid the sketch's plane may be for a pushed-in
+/// Extrude to count as going into it, in units.
+const INTO_SOLID: f32 = 0.25;
+
+/// Whether Extrude `id`, a new solid now, turns into a Cut with its
+/// Distance set to `distance`: it crossed its sketch's plane and goes on
+/// into a solid there (a part, or another sketch's solid), as an extrude
+/// dragged into a body does in Fusion 360. A Both ways Extrude never does.
+pub fn turns_into_cut(world: &World, id: InstanceId, distance: f64) -> bool {
+    let Some(instance) = world.get(id) else {
+        return false;
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    if instance.class() != ClassName::Extrude || sketches::is_cut(instance) || symmetric {
+        return false;
+    }
+    let before = instance
+        .property("Distance")
+        .and_then(Value::as_number)
+        .unwrap_or(4.0);
+    if distance.abs() < 1e-6 || (before >= 0.0) == (distance >= 0.0) {
+        return false;
+    }
+    let Some(sketch) = sketches::sketch_of(world, id) else {
+        return false;
+    };
+    let Some(outline) = sketches::outlines(world, sketch)
+        .into_iter()
+        .map(|(_, outline)| outline)
+        .find(|outline| outline.len() >= 3)
+    else {
+        return false;
+    };
+    let middle = outline.iter().copied().sum::<DVec2>() / outline.len() as f64;
+    let (origin, turn) = sketches::frame(world, sketch);
+    let way = turn * if distance > 0.0 { Vec3::Y } else { Vec3::NEG_Y };
+    let at = origin + turn * Vec3::new(middle.x as f32, 0.0, middle.y as f32);
+    // Not the sketch's own solids.
+    let own: Vec<InstanceId> = world
+        .get(sketch)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|feature| {
+            world
+                .get(feature)
+                .map(|f| f.children().to_vec())
+                .unwrap_or_default()
+        })
+        .collect();
+    let ray = axcenity_scene::Ray {
+        origin: at - way * 0.05,
+        direction: way.normalize(),
+    };
+    axcenity_scene::pick_hit_skipping(world, ray, &own)
+        .is_some_and(|hit| hit.distance < INTO_SOLID + 0.05)
+}
+
 /// The cap of Extrude `id` that its Distance reaches (a Symmetric one's
 /// upper cap), as a face to pull: its anchor in the middle of its shapes.
 /// `None` for a Cut or an Extrude whose sketch has no closed shape.
