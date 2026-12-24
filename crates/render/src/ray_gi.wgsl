@@ -314,7 +314,7 @@ fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, la
     }
     // The flat ambient light, and what the probes last found here, with
     // the sky's share as open as the weather field's roofs say.
-    let roofs = sky_open(position, n);
+    let roofs = sky_open_traced(position, n);
     light += surrounding_diffuse_roofed(position, n, frame.sky_top.w, roofs);
     if through <= 0.0 {
         return color * light;

@@ -1381,7 +1381,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // The sky's share, less what a roof over it hides, and what the probes
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
-    surface_sky_open = roofs.x;
+    surface_sky_open = select(1.0, roofs.y, weather_field_on());
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
@@ -1391,7 +1391,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     let sky = environment * sky_diffuse(toward);
     let toward_light = parts.toward + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
-    let seen = mix(1.0, seen_share(toward_light, sky), counts);
+    // A smooth surface's reflection is too sharp for the probes, so under a
+    // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
+    // all of it, and glossy walls in a closed room mirrored a blue sky.
+    let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
 }
 
@@ -2750,25 +2753,39 @@ fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
 }
 
+// `sky_open` where a traced ray (ray traced GI's, a reflection's) hits:
+// the field's roofs keep the sky off what's under them whatever
+// `SkyOcclusion` says. That setting is the screen's stand-in for what GI
+// traces; turned off, GI's hits on a closed room's inner walls took the
+// whole sky's light and its probes carried it into the room (Paul's
+// ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
+fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    let roofs = sky_open(position, n);
+    return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
+}
+
 // How open to the sky the surface `surroundings` last lit is (`sky_open`'s
-// x, with Lighting's `SkyOcclusion`), for its distance haze (`haze_open`):
-// 1 until a pixel's surface has been lit.
+// y, whatever Lighting's `SkyOcclusion` says), for its distance haze
+// (`haze_open`): 1 until a pixel's surface has been lit, and where there's
+// no field.
 var<private> surface_sky_open: f32 = 1.0;
 
 // How much of the light the air scatters toward the eye reaches a pixel
 // whose surface `surroundings` lit (`fogged_open`): the haze between the
 // camera and what it sees is the sky's and the sun's light scattered by
 // the air, which neither reaches inside a closed room. Seen from under a
-// roof (the field's cell the camera stands in, `SkyOcclusion` as for the
-// sky's light), only what's out in the open is hazed; seen from the open,
+// roof (the field's cell the camera stands in), only what's out in the
+// open is hazed; seen from the open,
 // all of it, the air on the way being mostly out there too. Until
 // 2026-12-24 a closed room's walls were hazed in the sky's colors as if
 // they stood out in it, and an attic with auto exposure glowed teal (Paul's
 // ablation audit). The camera's own cell only, read once, not the blended
 // `weather_exposure_at`: a second of those in the scene shader ran
-// lavapipe's compiler out of memory.
+// lavapipe's compiler out of memory. Not `SkyOcclusion`'s to turn off: that
+// is the sky's light on surfaces, and with it off a closed room still
+// glowed in its haze (Paul's ablation matrix, 2026-12-24).
 fn haze_open() -> f32 {
-    if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+    if !weather_field_on() {
         return 1.0;
     }
     let size = i32(frame.weather_bounds.w);
@@ -2778,8 +2795,12 @@ fn haze_open() -> f32 {
         return 1.0;
     }
     let cell = weather_cell(i32(grid.x), i32(grid.y), size);
-    let camera = mix(1.0, weather_cell_open(cell, eye.y), frame.ambient.w);
-    return max(camera, surface_sky_open);
+    return max(weather_cell_open(cell, eye.y), surface_sky_open);
+}
+
+// Whether the weather field is sent up this frame.
+fn weather_field_on() -> bool {
+    return frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0;
 }
 
 // How open to the sky `p` is by the near weather field's roofs, blended
