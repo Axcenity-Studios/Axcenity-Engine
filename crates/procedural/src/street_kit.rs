@@ -16,6 +16,7 @@ pub mod poles;
 pub mod shapes;
 pub mod standing;
 pub mod stencil;
+pub mod transit;
 pub mod wires;
 
 use axcenity_core::{Color3, Material};
@@ -198,6 +199,36 @@ pub const KIT: &[KitPiece] = &[
         group: "Hydrants and lids",
         about: "2.4 m of curb face painted red with NO PARKING stencilled in white, to stand against a 150 mm curb",
         build: stencil::no_parking,
+    },
+    KitPiece {
+        name: "BusShelter",
+        group: "Transit stop",
+        about: "A three-bay glass and steel bus shelter, 4.5 m long and 1.5 m deep, with an arched glass roof, a bench inside and a lit map case at one end",
+        build: transit::bus_shelter,
+    },
+    KitPiece {
+        name: "BusStopSign",
+        group: "Transit stop",
+        about: "A bus stop sign: a 0.45 by 0.6 m blue flag 3 m up on its pole, with a timetable case facing the street",
+        build: transit::bus_stop_sign,
+    },
+    KitPiece {
+        name: "ArrivalSign",
+        group: "Transit stop",
+        about: "A solar-powered arrival sign: an amber LED screen 0.95 m wide on a 3.4 m pole, its solar panel at the top",
+        build: transit::arrival_sign,
+    },
+    KitPiece {
+        name: "BusStopPad",
+        group: "Transit stop",
+        about: "The 6 by 3 m concrete pad a bus stop stands on, saw-cut into 1.5 m squares",
+        build: transit::bus_stop_pad,
+    },
+    KitPiece {
+        name: "LitterBin",
+        group: "Transit stop",
+        about: "A round litter bin 0.6 m across and 0.95 m tall, dark steel slats round a black liner, its lid open in the middle",
+        build: transit::litter_bin,
     },
 ];
 
