@@ -390,6 +390,16 @@ fn a_disturbance_stirs_calm_water_with_rings_the_same_at_the_same_time() {
         ..calm
     };
     let first = at(&mut renderer, stirred, 3.0);
+    // To judge the rings by eye: raw 320 × 320 RGBA frames, still and
+    // stirred over a second and a half.
+    if let Some(folder) = std::env::var_os("AXCENITY_WATER_PICTURES") {
+        let folder = std::path::Path::new(&folder);
+        std::fs::write(folder.join("still.rgba"), &quiet).unwrap();
+        for time in [3.0, 3.5, 4.0, 4.5] {
+            let frame = at(&mut renderer, stirred, time);
+            std::fs::write(folder.join(format!("stirred-{time:.1}.rgba")), frame).unwrap();
+        }
+    }
     let changed = |a: &[u8], b: &[u8]| {
         a.chunks(4)
             .zip(b.chunks(4))
