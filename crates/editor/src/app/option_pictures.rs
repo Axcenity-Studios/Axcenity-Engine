@@ -19,21 +19,21 @@ const PICTURE: egui::Vec2 = egui::vec2(56.0, 44.0);
 
 // The pictures' own colours: they're illustrations, the same in either
 // theme, outlined so they read on a light card too.
-const INK: Color32 = Color32::from_rgb(40, 45, 52);
-const WOOD: Color32 = Color32::from_rgb(176, 122, 78);
-const WOOD_DARK: Color32 = Color32::from_rgb(128, 86, 52);
-const WOOD_LIGHT: Color32 = Color32::from_rgb(196, 144, 98);
-const TRIM: Color32 = Color32::from_rgb(226, 230, 235);
-const TRIM_SHADE: Color32 = Color32::from_rgb(170, 178, 188);
-const GLASS_TOP: Color32 = Color32::from_rgb(186, 220, 240);
-const GLASS_BOTTOM: Color32 = Color32::from_rgb(112, 162, 204);
-const BRASS: Color32 = Color32::from_rgb(226, 188, 104);
-const WALL: Color32 = Color32::from_rgb(92, 99, 108);
-const HOLE: Color32 = Color32::from_rgb(38, 42, 48);
-const ARROW: Color32 = Color32::from_rgb(150, 160, 172);
-const HOUSE: Color32 = Color32::from_rgb(234, 236, 239);
-const ROOF: Color32 = Color32::from_rgb(92, 102, 118);
-const RAIL: Color32 = Color32::from_rgb(58, 62, 68);
+pub(super) const INK: Color32 = Color32::from_rgb(40, 45, 52);
+pub(super) const WOOD: Color32 = Color32::from_rgb(176, 122, 78);
+pub(super) const WOOD_DARK: Color32 = Color32::from_rgb(128, 86, 52);
+pub(super) const WOOD_LIGHT: Color32 = Color32::from_rgb(196, 144, 98);
+pub(super) const TRIM: Color32 = Color32::from_rgb(226, 230, 235);
+pub(super) const TRIM_SHADE: Color32 = Color32::from_rgb(170, 178, 188);
+pub(super) const GLASS_TOP: Color32 = Color32::from_rgb(186, 220, 240);
+pub(super) const GLASS_BOTTOM: Color32 = Color32::from_rgb(112, 162, 204);
+pub(super) const BRASS: Color32 = Color32::from_rgb(226, 188, 104);
+pub(super) const WALL: Color32 = Color32::from_rgb(92, 99, 108);
+pub(super) const HOLE: Color32 = Color32::from_rgb(38, 42, 48);
+pub(super) const ARROW: Color32 = Color32::from_rgb(150, 160, 172);
+pub(super) const HOUSE: Color32 = Color32::from_rgb(234, 236, 239);
+pub(super) const ROOF: Color32 = Color32::from_rgb(92, 102, 118);
+pub(super) const RAIL: Color32 = Color32::from_rgb(58, 62, 68);
 
 /// A card with a picture over its name, lit when `on`.
 fn tile(
@@ -42,13 +42,25 @@ fn tile(
     name: &str,
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
+    card(ui, on, name, PICTURE, draw)
+}
+
+/// A card with a picture of `picture`'s size over `name`, lit when `on`;
+/// `draw` gets the picture's rect and the accent colour.
+pub(super) fn card(
+    ui: &mut egui::Ui,
+    on: bool,
+    name: &str,
+    picture: egui::Vec2,
+    draw: impl FnOnce(&Painter, Rect, Color32),
+) -> egui::Response {
     let colors = theme::palette(ui.ctx());
     let font = egui::FontId::proportional(10.5);
     let galley = ui
         .painter()
         .layout_no_wrap(name.to_owned(), font, colors.text);
-    let width = galley.size().x.max(PICTURE.x) + 12.0;
-    let size = vec2(width, PICTURE.y + galley.size().y + 13.0);
+    let width = galley.size().x.max(picture.x) + 12.0;
+    let size = vec2(width, picture.y + galley.size().y + 13.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let fill = if on {
         colors.accent_soft
@@ -71,8 +83,8 @@ fn tile(
         egui::StrokeKind::Inside,
     );
     let picture = Rect::from_center_size(
-        pos2(rect.center().x, rect.min.y + 5.0 + PICTURE.y / 2.0),
-        PICTURE,
+        pos2(rect.center().x, rect.min.y + 5.0 + picture.y / 2.0),
+        picture,
     );
     draw(&painter, picture, colors.accent);
     let ink = if on { colors.accent_text } else { colors.text };
@@ -125,7 +137,7 @@ pub(crate) fn draw_preset(painter: &Painter, rect: Rect, preset: &Preset) {
 
 /// The largest rect of `width` by `height` (in any unit) inside `area`,
 /// centred across it and standing on its bottom when `stand`, else centred.
-fn fit(area: Rect, width: f32, height: f32, stand: bool) -> Rect {
+pub(super) fn fit(area: Rect, width: f32, height: f32, stand: bool) -> Rect {
     let scale = (area.width() / width.max(0.01)).min(area.height() / height.max(0.01));
     let size = vec2(width * scale, height * scale);
     let y = if stand {
@@ -136,11 +148,11 @@ fn fit(area: Rect, width: f32, height: f32, stand: bool) -> Rect {
     Rect::from_min_size(pos2(area.center().x - size.x / 2.0, y), size)
 }
 
-fn outline() -> Stroke {
+pub(super) fn outline() -> Stroke {
     Stroke::new(0.8, INK)
 }
 
-fn block(painter: &Painter, rect: Rect, fill: Color32) {
+pub(super) fn block(painter: &Painter, rect: Rect, fill: Color32) {
     painter.rect_filled(rect, 0.0, fill);
     painter.rect_stroke(rect, 0.0, outline(), egui::StrokeKind::Middle);
 }
@@ -168,7 +180,7 @@ fn inset_quad(corners: &[Pos2; 4], (u0, v0): (f32, f32), (u1, v1): (f32, f32)) -
 }
 
 /// Glass: light at the top, deeper below, with a shine across it.
-fn glass(painter: &Painter, corners: [Pos2; 4]) {
+pub(super) fn glass(painter: &Painter, corners: [Pos2; 4]) {
     let mut mesh = egui::Mesh::default();
     for (i, &at) in corners.iter().enumerate() {
         mesh.colored_vertex(at, if i < 2 { GLASS_TOP } else { GLASS_BOTTOM });
@@ -191,7 +203,7 @@ fn glass(painter: &Painter, corners: [Pos2; 4]) {
     ));
 }
 
-fn glass_rect(painter: &Painter, rect: Rect) {
+pub(super) fn glass_rect(painter: &Painter, rect: Rect) {
     glass(
         painter,
         [
@@ -216,12 +228,12 @@ fn muntins(painter: &Painter, rect: Rect, (across, up): (u32, u32), width: f32) 
     }
 }
 
-fn arrow(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
+pub(super) fn arrow(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
     painter.line_segment([from, to], stroke);
     head(painter, from, to, stroke);
 }
 
-fn head(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
+pub(super) fn head(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
     let d = (to - from).normalized();
     let side = vec2(-d.y, d.x);
     let size = 2.0 + stroke.width;
@@ -258,7 +270,7 @@ fn handle(painter: &Painter, at: Pos2, size: f32) {
 
 /// A door: its casing, then its leaves (ajar when plain and hinged), its
 /// slats when it rolls up, or its glass panels when it slides.
-fn draw_door(painter: &Painter, area: Rect, preset: &Preset) {
+pub(super) fn draw_door(painter: &Painter, area: Rect, preset: &Preset) {
     let hinged = preset.operation == DoorOperation::Hinged;
     let ajar = hinged && !preset.glazed;
     let leaves = preset.leaves.max(1) as f32;
@@ -494,7 +506,7 @@ fn draw_doorway(painter: &Painter, area: Rect, preset: &Preset) {
 // ---------------------------------------------------------------- windows
 
 /// A window: its frame, glass and muntins, how it opens, and its sill.
-fn draw_window(painter: &Painter, area: Rect, preset: &Preset) {
+pub(super) fn draw_window(painter: &Painter, area: Rect, preset: &Preset) {
     let (w, h) = (preset.width, preset.height);
     let t = w.min(h) * 0.09;
     let sill = t * 1.2;
@@ -634,7 +646,7 @@ fn draw_window(painter: &Painter, area: Rect, preset: &Preset) {
 
 /// An opening: a hole in a grey wall, its header dashed over it, and a
 /// ledge when it stands off the floor (a pass-through).
-fn draw_opening(painter: &Painter, area: Rect, preset: &Preset) {
+pub(super) fn draw_opening(painter: &Painter, area: Rect, preset: &Preset) {
     painter.rect_filled(area, 2.0, WALL);
     let room = area.shrink2(vec2(5.0, 0.0)).with_min_y(area.min.y + 6.0);
     let lifted = preset.sill > 0.0;
@@ -701,14 +713,14 @@ fn draw_opening(painter: &Painter, area: Rect, preset: &Preset) {
 
 /// A tiny 3D scene of flat faces and lines, seen from the front right and
 /// a little above, fitted into a picture and drawn back to front.
-struct Scene {
+pub(super) struct Scene {
     pieces: Vec<Piece>,
     /// Toward the eye.
     eye: Vec3,
     /// Toward the light.
     light: Vec3,
     /// Added to every piece's order: later layers draw over earlier ones.
-    layer: f32,
+    pub(super) layer: f32,
     /// When set, the order of the pieces added (instead of their depth),
     /// for things that must stay together, like a tread and its post.
     order: Option<f32>,
@@ -735,7 +747,7 @@ enum Kind {
 impl Scene {
     /// Seen from `eye`'s way, lit from `light`'s (neither need be unit
     /// length).
-    fn new(eye: Vec3, light: Vec3) -> Scene {
+    pub(super) fn new(eye: Vec3, light: Vec3) -> Scene {
         Scene {
             pieces: Vec::new(),
             eye: eye.normalize(),
@@ -752,7 +764,7 @@ impl Scene {
 
     /// A flat face; `inside` is any point inside the solid it bounds, so
     /// it knows which way it faces.
-    fn face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
+    pub(super) fn face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
         // Newell's normal, then turned to face away from `inside`.
         let mut normal = Vec3::ZERO;
         for (i, a) in points.iter().enumerate() {
@@ -779,7 +791,7 @@ impl Scene {
         });
     }
 
-    fn cuboid(&mut self, low: Vec3, high: Vec3, color: Color32) {
+    pub(super) fn cuboid(&mut self, low: Vec3, high: Vec3, color: Color32) {
         let inside = (low + high) / 2.0;
         let at = |x: bool, y: bool, z: bool| {
             Vec3::new(
@@ -809,7 +821,7 @@ impl Scene {
         }
     }
 
-    fn line(&mut self, points: Vec<Vec3>, stroke: Stroke) {
+    pub(super) fn line(&mut self, points: Vec<Vec3>, stroke: Stroke) {
         let middle = points.iter().copied().sum::<Vec3>() / points.len().max(1) as f32;
         let order = self.order_of(middle);
         self.pieces.push(Piece {
@@ -822,7 +834,7 @@ impl Scene {
         });
     }
 
-    fn arrow(&mut self, points: Vec<Vec3>, stroke: Stroke) {
+    pub(super) fn arrow(&mut self, points: Vec<Vec3>, stroke: Stroke) {
         self.line(points, stroke);
         if let Some(Piece {
             kind: Kind::Line { arrow, .. },
@@ -834,7 +846,7 @@ impl Scene {
     }
 
     /// Every piece mirrored left to right (a stair turning the other way).
-    fn mirror(&mut self) {
+    pub(super) fn mirror(&mut self) {
         for piece in &mut self.pieces {
             match &mut piece.kind {
                 Kind::Face { points, normal, .. } => {
@@ -853,7 +865,7 @@ impl Scene {
     }
 
     /// Fitted into `rect`, standing on its bottom, back to front.
-    fn paint(mut self, painter: &Painter, rect: Rect) {
+    pub(super) fn paint(mut self, painter: &Painter, rect: Rect) {
         let eye = self.eye;
         let right = Vec3::Y.cross(eye).normalize();
         let up = eye.cross(right);

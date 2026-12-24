@@ -94,6 +94,7 @@ mod open;
 mod openers;
 mod option_pictures;
 mod people_history;
+mod plan_tool_icons;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -3031,6 +3032,8 @@ mod option_picture_tests;
 mod palette_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_tool_icon_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]
