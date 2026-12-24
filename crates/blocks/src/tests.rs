@@ -74,6 +74,7 @@ fn statement_index(kind: &BlockKind) -> Option<usize> {
         | BlockKind::WhenCutsceneFinished { .. }
         | BlockKind::WhenSplineReached { .. }
         | BlockKind::WhenConnectionFails { .. }
+        | BlockKind::WhenClock { .. }
         | BlockKind::WhenStreamedIn { .. }
         | BlockKind::WhenStateChanged { .. }
         | BlockKind::WhenAnimationEvent { .. }
@@ -1713,6 +1714,22 @@ fn translation_covers_every_event_block() {
         ),
         block(92, BlockKind::WhenConnectionFails { body: quiet(93) }),
         block(
+            104,
+            BlockKind::WhenClock {
+                moment: "Sunset".to_owned(),
+                hour: Expression::Number { value: 18.0 },
+                body: quiet(105),
+            },
+        ),
+        block(
+            106,
+            BlockKind::WhenClock {
+                moment: "Time".to_owned(),
+                hour: Expression::Number { value: 9.5 },
+                body: quiet(107),
+            },
+        ),
+        block(
             98,
             BlockKind::WhenPropertyChanged {
                 target: "Door".to_owned().into(),
@@ -1757,6 +1774,9 @@ fn translation_covers_every_event_block() {
         "RunService.Update:Connect(function(deltaTime)",
         "world.Music.Ended:Connect(function()",
         "world.Intro.Completed:Connect(function()",
+        "local Lighting = game:GetService(\"Lighting\")",
+        "Lighting.Climate.Sunset:Connect(function()",
+        "Lighting.Climate:AtTime(9.5, function()",
         "world.Hero.Animator.StateChanged:Connect(function(state, previous)",
         "world.Hero.Animator.AnimationEvent:Connect(function(name)",
         "    if name == \"Footstep\" then",
@@ -1787,7 +1807,7 @@ fn translation_covers_every_event_block() {
         assert!(source.contains(lua), "missing `{lua}`:\n{source}");
     }
     // Unattached blocks don't run.
-    assert_eq!(source.matches("do return end").count(), 24, "{source}");
+    assert_eq!(source.matches("do return end").count(), 26, "{source}");
 }
 
 #[test]
@@ -2853,6 +2873,22 @@ fn every_block_script() -> BlockScript {
             },
         ),
         block(20, BlockKind::WhenConnectionFails { body: body() }),
+        block(
+            60,
+            BlockKind::WhenClock {
+                moment: "New Season".to_owned(),
+                hour: Expression::Number { value: 18.0 },
+                body: body(),
+            },
+        ),
+        block(
+            61,
+            BlockKind::WhenClock {
+                moment: "Time".to_owned(),
+                hour: Expression::Number { value: 6.25 },
+                body: body(),
+            },
+        ),
         block(
             21,
             BlockKind::WhenSplineReached {
