@@ -116,7 +116,7 @@ The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 TerrainPath.Surface: any
 ```
 
-What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.
+What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.
 
 #### SurfaceMaterialVariant
 
@@ -190,6 +190,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
 
+#### Wear
+
+```luau
+TerrainPath.Wear: number
+```
+
+How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
 #### Dip
 
 ```luau
@@ -228,7 +236,7 @@ Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right
 TerrainPath.MedianBarrier: boolean
 ```
 
-If true, a concrete barrier runs down the road's middle, stopping at junctions. False by default.
+If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 
 #### StreetLights
 

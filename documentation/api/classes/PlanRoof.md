@@ -204,3 +204,5 @@ How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gabl
 PlanRoof.Covering: any
 ```
 
+What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.
+

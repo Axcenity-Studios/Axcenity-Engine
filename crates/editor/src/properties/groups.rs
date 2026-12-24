@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 54] = [
+pub(super) const GROUPS: [(&str, &[&str]); 59] = [
     (
         tr_key("Appearance"),
         &[
@@ -227,12 +227,17 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
             "SoundId",
             "Playing",
             "Volume",
-            "PlaybackSpeed",
             "Looped",
+            "PlaybackSpeed",
             "Spatial",
+            "Outdoors",
             "Position",
             "RollOffMinDistance",
             "RollOffMaxDistance",
+            "RollOffMode",
+            "TimePosition",
+            "TimeLength",
+            "SoundGroup",
         ],
     ),
     (
@@ -461,6 +466,27 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
             "IntensityMax",
         ],
     ),
+    // The SoundService: the world's acoustics, footsteps and weather
+    // sounds (Paul 2026-12-24: one flat Other list).
+    (tr_key("Acoustics"), &["AutoReverb", "Occlusion"]),
+    (tr_key("Footsteps"), &["Footsteps", "FootstepVolume"]),
+    (
+        tr_key("Weather Sounds"),
+        &[
+            "WeatherSounds",
+            "WeatherVolume",
+            "RainVolume",
+            "SnowVolume",
+            "ThunderVolume",
+            "WindVolume",
+        ],
+    ),
+    // A LightProbeVolume's or ReflectionProbe's bake and spacing.
+    (tr_key("Probe"), &["Bake", "Spacing", "BlendDistance"]),
+    (
+        tr_key("Gear"),
+        &["Enabled", "Joint0", "Joint1", "Ratio", "Direction"],
+    ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
     (
         tr_key("Color Correction"),
@@ -494,6 +520,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
             "Intensity",
             "CameraBlur",
             "Size",
+            "Spread",
+            "Dirt",
             "Color",
         ],
     ),
@@ -581,6 +609,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
         tr_key("Light"),
         &[
             "Enabled",
+            "Color",
             "Brightness",
             "Lumens",
             "Range",
@@ -591,6 +620,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
             "Shadows",
             "ShadowStart",
             "SourceRadius",
+            "Locked",
         ],
     ),
     // Where a light or emitter stands when it isn't in a part.
@@ -648,8 +678,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 54] = [
         ],
     ),
     // A VehicleSeat's: how its car drives, then what it's told and shows.
-    // Only a VehicleSeat's panel uses it ([`only_for_vehicle_seats`]):
-    // Torque and Speed are other classes' too.
+    // Only a VehicleSeat's panel shows it: Torque and Speed are other
+    // classes' too.
     (
         tr_key("Driving"),
         &[
@@ -763,6 +793,14 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Clouds" => instance.class() == ClassName::Clouds,
             "Weather" | "Snow" => instance.class() == ClassName::Weather,
             "Outlines" => instance.class() == ClassName::OutlineEffect,
+            "Acoustics" | "Footsteps" | "Weather Sounds" => {
+                instance.class() == ClassName::SoundService
+            }
+            "Probe" => matches!(
+                instance.class(),
+                ClassName::LightProbeVolume | ClassName::ReflectionProbe
+            ),
+            "Gear" => instance.class() == ClassName::GearConstraint,
             "Weathering" => instance.class() == ClassName::Weathering,
             "Season" | "Foliage" => instance.class() == ClassName::Season,
             "Climate" | "Drives" | "Temperature" | "Snow and Melt" | "Leaves" | "Now" => {
@@ -794,6 +832,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 instance.class() != ClassName::ParticleEmitter
                     && !instance.class().is_lens_effect()
                     && instance.class() != ClassName::Atmosphere
+                    && !instance.class().is_light()
             }
             _ => true,
         })
@@ -805,14 +844,15 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 .collect(),
         })
         .collect();
-    let seat = instance.class() == ClassName::VehicleSeat;
+    // Everything no shown section holds: a property named only in other
+    // classes' groups (a gear's Enabled, a probe's BlendDistance) used to
+    // be hidden altogether.
     let other = instance
         .properties()
         .filter(|(name, _)| {
-            !GROUPS
+            !sections
                 .iter()
-                .filter(|(title, _)| seat || !only_for_vehicle_seats(title))
-                .any(|(_, names)| names.contains(name))
+                .any(|section| section.properties.iter().any(|(shown, _)| shown == name))
         })
         .map(|(name, value)| (name, value.clone()))
         .collect();
@@ -864,12 +904,6 @@ fn laid_out(instance: &Instance, layout: &super::labels::Layout) -> Vec<Section>
     });
     sections.retain(|section| !section.properties.is_empty());
     sections
-}
-
-/// Whether a group's names are left in Other for every class but a
-/// VehicleSeat, whose own section it is.
-fn only_for_vehicle_seats(title: &str) -> bool {
-    title == "Driving"
 }
 
 /// The title of the section that holds rare settings.
@@ -939,8 +973,9 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "LightInfluence",
                 "Brightness",
             ],
-            ClassName::Sound => &["RollOffMinDistance", "RollOffMaxDistance", "SoundGroup"],
-            ClassName::Model => &["ModelStreamingMode"],
+            // How it fades, where it's at and what it plays through.
+            ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
+            ClassName::Model => &[],
             // The sky's tints and the viewer's height, and how the height
             // fog thins and where it starts.
             ClassName::Atmosphere => &[
@@ -995,6 +1030,8 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "LeafLitter",
             ],
             ClassName::ClimateSeason => &["DrySpellMinHours", "IntensityMin"],
+            // A light's shadow fine-tuning, and its lock.
+            class if class.is_light() => &["ShadowStart", "SourceRadius", "Locked"],
             // Automatic exposure's fine-tuning, under Exposure's own
             // Advanced fold (the inspector overhaul's reference section).
             ClassName::Lighting => &[
@@ -1027,7 +1064,7 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 /// bloom's while bloom is off, and tone mapping and bloom while
 /// post-processing is off. A range row's second end (MaxExposure, drawn on
 /// MinExposure's row) is always left out.
-pub fn hidden_by(instance: &Instance, name: &str) -> bool {
+pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
@@ -1077,6 +1114,27 @@ pub fn hidden_by(instance: &Instance, name: &str) -> bool {
             | "LitterDecay",
         ) => off("DrivesLeaves"),
         (ClassName::OutlineEffect, "Thickness") => off("Enabled"),
+        // The SoundService's volumes, while what they're for is on.
+        (ClassName::SoundService, "FootstepVolume") => off("Footsteps"),
+        (
+            ClassName::SoundService,
+            "WeatherVolume" | "RainVolume" | "SnowVolume" | "ThunderVolume" | "WindVolume",
+        ) => off("WeatherSounds"),
+        (ClassName::Workspace, "StreamingMinRadius") => off("StreamingEnabled"),
+        // A lamp's strength is its Brightness in artistic light units and
+        // its Lumens in physical ones (Lighting's Light Units).
+        (class, "Brightness" | "Lumens") if class.is_light() => {
+            let physical = world.get(world.lighting()).is_some_and(|lighting| {
+                axcenity_core::photometry::LightUnits::of_lighting(lighting)
+                    == axcenity_core::photometry::LightUnits::Physical
+            });
+            (name == "Lumens") != physical
+        }
+        (class, "ShadowStart") if class.is_light() => off("Shadows"),
+        // Heard the same everywhere: no place, no fading with distance; an
+        // outdoor bed only when it isn't placed.
+        (ClassName::Sound, "Position" | "RollOffMinDistance" | "RollOffMode") => off("Spatial"),
+        (ClassName::Sound, "Outdoors") => !off("Spatial"),
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
@@ -1145,6 +1203,21 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ClimateSeason, "DrySpellMinHours") => tr_key("Dry Spell"),
         (ClassName::ClimateSeason, "IntensityMin") => tr_key("Storm Strength"),
         (ClassName::Weathering, "PeelingPaint") => tr_key("Peeling Paint"),
+        (ClassName::Workspace, "MaxSpawnedDecals") => tr_key("Max Decals"),
+        (ClassName::Workspace, "StreamingMinRadius") => tr_key("Radius"),
+        (ClassName::Model, "ModelStreamingMode") => tr_key("Streaming Mode"),
+        (class, "CustomPhysicalProperties") if class.is_base_part() => tr_key("Custom Physics"),
+        (class, "AssemblyLinearVelocity") if class.is_base_part() => tr_key("Linear Velocity"),
+        (class, "AssemblyAngularVelocity") if class.is_base_part() => tr_key("Angular Velocity"),
+        (ClassName::SoundService, "Footsteps" | "WeatherSounds") => tr_key("Enabled"),
+        (ClassName::SoundService, "FootstepVolume" | "WeatherVolume") => tr_key("Volume"),
+        (ClassName::SoundService, "RainVolume") => tr_key("Rain"),
+        (ClassName::SoundService, "SnowVolume") => tr_key("Snow"),
+        (ClassName::SoundService, "ThunderVolume") => tr_key("Thunder"),
+        (ClassName::SoundService, "WindVolume") => tr_key("Wind"),
+        (ClassName::Sound, "RollOffMinDistance") => tr_key("Fade Distance"),
+        (ClassName::Sound, "RollOffMode") => tr_key("Fade Curve"),
+        (ClassName::Sound, "Outdoors") => tr_key("Outdoor Ambience"),
         (ClassName::DepthOfFieldEffect, "FarIntensity") => tr_key("Far Blur"),
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
         _ => return None,

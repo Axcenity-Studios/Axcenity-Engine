@@ -1542,6 +1542,7 @@ dependencies = [
  "axcenity-physics",
  "axcenity-platform",
  "axcenity-procedural",
+ "axcenity-project",
  "axcenity-script",
  "axcenity-terrain",
  "axcenity-workspace-hack",

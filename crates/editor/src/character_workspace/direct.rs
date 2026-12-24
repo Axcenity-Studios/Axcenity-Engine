@@ -185,6 +185,12 @@ pub struct Direct {
     sight: Option<Arc<Sight>>,
     /// How many times `sight` was made.
     sights: u64,
+    /// The next sight, being made on another thread while only the
+    /// character's motion has moved it ([`CharacterWorkspace::sight`]).
+    looking: Option<std::sync::mpsc::Receiver<(SightKey, Depth, Depth)>>,
+    /// Whether a sight moved only by the motion is made on another thread
+    /// (tests make it at once, so what they see doesn't depend on timing).
+    pub(super) look_aside: bool,
     /// The highlight, and what it was last made for.
     mask: Mask,
     mask_key: Option<MaskKey>,
@@ -210,6 +216,8 @@ impl Default for Direct {
             picked_at: None,
             sight: None,
             sights: 0,
+            looking: None,
+            look_aside: !cfg!(test),
             mask: Mask::default(),
             mask_key: None,
         }
@@ -998,6 +1006,7 @@ fn rest_print(model: &Model) -> u64 {
 }
 
 /// A part the character wears, as drawn this frame.
+#[derive(Clone)]
 struct WornNow {
     model: Arc<Model>,
     posed: Option<Arc<axcenity_assets::Posed>>,
@@ -1034,6 +1043,103 @@ struct SightKey {
     rect: Rect,
     orbit: Orbit,
     parts: Vec<(u64, Option<u64>, [f32; 16], bool)>,
+}
+
+impl SightKey {
+    /// Whether `other` is this view of the same parts, moved only by the
+    /// character's motion (their poses and where they stand).
+    fn moved_only(&self, other: &SightKey) -> bool {
+        self.rect == other.rect
+            && self.orbit == other.orbit
+            && self.parts.len() == other.parts.len()
+            && self
+                .parts
+                .iter()
+                .zip(&other.parts)
+                .all(|(a, b)| a.0 == b.0 && a.3 == b.3)
+    }
+}
+
+/// What a [`Sight`] is made from, owned, so it can be made on another
+/// thread.
+struct Look {
+    made_for: SightKey,
+    view: CameraView,
+    camera: axcenity_render::Camera,
+    /// World units per metre of the body as it stands.
+    per_metre: f32,
+    body: (Arc<Model>, Option<Arc<axcenity_assets::Posed>>, Mat4),
+    worn: Vec<WornNow>,
+}
+
+impl Look {
+    /// The body's depths alone, then the body and what it wears.
+    fn made(self) -> (SightKey, Depth, Depth) {
+        let (model, posed, transform) = &self.body;
+        let mut all = Depth::new(
+            self.view,
+            self.made_for.rect,
+            self.camera.position,
+            self.camera.look_at,
+            self.camera.fov_y_degrees,
+        )
+        .recording();
+        let mut surface = 0;
+        for (index, primitive) in model.primitives.iter().enumerate() {
+            let corners = axcenity_scene::corners_drawn(model, posed.as_deref(), *transform, index);
+            all.add(surface, &corners, &primitive.indices, 0.0);
+            surface += 1;
+        }
+        let skin = all.depths();
+        for part in &self.worn {
+            let slack = if part.map.is_some() {
+                0.0
+            } else {
+                WORN * self.per_metre
+            };
+            for (index, primitive) in part.model.primitives.iter().enumerate() {
+                let corners = axcenity_scene::corners_drawn(
+                    &part.model,
+                    part.posed.as_deref(),
+                    part.transform,
+                    index,
+                );
+                all.add(surface, &corners, &primitive.indices, slack);
+                surface += 1;
+            }
+        }
+        (self.made_for, skin, all)
+    }
+}
+
+impl Direct {
+    /// Keeps a sight just made as the one shown.
+    fn keep_sight(&mut self, made_for: SightKey, skin: Depth, all: Depth) -> Arc<Sight> {
+        self.sights += 1;
+        let sight = Arc::new(Sight {
+            made_for,
+            stamp: self.sights,
+            skin,
+            all,
+        });
+        self.sight = Some(Arc::clone(&sight));
+        sight
+    }
+
+    /// Takes in the sight made on another thread, once it's done.
+    fn take_looked(&mut self) {
+        let Some(looking) = &self.looking else {
+            return;
+        };
+        match looking.try_recv() {
+            Ok((made_for, skin, all)) => {
+                self.looking = None;
+                self.keep_sight(made_for, skin, all);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.looking = None,
+        }
+    }
 }
 
 /// What tells one pose of a model from another: its joints and how far it
@@ -1771,7 +1877,19 @@ impl CharacterWorkspace {
 
     /// After the frame's pose: what's under the pointer, the selected
     /// feature's handles, and the overlay drawn over the preview in `rect`.
-    pub(super) fn direct_paint(&mut self, ui: &egui::Ui, rect: Rect, looking: bool) {
+    /// While the user moves the camera (`camera_moving`: turned, panned or
+    /// zoomed; a focus's short glide isn't counted), the highlight and the
+    /// handles step aside and come back once it stops: each new view of the
+    /// character costs 10 to 25 ms to look at, which every frame of a turn
+    /// made moving round the character slow (Paul, 2026-12-23), and a
+    /// highlight under a pointer that isn't pointing says nothing.
+    pub(super) fn direct_paint(
+        &mut self,
+        ui: &egui::Ui,
+        rect: Rect,
+        looking: bool,
+        camera_moving: bool,
+    ) {
         let camera = self.orbit.camera();
         let view = CameraView::new(camera, rect.width() / rect.height().max(1.0));
         self.direct.view = Some(view);
@@ -1781,6 +1899,10 @@ impl CharacterWorkspace {
         self.direct.mask.hide();
         if !self.direct.on || looking {
             self.direct.forget_hover();
+            self.direct.hovered_handle = None;
+            return;
+        }
+        if camera_moving {
             self.direct.hovered_handle = None;
             return;
         }
@@ -1801,7 +1923,7 @@ impl CharacterWorkspace {
         let mut seeing: Option<(Vec<WornNow>, Arc<Sight>)> = None;
         if self.selection.feature.is_some() {
             let worn = self.worn_now(body, &model);
-            let sight = self.sight(&model, posed.as_deref(), transform, view, rect, &worn);
+            let sight = self.sight(&model, posed.as_ref(), transform, view, rect, &worn);
             seeing = Some((worn, sight));
         }
         let tolerance = HIDDEN
@@ -1984,7 +2106,7 @@ impl CharacterWorkspace {
                 Some(seeing) => seeing,
                 None => {
                     let worn = self.worn_now(body, &model);
-                    let sight = self.sight(&model, posed.as_deref(), transform, view, rect, &worn);
+                    let sight = self.sight(&model, posed.as_ref(), transform, view, rect, &worn);
                     (worn, sight)
                 }
             };
@@ -2090,10 +2212,16 @@ impl CharacterWorkspace {
     /// The last one made is handed back while the view, the poses and
     /// what's worn are the same. A part that carries the weights of the
     /// skin under it counts where it is; any other, [`WORN`] farther.
+    ///
+    /// When only the character's motion moved it (the idle sway moves the
+    /// pose every frame), the last one is handed back while the next is
+    /// made on another thread, and taken in once it's done: making it
+    /// costs 10 to 25 ms with clothes and hair on, which every frame was
+    /// the studio's frame rate halved (Paul, 2026-12-23).
     fn sight(
         &mut self,
-        model: &Model,
-        posed: Option<&axcenity_assets::Posed>,
+        model: &Arc<Model>,
+        posed: Option<&Arc<axcenity_assets::Posed>>,
         transform: Mat4,
         view: CameraView,
         rect: Rect,
@@ -2105,7 +2233,7 @@ impl CharacterWorkspace {
                 .map(pose_print);
             (model.key(), pose, at.to_cols_array(), carries)
         };
-        let mut parts = vec![part(model, posed, transform, true)];
+        let mut parts = vec![part(model, posed.map(|p| &**p), transform, true)];
         parts.extend(worn.iter().map(|worn| {
             part(
                 &worn.model,
@@ -2119,55 +2247,43 @@ impl CharacterWorkspace {
             orbit: self.orbit,
             parts,
         };
-        if let Some(sight) = &self.direct.sight
-            && sight.made_for == made_for
-        {
-            return Arc::clone(sight);
-        }
+        self.direct.take_looked();
         let camera = self.orbit.camera();
         let per_metre = axcenity_scene::fitted_per_metre(model).unwrap_or(1.0)
             * transform.transform_vector3(Vec3::X).length();
-        let mut all = Depth::new(
+        let look = Look {
+            made_for,
             view,
-            rect,
-            camera.position,
-            camera.look_at,
-            camera.fov_y_degrees,
-        )
-        .recording();
-        let mut surface = 0;
-        for (index, primitive) in model.primitives.iter().enumerate() {
-            let corners = axcenity_scene::corners_drawn(model, posed, transform, index);
-            all.add(surface, &corners, &primitive.indices, 0.0);
-            surface += 1;
-        }
-        let skin = all.depths();
-        for part in worn {
-            let slack = if part.map.is_some() {
-                0.0
-            } else {
-                WORN * per_metre
-            };
-            for (index, primitive) in part.model.primitives.iter().enumerate() {
-                let corners = axcenity_scene::corners_drawn(
-                    &part.model,
-                    part.posed.as_deref(),
-                    part.transform,
-                    index,
-                );
-                all.add(surface, &corners, &primitive.indices, slack);
-                surface += 1;
+            camera,
+            per_metre,
+            body: (Arc::clone(model), posed.cloned(), transform),
+            worn: worn.to_vec(),
+        };
+        if let Some(sight) = &self.direct.sight {
+            if sight.made_for == look.made_for {
+                return Arc::clone(sight);
+            }
+            if self.direct.look_aside && sight.made_for.moved_only(&look.made_for) {
+                let sight = Arc::clone(sight);
+                if self.direct.looking.is_none() {
+                    let (send, receive) = std::sync::mpsc::channel();
+                    let spawned = std::thread::Builder::new()
+                        .name("character studio sight".to_owned())
+                        .spawn(move || {
+                            let _ = send.send(look.made());
+                        });
+                    if spawned.is_ok() {
+                        self.direct.looking = Some(receive);
+                    }
+                }
+                return sight;
             }
         }
-        self.direct.sights += 1;
-        let sight = Arc::new(Sight {
-            made_for,
-            stamp: self.direct.sights,
-            skin,
-            all,
-        });
-        self.direct.sight = Some(Arc::clone(&sight));
-        sight
+        // Anything else changed (the camera, the view's size, what's
+        // worn): made now, and one on its way for the old view is let go.
+        self.direct.looking = None;
+        let (made_for, skin, all) = look.made();
+        self.direct.keep_sight(made_for, skin, all)
     }
 
     /// The feature `ray` meets on the character: the skin's; on a worn
