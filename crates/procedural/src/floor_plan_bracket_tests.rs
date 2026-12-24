@@ -218,12 +218,32 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         } else {
             center.x
         };
-        // Its front just out past the gable's edge (the rake boards'
-        // face), the rest of it back under the boards.
+        // Its front just behind the rake boards' face (0.15 out past the
+        // gable's edge), the rest of it back under the boards.
         assert!(
-            ((out - (-1.5 - 0.05 + 0.225)).abs() < 1e-3)
-                || ((out - (21.5 + 0.05 - 0.225)).abs() < 1e-3),
+            ((out - (-1.5 - 0.13 + 0.225)).abs() < 1e-3)
+                || ((out - (21.5 + 0.13 - 0.225)).abs() < 1e-3),
             "{center}"
+        );
+        // Checked against the boards themselves: in front of the accent
+        // only by their drip lip (0.2 out), not by the accent's depth.
+        let front = if out < 10.0 { out - 0.225 } else { out + 0.225 };
+        let boards_out = made
+            .iter()
+            .filter(|(n, ..)| n == "Rake")
+            .map(|(_, c, s, _)| {
+                let (c, s) = if (center.x - 10.0).abs() < 1e-3 {
+                    (c.z, s.z)
+                } else {
+                    (c.x, s.x)
+                };
+                if out < 10.0 { c - s / 2.0 } else { c + s / 2.0 }
+            })
+            .min_by(|a, b| (a - front).abs().total_cmp(&(b - front).abs()))
+            .unwrap();
+        assert!(
+            ((boards_out - front).abs() - 0.07).abs() < 1e-3,
+            "boards {boards_out} front {front}"
         );
     }
     // The ridge is 10.5 in from the eaves' foot (the walls' outer faces,

@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "editor"
 title = "Gable peak ornaments sit between the rake boards"
-details = "A floor plan roof's gable peak model now sits back under the rake boards, with only its front showing past them, as a real ornament fixed between the bargeboards does. Before, a deep one stood out in front of the gable, which showed from the side."
+details = "A floor plan roof's gable peak model now sits in the rake boards' plane, its front flush with their face and the rest back under them, as a real ornament fixed between the bargeboards does. Before, a deep one stood out in front of the gable, which showed from the side."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []
