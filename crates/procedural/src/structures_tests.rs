@@ -675,8 +675,26 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
                     // And, but on the open apron, at the ground (as near
                     // as the ground's own drawing differs from this
                     // reading), so the soil meets the walls with no step
-                    // and looking slantwise into the hole finds nothing.
+                    // and looking slantwise into the hole finds nothing:
+                    // no lower than the lowest of the cell's corners off
+                    // the apron, which the cells round it are drawn to
+                    // (a corner on the apron is lowered to the bed).
                     let open = cover_at(&aprons, x, z).is_some();
+                    let rim = [(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (2.0, 2.0)]
+                        .iter()
+                        .map(|&(a, b)| (x0 + a, z0 + b))
+                        .filter(|&(a, b)| cover_at(&aprons, a, b).is_none())
+                        .map(|(a, b)| {
+                            let y =
+                                crate::paths::solid_ground_y(&placement, data, a as f32, b as f32);
+                            f64::from(y.unwrap())
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let ground = if rim.is_finite() {
+                        rim.max(ground)
+                    } else {
+                        ground
+                    };
                     if cover_at(&culvert, x, z).is_none_or(|y| !open && y < ground - HOLE_STEP) {
                         gaps.push((x.round(), z.round()));
                     }

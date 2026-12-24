@@ -678,13 +678,37 @@ fn backfill(
         }
     };
     for cell in cells {
-        let Some(heights) = cell
+        let Some(mut heights) = cell
             .iter()
             .map(|&p| ground(p).map(|y| y - BACKFILL_ON_HOLES))
             .collect::<Option<Vec<f64>>>()
         else {
             continue;
         };
+        // A corner on the apron was lowered to the bed: the soil outside
+        // the wall carries on from the cell's corners outside instead,
+        // rather than sloping down to the bed under the wall and leaving
+        // a trench beside it.
+        let on_apron: Vec<bool> = cell.iter().map(|&p| inside(&outline, p)).collect();
+        if on_apron.iter().all(|&a| a) {
+            continue;
+        }
+        let before = heights.clone();
+        for k in 0..4 {
+            if !on_apron[k] {
+                continue;
+            }
+            let (next, back, across) = ((k + 1) % 4, (k + 3) % 4, (k + 2) % 4);
+            heights[k] = match (on_apron[next], on_apron[back], on_apron[across]) {
+                // Carrying the cell's slope on over the corner (but not
+                // under the corners either side).
+                (false, false, false) => (before[next] + before[back] - before[across])
+                    .max(before[next].min(before[back])),
+                (false, _, _) => before[next],
+                (_, false, _) => before[back],
+                _ => before[across],
+            };
+        }
         // Bilinear between the corners (in order round the cell).
         let point = |u: f64, v: f64| {
             let flat = cell[0] * ((1.0 - u) * (1.0 - v))
