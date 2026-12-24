@@ -102,6 +102,11 @@ const LOUDNESS: f32 = 0.56;
 const RAIN_HISS: f32 = 0.11;
 const RAIN_BODY: f32 = 0.022;
 const RAIN_DROPS: f32 = 0.26;
+/// How loud rain on glass is out of doors (a soft patter on the pane) and
+/// heard from inside the room (fuller; Paul, 2026-12-24: the fuller one
+/// "a bit loud", but right "on interior windows").
+const GLASS_OUTDOORS: f32 = 0.8;
+const GLASS_INSIDE: f32 = 1.1;
 /// How loud the recordings of rain on hard ground, metal, glass, wood and
 /// water play (`assets/sounds/rain/`, each matched to -28 dB).
 const RAIN_BEDS: f32 = 1.2;
@@ -344,7 +349,7 @@ const DROP_SOUNDS: [DropSound; 7] = [
         hiss_tone: 1.0,
         hiss: 0.6,
     },
-    // Metal: a shed's metal roof, a dense damped patter.
+    // Metal: a garden shed's tin roof.
     DropSound {
         bed: 1.4,
         tick: 0.0,
@@ -353,7 +358,7 @@ const DROP_SOUNDS: [DropSound; 7] = [
         hiss_tone: 1.0,
         hiss: 0.5,
     },
-    // Glass: drops tapping a window.
+    // Glass: soft rain on a window (and from inside, GLASS_INSIDE).
     DropSound {
         bed: 1.4,
         tick: 0.0,
@@ -437,6 +442,7 @@ pub(crate) struct WeatherSynth {
     /// (frames).
     beds: Option<&'static RainBeds>,
     bed_at: [f64; RainSurface::ALL.len()],
+    glass_inside_at: f64,
     claps: [Option<Clap>; MOST_CLAPS],
 }
 
@@ -462,6 +468,7 @@ impl WeatherSynth {
             bed_at: std::array::from_fn(|index| {
                 (seed as f64 * 0.37 + index as f64 * 7_919.0) % 44_100.0
             }),
+            glass_inside_at: 0.0,
             claps: [None; MOST_CLAPS],
         }
     }
@@ -585,9 +592,22 @@ impl Sound for WeatherSynth {
             self.beds = RainBeds::ready();
         }
         let bed_level = RAIN_BEDS * rain.powf(0.8) * rain_up;
+        // Rain tapping a window is loudest heard from inside by it; out of
+        // doors it's one sound among many.
+        // Out of doors a soft patter, from inside the room a fuller beat on
+        // the pane, crossing over (as loud either way) as the outdoors
+        // closes off.
+        let shut_in = (1.0 - self.open).clamp(0.0, 1.0);
         let bed_gains = RainSurface::ALL.map(|surface| {
-            DROP_SOUNDS[surface.index()].bed * surfaces.0[surface.index()] * bed_level
+            let mut gain =
+                DROP_SOUNDS[surface.index()].bed * surfaces.0[surface.index()] * bed_level;
+            if surface == RainSurface::Glass {
+                gain *= GLASS_OUTDOORS * (1.0 - shut_in).sqrt();
+            }
+            gain
         });
+        let glass_inside =
+            surfaces.0[RainSurface::Glass.index()] * bed_level * GLASS_INSIDE * shut_in.sqrt();
         let drop_level = RAIN_DROPS * rain.powf(0.4) * rain_up;
         let drops_high = pole(1200.0, dt);
         let drops_low = pole(DROPS_TO, dt);
@@ -665,6 +685,14 @@ impl Sound for WeatherSynth {
                         beds[1] += heard.right * gain;
                     }
                     *at = bed.on(*at, (bed.rate * dt) as f64);
+                }
+                if let Some(bed) = recorded.glass_inside() {
+                    if glass_inside > 0.0 {
+                        let heard = bed.at(self.glass_inside_at);
+                        beds[0] += heard.left * glass_inside;
+                        beds[1] += heard.right * glass_inside;
+                    }
+                    self.glass_inside_at = bed.on(self.glass_inside_at, (bed.rate * dt) as f64);
                 }
             }
 
@@ -805,12 +833,19 @@ mod tests {
 
     /// Three seconds of steady rain all on `surface`, the left ear.
     fn rain_on(surface: RainSurface) -> Vec<f32> {
+        rain_heard(surface, 1.0)
+    }
+
+    /// The same, `open` to the outdoors (1) or shut in (0).
+    fn rain_heard(surface: RainSurface, open: f32) -> Vec<f32> {
         let (mut synth, control) = synth();
         control.params.set(WeatherLayers {
             rain: 0.7,
             surfaces: RainMix::only(surface),
             ..WeatherLayers::default()
         });
+        control.params.set_heard(open, 0.0);
+        synth.open = open;
         let info = kira::info::MockInfoBuilder::new().build();
         let mut block = [Frame::ZERO; 128];
         let mut left = Vec::new();
@@ -874,7 +909,12 @@ mod tests {
         let (_, _, [water_low, water_mid, water_high]) = of(RainSurface::Water);
         let (_, soft, _) = of(RainSurface::Soft);
         assert!(wood_low > hard_low * 2.0, "wood knocks low");
-        assert!(glass_low > hard_low * 2.0, "glass taps low");
+        let (_, glass, _) = of(RainSurface::Glass);
+        assert!(glass_low > hard_low * 1.5, "glass taps low");
+        assert!(
+            glass < hard * 0.75,
+            "a soft patter on glass out of doors: {glass}"
+        );
         assert!(
             metal_mid > hard_mid * 1.2 && metal_high < hard_high,
             "metal patters"
@@ -891,6 +931,19 @@ mod tests {
         for (surface, loud, _) in heard {
             assert!(loud < hard * 1.6, "{surface:?} no louder than half again");
         }
+    }
+
+    /// Paul (2026-12-24): the fuller rain on glass is right "on interior
+    /// windows", a softer one out of doors.
+    #[test]
+    fn rain_on_a_window_is_fuller_from_inside_the_room() {
+        let ratio = |open: f32| {
+            rms(&rain_heard(RainSurface::Glass, open)) / rms(&rain_heard(RainSurface::Hard, open))
+        };
+        let (outdoors, inside) = (ratio(1.0), ratio(0.0));
+        eprintln!("glass over hard: outdoors {outdoors}, inside {inside}");
+        assert!(outdoors < 0.75, "soft out of doors: {outdoors}");
+        assert!(inside > outdoors * 1.4, "fuller from inside: {inside}");
     }
 
     #[test]

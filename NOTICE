@@ -466,7 +466,11 @@ Freesound recording's high-quality preview, high-passed, made to loop,
 matched in loudness and encoded as Ogg Vorbis (build.sh);
 assets/sounds/rain/sources.json has each one's stretch and changes.
 
-- glass.ogg: "rain against window 2" by bastipictures
+- glass.ogg: "Gentle Rain from Window.wav" by YostPeter
+  (https://freesound.org/people/YostPeter/sounds/523405/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- glass_inside.ogg: "rain against window 2" by bastipictures
   (https://freesound.org/people/bastipictures/sounds/243781/). Licence:
   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 
@@ -474,8 +478,8 @@ assets/sounds/rain/sources.json has each one's stretch and changes.
   (https://freesound.org/people/timothyd4y/sounds/527498/). Licence: CC0 1.0
   (https://creativecommons.org/publicdomain/zero/1.0/).
 
-- metal.ogg: "Pluie toit appenti" by nicotep
-  (https://freesound.org/people/nicotep/sounds/725817/). Licence: CC0 1.0
+- metal.ogg: "Indoors_Shed_RainOnTinRoof_01.wav" by MrFossy
+  (https://freesound.org/people/MrFossy/sounds/521773/). Licence: CC0 1.0
   (https://creativecommons.org/publicdomain/zero/1.0/).
 
 - water.ogg: "180723 Rain, on water lake, modulating light to med, cottage

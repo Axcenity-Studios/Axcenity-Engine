@@ -71,9 +71,17 @@ static FILES: [(RainSurface, &[u8]); 5] = [
     ),
 ];
 
+/// Rain beating on a window heard from inside the room: fuller than the
+/// soft patter heard on glass out of doors (Paul, 2026-12-24).
+static GLASS_INSIDE: &[u8] = include_bytes!("../../../assets/sounds/rain/glass_inside.ogg");
+
 /// Each surface's bed, in [`RainSurface::ALL`]'s order (none for leaves
-/// and soft ground, whose drops the synth makes).
-pub(crate) struct RainBeds([Option<Bed>; RainSurface::ALL.len()]);
+/// and soft ground, whose drops the synth makes), and glass heard from
+/// inside.
+pub(crate) struct RainBeds {
+    beds: [Option<Bed>; RainSurface::ALL.len()],
+    glass_inside: Option<Bed>,
+}
 
 static BEDS: OnceLock<RainBeds> = OnceLock::new();
 
@@ -109,33 +117,53 @@ impl RainBeds {
     fn decode() -> Self {
         let mut beds = [const { None }; RainSurface::ALL.len()];
         for (surface, bytes) in &FILES {
-            match StaticSoundData::from_cursor(Cursor::new(*bytes)) {
-                Ok(data) if !data.frames.is_empty() => {
-                    let sample = |value: f32| (value.clamp(-1.0, 1.0) * 32_767.0).round() as i16;
-                    beds[surface.index()] = Some(Bed {
-                        frames: data
-                            .frames
-                            .iter()
-                            .map(|frame| [sample(frame.left), sample(frame.right)])
-                            .collect(),
-                        rate: data.sample_rate as f32,
-                    });
-                }
-                Ok(_) => eprintln!("axcenity-audio: the rain bed for {surface:?} is empty"),
-                Err(err) => eprintln!("axcenity-audio: the rain bed for {surface:?}: {err}"),
-            }
+            beds[surface.index()] = decode_bed(&format!("{surface:?}"), bytes);
         }
-        Self(beds)
+        Self {
+            beds,
+            glass_inside: decode_bed("glass inside", GLASS_INSIDE),
+        }
     }
 
     pub(crate) fn of(&self, surface: RainSurface) -> Option<&Bed> {
-        self.0[surface.index()].as_ref()
+        self.beds[surface.index()].as_ref()
+    }
+
+    /// Rain on a window heard from inside the room.
+    pub(crate) fn glass_inside(&self) -> Option<&Bed> {
+        self.glass_inside.as_ref()
     }
 
     /// Whether `surface` is heard through a recording.
     #[cfg(test)]
     pub(crate) fn has(&self, surface: RainSurface) -> bool {
         self.of(surface).is_some()
+    }
+}
+
+/// One file's frames as a [`Bed`], or `None` (said on stderr) if it
+/// won't decode.
+fn decode_bed(name: &str, bytes: &'static [u8]) -> Option<Bed> {
+    match StaticSoundData::from_cursor(Cursor::new(bytes)) {
+        Ok(data) if !data.frames.is_empty() => {
+            let sample = |value: f32| (value.clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+            Some(Bed {
+                frames: data
+                    .frames
+                    .iter()
+                    .map(|frame| [sample(frame.left), sample(frame.right)])
+                    .collect(),
+                rate: data.sample_rate as f32,
+            })
+        }
+        Ok(_) => {
+            eprintln!("axcenity-audio: the rain bed {name} is empty");
+            None
+        }
+        Err(err) => {
+            eprintln!("axcenity-audio: the rain bed {name}: {err}");
+            None
+        }
     }
 }
 
@@ -146,17 +174,22 @@ mod tests {
     #[test]
     fn every_bed_is_built_in_and_loops_without_a_click() {
         let beds = RainBeds::wait();
-        for surface in [
+        let mut each: Vec<(String, Option<&Bed>)> = [
             RainSurface::Hard,
             RainSurface::Metal,
             RainSurface::Glass,
             RainSurface::Wood,
             RainSurface::Water,
-        ] {
-            let bed = beds.of(surface).unwrap_or_else(|| panic!("{surface:?}"));
-            assert_eq!(bed.rate, 44_100.0, "{surface:?}");
+        ]
+        .into_iter()
+        .map(|surface| (format!("{surface:?}"), beds.of(surface)))
+        .collect();
+        each.push(("glass inside".to_owned(), beds.glass_inside()));
+        for (surface, bed) in each {
+            let bed = bed.unwrap_or_else(|| panic!("{surface}"));
+            assert_eq!(bed.rate, 44_100.0, "{surface}");
             let frames = &bed.frames;
-            assert!(frames.len() > 44_100 * 20, "{surface:?} at least 20 s");
+            assert!(frames.len() > 44_100 * 20, "{surface} at least 20 s");
             // The step from the last frame to the first is no bigger than
             // the bed's own steps.
             let step = |a: [i16; 2], b: [i16; 2]| (a[0] as i32 - b[0] as i32).abs();
@@ -164,7 +197,7 @@ mod tests {
             steps.sort_unstable();
             let typical = steps[steps.len() * 99 / 100];
             let seam = step(frames[frames.len() - 1], frames[0]);
-            assert!(seam <= typical, "{surface:?} seam {seam} vs {typical}");
+            assert!(seam <= typical, "{surface} seam {seam} vs {typical}");
         }
         assert!(!beds.has(RainSurface::Leaves) && !beds.has(RainSurface::Soft));
     }

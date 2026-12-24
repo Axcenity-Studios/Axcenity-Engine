@@ -45,8 +45,11 @@ bed() {
 
 P=https://cdn.freesound.org/previews
 # Each recording's Freesound page is in sources.json.
+# Encoding again gives different bytes for the same sound: rebuild only
+# the beds you change, and commit only those.
 bed hard "$P/527/527498_288104-hq.mp3" 0 25 120
-bed metal "$P/725/725817_7529214-hq.mp3" 45 30 120
-bed glass "$P/243/243781_997601-hq.mp3" 0 30 200
+bed metal "$P/521/521773_129727-hq.mp3" 60 30 120
+bed glass "$P/523/523405_8448725-hq.mp3" 100 30 200
+bed glass_inside "$P/243/243781_997601-hq.mp3" 0 30 200
 bed wood "$P/870/870825_18412227-hq.mp3" 76 30 120
 bed water "$P/572/572429_97550-hq.mp3" 190 30 120

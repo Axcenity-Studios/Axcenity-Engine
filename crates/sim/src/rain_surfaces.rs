@@ -36,6 +36,15 @@ const ROOF: f32 = 6.0;
 const OVERHEAD: f32 = 0.5;
 /// The most things a ray passes (characters) before giving up.
 const MOST_PASSED: usize = 4;
+/// Under a roof, rays out level from the listener's ears find windows
+/// the rain beats on (Paul, 2026-12-24: rain on glass "could work on
+/// interior windows"): this many, all round, so far (units), a couple a
+/// frame.
+pub const WINDOWS: usize = 8;
+const WINDOW_REACH: f32 = 10.0;
+const WINDOWS_PER_FRAME: usize = 2;
+/// A window near the listener counts as this many spots underfoot.
+const WINDOW: f32 = 2.0;
 
 /// What each spot's ray last found, as how much it counts and on what.
 #[derive(Debug, Default)]
@@ -43,6 +52,9 @@ pub struct RainSurfaces {
     found: [Option<(RainSurface, f32)>; SAMPLES],
     seen: [bool; SAMPLES],
     next: usize,
+    /// Each window ray's last find: how much a wet pane it met counts.
+    windows: [f32; WINDOWS],
+    next_window: usize,
     water: WaterCache,
     /// Rays cast in the last [`step`](Self::step).
     rays: usize,
@@ -66,10 +78,23 @@ impl RainSurfaces {
             self.seen[spot] = true;
             self.rays += 1;
         }
+        // Under a roof, the windows round about too.
+        let sheltered = matches!(self.found[0], Some((_, weight)) if weight > 1.0);
+        if sheltered {
+            for _ in 0..WINDOWS_PER_FRAME {
+                let ray = self.next_window;
+                self.next_window = (ray + 1) % WINDOWS;
+                self.windows[ray] = window(world, assets, listener, ray);
+                self.rays += 2;
+            }
+        } else {
+            self.windows = [0.0; WINDOWS];
+        }
         let mut weights = [0.0f32; 7];
         for (surface, weight) in self.found.iter().flatten() {
             weights[surface.index()] += weight;
         }
+        weights[RainSurface::Glass.index()] += self.windows.iter().sum::<f32>();
         RainMix::from_weights(weights)
     }
 
@@ -154,6 +179,50 @@ impl RainSurfaces {
         }
         RainSurface::of_footstep(axcenity_terrain::surfaces::part_surface(world, part))
     }
+}
+
+/// How much the window ray `index` (level from the listener's ears, one
+/// of [`WINDOWS`] all round) counts: a glass pane within [`WINDOW_REACH`]
+/// with open sky over its far side, so the rain beats on it, by how near
+/// it is; else 0.
+fn window(world: &World, assets: &Assets, listener: Vector3, index: usize) -> f32 {
+    let angle = std::f32::consts::TAU * index as f32 / WINDOWS as f32;
+    let way = Vector3::new(angle.cos(), 0.0, angle.sin());
+    let params = QueryParams {
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    let Some(hit) = axcenity_physics::raycast(
+        world,
+        assets,
+        listener,
+        Vector3::new(way.x * WINDOW_REACH, 0.0, way.z * WINDOW_REACH),
+        &params,
+    ) else {
+        return 0.0;
+    };
+    let glass = world.get(hit.instance).is_some_and(|part| {
+        matches!(
+            part.property("Material"),
+            Some(Value::Material(Material::Glass | Material::Ice))
+        )
+    });
+    if !glass {
+        return 0.0;
+    }
+    // Just past the pane, out in the rain: nothing over it.
+    let beyond = Vector3::new(
+        hit.position.x + way.x * 0.5,
+        hit.position.y,
+        hit.position.z + way.z * 0.5,
+    );
+    let up = Vector3::new(0.0, ABOVE, 0.0);
+    if axcenity_physics::raycast(world, assets, beyond, up, &params).is_some() {
+        return 0.0;
+    }
+    let [dx, dz] = [hit.position.x - listener.x, hit.position.z - listener.z];
+    let away = (dx * dx + dz * dz).sqrt();
+    WINDOW / (1.0 + (away / NEAR).powi(2))
 }
 
 /// Where spot `index` is from the listener, along the ground (X and Z): 0
