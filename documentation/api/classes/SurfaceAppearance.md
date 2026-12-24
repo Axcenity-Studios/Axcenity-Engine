@@ -92,7 +92,7 @@ The opacity map's file (read from OpacityChannel): the surface is cut out where 
 SurfaceAppearance.SpecularMap: string
 ```
 
-How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.
+How strongly non-metal parts shine, for older materials: mid gray is the usual. Empty for none.
 
 #### HeightMap
 
@@ -108,7 +108,7 @@ How high each point of the surface stands (light is high, read from its red), dr
 SurfaceAppearance.DetailMap: string
 ```
 
-A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
+A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibers, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid gray changes nothing), green the normal's Y, blue smoothness (mid gray changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
 
 #### NormalStrength
 
@@ -204,7 +204,7 @@ Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surfac
 SurfaceAppearance.ClearCoat: number
 ```
 
-A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the color, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
 
 #### ClearCoatRoughness
 

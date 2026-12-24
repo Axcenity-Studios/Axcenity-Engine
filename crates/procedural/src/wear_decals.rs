@@ -12,10 +12,14 @@
 
 // The drawing loops go pixel by pixel through several layers of the same
 // size at once (colour, depth, a noise field), so they index by pixel.
+mod bank;
 #[allow(clippy::needless_range_loop)]
 mod canvas;
 #[allow(clippy::needless_range_loop)]
 mod cracks;
+#[allow(clippy::needless_range_loop)]
+mod curb_foot;
+mod leaf_cards;
 #[allow(clippy::needless_range_loop)]
 mod litter;
 #[allow(clippy::needless_range_loop)]
@@ -27,8 +31,11 @@ mod shapes;
 use axcenity_core::{Color3, Value, Vector3};
 use glam::{Mat3, Quat, Vec3};
 
+pub use bank::{BankLevel, WearMesh};
 use canvas::Canvas;
 pub use canvas::{GroundKind, GroundPacking, GroundPhoto, Grounds, WearMaps};
+pub use curb_foot::{CURB_FOOT_COLOR, CURB_FOOT_NORMAL, CURB_FOOT_ROUGHNESS, curb_foot_maps};
+pub use leaf_cards::{LEAF_CARD_COLOR, LEAF_CARD_NORMAL, leaf_card_maps};
 
 use crate::orientation_from_rotation;
 use crate::rng::Rng;
@@ -103,6 +110,9 @@ pub struct WearDecalFiles {
     pub roughness: String,
     /// Height in red, light at the surface (`HeightMap`).
     pub height: String,
+    /// The bank of dirt heaped against the curb, a model (a MeshPart's
+    /// `MeshId`, [`WearDecal::props`]), for those that have one.
+    pub bank: Option<String>,
 }
 
 impl WearDecalFiles {
@@ -254,15 +264,15 @@ impl WearDecal {
                  edges. Set its Color to tint it."
             }
             WearDecal::YellowLine => {
-                "A 4 m yellow centre line, single or double, cracked and peeling off the \
+                "A 4 m yellow center line, single or double, cracked and peeling off the \
                  road."
             }
             WearDecal::Crosswalk => "Crosswalk bars over 3 m of road, faded where the wheels run.",
             WearDecal::SkidMarks => {
-                "Heavy skid marks 6 m long along the decal's width, two tyres 1.55 m apart, \
+                "Heavy skid marks 6 m long along the decal's width, two tires 1.55 m apart, \
                  swerving, with their tread."
             }
-            WearDecal::Burnout => "Overlapping burnout loops of tyre rubber, 4 m across.",
+            WearDecal::Burnout => "Overlapping burnout loops of tire rubber, 4 m across.",
             WearDecal::OilStain => {
                 "An oil leak about 1.8 m across, dark and soaked in, with a rainbow sheen \
                  where it's fresh and drips round it."
@@ -271,7 +281,7 @@ impl WearDecal {
                 "Sand and gravel washed or blown onto the road in a drift 2.5 m across."
             }
             WearDecal::VehicleDebris => {
-                "Debris from a crash or a truck, 2.5 m across: shreds of tyre tread, \
+                "Debris from a crash or a truck, 2.5 m across: shreds of tire tread, \
                  broken glass and plastic, grit."
             }
             WearDecal::CurbGravel => {
@@ -303,6 +313,7 @@ impl WearDecal {
             normal: path("normal.jpg"),
             roughness: path("roughness.jpg"),
             height: path("height.jpg"),
+            bank: self.has_bank().then(|| path("bank.glb")),
         }
     }
 
@@ -389,6 +400,18 @@ impl WearDecal {
         )
     }
 
+    /// Whether it heaps a real bank of dirt against the curb, a mesh
+    /// under its 3D pieces ([`WearMaps::bank`]).
+    pub fn has_bank(self) -> bool {
+        self == WearDecal::CurbLeaves
+    }
+
+    /// Whether it darkens the foot of the curb behind it with a damp band
+    /// ([`curb_foot`]).
+    pub fn has_curb_foot(self) -> bool {
+        self == WearDecal::CurbLeaves
+    }
+
     /// Whether its width is meant to run along a road or a path (so it
     /// shouldn't be turned at random): lines, crosswalks, tracks, curbs
     /// and trails.
@@ -412,6 +435,66 @@ impl WearDecal {
     pub fn box_depth(self) -> f32 {
         let [width, height] = self.size();
         (width.max(height) * 0.35).clamp(1.0, 4.0)
+    }
+
+    /// The 3D pieces laid over it, where a flat picture can't stand up off
+    /// the ground: the bank of silt heaped against the curb (its look's
+    /// own mesh, [`WearDecalFiles::bank`]) and fallen leaves on it (the
+    /// ground plants' leaf litter and twigs, `assets/plants/`). The decal
+    /// does the stain and the flat leaves, these the height. Empty for
+    /// most kinds. The same `seed` and `scale` give the same pieces.
+    pub fn props(self, seed: u32, scale: f32) -> Vec<WearProp> {
+        if self != WearDecal::CurbLeaves {
+            return Vec::new();
+        }
+        let mut rng = Rng::new(u64::from(seed) ^ 0x1eaf, 0);
+        let [length, depth] = self.size().map(|side| side * scale);
+        let mut props = Vec::new();
+        if let Some(bank) = self.files(seed).bank {
+            // Its box: the picture's width, out from the curb (the top
+            // edge), from under the ground to its highest point.
+            let reach = depth * bank::REACH;
+            props.push(WearProp {
+                model: bank,
+                along: 0.0,
+                toward_top: depth / 2.0 - reach / 2.0,
+                turn: 0.0,
+                scale,
+                rise: (bank::BOX_TOP - bank::SINK) / 2.0 / (bank::BOX_TOP + bank::SINK),
+            });
+        }
+        // Drifts at their own size (real leaves, 5 to 12 cm), overlapping
+        // into a heap along the curb (the top edge): each drift's far side
+        // tucks in under the curb, its near side spills onto the road.
+        let mut along = -length / 2.0 + LITTER_ACROSS * 0.4;
+        while along < length / 2.0 - LITTER_ACROSS * 0.4 {
+            if rng.unit() < 0.85 {
+                let size = scale * rng.range(0.85, 1.15);
+                let half = LITTER_ACROSS * size / 2.0;
+                // How far it reaches out from the curb.
+                let reach = depth * rng.range(0.35, 0.75);
+                props.push(WearProp {
+                    model: LEAF_LITTER.to_owned(),
+                    along: along + rng.range(-0.15, 0.15) * LITTER_ACROSS,
+                    toward_top: depth / 2.0 - reach + half,
+                    turn: rng.range(0.0, std::f32::consts::TAU),
+                    scale: size,
+                    rise: LITTER_RISE,
+                });
+            }
+            along += LITTER_ACROSS * rng.range(0.28, 0.45) * scale;
+        }
+        for _ in 0..1 + rng.below(2) {
+            props.push(WearProp {
+                model: TWIGS.to_owned(),
+                along: rng.range(-0.4, 0.4) * length,
+                toward_top: rng.range(0.0, 0.35) * depth,
+                turn: rng.range(0.0, std::f32::consts::TAU),
+                scale: scale * rng.range(0.6, 0.9),
+                rise: LITTER_RISE,
+            });
+        }
+        props
     }
 
     /// The ProjectedDecal properties that make its look `seed`, but for
@@ -472,8 +555,27 @@ impl WearDecal {
             WearDecal::CurbLitter => litter::curb_litter(&mut canvas, grounds),
             WearDecal::DirtTrail => litter::dirt_trail(&mut canvas, grounds, depth),
         }
-        canvas.fade_border(0.04);
-        canvas.finish()
+        let bank = if self.has_bank() {
+            // Curled 3D leaves on the bank, the ground shaded under them.
+            let reach = canvas.height_m() * bank::REACH;
+            let cards = leaf_cards::place(&canvas, reach, u64::from(seed) ^ 0x1eaf_ca5d);
+            leaf_cards::shade_under(&mut canvas, &cards);
+            canvas.fade_border(0.04, canvas.mpp * 3.0);
+            bank::levels(&canvas, &cards)
+        } else {
+            // One against a curb reaches right to it.
+            let top = if self.against_curb() {
+                canvas.mpp * 3.0
+            } else {
+                0.04
+            };
+            canvas.fade_border(0.04, top);
+            Vec::new()
+        };
+        WearMaps {
+            bank,
+            ..canvas.finish()
+        }
     }
 }
 
@@ -494,6 +596,162 @@ pub fn orientation_on(normal: Vec3, width_along: Vec3) -> Vector3 {
     let z = -normal;
     let y = z.cross(x);
     orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+}
+
+/// The ground plants' drift of fallen leaves (`assets/plants/`).
+pub const LEAF_LITTER: &str = "assets/plants/LeafLitter.glb";
+/// About how wide [`LEAF_LITTER`]'s drift is, in units (a metre).
+const LITTER_ACROSS: f32 = 2.8;
+/// Fallen twigs.
+pub const TWIGS: &str = "assets/plants/Twigs.glb";
+
+/// A 3D piece laid over a wear decal ([`WearDecal::props`]), in the
+/// decal's own frame (units): `along` its width (its box's X), `toward_top`
+/// toward its picture's top edge (+Y, against the curb), turned `turn`
+/// radians about the surface's normal, `scale` times its model's own size,
+/// its middle `rise` of its height above the ground.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WearProp {
+    pub model: String,
+    pub along: f32,
+    pub toward_top: f32,
+    pub turn: f32,
+    pub scale: f32,
+    pub rise: f32,
+}
+
+impl WearProp {
+    /// What its part is called: `DirtBank`, or its model's name.
+    pub fn name(&self) -> &str {
+        if self.model.ends_with("_bank.glb") {
+            return "DirtBank";
+        }
+        let file = self.model.rsplit('/').next().unwrap_or(&self.model);
+        file.strip_suffix(".glb").unwrap_or(file)
+    }
+}
+
+/// Leaf litter and twigs sit with their middle this share of their height
+/// above the ground: sunk a little, so their edges meet it.
+const LITTER_RISE: f32 = 0.4;
+
+/// How far a decal with 3D pieces over it reaches above the ground, in
+/// units (2 cm): it paints the ground and the pieces' feet, not the leaves
+/// standing up off it, which would look pasted flat.
+pub const ABOVE_PROPS: f32 = 0.06;
+
+/// Its box this deep, all but [`ABOVE_PROPS`] of it under the ground,
+/// for uneven ground below.
+const UNDER_PROPS_BOX: f32 = 0.6;
+
+/// Moves a wear decal's box (its `Position` and `Size` among `properties`,
+/// lying on a surface facing `normal`) down, so its top is just above the
+/// ground and it doesn't paint the 3D pieces over it.
+pub fn keep_off_props(properties: &mut [(&'static str, Value)], normal: Vec3) {
+    let normal = normal.normalize_or(Vec3::Y);
+    for (name, value) in properties.iter_mut() {
+        match (*name, value) {
+            ("Size", Value::Vector3(size)) => size.z = UNDER_PROPS_BOX,
+            ("Position", Value::Vector3(at)) => {
+                let down = normal * (UNDER_PROPS_BOX / 2.0 - ABOVE_PROPS);
+                *at = Vector3::new(at.x - down.x, at.y - down.y, at.z - down.z);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The MeshPart properties of a wear decal's 3D pieces ([`WearDecal::props`])
+/// for a decal lying at `centre` on a surface facing `normal`, its width
+/// along `width_along`. `size_of` gives a model's size in its file; a
+/// piece whose model can't be read is left out.
+pub fn prop_parts(
+    props: &[WearProp],
+    centre: Vec3,
+    normal: Vec3,
+    width_along: Vec3,
+    size_of: impl Fn(&str) -> Option<[f32; 3]>,
+) -> Vec<Vec<(&'static str, Value)>> {
+    let normal = normal.normalize_or(Vec3::Y);
+    let x = (width_along - normal * width_along.dot(normal))
+        .try_normalize()
+        .unwrap_or_else(|| normal.any_orthonormal_vector());
+    // The decal's picture's top edge (+Y of its box, whose +Z goes in).
+    let top = (-normal).cross(x);
+    props
+        .iter()
+        .filter_map(|prop| {
+            let size = Vec3::from_array(size_of(&prop.model)?) * prop.scale;
+            let (sin, cos) = prop.turn.sin_cos();
+            let model_x = x * cos + top * sin;
+            let rotation =
+                Quat::from_mat3(&Mat3::from_cols(model_x, normal, model_x.cross(normal)));
+            let middle =
+                centre + x * prop.along + top * prop.toward_top + normal * (size.y * prop.rise);
+            Some(vec![
+                ("MeshId", Value::String(prop.model.clone())),
+                ("Size", Value::Vector3(Vector3::new(size.x, size.y, size.z))),
+                (
+                    "Position",
+                    Value::Vector3(Vector3::new(middle.x, middle.y, middle.z)),
+                ),
+                (
+                    "Orientation",
+                    Value::Vector3(orientation_from_rotation(rotation)),
+                ),
+                ("Anchored", Value::Bool(true)),
+                ("CanCollide", Value::Bool(false)),
+                // Leaves a few centimetres high are finer than a shadow
+                // map: their own shadows only blot them dark.
+                ("CastShadow", Value::Bool(false)),
+            ])
+        })
+        .collect()
+}
+
+/// The ProjectedDecal properties of the damp band up the curb's foot
+/// behind `decal` (for one that has one, [`WearDecal::has_curb_foot`])
+/// lying at `centre` on a surface facing `normal`, its width along
+/// `width_along`, `scale` times its real size: it faces out of the curb's
+/// face, along the decal's top edge, from just under the ground to about
+/// 12 cm up (its own picture, [`curb_foot_maps`]).
+pub fn curb_foot(
+    decal: WearDecal,
+    scale: f32,
+    centre: Vec3,
+    normal: Vec3,
+    width_along: Vec3,
+) -> Option<Vec<(&'static str, Value)>> {
+    if !decal.has_curb_foot() {
+        return None;
+    }
+    let normal = normal.normalize_or(Vec3::Y);
+    let [width, height] = decal.size().map(|side| side * scale);
+    let (middle, front) = curb_foot::placed(centre, normal, width_along, height / 2.0);
+    let string = |path: &str| Value::String(path.to_owned());
+    Some(vec![
+        ("Texture", string(CURB_FOOT_COLOR)),
+        ("NormalMap", string(CURB_FOOT_NORMAL)),
+        ("RoughnessMap", string(CURB_FOOT_ROUGHNESS)),
+        ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+        (
+            "Size",
+            Value::Vector3(Vector3::new(
+                width,
+                curb_foot::HIGH * UNITS_A_METRE,
+                curb_foot::DEEP * UNITS_A_METRE,
+            )),
+        ),
+        ("Depth", Value::Number(0.0)),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(middle.x, middle.y, middle.z)),
+        ),
+        (
+            "Orientation",
+            Value::Vector3(orientation_on(front, width_along)),
+        ),
+    ])
 }
 
 /// What wears a stretch of road or path ([`wear_along`]).
@@ -524,13 +782,45 @@ pub struct PlacedWear {
 }
 
 impl PlacedWear {
-    /// Every ProjectedDecal property that makes it.
+    /// Every ProjectedDecal property that makes it. One with 3D pieces
+    /// ([`WearDecal::props`]) has its box moved down off them
+    /// ([`keep_off_props`]).
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
         let mut properties = self.decal.properties(self.seed, self.scale);
         let at = self.position;
         properties.push(("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))));
         properties.push(("Orientation", Value::Vector3(self.orientation)));
+        if !self.decal.props(self.seed, self.scale).is_empty() {
+            keep_off_props(&mut properties, self.axes().1);
+        }
         properties
+    }
+
+    /// The MeshPart properties of its 3D pieces ([`WearDecal::props`],
+    /// [`prop_parts`]); none for most kinds. `size_of` gives a model's
+    /// size in its file (such as `Assets::model_blocking(..).size`).
+    pub fn prop_parts(
+        &self,
+        size_of: impl Fn(&str) -> Option<[f32; 3]>,
+    ) -> Vec<Vec<(&'static str, Value)>> {
+        let props = self.decal.props(self.seed, self.scale);
+        let (width_along, normal) = self.axes();
+        prop_parts(&props, self.position, normal, width_along, size_of)
+    }
+
+    /// The ProjectedDecal properties of the damp band up the curb's foot
+    /// behind it ([`curb_foot`]), for one that has one.
+    pub fn curb_foot(&self) -> Option<Vec<(&'static str, Value)>> {
+        let (width_along, normal) = self.axes();
+        curb_foot(self.decal, self.scale, self.position, normal, width_along)
+    }
+
+    /// The way its width runs and the surface's normal, from its
+    /// `Orientation` (its box's X, and its front, -Z).
+    fn axes(&self) -> (Vec3, Vec3) {
+        let o = self.orientation;
+        let rotation = crate::rotation_from_orientation(Vec3::new(o.x, o.y, o.z));
+        (rotation * Vec3::X, -(rotation * Vec3::Z))
     }
 }
 
@@ -821,6 +1111,277 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn curb_leaves_bring_real_leaves_heaped_along_the_curb() {
+        let decal = WearDecal::CurbLeaves;
+        let props = decal.props(5, 1.0);
+        let [length, depth] = decal.size();
+        assert!(props.len() >= 5, "{props:?}");
+        assert!(props.iter().any(|p| p.model == TWIGS));
+        // Its own bank of silt first, under the leaves.
+        assert_eq!(Some(&props[0].model), decal.files(5).bank.as_ref());
+        assert_eq!(props[0].name(), "DirtBank");
+        for prop in &props[1..] {
+            assert!(
+                [LEAF_LITTER, TWIGS].contains(&prop.model.as_str()),
+                "{prop:?}"
+            );
+            assert!(prop.along.abs() <= length / 2.0, "{prop:?}");
+            // Real leaves, near their own size.
+            assert!(prop.scale > 0.5 && prop.scale < 1.2, "{prop:?}");
+            if prop.model == LEAF_LITTER {
+                // Its near edge out on the decal, its far side under the
+                // curb (past the top edge), not out on the road.
+                let near = prop.toward_top - LITTER_ACROSS * prop.scale / 2.0;
+                assert!(near > -depth / 2.0 && near < depth / 2.0, "{prop:?}");
+                assert!(prop.toward_top + LITTER_ACROSS * prop.scale / 2.0 > depth / 2.0);
+            }
+        }
+        assert_eq!(props, decal.props(5, 1.0));
+        assert_ne!(props, decal.props(6, 1.0));
+        // Twice as big, twice the size.
+        let bigger = decal.props(5, 2.0);
+        assert!((bigger[1].scale - props[1].scale * 2.0).abs() < 1e-4);
+        for other in WearDecal::ALL {
+            if other != decal {
+                assert!(other.props(5, 1.0).is_empty(), "{other:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn curb_leaves_heap_a_real_bank_of_silt_against_the_curb_thinning_into_the_road() {
+        let decal = WearDecal::CurbLeaves;
+        let grounds = Grounds::new(|_| None);
+        let maps = decal.generate(11, &grounds);
+        assert_eq!(maps.bank.len(), 3);
+        let [length, depth] = decal.size();
+        let (top, sink) = (bank::TOP * UNITS_A_METRE, bank::SINK * UNITS_A_METRE);
+        let reach = depth * bank::REACH;
+        let box_top = bank::BOX_TOP * UNITS_A_METRE;
+        let mut triangles = Vec::new();
+        for (index, level) in maps.bank.iter().enumerate() {
+            // The same box for every look: the width, out from the curb,
+            // from under the ground to room for leaves over its top.
+            let silt = &level.silt;
+            let (mut min, mut max) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+            for &p in &silt.positions {
+                min = min.min(Vec3::from(p));
+                max = max.max(Vec3::from(p));
+            }
+            let close = |a: Vec3, b: Vec3| (a - b).abs().max_element() < 1e-3;
+            assert!(
+                close(min, Vec3::new(-length / 2.0, -sink, depth / 2.0 - reach)),
+                "{min}"
+            );
+            assert!(
+                close(max, Vec3::new(length / 2.0, box_top, depth / 2.0)),
+                "{max}"
+            );
+            assert_eq!(silt.normals.len(), silt.positions.len());
+            assert_eq!(silt.uvs.len(), silt.positions.len());
+            // Every triangle faces up (but the one that only marks the
+            // box's top, which has no area).
+            for t in silt.indices.chunks(3) {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(silt.positions[i as usize]));
+                let up = (b - a).cross(c - a);
+                assert!(up.y > 0.0 || up.length() == 0.0);
+            }
+            triangles.push(silt.indices.len() / 3);
+            // Curled leaves on it, inside its box: folded at the finest
+            // level, flat cards at the next, none at the coarsest.
+            let leaves = &level.leaves;
+            assert_eq!(leaves.normals.len(), leaves.positions.len());
+            assert_eq!(leaves.uvs.len(), leaves.positions.len());
+            let per_leaf = [16, 2, 0][index];
+            if per_leaf == 0 {
+                assert!(leaves.indices.is_empty());
+                continue;
+            }
+            let count = leaves.indices.len() / 3 / per_leaf;
+            assert!(count >= 90, "{count} leaves");
+            for &p in &leaves.positions {
+                let p = Vec3::from(p);
+                assert!(
+                    p.cmpge(min - 1e-4).all() && p.cmple(max + 1e-4).all(),
+                    "{p}"
+                );
+            }
+            if index == 0 {
+                // Standing up off the ground: their curled edges and tips.
+                let high = leaves.positions.iter().map(|p| p[1]).fold(0.0, f32::max);
+                assert!(high > top * 0.8, "highest leaf {high}");
+            }
+            // Some stir in the wind, by their tips, their stalks held;
+            // most lie still.
+            assert_eq!(leaves.flutter.len(), leaves.positions.len());
+            let corners = leaves.positions.len() / count;
+            let loose: Vec<&[f32]> = leaves
+                .flutter
+                .chunks(corners)
+                .filter(|card| card.iter().any(|&share| share > 0.0))
+                .collect();
+            let share = loose.len() as f32 / count as f32;
+            assert!((0.1..0.45).contains(&share), "{share} of the leaves stir");
+            let across = [5, 2, 0][index];
+            for card in loose {
+                assert_eq!(card[0], 0.0, "a stalk stays put");
+                assert!(card[across - 1] > 0.4, "a tip stirs: {card:?}");
+                assert!(card.iter().all(|share| (0.0..=1.0).contains(share)));
+            }
+        }
+        // Each coarser level has fewer.
+        assert!(
+            triangles[0] > triangles[1] * 3 && triangles[1] > triangles[2] * 3,
+            "{triangles:?}"
+        );
+        // Up off the road by the curb, thinning out to nothing (down under
+        // the ground) toward the road.
+        let finest = &maps.bank[0].silt;
+        let share_up = |near: f32, far: f32| {
+            let band: Vec<_> = finest
+                .positions
+                .iter()
+                .filter(|p| p[2] <= depth / 2.0 - near && p[2] > depth / 2.0 - far)
+                .collect();
+            band.iter().filter(|p| p[1] > 0.0).count() as f32 / band.len() as f32
+        };
+        let curb = share_up(0.05, 0.25);
+        let road = share_up(reach * 0.85, reach);
+        assert!(curb > 0.5, "by the curb {curb}");
+        assert_eq!(road, 0.0, "out on the road");
+        // Clods and lumps: not one smooth ridge.
+        let above: Vec<f32> = finest
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .filter(|&y| y > 0.0)
+            .collect();
+        let mean = above.iter().sum::<f32>() / above.len() as f32;
+        let spread =
+            (above.iter().map(|y| (y - mean).powi(2)).sum::<f32>() / above.len() as f32).sqrt();
+        assert!(spread > top * 0.15, "spread {spread} of {top}");
+        // A file of it (the editor's tests load it, with its pictures).
+        let glb = maps.bank_glb(&decal.files(11)).unwrap();
+        assert_eq!(&glb[..4], b"glTF");
+        // The leaves' shared picture: leaves cut out of a clear ground.
+        let cards = leaf_card_maps();
+        let shown = cards.color.iter().filter(|c| c[3] > 127).count() as f32;
+        let share = shown / cards.color.len() as f32;
+        assert!(share > 0.1 && share < 0.6, "{share}");
+        // Other kinds heap none.
+        let gravel = WearDecal::CurbGravel;
+        assert!(gravel.generate(11, &grounds).bank.is_empty());
+        assert_eq!(gravel.files(11).bank, None);
+    }
+
+    #[test]
+    fn curb_leaves_darken_the_curbs_foot_with_a_damp_band_facing_out_of_it() {
+        // On flat ground, its width along +X: the curb is toward +Z.
+        let centre = Vec3::new(3.0, 1.0, 2.0);
+        let decal = WearDecal::CurbLeaves;
+        let foot = curb_foot(decal, 1.0, centre, Vec3::Y, Vec3::X).unwrap();
+        let get = |name: &str| {
+            foot.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.clone())
+        };
+        let (Some(Value::Vector3(at)), Some(Value::Vector3(size)), Some(Value::Vector3(turn))) =
+            (get("Position"), get("Size"), get("Orientation"))
+        else {
+            panic!("{foot:?}")
+        };
+        let [length, depth] = decal.size();
+        // Along the decal's top edge, from just under the ground up.
+        assert!((at.z - (centre.z + depth / 2.0)).abs() < 1e-4, "{at:?}");
+        assert!((at.x - centre.x).abs() < 1e-4);
+        let bottom = at.y - size.y / 2.0;
+        assert!(
+            bottom < centre.y && bottom > centre.y - 0.05,
+            "{at:?} {size:?}"
+        );
+        assert!(at.y + size.y / 2.0 > centre.y + 0.3, "{at:?} {size:?}");
+        assert!((size.x - length).abs() < 1e-4);
+        // Facing out of the curb (-Z), upright (its picture's top up).
+        let rotation = crate::rotation_from_orientation(Vec3::new(turn.x, turn.y, turn.z));
+        assert!((-(rotation * Vec3::Z)).distance(Vec3::NEG_Z) < 1e-3);
+        assert!((rotation * Vec3::Y).distance(Vec3::Y) < 1e-3);
+        assert_eq!(get("Texture"), Some(Value::String(CURB_FOOT_COLOR.into())));
+        // Darkest at the ground, clear at the top.
+        let maps = curb_foot_maps();
+        let w = maps.width as usize;
+        let row = |y: usize| {
+            maps.color[y * w..(y + 1) * w]
+                .iter()
+                .map(|c| f32::from(c[3]))
+                .sum::<f32>()
+                / w as f32
+        };
+        assert!(
+            row(maps.height as usize - 3) > 150.0,
+            "{}",
+            row(maps.height as usize - 3)
+        );
+        assert!(row(1) < 10.0, "{}", row(1));
+        // Others have none.
+        assert!(curb_foot(WearDecal::CurbGravel, 1.0, centre, Vec3::Y, Vec3::X).is_none());
+    }
+
+    #[test]
+    fn placed_curb_leaves_bring_their_pieces_and_keep_their_box_off_them() {
+        // Lying on flat ground, its width along +X, so its top edge (the
+        // curb) is toward +Z (+Y = -normal × X).
+        let placed = PlacedWear {
+            decal: WearDecal::CurbLeaves,
+            seed: 4,
+            position: Vec3::new(3.0, 1.0, 2.0),
+            orientation: orientation_on(Vec3::Y, Vec3::X),
+            scale: 1.0,
+        };
+        let parts = placed.prop_parts(|_| Some([2.8, 0.28, 2.8]));
+        assert_eq!(parts.len(), WearDecal::CurbLeaves.props(4, 1.0).len());
+        let leaves: Vec<Vector3> = parts
+            .iter()
+            .filter(|part| part.contains(&("MeshId", Value::String(LEAF_LITTER.into()))))
+            .filter_map(|part| match part.iter().find(|(n, _)| *n == "Position") {
+                Some((_, Value::Vector3(at))) => Some(*at),
+                _ => None,
+            })
+            .collect();
+        assert!(!leaves.is_empty());
+        for at in &leaves {
+            // On the ground, toward the curb.
+            assert!(at.y > 1.0 && at.y < 1.2, "{at:?}");
+            assert!(at.z > 2.0, "{at:?}");
+        }
+        let properties = placed.properties();
+        let get = |name: &str| {
+            properties
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.clone())
+        };
+        let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+        else {
+            panic!("{properties:?}")
+        };
+        assert!(
+            (at.y + size.z / 2.0 - (1.0 + ABOVE_PROPS)).abs() < 1e-4,
+            "{at:?} {size:?}"
+        );
+        // Others are as before.
+        let gravel = PlacedWear {
+            decal: WearDecal::CurbGravel,
+            ..placed
+        };
+        assert!(gravel.prop_parts(|_| Some([1.0; 3])).is_empty());
+        assert!(
+            gravel
+                .properties()
+                .contains(&("Position", Value::Vector3(Vector3::new(3.0, 1.0, 2.0))))
+        );
     }
 
     #[test]

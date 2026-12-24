@@ -675,6 +675,17 @@ impl Session {
         self.sim.characters.too_close_to_draw(&self.sim.world)
     }
 
+    /// The player's character while the camera the viewport draws is its
+    /// own, at its eyes (first person): the viewport draws its head only
+    /// into shadows (`scene::TerrainCache::set_headless`). Not in the
+    /// server view, a headset, or while scripts hold the camera.
+    pub fn headless_character(&self) -> Option<InstanceId> {
+        if self.observing || self.head.is_some() || self.game_camera.scripted.is_some() {
+            return None;
+        }
+        self.sim.characters.at_its_eyes(&self.sim.world)
+    }
+
     /// The viewport's size in pixels (`Camera.ViewportSize`), before a frame.
     pub fn set_viewport_size(&mut self, width: f32, height: f32) {
         self.sim.scripts.set_viewport_size(width, height);
@@ -1118,12 +1129,13 @@ impl Session {
         let weather = self
             .sim
             .weather_sounds
-            .step(&self.sim.world, camera.position);
+            .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio.set_weather(
             axcenity_audio::WeatherLayers {
                 rain: weather.rain,
                 snow: weather.snow,
                 wind: weather.wind,
+                surfaces: weather.surfaces,
             },
             weather
                 .thunder

@@ -160,3 +160,26 @@ fn the_far_cascades_of_a_heavy_scene_take_turns_and_a_small_scene_draws_them_all
         assert_eq!(renderer.stats().shadow_casters_drawn, 300);
     }
 }
+
+#[test]
+fn an_item_drawn_only_into_shadows_casts_its_shadow_and_the_camera_never_sees_it() {
+    let at = |id: u64| DrawItem {
+        id,
+        ..item(Shape::Block, Vec3::new(0.0, 0.0, -4.0), 1.0)
+    };
+    let mut list = list_of(vec![at(1), at(2)]);
+    let plan = plan_with(&list, |_| Bounds::UNIT);
+    assert_eq!(plan.in_view, vec![true, true]);
+    let casters = plan.casters.iter().flatten().count();
+    assert!(casters > 0);
+    let drawn: usize = plan.batches.iter().map(|b| b.instances.len()).sum();
+    assert_eq!(drawn, 2);
+
+    list.shadow_only = vec![2];
+    let plan = plan_with(&list, |_| Bounds::UNIT);
+    assert_eq!(plan.in_view, vec![true, false]);
+    // Still a shadow caster as before; one fewer drawn for the camera.
+    assert_eq!(plan.casters.iter().flatten().count(), casters);
+    let drawn: usize = plan.batches.iter().map(|b| b.instances.len()).sum();
+    assert_eq!(drawn, 1);
+}

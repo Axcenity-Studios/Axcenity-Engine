@@ -1261,8 +1261,8 @@ impl Controllers {
     /// the character and everything in it out of the frame
     /// (`scene::TerrainCache::set_unseen`), so the inside of its head isn't
     /// what the player sees. `None` at the eyes (first person, or zoomed
-    /// all the way in): the camera sits in front of the face there, and
-    /// the body and what it holds are seen. In a seat at the eyes it's the
+    /// all the way in): the body and what it holds are seen there, without
+    /// the head ([`at_its_eyes`](Self::at_its_eyes)). In a seat at the eyes it's the
     /// character again: the seat holds the body still while the camera
     /// looks round, so looking aside the camera was inside the head (found
     /// riding Lumen Pier's Ferris wheel in first person).
@@ -1282,6 +1282,26 @@ impl Controllers {
             .filter(|&(of, _)| of == id)
             .map_or(wanted, |(_, reach)| reach.min(wanted));
         if reach >= camera::UNSEEN_WITHIN {
+            return None;
+        }
+        world.get(id)?.parent()
+    }
+
+    /// The character that takes input while its camera is at its eyes
+    /// (first person, or zoomed all the way in) and the body is drawn: a
+    /// host that shows this camera draws the head only into shadows
+    /// (`scene::TerrainCache::set_headless`). The camera is just behind
+    /// the eyes, inside the head, so looking up or round it saw the
+    /// inside of the forehead and the hair (Paul, 2026-12-24, in Overgrown
+    /// Street). `None` when [`too_close_to_draw`](Self::too_close_to_draw)
+    /// leaves the whole character out (seated at the eyes), and for a
+    /// follow camera.
+    pub fn at_its_eyes(&self, world: &World) -> Option<InstanceId> {
+        let id = match self.active {
+            Some(id) if is_driver(world, id) => id,
+            _ => self.active_of(world)?,
+        };
+        if Eye::seen(world, id)? != Eye::Eyes || self.seated.contains_key(&id) {
             return None;
         }
         world.get(id)?.parent()

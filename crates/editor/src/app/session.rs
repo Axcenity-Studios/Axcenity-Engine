@@ -15,10 +15,12 @@ impl EditorApp {
     }
     /// [`Self::open`], in the level `level` (`None`: the start level).
     pub fn open_in_level(&mut self, folder: &Path, level: Option<String>) {
+        let refreshed = crate::loading::refresh_characters(folder);
         match axcenity_project::load_with_level(folder, level.as_deref(), &mut |_| {}) {
             Ok(project) => {
                 let assets = Assets::new(&project.folder);
                 self.open_loaded(project, assets, level);
+                self.report_character_refresh(refreshed);
             }
             // `{:#}` on an `anyhow::Error` shows the whole chain of causes
             // on one line, such as which line of which file is wrong.
@@ -105,6 +107,7 @@ impl EditorApp {
         match result {
             Ok(loaded) => {
                 self.open_loaded(loaded.project, loaded.assets, loading.level.clone());
+                self.report_character_refresh(loaded.refreshed);
                 // After opening, which forgets the old project's terrains.
                 let mut terrain = loaded.terrain;
                 terrain.view = self.viewport.terrain.view;
@@ -275,6 +278,54 @@ impl EditorApp {
         };
         self.output.error(text);
     }
+    /// Says in Output which character parts opening the project brought up
+    /// to date ([`loading::refresh_characters`]).
+    fn report_character_refresh(
+        &mut self,
+        refreshed: Result<axcenity_project::CharacterRefresh, String>,
+    ) {
+        let refresh = match refreshed {
+            Ok(refresh) => refresh,
+            Err(err) => {
+                self.output.warning(format!(
+                    "Could not bring this project's character parts up to date: {err}"
+                ));
+                return;
+            }
+        };
+        if !refresh.updated.is_empty() {
+            self.output.info(format!(
+                "Brought {} of this project's character parts up to date with this engine \
+                 (such as a hairstyle's strands): {}.",
+                refresh.updated.len(),
+                refresh.updated.join(", ")
+            ));
+        }
+        if let Some(backup) = &refresh.backup {
+            self.output.info(format!(
+                "The character files it replaced are kept in `{}`: copy one back into \
+                 assets/characters/ to undo it.",
+                backup.display()
+            ));
+        }
+        if !refresh.kept.is_empty() {
+            self.output.info(format!(
+                "Kept {} character files changed in this project, without this engine's \
+                 newer version: {}.",
+                refresh.kept.len(),
+                refresh.kept.join(", ")
+            ));
+        }
+        if !refresh.moved.is_empty() {
+            self.output.warning(format!(
+                "{} character files aren't where the character library names them, and a \
+                 file of the same name is elsewhere in the project (moved?), so they weren't \
+                 copied again: {}.",
+                refresh.moved.len(),
+                refresh.moved.join(", ")
+            ));
+        }
+    }
     /// Opens `project`, read with its models and textures into `assets`.
     pub(super) fn open_loaded(
         &mut self,
@@ -297,6 +348,10 @@ impl EditorApp {
         // Ground photos an older engine copied in, never repainted, become
         // today's (without their stripes).
         for file in super::terrain::refresh_old_ground_textures(&project.folder) {
+            assets.reload(&file);
+        }
+        // So does a road's asphalt (today's has finer stones).
+        for file in super::roads::refresh_old_asphalt(&project.folder) {
             assets.reload(&file);
         }
 

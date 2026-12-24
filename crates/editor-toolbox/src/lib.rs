@@ -204,6 +204,9 @@ pub enum ToolboxAction {
     PlaySound { name: String, bytes: Vec<u8> },
     /// Stop the preview [`ToolboxAction::PlaySound`] started.
     StopSound,
+    /// Show the model `file` (in the asset directory) in Quick Look, a
+    /// live 3D view, without importing it.
+    LookAt { file: PathBuf, name: String },
 }
 
 #[derive(Clone)]
@@ -482,6 +485,9 @@ pub struct ToolboxPanel {
     listen: Option<listen::Listen>,
     /// Play and stop actions for the editor, handed back after drawing.
     sound_out: Vec<ToolboxAction>,
+    /// The model (its key) being downloaded to look at in 3D: when it's
+    /// in the library it opens in Quick Look, not the Import dialog.
+    look_after: Option<String>,
 }
 
 impl Default for ToolboxPanel {
@@ -526,6 +532,7 @@ impl ToolboxPanel {
             open_inventory: false,
             listen: None,
             sound_out: Vec::new(),
+            look_after: None,
         }
     }
 
@@ -698,7 +705,7 @@ impl ToolboxPanel {
                 && ui
                     .checkbox(&mut self.restricted, tr("Show restricted"))
                     .on_hover_text(tr(
-                        "Also show sounds whose licence is non-commercial, no-derivatives, \
+                        "Also show sounds whose license is non-commercial, no-derivatives, \
                          share-alike or unknown. Each is marked with why it needs care.",
                     ))
                     .changed()
@@ -1333,8 +1340,29 @@ impl ToolboxPanel {
         match job.rx.try_recv() {
             Ok(Ok(DownloadResult::Saved { text, installed })) => {
                 self.status = None;
-                actions.push(ToolboxAction::Notice { error: false, text });
-                actions.push(installed_action(installed, &mut self.target));
+                match installed {
+                    // Got to look at, not to import (Look in 3D).
+                    Installed::Model { file, key, .. }
+                        if self.look_after.as_deref() == Some(key.as_str()) =>
+                    {
+                        self.look_after = None;
+                        let name = self
+                            .listing(&key)
+                            .map_or_else(|| key.clone(), |listing| listing.name.clone());
+                        actions.push(ToolboxAction::Notice {
+                            error: false,
+                            text: tr_args(
+                                "{name} is in your library now: Get imports it without downloading it again.",
+                                &[("name", &name)],
+                            ),
+                        });
+                        actions.push(ToolboxAction::LookAt { file, name });
+                    }
+                    installed => {
+                        actions.push(ToolboxAction::Notice { error: false, text });
+                        actions.push(installed_action(installed, &mut self.target));
+                    }
+                }
                 self.refresh_drawer();
                 if self.view != View::Search {
                     self.load_view(ctx);
@@ -1342,9 +1370,11 @@ impl ToolboxPanel {
             }
             Ok(Ok(DownloadResult::Cancelled)) => {
                 self.status = None;
+                self.look_after = None;
             }
             Ok(Err(err)) => {
                 self.status = None;
+                self.look_after = None;
                 self.error = Some(err.clone());
                 actions.push(ToolboxAction::Notice {
                     error: true,
@@ -1583,7 +1613,7 @@ fn sound_licence_notice(ui: &mut egui::Ui) {
                     (icons::CARET_UP, tr("Fold the notice to one line"))
                 };
                 let text = if folded {
-                    tr("Not for commercial use unless a sound's own licence allows it.")
+                    tr("Not for commercial use unless a sound's own license allows it.")
                 } else {
                     SOUND_LICENCE_NOTICE
                 };

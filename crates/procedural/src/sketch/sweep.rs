@@ -219,6 +219,6 @@ pub(crate) fn body_model(
         body.indices,
         look_of(instance),
     );
-    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+    Model::from_primitives_with_copies(vec![primitive], body.pieces)
         .map_err(|err| format!("its solid can't be made: {err:?}"))
 }

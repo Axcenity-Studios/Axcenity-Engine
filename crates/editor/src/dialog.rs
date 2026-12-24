@@ -255,12 +255,15 @@ pub fn ask(ctx: &egui::Context, question: &Question, buttons: &[Button]) -> Opti
                 .inner_margin(space::margin(space::M, space::S))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    for (icon, text) in question.items.iter().take(6) {
-                        ui.label(theme::with_icon(icon, text));
-                    }
-                    if question.items.len() > 6 {
-                        ui.weak(format!("and {} more", question.items.len() - 6));
-                    }
+                    // A long list scrolls, so every item can be read.
+                    egui::ScrollArea::vertical()
+                        .max_height(220.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for (icon, text) in &question.items {
+                                ui.label(theme::with_icon(icon, text));
+                            }
+                        });
                 });
         }
         self::buttons(ui, buttons, Enter::Main)

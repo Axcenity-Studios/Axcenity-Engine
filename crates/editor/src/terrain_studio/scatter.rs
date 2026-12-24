@@ -290,8 +290,9 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
 pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
-    spacing: 5.0,
-    density: 4.0,
+    // Many small ones in the wide view (Paul's target, 2026-12-24).
+    spacing: 4.0,
+    density: 7.0,
     avoid: 1.5,
     clumping: 0.5,
     clump_size: 30.0,
@@ -315,14 +316,18 @@ pub const BILBERRY: RulePreset = RulePreset {
     sink: 0.02,
     ..LEAF_DRIFTS
 };
+/// Fallen cones, thick under the trees (the engine shots, 2026-12-24,
+/// showed hardly any against Paul's target).
 pub const PINE_CONES: RulePreset = RulePreset {
     name: "Pine Cones",
     models: "assets/plants/PineCones.glb",
-    spacing: 3.0,
-    density: 5.0,
-    clumping: 0.5,
+    // Spread over the whole floor, not in clusters with bare floor
+    // between (the round 4 engine shots), and cone-sized from above.
+    spacing: 2.0,
+    density: 22.0,
+    clumping: 0.25,
     clump_size: 20.0,
-    scale: (0.8, 1.2),
+    scale: (0.8, 1.1),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -332,9 +337,11 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     // Long drifts thinning out into tufts at their edges, turned every
     // way, overlapping into irregular carpets (Paul's notes, 2026-12-24:
     // no round, stamped pads).
-    models: "assets/plants/MossDrift.glb",
+    // Mounds among the drifts (the target's wide view has moss mounds).
+    models: "assets/plants/MossDrift.glb; assets/plants/MossDrift.glb; \
+             assets/plants/MossPatch.glb",
     spacing: 3.5,
-    density: 6.0,
+    density: 8.0,
     clumping: 0.5,
     clump_size: 20.0,
     scale: (0.6, 1.5),
@@ -347,8 +354,8 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
 pub const NEEDLE_CARPET: RulePreset = RulePreset {
     name: "Needle Carpet",
     models: "assets/plants/NeedleCarpet.glb",
-    spacing: 2.5,
-    density: 16.0,
+    spacing: 2.0,
+    density: 24.0,
     clumping: 0.1,
     clump_size: 30.0,
     scale: (1.1, 1.6),
@@ -357,27 +364,43 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     sink: 0.0,
     ..LEAF_DRIFTS
 };
-/// A pine floor's fallen wood: twigs and sticks twice as thick on the
-/// ground as under broadleaves, in patches (Paul's target image,
-/// 2026-12-24), with fewer stones.
+/// A pine floor's fallen wood and stones: twigs and sticks several times
+/// as thick on the ground as under broadleaves, in patches (Paul's target
+/// image, 2026-12-24), stones and pebbles between them. Logs are a rule of
+/// their own, so this one's density doesn't multiply them.
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
-    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
-             assets/debris/ForestBranch.glb; assets/debris/ForestLog.glb; \
-             assets/debris/ForestPebble.glb",
-    density: 7.0,
-    clumping: 0.5,
+             assets/debris/ForestBranch.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb",
+    // Closer spacing than the broadleaf debris', so the density can
+    // reach this.
+    spacing: 2.0,
+    density: 22.0,
+    clumping: 0.4,
     clump_size: 18.0,
     seed: 173.0,
+    ..FOREST_DEBRIS
+};
+/// Now and then a fallen, mossy log (Paul likes them; in the engine shots
+/// of 2026-12-24 they stood out everywhere when they were a share of the
+/// sticks).
+pub const TAIGA_LOGS: RulePreset = RulePreset {
+    name: "Fallen Logs",
+    models: "assets/debris/ForestLog.glb",
+    spacing: 10.0,
+    density: 0.25,
+    clumping: 0.0,
+    seed: 181.0,
     ..FOREST_DEBRIS
 };
 /// Flakes of pine bark under the conifers, the odd one face down.
 pub const BARK_CHIPS: RulePreset = RulePreset {
     name: "Bark Chips",
     models: "assets/plants/BarkChips.glb",
-    spacing: 3.5,
-    density: 5.0,
+    spacing: 2.5,
+    density: 16.0,
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -396,22 +419,27 @@ pub const TAIGA_FERNS: RulePreset = RulePreset {
 
 /// A swamp's water and mud edge (the Swamp biome): cattails standing in
 /// its pools and on the mud, sedge tufts on the banks, films of duckweed
-/// floating on the water, moss, and a few willows and dead trees.
+/// floating on the water, moss, and a few thin dead trees.
 pub const SWAMP_TREES: RulePreset = RulePreset {
     name: "Swamp Trees",
-    models: "assets/trees/Willow.glb; assets/trees/DeadTree.glb",
-    spacing: 20.0,
-    density: 0.5,
+    // A few thin dead trunks standing far apart, no big willows: the
+    // target's swamp is open, its water winding between low grassy banks.
+    models: "assets/trees/DeadTree.glb",
+    spacing: 30.0,
+    density: 0.12,
+    scale: (0.55, 0.9),
     seed: 127.0,
     ..FOREST_TREES
 };
 pub const CATTAILS: RulePreset = RulePreset {
     name: "Cattails",
     models: "assets/plants/Cattails.glb",
+    // In clumps along the water's edge, not a bed (the engine shots,
+    // 2026-12-24: reeds hid the water).
     spacing: 3.0,
-    density: 14.0,
+    density: 6.0,
     max_slope: 15.0,
-    clumping: 0.5,
+    clumping: 0.7,
     clump_size: 30.0,
     scale: (0.8, 1.2),
     seed: 131.0,
@@ -426,7 +454,7 @@ pub const SEDGES: RulePreset = RulePreset {
     name: "Sedges",
     models: "assets/plants/SedgeTuft.glb",
     spacing: 2.5,
-    density: 24.0,
+    density: 16.0,
     max_slope: 25.0,
     clumping: 0.3,
     clump_size: 12.0,
@@ -442,15 +470,16 @@ pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
     spacing: 2.0,
-    density: 14.0,
+    density: 24.0,
     max_slope: 30.0,
     clumping: 0.6,
     clump_size: 6.0,
     scale: (0.5, 1.1),
     seed: 139.0,
     floats: true,
-    // Drifted against the banks and the reeds.
-    shore: 5.0,
+    // Drifted against the banks and the reeds, hugging them (Paul's
+    // notes, 2026-12-24).
+    shore: 3.0,
     ..LEAF_DRIFTS
 };
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
@@ -465,13 +494,14 @@ pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     ..FOREST_DEBRIS
 };
 
-/// Sand dunes (the Desert Dunes biome): dry grass in scattered tufts,
-/// pebbles and stones, and a sun-bleached stick now and then.
+/// Sand dunes (the Desert Dunes biome): dry grass in sparse, scattered
+/// tufts, and a few pebbles and stones (no sticks: dark ones read as
+/// litter in the engine shots of 2026-12-24, which Paul's target hasn't).
 pub const DUNE_GRASS: RulePreset = RulePreset {
     name: "Dune Grass",
     models: "assets/plants/DuneGrass.glb",
     spacing: 6.0,
-    density: 1.5,
+    density: 0.6,
     max_slope: 35.0,
     clumping: 0.7,
     clump_size: 30.0,
@@ -481,26 +511,44 @@ pub const DUNE_GRASS: RulePreset = RulePreset {
     sink: 0.05,
     ..LEAF_DRIFTS
 };
+/// A few tufts far apart that stay drawn out to 400 units, so the dunes
+/// beyond the near ones aren't bare sand (Paul's notes on the engine
+/// shots, 2026-12-24: a handful of tiny, low tufts across the midground
+/// ridges, the horizon left clear). Painted models are drawn out to 120
+/// units for each unit of their size, so the dune grass's own tufts are
+/// gone some 200 units out; these are the same tuft, the same size, with
+/// a longer draw distance in their file (`axcenity_draw_distance`).
+pub const DUNE_SCRUB: RulePreset = RulePreset {
+    name: "Dune Scrub",
+    models: "assets/plants/DuneScrub.glb",
+    // Scattered loosely in patches, so the ridges have the target's
+    // rhythm: at 0.12 the round 6 shots showed only a few specks.
+    spacing: 12.0,
+    density: 0.3,
+    clumping: 0.45,
+    clump_size: 60.0,
+    seed: 191.0,
+    ..DUNE_GRASS
+};
 pub const DESERT_STONES: RulePreset = RulePreset {
     name: "Desert Stones",
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
-             assets/debris/DesertStone.glb; assets/debris/DesertStick.glb",
+             assets/debris/DesertStone.glb",
     spacing: 4.0,
-    density: 2.0,
+    density: 0.3,
     clumping: 0.6,
     seed: 157.0,
     sink: 0.03,
     ..FOREST_DEBRIS
 };
-/// Tiny pebbles and bits of dry twig at the foot of the dune grass and
-/// stones (Paul's notes, 2026-12-24: anchor the scrub in the sand), none
+/// Tiny pebbles at the foot of the dune grass and stones (Paul's notes, 2026-12-24: anchor the scrub in the sand), none
 /// out on the open sand.
 pub const DESERT_LITTER: RulePreset = RulePreset {
     name: "Pebbles round the Scrub",
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
-             assets/debris/DesertPebble3.glb; assets/debris/DesertStick2.glb",
+             assets/debris/DesertPebble3.glb",
     spacing: 1.0,
-    density: 40.0,
+    density: 20.0,
     clumping: 0.0,
     scale: (0.3, 0.6),
     seed: 179.0,
@@ -563,7 +611,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
     CONIFERS,
     SPRUCE_SAPLINGS,
     BILBERRY,
@@ -572,6 +620,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 9] = [
     PINE_CONES,
     BARK_CHIPS,
     TAIGA_STICKS,
+    TAIGA_LOGS,
     NEEDLE_CARPET,
 ];
 
@@ -586,8 +635,11 @@ pub const SWAMP_SET: [RulePreset; 6] = [
     SWAMP_DEBRIS,
 ];
 
-/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet.
-pub const DUNE_SET: [RulePreset; 3] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER];
+/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet,
+/// and last the scrub drawn far off (after the pebbles, which would
+/// gather round it too and fill the terrain's foliage budget with specks
+/// no one sees from that far).
+pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER, DUNE_SCRUB];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.
@@ -660,8 +712,7 @@ impl TerrainStudio {
                 ui.horizontal(|ui| {
                     let mut on =
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if ui
-                        .checkbox(&mut on, "")
+                    if crate::widgets::toggle(ui, &mut on)
                         .on_hover_text(tr("Switch this rule on or off"))
                         .changed()
                     {
@@ -867,8 +918,7 @@ fn rule_settings(
         ] {
             field(ui, label);
             let mut value = number(name, otherwise);
-            if ui
-                .add(egui::Slider::new(&mut value, range).suffix(suffix))
+            if numeric::slider(ui, name, &mut value, range, suffix)
                 .on_hover_text(tip)
                 .changed()
             {

@@ -18,6 +18,7 @@ mod gallery;
 use axcenity_locale::{tr, tr_args, tr_key};
 use std::sync::mpsc;
 
+use axcenity_editor_kit::numeric;
 use axcenity_editor_tools::object_viewer::ObjectViewer;
 use axcenity_procedural::tree::recipe::MAX_LEVELS;
 use axcenity_procedural::tree::{
@@ -751,13 +752,7 @@ fn number(
     suffix: &str,
 ) {
     name(ui, text, hint);
-    ui.add(
-        egui::Slider::new(value, range)
-            .suffix(suffix)
-            .max_decimals(2)
-            .clamping(egui::SliderClamping::Never),
-    )
-    .tip(hint);
+    numeric::slider(ui, text, value, range, suffix).tip(hint);
     ui.end_row();
 }
 
@@ -765,12 +760,7 @@ fn number(
 fn share(ui: &mut egui::Ui, text: &str, hint: &str, value: &mut f32) {
     name(ui, text, hint);
     let mut percent = *value * 100.0;
-    if ui
-        .add(
-            egui::Slider::new(&mut percent, 0.0..=100.0)
-                .suffix("%")
-                .max_decimals(0),
-        )
+    if numeric::slider(ui, text, &mut percent, 0.0..=100.0, "%")
         .tip(hint)
         .changed()
     {
@@ -787,13 +777,13 @@ fn count(
     range: std::ops::RangeInclusive<u32>,
 ) {
     name(ui, text, hint);
-    ui.add(egui::Slider::new(value, range)).tip(hint);
+    numeric::slider(ui, text, value, range, "").tip(hint);
     ui.end_row();
 }
 
 fn toggle(ui: &mut egui::Ui, text: &str, hint: &str, value: &mut bool) {
     name(ui, text, hint);
-    ui.checkbox(value, "").tip(hint);
+    crate::widgets::toggle(ui, value).tip(hint);
     ui.end_row();
 }
 
@@ -832,11 +822,16 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             let range = HEIGHT_RANGE.0 * reach..=HEIGHT_RANGE.1 * reach;
             let mut changed = false;
             height.control(ui, |ui| {
-                let response = ui.add(
-                    egui::Slider::new(&mut tall, range)
-                        .logarithmic(true)
-                        .suffix(" units")
-                        .max_decimals(1),
+                let response = numeric::scrub_with(
+                    ui,
+                    "tall",
+                    &mut tall,
+                    &numeric::Scrub {
+                        range: [*range.start(), *range.end()],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Log,
+                    },
                 );
                 changed = response.changed();
                 response
@@ -1179,7 +1174,7 @@ impl<'a> Setting<'a> {
     fn control(&self, ui: &mut egui::Ui, slider: impl FnOnce(&mut egui::Ui) -> egui::Response) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            slider(ui).tip(tr(self.hint));
+            let width = slider(ui).tip(tr(self.hint)).rect.width();
             let (low, high) = self.ends;
             if low.is_empty() && high.is_empty() {
                 return;
@@ -1190,7 +1185,6 @@ impl<'a> Setting<'a> {
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak)
             };
-            let width = ui.spacing().slider_width;
             ui.allocate_ui_with_layout(
                 egui::vec2(width, theme::type_scale::SMALL + 2.0),
                 egui::Layout::left_to_right(egui::Align::Center),
@@ -1216,12 +1210,7 @@ impl<'a> Setting<'a> {
     ) {
         self.name(ui);
         self.control(ui, |ui| {
-            ui.add(
-                egui::Slider::new(value, range)
-                    .suffix(suffix)
-                    .max_decimals(2)
-                    .clamping(egui::SliderClamping::Never),
-            )
+            numeric::slider(ui, self.name, value, range, suffix)
         });
     }
 
@@ -1231,11 +1220,7 @@ impl<'a> Setting<'a> {
         let mut percent = *value * 100.0;
         let mut changed = false;
         self.control(ui, |ui| {
-            let response = ui.add(
-                egui::Slider::new(&mut percent, 0.0..=100.0)
-                    .suffix("%")
-                    .max_decimals(0),
-            );
+            let response = numeric::slider(ui, self.name, &mut percent, 0.0..=100.0, "%");
             changed = response.changed();
             response
         });
@@ -1247,13 +1232,13 @@ impl<'a> Setting<'a> {
     /// A whole number.
     fn count(&self, ui: &mut egui::Ui, value: &mut u32, range: std::ops::RangeInclusive<u32>) {
         self.name(ui);
-        self.control(ui, |ui| ui.add(egui::Slider::new(value, range)));
+        self.control(ui, |ui| numeric::slider(ui, self.name, value, range, ""));
     }
 
     /// On or off (its ends unused).
     fn toggle(&self, ui: &mut egui::Ui, value: &mut bool) {
         self.name(ui);
-        ui.checkbox(value, "").tip(tr(self.hint));
+        crate::widgets::toggle(ui, value).tip(tr(self.hint));
         ui.end_row();
     }
 }
@@ -1606,7 +1591,7 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            tr("Colour"),
+            tr("Color"),
             tr("Tints the bark's picture (white leaves it as it is)."),
             &mut bark.color,
         );
@@ -1637,7 +1622,7 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         share(
             ui,
             tr("Weathering"),
-            tr("How grey and stripped the bark is on the highest, thinnest limbs."),
+            tr("How gray and stripped the bark is on the highest, thinnest limbs."),
             &mut bark.weathering,
         );
         share(
@@ -1697,13 +1682,13 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            tr("Colour"),
+            tr("Color"),
             if paintable {
-                tr("The leaves' colour.")
+                tr("The leaves' color.")
             } else {
                 tr(
-                    "Tints the leaves' picture. Pick a look that takes any colour, or a \
-                 season below, to set any colour.",
+                    "Tints the leaves' picture. Pick a look that takes any color, or a \
+                 season below, to set any color.",
                 )
             },
             &mut leaves.color,
@@ -1711,7 +1696,7 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         name(
             ui,
             tr("Season"),
-            tr("Sets the leaves' colour, picking a look that takes any colour."),
+            tr("Sets the leaves' color, picking a look that takes any color."),
         );
         ui.horizontal_wrapped(|ui| {
             for (season, color) in SEASON_COLORS {
@@ -1735,8 +1720,8 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     if !paintable && current.is_some() {
         ui.label(
             egui::RichText::new(tr(
-                "This look's picture has its own colour, which Colour tints. Seasons switch to \
-                 a look that takes any colour.",
+                "This look's picture has its own color, which Color tints. Seasons switch to \
+                 a look that takes any color.",
             ))
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),
@@ -1899,11 +1884,11 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
     let paintable = current.is_some_and(|i| LEAF_LOOKS[i].paintable);
     if !paintable {
         let wanted = if leaves.texture.contains("needles") {
-            "Needles (any colour)"
+            "Needles (any color)"
         } else if leaves.texture.contains("small_sprays") {
-            "Small (any colour)"
+            "Small (any color)"
         } else {
-            "Broad (any colour)"
+            "Broad (any color)"
         };
         if let Some(look) = LEAF_LOOKS.iter().find(|look| look.name == wanted) {
             look.apply(leaves);
@@ -1963,16 +1948,16 @@ mod tests {
         let mut oak = TreeRecipe::preset(Preset::Oak);
         paint_leaves(&mut oak.leaves, [0.6, 0.16, 0.02]);
         let look = LeafLook::of(&oak.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Broad (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Broad (any color)");
         assert_eq!(oak.leaves.color, [0.6, 0.16, 0.02]);
         let mut pine = TreeRecipe::preset(Preset::Pine);
         paint_leaves(&mut pine.leaves, [0.1, 0.2, 0.1]);
         let look = LeafLook::of(&pine.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Needles (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Needles (any color)");
         let mut birch = TreeRecipe::preset(Preset::Birch);
         paint_leaves(&mut birch.leaves, [0.08, 0.11, 0.06]);
         let look = LeafLook::of(&birch.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Small (any colour)");
+        assert_eq!(LEAF_LOOKS[look].name, "Small (any color)");
     }
 
     #[test]

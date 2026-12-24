@@ -13,6 +13,7 @@ a credit can't be left out or go stale:
   * the prototype textures and the tree textures: the
     `LICENSE.txt` and README beside them, and `TREE_MAPS` below;
   * footstep sounds: `assets/sounds/footsteps/sources.json`, file by file;
+  * rain recordings: `assets/sounds/rain/sources.json`, file by file;
   * the human character: the character library's catalogue, every item's
     manifest `source` (author, licence, page) and the `CREDITS.md` tables
     (pack), MakeHuman's skins and the body's parts;
@@ -51,6 +52,7 @@ FONTS = ASSETS / "fonts"
 CHARACTERS = ASSETS / "characters"
 HUMAN = CHARACTERS / "human"
 FOOTSTEPS = ASSETS / "sounds" / "footsteps"
+RAIN = ASSETS / "sounds" / "rain"
 TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
@@ -171,6 +173,7 @@ PLANT_MODELS = {
     "Twigs": ([], ["Bark016"]),
     "SedgeTuft": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
+    "DuneScrub": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Bilberry": ([], ["LeafSet024"]),
     "PineCones": ([], ["Bark014"]),
@@ -185,9 +188,14 @@ PLANT_MODELS = {
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
-# `bake.py`): each file's prefix, the Poly Haven set and its authors.
+# `bake.py`): each file's prefix, the set, its page and its authors.
 ROAD_MAPS = {
-    "asphalt": ("Clean Asphalt", "clean_asphalt", "Dimitrios Savva"),
+    "asphalt": ("Asphalt 015 from ambientCG", "https://ambientcg.com/view?id=Asphalt015", "Lennart Demes"),
+    "cobblestone": (
+        "Cobblestone Floor 03 from Poly Haven",
+        "https://polyhaven.com/a/cobblestone_floor_03",
+        "Rob Tuytel",
+    ),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -490,8 +498,8 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
     out.append(
         fill(
             "assets/roads/textures/ (built into the editor and written into a project "
-            "with the material file of a road's asphalt surface) are baked by bake.py "
-            "from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL "
+            "with the material file of a road's asphalt or cobblestone surface) are baked by bake.py "
+            "from ambientCG's and Poly Haven's 1K maps: the colour, the OpenGL "
             f"normal map, and roughness and ambient occlusion packed into one. Licence: {CC0}."
         )
     )
@@ -509,7 +517,7 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
         if prefix in used:
             out.append(
                 item(
-                    f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                    f"{title} by {authors} ({set_id}): "
                     f"{', '.join(sorted(used[prefix]))}."
                 )
             )
@@ -681,6 +689,35 @@ def footsteps(credited: set[str], problems: Problems) -> list[str]:
         url = LICENCE_URLS.get(licence, "")
         out.append("")
         out.append(item(f"{author}, {pack} ({page}). Licence: {licence} ({url}). Files: {', '.join(files)}."))
+    return out
+
+
+def rain(credited: set[str], problems: Problems) -> list[str]:
+    sources = json.loads((RAIN / "sources.json").read_text(encoding="utf-8"))
+    out = heading("Rain recordings")
+    out.append(
+        fill(
+            "assets/sounds/rain/ (built into the editor and the player: rain "
+            "heard on hard ground, metal, glass, wood and water). Each file is "
+            "a stretch of a Freesound recording's high-quality preview, "
+            "high-passed, made to loop, matched in loudness and encoded as Ogg "
+            "Vorbis (build.sh); assets/sounds/rain/sources.json has each one's "
+            "stretch and changes."
+        )
+    )
+    for path in tracked(RAIN):
+        if path.endswith(".ogg"):
+            problems.need(Path(path).name in sources, f"`{path}` isn't in sources.json")
+            credited.add(path)
+    for name, source in sorted(sources.items()):
+        url = LICENCE_URLS.get(source["licence"], source.get("licence_url", ""))
+        out.append("")
+        out.append(
+            item(
+                f"{name}: \"{source['title']}\" by {source['author']} ({source['page']}). "
+                f"Licence: {source['licence']} ({url})."
+            )
+        )
     return out
 
 
@@ -908,6 +945,7 @@ def generate() -> tuple[str, Problems]:
         wear_decals(credited, problems),
         roads(credited, problems),
         footsteps(credited, problems),
+        rain(credited, problems),
         character(credited, problems),
         samples(problems),
     ]

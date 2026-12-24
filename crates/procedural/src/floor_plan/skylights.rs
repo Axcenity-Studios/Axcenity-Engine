@@ -3,7 +3,10 @@
 //! plan, `Width` along the slope's eave and `Length` up it. The roof
 //! leaves a hole for it (`roofs::roof_blocks` cuts the slope's triangles
 //! round it on the plan), and it makes a curb round the hole standing up
-//! off the slope and a pane of glass over it, in the slope's plane.
+//! off the slope, a pane of glass over it, in the slope's plane, and a
+//! flashing collar round the curb: metal lying on the slope out from each
+//! side (widest at the head, up the slope, where water comes down on it)
+//! and turned up against the curb.
 //!
 //! Its slope is the one whose face is under its `Point`; it lines up with
 //! that slope's eave. A point over no slope (a flat or shed roof, a gable
@@ -16,6 +19,13 @@ use super::*;
 const CURB: (f32, f32) = (0.35, 0.25);
 /// How thick its glass is.
 const PANE: f32 = 0.06;
+/// Units its flashing reaches out over the slope from the curb's outer
+/// faces: at the sill (down the slope), each side, and the head (up it).
+const FLASH_OUT: [f32; 3] = [0.35, 0.3, 0.5];
+/// Units: how far up the curb's faces the flashing turns, and how thick
+/// its metal is.
+const FLASH_UP: f32 = 0.15;
+const FLASH_SHEET: f32 = 0.02;
 
 /// One PlanSkylight, on the plan.
 #[derive(Clone, Debug, PartialEq)]
@@ -174,6 +184,71 @@ fn blocks(skylight: &Skylight, roof: &Roof, top: f32, placed: &Placed) -> Vec<Bl
             size: Vec3::new(pa.distance(pb), curb_up + thickness, curb_width),
             look: curb.clone(),
         });
+    }
+    // The flashing collar: on each side a sheet lying on the slope from
+    // the curb's outer face out over the roof (its underside just under
+    // the slope's top, so it sits on it with no gap), and a sheet turned
+    // up against the curb's face. The sill and head (along the eave, sides
+    // 0 and 2) run on out past the corners over the ends of the side
+    // sheets' reach, so the collar closes round without two sheets lying
+    // on each other.
+    let metal = super::roof_creases::flashing_look(roof);
+    let out_at = |i: usize| match i {
+        0 => FLASH_OUT[0],
+        2 => FLASH_OUT[2],
+        _ => FLASH_OUT[1],
+    };
+    for i in 0..4 {
+        let (a, b) = (hole[i], hole[(i + 1) % 4]);
+        let reach = out_at(i);
+        // A sheet along this side, on the slope `raised` off it (its
+        // middle), from `near` to `far` out from the hole's edge (along
+        // the slope, square to the side), running on `past` the hole's
+        // corners, `thick` square to the slope.
+        let sheet = |raised: f32, near: f32, far: f32, past: f32, thick: f32| {
+            let (pa, pb) = (off(a, raised), off(b, raised));
+            let d = (pb - pa).normalize_or_zero();
+            let across = normal.cross(d).normalize_or_zero();
+            let across = if (off(middle, raised) - pa).dot(across) > 0.0 {
+                -across
+            } else {
+                across
+            };
+            let out_by = across * ((near + far) / 2.0);
+            Block {
+                name: "SkylightFlashing",
+                center: (pa + pb) / 2.0 + out_by,
+                rotation: Quat::from_mat3(&glam::Mat3::from_cols(d, normal, d.cross(normal))),
+                size: Vec3::new(pa.distance(pb) + 2.0 * past, thick, far - near),
+                look: metal.clone(),
+            }
+        };
+        // Lying on the slope, its underside just under the slope's top.
+        let past = if i % 2 == 0 {
+            curb_width + out_at(1)
+        } else {
+            curb_width
+        };
+        out.push(sheet(
+            FLASH_SHEET / 2.0 - 0.005,
+            curb_width,
+            curb_width + reach,
+            past,
+            FLASH_SHEET,
+        ));
+        // Turned up against the curb's outer face.
+        let up_past = if i % 2 == 0 {
+            curb_width + FLASH_SHEET
+        } else {
+            curb_width
+        };
+        out.push(sheet(
+            FLASH_UP / 2.0 - 0.005,
+            curb_width,
+            curb_width + FLASH_SHEET,
+            up_past,
+            FLASH_UP,
+        ));
     }
     // The glass over the hole, on top of the curb.
     let (material, color, transparency) = skylight.glass.look();

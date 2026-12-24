@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Makes the photographed asphalt a TerrainPath's road is drawn with (see
-README.md) from Poly Haven's CC0 set Clean Asphalt. It writes three
-1024 x 1024 JPEGs:
+"""Makes the photographed surfaces a TerrainPath's road is drawn with (see
+README.md) from CC0 sets: ambientCG's Asphalt 015 and Poly Haven's
+Cobblestone Floor 03. For each it writes three 1024 x 1024 JPEGs (here
+for the asphalt):
 
   asphalt_color.jpg     the colour (sRGB), with its broad light and dark
                         patches taken out (they show as a grid where the
@@ -11,50 +12,79 @@ README.md) from Poly Haven's CC0 set Clean Asphalt. It writes three
 
     python3 -I assets/roads/textures/bake.py [--fetch] <download folder>
 
-The download folder holds the set's 1k JPEGs as Poly Haven names them
-(clean_asphalt_diff_1k.jpg, _nor_gl_1k.jpg, _arm_1k.jpg); with --fetch it
-downloads them there first. After a change, rerun
-`python3 scripts/asset-credits.py`.
+The download folder holds each set's 1K JPEGs as its site names them
+(Asphalt015_1K-JPG_Color.jpg, _NormalGL, _Roughness, _Displacement from
+ambientCG's zip; cobblestone_floor_03_diff_1k.jpg, _nor_gl_1k.jpg,
+_arm_1k.jpg from Poly Haven); with --fetch it downloads them there first.
+After a change, rerun `python3 scripts/asset-credits.py`.
 """
 
+import io
 import json
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-SET = "clean_asphalt"
-KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
+# Each surface's file prefix, where its set comes from, the set, how much
+# of its photo's broad patches (wider than about a sixth of a map) is
+# taken out, 0 to 1 (less for the stones, whose own light and dark is the
+# look), the average brightness (sRGB, 0 to 1) its colour is brought
+# to, or None to keep the photo's, and how much of its bright stones'
+# contrast is kept, 0 to 1 (and of their glint, for a set whose roughness
+# is made from its stones).
+SETS = {
+    # Fine, even stones and no cracks (the wear decals lay those), a
+    # weathered dark grey like a town road's. Its pale stones are toned
+    # down a fifth: at full contrast they read as salt-and-pepper speckle
+    # up close in a low sun (PC stills, 2026-12-24).
+    "asphalt": ("ambientcg", "Asphalt015", 0.85, 0.3, 0.8),
+    "cobblestone": ("polyhaven", "cobblestone_floor_03", 0.5, None, 1.0),
+}
+POLY_HAVEN_KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
+AMBIENT_CG_MAPS = ["Color", "NormalGL", "Displacement"]
 SIZE = 1024
-# How much of the photo's broad patches (wider than about a sixth of a
-# map) is taken out, 0 to 1.
-FLATTEN = 0.85
 AGENT = {"User-Agent": "axcenity-road-bake/1.0"}
 
 
-def fetch(folder: Path) -> None:
-    request = urllib.request.Request(f"https://api.polyhaven.com/files/{SET}", headers=AGENT)
-    files = json.load(urllib.request.urlopen(request))
-    for kind, suffix in KINDS.items():
-        target = folder / f"{SET}_{suffix}_1k.jpg"
+def get(url: str) -> bytes:
+    return urllib.request.urlopen(urllib.request.Request(url, headers=AGENT)).read()
+
+
+def fetch(folder: Path, source: str, set_name: str) -> None:
+    if source == "ambientcg":
+        wanted = [folder / f"{set_name}_1K-JPG_{map}.jpg" for map in AMBIENT_CG_MAPS]
+        if all(path.exists() for path in wanted):
+            return
+        archive = zipfile.ZipFile(io.BytesIO(get(f"https://ambientcg.com/get?file={set_name}_1K-JPG.zip")))
+        for path in wanted:
+            path.write_bytes(archive.read(path.name))
+        return
+    files = json.loads(get(f"https://api.polyhaven.com/files/{set_name}"))
+    for kind, suffix in POLY_HAVEN_KINDS.items():
+        target = folder / f"{set_name}_{suffix}_1k.jpg"
         if not target.exists():
-            url = files[kind]["1k"]["jpg"]["url"]
-            target.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers=AGENT)).read())
+            target.write_bytes(get(files[kind]["1k"]["jpg"]["url"]))
 
 
-def load(folder: Path, suffix: str) -> np.ndarray:
-    image = Image.open(folder / f"{SET}_{suffix}_1k.jpg").convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
+def load(path: Path) -> np.ndarray:
+    image = Image.open(path).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
     return np.asarray(image, dtype=np.float32) / 255.0
 
 
-def broad(values: np.ndarray) -> np.ndarray:
-    """`values` blurred over about a sixth of the map, wrapping round (FFT)."""
-    sigma = values.shape[0] / 6.0
+def blurred(values: np.ndarray, sigma: float) -> np.ndarray:
+    """`values` blurred `sigma` pixels, wrapping round (FFT)."""
     f = np.fft.fftfreq(values.shape[0])
     kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
     return np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+
+
+def broad(values: np.ndarray) -> np.ndarray:
+    """`values` blurred over about a sixth of the map."""
+    return blurred(values, values.shape[0] / 6.0)
 
 
 def save(values: np.ndarray, path: Path) -> None:
@@ -62,22 +92,56 @@ def save(values: np.ndarray, path: Path) -> None:
     Image.fromarray(pixels, "RGB").save(path, quality=92)
 
 
+def maps(folder: Path, source: str, set_name: str, stones: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The set's colour, OpenGL normal map, roughness and ambient occlusion."""
+    if source == "ambientcg":
+        at = lambda map: folder / f"{set_name}_1K-JPG_{map}.jpg"  # noqa: E731
+        color = load(at("Color"))
+        height = load(at("Displacement")).mean(axis=-1)
+        # No occlusion map in the set: darker in the gaps between the
+        # stones, below the height round them.
+        cavity = np.clip((blurred(height, 6.0) - height) * 6.0, 0.0, 1.0)
+        # Its roughness scan is striped, so it's made from the stones
+        # instead: the binder matte, the stones' worn tops a little
+        # smoother (they glint in a low sun), the gaps rougher still.
+        lum = color.mean(axis=-1)
+        stone = np.clip((lum - blurred(lum, 4.0)) * 8.0, 0.0, 1.0)
+        rough = np.clip(0.86 - 0.22 * stones * stone + 0.1 * cavity, 0.0, 1.0)
+        return color, load(at("NormalGL")), rough, 1.0 - 0.6 * cavity
+    at = lambda suffix: folder / f"{set_name}_{suffix}_1k.jpg"  # noqa: E731
+    arm = load(at("arm"))
+    # glTF's packing is occlusion red, roughness green.
+    return load(at("diff")), load(at("nor_gl")), arm[..., 1], arm[..., 0]
+
+
+def bake(folder: Path, out: Path, prefix: str, source: str, set_name: str, flatten: float, bright, stones: float) -> None:
+    color, normal, rough, occlusion = maps(folder, source, set_name, stones)
+    lum = color.mean(axis=-1)
+    patches = np.maximum(broad(lum), 1e-4)
+    flat = color * ((lum.mean() / patches) ** flatten)[..., None]
+    if stones < 1.0:
+        # Each pixel brighter than its few-pixel surroundings (a pale
+        # stone) is drawn that much nearer to them; the dark binder stays.
+        lum = flat.mean(axis=-1)
+        around = np.maximum(blurred(lum, 4.0), 1e-4)
+        toned = np.where(lum > around, around + (lum - around) * stones, lum)
+        flat *= (toned / np.maximum(lum, 1e-4))[..., None]
+    if bright is not None:
+        flat *= bright / flat.mean()
+    save(flat, out / f"{prefix}_color.jpg")
+    save(normal, out / f"{prefix}_normal.jpg")
+    save(np.stack([rough, occlusion, np.zeros_like(rough)], axis=-1), out / f"{prefix}_rough_ao.jpg")
+
+
 def main() -> None:
     args = sys.argv[1:]
     folder = Path(args[-1])
-    if "--fetch" in args:
-        folder.mkdir(parents=True, exist_ok=True)
-        fetch(folder)
     out = Path(__file__).resolve().parent
-    color = load(folder, "diff")
-    lum = color.mean(axis=-1)
-    patches = np.maximum(broad(lum), 1e-4)
-    flat = color * ((lum.mean() / patches) ** FLATTEN)[..., None]
-    save(flat, out / "asphalt_color.jpg")
-    save(load(folder, "nor_gl"), out / "asphalt_normal.jpg")
-    arm = load(folder, "arm")
-    # glTF's packing is occlusion red, roughness green: ours is the other way.
-    save(np.stack([arm[..., 1], arm[..., 0], np.zeros_like(lum)], axis=-1), out / "asphalt_rough_ao.jpg")
+    for prefix, (source, set_name, flatten, bright, stones) in SETS.items():
+        if "--fetch" in args:
+            folder.mkdir(parents=True, exist_ok=True)
+            fetch(folder, source, set_name)
+        bake(folder, out, prefix, source, set_name, flatten, bright, stones)
 
 
 if __name__ == "__main__":

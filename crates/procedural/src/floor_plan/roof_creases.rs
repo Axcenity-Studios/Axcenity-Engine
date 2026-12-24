@@ -19,7 +19,7 @@ use super::*;
 /// Corners closer than this are one.
 const SAME: f32 = 1e-3;
 /// Units a ridge cap reaches down each side, and how thick it is.
-const CAP: (f32, f32) = (0.4, 0.08);
+pub(super) const CAP: (f32, f32) = (0.4, 0.08);
 /// Units a ridge or hip cap is sunk into the roof, so its wings' edges
 /// are under the slopes' tops.
 const CAP_SEAT: f32 = 0.01;
@@ -270,8 +270,7 @@ impl Creases<'_> {
             }
         }
         if roof.flashing {
-            // Painted to match the roof.
-            let metal = part(Material::Metal, roof.color, 0.0);
+            let metal = flashing_look(roof);
             for (points, closed, falls) in runs(Kind::Valley) {
                 // A V lying in the valley, each wing up the slope on its
                 // side, as steep as the least steep of them along the run,
@@ -303,7 +302,7 @@ impl Creases<'_> {
             self.rake_boards(out, plan, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
-        gable_accents::gable_accent_blocks(out, roof, &peaks);
+        gable_accents::gable_accent_blocks(out, plan, roof, &peaks);
     }
 
     /// A metal flashing curb along each line where a slope's pitch
@@ -508,4 +507,12 @@ impl Creases<'_> {
             })
             .collect()
     }
+}
+
+/// How flashing looks (valleys, breaks, round skylights): sheet metal
+/// painted the roof's colour, so a satin painted finish (Plastic, as the
+/// gutters) rather than bare shiny Metal, which mirrors the sky and reads
+/// as a bright blue strip on a dark roof.
+pub(super) fn flashing_look(roof: &Roof) -> Look {
+    part(Material::Plastic, roof.color, 0.0)
 }

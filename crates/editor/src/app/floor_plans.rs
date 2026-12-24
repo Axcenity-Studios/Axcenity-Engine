@@ -1113,7 +1113,7 @@ impl EditorApp {
                     rooms.iter().all(on)
                 };
                 for (key, label, tip, on) in [
-                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour. Paint Surfaces brushes other materials over it.", all(|r| r.paint.is_some())),
+                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own color. Paint Surfaces brushes other materials over it.", all(|r| r.paint.is_some())),
                     ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
                     ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
                     ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),

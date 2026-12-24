@@ -76,7 +76,7 @@ The text the player has typed.
 TextInput.Placeholder: string
 ```
 
-Grey text shown while Text is empty.
+Gray text shown while Text is empty.
 
 #### TextColor
 

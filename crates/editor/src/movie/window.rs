@@ -539,7 +539,7 @@ impl MovieWindow {
                     settings.motion_blur = own.then_some(0.5);
                 }
                 if let Some(strength) = &mut settings.motion_blur {
-                    ui.add(egui::Slider::new(strength, 0.0..=1.0))
+                    axcenity_editor_kit::numeric::slider(ui, "strength", strength, 0.0..=1.0, "")
                         .on_hover_text(tr(
                             "How much of the way something moved in a frame it streaks over: \
                              0.5 is a film camera's shutter, 0 none.",
@@ -582,8 +582,8 @@ impl MovieWindow {
             ui.label(tr("Also write"));
             ui.checkbox(&mut passes.depth, tr("Depth"))
                 .on_hover_text(tr(
-                    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in \
-                     millimetres, or EXR. The sky is 0.",
+                    "Each frame's distance ahead of the camera, in meters: a 16-bit PNG in \
+                     millimeters, or EXR. The sky is 0.",
                 ));
             ui.checkbox(&mut passes.normals, tr("Normals"))
                 .on_hover_text(tr("Which way each pixel's surface faces, in the world."));

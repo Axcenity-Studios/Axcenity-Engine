@@ -399,7 +399,7 @@ pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String
     }
     let look = look_of(instance);
     let primitive = Primitive::new(body.positions, body.normals, body.uvs, body.indices, look);
-    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+    Model::from_primitives_with_copies(vec![primitive], body.pieces)
         .map_err(|err| format!("its solid can't be made: {err:?}"))
 }
 

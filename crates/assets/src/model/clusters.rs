@@ -12,12 +12,16 @@
 //! against moving corners as they do for the plain levels of detail
 //! (`lod.rs`), and seams in either are kept.
 //!
-//! Which primitives get clusters ([`wanted`]): solid ones of at least
-//! [`MIN_TRIANGLES`]. Left to the plain levels of detail: cut-outs (a
-//! leaf's holes stretch as its corners move, `lod.rs`), see-through ones
-//! (drawn back to front, not by depth), and animated ones (skinned or with
-//! blend shapes: a cut made at rest may move the surface where the pose
-//! bends it). A project's model keeps its clusters on disk
+//! Which primitives get clusters ([`wanted`]): solid and cut-out ones of
+//! at least [`MIN_TRIANGLES`]. A cut-out's (leaves, a fence: CA3) are
+//! built keeping its outline ([`build_keeping_outline`]): no corner on an
+//! open edge moves, so no leaf shrinks or vanishes in a simpler level, and
+//! only the corners inside a leaf go; one whose levels can't come down to
+//! [`CUT_OUT_SAVING`] of its triangles keeps the plain levels of detail (a plant of flat cards, which has
+//! no corners inside a leaf). Left to the plain levels of detail too:
+//! see-through ones (drawn back to front, not by depth), and animated ones
+//! (skinned or with blend shapes: a cut made at rest may move the surface
+//! where the pose bends it). A project's model keeps its clusters on disk
 //! (`cluster_cache.rs`) and in its cooked copy, so they're built once.
 //! `AXCENITY_NO_VIRTUAL_GEOMETRY` turns building them off.
 
@@ -57,6 +61,11 @@ pub(super) fn min_triangles() -> usize {
     })
 }
 
+/// The share of a cut-out's triangles its simplest levels must come down
+/// to for it to get clusters ([`build_keeping_outline`]). A leaf of 4 × 4
+/// squares keeps its outline's 16 corners, so it comes down to about half.
+const CUT_OUT_SAVING: f32 = 0.6;
+
 /// How many children a node of the tree over the groups has at most.
 const NODE_WIDTH: usize = 8;
 
@@ -75,7 +84,10 @@ pub(crate) fn on() -> bool {
 pub(super) fn wanted(primitive: &Primitive) -> bool {
     primitive.indices.len() / 3 >= min_triangles()
         && primitive.indices.len().is_multiple_of(3)
-        && matches!(primitive.material.alpha_mode, AlphaMode::Opaque)
+        && matches!(
+            primitive.material.alpha_mode,
+            AlphaMode::Opaque | AlphaMode::Mask { .. }
+        )
         && primitive.joints.is_empty()
         && primitive.morphs.is_empty()
         && u32::try_from(primitive.positions.len()).is_ok()
@@ -110,6 +122,11 @@ pub(super) fn attach(primitives: &mut [Primitive], in_project: Option<InProject<
                 .iter()
                 .map(|&index| {
                     let primitive = &primitives[index];
+                    let build = if is_cut_out(primitive) {
+                        build_keeping_outline
+                    } else {
+                        build
+                    };
                     build(
                         &primitive.positions,
                         &primitive.normals,
@@ -129,18 +146,23 @@ pub(super) fn attach(primitives: &mut [Primitive], in_project: Option<InProject<
         primitive.clusters = mesh.map(Arc::new);
         // `lod.rs` left its copies to its clusters, unless the file has
         // its own (VG6).
+        // A cut-out without clusters isn't simplified (`lod.rs`).
         if primitive.lods.is_empty() {
             if primitive.clusters.is_some() {
                 super::lod::copies_from_clusters(primitive);
-            } else {
+            } else if !is_cut_out(primitive) {
                 super::lod::simplify_copies(primitive);
             }
         }
     }
 }
 
-/// What a primitive's clusters depend on: the settings here and its
-/// corners, normals, texture coordinates and triangles.
+fn is_cut_out(primitive: &Primitive) -> bool {
+    matches!(primitive.material.alpha_mode, AlphaMode::Mask { .. })
+}
+
+/// What a primitive's clusters depend on: the settings here, whether it's
+/// a cut-out, and its corners, normals, texture coordinates and triangles.
 fn key<'a>(primitives: impl Iterator<Item = &'a Primitive>) -> u64 {
     // Bump to make every cached cluster mesh stale when building changes
     // in a way the settings below don't show.
@@ -154,6 +176,10 @@ fn key<'a>(primitives: impl Iterator<Item = &'a Primitive>) -> u64 {
             primitive.indices.len() as u32,
         );
         hasher.pair(primitive.normals.len() as u32, primitive.uvs.len() as u32);
+        // Solid ones' keys are as they were before cut-outs had clusters.
+        if is_cut_out(primitive) {
+            hasher.pair(u32::MAX, 1);
+        }
         let mut floats = primitive
             .positions
             .iter()
@@ -181,22 +207,49 @@ fn key<'a>(primitives: impl Iterator<Item = &'a Primitive>) -> u64 {
 /// In a web page (wasm32) always `None`: the `meshopt` crate builds
 /// meshoptimizer's cluster code only where it has a C++ standard library,
 /// so the web player draws every mesh whole.
-#[cfg(target_arch = "wasm32")]
-pub fn build(
-    _positions: &[[f32; 3]],
-    _normals: &[[f32; 3]],
-    _uvs: &[[f32; 2]],
-    _indices: &[u32],
-) -> Option<ClusterMesh> {
-    None
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 pub fn build(
     positions: &[[f32; 3]],
     normals: &[[f32; 3]],
     uvs: &[[f32; 2]],
     indices: &[u32],
+) -> Option<ClusterMesh> {
+    build_with(positions, normals, uvs, indices, false)
+}
+
+/// [`build`] for a cut-out: corners on open edges (a leaf's outline) are
+/// locked and nothing is simplified past what they allow, so every leaf
+/// keeps its outline at every level. `None` too if its simplest levels
+/// can't come down to [`CUT_OUT_SAVING`] of its triangles (flat cards
+/// have only outline corners), as clusters wouldn't pay then.
+pub fn build_keeping_outline(
+    positions: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    uvs: &[[f32; 2]],
+    indices: &[u32],
+) -> Option<ClusterMesh> {
+    let mesh = build_with(positions, normals, uvs, indices, true)?;
+    let most = (indices.len() / 3) as f32 * CUT_OUT_SAVING;
+    mesh.cut_to(most as u32).is_some().then_some(mesh)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn build_with(
+    _positions: &[[f32; 3]],
+    _normals: &[[f32; 3]],
+    _uvs: &[[f32; 2]],
+    _indices: &[u32],
+    _keep_outline: bool,
+) -> Option<ClusterMesh> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn build_with(
+    positions: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    uvs: &[[f32; 2]],
+    indices: &[u32],
+    keep_outline: bool,
 ) -> Option<ClusterMesh> {
     let count = positions.len();
     let vertex_count = u32::try_from(count).ok()?;
@@ -231,7 +284,9 @@ pub fn build(
     if has_uvs {
         weights.extend([UV_WEIGHT; 2]);
     }
+    let locks = keep_outline.then(|| outline_locks(positions, indices));
     let mut mesh = meshopt::ClodMesh::new(indices, &vertices);
+    mesh.vertex_lock = locks.as_deref();
     if stride > 0 {
         mesh.vertex_attributes = &attributes;
         mesh.vertex_attributes_stride = stride * size_of::<f32>();
@@ -242,6 +297,13 @@ pub fn build(
     let mut config = meshopt::clod_default_config(MAX_CLUSTER_TRIANGLES as usize);
     // Each cluster's own sphere, for culling it.
     config.optimize_bounds = true;
+    if keep_outline {
+        // Permissive and sloppy simplifying drop whole leaves, locked
+        // corners or not (measured: 40,000 card triangles came out as 43).
+        config.simplify_permissive = false;
+        config.simplify_fallback_permissive = false;
+        config.simplify_fallback_sloppy = false;
+    }
 
     let mut out = ClusterMesh {
         vertex_count,
@@ -286,6 +348,46 @@ pub fn build(
     out.is_whole().then_some(out)
 }
 
+/// For each corner, locked if it's on an open edge (one only one triangle
+/// has), corners at the same place counted as one (a seam in texture
+/// coordinates isn't an edge).
+#[cfg(not(target_arch = "wasm32"))]
+fn outline_locks(positions: &[[f32; 3]], indices: &[u32]) -> Vec<meshopt::SimplifyVertex> {
+    use std::collections::HashMap;
+    let mut places: HashMap<[u32; 3], u32> = HashMap::new();
+    let place: Vec<u32> = positions
+        .iter()
+        .map(|position| {
+            let next = places.len() as u32;
+            *places.entry(position.map(f32::to_bits)).or_insert(next)
+        })
+        .collect();
+    let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+    for triangle in indices.chunks_exact(3) {
+        for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+            let (a, b) = (place[triangle[a] as usize], place[triangle[b] as usize]);
+            *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+        }
+    }
+    let mut open = vec![false; places.len()];
+    for ((a, b), count) in edges {
+        if count == 1 {
+            open[a as usize] = true;
+            open[b as usize] = true;
+        }
+    }
+    place
+        .iter()
+        .map(|&place| {
+            if open[place as usize] {
+                meshopt::SimplifyVertex::Lock
+            } else {
+                meshopt::SimplifyVertex::None
+            }
+        })
+        .collect()
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn sphere(bounds: &meshopt::ClodBounds) -> ErrorSphere {
     ErrorSphere {
@@ -306,6 +408,79 @@ mod tests {
 
     /// Positions, normals, texture coordinates and triangles.
     type Mesh = (Vec<[f32; 3]>, Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<u32>);
+
+    /// `leaves` flat square leaves scattered in a box, each a grid of
+    /// `cells` × `cells` squares (1 is a plain card).
+    fn leaves(leaves: u32, cells: u32) -> Mesh {
+        let (mut positions, mut normals, mut uvs, mut indices) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for leaf in 0..leaves {
+            let at = |k: f32| ((leaf as f32 + 1.0) * k).fract();
+            let (x, y, z) = (at(0.618), at(0.755), at(0.570));
+            let first = positions.len() as u32;
+            for row in 0..=cells {
+                for column in 0..=cells {
+                    let (u, v) = (column as f32 / cells as f32, row as f32 / cells as f32);
+                    positions.push([x + u * 0.05, y + v * 0.05, z]);
+                    normals.push([0.0, 0.0, 1.0]);
+                    uvs.push([u, v]);
+                }
+            }
+            for row in 0..cells {
+                for column in 0..cells {
+                    let a = first + row * (cells + 1) + column;
+                    let below = a + cells + 1;
+                    indices.extend([a, a + 1, below + 1, a, below + 1, below]);
+                }
+            }
+        }
+        (positions, normals, uvs, indices)
+    }
+
+    fn area(positions: &[[f32; 3]], indices: &[u32]) -> f32 {
+        indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(positions[i as usize]));
+                (b - a).cross(c - a).length() / 2.0
+            })
+            .sum()
+    }
+
+    /// A cut-out's simpler levels keep every leaf whole: corners inside a
+    /// leaf go, its outline stays. Built as a solid one, leaves vanish.
+    #[test]
+    fn a_cut_outs_levels_keep_every_leaf_whole() {
+        let (positions, normals, uvs, indices) = leaves(2500, 4);
+        let full = area(&positions, &indices);
+        let mesh = build_keeping_outline(&positions, &normals, &uvs, &indices).unwrap();
+        let most = (indices.len() / 3) as f32 * CUT_OUT_SAVING;
+        let triangles = mesh.triangles_of(&mesh.cut_to(most as u32).unwrap());
+        assert!(
+            triangles.len() / 3 <= most as usize,
+            "{}",
+            triangles.len() / 3
+        );
+        let kept = area(&positions, &triangles);
+        assert!((kept - full).abs() < full * 1e-3, "{kept} of {full}");
+        let solid = build(&positions, &normals, &uvs, &indices).unwrap();
+        let smaller = solid.triangles_of(&solid.cut_to(1000).unwrap());
+        assert!(area(&positions, &smaller) < full / 2.0);
+    }
+
+    /// Flat cards have no corners inside a leaf, so keeping their outline
+    /// leaves nothing to take away: they get no clusters.
+    #[test]
+    fn a_cut_out_of_flat_cards_gets_no_clusters() {
+        let (positions, normals, uvs, indices) = leaves(20_000, 1);
+        assert!(build_keeping_outline(&positions, &normals, &uvs, &indices).is_none());
+        let mut cards = Primitive::new(positions, normals, uvs, indices, Default::default());
+        cards.material.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
+        let mut primitives = [cards];
+        attach(&mut primitives, None);
+        assert!(primitives[0].clusters.is_none());
+        assert!(primitives[0].lods.is_empty(), "a cut-out isn't simplified");
+    }
 
     /// A closed sphere of `rings` rings, every corner shared by its
     /// triangles (texture coordinates by angle, so it has a seam).
@@ -621,7 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn small_cut_out_see_through_or_animated_primitives_get_none() {
+    fn small_see_through_or_animated_primitives_get_none() {
         let (positions, normals, uvs, indices) = sphere_mesh(128);
         let mut primitive = Primitive::new(
             positions,
@@ -631,8 +806,9 @@ mod tests {
             super::super::ModelMaterial::default(),
         );
         assert!(wanted(&primitive));
+        // A cut-out's are built keeping its outline.
         primitive.material.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
-        assert!(!wanted(&primitive));
+        assert!(wanted(&primitive));
         primitive.material.alpha_mode = AlphaMode::Blend;
         assert!(!wanted(&primitive));
         primitive.material.alpha_mode = AlphaMode::Opaque;

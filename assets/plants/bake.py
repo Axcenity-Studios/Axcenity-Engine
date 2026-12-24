@@ -9,7 +9,9 @@ in engine units (1 unit = 0.35 m), Y up, its foot at the origin.
 Needs Blender 5.3 as a Python module (`pip install bpy`) and Pillow:
 
     python3 -I assets/plants/bake.py --fetch <empty download folder>
-    python3 -I assets/plants/bake.py <download folder>
+    python3 -I assets/plants/bake.py <download folder> [model ...]
+
+Names after the folder (`Fern`, `Duckweed`...) write only those models.
 
 What each model is, its levels of detail and how it sways: README.md.
 """
@@ -160,6 +162,11 @@ FROND_RECTS = [
 ]
 
 
+# Linear-light tints of some of FROND_RECTS' pictures, by index: an older,
+# yellowing frond and a deeper green one.
+FROND_LOOKS = {1: (1.35, 1.12, 0.5), 3: (0.8, 0.88, 0.78)}
+
+
 def fern_maps(src: Path, out: Path):
     """The fronds, cleaned of the map's stray bits (only what joins each
     frond's midrib is kept), graded to a shaded fern's green."""
@@ -178,7 +185,23 @@ def fern_maps(src: Path, out: Path):
         seed[y0 : y1 + 1, middle - 3 : middle + 4] = True
         keep |= connected_to(solid & box, seed)
     alpha = np.where(keep, alpha, 0.0)
-    rgb = graded(rgb, (70, 92, 38), keep)
+    # A shaded fern's green, darkish: lit through by the sun in the
+    # engine, brighter grades read as flat, bright stars (2026-12-24).
+    rgb = graded(rgb, (62, 82, 36), keep)
+    # Fronds that differ (Paul's notes, 2026-12-24: the tufts sat flat
+    # against the soil): one of the five pictures yellowing as an older
+    # frond does, one a deeper green; and every frond darker towards its
+    # foot, where the crown shades it, so the fern sits in the ground.
+    linear = srgb_to_linear(rgb)
+    for index, (x0, x1, y0, y1) in enumerate(FROND_RECTS):
+        look = FROND_LOOKS.get(index, (1.0, 1.0, 1.0))
+        rows = np.arange(y0, y1 + 1)
+        # 0 at the foot (the picture's bottom, y1), 1 at the tip.
+        t = (y1 - rows) / max(y1 - y0, 1)
+        shade = 0.45 + 0.55 * np.clip(t / 0.3, 0, 1) ** 1.5
+        box = linear[y0 : y1 + 1, x0 : x1 + 1]
+        box *= shade[:, None, None] * np.asarray(look, np.float32)
+    rgb = linear_to_srgb(np.clip(linear, 0, 1))
     rgb = bleed(rgb, alpha)
     save_png(out / "fern_color.png", rgb, alpha)
     save_jpg(out / "fern_normal.jpg", normal)
@@ -337,7 +360,9 @@ def moss_drift_maps(src: Path, out: Path):
     whose outer part breaks up into tufts and specks, thinning out to
     nothing, so drifts that overlap read as one irregular carpet."""
     folder = src / "Moss002"
-    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (84, 104, 34))
+    # Olive, not lime: the engine's sun made the brighter grade neon
+    # (2026-12-24 shots against Paul's target).
+    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (74, 86, 36))
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
@@ -399,18 +424,20 @@ def needle_maps(src: Path, out: Path):
     size = 1024
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    # Near the needle ground's own colours, so a carpet deepens the floor
-    # rather than lying on it as a lighter patch.
+    # Lighter than the needle ground, each outlined darker, so the needles
+    # read one by one over its shaded gaps (the engine shots of 2026-12-24
+    # showed the carpet as smooth soil beside Paul's target).
     looks = [
-        ((128, 78, 44), 0.40),  # russet
-        ((146, 100, 56), 0.28),  # ochre
-        ((96, 72, 52), 0.24),  # old grey-brown
-        ((104, 96, 52), 0.08),  # fresh, still greenish
+        ((150, 96, 56), 0.34),  # russet
+        ((172, 128, 80), 0.28),  # ochre tan
+        ((128, 108, 86), 0.22),  # old grey-brown
+        ((184, 158, 118), 0.10),  # bleached
+        ((112, 104, 58), 0.06),  # fresh, still greenish
     ]
     colours = [c for c, _ in looks]
     weights = np.array([w for _, w in looks])
     middle = size / 2
-    for _ in range(240):
+    for _ in range(320):
         base = colours[rng.choice(len(colours), p=weights / weights.sum())]
         shade = rng.uniform(0.8, 1.15)
         # Inside a round card, thinning out to its rim, so no straight
@@ -431,7 +458,12 @@ def needle_maps(src: Path, out: Path):
                 a = angle + spread + bend * t
                 points.append((x + math.cos(a) * length * t, y + math.sin(a) * length * t))
             colour = tuple(int(min(255, c * shade * rng.uniform(0.92, 1.08))) for c in base) + (255,)
-            draw.line(points, fill=colour, width=int(rng.uniform(5, 8)), joint="curve")
+            width = int(rng.uniform(5, 8))
+            # Its shaded side and the gap it lies over: a darker, wider line
+            # under it, a little off to one side.
+            dark = tuple(int(c * 0.45) for c in colour[:3]) + (255,)
+            draw.line([(px + 1.5, py + 2.5) for px, py in points], fill=dark, width=width + 3, joint="curve")
+            draw.line(points, fill=colour, width=width, joint="curve")
         # The sheath where a pair meets: a darker dot.
         draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(70, 48, 32, 255))
     pixels = np.asarray(image, np.float32) / 255.0
@@ -538,7 +570,7 @@ def cattail_maps(src: Path, out: Path):
 
 
 def duckweed_maps(src: Path, out: Path):
-    """A film of duckweed: hundreds of tiny round fronds, bright and
+    """A film of duckweed: hundreds of tiny round fronds, a dull
     yellowish green, crowded in drifts with gaps of water between, thinning
     out towards the card's ragged rim so no straight side shows."""
     from PIL import ImageDraw
@@ -559,7 +591,9 @@ def duckweed_maps(src: Path, out: Path):
             continue
         r = rng.uniform(2.5, 6)
         shade = rng.uniform(0.75, 1.15)
-        green = (int(98 * shade), int(132 * shade), int(36 * shade), 255)
+        # A dull, olive green: brighter read as neon on the dark water in
+        # the engine (2026-12-24 shots).
+        green = (int(84 * shade), int(102 * shade), int(40 * shade), 255)
         draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
     pixels = np.asarray(image, np.float32) / 255.0
     alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
@@ -1245,12 +1279,13 @@ def sorrel(name, src, maps, plants, radius, seed):
     return objects
 
 
-def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0):
+def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0, far_widen=(1.0, 1.0)):
     """A tuft of grass blades from a foot `spread` units across, `blades`
     of them `height` units long at most (each 55 to 100% of it), leaving
     the foot between `rise` degrees (low, high) and bending down by `droop`
     degrees by their tips; three levels of detail with fewer blades and
-    segments."""
+    segments, the farther two's blades `far_widen` times as wide again, so
+    a tuft drawn far off still reads as one."""
     mat = material(f"{name}Blades", maps, stem, extras)
     objects = []
     for level, (keep, segments) in enumerate([(1.0, 5), (0.5, 3), (0.3, 1)]):
@@ -1267,7 +1302,8 @@ def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, ext
             roll = rng.uniform(-0.6, 0.6)
             rect = rects[rng.randrange(len(rects))]
             if i % every == 0:
-                frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, widen)
+                wider = widen * (1.0, *far_widen)[level]
+                frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, wider)
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
@@ -1660,7 +1696,7 @@ def export(path: Path):
     )
 
 
-def build(src: Path) -> None:
+def build(src: Path, names: list[str]) -> None:
     maps = Path(src) / "baked"
     maps.mkdir(exist_ok=True)
     fronds = fern_maps(src, maps)
@@ -1688,7 +1724,15 @@ def build(src: Path) -> None:
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
-        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 34, 0.42 * UNITS_PER_METRE, 41, (50, 84), (30, 80), 0.05 * UNITS_PER_METRE, grass_keys, 0.7)),
+        # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
+        # fountaining out every way, the outer ones arching to the sand.
+        ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
+        # The same tuft, sparse, drawn out to 400 units (2 m tufts would
+        # go at 200 by their size): a few still dot the midground ridges
+        # (Paul's notes, 2026-12-24), with the horizon left clear. Its far
+        # levels' blades are wider, so a few pixels off it's a tuft, not
+        # a scratch (the round 6 shots).
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 83, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.55, (1.4, 2.2))),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),
@@ -1701,6 +1745,8 @@ def build(src: Path) -> None:
         ("WoodSorrel", lambda: sorrel("WoodSorrel", src, maps, 11, 0.11 * UNITS_PER_METRE, 29)),
     ]
     for name, make in models:
+        if names and name not in names:
+            continue
         reset()
         make()
         export(HERE / f"{name}.glb")
@@ -1714,9 +1760,9 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         fetch(folder)
         args = args[1:]
-    if len(args) != 1:
+    if not args:
         sys.exit(__doc__)
-    build(Path(args[0]))
+    build(Path(args[0]), args[1:])
 
 
 if __name__ == "__main__":

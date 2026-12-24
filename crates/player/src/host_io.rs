@@ -152,12 +152,16 @@ impl HostIo for App {
         self.audio
             .set_outside(around.outside.share, around.outside.way);
         // Rain, snow, wind and thunder (`sim::weather_sounds`).
-        let weather = self.sim.weather_sounds.step(&self.sim.world, view.position);
+        let weather =
+            self.sim
+                .weather_sounds
+                .step(&self.sim.world, &self.sim.assets, view.position);
         self.audio.set_weather(
             axcenity_audio::WeatherLayers {
                 rain: weather.rain,
                 snow: weather.snow,
                 wind: weather.wind,
+                surfaces: weather.surfaces,
             },
             weather
                 .thunder
@@ -305,6 +309,7 @@ impl HostIo for App {
         self.terrain.set_blends(blends_to_draw(&self.sim));
         let unseen = self.unseen_character();
         self.terrain.set_unseen(&self.sim.world, unseen);
+        self.terrain.set_headless(self.headless_character());
         let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
             &self.sim.assets,

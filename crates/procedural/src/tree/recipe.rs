@@ -944,7 +944,7 @@ impl TreeRecipe {
                     // The paintable sprays, a little lighter and warmer than the
                     // measured summer green: an oak's sunlit crown (Paul,
                     // 2026-12-24: "lift the leaf albedo slightly").
-                    ..LeafLook::named("Broad (any colour)").leaves()
+                    ..LeafLook::named("Broad (any color)").leaves()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
@@ -1243,7 +1243,7 @@ impl TreeRecipe {
                     crossed: 0.35,
                     pockets: 0.2,
                     pocket_size: 3.0,
-                    ..LeafLook::named("Broad (any colour)").leaves()
+                    ..LeafLook::named("Broad (any color)").leaves()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,

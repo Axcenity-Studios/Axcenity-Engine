@@ -264,7 +264,7 @@ fn makeup(
                         let colour = layer.colour.or(spec.colour);
                         ui.horizontal(|ui| {
                             ui.label(
-                                egui::RichText::new(tr("Colour")).color(palette.text_secondary),
+                                egui::RichText::new(tr("Color")).color(palette.text_secondary),
                             );
                             if colour.is_none() {
                                 ui.label(
@@ -273,7 +273,7 @@ fn makeup(
                                         .color(palette.text_muted),
                                 )
                                 .on_hover_text(tr(
-                                    "Without a colour it evens the skin in its own tone.",
+                                    "Without a color it evens the skin in its own tone.",
                                 ));
                             }
                             ui.with_layout(
@@ -290,7 +290,7 @@ fn makeup(
                                     if layer.colour.is_some()
                                         && widgets::reset_button(
                                             ui,
-                                            tr("Back to the layer's own colour"),
+                                            tr("Back to the layer's own color"),
                                         )
                                     {
                                         let mut changed = layer.clone();

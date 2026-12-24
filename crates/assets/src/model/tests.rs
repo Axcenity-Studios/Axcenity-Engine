@@ -1265,3 +1265,52 @@ fn a_scanned_plants_ort_map_is_opacity_roughness_and_translucency_and_its_billbo
     let other = &model.primitives[1];
     assert_eq!(other.lods.iter().map(triangles).collect::<Vec<_>>(), [1]);
 }
+
+/// A model made while the game runs (a floor plan's trim, a sketch's
+/// solid) gets simpler copies to draw far away only when asked for them,
+/// and never clusters.
+#[test]
+fn a_model_made_at_runtime_gets_simpler_copies_when_asked() {
+    // A bumpy sheet of 40 × 40 squares: 3,200 triangles.
+    let side = 40u32;
+    let mut positions = Vec::new();
+    let mut uvs = Vec::new();
+    for y in 0..=side {
+        for x in 0..=side {
+            let (u, v) = (x as f32 / side as f32, y as f32 / side as f32);
+            let bump = 0.05 * (u * 6.0).sin() * (v * 5.0).cos();
+            positions.push([u, v, bump]);
+            uvs.push([u, v]);
+        }
+    }
+    let normals = vec![[0.0, 0.0, 1.0]; positions.len()];
+    let mut indices = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            let a = y * (side + 1) + x;
+            let below = a + side + 1;
+            indices.extend([a, a + 1, below + 1, a, below + 1, below]);
+        }
+    }
+    let sheet = || {
+        Primitive::new(
+            positions.clone(),
+            normals.clone(),
+            uvs.clone(),
+            indices.clone(),
+            ModelMaterial::default(),
+        )
+    };
+    let plain = Model::from_primitives(vec![sheet()]).unwrap();
+    assert!(plain.primitives[0].lods.is_empty());
+    let copied = Model::from_primitives_with_copies(vec![sheet()], Vec::new()).unwrap();
+    let primitive = &copied.primitives[0];
+    assert!(!primitive.lods.is_empty(), "simplified copies");
+    assert!(primitive.lods[0].indices.len() < primitive.indices.len());
+    assert!(primitive.clusters.is_none());
+    // Too big to simplify each time it's made: none.
+    let big = RUNTIME_COPIES_MOST / 3200 + 1;
+    let many: Vec<Primitive> = (0..big).map(|_| sheet()).collect();
+    let copied = Model::from_primitives_with_copies(many, Vec::new()).unwrap();
+    assert!(copied.primitives.iter().all(|p| p.lods.is_empty()));
+}

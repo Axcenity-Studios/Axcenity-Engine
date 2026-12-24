@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Hair's shaded side is no longer near black outdoors"
+details = "Short hairstyles came out almost black on the side away from the sun, darker than before strands and locks. The hair's painted occlusion, meant for hair close to the head, darkened the whole outside of hair lying on the head. It now applies only to loose cards that stand clear of the head."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

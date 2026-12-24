@@ -19,10 +19,8 @@
 //! strands' primitive for that, with its triangles: the shell is drawn
 //! under the strands, covering the scalp between them and giving the hair
 //! its body (strands alone read as thin and see-through, the PC pictures
-//! of 2026-12-24), sunk below most of them so they show
-//! ([`sunk_shell`]: as grown they lie in it, and it hid nearly all of
-//! them). The shell itself is drawn farther off, and is what everything
-//! but drawing reads.
+//! of 2026-12-24). The shell itself is drawn farther off, and is what
+//! everything but drawing reads.
 
 use glam::Vec3;
 use std::collections::HashMap;
@@ -49,9 +47,72 @@ pub const STRAND_CODE: f32 = 2.0;
 /// A strand's width in a corner's code: in millionths of its model's height.
 const WIDTH_STEPS: f32 = 1.0e6;
 
-/// The share of the strands the first simpler copy draws, each made wider
-/// by as much again, so the hair covers about as much of the picture.
-const SPARSE_SHARE: f32 = 0.3;
+/// How the two farther copies draw a hairstyle: a share of the strands as
+/// thin locks of hair, each `lock_widen` times as wide as the strand it
+/// follows (25 is about 2 mm at the root), tapering to a point, over the
+/// hairstyle's own mesh darkened by `under` (0 to 1) so the locks part
+/// with shadow between them. A head from about 145 to 370 pixels across
+/// draws the nearer copy, where a single hair is a few hundredths of a
+/// pixel and 22,000 of them only blended into the mesh (PC pictures,
+/// 2026-12-24); the farther copy, down to about 60 pixels, draws half as
+/// many of the same locks (so one hands over to the next without the
+/// hair changing), `far_widen` times as wide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LockStyle {
+    pub lock_share: f32,
+    pub lock_widen: f32,
+    pub far_widen: f32,
+    pub under: f32,
+}
+
+/// The lock styles to compare (`use_lock_style`, the character capture
+/// tool's `AXCENITY_CAPTURE_LOCKS`), each drawing about as much of the
+/// picture: wide locks over a lightly darkened mesh (the default: the best
+/// at 1:1 at Paul's size, PC pictures 2026-12-24, with the darkening
+/// halved since the shaded side went darker than before), middling ones,
+/// and many narrow ones over a darker mesh (dull and dirty-looking).
+pub const LOCK_STYLES: [LockStyle; 3] = [
+    LockStyle {
+        lock_share: 0.06,
+        lock_widen: 25.0,
+        far_widen: 40.0,
+        under: 0.12,
+    },
+    LockStyle {
+        lock_share: 0.08,
+        lock_widen: 18.0,
+        far_widen: 30.0,
+        under: 0.4,
+    },
+    LockStyle {
+        lock_share: 0.12,
+        lock_widen: 12.0,
+        far_widen: 20.0,
+        under: 0.55,
+    },
+];
+
+static LOCK_STYLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Has every groom attached from now on grow lock style `style` (an index
+/// into [`LOCK_STYLES`], clamped).
+pub fn use_lock_style(style: usize) {
+    LOCK_STYLE.store(
+        style.min(LOCK_STYLES.len() - 1),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+/// How much narrower a lock is at its tip than at its root, past the
+/// strand's own taper: a lock comes to a point, where one as wide at its
+/// tip drew short hair's locks as flat flakes.
+const LOCK_TAPER: f32 = 0.7;
+/// The share of the strands both copies also draw as stray hairs, each
+/// [`STRAY_WIDEN`] times as wide (about half a millimetre): fine lines that
+/// break the outline and lie across the locks, taken from the end of the
+/// file's (random) order so they are never a lock.
+const STRAY_SHARE: f32 = 0.01;
+const STRAY_WIDEN: f32 = 6.0;
 
 /// The cells corners are found nearest in (metres).
 const CELL: f32 = 0.006;
@@ -260,160 +321,75 @@ pub fn attach(model: &mut Model, groom: &Groom) -> bool {
     // The middle of the roots (about the head's): which way is out.
     let roots = (0..groom.strand_count()).map(|strand| Vec3::from(groom.strand(strand).0[0]));
     let middle = to_fitted.transform_point3(roots.sum::<Vec3>() / groom.strand_count() as f32);
-    let grow = |strands: usize, widen: f32| {
+    let grow = |picks: &[(std::ops::Range<usize>, f32)], under: f32| {
         strands_primitive(
             shell,
             groom,
-            strands,
-            widen,
+            (picks, under),
             (&nearest, middle),
             (to_fitted, stretch, height),
         )
     };
     let all = groom.strand_count();
-    let sparse = ((all as f32 * SPARSE_SHARE).round() as usize).clamp(1, all);
-    let mut strands = vec![grow(all, 1.0), grow(sparse, 1.0 / SPARSE_SHARE)];
-    // The shell drawn under the strands sinks below most of them, so
-    // they lie on it instead of in it.
-    let metre = stretch.length() / 3f32.sqrt();
-    let sunk = sunk_shell(
-        shell,
-        &strands[0],
-        middle,
-        (RISE * metre, MOST_SINK * metre),
-    );
-    for level in &mut strands {
-        level.positions[..sunk.len()].copy_from_slice(&sunk);
-    }
+    let share = |share: f32| ((all as f32 * share).round() as usize).clamp(1, all);
+    let style = LOCK_STYLES[LOCK_STYLE.load(std::sync::atomic::Ordering::Relaxed)];
+    let (locks, far_locks) = (share(style.lock_share), share(style.lock_share / 2.0));
+    let strays = (all - (all as f32 * STRAY_SHARE).round() as usize).max(locks)..all;
+    let strands = vec![
+        grow(&[(0..all, 1.0)], 0.0),
+        grow(
+            &[(0..locks, style.lock_widen), (strays.clone(), STRAY_WIDEN)],
+            style.under,
+        ),
+        grow(
+            &[(0..far_locks, style.far_widen), (strays, STRAY_WIDEN)],
+            style.under,
+        ),
+    ];
     model.primitives[index].strands = strands;
     true
 }
 
-/// Metres (in a groom file's units) a strand takes to rise from its root
-/// on the scalp to its place in the hair (`RISE` in hair_strands.py, and
-/// a little more).
-const RISE: f32 = 0.015;
-/// The share of the strands over each of the shell's corners the shell
-/// sinks below, and the farthest it sinks (a groom file's units, metres):
-/// the grower lays strands at most 7 mm under the shell, and a corner
-/// whose normal runs along its strands rather than across them would
-/// otherwise sink several centimetres (up to 83 mm on the long hair).
-const SINK_SHARE: f32 = 0.85;
-const MOST_SINK: f32 = 0.01;
-
-/// `shell`'s corners sunk along their normals (turned out from `middle`)
-/// below [`SINK_SHARE`] of the strand corners of `strands` anchored to
-/// each: the grower lays strands from on the shell to a few millimetres
-/// under it, so the shell as it is hides nearly all of them. Corners
-/// within `rise` (fitted) of their root, which run down to the scalp,
-/// don't count, and none sinks further than `most` (fitted). A corner with
-/// none over it sinks as its neighbours do along its triangles.
-fn sunk_shell(
-    shell: &Primitive,
-    strands: &Primitive,
-    middle: Vec3,
-    (rise, most): (f32, f32),
-) -> Vec<[f32; 3]> {
-    let count = shell.positions.len();
-    let outward: Vec<Vec3> = (0..count)
-        .map(|at| {
-            let place = Vec3::from(shell.positions[at]);
-            let normal = Vec3::from(shell.normals.get(at).copied().unwrap_or([0.0, 1.0, 0.0]));
-            if normal.dot(place - middle) < 0.0 {
-                -normal
-            } else {
-                normal
-            }
-        })
-        .collect();
-    let mut depths: Vec<Vec<f32>> = vec![Vec::new(); count];
-    let mut reach = 0.0f32;
-    let mut last = Vec3::ZERO;
-    for corner in count..strands.positions.len() {
-        let place = Vec3::from(strands.positions[corner]);
-        match decode_strand(strands.tangents[corner][3]) {
-            Some((_, along)) if along == 0.0 => reach = 0.0,
-            Some(_) => reach += place.distance(last),
-            None => continue,
-        }
-        last = place;
-        let anchor = strands.anchors[corner] as usize;
-        if reach < rise || anchor >= count || (corner - count) % 2 == 1 {
-            continue;
-        }
-        let depth = (Vec3::from(shell.positions[anchor]) - place).dot(outward[anchor]);
-        depths[anchor].push(depth.max(0.0));
-    }
-    let sinks: Vec<Option<f32>> = depths
-        .into_iter()
-        .map(|mut depths| {
-            if depths.is_empty() {
-                return None;
-            }
-            depths.sort_by(f32::total_cmp);
-            let at = ((depths.len() - 1) as f32 * SINK_SHARE).round() as usize;
-            Some(depths[at].min(most))
-        })
-        .collect();
-    let sinks = spread_over(shell, sinks);
-    (0..count)
-        .map(|at| (Vec3::from(shell.positions[at]) - outward[at] * sinks[at]).to_array())
-        .collect()
-}
-
-/// `values` (one per corner of `shell`) with each missing one taken from
-/// its neighbours along the triangles, a ring at a time; 0 where none is
-/// near.
-fn spread_over(shell: &Primitive, mut values: Vec<Option<f32>>) -> Vec<f32> {
-    let count = values.len();
-    for _ in 0..16 {
-        let mut near = vec![(0.0f32, 0u32); count];
-        for triangle in shell.indices.chunks_exact(3) {
-            for (a, b) in [(0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)] {
-                let (a, b) = (triangle[a] as usize, triangle[b] as usize);
-                if a < count
-                    && b < count
-                    && values[a].is_none()
-                    && let Some(value) = values[b]
-                {
-                    near[a].0 += value;
-                    near[a].1 += 1;
-                }
-            }
-        }
-        let mut added = false;
-        for (at, (total, many)) in near.into_iter().enumerate() {
-            if many > 0 {
-                values[at] = Some(total / many as f32);
-                added = true;
-            }
-        }
-        if !added {
-            break;
-        }
-    }
-    values
-        .into_iter()
-        .map(|value| value.unwrap_or(0.0))
-        .collect()
-}
-
-/// The shell (its corners and triangles) and then the first `strands`
-/// strands of `groom`, as ribbons of two corners a point, each `widen` times as wide as the file
-/// says. `near` finds the shell's corner nearest a place in the file's
+/// The shell (its corners and triangles) and then the strands of `groom`
+/// that `picks` names, as ribbons of two corners a point: each range of
+/// strands with how many times as wide as the file says it's drawn. The
+/// shell's corners are marked to be drawn `under` (0 to 1) darker
+/// ([`under_code`]). `near` finds the shell's corner nearest a place in the file's
 /// units, `middle` is the inside of the hair (fitted), and `fit` turns the
 /// file's units into the model's fitted space (with how much it stretches
 /// each axis and the model's height in the file's units).
+/// A shell corner's tangent `w` size under strands drawn `under` (0 to 1)
+/// darker: between 1.05 and 1.45, where other corners' is 1 and strands'
+/// 2 or more (`under_layer` in hair.wgsl reads it).
+pub fn under_code(under: f32) -> f32 {
+    1.05 + 0.4 * under.clamp(0.0, 1.0)
+}
+
+/// Whether [`attach`] leaves the hairstyle's own mesh out of the strand
+/// levels ([`draw_strands_alone`]).
+static STRANDS_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Has every groom attached from now on draw its strands without the
+/// hairstyle's own mesh under them, to judge what the strands alone show
+/// (the character capture tool's `AXCENITY_CAPTURE_STRANDS_ALONE`). Not
+/// for games: the scalp shows between the strands.
+pub fn draw_strands_alone(alone: bool) {
+    STRANDS_ALONE.store(alone, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn strands_primitive(
     shell: &Primitive,
     groom: &Groom,
-    strands: usize,
-    widen: f32,
+    (picks, under): (&[(std::ops::Range<usize>, f32)], f32),
     (near, middle): (&Nearest, Vec3),
     (to_fitted, stretch, height): (glam::Mat4, Vec3, f32),
 ) -> Primitive {
     let shell_count = shell.positions.len();
-    let corners = shell_count + 2 * groom.first[strands] as usize;
+    let points: usize = picks
+        .iter()
+        .map(|(range, _)| (groom.first[range.end] - groom.first[range.start]) as usize)
+        .sum();
+    let corners = shell_count + 2 * points;
     let mut out = Primitive::new(
         Vec::new(),
         Vec::new(),
@@ -433,6 +409,11 @@ fn strands_primitive(
     }
     out.tangents.extend_from_slice(&shell.tangents);
     out.tangents.resize(shell_count, [1.0, 0.0, 0.0, 1.0]);
+    if under > 0.0 {
+        for tangent in &mut out.tangents {
+            tangent[3] = tangent[3].signum() * under_code(under);
+        }
+    }
     let jointed = shell.joints.len() == shell_count && shell.weights.len() == shell_count;
     if jointed {
         out.joints.extend_from_slice(&shell.joints);
@@ -440,12 +421,17 @@ fn strands_primitive(
     }
     out.morphs = shell.morphs.clone();
     out.anchors = vec![NO_ANCHOR; shell_count];
-    // The shell itself is drawn under the strands (sunk below most of
-    // them, `sunk_shell`): it covers the scalp between them and gives the
-    // hair its body, the strands its fibres up close.
-    out.indices.extend_from_slice(&shell.indices);
+    // The shell itself is drawn under the strands, as it is without them:
+    // it covers the scalp between them and gives the hair its body from
+    // further off, the strands its fibres up close.
+    if !STRANDS_ALONE.load(std::sync::atomic::Ordering::Relaxed) {
+        out.indices.extend_from_slice(&shell.indices);
+    }
 
-    for strand in 0..strands {
+    let picked = picks
+        .iter()
+        .flat_map(|(range, widen)| range.clone().map(move |strand| (strand, *widen)));
+    for (strand, widen) in picked {
         let (points, widths) = groom.strand(strand);
         let count = points.len();
         let first = out.positions.len() as u32;
@@ -461,6 +447,8 @@ fn strands_primitive(
             .unwrap_or([0.5, 0.5]);
         let nudge = |salt: u32| (unit_hash(strand as u32, salt) - 0.5) * UV_NUDGE;
         let uv = [u + nudge(1), v + nudge(2)];
+        let metre = stretch.length() / 3f32.sqrt();
+        let (mut reach, mut last) = (0.0f32, None::<Vec3>);
         for (k, (&point, &width)) in points.iter().zip(widths).enumerate() {
             let place = Vec3::from(point);
             let anchor = near.find(place);
@@ -468,7 +456,9 @@ fn strands_primitive(
             let before = Vec3::from(points[k.saturating_sub(1)]);
             let after = Vec3::from(points[(k + 1).min(count - 1)]);
             let along = ((after - before) * stretch).normalize_or(Vec3::Y);
-            let fitted = to_fitted.transform_point3(place);
+            let mut fitted = to_fitted.transform_point3(place);
+            reach += last.map_or(0.0, |last| last.distance(fitted));
+            last = Some(fitted);
             // Out from the inside of the hair, as the shell's normal there.
             let mut normal = Vec3::from(
                 shell
@@ -480,8 +470,18 @@ fn strands_primitive(
             if normal.dot(fitted - middle) < 0.0 {
                 normal = -normal;
             }
+            // Up out of the shell onto it, once past the rise from the
+            // root (`lifted_out`).
+            fitted += normal * lifted_out(shell, anchor, fitted, normal, reach, metre);
             let share = k as f32 / (count - 1).max(1) as f32;
-            let width = width * widen / height;
+            // A lock or a stray narrows toward its tip as a lock of hair
+            // does; the strand itself is as the file says.
+            let taper = if widen > 1.0 {
+                1.0 - LOCK_TAPER * share
+            } else {
+                1.0
+            };
+            let width = width * widen * taper / height;
             for side in [-1.0, 1.0] {
                 out.positions.push(fitted.to_array());
                 out.normals.push(normal.to_array());
@@ -511,6 +511,40 @@ fn strands_primitive(
         out.uvs.clear();
     }
     out
+}
+
+/// Metres (a groom file's units) a strand rises from its root to its
+/// place in the hair (`RISE` in hair_strands.py, and a little more); how
+/// far over the shell a strand is put, and the farthest one is moved.
+const RISE: f32 = 0.015;
+const OVER_SHELL: f32 = 0.0005;
+const MOST_LIFT: f32 = 0.01;
+
+/// How far out along `normal` (its anchor's, outward) a strand's point
+/// `fitted`, `reach` along its strand, moves to lie just over the shell
+/// at its `anchor` corner: the grower lays strands from on the shell to
+/// 7 mm under it, where the shell drawn under them hides them, and the
+/// shell sunk below them instead showed the scalp where they're sparse
+/// (PC pictures, 2026-12-24). Eased in over the rise from the root, which
+/// runs up from the scalp through the shell; never in, and at most
+/// [`MOST_LIFT`] (a corner whose normal runs along its strands would
+/// otherwise move it centimetres). `metre` is a file metre in the fitted
+/// space.
+fn lifted_out(
+    shell: &Primitive,
+    anchor: u32,
+    fitted: Vec3,
+    normal: Vec3,
+    reach: f32,
+    metre: f32,
+) -> f32 {
+    let Some(corner) = shell.positions.get(anchor as usize) else {
+        return 0.0;
+    };
+    let under = (Vec3::from(*corner) - fitted).dot(normal) + OVER_SHELL * metre;
+    let rise = (reach / (RISE * metre)).clamp(0.0, 1.0);
+    let ease = rise * rise * (3.0 - 2.0 * rise);
+    under.clamp(0.0, MOST_LIFT * metre) * ease
 }
 
 /// A strand corner moves as its anchor did: `positions` (the primitive's,

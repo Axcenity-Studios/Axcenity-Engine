@@ -1985,7 +1985,7 @@ fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
             if ui
                 .selectable_label(s.position == [0.5, y], name)
                 .on_hover_text(format!(
-                    "Centred across, at the {} of the screen",
+                    "Centered across, at the {} of the screen",
                     name.to_lowercase()
                 ))
                 .clicked()
@@ -2090,7 +2090,7 @@ fn transition_rows(ui: &mut egui::Ui, transition: &mut Transition) {
         })
         .response
         .on_hover_text(tr(
-            "How this cut takes over from the shot before it. A transition is centred on \
+            "How this cut takes over from the shot before it. A transition is centered on \
              the cut: half before, half after.",
         ));
     ui.end_row();
@@ -2281,7 +2281,7 @@ fn section_inspector(
     };
     let share = |ui: &mut egui::Ui, label: &str, value: &mut f32| {
         ui.label(label);
-        ui.add(egui::Slider::new(value, 0.0..=1.0));
+        axcenity_editor_kit::numeric::slider(ui, label, value, 0.0..=1.0, "");
         ui.end_row();
     };
     let span = doc.sections(section.row).get(section.index).cloned();

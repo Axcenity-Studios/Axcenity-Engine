@@ -1,5 +1,5 @@
 ---
-description: "A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text."
+description: "A measured line from Start to End, drawn Offset away from them and labeled with its length in the unit lengths are shown in, or its own Text."
 ---
 
 # Dimension
@@ -8,7 +8,7 @@ description: "A measured line from Start to End, drawn Offset away from them and
 Instance.new("Dimension")
 ```
 
-A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
+A measured line from Start to End, drawn Offset away from them and labeled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
 
 It also has every member of [Instance](Instance.md).
 
@@ -52,5 +52,5 @@ Drawn in place of the length when set.
 Dimension.Color: Color
 ```
 
-The line's and label's colour.
+The line's and label's color.
 

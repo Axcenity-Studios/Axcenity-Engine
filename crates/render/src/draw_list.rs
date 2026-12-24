@@ -120,6 +120,12 @@ pub struct DrawList {
     /// insides of solid items they cut through are filled flat. `None`
     /// cuts nothing, and costs nothing; a built game never has one.
     pub section: Option<Section>,
+    /// The [`DrawItem::id`]s of items drawn only into shadows: they cast
+    /// them as any item does, but no camera or probe sees them (the
+    /// player's own body in first person, whose head the camera is
+    /// inside of; the camera sees a copy without the head). Empty, the
+    /// default, leaves every item as it is; 0 is never in it.
+    pub shadow_only: Vec<u64>,
 }
 
 /// The most planes a [`Section`] has: a box's six.
@@ -2658,6 +2664,24 @@ impl Skin {
 
     pub fn joints(&self) -> &[Mat4] {
         &self.joints
+    }
+
+    /// A copy of this pose with every joint in `squashed` (indices into
+    /// [`joints`](Self::joints)) shrinking what it moves to `point`, in the
+    /// mesh's own space: corners wholly on those joints all land there, so
+    /// their triangles have no area and draw nothing, and corners partly on
+    /// them are drawn that much of the way toward it. A first-person
+    /// player's camera sees their body this way without its head. Normals
+    /// and blend shapes are kept; indices past the joints are passed over.
+    pub fn with_joints_squashed(&self, squashed: &[usize], point: Vec3) -> Self {
+        let mut skin = self.clone();
+        let squash = Mat4::from_translation(point) * Mat4::from_scale(Vec3::ZERO);
+        for &joint in squashed {
+            if let Some(matrix) = skin.joints.get_mut(joint) {
+                *matrix = squash;
+            }
+        }
+        skin
     }
 
     pub(crate) fn normals(&self) -> &[Mat3] {
