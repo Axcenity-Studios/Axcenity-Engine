@@ -23,11 +23,14 @@ use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
 
+mod cables;
 mod cushions;
 mod guardrails;
 mod jersey;
+mod water;
 pub use cushions::Cushions;
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
@@ -93,6 +96,36 @@ pub enum Barrier {
     /// A taller steel thrie-beam (three crests) on posts, for heavier
     /// vehicles and bridge approaches.
     ThrieBeam,
+    /// A taller (1070 mm) precast concrete F-shape, for trucks.
+    FShape,
+    /// A 1070 mm concrete barrier cast in place, each face one slope.
+    ConstantSlope,
+    /// Four steel wire ropes strung tight along posts.
+    Cable,
+    /// Orange and white plastic segments filled with water, as round
+    /// road works.
+    WaterFilled,
+}
+
+impl Barrier {
+    /// Whether it's one of the concrete barriers.
+    pub fn is_concrete(self) -> bool {
+        concrete_shape(self).is_some()
+    }
+}
+
+/// A concrete barrier's shape.
+fn concrete_shape(barrier: Barrier) -> Option<&'static jersey::Shape> {
+    match barrier {
+        Barrier::ConcreteBarrier => Some(&jersey::JERSEY),
+        Barrier::FShape => Some(&jersey::F_SHAPE),
+        Barrier::ConstantSlope => Some(&jersey::CONSTANT_SLOPE),
+        Barrier::None
+        | Barrier::Guardrail
+        | Barrier::ThrieBeam
+        | Barrier::Cable
+        | Barrier::WaterFilled => None,
+    }
 }
 
 /// Which edges of a road a prop stands on, right and left as seen going
@@ -176,6 +209,10 @@ impl PropSettings {
                 "Guardrail" => Barrier::Guardrail,
                 "ConcreteBarrier" => Barrier::ConcreteBarrier,
                 "ThrieBeam" => Barrier::ThrieBeam,
+                "FShape" => Barrier::FShape,
+                "ConstantSlope" => Barrier::ConstantSlope,
+                "Cable" => Barrier::Cable,
+                "WaterFilled" => Barrier::WaterFilled,
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
@@ -347,7 +384,9 @@ fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
         Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
-        Barrier::ConcreteBarrier => jersey::depth(),
+        Barrier::Cable => cables::depth(),
+        Barrier::WaterFilled => water::depth(),
+        concrete => concrete_shape(concrete).map_or(0.0, |shape| shape.depth()),
     }
 }
 
@@ -653,7 +692,44 @@ fn barriers(
                 guardrails::run(rail, ends, open, run, closed, face, foot, flip, ground, out)?;
             }
         }
-        Barrier::ConcreteBarrier => {
+        Barrier::Cable => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                cables::lay(
+                    &cables::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::WaterFilled => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                water::lay(
+                    &water::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
+            let shape = concrete_shape(barrier).expect("a concrete barrier");
             let foot = |x: f64| base(path, x);
             let sign = if flip { -1.0 } else { 1.0 };
             let cushioned = cushions != Cushions::None && !closed;
@@ -664,6 +740,7 @@ fn barriers(
                 let (end, toward) = if side == 0 { (from, -1.0) } else { (to, 1.0) };
                 jersey::lay(
                     &jersey::Run {
+                        shape,
                         open,
                         from,
                         to,
@@ -687,7 +764,7 @@ fn barriers(
                             length,
                             end,
                             toward,
-                            middle: face + jersey::depth() / 2.0,
+                            middle: face + shape.depth() / 2.0,
                             toe: face,
                             sign,
                             foot: &foot,
@@ -720,11 +797,12 @@ fn median(
     for (from, to) in kept(length, &[&gone]) {
         jersey::lay(
             &jersey::Run {
+                shape: &jersey::JERSEY,
                 open,
                 from,
                 to,
                 closed: false,
-                face: -jersey::depth() / 2.0,
+                face: -jersey::JERSEY.depth() / 2.0,
                 foot: &foot,
                 sign: 1.0,
                 flare_from: false,
@@ -746,7 +824,7 @@ fn median(
                         end,
                         toward,
                         middle: 0.0,
-                        toe: -jersey::depth() / 2.0,
+                        toe: -jersey::JERSEY.depth() / 2.0,
                         sign: 1.0,
                         foot: &foot,
                         median: true,

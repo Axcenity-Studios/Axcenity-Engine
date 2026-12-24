@@ -33,6 +33,13 @@ face), faint rain streaks down it, and road spray along its foot: a
 grimy band, darkest at the ground, ragged up to about 250 mm, freckled
 with splashes above it. Not metal; rough, a little less so where smooth.
 
+moulded_plastic: rotomoulded polyethylene, as water-filled barriers are,
+after a season on the road. Near white (a part's Color gives its colour),
+a little uneven, a faint orange-peel texture, grey scuffs where it was
+kicked and dragged (commoner low down), road grime splashed up the
+image's foot to a ragged edge 100 to 230 mm up with specks higher, and
+satin, rougher where scuffed or grimy. Not metal.
+
     python3 -I assets/roads/hardware/make.py
 """
 
@@ -204,6 +211,53 @@ def main():
     rgb = rgb * (1 - grime[..., None]) + dirt * grime[..., None]
     rough = np.clip(rough + 0.05 * grime, 0, 1)
     save("precast_concrete", rgb, rough, ao, np.zeros((SIZE, SIZE)), height)
+
+    rgb, rough, height = plastic(rng, up)
+    save("moulded_plastic", rgb, rough, np.ones((SIZE, SIZE)), np.zeros((SIZE, SIZE)), height)
+
+
+def scuffs(rng, up):
+    """Scuff marks, seamless: short tilted strokes 40 to 160 mm long,
+    commoner under 400 mm. Gives each pixel how rubbed it is (0 to 1)."""
+    rubbed = np.zeros((SIZE, SIZE))
+    for _ in range(260):
+        low = rng.random() < 0.7
+        cy = SIZE - 1 - rng.uniform(0, 0.4 if low else TILE_M) / PX
+        cx = rng.uniform(0, SIZE)
+        long = rng.uniform(0.04, 0.16) / PX
+        tilt = rng.uniform(-0.35, 0.35)
+        thick = rng.uniform(0.002, 0.006) / PX
+        reach = int(long + 2 * thick) + 2
+        xs = np.arange(int(cx) - 2, int(cx) + reach) % SIZE
+        ys = np.arange(int(cy - tilt * long) - reach // 3 - 4, int(cy) + reach // 3 + 4) % SIZE
+        gx, gy = np.meshgrid(np.arange(int(cx) - 2, int(cx) + reach) - cx,
+                             np.arange(int(cy - tilt * long) - reach // 3 - 4, int(cy) + reach // 3 + 4) - cy)
+        along = np.clip(gx, 0, long)
+        off = np.abs(gy + along * tilt)
+        stroke = np.clip(1 - off / thick, 0, 1) * (gx >= 0) * (gx <= long)
+        stroke *= rng.uniform(0.4, 1.0) * (0.6 + 0.4 * np.sin(np.pi * np.clip(gx / long, 0, 1)))
+        rubbed[np.ix_(ys, xs)] = np.maximum(rubbed[np.ix_(ys, xs)], stroke)
+    return rubbed
+
+
+def plastic(rng, up):
+    mottle = noise(rng, 0.12)
+    cloud = noise(rng, 0.03)
+    peel = noise(rng, 0.0015)
+    rubbed = scuffs(rng, up)
+    grey = 0.86 * (1 + 0.022 * mottle + 0.012 * cloud) * (1 - 0.3 * rubbed)
+    rgb = np.repeat(grey[..., None], 3, axis=-1)
+    # Grime splashed up the foot: metres above the image's bottom row.
+    reach = 0.1 + 0.13 * np.clip(noise(rng, 0.15, 0.4)[0][None, :] * 0.5 + 0.5, 0, 1)
+    spray = np.clip(1.0 - up / np.maximum(reach, 0.02), 0.0, 1.0) ** 0.7
+    spray = spray * np.clip(0.7 + 0.3 * noise(rng, 0.01), 0, 1)
+    specks = np.clip(noise(rng, 0.002) - 1.9, 0, None) * np.clip(1.0 - up / 0.5, 0, 1)
+    grime = np.clip(0.8 * spray + 0.9 * specks, 0, 0.85)
+    dirt = np.array([0.26, 0.22, 0.17]) * (0.85 + 0.15 * noise(rng, 0.01))[..., None]
+    rgb = rgb * (1 - grime[..., None]) + dirt * grime[..., None]
+    rough = np.clip(0.5 + 0.04 * mottle + 0.25 * rubbed + 0.3 * grime, 0, 1)
+    height = 0.00003 * peel - 0.00008 * rubbed
+    return rgb, rough, height
 
 
 if __name__ == "__main__":

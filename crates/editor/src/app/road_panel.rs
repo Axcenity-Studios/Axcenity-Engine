@@ -973,11 +973,15 @@ fn bike_options(
     options.width = options.width.max(f64::from(least));
 }
 
-const BARRIERS: [Barrier; 4] = [
+const BARRIERS: [Barrier; 8] = [
     Barrier::None,
     Barrier::Guardrail,
     Barrier::ThrieBeam,
     Barrier::ConcreteBarrier,
+    Barrier::FShape,
+    Barrier::ConstantSlope,
+    Barrier::Cable,
+    Barrier::WaterFilled,
 ];
 const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
 const DELINEATORS: [Delineators; 4] = [
@@ -995,6 +999,10 @@ fn barrier_name(barrier: Barrier) -> &'static str {
         Barrier::Guardrail => "Guardrail",
         Barrier::ConcreteBarrier => "ConcreteBarrier",
         Barrier::ThrieBeam => "ThrieBeam",
+        Barrier::FShape => "FShape",
+        Barrier::ConstantSlope => "ConstantSlope",
+        Barrier::Cable => "Cable",
+        Barrier::WaterFilled => "WaterFilled",
     }
 }
 
@@ -1074,6 +1082,34 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             tr("Concrete"),
             tr(
                 "Precast concrete Jersey segments pinned together, their ends flaring away from the road, as on a highway (ConcreteBarrier in scripts).",
+            ),
+        ),
+        (
+            Barrier::FShape,
+            tr("Tall F-shape"),
+            tr(
+                "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).",
+            ),
+        ),
+        (
+            Barrier::ConstantSlope,
+            tr("Single slope"),
+            tr(
+                "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).",
+            ),
+        ),
+        (
+            Barrier::Cable,
+            tr("Cable"),
+            tr(
+                "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).",
+            ),
+        ),
+        (
+            Barrier::WaterFilled,
+            tr("Water-filled"),
+            tr(
+                "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).",
             ),
         ),
     ];
@@ -1192,7 +1228,7 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 crate::widgets::toggle(ui, &mut options.median);
                 ui.end_row();
             }
-            if options.barrier == Barrier::ConcreteBarrier || (options.paved() && options.median) {
+            if options.barrier.is_concrete() || (options.paved() && options.median) {
                 row(
                     ui,
                     tr("Barrier ends"),
@@ -1399,20 +1435,92 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
                 Stroke::new(1.0, Color32::from_rgb(96, 102, 110)),
             );
         }
-        Barrier::ConcreteBarrier => {
+        Barrier::Cable => {
+            let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
+            for k in 0..4 {
+                let x = left + 4.0 + (right - left - 8.0) * k as f32 / 3.0;
+                painter.line_segment(
+                    [Pos2::new(x, ground), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, STEEL.gamma_multiply(0.8)),
+                );
+                painter.line_segment(
+                    [Pos2::new(x, ground - 17.0), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, Color32::WHITE),
+                );
+            }
+            // Four ropes, coming down to the anchor at the near end.
+            for k in 0..4 {
+                let high = 9.0 + 3.0 * k as f32;
+                painter.add(egui::Shape::line(
+                    vec![
+                        Pos2::new(left - 2.0, ground - 1.0),
+                        Pos2::new(left + 10.0, ground - high),
+                        Pos2::new(right + 2.0, ground - high),
+                    ],
+                    Stroke::new(1.0, Color32::from_rgb(150, 156, 164)),
+                ));
+            }
+            painter.rect_filled(
+                Rect::from_x_y_ranges(left - 5.0..=left + 1.0, ground - 2.0..=ground),
+                0.0,
+                BARRIER_CONCRETE,
+            );
+        }
+        Barrier::WaterFilled => {
+            let (left, right) = (rect.min.x + 2.0, rect.max.x - 2.0);
+            let each = (right - left) / 3.0;
+            for k in 0..3 {
+                let a = left + each * k as f32 + 1.0;
+                let b = a + each - 2.0;
+                let colour = if k % 2 == 0 {
+                    Color32::from_rgb(238, 98, 24)
+                } else {
+                    Color32::from_rgb(232, 232, 226)
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(a, ground),
+                        Pos2::new(b, ground),
+                        Pos2::new(b, ground - 18.0),
+                        Pos2::new(b - 2.0, ground - 20.0),
+                        Pos2::new(a + 2.0, ground - 20.0),
+                        Pos2::new(a, ground - 18.0),
+                    ],
+                    colour,
+                    Stroke::new(1.0, colour.gamma_multiply(0.75)),
+                ));
+                // Its two fork pockets.
+                for share in [0.27, 0.73] {
+                    let x = a + (b - a) * share;
+                    painter.rect_filled(
+                        Rect::from_x_y_ranges(x - 3.0..=x + 3.0, ground - 4.0..=ground - 1.0),
+                        0.0,
+                        Color32::from_black_alpha(110),
+                    );
+                }
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
             let x = rect.center().x;
-            let profile = [
-                Pos2::new(x - 13.0, ground),
-                Pos2::new(x - 13.0, ground - 3.0),
-                Pos2::new(x - 7.0, ground - 9.0),
-                Pos2::new(x - 4.0, ground - 24.0),
-                Pos2::new(x + 4.0, ground - 24.0),
-                Pos2::new(x + 7.0, ground - 9.0),
-                Pos2::new(x + 13.0, ground - 3.0),
-                Pos2::new(x + 13.0, ground),
-            ];
+            // Half the profile across, (out from the middle, up), as the
+            // shapes really are: the Jersey's high slope break, the
+            // F-shape's lower one and taller face, one straight slope.
+            let half: &[(f32, f32)] = match barrier {
+                Barrier::ConcreteBarrier => &[(13.0, 0.0), (13.0, 3.0), (7.0, 9.0), (4.0, 24.0)],
+                Barrier::FShape => &[(14.0, 0.0), (14.0, 3.0), (9.0, 7.0), (5.0, 31.0)],
+                _ => &[(12.0, 0.0), (4.0, 31.0)],
+            };
+            let profile: Vec<Pos2> = half
+                .iter()
+                .map(|&(out, up)| Pos2::new(x - out, ground - up))
+                .chain(
+                    half.iter()
+                        .rev()
+                        .map(|&(out, up)| Pos2::new(x + out, ground - up)),
+                )
+                .collect();
             painter.add(egui::Shape::convex_polygon(
-                profile.to_vec(),
+                profile,
                 BARRIER_CONCRETE,
                 Stroke::new(1.0, Color32::from_rgb(150, 146, 138)),
             ));

@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Cable": "Seil",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Vier straff gespannte Stahlseile an dünnen Pfosten, die an den Enden zu Betonankern hinabführen, wie in breiten Mittelstreifen (Cable in Skripten).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Orange und weiße, mit Wasser gefüllte Kunststoffelemente, verbolzt und mit Ketten verbunden, wie an Baustellen (WaterFilled in Skripten).",
+    "Water-filled": "Wassergefüllt"
+  },
+  "es": {
+    "Cable": "Cable",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Cuatro cables de acero tensados sobre postes delgados, que bajan a anclajes de hormigón en los extremos, como en las medianas anchas (Cable en los scripts).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Segmentos de plástico naranjas y blancos llenos de agua, unidos con pasadores y cadenas, como en las obras de carretera (WaterFilled en los scripts).",
+    "Water-filled": "Rellena de agua"
+  },
+  "fr": {
+    "Cable": "Câbles",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Quatre câbles d'acier tendus sur de minces poteaux, qui descendent vers des ancrages en béton aux extrémités, comme sur les terre-pleins larges (Cable dans les scripts).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Éléments en plastique orange et blancs remplis d'eau, reliés par des broches et des chaînes, comme autour des chantiers routiers (WaterFilled dans les scripts).",
+    "Water-filled": "Lestée à l'eau"
+  },
+  "it": {
+    "Cable": "Funi",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Quattro funi d'acciaio tese su pali sottili, che scendono ad ancoraggi in calcestruzzo alle estremità, come negli spartitraffico larghi (Cable negli script).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Elementi di plastica arancioni e bianchi riempiti d'acqua, uniti da perni e catene, come intorno ai cantieri stradali (WaterFilled negli script).",
+    "Water-filled": "Riempita d'acqua"
+  },
+  "ja": {
+    "Cable": "ケーブル",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "細い支柱に張った4本の鋼製ワイヤーロープ。端ではコンクリートのアンカーへ下がります。広い中央分離帯で見られるものです（スクリプトでは Cable）。",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "水を入れたオレンジと白のプラスチック製ブロックをピンとチェーンでつないだもの。道路工事の周りで見られます（スクリプトでは WaterFilled）。",
+    "Water-filled": "注水式"
+  },
+  "ko": {
+    "Cable": "케이블",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "가는 기둥에 팽팽하게 건 강철 와이어 로프 4줄로, 끝에서는 콘크리트 앵커로 내려갑니다. 넓은 중앙분리대에서 볼 수 있습니다(스크립트에서는 Cable).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "물을 채운 주황색과 흰색 플라스틱 블록을 핀과 체인으로 이은 것으로, 도로 공사 현장 주변에서 볼 수 있습니다(스크립트에서는 WaterFilled).",
+    "Water-filled": "물 채움식"
+  },
+  "pl": {
+    "Cable": "Linowa",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Cztery napięte stalowe liny na cienkich słupkach, schodzące na końcach do betonowych kotew, jak na szerokich pasach rozdziału (Cable w skryptach).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Pomarańczowe i białe plastikowe segmenty wypełnione wodą, łączone sworzniami i łańcuchami, jak wokół robót drogowych (WaterFilled w skryptach).",
+    "Water-filled": "Wypełniana wodą"
+  },
+  "pt-BR": {
+    "Cable": "Cabos",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Quatro cabos de aço esticados em postes finos, descendo até ancoragens de concreto nas pontas, como em canteiros centrais largos (Cable nos scripts).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Segmentos de plástico laranja e brancos cheios de água, presos com pinos e correntes, como em volta de obras na pista (WaterFilled nos scripts).",
+    "Water-filled": "Cheia de água"
+  },
+  "ru": {
+    "Cable": "Тросовое",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "Четыре натянутых стальных троса на тонких стойках, на концах опускающиеся к бетонным анкерам, как на широких разделительных полосах (Cable в скриптах).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Оранжевые и белые пластиковые блоки, заполненные водой, соединённые штырями и цепями, как вокруг дорожных работ (WaterFilled в скриптах).",
+    "Water-filled": "Водоналивное"
+  },
+  "tr": {
+    "Cable": "Halat",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "İnce direklere gergin bağlanmış dört çelik tel halat; uçlarda beton ankrajlara iner, geniş orta refüjlerdeki gibi (betiklerde Cable).",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "Su doldurulmuş turuncu ve beyaz plastik parçalar, pim ve zincirlerle birbirine bağlı, yol çalışmalarının çevresindeki gibi (betiklerde WaterFilled).",
+    "Water-filled": "Su dolgulu"
+  },
+  "zh-Hans": {
+    "Cable": "缆索",
+    "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).": "四根钢丝绳绷紧在细立柱上，两端下降到混凝土锚墩，常见于宽中央分隔带（脚本中为 Cable）。",
+    "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).": "注满水的橙白相间塑料护栏段，用销子和链条连在一起，常见于道路施工周围（脚本中为 WaterFilled）。",
+    "Water-filled": "注水式"
+  }
+}
