@@ -8996,6 +8996,7 @@ declare extern type PlanRoom extends Instance with
 	WallFinishColor: Color
 	--- If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.
 	HasRoof: boolean
+	LabelOffset: Vector2
 	[string]: any
 end
 
