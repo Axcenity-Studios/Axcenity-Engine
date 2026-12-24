@@ -112,6 +112,8 @@ mod ray_sway;
 mod ray_tracing;
 mod realtime_gi;
 mod screen_reflections;
+#[cfg(feature = "debug-views")]
+mod sketch;
 mod skinning;
 mod snow_caps;
 mod sprites;
@@ -1649,7 +1651,13 @@ impl TextureRenderer {
         // The capture draws with the debug views' batches, after a view of
         // its own kind (one that draws batches).
         let drawing =
-            shown.filter(|view| !matches!(view, DebugView::RayHits | DebugView::PathTraced));
+            // The Sketch view's capture has no normal maps in it.
+            shown.filter(|view| {
+                !matches!(
+                    view,
+                    DebugView::RayHits | DebugView::PathTraced | DebugView::Sketch
+                )
+            });
         self.scene
             .set_debug_view(Some(drawing.unwrap_or(DebugView::Unlit)));
         if let Some(debug) = &mut self.scene.debug_views {
