@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Print floor plans to PDF and SVG"
+details = "File > Export > Print Floor Plan… lays each level of a building out on paper at a drawing scale such as 1:100 or 1/4\" = 1'-0\", with a tag on every door and window, the door and window schedule, the rooms and their areas, a scale bar, a north arrow and a title block, and saves it as a PDF with a page a level or as an SVG a level."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

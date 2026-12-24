@@ -162,9 +162,12 @@ pub fn plan_put_back(folder: &Path, world: &World) -> Vec<PutBack> {
         let ready = moves
             .iter()
             .all(|(from, to)| folder.join(from).fs_is_file() && !folder.join(to).fs_exists());
+        // Organize never makes a set where Tree Studio looks for its maps,
+        // so one there came from the older Organize: it goes back even if
+        // nothing names it yet, or the next tree grown writes a copy.
         let wanted = moves
             .iter()
-            .any(|(_, old)| namers.names(folder, world, old));
+            .any(|(_, old)| !may_organize(old) || namers.names(folder, world, old));
         if ready && wanted && !moves.is_empty() {
             found.push(PutBack {
                 set: set_file,

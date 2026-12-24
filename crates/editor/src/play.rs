@@ -1126,15 +1126,16 @@ impl Session {
         self.audio
             .set_outside(around.outside.share, around.outside.way);
         // Rain, snow, wind and thunder (`sim::weather_sounds`).
-        let weather = self
-            .sim
-            .weather_sounds
-            .step(&self.sim.world, camera.position);
+        let weather =
+            self.sim
+                .weather_sounds
+                .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio.set_weather(
             axcenity_audio::WeatherLayers {
                 rain: weather.rain,
                 snow: weather.snow,
                 wind: weather.wind,
+                surfaces: weather.surfaces,
             },
             weather
                 .thunder

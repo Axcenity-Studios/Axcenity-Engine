@@ -311,14 +311,23 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanGutter
+                    | ClassName::PlanDownspout
                     | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
             );
             let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
+            // A road sign or signal is made on every device as it is:
+            // nothing to bake.
             if !playing
                 && generator
+                && instance.class() != ClassName::RoadSign
+                && instance.class() != ClassName::TrafficSignal
+                && instance.class() != ClassName::PedestrianSignal
+                && instance.class() != ClassName::SignalCabinet
+                && instance.class() != ClassName::WorkZoneDevice
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(
@@ -1630,15 +1639,11 @@ pub fn property_rows(
 
 /// The slider for a WeatherVolume's `Snow` or `Wetness`: the share of the
 /// world's it has inside, from 0 (none) through 1 (as outside) to 2.
-fn weather_share_control(ui: &mut egui::Ui, mut share: f64) -> Option<f64> {
+fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Option<f64> {
     // `Edits`, not `Always`, which writes the value back every frame.
-    ui.add(
-        egui::Slider::new(&mut share, 0.0..=2.0)
-            .clamping(egui::SliderClamping::Edits)
-            .max_decimals(2),
-    )
-    .changed()
-    .then_some(share)
+    axcenity_editor_kit::numeric::slider(ui, name, &mut share, 0.0..=2.0, "")
+        .changed()
+        .then_some(share)
 }
 
 /// Draws the control for one property of a `class` and returns the edit
@@ -1656,7 +1661,8 @@ fn value_control(
         Value::Number(share)
             if class == ClassName::WeatherVolume && matches!(name, "Snow" | "Wetness") =>
         {
-            weather_share_control(ui, share).map(|share| Edit::Property(name, Value::Number(share)))
+            weather_share_control(ui, name, share)
+                .map(|share| Edit::Property(name, Value::Number(share)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

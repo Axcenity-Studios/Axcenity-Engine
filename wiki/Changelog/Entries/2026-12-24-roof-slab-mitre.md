@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Roof slabs are mitred where slopes meet** (`procedural` `floor_plan/roof_slabs.rs` `mitred_slabs`): from Paul's review of the finial plinth on a steep roof. The dark wedge under the plinth head-on at 55° and 65° was the roof itself: each slope's slab was squared off to its own slope, so on any roof steeper than 45° the far slope's slab (and its lining) stood up through the near one along the whole ridge, 0.75 proud at 65°, burying the ridge cap. Now at every ridge, hip, valley and break each slab ends on the plane halfway between the two slopes (upright for one pitch), so they meet on one plane at any pitch; eaves, rakes and skylight holes still end square. Slabs touching a crease are small models of their own, textured and lined like the rest. Test `no_slopes_slab_comes_up_through_another_at_any_pitch` covers nine roof shapes at 25°, 45°, 55° and 65°. `docs/editor/floor-plans.md`.

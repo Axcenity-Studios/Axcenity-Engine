@@ -22,6 +22,7 @@ use axcenity_locale::{tr, tr_args};
 use std::path::PathBuf;
 
 use axcenity_core::{FoliagePlant, FoliageProp, FoliageSource};
+use axcenity_editor_kit::numeric;
 use axcenity_project::{DECAL_SIZE_RANGE, ScatterDecal, ScatterPalette};
 use axcenity_render::Quality;
 use axcenity_terrain::brush::{
@@ -490,10 +491,16 @@ impl ScatterPane {
         section(ui, tr("Brush"), |ui| {
             responsive::form(ui, "scatter brush", |ui| {
                 field(ui, tr("Size")).on_hover_text(tr("The brush's radius. [ and ] change it."));
-                ui.add(
-                    egui::Slider::new(radius, RADIUS_RANGE.0..=RADIUS_RANGE.1)
-                        .logarithmic(true)
-                        .suffix(" units"),
+                numeric::scrub_with(
+                    ui,
+                    "radius",
+                    radius,
+                    &numeric::Scrub {
+                        range: [RADIUS_RANGE.0, RADIUS_RANGE.1],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Log,
+                    },
                 );
                 ui.end_row();
                 field(ui, tr("Density")).on_hover_text(tr(
@@ -789,7 +796,7 @@ fn decal_row(ui: &mut egui::Ui, decal: &mut ScatterDecal, share: f32) -> bool {
     let colors = theme::palette(ui.ctx());
     let mut remove = false;
     ui.horizontal(|ui| {
-        ui.checkbox(&mut decal.enabled, "")
+        crate::widgets::toggle(ui, &mut decal.enabled)
             .on_hover_text(tr("Off, strokes don't lay it."));
         ui.label(
             egui::RichText::new(theme::with_icon(
@@ -874,7 +881,7 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
             "How far each copy is turned at random on the surface: 0 lays them all the same way \
              (tracks along one line), 360 any way.",
         ));
-        ui.add(egui::Slider::new(&mut decal.rotation, 0.0..=360.0).suffix("°"));
+        numeric::slider(ui, "decal.rotation", &mut decal.rotation, 0.0..=360.0, "°");
         ui.end_row();
     });
     if decal.min_size > decal.max_size {
@@ -914,7 +921,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                     "Gathers it into patches: 0 spreads it evenly, 1 leaves none between the \
                      patches.",
                 ));
-                ui.add(egui::Slider::new(&mut mask.noise, 0.0..=1.0));
+                numeric::slider(ui, "mask.noise", &mut mask.noise, 0.0..=1.0, "");
                 ui.end_row();
                 if mask.has_noise() {
                     field(ui, tr("Scale"))
@@ -931,13 +938,25 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                         "How much of the ground the patches leave bare: 0.5 is about half, \
                          higher is fewer, smaller patches.",
                     ));
-                    ui.add(egui::Slider::new(&mut mask.noise_threshold, 0.0..=1.0));
+                    numeric::slider(
+                        ui,
+                        "mask.noise_threshold",
+                        &mut mask.noise_threshold,
+                        0.0..=1.0,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Contrast")).on_hover_text(tr(
                         "How sharp the patches' edges are: 0 fades across the whole patch, 1 is \
                          a hard edge.",
                     ));
-                    ui.add(egui::Slider::new(&mut mask.noise_contrast, 0.0..=1.0));
+                    numeric::slider(
+                        ui,
+                        "mask.noise_contrast",
+                        &mut mask.noise_contrast,
+                        0.0..=1.0,
+                        "",
+                    );
                     ui.end_row();
                     field(ui, tr("Seed"))
                         .on_hover_text(tr("Which patches: another number moves them all."));
@@ -971,7 +990,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                 ));
                 let mut limited = mask.height_range().is_some();
                 ui.horizontal(|ui| {
-                    if ui.checkbox(&mut limited, "").changed() {
+                    if crate::widgets::toggle(ui, &mut limited).changed() {
                         (mask.min_height, mask.max_height) = if limited {
                             heights.unwrap_or((0.0, 100.0))
                         } else {
@@ -1008,7 +1027,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                      a slope) are wet, rises (ridges, knolls) dry. Above 0 it gathers in the \
                      wet, below 0 on the dry; 0 doesn't look.",
                 ));
-                ui.add(egui::Slider::new(&mut mask.moisture, -1.0..=1.0));
+                numeric::slider(ui, "mask.moisture", &mut mask.moisture, -1.0..=1.0, "");
                 ui.end_row();
                 if mask.has_moisture() {
                     field(ui, tr("Reach")).on_hover_text(tr(
@@ -1068,7 +1087,7 @@ fn item_row(ui: &mut egui::Ui, item: &mut ScatterItem, share: f32) -> bool {
     let colors = theme::palette(ui.ctx());
     let mut remove = false;
     ui.horizontal(|ui| {
-        ui.checkbox(&mut item.enabled, "")
+        crate::widgets::toggle(ui, &mut item.enabled)
             .on_hover_text(tr("Off, strokes don't place it (or erase it)."));
         ui.label(
             egui::RichText::new(theme::with_icon(
@@ -1145,12 +1164,18 @@ fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
         field(ui, tr("Rotation")).on_hover_text(
             tr("How far each copy is turned at random about its up axis: 0 faces them all the same way."),
         );
-        ui.add(egui::Slider::new(&mut item.rotation, 0.0..=360.0).suffix("°"));
+        numeric::slider(ui, "item.rotation", &mut item.rotation, 0.0..=360.0, "°");
         ui.end_row();
         field(ui, tr("Align to slope")).on_hover_text(tr(
             "0 stands it upright; 1 tilts it square to the ground under it.",
         ));
-        ui.add(egui::Slider::new(&mut item.align_to_slope, 0.0..=1.0));
+        numeric::slider(
+            ui,
+            "item.align_to_slope",
+            &mut item.align_to_slope,
+            0.0..=1.0,
+            "",
+        );
         ui.end_row();
         field(ui, tr("Sink")).on_hover_text(tr(
             "How far it's lowered into the ground, in units, so it doesn't float on slopes.",

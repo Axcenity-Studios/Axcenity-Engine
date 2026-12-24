@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Bridges and tunnels drawn with ramps build again"
+details = "Drawing a bridge, tunnel or embankment with ramps at the ends puts a point a short way in from each end. The curve used to swing back on itself at that point, so the road said it turns back on itself and built nothing. Smooth points now keep their handles within the short stretch beside them, so the road builds; evenly spaced points curve as before."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

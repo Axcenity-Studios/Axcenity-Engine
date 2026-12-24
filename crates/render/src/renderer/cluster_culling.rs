@@ -479,8 +479,8 @@ impl ClusterCulling {
         let mut encoder = device.create_command_encoder(&Default::default());
         encoder.copy_buffer_to_buffer(&buffers.first, 0, &read, 0, bytes);
         encoder.copy_buffer_to_buffer(&buffers.second, 0, &read, bytes, bytes);
-        queue.submit([encoder.finish()]);
-        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        crate::gpu_lock::submit(queue, [encoder.finish()]);
+        crate::gpu_lock::map_async(read.slice(..), wgpu::MapMode::Read, |_| {});
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         let words: Vec<u32> =
             bytemuck::cast_slice(&read.slice(..).get_mapped_range().unwrap()).to_vec();

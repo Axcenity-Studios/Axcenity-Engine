@@ -1,6 +1,8 @@
 //! Modifiers (Phase 57): a stack per object that changes its mesh on the
 //! way out, leaving the mesh itself as it was, as Blender's do. Mirror,
-//! Subdivision Surface, Array, Solidify, Bevel, Decimate and Triangulate.
+//! Subdivision Surface, Array, Solidify, Bevel, Decimate and Triangulate;
+//! and the shapers that only move vertices: Bend, Twist, Taper and
+//! Lattice (`modifiers/deform.rs`).
 //!
 //! [`evaluate`] runs the shown modifiers in order on a copy of the mesh:
 //! the Studio draws that with the viewport settings, and the `.glb` holds
@@ -8,10 +10,15 @@
 //! sidecar (`sidecar.rs`), so reopening it shows them still editable.
 //! Applying one ([`ModifierKind::run`] on the mesh itself) bakes it in.
 
+mod deform;
 mod generate;
 pub(crate) mod reduce;
 mod subdivide;
 
+pub use deform::{
+    MAX_LATTICE, MIN_LATTICE, bend_toward, lattice_index, lattice_lines, lattice_points,
+    lattice_size, mesh_bounds, resize_lattice,
+};
 pub(crate) use subdivide::{catmull_clark, subdivide_values};
 
 use std::collections::BTreeSet;
@@ -104,6 +111,26 @@ pub enum ModifierKind {
     Decimate { ratio: f32 },
     /// Every face cut into triangles.
     Triangulate,
+    /// Curled round an arc of `angle` degrees along `axis`, the far end
+    /// swinging toward `toward`. The low end of the box stays put.
+    Bend {
+        axis: Axis,
+        toward: Axis,
+        angle: f32,
+    },
+    /// Turned round its middle line along `axis`, by nothing at the low
+    /// end and `angle` degrees at the high end.
+    Twist { axis: Axis, angle: f32 },
+    /// Narrowed along `axis`: full size at the low end, `end` times it at
+    /// the high end.
+    Taper { axis: Axis, end: f32 },
+    /// A grid of `size` points over the box round the mesh; each point's
+    /// entry in `moves` (in the mesh's units, x fastest, then y, then z)
+    /// drags the mesh near it along.
+    Lattice {
+        size: [u32; 3],
+        moves: Vec<[f32; 3]>,
+    },
 }
 
 impl ModifierKind {
@@ -137,6 +164,23 @@ impl ModifierKind {
             },
             ModifierKind::Decimate { ratio: 0.5 },
             ModifierKind::Triangulate,
+            ModifierKind::Bend {
+                axis: Axis::Y,
+                toward: Axis::X,
+                angle: 90.0,
+            },
+            ModifierKind::Twist {
+                axis: Axis::Y,
+                angle: 90.0,
+            },
+            ModifierKind::Taper {
+                axis: Axis::Y,
+                end: 0.5,
+            },
+            ModifierKind::Lattice {
+                size: [3, 3, 3],
+                moves: vec![[0.0; 3]; 27],
+            },
         ]
     }
 
@@ -149,6 +193,10 @@ impl ModifierKind {
             ModifierKind::Bevel { .. } => "Bevel",
             ModifierKind::Decimate { .. } => "Decimate",
             ModifierKind::Triangulate => "Triangulate",
+            ModifierKind::Bend { .. } => "Bend",
+            ModifierKind::Twist { .. } => "Twist",
+            ModifierKind::Taper { .. } => "Taper",
+            ModifierKind::Lattice { .. } => "Lattice",
         }
     }
 
@@ -190,6 +238,14 @@ impl ModifierKind {
             } => bevel(mesh, width, segments, angle),
             ModifierKind::Decimate { ratio } => Ok(reduce::decimate(mesh, ratio)),
             ModifierKind::Triangulate => Ok(reduce::triangulate(mesh)),
+            ModifierKind::Bend {
+                axis,
+                toward,
+                angle,
+            } => Ok(deform::bend(mesh, axis, toward, angle)),
+            ModifierKind::Twist { axis, angle } => Ok(deform::twist(mesh, axis, angle)),
+            ModifierKind::Taper { axis, end } => Ok(deform::taper(mesh, axis, end)),
+            ModifierKind::Lattice { size, ref moves } => Ok(deform::lattice(mesh, size, moves)),
         }
     }
 }

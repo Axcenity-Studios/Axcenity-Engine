@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The typed length on a floor plan wall shows its cursor"
+details = "While you type a length for the next wall or railing post, the label on the ghost line showed an empty box where the cursor should be. It now shows a plain bar, like 12| ⏎."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1485]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

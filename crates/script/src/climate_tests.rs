@@ -80,3 +80,101 @@ fn a_script_picks_a_biome_and_reads_the_climate() {
     assert_eq!(printed[9], "true true true");
     assert_eq!(printed[10], "true true");
 }
+
+/// Runs the climate and the scripts' heartbeat for `frames` frames of
+/// `seconds`, as a host's frame does, and what they printed.
+fn run_clock(
+    runtime: &mut ScriptRuntime,
+    world: &mut World,
+    frames: usize,
+    seconds: f64,
+) -> Vec<String> {
+    let mut sim = axcenity_core::climate::ClimateSim::default();
+    for _ in 0..frames {
+        sim.step(world, seconds);
+        runtime.heartbeat(world, seconds);
+    }
+    runtime
+        .take_output()
+        .into_iter()
+        .map(|line| match line.kind {
+            OutputKind::Error => format!("error: {}", line.text),
+            _ => line.text.replace('\t', " "),
+        })
+        .collect()
+}
+
+#[test]
+fn the_clock_fires_its_days_sunrises_sunsets_seasons_years_and_times() {
+    let mut world = world_with_climate();
+    let climate = axcenity_core::climate::find_climate(&world).unwrap();
+    world
+        .set_property(climate, "SeasonalDaylight", Value::Bool(false))
+        .unwrap();
+    // The last evening of the year.
+    world
+        .set_property(climate, "Day", Value::Number(27.5))
+        .unwrap();
+    let mut runtime = ScriptRuntime::new();
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local climate = game.Lighting.Climate
+        climate.DayStarted:Connect(function(year, day) print("day", year, day) end)
+        climate.Sunrise:Connect(function() print("sunrise", climate.IsDaytime) end)
+        climate.Sunset:Connect(function() print("sunset", climate.IsDaytime) end)
+        climate.SeasonChanged:Connect(function(season) print("season", season.Name) end)
+        climate.YearStarted:Connect(function(year) print("year", year) end)
+        climate:AtTime(9.5, function(hour) print("half past nine", hour) end)
+        local tea = climate:GetTimeSignal(16):Connect(function() print("tea") end)
+        tea:Disconnect()
+        local rise, set, hours = climate:GetSunTimes()
+        print(rise, set, hours)
+        print(climate:GetDate().Text)
+        "#,
+    );
+    assert_eq!(printed, ["6 18 12", "Winter 7, Year 1, 12:00"]);
+    // A game hour a minute for a day: 12:00 to 12:00 the next day.
+    let printed = run_clock(&mut runtime, &mut world, 24, 50.0);
+    assert_eq!(
+        printed,
+        [
+            "sunset false",
+            "day 2 1",
+            "season Spring",
+            "year 2",
+            "sunrise true",
+            "half past nine 9.5",
+        ]
+    );
+}
+
+#[test]
+fn a_script_reads_the_date_and_sets_the_time() {
+    let mut world = world_with_climate();
+    let mut runtime = ScriptRuntime::new();
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local climate = game.Lighting.Climate
+        climate.Day = 7 + 2 + 0.75
+        local date = climate:GetDate()
+        print(date.Year, date.Season.Name, date.DayOfSeason, date.DayOfYear, date.Hour, date.Minute)
+        print(climate:GetDate(28 + 0.5).Text)
+        climate:SetTime(6.5)
+        print(climate.Day, climate:GetDate().Text)
+        climate:SetTime(25)
+        print(climate:GetDate().Hour)
+        print(pcall(function() climate:SetTime("noon") end))
+        print(pcall(function() climate:AtTime(12) end))
+        "#,
+    );
+    assert_eq!(printed[0], "1 Summer 3 10 18 0");
+    assert_eq!(printed[1], "Spring 1, Year 2, 12:00");
+    assert_eq!(printed[2], "9.270833333333334 Summer 3, Year 1, 06:30");
+    assert_eq!(printed[3], "1");
+    assert!(printed[4].starts_with("false ") && printed[4].contains("hour must be a number"));
+    assert!(printed[5].starts_with("false ") && printed[5].contains("function"));
+}

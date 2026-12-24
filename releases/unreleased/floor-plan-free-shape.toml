@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Free-shaped windows on floor plans"
+details = "A floor plan window or opening can take any shape. Pick Free shape among its tops in the Floor Plan panel: it starts as the top it had. In the Scene view drag its dots to move the corners and its diamonds to bend the edges, click a diamond to add a corner and Ctrl-click a dot to take one away. The wall, siding, frame and glass follow the shape inside and out. A free-shaped window is fixed glass, and doors keep their square leaves."
+features = ["editor.floor-plans"]
+prs = []

@@ -76,3 +76,143 @@ fn a_building_inserted_in_a_selected_spline_uses_its_points_as_corners() {
         .count();
     assert!(wedges >= 6, "{wedges}");
 }
+
+#[test]
+fn an_inserted_road_sign_stands_in_front_of_the_camera_facing_it() {
+    let mut app = EditorApp::new(None);
+    let sign = inserted(&mut app, Insertable::RoadSign, None);
+    let instance = app.world.get(sign).unwrap();
+    assert_eq!(instance.class(), ClassName::RoadSign);
+    assert_eq!(app.history.undo_label(), Some("Insert RoadSign"));
+    // Its one model, made, not saved.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1);
+    assert_eq!(app.world.get(made[0]).unwrap().name(), "Sign");
+    // Its front (-Z turned by its Orientation) looks toward the camera.
+    let v = |name| {
+        let v = instance.property(name).unwrap().as_vector3().unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(sign, Edit::BakeSpline);
+    assert!(app.world.get(sign).is_some());
+}
+
+#[test]
+fn an_inserted_traffic_signal_stands_on_the_ground_its_lamps_lit() {
+    let mut app = EditorApp::new(None);
+    let spot = app.viewport.spawn_spot(&app.world);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    let instance = app.world.get(signal).unwrap();
+    assert_eq!(instance.class(), ClassName::TrafficSignal);
+    assert_eq!(app.history.undo_label(), Some("Insert TrafficSignal"));
+    // Its foot where the view looks (to the grid), not lifted.
+    let at = instance.property("Position").unwrap().as_vector3().unwrap();
+    assert!((at.y - spot.point.y).abs() < 0.51, "{at:?} {spot:?}");
+    // Its signal and a lamp of each colour in each of three heads, one
+    // lamp of each head lit, while editing too.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1 + 9);
+    let lit = made
+        .iter()
+        .filter(|&&id| {
+            app.world
+                .get(id)
+                .and_then(|p| p.property("MeshId"))
+                .and_then(Value::as_str)
+                .is_some_and(|mesh| mesh.ends_with("-lit.glb"))
+        })
+        .count();
+    assert_eq!(lit, 3);
+    // Editing leaves its Light as set (it's saved).
+    assert_eq!(
+        instance.property("Light"),
+        ClassName::TrafficSignal
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "Light")
+            .map(|(_, value)| value)
+    );
+    app.apply(signal, Edit::BakeSpline);
+    assert!(app.world.get(signal).is_some());
+}
+
+#[test]
+fn a_pedestrian_signal_inserted_with_a_traffic_signal_selected_follows_it() {
+    let mut app = EditorApp::new(None);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    app.selected = Some(signal);
+    let walk = inserted(&mut app, Insertable::PedestrianSignal, None);
+    let instance = app.world.get(walk).unwrap();
+    assert_eq!(instance.class(), ClassName::PedestrianSignal);
+    assert_eq!(
+        instance.property("Signal"),
+        Some(&Value::Instance(Some(signal)))
+    );
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(
+        names,
+        ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]
+    );
+}
+
+#[test]
+fn an_inserted_signal_cabinet_faces_the_camera_and_cant_be_baked() {
+    let mut app = EditorApp::new(None);
+    let cabinet = inserted(&mut app, Insertable::SignalCabinet, None);
+    let instance = app.world.get(cabinet).unwrap();
+    assert_eq!(instance.class(), ClassName::SignalCabinet);
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Cabinet"]);
+    // Its door (-Z) toward the camera.
+    let v = |name: &str| {
+        let v = instance.property(name).and_then(Value::as_vector3).unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(cabinet, Edit::BakeSpline);
+    assert_eq!(app.world.get(cabinet).unwrap().children().len(), 1);
+}
+
+#[test]
+fn an_inserted_work_zone_device_is_a_cone_facing_the_camera() {
+    let mut app = EditorApp::new(None);
+    let cone = inserted(&mut app, Insertable::WorkZoneDevice, None);
+    let instance = app.world.get(cone).unwrap();
+    assert_eq!(instance.class(), ClassName::WorkZoneDevice);
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Device"]);
+    let v = |name: &str| {
+        let v = instance.property(name).and_then(Value::as_vector3).unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    app.apply(cone, Edit::BakeSpline);
+    assert_eq!(app.world.get(cone).unwrap().children().len(), 1);
+}

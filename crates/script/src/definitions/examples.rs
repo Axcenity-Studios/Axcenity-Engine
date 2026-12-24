@@ -883,6 +883,42 @@ end)
 print("Runs first")"#,
     ),
     (
+        "Climate.Sunset",
+        r#"local climate = game.Lighting.Climate
+climate.Sunset:Connect(function()
+	world.StreetLamp.PointLight.Enabled = true
+end)
+climate.Sunrise:Connect(function()
+	world.StreetLamp.PointLight.Enabled = false
+end)"#,
+    ),
+    (
+        "Climate.AtTime",
+        r#"local climate = game.Lighting.Climate
+climate:AtTime(18, function()
+	print("Six o'clock: the shop closes")
+	world.ShopDoor.Transparency = 0
+end)"#,
+    ),
+    (
+        "Climate.SeasonChanged",
+        r#"local climate = game.Lighting.Climate
+climate.SeasonChanged:Connect(function(season)
+	if season == Enum.Season.Winter then
+		world.Pond.Material = Enum.Material.Ice
+	end
+end)"#,
+    ),
+    (
+        "Climate.GetDate",
+        r#"local climate = game.Lighting.Climate
+local date = climate:GetDate()
+print(date.Text) -- Summer 3, Year 1, 18:30
+if date.Season == Enum.Season.Summer and date.Hour >= 18 then
+	print("A long summer evening")
+end"#,
+    ),
+    (
         "Weather.ApplyPreset",
         r#"local weather = game.Lighting.Weather
 weather:ApplyPreset("Storm", 20)

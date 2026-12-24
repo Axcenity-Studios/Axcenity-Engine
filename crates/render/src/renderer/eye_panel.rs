@@ -336,7 +336,7 @@ impl ScenePipeline {
             });
         let pass = self.eye_panel.as_ref().expect("made above");
         self.encode_ui(&mut encoder, &pass.picture, &prep, true)?;
-        self.queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(&self.queue, [encoder.finish()]);
         Ok(())
     }
 

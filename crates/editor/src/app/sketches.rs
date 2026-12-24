@@ -230,7 +230,8 @@ impl EditorApp {
                 origin,
                 turn,
                 reach,
-            } => self.place_sketch(origin, turn, reach),
+                host,
+            } => self.place_sketch(origin, turn, reach, host),
             SketchAction::Pick(id) => self.select_from_viewport(Some(id)),
             SketchAction::AddProfile { sketch, shape } => self.add_sketch_profile(sketch, &shape),
             SketchAction::DrawOn {
@@ -239,7 +240,8 @@ impl EditorApp {
                 turn,
                 shape,
                 name,
-            } => self.draw_on_surface(into, (origin, turn), &shape, name),
+                host,
+            } => self.draw_on_surface(into, (origin, turn), &shape, name, host),
             SketchAction::MoveProfile { profile, center } => {
                 self.set_sketch_property(profile, "Center", vector2(center));
             }
@@ -329,23 +331,47 @@ impl EditorApp {
     /// A new Sketch at `origin`, turned by `turn`, selected, with the
     /// Rectangle tool picked so the first drag draws, and the camera turned
     /// to look straight at it, framing a face reaching `reach` (Finish
-    /// turns it back).
-    pub(super) fn place_sketch(&mut self, origin: Vec3, turn: Quat, reach: f32) {
+    /// turns it back). On a floor plan's wall or floor (`host`), it goes
+    /// in that item, to cut it and follow it before Bake.
+    pub(super) fn place_sketch(
+        &mut self,
+        origin: Vec3,
+        turn: Quat,
+        reach: f32,
+        host: Option<InstanceId>,
+    ) {
         let orientation = axcenity_procedural::orientation_from_rotation(turn);
         let at = Vector3::new(
             tidy(origin.x.into()),
             tidy(origin.y.into()),
             tidy(origin.z.into()),
         );
-        self.insert_named(
-            Insertable::Sketch,
-            None,
-            "Sketch",
-            vec![
-                ("Position", Value::Vector3(at)),
-                ("Orientation", Value::Vector3(orientation)),
-            ],
-        );
+        let properties = vec![
+            ("Position", Value::Vector3(at)),
+            ("Orientation", Value::Vector3(orientation)),
+        ];
+        match host.filter(|&host| self.world.get(host).is_some()) {
+            Some(host) => {
+                let sketch = self
+                    .world
+                    .create(ClassName::Sketch)
+                    .expect("sketches can be made");
+                for (property, value) in properties {
+                    let _ = self.world.set_property(sketch, property, value);
+                }
+                let name = tree::unique_name(&self.world, host, "Sketch");
+                self.world.set_name(sketch, &name).expect("just made");
+                let end = self.world.get(host).map_or(0, |h| h.children().len());
+                let place = Place {
+                    parent: host,
+                    index: end,
+                };
+                if self.place(sketch, Some(place), format!("Insert {name}")) {
+                    self.select_from_viewport(Some(sketch));
+                }
+            }
+            None => self.insert_named(Insertable::Sketch, None, "Sketch", properties),
+        }
         self.viewport.sketch.stop();
         self.viewport.sketch.placing = false;
         self.viewport.sketch.tool = SketchTool::Rectangle;
@@ -391,6 +417,7 @@ impl EditorApp {
         (origin, turn): (Vec3, Quat),
         shape: &Shape,
         name: Option<&'static str>,
+        host: Option<InstanceId>,
     ) {
         let before = self.world.clone();
         let into = into.filter(|&sketch| {
@@ -400,7 +427,17 @@ impl EditorApp {
         });
         let sketch = match into {
             Some(sketch) => sketch,
-            None => self.flat_sketch(origin, turn),
+            None => {
+                let sketch = self.flat_sketch(origin, turn);
+                // On a floor plan's wall or floor: in it, to cut it and
+                // follow it before Bake.
+                if let Some(host) = host.filter(|&host| self.world.get(host).is_some()) {
+                    let name = tree::unique_name(&self.world, host, "Sketch");
+                    let _ = self.world.set_parent(sketch, Some(host));
+                    let _ = self.world.set_name(sketch, &name);
+                }
+                sketch
+            }
         };
         let (kind, _, _) = profile_properties(shape);
         let profile = self.add_flat_shape(sketch, shape, name.unwrap_or(kind));
@@ -1136,7 +1173,6 @@ fn point_settings(
         "Length",
         read("Length"),
         0.0..=100_000.0,
-        "",
         "Keep the stretch to the next point this long, in units (0 for any). The other points move to fit; drag one and the rest follow.",
     ) {
         edits.push((id, "Length", number(length)));
@@ -1154,7 +1190,6 @@ fn point_settings(
         "Corner",
         read("CornerRadius"),
         0.0..=100_000.0,
-        "",
         "Round the corner at this point by an arc of this radius (0 for sharp).",
     ) {
         edits.push((id, "CornerRadius", number(radius)));
@@ -1292,25 +1327,57 @@ fn item_of(instance: &axcenity_core::Instance, name: &str, default: &str) -> Str
     }
 }
 
-/// A box to type a size in, `None` unless it changed.
+/// A box to type a length (units) in, `None` unless it changed.
 fn size_box(
     ui: &mut egui::Ui,
     label: &str,
     value: f64,
     range: std::ops::RangeInclusive<f64>,
-    suffix: &str,
     tip: &str,
 ) -> Option<f64> {
     if !label.is_empty() {
         ui.label(label);
     }
     let mut value = value;
+    length_box(ui, &mut value, range)
+        .tip(tip)
+        .changed()
+        .then_some(value)
+}
+
+/// A box for a length in units, shown in the unit chosen for lengths
+/// (Settings > Viewport > Units), where a number typed without a unit is
+/// in that unit and `30cm` or `2'` works too. `changed()` when it changed.
+fn length_box(
+    ui: &mut egui::Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> egui::Response {
+    let current = *value;
+    let drag = egui::DragValue::new(value)
+        .range(range)
+        .speed(0.05)
+        .max_decimals(3)
+        .suffix(axcenity_editor_kit::lengths::box_suffix());
+    axcenity_editor_kit::number_math::add_length(ui, drag, current).0
+}
+
+/// A box for an angle in degrees, `None` unless it changed.
+fn angle_box(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    tip: &str,
+) -> Option<f64> {
+    ui.label(label);
+    let mut value = value;
     ui.add(
         egui::DragValue::new(&mut value)
             .range(range)
-            .speed(0.05)
-            .suffix(suffix)
-            .max_decimals(3),
+            .speed(0.25)
+            .suffix("°")
+            .max_decimals(2),
     )
     .tip(tip)
     .changed()
@@ -1360,7 +1427,6 @@ fn finish_settings(
             "Size",
             read("EdgeSize"),
             0.001..=100_000.0,
-            "",
             "How far in the rounding or bevel reaches, in units.",
         ) {
             edits.push((id, "EdgeSize", number(size)));
@@ -1395,7 +1461,6 @@ fn finish_settings(
             "Wall",
             thickness,
             0.001..=100_000.0,
-            "",
             "How thick its walls are, in units.",
         ) {
             edits.push((id, "ShellThickness", number(wall)));
@@ -1493,10 +1558,10 @@ fn pattern_settings(
                 tip: &str,
                 edits: &mut Vec<(InstanceId, &'static str, Value)>| {
         let v = vector_of(name);
-        if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, "", tip) {
+        if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, tip) {
             edits.push((id, name, vector2(DVec2::new(x, v.y))));
         }
-        if let Some(y) = size_box(ui, "", v.y, -100_000.0..=100_000.0, "", tip) {
+        if let Some(y) = size_box(ui, "", v.y, -100_000.0..=100_000.0, tip) {
             edits.push((id, name, vector2(DVec2::new(v.x, y))));
         }
     };
@@ -1559,12 +1624,11 @@ fn pattern_settings(
                 "The point on the sketch they turn round.",
                 edits,
             );
-            if let Some(angle) = size_box(
+            if let Some(angle) = angle_box(
                 ui,
                 "Angle",
                 read("PatternAngle", 360.0),
                 -360.0..=360.0,
-                "°",
                 "How far round they go: 360 shares a whole turn out evenly; less puts a copy at each end.",
             ) {
                 edits.push((id, "PatternAngle", number(angle)));
@@ -1588,24 +1652,15 @@ fn hole_sizes(
             .and_then(Value::as_number)
             .unwrap_or(0.0)
     };
-    let mut size = |ui: &mut egui::Ui, label: &str, name: &'static str, suffix: &str| {
+    let mut size = |ui: &mut egui::Ui, label: &str, name: &'static str| {
         let mut value = read(name);
         ui.label(label);
-        if ui
-            .add(
-                egui::DragValue::new(&mut value)
-                    .range(0.01..=1000.0)
-                    .speed(0.05)
-                    .suffix(suffix)
-                    .max_decimals(3),
-            )
-            .changed()
-        {
+        if length_box(ui, &mut value, 0.01..=1000.0).changed() {
             edits.push((id, name, number(value)));
         }
     };
-    size(ui, "Diameter", "Diameter", "");
-    size(ui, "Depth", "Depth", "");
+    size(ui, "Diameter", "Diameter");
+    size(ui, "Depth", "Depth");
     let kind = match instance.property("HoleType") {
         Some(Value::EnumItem(e)) => e.item.clone(),
         _ => "Simple".to_owned(),
@@ -1618,12 +1673,16 @@ fn hole_sizes(
     }
     match kind.as_str() {
         "Counterbore" => {
-            size(ui, "Head", "HeadDiameter", "");
-            size(ui, "Head depth", "HeadDepth", "");
+            size(ui, "Head", "HeadDiameter");
+            size(ui, "Head depth", "HeadDepth");
         }
         "Countersink" => {
-            size(ui, "Head", "HeadDiameter", "");
-            size(ui, "Angle", "CountersinkAngle", "°");
+            size(ui, "Head", "HeadDiameter");
+            let angle = read("CountersinkAngle");
+            let tip = "The cone's angle across, in degrees (90 or 82 for most screws).";
+            if let Some(angle) = angle_box(ui, "Angle", angle, 0.01..=179.0, tip) {
+                edits.push((id, "CountersinkAngle", number(angle)));
+            }
         }
         _ => {}
     }

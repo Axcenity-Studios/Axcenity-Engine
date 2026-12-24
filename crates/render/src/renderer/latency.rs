@@ -70,6 +70,8 @@ impl LatencyWatch {
             return;
         };
         let times = self.times.clone();
+        // It flushes the queue's pending writes, as a submit does.
+        let _held = crate::gpu_lock::hold_queue();
         queue.on_submitted_work_done(move || {
             times
                 .lock()

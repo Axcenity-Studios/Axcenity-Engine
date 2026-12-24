@@ -32,6 +32,7 @@ mod tool_settings;
 mod water;
 pub(crate) mod world_presets;
 
+use axcenity_editor_kit::numeric;
 use axcenity_locale::{tr, tr_args, tr_key};
 use layers::*;
 

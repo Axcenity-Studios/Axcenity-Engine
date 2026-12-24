@@ -146,6 +146,14 @@ pub(super) fn values(
             changes,
             |file, value| file.clear_coat_roughness = value,
         );
+        number_row(
+            ui,
+            (tr("Reflects headlights"), "retroreflection"),
+            (file.retroreflection, base.retroreflection),
+            0.0..=1.0,
+            changes,
+            |file, value| file.retroreflection = value,
+        );
         color_row(
             ui,
             tr("Glow color"),
@@ -167,7 +175,7 @@ pub(super) fn values(
         label.on_hover_text(tr("Both sides of each face are drawn and lit."));
         ui.horizontal(|ui| {
             let mut on = file.double_sided.unwrap_or(base.double_sided);
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "double sided",
                     Box::new(move |file| file.double_sided = Some(on)),
@@ -213,7 +221,10 @@ pub(super) fn values(
         ));
         ui.horizontal(|ui| {
             let mut value = file.hide_repeats.unwrap_or(base.hide_repeats);
-            if numeric::slider(ui, "hide repeats", &mut value, 0.0..=1.0, "").changed() {
+            let slid = leaving_room_for_reset(ui, file.hide_repeats.is_some(), |ui| {
+                numeric::slider(ui, "hide repeats", &mut value, 0.0..=1.0, "")
+            });
+            if slid.changed() {
                 changes.push((
                     "hide repeats",
                     Box::new(move |file| file.hide_repeats = Some(value)),
@@ -242,7 +253,7 @@ pub(super) fn values(
             let mut on = file
                 .keep_joints_lined_up
                 .unwrap_or(base.keep_joints_lined_up);
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "keep joints lined up",
                     Box::new(move |file| file.keep_joints_lined_up = Some(on)),
@@ -342,6 +353,24 @@ pub(super) fn reset_button(
     }
 }
 
+/// Runs `add` (a slider that fills the rest of its row) in what's left of
+/// the row once there's room for the ↺ [`reset_button`] after it, when
+/// `set` shows one, so a changed row still fits a narrow column.
+fn leaving_room_for_reset<R>(
+    ui: &mut egui::Ui,
+    set: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    // The button is a square as tall as a control, after the usual gap.
+    let button = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+    let room = if set { button } else { 0.0 };
+    let size = egui::vec2(
+        (ui.available_width() - room).max(0.0),
+        ui.spacing().interact_size.y,
+    );
+    ui.allocate_ui(size, add).inner
+}
+
 pub(super) fn number_row(
     ui: &mut egui::Ui,
     (name, field): (&str, &'static str),
@@ -353,7 +382,10 @@ pub(super) fn number_row(
     value_label(ui, name, own.is_some());
     ui.horizontal(|ui| {
         let mut value = own.unwrap_or(base);
-        if numeric::slider(ui, field, &mut value, range, "").changed() {
+        let slid = leaving_room_for_reset(ui, own.is_some(), |ui| {
+            numeric::slider(ui, field, &mut value, range, "")
+        });
+        if slid.changed() {
             changes.push((field, Box::new(move |file| set(file, Some(value)))));
         }
         reset_button(ui, own.is_some(), field, changes, move |file| {
@@ -480,7 +512,10 @@ pub(super) fn shading_rows(
             .on_hover_text(tr("How many bands of light from dark to fully lit."));
         ui.horizontal(|ui| {
             let mut steps = own.steps.unwrap_or(below.steps);
-            if ui.add(egui::Slider::new(&mut steps, 1..=8)).changed() {
+            let slid = leaving_room_for_reset(ui, own.steps.is_some(), |ui| {
+                numeric::slider(ui, "steps", &mut steps, 1..=8, "")
+            });
+            if slid.changed() {
                 changes.push((
                     "toon steps",
                     Box::new(move |file| toon_of(file).steps = Some(steps)),
@@ -654,7 +689,7 @@ pub(super) fn water_rows(
         ));
         ui.horizontal(|ui| {
             let mut on = own.is_some() || base.is_some();
-            if ui.checkbox(&mut on, "").changed() {
+            if crate::widgets::toggle(ui, &mut on).changed() {
                 changes.push((
                     "water",
                     Box::new(move |file| file.water = on.then(WaterFile::default)),
@@ -1100,7 +1135,10 @@ fn acoustics_rows(
             ui.horizontal(|ui| {
                 match row.own.or(row.inherited) {
                     Some(mut value) => {
-                        if numeric::slider(ui, field, &mut value, row.range, "").changed() {
+                        let slid = leaving_room_for_reset(ui, row.own.is_some(), |ui| {
+                            numeric::slider(ui, field, &mut value, row.range, "")
+                        });
+                        if slid.changed() {
                             changes.push((field, Box::new(move |file| set(file, Some(value)))));
                         }
                     }

@@ -383,3 +383,51 @@ fn swamp_pools() {
     assert!(biomes(&app.world, terrain).is_empty());
     std::fs::remove_dir_all(parent).unwrap();
 }
+
+#[test]
+fn a_forest_biome_starts_the_fog_further_out_only_where_it_was_the_default() {
+    crate::app::tests::with_big_stack(forest_fog_start);
+}
+
+fn forest_fog_start() {
+    use crate::terrain_studio::biomes::{FOREST_FOG_START, SWAMP, TAIGA_FOREST};
+    let fog_start = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        let atmosphere = lighting
+            .children()
+            .iter()
+            .find(|&&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .copied()
+            .expect("a new project's Atmosphere");
+        (
+            atmosphere,
+            app.world
+                .get(atmosphere)
+                .unwrap()
+                .property("FogStart")
+                .cloned(),
+        )
+    };
+    let (mut app, parent, _) = app_with_terrain("forest-fog");
+    let (atmosphere, start) = fog_start(&app);
+    assert_eq!(start, Some(Value::Number(0.0)));
+    // A swamp is open ground: its air is left as it is.
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(0.0)));
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(FOREST_FOG_START)));
+    assert_eq!(app.history.undo_label(), Some("Add Taiga Forest Biome"));
+    app.undo();
+    assert_eq!(
+        fog_start(&app).1,
+        Some(Value::Number(0.0)),
+        "undo puts the fog back with the biome"
+    );
+    // A world whose fog start was set by hand keeps it.
+    app.world
+        .set_property(atmosphere, "FogStart", Value::Number(5.0))
+        .unwrap();
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(5.0)));
+    std::fs::remove_dir_all(parent).unwrap();
+}

@@ -18,6 +18,7 @@ mod gallery;
 use axcenity_locale::{tr, tr_args, tr_key};
 use std::sync::mpsc;
 
+use axcenity_editor_kit::numeric;
 use axcenity_editor_tools::object_viewer::ObjectViewer;
 use axcenity_procedural::tree::recipe::MAX_LEVELS;
 use axcenity_procedural::tree::{
@@ -751,13 +752,7 @@ fn number(
     suffix: &str,
 ) {
     name(ui, text, hint);
-    ui.add(
-        egui::Slider::new(value, range)
-            .suffix(suffix)
-            .max_decimals(2)
-            .clamping(egui::SliderClamping::Never),
-    )
-    .tip(hint);
+    numeric::slider(ui, text, value, range, suffix).tip(hint);
     ui.end_row();
 }
 
@@ -765,12 +760,7 @@ fn number(
 fn share(ui: &mut egui::Ui, text: &str, hint: &str, value: &mut f32) {
     name(ui, text, hint);
     let mut percent = *value * 100.0;
-    if ui
-        .add(
-            egui::Slider::new(&mut percent, 0.0..=100.0)
-                .suffix("%")
-                .max_decimals(0),
-        )
+    if numeric::slider(ui, text, &mut percent, 0.0..=100.0, "%")
         .tip(hint)
         .changed()
     {
@@ -787,13 +777,13 @@ fn count(
     range: std::ops::RangeInclusive<u32>,
 ) {
     name(ui, text, hint);
-    ui.add(egui::Slider::new(value, range)).tip(hint);
+    numeric::slider(ui, text, value, range, "").tip(hint);
     ui.end_row();
 }
 
 fn toggle(ui: &mut egui::Ui, text: &str, hint: &str, value: &mut bool) {
     name(ui, text, hint);
-    ui.checkbox(value, "").tip(hint);
+    crate::widgets::toggle(ui, value).tip(hint);
     ui.end_row();
 }
 
@@ -832,11 +822,16 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             let range = HEIGHT_RANGE.0 * reach..=HEIGHT_RANGE.1 * reach;
             let mut changed = false;
             height.control(ui, |ui| {
-                let response = ui.add(
-                    egui::Slider::new(&mut tall, range)
-                        .logarithmic(true)
-                        .suffix(" units")
-                        .max_decimals(1),
+                let response = numeric::scrub_with(
+                    ui,
+                    "tall",
+                    &mut tall,
+                    &numeric::Scrub {
+                        range: [*range.start(), *range.end()],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Log,
+                    },
                 );
                 changed = response.changed();
                 response
@@ -1179,7 +1174,7 @@ impl<'a> Setting<'a> {
     fn control(&self, ui: &mut egui::Ui, slider: impl FnOnce(&mut egui::Ui) -> egui::Response) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            slider(ui).tip(tr(self.hint));
+            let width = slider(ui).tip(tr(self.hint)).rect.width();
             let (low, high) = self.ends;
             if low.is_empty() && high.is_empty() {
                 return;
@@ -1190,7 +1185,6 @@ impl<'a> Setting<'a> {
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak)
             };
-            let width = ui.spacing().slider_width;
             ui.allocate_ui_with_layout(
                 egui::vec2(width, theme::type_scale::SMALL + 2.0),
                 egui::Layout::left_to_right(egui::Align::Center),
@@ -1216,12 +1210,7 @@ impl<'a> Setting<'a> {
     ) {
         self.name(ui);
         self.control(ui, |ui| {
-            ui.add(
-                egui::Slider::new(value, range)
-                    .suffix(suffix)
-                    .max_decimals(2)
-                    .clamping(egui::SliderClamping::Never),
-            )
+            numeric::slider(ui, self.name, value, range, suffix)
         });
     }
 
@@ -1231,11 +1220,7 @@ impl<'a> Setting<'a> {
         let mut percent = *value * 100.0;
         let mut changed = false;
         self.control(ui, |ui| {
-            let response = ui.add(
-                egui::Slider::new(&mut percent, 0.0..=100.0)
-                    .suffix("%")
-                    .max_decimals(0),
-            );
+            let response = numeric::slider(ui, self.name, &mut percent, 0.0..=100.0, "%");
             changed = response.changed();
             response
         });
@@ -1247,13 +1232,13 @@ impl<'a> Setting<'a> {
     /// A whole number.
     fn count(&self, ui: &mut egui::Ui, value: &mut u32, range: std::ops::RangeInclusive<u32>) {
         self.name(ui);
-        self.control(ui, |ui| ui.add(egui::Slider::new(value, range)));
+        self.control(ui, |ui| numeric::slider(ui, self.name, value, range, ""));
     }
 
     /// On or off (its ends unused).
     fn toggle(&self, ui: &mut egui::Ui, value: &mut bool) {
         self.name(ui);
-        ui.checkbox(value, "").tip(tr(self.hint));
+        crate::widgets::toggle(ui, value).tip(tr(self.hint));
         ui.end_row();
     }
 }

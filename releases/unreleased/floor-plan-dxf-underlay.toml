@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Trace walls over a DXF floor plan"
+details = "The Floor Plan panel's Import DXF button lays a floor plan from a CAD program under the level you're editing, faintly, at its real size from the units the file gives, so you can trace walls over it: wall corners snap to its lines' ends and along them. Pick its units if the file doesn't say them, hide its layers one by one, fade it, and move or turn it in Properties. Save a DWG as DXF in your CAD program first. A broken or unreadable file is refused with a plain reason and changes nothing."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

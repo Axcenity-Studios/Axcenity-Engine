@@ -16,7 +16,9 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+use axcenity_procedural::bikeways::{self, BikeLane};
+use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Sides};
+use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
@@ -26,6 +28,7 @@ use super::*;
 use crate::viewport::road::{RoadDrawing, RoadLimits};
 use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
+use axcenity_procedural::road_props::Delineators;
 
 /// How big a kind's tile is, in points.
 const TILE: egui::Vec2 = vec2(104.0, 86.0);
@@ -45,16 +48,37 @@ pub(crate) struct RoadOptions {
     pub lanes: u32,
     pub curbs: bool,
     pub sidewalk: f64,
+    /// Its planting strip between curb and sidewalk, what it is, the
+    /// tree grates' spacing in a paver strip (0 none) and its corners'
+    /// curb ramps (`procedural::streetscape`).
+    pub verge: f64,
+    pub verge_surface: VergeSurface,
+    pub tree_grates: f64,
+    pub grate_shape: GrateShape,
+    pub curb_ramps: bool,
+    /// Its bike lanes and whether they're green (`procedural::bikeways`).
+    pub bike_lanes: BikeLane,
+    pub bike_lane_green: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
     pub barrier: Barrier,
     pub barrier_sides: Sides,
+    pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends facing traffic.
+    pub cushions: Cushions,
     pub median: bool,
     pub lights: Lights,
     pub light_sides: Sides,
     /// Units between one streetlight and the next on a side.
     pub light_spacing: f64,
+    /// What a cobra head's pole stands on.
+    pub light_base: LightBase,
+    /// The posts marking its edges, on which sides, and units apart on
+    /// the straight.
+    pub delineators: Delineators,
+    pub delineator_sides: Sides,
+    pub delineator_spacing: f64,
     pub walls: bool,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
@@ -94,6 +118,13 @@ impl RoadOptions {
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
             sidewalk: number("SidewalkWidth"),
+            verge: number("Verge"),
+            verge_surface: VergeSurface::from_name(&item("VergeSurface")),
+            tree_grates: number("TreeGrateSpacing"),
+            grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
+            curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
+            bike_lanes: BikeLane::from_name(&item("BikeLanes")),
+            bike_lane_green: on("BikeLaneGreen"),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -101,6 +132,16 @@ impl RoadOptions {
                 .find(|b| barrier_name(*b) == item("Barrier"))
                 .unwrap_or_default(),
             barrier_sides: sides("BarrierSides"),
+            barrier_ends: match item("BarrierEnds").as_str() {
+                "ExtruderHead" => Ends::ExtruderHead,
+                "Rounded" => Ends::Rounded,
+                _ => Ends::TurnedDown,
+            },
+            cushions: match item("BarrierCushions").as_str() {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             median: on("MedianBarrier"),
             lights: LIGHTS
                 .into_iter()
@@ -110,6 +151,18 @@ impl RoadOptions {
             light_spacing: get("StreetLightSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(90.0),
+            light_base: match item("StreetLightBase").as_str() {
+                "Plate" => LightBase::Plate,
+                _ => LightBase::Cover,
+            },
+            delineators: DELINEATORS
+                .into_iter()
+                .find(|d| delineators_name(*d) == item("Delineators"))
+                .unwrap_or_default(),
+            delineator_sides: sides("DelineatorSides"),
+            delineator_spacing: get("DelineatorSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(140.0),
             walls: on("RetainingWalls"),
             wear: number("Wear").clamp(0.0, 1.0),
         }
@@ -122,6 +175,22 @@ impl RoadOptions {
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
             ("SidewalkWidth", Value::Number(self.sidewalk)),
+            ("Verge", Value::Number(self.verge)),
+            (
+                "VergeSurface",
+                enum_value("TerrainPathVerge", self.verge_surface.name()),
+            ),
+            ("TreeGrateSpacing", Value::Number(self.tree_grates)),
+            (
+                "TreeGrateShape",
+                enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
+            ),
+            ("CurbRamps", Value::Bool(self.curb_ramps)),
+            (
+                "BikeLanes",
+                enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
+            ),
+            ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -131,6 +200,14 @@ impl RoadOptions {
             (
                 "BarrierSides",
                 enum_value("TerrainPathSides", sides_name(self.barrier_sides)),
+            ),
+            (
+                "BarrierEnds",
+                enum_value("TerrainPathBarrierEnds", ends_name(self.barrier_ends)),
+            ),
+            (
+                "BarrierCushions",
+                enum_value("TerrainPathCushions", cushions_name(self.cushions)),
             ),
             ("MedianBarrier", Value::Bool(self.median)),
             (
@@ -142,6 +219,25 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.light_sides)),
             ),
             ("StreetLightSpacing", Value::Number(self.light_spacing)),
+            (
+                "StreetLightBase",
+                enum_value(
+                    "TerrainPathLightBases",
+                    match self.light_base {
+                        LightBase::Cover => "Cover",
+                        LightBase::Plate => "Plate",
+                    },
+                ),
+            ),
+            (
+                "Delineators",
+                enum_value("TerrainPathDelineators", delineators_name(self.delineators)),
+            ),
+            (
+                "DelineatorSides",
+                enum_value("TerrainPathSides", sides_name(self.delineator_sides)),
+            ),
+            ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             ("RetainingWalls", Value::Bool(self.walls)),
             ("Wear", Value::Number(self.wear)),
         ]
@@ -155,7 +251,8 @@ impl RoadOptions {
         } else {
             0.0
         };
-        self.width as f32 + 2.0 * (self.sidewalk as f32 + curb)
+        let verge = if self.sidewalk > 0.0 { self.verge } else { 0.0 };
+        self.width as f32 + 2.0 * ((self.sidewalk + verge) as f32 + curb)
     }
 
     /// Whether the road is paved (so it has lanes, curbs and crossings).
@@ -350,6 +447,11 @@ impl EditorApp {
                              opposite one.",
                             &fill,
                         ),
+                        DrawMode::Roundabout => tr_args(
+                            "Drawing a {kind} roundabout: click its middle, then how far out \
+                             its ring runs.",
+                            &fill,
+                        ),
                     });
                     if ui
                         .button(tr("Stop drawing"))
@@ -425,18 +527,25 @@ impl EditorApp {
 fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     crate::widgets::section_label(ui, tr("How to draw"));
     let modes = [
-        (DrawMode::Line, None, tr("Line")),
-        (DrawMode::Curve, None, tr("Curve")),
-        (DrawMode::Free, None, tr("Freehand")),
-        (DrawMode::Grid, None, tr("Grid")),
+        (DrawMode::Line, tr("Line")),
+        (DrawMode::Curve, tr("Curve")),
+        (DrawMode::Free, tr("Freehand")),
+        (DrawMode::Grid, tr("Grid")),
+        (DrawMode::Roundabout, tr("Roundabout")),
     ];
     let tips = [
         tr("Click each point; the road runs straight between them."),
         tr("Two clicks a stretch: where it bends towards, then where it ends."),
         tr("Hold the button and drag; letting go finishes the road."),
         tr("Click two corners for a grid of streets between them, each its own road."),
+        tr("Click the middle, then the ring's size: roads drawn to it give way to it."),
     ];
-    crate::widgets::segmented_tips(ui, &mut draw.mode, &modes, &tips);
+    // Wrapping, as the five don't fit across a narrow panel.
+    ui.horizontal_wrapped(|ui| {
+        for ((mode, name), tip) in modes.iter().zip(tips) {
+            ui.selectable_value(&mut draw.mode, *mode, *name).tip(tip);
+        }
+    });
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(
@@ -692,6 +801,9 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 length_box(ui, &mut options.sidewalk, 0.0, 40.0);
                 ui.end_row();
+                if options.sidewalk > 0.0 {
+                    walk_options(ui, options, row);
+                }
                 row(
                     ui,
                     tr("Zebra crossings"),
@@ -700,6 +812,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
+                bike_options(ui, options, row);
             }
             row(
                 ui,
@@ -728,8 +841,183 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         });
 }
 
-const BARRIERS: [Barrier; 3] = [Barrier::None, Barrier::Guardrail, Barrier::ConcreteBarrier];
-const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+/// The rows for what lies beside a road's sidewalk: its planting strip,
+/// tree grates and curb ramps.
+fn walk_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Planting strip"),
+        "Verge",
+        tr(
+            "A strip of grass, mulch or brick pavers between the curb and the sidewalk, \
+            for trees, lamps and signs (0.9 to 1.8 m is usual). 0 for none.",
+        ),
+    );
+    length_box(ui, &mut options.verge, 0.0, 20.0);
+    ui.end_row();
+    if options.verge > 0.0 {
+        row(
+            ui,
+            tr("Strip"),
+            "VergeSurface",
+            tr("What the planting strip is."),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for (kind, name, tip) in [
+                (
+                    VergeSurface::Grass,
+                    tr("Grass"),
+                    tr("The ground itself, raised to the curb's top."),
+                ),
+                (
+                    VergeSurface::Mulch,
+                    tr("Mulch"),
+                    tr("Dark bark mulch, a little below the curb."),
+                ),
+                (
+                    VergeSurface::Pavers,
+                    tr("Pavers"),
+                    tr("Brick pavers, level with the curb."),
+                ),
+            ] {
+                ui.selectable_value(&mut options.verge_surface, kind, name)
+                    .tip(tip);
+            }
+        });
+        ui.end_row();
+        if options.verge_surface == VergeSurface::Pavers {
+            row(
+                ui,
+                tr("Tree grates"),
+                "TreeGrateSpacing",
+                tr("Cast iron tree grates in the paver strip, this far apart. 0 for none."),
+            );
+            length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+            ui.end_row();
+            if options.tree_grates > 0.0 {
+                row(
+                    ui,
+                    tr("Grate shape"),
+                    "TreeGrateShape",
+                    tr("The shape of the tree grates."),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for (kind, name, tip) in [
+                        (
+                            GrateShape::Square,
+                            tr("Square"),
+                            tr("Square rings of bars round the trunk."),
+                        ),
+                        (
+                            GrateShape::Round,
+                            tr("Round"),
+                            tr("Round rings of bars in a round frame, pavers laid round it."),
+                        ),
+                    ] {
+                        ui.selectable_value(&mut options.grate_shape, kind, name)
+                            .tip(tip);
+                    }
+                });
+                ui.end_row();
+            }
+        }
+    }
+    if options.curbs {
+        row(
+            ui,
+            tr("Curb ramps"),
+            "CurbRamps",
+            tr(
+                "At each corner where two curbed roads meet, a ramp down to the street \
+                with a yellow pad of bumps a cane or a foot can feel.",
+            ),
+        );
+        crate::widgets::toggle(ui, &mut options.curb_ramps);
+        ui.end_row();
+    }
+}
+
+/// The rows for a road's bike lanes, widening the road to fit them.
+fn bike_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Bike lanes"),
+        "BikeLanes",
+        tr(
+            "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. \
+            The road widens to keep each lane for cars at least 3 m.",
+        ),
+    );
+    ui.horizontal_wrapped(|ui| {
+        for (kind, name, tip) in [
+            (BikeLane::None, tr("None"), tr("No bike lanes.")),
+            (
+                BikeLane::Painted,
+                tr("Painted"),
+                tr("Behind a solid white line."),
+            ),
+            (
+                BikeLane::Buffered,
+                tr("Buffered"),
+                tr("Behind a striped 600 mm buffer between two lines."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.bike_lanes, kind, name)
+                .tip(tip);
+        }
+    });
+    ui.end_row();
+    if options.bike_lanes == BikeLane::None {
+        return;
+    }
+    row(
+        ui,
+        tr("Green lanes"),
+        "BikeLaneGreen",
+        tr("Paint the bike lanes green."),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_green);
+    ui.end_row();
+    let edge_lines = options
+        .kind
+        .properties()
+        .iter()
+        .any(|(name, value)| *name == "EdgeLines" && *value == Value::Bool(true));
+    let least = bikeways::width_for(
+        options.lanes,
+        options.curbs,
+        edge_lines,
+        options.median,
+        options.bike_lanes,
+    );
+    options.width = options.width.max(f64::from(least));
+}
+
+const BARRIERS: [Barrier; 8] = [
+    Barrier::None,
+    Barrier::Guardrail,
+    Barrier::ThrieBeam,
+    Barrier::ConcreteBarrier,
+    Barrier::FShape,
+    Barrier::ConstantSlope,
+    Barrier::Cable,
+    Barrier::WaterFilled,
+];
+const LIGHTS: [Lights; 4] = [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast];
+const DELINEATORS: [Delineators; 4] = [
+    Delineators::None,
+    Delineators::WhitePosts,
+    Delineators::YellowPosts,
+    Delineators::SnowPoles,
+];
 const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
 
 /// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
@@ -738,6 +1026,27 @@ fn barrier_name(barrier: Barrier) -> &'static str {
         Barrier::None => "None",
         Barrier::Guardrail => "Guardrail",
         Barrier::ConcreteBarrier => "ConcreteBarrier",
+        Barrier::ThrieBeam => "ThrieBeam",
+        Barrier::FShape => "FShape",
+        Barrier::ConstantSlope => "ConstantSlope",
+        Barrier::Cable => "Cable",
+        Barrier::WaterFilled => "WaterFilled",
+    }
+}
+
+fn ends_name(ends: Ends) -> &'static str {
+    match ends {
+        Ends::TurnedDown => "TurnedDown",
+        Ends::ExtruderHead => "ExtruderHead",
+        Ends::Rounded => "Rounded",
+    }
+}
+
+fn cushions_name(cushions: Cushions) -> &'static str {
+    match cushions {
+        Cushions::None => "None",
+        Cushions::SandBarrels => "SandBarrels",
+        Cushions::CrashCushion => "CrashCushion",
     }
 }
 
@@ -746,6 +1055,16 @@ fn lights_name(lights: Lights) -> &'static str {
         Lights::None => "None",
         Lights::Arm => "Arm",
         Lights::Lantern => "Lantern",
+        Lights::HighMast => "HighMast",
+    }
+}
+
+fn delineators_name(delineators: Delineators) -> &'static str {
+    match delineators {
+        Delineators::None => "None",
+        Delineators::WhitePosts => "WhitePosts",
+        Delineators::YellowPosts => "YellowPosts",
+        Delineators::SnowPoles => "SnowPoles",
     }
 }
 
@@ -778,12 +1097,49 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         (
             Barrier::Guardrail,
             tr("Guardrail"),
-            tr("A steel rail on posts, its ends bent down into the ground (Guardrail in scripts)."),
+            tr("A steel W-beam rail on posts, as along most roads (Guardrail in scripts)."),
+        ),
+        (
+            Barrier::ThrieBeam,
+            tr("Thrie beam"),
+            tr(
+                "A taller steel rail with three ridges, for heavy vehicles and bridge approaches (ThrieBeam in scripts).",
+            ),
         ),
         (
             Barrier::ConcreteBarrier,
             tr("Concrete"),
-            tr("A row of concrete barrier segments, as on a highway (ConcreteBarrier in scripts)."),
+            tr(
+                "Precast concrete Jersey segments pinned together, their ends flaring away from the road, as on a highway (ConcreteBarrier in scripts).",
+            ),
+        ),
+        (
+            Barrier::FShape,
+            tr("Tall F-shape"),
+            tr(
+                "Taller precast concrete segments, 1.07 m, that hold trucks back, as on busy freeways (FShape in scripts).",
+            ),
+        ),
+        (
+            Barrier::ConstantSlope,
+            tr("Single slope"),
+            tr(
+                "A tall concrete wall cast in place, each face one smooth slope, as on newer freeways (ConstantSlope in scripts).",
+            ),
+        ),
+        (
+            Barrier::Cable,
+            tr("Cable"),
+            tr(
+                "Four steel wire ropes strung tight on thin posts, coming down to concrete anchors at the ends, as in wide medians (Cable in scripts).",
+            ),
+        ),
+        (
+            Barrier::WaterFilled,
+            tr("Water-filled"),
+            tr(
+                "Orange and white plastic segments filled with water, pinned and chained together, as round road works (WaterFilled in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
@@ -802,6 +1158,39 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if options.barrier != Barrier::None {
         sides_row(ui, "BarrierSides", &mut options.barrier_sides, false);
     }
+    if matches!(options.barrier, Barrier::Guardrail | Barrier::ThrieBeam) {
+        let ends = [
+            (
+                Ends::TurnedDown,
+                tr("Turned down"),
+                tr(
+                    "Each end curves down into a patch of bare soil, away from the road (TurnedDown in scripts).",
+                ),
+            ),
+            (
+                Ends::ExtruderHead,
+                tr("Crash head"),
+                tr(
+                    "Each end has a steel crash head with a yellow and black striped face (ExtruderHead in scripts).",
+                ),
+            ),
+            (
+                Ends::Rounded,
+                tr("Rounded"),
+                tr(
+                    "Each end curls back away from the road in a rounded steel end shoe (Rounded in scripts).",
+                ),
+            ),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Ends"))
+                .on_hover_text(scripted(tr("How each run of rail ends."), "BarrierEnds"));
+            for (choice, name, tip) in ends {
+                ui.selectable_value(&mut options.barrier_ends, choice, name)
+                    .tip(scripted(tip, "BarrierEnds"));
+            }
+        });
+    }
     ui.add_space(4.0);
     ui.label(tr("Streetlights")).on_hover_text(scripted(
         tr("Lights along the road that shine at night."),
@@ -813,13 +1202,20 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             Lights::Arm,
             tr("Tall pole"),
             tr(
-                "A tall pole with an arm reaching over the road, as on a main road (Arm in scripts).",
+                "A cobra-head streetlight: a 9 m galvanized pole with an arm reaching over the road, as along highways and main roads (Arm in scripts).",
             ),
         ),
         (
             Lights::Lantern,
             tr("Lantern"),
             tr("A short post with a lantern on top, as on a town street or in a park."),
+        ),
+        (
+            Lights::HighMast,
+            tr("High mast"),
+            tr(
+                "A 30 m mast with a ring of floodlights, standing far apart to light a wide highway or an interchange (HighMast in scripts).",
+            ),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
@@ -832,12 +1228,47 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             .clicked()
             {
                 options.lights = light;
+                // High masts light far more road each: stand them further
+                // apart than streetlights.
+                if light == Lights::HighMast {
+                    options.light_spacing = options.light_spacing.max(HIGH_MAST_SPACING);
+                }
             }
         }
     });
     if options.lights != Lights::None {
         sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
     }
+    if options.lights == Lights::Arm {
+        let bases = [
+            (
+                LightBase::Cover,
+                tr("Base cover"),
+                tr(
+                    "A tapered square cover hides the pole's base plate and its anchor bolts (Cover in scripts).",
+                ),
+            ),
+            (
+                LightBase::Plate,
+                tr("Bolted plate"),
+                tr(
+                    "The pole's square base plate shows, bolted down to the concrete with four anchor bolts (Plate in scripts).",
+                ),
+            ),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Pole base")).on_hover_text(scripted(
+                tr("What each streetlight pole stands on."),
+                "StreetLightBase",
+            ));
+            for (choice, name, tip) in bases {
+                ui.selectable_value(&mut options.light_base, choice, name)
+                    .tip(scripted(tip, "StreetLightBase"));
+            }
+        });
+    }
+    ui.add_space(4.0);
+    delineator_options(ui, options);
     ui.add_space(4.0);
     let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
         ui.label(name).on_hover_text(scripted(tip, script));
@@ -866,6 +1297,16 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 crate::widgets::toggle(ui, &mut options.median);
                 ui.end_row();
             }
+            if options.barrier.is_concrete() || (options.paved() && options.median) {
+                row(
+                    ui,
+                    tr("Barrier ends"),
+                    "BarrierCushions",
+                    tr("What shields a concrete barrier's end where traffic comes towards it."),
+                );
+                cushion_choices(ui, &mut options.cushions);
+                ui.end_row();
+            }
             row(
                 ui,
                 tr("Retaining walls"),
@@ -875,6 +1316,39 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             crate::widgets::toggle(ui, &mut options.walls);
             ui.end_row();
         });
+}
+
+/// The crash cushions a concrete barrier's ends can have.
+fn cushion_choices(ui: &mut egui::Ui, cushions: &mut Cushions) {
+    let choices = [
+        (
+            Cushions::None,
+            tr("Flared"),
+            tr(
+                "The barrier's end turns away from the road, with nothing before it (None in scripts).",
+            ),
+        ),
+        (
+            Cushions::SandBarrels,
+            tr("Sand barrels"),
+            tr(
+                "Rows of yellow sand-filled barrels before the end, each 0.9 m across (SandBarrels in scripts).",
+            ),
+        ),
+        (
+            Cushions::CrashCushion,
+            tr("Crash cushion"),
+            tr(
+                "A steel crash cushion 5.5 m long with a yellow and black striped nose (CrashCushion in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (choice, name, tip) in choices {
+            ui.selectable_value(cushions, choice, name)
+                .tip(scripted(tip, "BarrierCushions"));
+        }
+    });
 }
 
 /// Which edges a prop stands on. Right and left are as seen going from
@@ -980,6 +1454,30 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
     let ground = paint_roadside(painter, rect);
     match barrier {
         Barrier::None => {}
+        Barrier::ThrieBeam => {
+            let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
+            for k in 0..3 {
+                let x = left + 6.0 + (right - left - 12.0) * k as f32 / 2.0;
+                painter.rect_filled(
+                    Rect::from_x_y_ranges(x - 2.0..=x + 2.0, ground - 18.0..=ground),
+                    0.0,
+                    STEEL.gamma_multiply(0.8),
+                );
+            }
+            // A taller beam, its three ridges as grooves between them, and
+            // a crash head at its near end.
+            painter.rect_filled(
+                Rect::from_x_y_ranges(left..=right, ground - 20.0..=ground - 10.0),
+                1.0,
+                STEEL,
+            );
+            for groove in [ground - 16.5, ground - 13.5] {
+                painter.line_segment(
+                    [Pos2::new(left, groove), Pos2::new(right, groove)],
+                    Stroke::new(1.0, Color32::from_rgb(96, 102, 110)),
+                );
+            }
+        }
         Barrier::Guardrail => {
             let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
             for k in 0..3 {
@@ -1006,20 +1504,92 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
                 Stroke::new(1.0, Color32::from_rgb(96, 102, 110)),
             );
         }
-        Barrier::ConcreteBarrier => {
+        Barrier::Cable => {
+            let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
+            for k in 0..4 {
+                let x = left + 4.0 + (right - left - 8.0) * k as f32 / 3.0;
+                painter.line_segment(
+                    [Pos2::new(x, ground), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, STEEL.gamma_multiply(0.8)),
+                );
+                painter.line_segment(
+                    [Pos2::new(x, ground - 17.0), Pos2::new(x, ground - 20.0)],
+                    Stroke::new(1.5, Color32::WHITE),
+                );
+            }
+            // Four ropes, coming down to the anchor at the near end.
+            for k in 0..4 {
+                let high = 9.0 + 3.0 * k as f32;
+                painter.add(egui::Shape::line(
+                    vec![
+                        Pos2::new(left - 2.0, ground - 1.0),
+                        Pos2::new(left + 10.0, ground - high),
+                        Pos2::new(right + 2.0, ground - high),
+                    ],
+                    Stroke::new(1.0, Color32::from_rgb(150, 156, 164)),
+                ));
+            }
+            painter.rect_filled(
+                Rect::from_x_y_ranges(left - 5.0..=left + 1.0, ground - 2.0..=ground),
+                0.0,
+                BARRIER_CONCRETE,
+            );
+        }
+        Barrier::WaterFilled => {
+            let (left, right) = (rect.min.x + 2.0, rect.max.x - 2.0);
+            let each = (right - left) / 3.0;
+            for k in 0..3 {
+                let a = left + each * k as f32 + 1.0;
+                let b = a + each - 2.0;
+                let colour = if k % 2 == 0 {
+                    Color32::from_rgb(238, 98, 24)
+                } else {
+                    Color32::from_rgb(232, 232, 226)
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(a, ground),
+                        Pos2::new(b, ground),
+                        Pos2::new(b, ground - 18.0),
+                        Pos2::new(b - 2.0, ground - 20.0),
+                        Pos2::new(a + 2.0, ground - 20.0),
+                        Pos2::new(a, ground - 18.0),
+                    ],
+                    colour,
+                    Stroke::new(1.0, colour.gamma_multiply(0.75)),
+                ));
+                // Its two fork pockets.
+                for share in [0.27, 0.73] {
+                    let x = a + (b - a) * share;
+                    painter.rect_filled(
+                        Rect::from_x_y_ranges(x - 3.0..=x + 3.0, ground - 4.0..=ground - 1.0),
+                        0.0,
+                        Color32::from_black_alpha(110),
+                    );
+                }
+            }
+        }
+        Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {
             let x = rect.center().x;
-            let profile = [
-                Pos2::new(x - 13.0, ground),
-                Pos2::new(x - 13.0, ground - 3.0),
-                Pos2::new(x - 7.0, ground - 9.0),
-                Pos2::new(x - 4.0, ground - 24.0),
-                Pos2::new(x + 4.0, ground - 24.0),
-                Pos2::new(x + 7.0, ground - 9.0),
-                Pos2::new(x + 13.0, ground - 3.0),
-                Pos2::new(x + 13.0, ground),
-            ];
+            // Half the profile across, (out from the middle, up), as the
+            // shapes really are: the Jersey's high slope break, the
+            // F-shape's lower one and taller face, one straight slope.
+            let half: &[(f32, f32)] = match barrier {
+                Barrier::ConcreteBarrier => &[(13.0, 0.0), (13.0, 3.0), (7.0, 9.0), (4.0, 24.0)],
+                Barrier::FShape => &[(14.0, 0.0), (14.0, 3.0), (9.0, 7.0), (5.0, 31.0)],
+                _ => &[(12.0, 0.0), (4.0, 31.0)],
+            };
+            let profile: Vec<Pos2> = half
+                .iter()
+                .map(|&(out, up)| Pos2::new(x - out, ground - up))
+                .chain(
+                    half.iter()
+                        .rev()
+                        .map(|&(out, up)| Pos2::new(x + out, ground - up)),
+                )
+                .collect();
             painter.add(egui::Shape::convex_polygon(
-                profile.to_vec(),
+                profile,
                 BARRIER_CONCRETE,
                 Stroke::new(1.0, Color32::from_rgb(150, 146, 138)),
             ));
@@ -1027,8 +1597,12 @@ fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
     }
 }
 
+/// The least spacing the panel gives high masts, units (150 m).
+const HIGH_MAST_SPACING: f64 = 430.0;
+
 /// `lights` from the road: a tall pole with its arm reaching left over
-/// the road, or a short post with a lantern.
+/// the road, a short post with a lantern, or a high mast crowned with
+/// floodlights.
 fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
     let ground = paint_roadside(painter, rect);
     let x = rect.min.x + rect.width() * 0.68;
@@ -1054,6 +1628,30 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
             );
             painter.circle_filled(Pos2::new(reach - 1.0, top + 4.0), 2.5, LAMP);
         }
+        Lights::HighMast => {
+            let top = rect.min.y + 6.0;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 2.5, ground),
+                    Pos2::new(x + 2.5, ground),
+                    Pos2::new(x + 1.0, top),
+                    Pos2::new(x - 1.0, top),
+                ],
+                STEEL,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(x - 7.0, top + 1.0), Pos2::new(x + 7.0, top + 1.0)],
+                Stroke::new(1.5, STEEL),
+            );
+            for dx in [-7.0, -3.5, 3.5, 7.0] {
+                painter.rect_filled(
+                    Rect::from_center_size(Pos2::new(x + dx, top + 3.0), vec2(3.0, 2.5)),
+                    0.5,
+                    LAMP,
+                );
+            }
+        }
         Lights::Lantern => {
             let black = Color32::from_rgb(34, 34, 36);
             let top = ground - 22.0;
@@ -1077,6 +1675,115 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
                 black,
                 Stroke::NONE,
             ));
+        }
+    }
+}
+
+/// The posts marking the road's edges: a tile for each kind, then their
+/// sides and spacing.
+fn delineator_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Edge posts")).on_hover_text(scripted(
+        tr("Posts marking the edges where there's no barrier, so they show at night and in snow."),
+        "Delineators",
+    ));
+    let kinds = [
+        (
+            Delineators::None,
+            tr("None"),
+            tr("No posts along the edges."),
+        ),
+        (
+            Delineators::WhitePosts,
+            tr("White posts"),
+            tr(
+                "White flexible posts with reflective bands, which bend when hit (WhitePosts in scripts).",
+            ),
+        ),
+        (
+            Delineators::YellowPosts,
+            tr("Yellow posts"),
+            tr("Yellow flexible posts with white reflective bands (YellowPosts in scripts)."),
+        ),
+        (
+            Delineators::SnowPoles,
+            tr("Snow poles"),
+            tr("Tall orange poles that show where the road is under snow (SnowPoles in scripts)."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.delineators == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_delineators(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.delineators = kind;
+            }
+        }
+    });
+    if options.delineators != Delineators::None {
+        sides_row(ui, "DelineatorSides", &mut options.delineator_sides, false);
+        ui.horizontal(|ui| {
+            ui.label(tr("Post spacing")).on_hover_text(scripted(
+                tr("How far apart the posts are on the straight. On a curve they stand closer, so the bend shows ahead."),
+                "DelineatorSpacing",
+            ));
+            length_box(ui, &mut options.delineator_spacing, 10.0, 1000.0);
+        });
+    }
+}
+
+/// `kind` from the road: three posts going off along the verge, each
+/// banded near its top.
+fn paint_delineators(painter: &egui::Painter, rect: Rect, kind: Delineators) {
+    let ground = paint_roadside(painter, rect);
+    let (post, band, tall, wide) = match kind {
+        Delineators::None => return,
+        Delineators::WhitePosts => (
+            Color32::from_rgb(232, 232, 226),
+            Color32::from_rgb(160, 168, 178),
+            20.0,
+            3.0,
+        ),
+        Delineators::YellowPosts => (
+            Color32::from_rgb(240, 190, 30),
+            Color32::from_rgb(244, 244, 238),
+            20.0,
+            3.0,
+        ),
+        Delineators::SnowPoles => (
+            Color32::from_rgb(236, 92, 20),
+            Color32::from_rgb(232, 234, 236),
+            30.0,
+            1.5,
+        ),
+    };
+    for k in 0..3 {
+        let x = rect.min.x + rect.width() * (0.42 + 0.2 * k as f32);
+        let shrink = 1.0 - 0.15 * k as f32;
+        let top = ground - tall * shrink;
+        let half = wide * shrink;
+        painter.rect_filled(
+            Rect::from_x_y_ranges(x - half..=x + half, top..=ground),
+            1.0,
+            post,
+        );
+        for (from, to) in [(0.08, 0.2), (0.27, 0.39)] {
+            let reach = tall * shrink;
+            painter.rect_filled(
+                Rect::from_x_y_ranges(x - half..=x + half, top + reach * from..=top + reach * to),
+                0.0,
+                band,
+            );
+        }
+        if kind != Delineators::SnowPoles {
+            painter.rect_filled(
+                Rect::from_x_y_ranges(x - 2.5 * half..=x + 2.5 * half, ground - 2.0..=ground),
+                1.0,
+                Color32::from_rgb(24, 24, 26),
+            );
         }
     }
 }

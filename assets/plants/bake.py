@@ -1279,12 +1279,13 @@ def sorrel(name, src, maps, plants, radius, seed):
     return objects
 
 
-def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0):
+def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, extras, widen=1.0, far_widen=(1.0, 1.0)):
     """A tuft of grass blades from a foot `spread` units across, `blades`
     of them `height` units long at most (each 55 to 100% of it), leaving
     the foot between `rise` degrees (low, high) and bending down by `droop`
     degrees by their tips; three levels of detail with fewer blades and
-    segments."""
+    segments, the farther two's blades `far_widen` times as wide again, so
+    a tuft drawn far off still reads as one."""
     mat = material(f"{name}Blades", maps, stem, extras)
     objects = []
     for level, (keep, segments) in enumerate([(1.0, 5), (0.5, 3), (0.3, 1)]):
@@ -1301,7 +1302,8 @@ def tuft(name, maps, stem, rects, blades, height, seed, rise, droop, spread, ext
             roll = rng.uniform(-0.6, 0.6)
             rect = rects[rng.randrange(len(rects))]
             if i % every == 0:
-                frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, widen)
+                wider = widen * (1.0, *far_widen)[level]
+                frond(builder, rect, length, yaw, up, bend, roll, segments, rng, base, wider)
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
@@ -1725,6 +1727,12 @@ def build(src: Path, names: list[str]) -> None:
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
         ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, grass_keys, 0.55)),
+        # The same tuft, sparse, drawn out to 400 units (2 m tufts would
+        # go at 200 by their size): a few still dot the midground ridges
+        # (Paul's notes, 2026-12-24), with the horizon left clear. Its far
+        # levels' blades are wider, so a few pixels off it's a tuft, not
+        # a scratch (the round 6 shots).
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "dryblades", blades, 64, 0.36 * UNITS_PER_METRE, 83, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 400.0}, 0.55, (1.4, 2.2))),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

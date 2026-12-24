@@ -38,7 +38,18 @@ pub struct BiomePreset {
     /// when it's added (the Swamp), if any.
     /// (a reference, as a water look would make every biome action large).
     pub pools: Option<&'static BiomePools>,
+    /// A forest under whose canopy the air should read clear: adding it
+    /// starts the world's Atmosphere fog [`FOREST_FOG_START`] units out,
+    /// if its `FogStart` is still the default 0.
+    pub clear_air: bool,
 }
+
+/// Where a forest biome starts the Atmosphere's fog, in units (about
+/// 20 m): looking toward the sun under a dark canopy, fog from the camera
+/// on scatters enough sunlight to grey out the mid-ground trunks and moss
+/// (Paul's notes on the engine shots, 2026-12-24), so only the far trees
+/// haze.
+pub const FOREST_FOG_START: f64 = 60.0;
 
 /// A biome's pools and how their water looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,6 +138,7 @@ pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     rules: &FOREST_SET,
     grass: Some(FOREST_GRASS),
     pools: None,
+    clear_air: false,
 };
 /// Paul's reference sheet's deciduous forest floor (2026-12-23): oak,
 /// maple and birch over a floor of brown leaf litter, with drifts of
@@ -150,6 +162,7 @@ pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
     rules: &DECIDUOUS_FLOOR_SET,
     grass: Some(WOODLAND_GRASS),
     pools: None,
+    clear_air: true,
 };
 /// A northern conifer forest (Paul's biome sheets, 2026-12-23): a floor of
 /// fallen needles under pines and spruces, with bilberry, moss, cones and
@@ -172,6 +185,7 @@ pub const TAIGA_FOREST: BiomePreset = BiomePreset {
     // 2026-12-24: grass made it read as a meadow).
     grass: None,
     pools: None,
+    clear_air: true,
 };
 /// The Swamp's open water: about half of it, in wide pools some 8 m
 /// across that run into each other, 35 cm deep at their middles (Paul's
@@ -207,6 +221,7 @@ pub const SWAMP: BiomePreset = BiomePreset {
     rules: &SWAMP_SET,
     grass: Some(MARSH_REEDS),
     pools: Some(&SWAMP_POOLS),
+    clear_air: false,
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
@@ -230,6 +245,7 @@ pub const DESERT_DUNES: BiomePreset = BiomePreset {
     rules: &DUNE_SET,
     grass: None,
     pools: None,
+    clear_air: false,
 };
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
@@ -247,6 +263,7 @@ pub const MEADOW: BiomePreset = BiomePreset {
     rules: &[],
     grass: Some(WILDFLOWERS),
     pools: None,
+    clear_air: false,
 };
 pub const ALPINE: BiomePreset = BiomePreset {
     name: "Alpine",
@@ -264,6 +281,7 @@ pub const ALPINE: BiomePreset = BiomePreset {
     rules: &[],
     grass: Some(ALPINE_GRASS),
     pools: None,
+    clear_air: false,
 };
 pub const BEACH: BiomePreset = BiomePreset {
     name: "Beach",
@@ -278,6 +296,7 @@ pub const BEACH: BiomePreset = BiomePreset {
     rules: &[],
     grass: None,
     pools: None,
+    clear_air: false,
 };
 /// Covers nothing by itself until its settings are changed or its ground
 /// is painted; no rules yet.
@@ -291,6 +310,7 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
     rules: &[],
     grass: None,
     pools: None,
+    clear_air: false,
 };
 
 /// The biomes the Add menu offers.
@@ -408,8 +428,7 @@ impl TerrainStudio {
                 ui.horizontal(|ui| {
                     let mut on =
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if ui
-                        .checkbox(&mut on, "")
+                    if crate::widgets::toggle(ui, &mut on)
                         .on_hover_text(tr("Switch this biome on or off"))
                         .changed()
                     {
@@ -581,8 +600,7 @@ impl TerrainStudio {
                 ui.end_row();
                 field(ui, tr("Max slope"));
                 let mut slope = number("MaxSlope", 90.0);
-                if ui
-                    .add(egui::Slider::new(&mut slope, 0.0..=90.0).suffix("°"))
+                if numeric::slider(ui, "slope", &mut slope, 0.0..=90.0, "°")
                     .on_hover_text(tr("It doesn't cover ground steeper than this"))
                     .changed()
                 {
@@ -611,8 +629,7 @@ impl TerrainStudio {
                 ] {
                     field(ui, label);
                     let mut value = number(name, otherwise);
-                    if ui
-                        .add(egui::Slider::new(&mut value, 0.0..=1.0))
+                    if numeric::slider(ui, name, &mut value, 0.0..=1.0, "")
                         .on_hover_text(tip)
                         .changed()
                     {
