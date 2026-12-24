@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan roofs: a clean corner at the foot of each rake"
+details = "At a gable's rake, the drip edge along the eaves no longer pokes up through the rake board. A boxed eave's end past the gable is closed behind with a board back to the gable wall, so it no longer looks like a loose block beside the corner."
+features = ["editor.floor-plans"]
+prs = [1413]
