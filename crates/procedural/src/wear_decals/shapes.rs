@@ -87,9 +87,19 @@ pub(super) fn stone(canvas: &mut Canvas, rng: &mut Rng, s: &Stone) {
                 (1.0 - t * t).max(0.0).powf(0.6)
             };
             let speckle = Canvas::noise_at(grain, local, s.radius * 0.35, 3);
-            let color = s.color * (0.72 + 0.56 * speckle);
+            // A broken piece of asphalt shows its stones in its top.
+            let stones = if s.flat {
+                Canvas::noise_at(grain ^ 0x5a, local, 0.004, 2) - 0.5
+            } else {
+                0.0
+            };
+            let color =
+                (s.color * (0.72 + 0.56 * speckle) + Vec3::splat(0.08 * stones)).max(Vec3::ZERO);
             canvas.paint(i, smooth(1.0, 0.85, t), color, s.rough);
-            canvas.raise(i, s.height * profile * (0.85 + 0.3 * speckle));
+            canvas.raise(
+                i,
+                s.height * profile * (0.85 + 0.3 * speckle) + 0.003 * stones * profile,
+            );
             canvas.sink[i] *= t * t;
         } else if s.shadow > 0.0 {
             // Where it sits, the ground round it in its shade.

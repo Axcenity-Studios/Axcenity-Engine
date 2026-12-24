@@ -227,12 +227,12 @@ pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, d
             .iter()
             .map(|line| smooth(1.05, 0.85, (y - line).abs() / half))
             .fold(0.0f32, f32::max);
-        let patch = 0.8 + 0.3 * patchy[i];
+        let patch = 0.55 + 0.6 * patchy[i];
         if blackout {
             // Black paint over it, a little smoother than the road, the old
             // line's thickness still showing through it as a faint ridge,
             // and worn through here and there to the old paint.
-            canvas.paint(i, (0.9 * inside * patch).min(0.92), srgb(27, 27, 28), 0.4);
+            canvas.paint(i, (0.8 * inside * patch).min(0.8), srgb(42, 41, 40), 0.45);
             canvas.raise(i, 0.0004 * under_paint * inside);
             if under_paint > 0.0 {
                 canvas.paint(i, 0.035 * under_paint * inside, old, 0.45);
@@ -244,7 +244,7 @@ pub(super) fn ghost_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, d
             // flat pale sticker: its grooves and cut stones show).
             canvas.paint(
                 i,
-                (0.5 * inside * patch).min(0.65),
+                (0.45 * inside * patch).min(0.55),
                 srgb(114, 111, 106),
                 0.85,
             );

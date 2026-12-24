@@ -119,7 +119,7 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             // A fairly even floor: lumps on it smear into streaks in
             // parallax at a low angle.
             let floor = 0.82 + 0.1 * floor_noise[i] + 0.03 * (base.height - 0.5);
-            let drop = 0.65 * smooth(1.0, 0.9, t) + 0.35 * smooth(0.9, 0.55, t);
+            let drop = 0.55 * smooth(1.0, 0.84, t) + 0.45 * smooth(0.84, 0.45, t);
             let sunk = floor * drop;
             // The asphalt's broken layer in the wall, then the base below.
             let layer = smooth(0.45, 0.25, sunk);
@@ -135,7 +135,10 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             // Its gravel's stones lighter and darker, not a smooth sand.
             let stones = 0.8 + 0.5 * (base.height - 0.5);
             let mut color = dirt.lerp(grey, 0.4) * 0.62 * stones * shade;
-            color = color.lerp(ground.color * 0.5, layer);
+            // The wall's broken layer in broad tones only: fine grain
+            // there stretches into streaks down it in parallax.
+            let wall = asphalt.read(p * 0.2).color * (0.42 + 0.16 * floor_noise[i]);
+            color = color.lerp(wall, layer);
             canvas.paint(i, 1.0, color, 0.92);
             canvas.dig(i, sunk, depth_m);
             canvas.detail[i] = base.lean * (1.0 - layer);
@@ -169,7 +172,7 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let a = rng.range(0.0, TAU);
         let r = rng.range(0.0, 1.2);
         let at = centre + Vec2::new(a.cos() * radii.x, a.sin() * radii.y) * r;
-        let size = rng.range(0.04, 0.14) * if r > 1.0 { 0.5 } else { 1.0 };
+        let size = rng.range(0.03, 0.1) * if r > 1.0 { 0.5 } else { 1.0 };
         let color = asphalt.read(at).color * rng.range(0.45, 0.7);
         chunk(canvas, &mut rng, at, size, color);
     }

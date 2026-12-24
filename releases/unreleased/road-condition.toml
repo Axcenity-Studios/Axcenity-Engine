@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Pick a road's condition: New, Lightly used, Aged or Deteriorated"
+details = "The road tool has a Condition choice that sets how old and worn a road looks in one click. It sets Wear and Tire wear, and with them the mix of what the road shows: a new road is clean, a lightly used one has stains and a few cracks, mostly sealed, an aged one is cracked along its wheel paths, joints and edges and patched here and there, and a deteriorated one is crazed, potholed and cold-patched. Wear and Tire wear can still be set by hand after picking one, and roads made before keep their look."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

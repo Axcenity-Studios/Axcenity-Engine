@@ -43,8 +43,8 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, fewer_skids, ghost_lines, gravel_fans, stop_drips, wear_along,
-    wheel_paths,
+    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, stop_drips,
+    wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -2661,6 +2661,16 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 lane_width,
                 tires,
                 seed.rotate_left(41),
+            ));
+            // Cracks along it: down the wheel paths, at the joint between
+            // the lanes and in from its edges.
+            let two_way = lanes.iter().any(|&m| m < 0.0) && lanes.iter().any(|&m| m > 0.0);
+            placed.extend(crack_lines(
+                line,
+                (&lanes, lane_width),
+                (path.width / 2.0 - curbs, two_way),
+                (path.wear, tires),
+                seed.rotate_left(53),
             ));
         }
         // Asphalt's cracks and patches would look wrong on concrete, stone

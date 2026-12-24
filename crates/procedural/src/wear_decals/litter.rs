@@ -151,6 +151,8 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
     let clumps = canvas.noise(0.2, 3);
     let along = canvas.noise_along(0.25, 3, 4.0, std::f32::consts::FRAC_PI_2);
     let border = canvas.noise(0.35, 3);
+    // Finer raggedness, so even its sides by the mouth don't run straight.
+    let fringe = canvas.noise(0.07, 3);
     let wobble = rng.next();
     let amount: Vec<f32> = (0..canvas.w * canvas.h)
         .map(|i| {
@@ -168,10 +170,10 @@ pub(super) fn gravel_fan(canvas: &mut Canvas, grounds: &Grounds) {
             };
             let half = (mouth * (0.85 + 0.75 * t.min(1.2)) * wide * (0.75 + 0.5 * ragged[i]))
                 .min(0.45 * w);
-            let across = off.abs() / half;
+            let across = off.abs() / half + 0.35 * (fringe[i] - 0.5);
             // Thickest where the wheels came off the dirt, thinning fast.
             let body = (-2.4 * t.powf(0.9)).exp()
-                * smooth(1.0, 0.4, across)
+                * smooth(1.1, 0.3, across)
                 * (0.5 + 0.7 * clumps[i]).min(1.0);
             // Down the wheel tracks it's carried further, in broken
             // smears.

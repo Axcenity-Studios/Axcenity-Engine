@@ -33,6 +33,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
     use crate::theme::icons;
     match decal {
         WearDecal::AsphaltCracks => icons::LIGHTNING,
+        WearDecal::LengthwiseCracks => icons::LINE_SEGMENTS,
         WearDecal::AlligatorCracks => icons::GRID_FOUR,
         WearDecal::SealedCracks => icons::PAINT_BRUSH,
         WearDecal::ConcreteCracks => icons::SQUARES_FOUR,
