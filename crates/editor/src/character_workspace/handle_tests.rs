@@ -1423,3 +1423,106 @@ fn the_body_s_parts_are_lit_and_picked_on_the_character() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// What the studio's frame (no GPU) costs while the camera is turned by a
+/// drag that starts on the character, and zoomed by scrolling over it
+/// (Paul, 2026-12-23: "performance is severely degraded when navigating
+/// through the character studio"), dressed and with a feature selected and
+/// without. Ignored; run it alone in a release build:
+/// `cargo test -p axcenity-editor --release -- --ignored navigate_frame_costs --nocapture`.
+#[test]
+#[ignore = "timing: run alone with --release -- --ignored navigate_frame_costs"]
+fn navigate_frame_costs() {
+    let mut studio = Studio::new("navigate-frame-timing");
+    // As the editor does: a sight moved only by the idle motion is made
+    // on another thread.
+    studio.workspace.direct.look_aside = true;
+    dress(&mut studio);
+    let median = |times: &mut Vec<f64>| {
+        times.sort_by(f64::total_cmp);
+        times[times.len() / 2]
+    };
+    for (selected, view, distance) in [
+        (None, ViewPreset::FullBody, None),
+        (None, ViewPreset::Face, None),
+        (None, ViewPreset::Face, Some(1.4)),
+        (Some("chin"), ViewPreset::Face, None),
+        (Some("chin"), ViewPreset::Face, Some(1.4)),
+    ] {
+        studio
+            .workspace
+            .apply(Intent::PickFeature(selected.map(str::to_owned)));
+        studio.workspace.apply(Intent::FocusView(view));
+        if let Some(distance) = distance {
+            studio.workspace.orbit.distance = distance;
+        }
+        studio.settle();
+        let rect = studio.workspace.direct.view_rect.unwrap();
+        let on = rect.center();
+        let rebuilds = studio.workspace.highlight_rebuilds();
+        // Still, the pointer over the character.
+        let mut still: Vec<f64> = (0..30)
+            .map(|frame| {
+                let start = std::time::Instant::now();
+                studio.frame(vec![egui::Event::PointerMoved(
+                    on + vec2((frame % 2) as f32, 0.0),
+                )]);
+                start.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        // A drag that starts on the character turns the camera.
+        studio.frame(vec![egui::Event::PointerButton {
+            pos: on,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        let mut turning: Vec<f64> = (1..=30)
+            .map(|frame| {
+                let start = std::time::Instant::now();
+                studio.frame(vec![egui::Event::PointerMoved(
+                    on + vec2(frame as f32 * 4.0, 0.0),
+                )]);
+                start.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        studio.frame(vec![egui::Event::PointerButton {
+            pos: on + vec2(120.0, 0.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        studio.workspace.apply(Intent::FocusView(view));
+        if let Some(distance) = distance {
+            studio.workspace.orbit.distance = distance;
+        }
+        studio.settle();
+        // Scrolling over the character zooms.
+        let mut zooming: Vec<f64> = (0..30)
+            .map(|frame| {
+                let start = std::time::Instant::now();
+                let delta = if frame % 2 == 0 { 20.0 } else { -20.0 };
+                studio.frame(vec![
+                    egui::Event::PointerMoved(on),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: vec2(0.0, delta),
+                        modifiers: egui::Modifiers::NONE,
+                        phase: egui::TouchPhase::Move,
+                    },
+                ]);
+                start.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        let made = studio.workspace.highlight_rebuilds() - rebuilds;
+        let distance = studio.workspace.orbit.distance;
+        println!(
+            "{view:?} at {distance:.1}, {} selected: still {:.2} ms, turning {:.2} ms, zooming \
+             {:.2} ms (highlight made {made} times in 90 frames)",
+            selected.unwrap_or("nothing"),
+            median(&mut still),
+            median(&mut turning),
+            median(&mut zooming),
+        );
+    }
+}
