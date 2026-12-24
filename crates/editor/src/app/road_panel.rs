@@ -16,6 +16,7 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::bikeways::{self, BikeLane};
 use axcenity_procedural::road_props::{Barrier, Cushions, Ends, Lights, Sides};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
@@ -55,6 +56,9 @@ pub(crate) struct RoadOptions {
     pub tree_grates: f64,
     pub grate_shape: GrateShape,
     pub curb_ramps: bool,
+    /// Its bike lanes and whether they're green (`procedural::bikeways`).
+    pub bike_lanes: BikeLane,
+    pub bike_lane_green: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -117,6 +121,8 @@ impl RoadOptions {
             tree_grates: number("TreeGrateSpacing"),
             grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
+            bike_lanes: BikeLane::from_name(&item("BikeLanes")),
+            bike_lane_green: on("BikeLaneGreen"),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -174,6 +180,11 @@ impl RoadOptions {
                 enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
             ),
             ("CurbRamps", Value::Bool(self.curb_ramps)),
+            (
+                "BikeLanes",
+                enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
+            ),
+            ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -773,6 +784,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
+                bike_options(ui, options, row);
             }
             row(
                 ui,
@@ -899,6 +911,66 @@ fn walk_options(
         crate::widgets::toggle(ui, &mut options.curb_ramps);
         ui.end_row();
     }
+}
+
+/// The rows for a road's bike lanes, widening the road to fit them.
+fn bike_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Bike lanes"),
+        "BikeLanes",
+        tr(
+            "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. \
+            The road widens to keep each lane for cars at least 3 m.",
+        ),
+    );
+    ui.horizontal_wrapped(|ui| {
+        for (kind, name, tip) in [
+            (BikeLane::None, tr("None"), tr("No bike lanes.")),
+            (
+                BikeLane::Painted,
+                tr("Painted"),
+                tr("Behind a solid white line."),
+            ),
+            (
+                BikeLane::Buffered,
+                tr("Buffered"),
+                tr("Behind a striped 600 mm buffer between two lines."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.bike_lanes, kind, name)
+                .tip(tip);
+        }
+    });
+    ui.end_row();
+    if options.bike_lanes == BikeLane::None {
+        return;
+    }
+    row(
+        ui,
+        tr("Green lanes"),
+        "BikeLaneGreen",
+        tr("Paint the bike lanes green."),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_green);
+    ui.end_row();
+    let edge_lines = options
+        .kind
+        .properties()
+        .iter()
+        .any(|(name, value)| *name == "EdgeLines" && *value == Value::Bool(true));
+    let least = bikeways::width_for(
+        options.lanes,
+        options.curbs,
+        edge_lines,
+        options.median,
+        options.bike_lanes,
+    );
+    options.width = options.width.max(f64::from(least));
 }
 
 const BARRIERS: [Barrier; 6] = [

@@ -421,6 +421,10 @@ pub struct PlanInput {
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
     part_lines: Vec<[Vec2; 2]>,
+    /// The lines of the drawings laid under the plan being edited
+    /// (PlanUnderlay, `app/floor_plan_underlay.rs`), on the plan, which
+    /// corners snap to as to parts' outlines.
+    pub underlay_lines: Vec<[Vec2; 2]>,
     /// The corner or stairs or railing end clicked with Select, whose Move
     /// arrows show.
     pub point: Option<Target>,
@@ -457,6 +461,7 @@ impl Default for PlanInput {
             stair_turn_left: true,
             stair_railings: true,
             part_lines: Vec::new(),
+            underlay_lines: Vec::new(),
             point: None,
             arrows: Vec::new(),
             arrow_hot: None,
@@ -996,7 +1001,9 @@ impl PlanInput {
         }
         // The parts round the plan, for corners to snap to.
         self.part_lines = if response.contains_pointer() && self.tool.opening().is_none() {
-            part_lines(world, plan_id, &plan)
+            let mut lines = part_lines(world, plan_id, &plan);
+            lines.extend_from_slice(&self.underlay_lines);
+            lines
         } else {
             Vec::new()
         };

@@ -316,10 +316,16 @@ fn a_breakable_house_bakes_with_its_pieces_saved_and_its_doors_in_their_own_grou
     let mut groups = std::collections::BTreeMap::<String, Vec<InstanceId>>::new();
     for &fracture in &fractures {
         let instance = app.world.get(fracture).unwrap();
-        // Its part stays a part (merging keeps what holds anything), in
-        // the building's own Model.
+        // Its part stays as it was (merging keeps what holds anything): a
+        // Part, or a MeshPart for swept trim such as a handrail, in the
+        // building's own Model.
         let part = app.world.get(instance.parent().unwrap()).unwrap();
-        assert_eq!(part.class(), ClassName::Part, "{}", part.name());
+        assert!(
+            matches!(part.class(), ClassName::Part | ClassName::MeshPart),
+            "{}: {:?}",
+            part.name(),
+            part.class()
+        );
         // Its pieces are saved in the project and load as models.
         let Some(Value::String(file)) = instance.property("PiecesId") else {
             panic!("no pieces");

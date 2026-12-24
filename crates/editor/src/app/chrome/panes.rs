@@ -243,10 +243,11 @@ impl EditorApp {
                     instance.class() == ClassName::Lighting,
                 );
             }
-            if editing && let Some(climate) = crate::climate_inspector::climate_for(world, selected)
-            {
-                climate_action = crate::climate_inspector::show(ui, world, climate)
-                    .map(|action| (climate, action));
+            // The clock and date show in Play too, as they run.
+            if let Some(shown) = crate::climate_inspector::shown_for(world, selected) {
+                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
+                    .filter(|_| editing)
+                    .map(|action| (shown.climate, action));
             }
             if editing && let Some(water) = crate::water_inspector::water_for(world, selected) {
                 water_preset = crate::water_inspector::show(ui).map(|preset| (water, preset));
@@ -284,7 +285,11 @@ impl EditorApp {
         }
         if let Some((climate, action)) = climate_action {
             let before = self.world.clone();
-            if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
+            if action == crate::climate_inspector::ClimateInspectorAction::SelectClimate {
+                if let Some(id) = climate {
+                    self.select_from_viewport(Some(id));
+                }
+            } else if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
                 self.history
                     .record_world(&mut self.world, "Change Climate".to_owned(), before);
             }

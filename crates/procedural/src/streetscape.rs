@@ -167,7 +167,7 @@ pub(crate) fn verge_look(surface: VergeSurface) -> Option<(Material, Color3)> {
     }
 }
 
-fn add(into: &mut Body, part: Body) {
+pub(crate) fn add(into: &mut Body, part: Body) {
     let base = into.positions.len() as u32;
     into.positions.extend(part.positions);
     into.normals.extend(part.normals);
@@ -519,7 +519,7 @@ pub(crate) fn at_along(points: &[DVec3], along: f64) -> (DVec3, DVec3) {
 }
 
 /// The right of a way along the ground (a sweep profile's X).
-fn right_of(way: DVec3) -> DVec3 {
+pub(crate) fn right_of(way: DVec3) -> DVec3 {
     DVec3::new(-way.z, 0.0, way.x)
 }
 
@@ -882,21 +882,21 @@ impl GrateShape {
 /// Where a tree grate is: its top's middle, and its right and way (the
 /// strip's), so a point (X across, Z along) in its plane is placed.
 #[derive(Clone, Copy)]
-struct Seat {
-    top: DVec3,
-    right: DVec3,
-    way: DVec3,
+pub(crate) struct Seat {
+    pub(crate) top: DVec3,
+    pub(crate) right: DVec3,
+    pub(crate) way: DVec3,
 }
 
 impl Seat {
     /// The point `x` across and `z` along, `y` above the grate's top.
-    fn at(&self, x: f64, y: f64, z: f64) -> DVec3 {
+    pub(crate) fn at(&self, x: f64, y: f64, z: f64) -> DVec3 {
         self.top + self.right * x + DVec3::Y * y + self.way * z
     }
 
     /// A bar from (x0, z0) to (x1, z1), `depth` deep from `from` below
     /// the top.
-    fn bar(&self, (x0, x1): (f64, f64), (z0, z1): (f64, f64), from: f64, depth: f64) -> Body {
+    pub(crate) fn bar(&self, (x0, x1): (f64, f64), (z0, z1): (f64, f64), from: f64, depth: f64) -> Body {
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hz) = ((x1 - x0).abs() / 2.0, (z1 - z0).abs() / 2.0);
         if hx < 1e-3 || hz < 1e-3 || depth < 1e-3 {
@@ -940,7 +940,7 @@ fn face(body: &mut Body, points: [DVec3; 3], facing: DVec3, smooth: Option<[DVec
 /// down to `bottom` (below the grate's top): its top, the wall along the
 /// rim facing away from the apex, smoothly shaded where `smooth`, and the
 /// two straight walls from the apex. One convex piece per fan triangle.
-fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smooth: bool) -> Body {
+pub(crate) fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smooth: bool) -> Body {
     let mut body = Body::default();
     let up = |p: DVec2| seat.at(p.x, -top, p.y);
     let down = |p: DVec2| seat.at(p.x, -bottom, p.y);
@@ -993,7 +993,7 @@ fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smoot
 
 /// Points round a circle of `radius` in a grate's plane, from `from` to
 /// `to` radians (0 along X, a quarter turn along Z), `steps` stretches.
-fn arc(radius: f64, from: f64, to: f64, steps: usize) -> Vec<DVec2> {
+pub(crate) fn arc(radius: f64, from: f64, to: f64, steps: usize) -> Vec<DVec2> {
     (0..=steps)
         .map(|k| {
             let a = from + (to - from) * k as f64 / steps as f64;
@@ -1005,7 +1005,7 @@ fn arc(radius: f64, from: f64, to: f64, steps: usize) -> Vec<DVec2> {
 /// A band of a ring from `inner` to `outer` radius between `from` and
 /// `to` radians, `from_top` to `to_top` below the grate's top: its top,
 /// its round walls (smooth) and its two ends.
-fn ring_band(
+pub(crate) fn ring_band(
     seat: &Seat,
     (inner, outer): (f64, f64),
     (from, to): (f64, f64),

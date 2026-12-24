@@ -230,6 +230,22 @@ TerrainPath.CurbRamps: boolean
 
 Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 
+#### BikeLanes
+
+```luau
+TerrainPath.BikeLanes: any
+```
+
+Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+
+#### BikeLaneGreen
+
+```luau
+TerrainPath.BikeLaneGreen: boolean
+```
+
+Whether the bike lanes are painted green. Off by default.
+
 #### Wear
 
 ```luau
