@@ -19,21 +19,23 @@ use super::steel::{self, MM, WEATHERED_MATERIAL};
 use super::{BURY, add, piece, point_at, put, right_of};
 use crate::roads::Piece;
 
-/// A concrete barrier's shape across and how it's cast.
+/// A barrier's shape across and how it's cast (or moulded).
 pub(super) struct Shape {
-    /// Millimetres the concrete reaches across, from its road-side toe.
-    across: f64,
+    /// Millimetres it reaches across, from its road-side toe.
+    pub across: f64,
     /// Its outline across, (out from its road-side toe, up from the
     /// ground), one side then the other, its top edges chamfered. The
     /// foot reaches under the ground (see [`BURY`]).
-    outline: [(f64, f64); 8],
+    pub outline: [(f64, f64); 8],
     /// One segment's length, and the joint between two.
-    segment: f64,
-    joint: f64,
-    /// Precast: forklift slots and a scupper through the foot, lifting
-    /// holes and pins at the joints. Else cast in place, in lengths
-    /// between sawn joints.
-    precast: bool,
+    pub segment: f64,
+    pub joint: f64,
+    /// Precast: lifting holes and pins at the joints. Else cast in
+    /// place, in lengths between sawn joints.
+    pub precast: bool,
+    /// The slots through its foot: (middle, as a share of a segment's
+    /// length; length; height).
+    pub slots: &'static [(f64, f64, f64)],
 }
 
 /// The New Jersey shape: 810 mm tall, a 75 mm upright toe, a 55° slope
@@ -53,6 +55,7 @@ pub(super) const JERSEY: Shape = Shape {
     segment: 3810.0,
     joint: 25.0,
     precast: true,
+    slots: &SLOTS,
 };
 
 /// The F-shape at its tall size (1070 mm, 42 in, for trucks): the same
@@ -73,6 +76,7 @@ pub(super) const F_SHAPE: Shape = Shape {
     segment: 6100.0,
     joint: 25.0,
     precast: true,
+    slots: &SLOTS,
 };
 
 /// The constant (single) slope: 1070 mm tall, each face one plane 10.8°
@@ -93,6 +97,7 @@ pub(super) const CONSTANT_SLOPE: Shape = Shape {
     segment: 6100.0,
     joint: 12.0,
     precast: false,
+    slots: &[],
 };
 /// The slots through a segment's foot: (middle, as a share of its
 /// length; length; height): two for a forklift's tines and a scupper
@@ -141,7 +146,7 @@ impl Shape {
     }
 
     /// Millimetres from the ground to its top.
-    fn top(&self) -> f64 {
+    pub(super) fn top(&self) -> f64 {
         self.outline[3].1
     }
 }
@@ -344,23 +349,23 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
 
 /// A straight segment's frame: its road-side toe's foot at `start`, the
 /// segment running `along` to its other end, `right` away from the road.
-struct Frame {
-    shape: &'static Shape,
-    start: DVec3,
-    along: DVec3,
-    right: DVec3,
+pub(super) struct Frame {
+    pub shape: &'static Shape,
+    pub start: DVec3,
+    pub along: DVec3,
+    pub right: DVec3,
     /// Units along the road where it starts (for its texture).
-    u_from: f64,
+    pub u_from: f64,
 }
 
 impl Frame {
     /// The point `share` of the way along, `x` mm out from the toe and
     /// `y` mm up from the ground (which climbs with the segment).
-    fn at(&self, share: f64, x: f64, y: f64) -> DVec3 {
+    pub(super) fn at(&self, share: f64, x: f64, y: f64) -> DVec3 {
         self.start + self.along * share + self.right * (x * MM) + DVec3::Y * (y * MM)
     }
 
-    fn forward(&self) -> DVec3 {
+    pub(super) fn forward(&self) -> DVec3 {
         DVec3::new(self.along.x, 0.0, self.along.z).normalize_or_zero()
     }
 
@@ -424,14 +429,13 @@ fn faces_at(shape: &Shape, y: f64) -> [(f64, DVec2); 2] {
 /// One segment's concrete: its outline carried along it, raised where
 /// the slots go through its foot, closed at both ends, and a convex piece
 /// to collide each stretch between.
-fn segment_body(frame: &Frame) -> Body {
+pub(super) fn segment_body(frame: &Frame) -> Body {
     let shape = frame.shape;
     let size = frame.along.length() / MM;
     // Where the outline changes along it: (share, slot height before,
     // slot height after).
     let mut breaks: Vec<(f64, f64, f64)> = Vec::new();
-    for (middle, long, high) in if shape.precast { &SLOTS[..] } else { &[] } {
-        let (middle, long, high) = (*middle, *long, *high);
+    for &(middle, long, high) in shape.slots {
         let half = long / 2.0 / size;
         if middle - half > 0.02 && middle + half < 0.98 {
             breaks.push((middle - half, 0.0, high));
@@ -505,7 +509,7 @@ fn segment_body(frame: &Frame) -> Body {
 /// A dark band round the outline over the joint after `frame`'s
 /// segment, `joint` units wide, standing just off the faces and reaching
 /// a little onto both segments.
-fn joint_band(frame: &Frame, joint: f64) -> Body {
+pub(super) fn joint_band(frame: &Frame, joint: f64) -> Body {
     let shape = frame.shape;
     let ring = outline(shape, 0.0);
     let middle = DVec2::new(shape.across / 2.0, shape.top() / 2.0);

@@ -23,9 +23,11 @@ use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
 
+mod cables;
 mod cushions;
 mod guardrails;
 mod jersey;
+mod water;
 pub use cushions::Cushions;
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub(crate) mod steel;
@@ -97,6 +99,11 @@ pub enum Barrier {
     FShape,
     /// A 1070 mm concrete barrier cast in place, each face one slope.
     ConstantSlope,
+    /// Four steel wire ropes strung tight along posts.
+    Cable,
+    /// Orange and white plastic segments filled with water, as round
+    /// road works.
+    WaterFilled,
 }
 
 impl Barrier {
@@ -112,7 +119,11 @@ fn concrete_shape(barrier: Barrier) -> Option<&'static jersey::Shape> {
         Barrier::ConcreteBarrier => Some(&jersey::JERSEY),
         Barrier::FShape => Some(&jersey::F_SHAPE),
         Barrier::ConstantSlope => Some(&jersey::CONSTANT_SLOPE),
-        Barrier::None | Barrier::Guardrail | Barrier::ThrieBeam => None,
+        Barrier::None
+        | Barrier::Guardrail
+        | Barrier::ThrieBeam
+        | Barrier::Cable
+        | Barrier::WaterFilled => None,
     }
 }
 
@@ -199,6 +210,8 @@ impl PropSettings {
                 "ThrieBeam" => Barrier::ThrieBeam,
                 "FShape" => Barrier::FShape,
                 "ConstantSlope" => Barrier::ConstantSlope,
+                "Cable" => Barrier::Cable,
+                "WaterFilled" => Barrier::WaterFilled,
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
@@ -370,6 +383,8 @@ fn barrier_depth(barrier: Barrier) -> f64 {
     match barrier {
         Barrier::None => 0.0,
         Barrier::Guardrail | Barrier::ThrieBeam => guardrails::depth(),
+        Barrier::Cable => cables::depth(),
+        Barrier::WaterFilled => water::depth(),
         concrete => concrete_shape(concrete).map_or(0.0, |shape| shape.depth()),
     }
 }
@@ -673,6 +688,42 @@ fn barriers(
                     continue;
                 }
                 guardrails::run(rail, ends, open, run, closed, face, foot, flip, ground, out)?;
+            }
+        }
+        Barrier::Cable => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                cables::lay(
+                    &cables::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
+            }
+        }
+        Barrier::WaterFilled => {
+            let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            for &(from, to) in &runs {
+                water::lay(
+                    &water::Run {
+                        open,
+                        from,
+                        to,
+                        closed,
+                        face,
+                        foot: &foot,
+                        sign,
+                    },
+                    out,
+                )?;
             }
         }
         Barrier::ConcreteBarrier | Barrier::FShape | Barrier::ConstantSlope => {

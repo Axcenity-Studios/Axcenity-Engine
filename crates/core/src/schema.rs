@@ -153,6 +153,8 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "ThrieBeam",
             "FShape",
             "ConstantSlope",
+            "Cable",
+            "WaterFilled",
         ],
     },
     PropertyEnum {

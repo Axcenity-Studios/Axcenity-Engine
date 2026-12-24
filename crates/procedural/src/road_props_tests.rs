@@ -818,6 +818,162 @@ fn tall_concrete_barriers_are_f_shapes_and_constant_slopes() {
 }
 
 #[test]
+fn cable_barriers_string_four_ropes_on_posts_down_to_anchors() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Cable"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm = 1.0 / 350.0;
+    // Four ropes, at 530, 650, 770 and 890 mm in the middle, two each side
+    // of the posts.
+    let ropes = points(find("CableBarrierRopes"));
+    // (A straight rope keeps only the rings where it bends.)
+    let middle: Vec<&DVec3> = ropes.iter().filter(|p| p.x.abs() < 70.5).collect();
+    for high in [530.0, 650.0, 770.0, 890.0] {
+        assert!(
+            middle
+                .iter()
+                .any(|p| (p.y - 5.0 - high * mm).abs() < 10.0 * mm),
+            "no rope at {high} mm"
+        );
+    }
+    let top = middle.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(
+        (top - 5.0 - (890.0 + 9.5) * mm).abs() < 2.0 * mm,
+        "{}",
+        (top - 5.0) / mm
+    );
+    // Down to the anchors' tops at the ends.
+    let end_top = ropes
+        .iter()
+        .filter(|p| p.x < -99.9)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(end_top - 5.0 < 200.0 * mm, "{}", (end_top - 5.0) / mm);
+    // Posts about 3.2 m apart between the anchors, each in a socket, each
+    // colliding; two anchor blocks.
+    let posts = find("CableBarrierPosts");
+    assert!(posts.collides && find("CableBarrierRopes").collides);
+    let count = posts.body.pieces.len();
+    let expected = ((200.0 - 2.0 * 0.45 * 10500.0 * mm) / (3200.0 * mm)).round() as usize + 1;
+    assert_eq!(count, expected);
+    assert_eq!(find("CableBarrierAnchors").body.pieces.len(), 2);
+    // On its side of the road, behind the shoulder.
+    assert!(ropes.iter().all(|p| p.z > 11.5));
+    let triangles = |name: &str| find(name).body.indices.len() / 3;
+    eprintln!(
+        "triangles 200 units of cable barrier: ropes {}, posts {}, bands {}, sockets {}, anchors {}",
+        triangles("CableBarrierRopes"),
+        triangles("CableBarrierPosts"),
+        triangles("CableBarrierBands"),
+        triangles("CableBarrierSockets"),
+        triangles("CableBarrierAnchors")
+    );
+}
+
+#[test]
+fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "WaterFilled"),
+    );
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Right"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(
+        &path_settings,
+        &props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    let mm: f64 = 1.0 / 350.0;
+    // 1.83 m segments by turns orange and white: 200 units is 38 of them.
+    let segments = (200.0 / (1830.0 * mm)).round() as usize;
+    let orange = find("WaterBarriersOrange");
+    let white = find("WaterBarriersWhite");
+    assert!(orange.collides && white.collides);
+    let tops = |piece: &crate::roads::Piece| {
+        let mut xs: Vec<f64> = points(piece)
+            .iter()
+            .filter(|p| (p.y - 5.0 - 810.0 * mm).abs() < 1e-6)
+            .map(|p| p.x)
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        // A segment's two ends are 5 units apart, the next of its colour 10.
+        xs.dedup_by(|a, b| (*a - *b).abs() < 6.0);
+        xs.len()
+    };
+    assert_eq!(
+        tops(orange) + tops(white),
+        segments,
+        "{} {}",
+        tops(orange),
+        tops(white)
+    );
+    assert_eq!(tops(orange), segments.div_ceil(2));
+    // 810 mm tall, 460 mm across, two fork pockets through each foot.
+    let all = points(orange);
+    let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((top - 5.0 - 810.0 * mm).abs() < 1e-6);
+    let across = all.iter().map(|p| p.z).fold(f64::MIN, f64::max)
+        - all.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    assert!(
+        across < 460.0 * mm + 1e-6 && across > 450.0 * mm,
+        "{}",
+        across / mm
+    );
+    assert!(all.iter().any(|p| (p.y - 5.0 - 170.0 * mm).abs() < 1e-6));
+    // A pin and a chain at each of the joints between them.
+    let pins = find("WaterBarrierPins");
+    let pin_triangles = pins.body.indices.len() / 3;
+    assert!(pin_triangles > 0 && pin_triangles % (segments - 1) == 0);
+    assert!(!find("WaterBarrierChains").body.indices.is_empty());
+    let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
+    eprintln!(
+        "triangles a water-filled segment: body {}, cap {}, pin {}, chain {}",
+        (triangles("WaterBarriersOrange") + triangles("WaterBarriersWhite")),
+        triangles("WaterBarrierCaps"),
+        triangles("WaterBarrierPins"),
+        triangles("WaterBarrierChains")
+    );
+}
+
+#[test]
 fn streetlights_stand_every_spacing_and_shine_real_lights() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
