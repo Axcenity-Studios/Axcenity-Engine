@@ -4789,6 +4789,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
     ),
     (
+        ClassName::StreetFixture,
+        "Piece",
+        "The street kit piece it is, by its name in the kit: the poles \"WoodUtilityPole\", \"WoodUtilityPoleTransformer\", \"ConcreteUtilityPole\" and \"ConcreteUtilityPoleTransformer\", and the utility boxes \"PadMountTransformer\", \"TelecomPedestal\", \"SpliceBox\" and \"FiberHandhole\", and \"FireHydrant\", \"HydrantMarker\", \"ValveLid\", \"CurbPaintFireLane\" and \"CurbPaintNoParking\", and the bus stop's \"BusShelter\", \"BusStopSign\", \"ArrivalSign\", \"BusStopPad\" and \"LitterBin\", and the parking lot's \"WheelStop\", \"CartCorral\", \"PayStation\", \"EvCharger\", \"LotLight\", \"SpeedHump\", \"SpeedTable\", \"ClearanceBar\" and \"PipeGuard\", and the railroad crossing's \"RailCrossing\", \"CrossingSignal\", \"CrossingSignalGateDown\" and \"RelayBungalow\". A name the kit doesn't have makes nothing and says so in Output.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Position",
+        "The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Orientation",
+        "How it's turned, in degrees round X, Y and Z, as a part's. A pole's crossarm runs along its X and its lines along its Z.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Size",
+        "Its box, in units, which its model is stretched to fill. A new one is the piece's real size (a wooden pole is 6.971 by 31.266 by 1.179 units).",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LinesTo",
+        "Another StreetFixture its lines run to: each line from one of its points (Primary1, Neutral, Secondary1, Telecom1…) to the point of the same name on that pole, sagging as real lines do. They're strung again whenever either pole moves, turns or changes. nil strings nothing.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "CanCollide",
+        "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
+    ),
+    (
         ClassName::BuildingGenerator,
         "Seed",
         "Changes which bays get windows. The same Seed and settings give the same building. 1 by default.",
@@ -10509,6 +10539,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WorkZoneDevice => {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::StreetFixture => {
+            "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

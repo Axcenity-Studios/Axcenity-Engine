@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Utility boxes for streets: pad-mounted transformer, pedestal, splice box and handhole"
+details = "Terrain ▸ Street kit has a new Utility boxes group, each at its real size: a green three-phase pad-mounted transformer with two doors, hinges, lock, high-voltage label and number plate on its concrete pad; a green telecom pedestal with a hipped cap; a low green splice box with lift handles; and a fiber handhole flush in the ground with a chequered lid in a concrete frame."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

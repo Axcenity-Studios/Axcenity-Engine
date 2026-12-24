@@ -499,6 +499,7 @@ impl EditorApp {
     /// off when it's on for it already.
     pub(super) fn toggle_road_tool(&mut self, preset: PathPreset) {
         self.viewport.road_tool.stop();
+        self.laying_road = None;
         if self.road_tool == Some(preset) {
             self.road_tool = None;
             return;
@@ -512,9 +513,10 @@ impl EditorApp {
             self.layout.open(Pane::Roads);
         }
         self.output.info(tr_args(
-            "Draw {kind}: click points on the ground, then press Enter or double-click the last \
-             one. Turns snap to whole angles (Shift draws freely); type a length for an exact \
-             leg. Backspace takes a point back, Esc stops.",
+            "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
+             (Lay as you go, in the Roads panel); a click on another road joins it, and \
+             double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
+             freely); type a length for an exact leg. Backspace takes a point back.",
             &[("kind", &preset_label(preset))],
         ));
     }
@@ -524,12 +526,19 @@ impl EditorApp {
         match action {
             RoadAction::Stop => {
                 self.road_tool = None;
+                self.laying_road = None;
                 self.viewport.road_tool.stop();
+            }
+            RoadAction::Lay(points) => {
+                if let Some(preset) = self.road_tool {
+                    self.lay_more(preset, &points);
+                }
             }
             RoadAction::Finish(points) => {
                 if let Some(preset) = self.road_tool {
-                    self.draw_road(preset, &points);
+                    self.lay_more(preset, &points);
                 }
+                self.laying_road = None;
             }
             RoadAction::Grid(lines) => {
                 if let Some(preset) = self.road_tool {
@@ -617,6 +626,60 @@ impl EditorApp {
         Some(path)
     }
 
+    /// Laying as it's drawn: the road being laid now runs through
+    /// `points` (each leg its own undo step, "Extend {kind}"), or, when
+    /// none is, a new one does ([`Self::draw_road`]).
+    pub(super) fn lay_more(&mut self, preset: PathPreset, points: &[Vec3]) -> Option<InstanceId> {
+        if self.playing() || points.len() < 2 {
+            return None;
+        }
+        let laying = self.laying_road.filter(|&path| {
+            self.world.get(path).is_some_and(|p| {
+                p.class() == ClassName::TerrainPath
+                    && p.parent().is_some_and(|spline| {
+                        self.world
+                            .get(spline)
+                            .is_some_and(|s| s.class() == ClassName::Spline)
+                    })
+            })
+        });
+        let Some(path) = laying else {
+            let path = self.draw_road(preset, points);
+            self.laying_road = path;
+            return path;
+        };
+        let spline = self.world.get(path)?.parent()?;
+        let old = crate::splines::points(&self.world, spline);
+        let now: Vec<Vec3> = old
+            .iter()
+            .filter_map(|&point| match self.world.get(point)?.property("Position") {
+                Some(Value::Vector3(at)) => Some(Vec3::new(at.x, at.y, at.z)),
+                _ => None,
+            })
+            .collect();
+        // A double-click or Escape after the last leg: nothing new.
+        if now.len() == points.len() && now.iter().zip(points).all(|(a, b)| a.distance(*b) < 1e-2) {
+            return Some(path);
+        }
+        let before = self.world.clone();
+        for point in old {
+            let _ = self.world.destroy(point);
+        }
+        self.put_road_points(preset, spline, points, false, true);
+        if let Some(settings) = self.world.get(path).and_then(PathSettings::of) {
+            let name = self
+                .world
+                .get(spline)
+                .map(|s| s.name().to_owned())
+                .unwrap_or_default();
+            self.apply_path_to_terrains(path, &settings, &name);
+        }
+        self.history
+            .record_world(&mut self.world, format!("Extend {}", preset.name()), before);
+        self.generate_frame();
+        Some(path)
+    }
+
     /// A grid of `preset` roads, one through each of `streets` (its ring
     /// closed), as one undo step. Selects the first.
     pub(super) fn draw_road_grid(
@@ -675,10 +738,44 @@ impl EditorApp {
         if closed {
             let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
         }
-        // Off the ground, raised (or lowered) as the Roads panel says,
-        // ramping at its ends; each point off the ground is held up so.
+        self.put_road_points(preset, spline, points, closed, ramps);
         let lift = self.road_draw.lift(preset);
-        let points = match lift {
+        let path = self.world.create(ClassName::TerrainPath).ok()?;
+        let _ = self.world.set_name(path, preset.name());
+        let _ = self.world.set_parent(path, Some(spline));
+        let _ = self.world.set_parent(spline, Some(workspace));
+        self.set_up_path(path, preset);
+        // The Roads panel's options, where they're this kind's.
+        if self.road_options.kind == preset {
+            for (name, value) in self.road_options.properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
+        // What holds it up off the ground: its bridges' or tunnels' kind.
+        if lift.is_some() {
+            for (name, value) in self.road_draw.structure_properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
+        let shaped = PathSettings::of(self.world.get(path)?)
+            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
+            .is_some_and(|applied| applied.samples > 0);
+        Some((path, spline_name, shaped))
+    }
+
+    /// Puts SplinePoints on `spline` through `points` (round to the first
+    /// again when `closed`): off the ground, raised (or lowered) as the
+    /// Roads panel says for `preset`, ramping at its ends with `ramps`;
+    /// each point off the ground is held up so.
+    fn put_road_points(
+        &mut self,
+        preset: PathPreset,
+        spline: InstanceId,
+        points: &[Vec3],
+        closed: bool,
+        ramps: bool,
+    ) {
+        let points = match self.road_draw.lift(preset) {
             Some((height, ramp)) => {
                 crate::viewport::road_draw::lifted(points, height, ramp.filter(|_| ramps), closed)
             }
@@ -701,27 +798,6 @@ impl EditorApp {
             }
             let _ = self.world.set_parent(id, Some(spline));
         }
-        let path = self.world.create(ClassName::TerrainPath).ok()?;
-        let _ = self.world.set_name(path, preset.name());
-        let _ = self.world.set_parent(path, Some(spline));
-        let _ = self.world.set_parent(spline, Some(workspace));
-        self.set_up_path(path, preset);
-        // The Roads panel's options, where they're this kind's.
-        if self.road_options.kind == preset {
-            for (name, value) in self.road_options.properties() {
-                let _ = self.world.set_property(path, name, value);
-            }
-        }
-        // What holds it up off the ground: its bridges' or tunnels' kind.
-        if lift.is_some() {
-            for (name, value) in self.road_draw.structure_properties() {
-                let _ = self.world.set_property(path, name, value);
-            }
-        }
-        let shaped = PathSettings::of(self.world.get(path)?)
-            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
-            .is_some_and(|applied| applied.samples > 0);
-        Some((path, spline_name, shaped))
     }
 
     /// Writes the street materials ([`street_materials`]: the sidewalk's

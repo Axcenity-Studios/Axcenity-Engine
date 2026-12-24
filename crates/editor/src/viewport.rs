@@ -1870,9 +1870,9 @@ impl Viewport {
                 (None, false)
             };
         // The Floor Plan tools take the left button while a plan is edited,
-        // but for a Sketch drawing tool or New Sketch, which draw on its
-        // walls and floors.
-        let sketch_drawing = self.sketch.anywhere || self.sketch.placing;
+        // but for a Sketch drawing tool, New Sketch or Pull, which work on
+        // its walls and floors.
+        let sketch_drawing = self.sketch.anywhere || self.sketch.placing || pulling;
         let (plan, plan_taken) = if editing
             && !sketch_drawing
             && brush.is_none()

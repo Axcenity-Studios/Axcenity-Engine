@@ -30,7 +30,7 @@ mod sweep;
 mod turned;
 pub use axcenity_mesh_edit::profile::Moulding;
 pub(crate) use sweep::{make_sweep, sweep_inputs};
-pub use sweep::{sweep_model, sweep_path};
+pub use sweep::{path_up, sweep_model, sweep_path};
 pub use turned::{loft_model, revolve_model};
 pub(crate) use turned::{make_turned, turned_inputs};
 

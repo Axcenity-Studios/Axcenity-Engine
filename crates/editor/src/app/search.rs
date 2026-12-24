@@ -703,6 +703,13 @@ fn command_description(command: &Command) -> String {
         }
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::InsertStreetPiece(piece) => {
+            return axcenity_procedural::street_kit::KIT
+                .iter()
+                .find(|p| p.name == *piece)
+                .map(|p| tr(p.about).to_owned())
+                .unwrap_or_default();
+        }
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
         Command::InsertWearDecal(decal) => return tr(decal.description()).to_owned(),
         Command::NewWearDecalLook => tr_key(
