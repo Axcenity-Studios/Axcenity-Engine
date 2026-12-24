@@ -480,6 +480,10 @@ fn plan_entry(
                     let Some(item) = world.get(child) else {
                         continue;
                     };
+                    // A drawing to trace over makes nothing.
+                    if item.class() == ClassName::PlanUnderlay {
+                        continue;
+                    }
                     child.hash(&mut hasher);
                     item.class().hash(&mut hasher);
                     let opening = item.class() == ClassName::PlanOpening;

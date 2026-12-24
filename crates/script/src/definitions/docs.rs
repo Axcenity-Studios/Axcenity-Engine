@@ -5353,6 +5353,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "RoofPitch",
         "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
     ),
+    (
+        ClassName::PlanUnderlay,
+        "File",
+        "The drawing to trace over, a project file such as \"assets/drawings/ground-floor.dxf\" (a DXF floor plan). Empty for none.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Offset",
+        "Where the drawing's origin is on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Rotation",
+        "Degrees the drawing is turned about its origin, counter-clockwise seen from above.",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Scale",
+        "Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Opacity",
+        "How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "HiddenLayers",
+        "The drawing's layers left out, their names split at \";\" (furniture, dimensions...).",
+    ),
+    (
+        ClassName::PlanUnderlay,
+        "Snap",
+        "Wall corners snap to its lines' ends and along its lines (on by default).",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -9924,6 +9959,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanSkylight => {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanUnderlay => {
+            "Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one."
         }
         ClassName::PlanPorch => {
             "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."

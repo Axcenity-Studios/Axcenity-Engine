@@ -1212,6 +1212,7 @@ impl EditorApp {
             self.change_roof_covering(roof.id, covering);
         }
         self.wall_finish_row(ui, plan);
+        self.underlay_section(ui, plan);
     }
 
     /// Builds `openings` as a preset, or flips them or swaps their hinge,

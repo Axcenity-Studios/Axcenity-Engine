@@ -262,6 +262,7 @@
     * [PlanBeam](api/classes/PlanBeam.md)
     * [PlanSkylight](api/classes/PlanSkylight.md)
     * [PlanPorch](api/classes/PlanPorch.md)
+    * [PlanUnderlay](api/classes/PlanUnderlay.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)
