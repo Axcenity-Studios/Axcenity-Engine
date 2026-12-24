@@ -73,6 +73,18 @@ pub fn menu_button<R>(
     egui::InnerResponse::new(inner.map(|inner| inner.inner), response)
 }
 
+/// A menu row that is one of several choices, such as a View Mode or a
+/// layout: highlighted and ticked at its right while it's the one in use,
+/// so which one that is shows without hovering.
+pub fn menu_choice<'a>(chosen: bool, atoms: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
+    let button = egui::Button::selectable(chosen, atoms);
+    if chosen {
+        button.right_text(icons::CHECK)
+    } else {
+        button
+    }
+}
+
 /// The name of a row in an inspector (Properties, the Material tab), with
 /// an optional icon button after it, such as ↺. The name stays where every
 /// other row's name is. When `changed` (the value differs from its default

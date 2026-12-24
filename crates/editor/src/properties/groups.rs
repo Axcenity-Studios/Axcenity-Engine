@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 44] = [
+pub(super) const GROUPS: [(&str, &[&str]); 54] = [
     (
         tr_key("Appearance"),
         &[
@@ -337,6 +337,130 @@ pub(super) const GROUPS: [(&str, &[&str]); 44] = [
             "Icicles",
         ],
     ),
+    // A Weathering: how old, then how much of each it can come to.
+    (
+        tr_key("Weathering"),
+        &[
+            "Enabled",
+            "Age",
+            "Grime",
+            "Damp",
+            "Rust",
+            "Moss",
+            "PeelingPaint",
+            "DampHeight",
+            "FollowsClimate",
+            "Seed",
+        ],
+    ),
+    // A Season: the time of year and what drives it, then the plants'
+    // look it sets (set by hand only while it doesn't follow the
+    // calendar).
+    (
+        tr_key("Season"),
+        &[
+            "Season",
+            "Progress",
+            "Strength",
+            "FollowsCalendar",
+            "FollowsWeather",
+        ],
+    ),
+    (
+        tr_key("Foliage"),
+        &[
+            "LeafColor",
+            "LeafFall",
+            "Dryness",
+            "Freshness",
+            "LeafLitter",
+            "FallingLeaves",
+            "LitterFreshness",
+        ],
+    ),
+    // A Climate (Paul 2026-12-24: one alphabetical wall of 38 rows): its
+    // year and clock, what it sets, its temperature, snow, leaves, and
+    // what it reads now.
+    (
+        tr_key("Climate"),
+        &[
+            "Enabled",
+            "Biome",
+            "Day",
+            "ClockRunning",
+            "DayLength",
+            "LengthUnit",
+            "Seed",
+        ],
+    ),
+    (
+        tr_key("Drives"),
+        &["DrivesClock", "DrivesClouds", "DrivesWind", "DrivesLeaves"],
+    ),
+    (
+        tr_key("Temperature"),
+        &[
+            "RainSnowTemperature",
+            "FrontStrength",
+            "FrontDays",
+            "TransitionDays",
+            "SleetBand",
+            "LapseRate",
+        ],
+    ),
+    (
+        tr_key("Snow and Melt"),
+        &[
+            "MaxSnowDepth",
+            "SnowfallRate",
+            "MeltRate",
+            "StormVariance",
+            "SunMelt",
+            "CanopyMelt",
+            "DryingRate",
+        ],
+    ),
+    (
+        tr_key("Leaves"),
+        &[
+            "LeafTurnTemperature",
+            "BudBurstWarmth",
+            "LeafTurnRate",
+            "LeafFallRate",
+            "LitterDecay",
+        ],
+    ),
+    (
+        tr_key("Now"),
+        &[
+            "Temperature",
+            "CurrentSeason",
+            "SeasonProgress",
+            "Storming",
+            "SnowDepth",
+            "CanopySnowDepth",
+            "LeafColor",
+            "LeafFall",
+            "LeafLitter",
+        ],
+    ),
+    // A ClimateSeason: how long, how warm and how stormy.
+    (
+        tr_key("Season Weather"),
+        &[
+            "Season",
+            "Length",
+            "MinTemperature",
+            "MaxTemperature",
+            "PrecipitationChance",
+            "StormMinHours",
+            "StormMaxHours",
+            "DrySpellMinHours",
+            "DrySpellMaxHours",
+            "IntensityMin",
+            "IntensityMax",
+        ],
+    ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
     (
         tr_key("Color Correction"),
@@ -639,6 +763,12 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Clouds" => instance.class() == ClassName::Clouds,
             "Weather" | "Snow" => instance.class() == ClassName::Weather,
             "Outlines" => instance.class() == ClassName::OutlineEffect,
+            "Weathering" => instance.class() == ClassName::Weathering,
+            "Season" | "Foliage" => instance.class() == ClassName::Season,
+            "Climate" | "Drives" | "Temperature" | "Snow and Melt" | "Leaves" | "Now" => {
+                instance.class() == ClassName::Climate
+            }
+            "Season Weather" => instance.class() == ClassName::ClimateSeason,
             "Color Correction" => instance.class() == ClassName::ColorCorrectionEffect,
             "Lens" => instance.class().is_lens_effect(),
             "Graphics Volume" => instance.class() == ClassName::GraphicsVolume,
@@ -842,6 +972,29 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "Palette",
             ],
             ClassName::DepthOfFieldEffect => &["ApertureBlades", "BladeRotation"],
+            ClassName::Weathering => &["DampHeight", "FollowsClimate", "Seed"],
+            ClassName::Season => &["FollowsWeather", "LitterFreshness"],
+            // A Climate's tuning: what most never change.
+            ClassName::Climate => &[
+                "LengthUnit",
+                "Seed",
+                "TransitionDays",
+                "SleetBand",
+                "LapseRate",
+                "StormVariance",
+                "SunMelt",
+                "CanopyMelt",
+                "DryingRate",
+                "LeafTurnRate",
+                "LeafFallRate",
+                "LitterDecay",
+                "SnowDepth",
+                "CanopySnowDepth",
+                "LeafColor",
+                "LeafFall",
+                "LeafLitter",
+            ],
+            ClassName::ClimateSeason => &["DrySpellMinHours", "IntensityMin"],
             // Automatic exposure's fine-tuning, under Exposure's own
             // Advanced fold (the inspector overhaul's reference section).
             ClassName::Lighting => &[
@@ -908,6 +1061,22 @@ pub fn hidden_by(instance: &Instance, name: &str) -> bool {
         (ClassName::Weather, "FootprintFadeTime") => off("FootprintsEnabled"),
         // Focused by itself: its focus distance is found, not set.
         (ClassName::DepthOfFieldEffect, "FocusDistance") => !off("AutoFocus"),
+        // Set by hand only while the Season doesn't follow the calendar.
+        (ClassName::Season, "LeafColor" | "LeafFall" | "Dryness" | "Freshness") => {
+            !off("FollowsCalendar")
+        }
+        // A stopped clock has no day length; leaves it doesn't drive keep
+        // their Season's own.
+        (ClassName::Climate, "DayLength") => off("ClockRunning"),
+        (
+            ClassName::Climate,
+            "LeafTurnTemperature"
+            | "BudBurstWarmth"
+            | "LeafTurnRate"
+            | "LeafFallRate"
+            | "LitterDecay",
+        ) => off("DrivesLeaves"),
+        (ClassName::OutlineEffect, "Thickness") => off("Enabled"),
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
@@ -947,6 +1116,35 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ColorCorrectionEffect, "TintColor") => tr_key("Tint"),
         (ClassName::ColorCorrectionEffect, "LookupTable") => tr_key("Look File"),
         (ClassName::DepthOfFieldEffect, "NearIntensity") => tr_key("Near Blur"),
+        // A Climate's rows, under their sections' titles.
+        (ClassName::Climate, "DrivesClock") => tr_key("Clock"),
+        (ClassName::Climate, "DrivesClouds") => tr_key("Clouds"),
+        (ClassName::Climate, "DrivesWind") => tr_key("Wind"),
+        (ClassName::Climate, "DrivesLeaves") => tr_key("Leaves"),
+        (ClassName::Climate, "RainSnowTemperature") => tr_key("Snow Below"),
+        (ClassName::Climate, "SleetBand") => tr_key("Sleet Band"),
+        (ClassName::Climate, "LapseRate") => tr_key("Colder With Height"),
+        (ClassName::Climate, "MaxSnowDepth") => tr_key("Deepest Snow"),
+        (ClassName::Climate, "SnowfallRate") => tr_key("Snowfall"),
+        (ClassName::Climate, "StormVariance") => tr_key("Storm Variety"),
+        (ClassName::Climate, "MeltRate") => tr_key("Melt"),
+        (ClassName::Climate, "SunMelt") => tr_key("Sun Melt"),
+        (ClassName::Climate, "CanopyMelt") => tr_key("Melt Under Trees"),
+        (ClassName::Climate, "DryingRate") => tr_key("Drying"),
+        (ClassName::Climate, "LeafTurnTemperature") => tr_key("Turn Below"),
+        (ClassName::Climate, "BudBurstWarmth") => tr_key("Bud Burst Warmth"),
+        (ClassName::Climate, "LeafTurnRate") => tr_key("Turning"),
+        (ClassName::Climate, "LeafFallRate") => tr_key("Falling"),
+        (ClassName::Climate, "LitterDecay") => tr_key("Litter Rotting"),
+        (ClassName::Climate, "CurrentSeason") => tr_key("Season"),
+        (ClassName::Climate, "SeasonProgress") => tr_key("Season Progress"),
+        (ClassName::Climate, "CanopySnowDepth") => tr_key("Snow Under Trees"),
+        (ClassName::ClimateSeason, "MinTemperature") => tr_key("Temperature"),
+        (ClassName::ClimateSeason, "PrecipitationChance") => tr_key("Storm Chance"),
+        (ClassName::ClimateSeason, "StormMinHours") => tr_key("Storm Length"),
+        (ClassName::ClimateSeason, "DrySpellMinHours") => tr_key("Dry Spell"),
+        (ClassName::ClimateSeason, "IntensityMin") => tr_key("Storm Strength"),
+        (ClassName::Weathering, "PeelingPaint") => tr_key("Peeling Paint"),
         (ClassName::DepthOfFieldEffect, "FarIntensity") => tr_key("Far Blur"),
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => tr_key("Distance"),
         _ => return None,
