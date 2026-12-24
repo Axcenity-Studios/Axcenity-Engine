@@ -392,6 +392,104 @@ fn apply(world: &mut World, path: InstanceId) -> usize {
     changed
 }
 
+/// Flat ground at 20 with a stream's bed 8 deeper across the road at X 0.
+fn stream(x: f32) -> f32 {
+    20.0 - 8.0 * (1.0 - x.abs() / 15.0).max(0.0)
+}
+
+/// A road on an embankment 10 up across the stream, laying box culverts.
+fn culverted(world: &mut World) -> InstanceId {
+    let path = road(
+        world,
+        &[(-100.0, 30.0, "Embankment"), (100.0, 30.0, "Embankment")],
+    );
+    set(world, path, "Culverts", item("TerrainPathCulvert", "Box"));
+    path
+}
+
+#[test]
+fn a_fill_over_a_stream_has_a_box_culvert_through_it_at_the_bed() {
+    let mut world = World::new();
+    terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    let pieces = structure(&world, path);
+    for name in [
+        "CulvertBarrels",
+        "CulvertHeadwalls",
+        "CulvertWingWalls",
+        "CulvertAprons",
+    ] {
+        assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
+    }
+    // One culvert, at the stream, square across the road (along Z) and
+    // out past the fill's foot each side.
+    let barrel: Vec<DVec3> = points(named(&pieces, "CulvertBarrels")).collect();
+    assert!(barrel.iter().all(|p| p.x.abs() < 7.0), "only at the stream");
+    let reach = barrel.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
+    assert!(reach > 20.0, "{reach}");
+    // Its floor on the bed, its top under the road's buried surface.
+    let low = barrel.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let high = barrel.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(low > 12.0 - 1.0 && low < 12.0, "{low}");
+    assert!(high < 30.0 - 0.8 - 1.0, "{high}");
+    // Aprons sit on the bed, beyond the headwalls.
+    let apron_top = points(named(&pieces, "CulvertAprons"))
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!((apron_top - 12.0).abs() < 0.2, "{apron_top}");
+    // None without Culverts, and the same road on raised earth only.
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "None"),
+    );
+    assert!(
+        structure(&world, path)
+            .iter()
+            .all(|p| !p.name.starts_with("Culvert"))
+    );
+}
+
+#[test]
+fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
+    let mut world = World::new();
+    let land = terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    let before = structure(&world, path);
+    assert!(apply(&mut world, path) > 0);
+    let after = structure(&world, path);
+    let barrel =
+        |pieces: &[Piece]| -> Vec<DVec3> { points(named(pieces, "CulvertBarrels")).collect() };
+    let (b, a) = (barrel(&before), barrel(&after));
+    assert_eq!(b.len(), a.len());
+    assert!(b.iter().zip(&a).all(|(p, q)| p.distance(*q) < 0.3));
+    // Holes only round the box's two mouths, none along the rest.
+    let data = world.terrain(land).unwrap().clone();
+    let holed: Vec<(f32, f32)> = (0..128)
+        .flat_map(|z| (0..128).map(move |x| (x, z)))
+        .filter(|&(x, z)| data.is_hole(x, z))
+        .map(|(x, z)| (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0))
+        .collect();
+    assert!(!holed.is_empty());
+    assert!(
+        holed.iter().all(|&(x, z)| x.abs() < 8.0 && z.abs() > 8.0),
+        "{holed:?}"
+    );
+    // The ground on each apron lowered under its top.
+    let apron = named(&after, "CulvertAprons");
+    let top = points(apron).map(|p| p.y).fold(f64::MIN, f64::max);
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    let far = points(apron)
+        .map(|p| p.z)
+        .fold(0.0_f64, |a, z| if z.abs() > a.abs() { z } else { a });
+    let on_apron =
+        crate::paths::solid_ground_y(&placement, &data, 0.0, (far * 0.9) as f32).unwrap();
+    assert!(f64::from(on_apron) < top, "{on_apron} {top}");
+    // Applying again changes nothing more.
+    assert_eq!(apply(&mut world, path), 0);
+}
+
 #[test]
 fn apply_holes_a_tunnels_mouths_and_nothing_else() {
     let mut world = World::new();
@@ -624,102 +722,4 @@ fn a_deck_makes_room_for_a_barrier_and_lowers_its_edge_for_it() {
     update(&mut world);
     let children = made(&world, path);
     assert!(children.iter().any(|n| n == "Guardrails"), "{children:?}");
-}
-
-/// Flat ground at 20 with a stream's bed 8 deeper across the road at X 0.
-fn stream(x: f32) -> f32 {
-    20.0 - 8.0 * (1.0 - x.abs() / 15.0).max(0.0)
-}
-
-/// A road on an embankment 10 up across the stream, laying box culverts.
-fn culverted(world: &mut World) -> InstanceId {
-    let path = road(
-        world,
-        &[(-100.0, 30.0, "Embankment"), (100.0, 30.0, "Embankment")],
-    );
-    set(world, path, "Culverts", item("TerrainPathCulvert", "Box"));
-    path
-}
-
-#[test]
-fn a_fill_over_a_stream_has_a_box_culvert_through_it_at_the_bed() {
-    let mut world = World::new();
-    terrain(&mut world, stream);
-    let path = culverted(&mut world);
-    let pieces = structure(&world, path);
-    for name in [
-        "CulvertBarrels",
-        "CulvertHeadwalls",
-        "CulvertWingWalls",
-        "CulvertAprons",
-    ] {
-        assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
-    }
-    // One culvert, at the stream, square across the road (along Z) and
-    // out past the fill's foot each side.
-    let barrel: Vec<DVec3> = points(named(&pieces, "CulvertBarrels")).collect();
-    assert!(barrel.iter().all(|p| p.x.abs() < 7.0), "only at the stream");
-    let reach = barrel.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
-    assert!(reach > 20.0, "{reach}");
-    // Its floor on the bed, its top under the road's buried surface.
-    let low = barrel.iter().map(|p| p.y).fold(f64::MAX, f64::min);
-    let high = barrel.iter().map(|p| p.y).fold(f64::MIN, f64::max);
-    assert!(low > 12.0 - 1.0 && low < 12.0, "{low}");
-    assert!(high < 30.0 - 0.8 - 1.0, "{high}");
-    // Aprons sit on the bed, beyond the headwalls.
-    let apron_top = points(named(&pieces, "CulvertAprons"))
-        .map(|p| p.y)
-        .fold(f64::MIN, f64::max);
-    assert!((apron_top - 12.0).abs() < 0.2, "{apron_top}");
-    // None without Culverts, and the same road on raised earth only.
-    set(
-        &mut world,
-        path,
-        "Culverts",
-        item("TerrainPathCulvert", "None"),
-    );
-    assert!(
-        structure(&world, path)
-            .iter()
-            .all(|p| !p.name.starts_with("Culvert"))
-    );
-}
-
-#[test]
-fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
-    let mut world = World::new();
-    let land = terrain(&mut world, stream);
-    let path = culverted(&mut world);
-    let before = structure(&world, path);
-    assert!(apply(&mut world, path) > 0);
-    let after = structure(&world, path);
-    let barrel =
-        |pieces: &[Piece]| -> Vec<DVec3> { points(named(pieces, "CulvertBarrels")).collect() };
-    let (b, a) = (barrel(&before), barrel(&after));
-    assert_eq!(b.len(), a.len());
-    assert!(b.iter().zip(&a).all(|(p, q)| p.distance(*q) < 0.3));
-    // Holes only round the box's two mouths, none along the rest.
-    let data = world.terrain(land).unwrap().clone();
-    let holed: Vec<(f32, f32)> = (0..128)
-        .flat_map(|z| (0..128).map(move |x| (x, z)))
-        .filter(|&(x, z)| data.is_hole(x, z))
-        .map(|(x, z)| (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0))
-        .collect();
-    assert!(!holed.is_empty());
-    assert!(
-        holed.iter().all(|&(x, z)| x.abs() < 8.0 && z.abs() > 8.0),
-        "{holed:?}"
-    );
-    // The ground on each apron lowered under its top.
-    let apron = named(&after, "CulvertAprons");
-    let top = points(apron).map(|p| p.y).fold(f64::MIN, f64::max);
-    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
-    let far = points(apron)
-        .map(|p| p.z)
-        .fold(0.0_f64, |a, z| if z.abs() > a.abs() { z } else { a });
-    let on_apron =
-        crate::paths::solid_ground_y(&placement, &data, 0.0, (far * 0.9) as f32).unwrap();
-    assert!(f64::from(on_apron) < top, "{on_apron} {top}");
-    // Applying again changes nothing more.
-    assert_eq!(apply(&mut world, path), 0);
 }
