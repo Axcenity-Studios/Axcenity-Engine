@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Worn wheel paths down every lane of a worn road"
+details = "A new wear decal, Worn wheel paths, shows the two paths a lane's tyres wear: darker with rubber, polished smooth and sunk a little into shallow ruts, with oil drips down the lane's middle. A road with Wear above 0 now lays them down each of its lanes in stretches that come and go, more the more worn it is. Lanes too narrow for a car get none."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

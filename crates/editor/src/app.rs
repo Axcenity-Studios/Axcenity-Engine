@@ -63,6 +63,7 @@ mod edits;
 mod effect_tab;
 mod engine;
 mod environment;
+mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
@@ -92,6 +93,7 @@ mod model_studio;
 mod movie;
 mod native_menu;
 mod nav_overlay;
+mod next_step;
 mod open;
 mod openers;
 mod option_pictures;
@@ -134,13 +136,22 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+mod export_model;
+#[cfg(test)]
+mod export_model_tests;
 mod floor_plan_panel;
+mod floor_plan_underlay;
+#[cfg(test)]
+mod floor_plan_underlay_tests;
 mod floor_plans;
+mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_elevations;
 mod plan_sheet;
+mod plan_print;
 mod road_panel;
 mod roads;
 mod sketches;
@@ -390,7 +401,9 @@ pub struct EditorApp {
     console: Console,
     /// A line typed into the Console, run once the dock is drawn.
     pending_command: Option<String>,
-    viewport: Viewport,
+    // Boxed (52 KB), like `animation`: debug-build tests copy `EditorApp`
+    // on the stack.
+    viewport: Box<Viewport>,
     /// Original stylesheet contents for the current viewport drag; CSS edit
     /// spans remain relative to this text while the pointer moves.
     ui_drag_baselines: HashMap<String, String>,
@@ -547,6 +560,10 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// File ▸ Export as Model's window (`app/export_model.rs`).
+    export_model: export_model::ExportModelWindow,
+    /// Drawings laid under floor plans, read once (`floor_plan_underlay.rs`).
+    underlays: floor_plan_underlay::UnderlayState,
     /// The Play menu's Play in Browser: its build, then the page it serves
     /// (`app/files/play_in_browser.rs`).
     browser_play: files::BrowserPlay,
@@ -641,7 +658,8 @@ pub struct EditorApp {
     /// A Sound being listened to from the Properties panel, outside Play.
     sound_preview: Option<axcenity_audio::AudioEngine>,
     /// The Assets panel, which shares the bottom of the window with Output.
-    asset_browser: AssetBrowser,
+    // Boxed (25 KB), like `animation`.
+    asset_browser: Box<AssetBrowser>,
     /// The Depot tab's Browse list (`toolbox_panel.rs`, its actions
     /// `app/toolbox.rs`).
     toolbox: ToolboxPanel,
@@ -667,11 +685,13 @@ pub struct EditorApp {
     /// The Data Table tab.
     data_tables: DataTableStudio,
     /// The Material tab.
-    materials: crate::material_editor::MaterialStudio,
+    // Boxed (23 KB), like `animation`.
+    materials: Box<crate::material_editor::MaterialStudio>,
     /// The Sequencer tab and its preview (Phase 51).
     sequencer: crate::sequencer::Sequencer,
     /// The Model Studio tab (Phase 55).
-    model_studio: crate::model_studio::ModelStudio,
+    // Boxed (31 KB), like `animation`.
+    model_studio: Box<crate::model_studio::ModelStudio>,
     /// The Object Viewer tab's object (cohesion pass CW5).
     /// Boxed: two worlds of its own would make every `EditorApp` on the
     /// stack much bigger.
@@ -722,7 +742,8 @@ pub struct EditorApp {
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
     /// The UI Designer tab's view of a ScreenGui.
-    ui_designer: UiDesigner,
+    // Boxed (27 KB), like `animation`.
+    ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
@@ -830,9 +851,11 @@ pub struct EditorApp {
     pipeline_cache: Option<axcenity_render::pipeline_cache::DiskPipelineCache>,
     /// Debug › Graphics Benchmark: its window, a run, and the last report
     /// (saved between runs).
-    benchmark: crate::graphics_benchmark::GraphicsBenchmark,
+    // Boxed (25 KB), like `animation`.
+    benchmark: Box<crate::graphics_benchmark::GraphicsBenchmark>,
     /// The Render Movie window and the movie being rendered (`movie.rs`).
-    movie: crate::movie::MovieWindow,
+    // Boxed (74 KB), like `animation`.
+    movie: Box<crate::movie::MovieWindow>,
     /// Settings > Engine: rebuilding the editor when engine code changes
     /// (a debug editor run from the source tree only; see `engine.rs`).
     rebuilds: Rebuilds,
@@ -1389,7 +1412,7 @@ impl EditorApp {
             output: Output::default(),
             console: Console::default(),
             pending_command: None,
-            viewport: Viewport::new(),
+            viewport: Box::new(Viewport::new()),
             ui_drag_baselines: HashMap::new(),
             shown_title: String::new(),
             last_active_at: None,
@@ -1453,6 +1476,8 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            export_model: export_model::ExportModelWindow::default(),
+            underlays: Default::default(),
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
@@ -1494,7 +1519,7 @@ impl EditorApp {
             native_menu: Default::default(),
             learn_open: false,
             sound_preview: None,
-            asset_browser: AssetBrowser::default(),
+            asset_browser: Box::default(),
             toolbox: ToolboxPanel::default(),
             inventory: Default::default(),
             depot_list: inventory::DepotList::default(),
@@ -1526,7 +1551,7 @@ impl EditorApp {
             undo_memory_mb: undo_budget::DEFAULT_UNDO_MB,
             undo_budget_said: false,
             scene_drawn_pass: None,
-            ui_designer: UiDesigner::default(),
+            ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
@@ -2422,6 +2447,14 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Draw again when a traffic signal's lamp changes.
+        if self.play.is_none()
+            && let Some(wait) = self
+                .generators
+                .next_signal_change(&self.world, axcenity_procedural::signal_clock())
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait.max(0.02)));
+        }
         self.refresh_fractures();
         // Before the editor's keys: a drop takes Enter and Escape.
         self.physics_drop_frame(ctx);
@@ -2858,6 +2891,7 @@ impl EditorApp {
         }
         // Join Surfaces welds what the drag left touching, once it's let go.
         if output.drag_released {
+            self.note_exact_step();
             let moved = std::mem::take(&mut self.dragged_parts);
             if self.snap.join {
                 self.join_surfaces(&moved);
@@ -2884,6 +2918,7 @@ impl EditorApp {
         self.probe_bake_window(ctx);
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
+        self.print_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
@@ -2948,6 +2983,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
+        self.export_model_frame(ctx);
+        self.underlay_frame();
         let building = self.build_game_frame(ctx);
         let browser = self.browser_play_frame(ctx);
         let busy = building
@@ -3009,6 +3046,8 @@ mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
 #[cfg(test)]
+mod exact_tests;
+#[cfg(test)]
 mod explorer_keys_tests;
 #[cfg(test)]
 mod face_tool_tests;
@@ -3063,6 +3102,8 @@ mod multi_edit_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+mod next_step_tests;
+#[cfg(test)]
 mod object_script_tests;
 #[cfg(test)]
 mod open_tests;
@@ -3078,6 +3119,10 @@ mod palette_tests;
 mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_print_tests;
+#[cfg(test)]
+mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]

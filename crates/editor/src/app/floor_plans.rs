@@ -888,6 +888,11 @@ impl EditorApp {
                     paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
+                // Sketches drawn on it stay sketches, in the Model: their
+                // cuts are in the baked parts now.
+                for sketch in axcenity_procedural::plan_sketches::sketches_on(&self.world, item) {
+                    let _ = self.world.set_parent(sketch, Some(model));
+                }
             }
         }
         model
@@ -1014,7 +1019,7 @@ impl EditorApp {
     }
 
     /// The ground floor's plan of the building `plan` is a level of.
-    fn building_of(&self, plan: InstanceId) -> InstanceId {
+    pub(super) fn building_of(&self, plan: InstanceId) -> InstanceId {
         let mut plan = plan;
         while let Some(below) = self
             .world
