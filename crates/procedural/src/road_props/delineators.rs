@@ -40,17 +40,17 @@ pub enum Delineators {
     SnowPoles,
 }
 
-/// A flexible post: a 76 mm tube 1.2 m tall with a domed cap, on a
-/// surface-mount rubber base 230 mm across, two bands of sheeting near
-/// its top. (radius, height) in millimetres from the ground.
+/// A flexible post: a 76 mm tube 1.2 m tall with a nearly flat cap
+/// rounded at its edge, on a surface-mount rubber base 230 mm across,
+/// three bands of sheeting near its top. (radius, height) in millimetres from the ground.
 const POST: &[(f64, f64)] = &[
     (38.0, 40.0),
-    (38.0, 1185.0),
-    (31.0, 1212.0),
-    (18.0, 1226.0),
+    (38.0, 1214.0),
+    (36.0, 1222.0),
+    (31.0, 1228.0),
     (0.0, 1230.0),
 ];
-const POST_BANDS: [(f64, f64); 2] = [(960.0, 1040.0), (1080.0, 1160.0)];
+const POST_BANDS: [(f64, f64); 3] = [(880.0, 960.0), (1000.0, 1080.0), (1120.0, 1200.0)];
 const POST_BASE: &[(f64, f64)] = &[
     (115.0, -20.0),
     (115.0, 18.0),

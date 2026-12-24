@@ -568,7 +568,7 @@ fn delineators_mark_the_edges_without_a_barrier_closer_on_curves() {
         .iter()
         .map(|p| p.y)
         .fold(f64::MAX, f64::min);
-    assert!((band_low - low - 920.0 * mm).abs() < 1.0 * mm);
+    assert!((band_low - low - 840.0 * mm).abs() < 1.0 * mm);
     let triangles = |name: &str| find(name).body.indices.len() / 3 / spots.len();
     eprintln!(
         "triangles a flexible post: post {}, bands {}, base {}",
