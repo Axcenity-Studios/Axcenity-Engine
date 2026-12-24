@@ -17,6 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
+use axcenity_procedural::paths::{Railing, Surface};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -59,6 +60,11 @@ pub(crate) struct RoadOptions {
     pub street_tree: StreetTree,
     pub strip_benches: bool,
     pub curb_ramps: bool,
+    /// A boardwalk's edges, units between their posts, and units between
+    /// its boards.
+    pub railing: Railing,
+    pub railing_posts: f64,
+    pub plank_gap: f64,
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
@@ -147,6 +153,16 @@ impl RoadOptions {
             street_tree: StreetTree::from_name(&item("StreetTree")),
             strip_benches: get("StripBenches") != Some(Value::Bool(false)),
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
+            // A new boardwalk gets a railing; a saved one keeps its own.
+            railing: match get("BoardwalkRailing") {
+                Some(Value::EnumItem(item)) => Railing::from_name(&item.item),
+                _ if kind.surface() == Surface::Planks => Railing::Railing,
+                _ => Railing::None,
+            },
+            railing_posts: get("RailingPostSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(5.0),
+            plank_gap: get("PlankGap").and_then(|v| v.as_number()).unwrap_or(0.05),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
@@ -249,6 +265,12 @@ impl RoadOptions {
             ),
             ("StripBenches", Value::Bool(self.strip_benches)),
             ("CurbRamps", Value::Bool(self.curb_ramps)),
+            (
+                "BoardwalkRailing",
+                enum_value("TerrainPathBoardwalkRailing", self.railing.name()),
+            ),
+            ("RailingPostSpacing", Value::Number(self.railing_posts)),
+            ("PlankGap", Value::Number(self.plank_gap)),
             (
                 "BikeLanes",
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
@@ -953,6 +975,9 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
             }
+            if options.kind.surface() == Surface::Planks {
+                boardwalk_options(ui, options, row);
+            }
             row(
                 ui,
                 tr("Follow the ground"),
@@ -1025,6 +1050,76 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             }
             ui.end_row();
         });
+}
+
+/// The rows for a boardwalk: its railing, its posts' spacing and the gap
+/// between its boards.
+fn boardwalk_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Edges"),
+        "BoardwalkRailing",
+        tr("What stands along each edge of the boardwalk."),
+    );
+    wrapped_in_cell(ui, |ui| {
+        for (kind, name, tip) in [
+            (Railing::None, tr("None"), tr("Bare edges.")),
+            (
+                Railing::Posts,
+                tr("Posts"),
+                tr("Low posts over a board on edge that stops wheels."),
+            ),
+            (
+                Railing::Railing,
+                tr("Railing"),
+                tr("A railing 1.07 m high: posts, a cap rail and two rails between."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.railing, kind, name)
+                .tip(tip);
+        }
+    });
+    ui.end_row();
+    if options.railing != Railing::None {
+        row(
+            ui,
+            tr("Post spacing"),
+            "RailingPostSpacing",
+            tr("How far apart the posts stand. Each stretch starts and ends on a post."),
+        );
+        ui.horizontal(|ui| {
+            length_box(ui, &mut options.railing_posts, 2.0, 60.0);
+            real_size(ui, options.railing_posts);
+        });
+        ui.end_row();
+    }
+    row(
+        ui,
+        tr("Gap between boards"),
+        "PlankGap",
+        tr("How wide the gaps between the boards are. 0 for boards laid tight."),
+    );
+    // In millimetres: a gap is too small to read in units or metres.
+    let to_mm = |units: f64| (units * 350.0).round() as i32;
+    let mut mm = to_mm(options.plank_gap);
+    let own = to_mm(RoadOptions::of(options.kind).plank_gap);
+    // As wide as the length boxes over it.
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(ui, "plank gap", &mut mm, 0..=100, " mm", Some(own))
+                .changed()
+        })
+        .inner;
+    if changed {
+        options.plank_gap = (f64::from(mm) / 350.0).clamp(0.0, 0.3);
+    }
+    ui.end_row();
 }
 
 /// Points across the panel's Wear box: about a length box's width.
