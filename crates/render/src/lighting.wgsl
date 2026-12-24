@@ -1260,6 +1260,21 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
     return surrounding_parts_seen(position, n, d, true);
 }
 
+// `surrounding_diffuse` at a ray traced GI ray's hit, with the sky's
+// share kept off what's under a roof as on the screen (`surroundings`,
+// `sky_open`'s `roofs`, read once for both sides of a thin hit): the
+// share the probes leave and the share they doubted, as open as the
+// weather field says. Without it the probes inside a closed room took
+// the sky's light from every wall their rays met wherever the probes
+// round it left a share to the sky, and lit the room (Paul's closed room
+// test, 2026-12-24).
+fn surrounding_diffuse_roofed(position: vec3<f32>, n: vec3<f32>, environment: f32,
+    roofs: vec2<f32>) -> vec3<f32> {
+    let parts = surrounding_parts(position, n, n);
+    let open = parts.left * roofs.x + parts.doubted * roofs.y;
+    return parts.facing + open * (environment * sky_diffuse(n) + frame.ambient.rgb);
+}
+
 // `surrounding_diffuse` without the probes' visibility (`probe_visibility`),
 // where it costs more than it gives: the light reaching a thin leaf from
 // behind (its front's already weighed which probes see it; leaves are most
@@ -1427,6 +1442,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // The sky's share, less what a roof over it hides, and what the probes
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
+    surface_sky_open = select(1.0, roofs.y, weather_field_on());
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
@@ -1436,7 +1452,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     let sky = environment * sky_diffuse(toward);
     let toward_light = parts.toward + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
-    let seen = mix(1.0, seen_share(toward_light, sky), counts);
+    // A smooth surface's reflection is too sharp for the probes, so under a
+    // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
+    // all of it, and glossy walls in a closed room mirrored a blue sky.
+    let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
 }
 
@@ -2318,6 +2337,37 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
     return weather_field[u32(cz * size + cx)];
 }
 
+// A cell's channel z: the prints' depth (0 to 1), and over it in
+// `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
+// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
+// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
+// ring for its band of the sky).
+const WEATHER_SKY_STEP: f32 = 2.0;
+const WEATHER_SKY_LEVELS: f32 = 15.0;
+fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
+    return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
+}
+fn weather_cell_sky(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+}
+
+// How open to the sky's light one `weather_field` cell is at `world_y`
+// (`sky_open`): 1 over its top, and under it the share its floor's rays
+// found (0 in a closed room, most of it under an open-sided canopy); a
+// painted cell is what it's painted. The snow's `weather_cell_exposure`
+// takes the drift instead, which comes mostly from straight up: read as
+// the sky's light, it left the floor under a low, open-sided slab with a
+// fourteenth of the sky in its middle (Paul's headset check, 2026-12-24).
+fn weather_cell_open(cell: vec4<f32>, world_y: f32) -> f32 {
+    if cell.y < -0.5 {
+        return 0.0;
+    }
+    if cell.y > 0.5 || cell.x <= -1.0e8 {
+        return 1.0;
+    }
+    return max(smoothstep(cell.x - 0.6, cell.x - 0.1, world_y), weather_cell_sky(cell));
+}
+
 // Exterior exposure (0 = sheltered interior, 1 = exposed to sky) for one
 // `weather_field` cell at `world_y`.
 fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
@@ -2704,7 +2754,8 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
     let near = vec4<f32>(exposure,
-        clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
+        clamp(mix(mix(weather_cell_pressed(c00), weather_cell_pressed(c10), f.x),
+            mix(weather_cell_pressed(c01), weather_cell_pressed(c11), f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
             mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),
         canopy);
@@ -2720,39 +2771,93 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 // quite a bit instead of how they would be lit realistically"): how much of
 // the sky's light reaches a surface at `position` facing `n`, by the
 // weather field's roofs (the highest solid thing over each cell, found by
-// rays straight down; kept in clear weather too while Lighting's
-// `SkyOcclusion` is on, whose strength is `frame.ambient.w`). 1 in the
-// open, `SKY_UNDER_ROOF` under a roof, and 1 where the field doesn't reach
-// or there's none. Without it, and with no light probes over a room (ray
-// traced GI is off at every preset), a room took the whole sky's light, as
-// if it had no ceiling. The point read is `SKY_OPEN_OUT` off the surface,
-// so a ceiling or a room's walls read the room under the roof, and a
-// house's outside walls the open ground beside it (an eave wider than
-// that shades them too). Rooms still take light through their windows
-// from lamps, light probes and ray traced GI; this is only the sky's own.
-// A cell painted Interior or Exterior (the Weather's `SurfaceMask`) is
-// that, whatever is over it.
-const SKY_UNDER_ROOF: f32 = 0.15;
+// rays straight down; kept in clear weather too) and what the rays slanting
+// up from the floor under each roof see of the sky (the field's drift,
+// `roof_drift.rs`, as for the snow). 1 in the open, what those rays see
+// under a roof (0 in a closed room, more under a porch toward its edge),
+// and 1 where the field doesn't reach. Without it, and with no light
+// probes over a room (ray traced GI is off at every preset), a room took
+// the whole sky's light, as if it had no ceiling. The point read is
+// `SKY_OPEN_OUT` off the surface, so a ceiling or a room's walls read the
+// room under the roof, and a house's outside walls the open ground beside
+// it (an eave wider than that shades them too). Rooms still take light
+// through their windows from lamps, the sun, light probes and ray traced
+// GI; this is only the sky's own. A cell painted Interior or Exterior (the
+// Weather's `SurfaceMask`) is that, whatever is over it. Until 2026-12-24
+// a flat 15% of the sky came in under any roof, walls or none, and a
+// closed room or attic glowed sky blue with GI off; the far field, which
+// doesn't look under roofs, gives none now (Paul's closed room test).
 const SKY_OPEN_OUT: f32 = 1.0;
 //
-// y is how much of the share the light probes doubted
-// (`ProbeLight::doubted`) is the sky's: as open as the field's roofs say,
-// and none without the field (`SkyOcclusion` off, or no field yet). Too
-// few of a volume's probes see a surface next to a wall thinner than their
-// spacing: in a closed hallway they're outside it, in the sunlit yard, and
-// their light can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open
-// room most of them stand in its walls and outside, and its shaded wall
-// went nearly black under the open sky (Paul, 2026-12-23). One read of the
-// field gives both: WGSL inlines every call, and a second
-// `weather_exposure_at` in the same shader ran lavapipe's compiler out of
-// memory.
+// x is the sky's share `SkyOcclusion` keeps (its strength is
+// `frame.ambient.w`: off, all of it). y is how much of the share the
+// light probes doubted (`ProbeLight::doubted`) is the sky's: as open as the
+// field says, whether `SkyOcclusion` is on or off (the field is made in
+// any case), and none without the field (none yet). Too few of a volume's
+// probes see a surface next to a wall thinner than their spacing: in a
+// closed hallway they're outside it, in the sunlit yard, and their light
+// can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open room most of
+// them stand in its walls and outside, and its shaded wall went nearly
+// black under the open sky (Paul, 2026-12-23; with `SkyOcclusion` off too
+// until 2026-12-24). One read of the field gives both: WGSL inlines every
+// call, and a second `weather_exposure_at` in the same shader ran
+// lavapipe's compiler out of memory.
 fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    let strength = frame.ambient.w;
-    if strength <= 0.0 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+    if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec2<f32>(1.0, 0.0);
     }
     let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
-    return vec2<f32>(mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength), open * strength);
+    return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
+}
+
+// `sky_open` where a traced ray (ray traced GI's, a reflection's) hits:
+// the field's roofs keep the sky off what's under them whatever
+// `SkyOcclusion` says. That setting is the screen's stand-in for what GI
+// traces; turned off, GI's hits on a closed room's inner walls took the
+// whole sky's light and its probes carried it into the room (Paul's
+// ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
+fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    let roofs = sky_open(position, n);
+    return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
+}
+
+// How open to the sky the surface `surroundings` last lit is (`sky_open`'s
+// y, whatever Lighting's `SkyOcclusion` says), for its distance haze
+// (`haze_open`): 1 until a pixel's surface has been lit, and where there's
+// no field.
+var<private> surface_sky_open: f32 = 1.0;
+
+// How much of the light the air scatters toward the eye reaches a pixel
+// whose surface `surroundings` lit (`fogged_open`): the haze between the
+// camera and what it sees is the sky's and the sun's light scattered by
+// the air, which neither reaches inside a closed room. Seen from under a
+// roof (the field's cell the camera stands in), only what's out in the
+// open is hazed; seen from the open,
+// all of it, the air on the way being mostly out there too. Until
+// 2026-12-24 a closed room's walls were hazed in the sky's colors as if
+// they stood out in it, and an attic with auto exposure glowed teal (Paul's
+// ablation audit). The camera's own cell only, read once, not the blended
+// `weather_exposure_at`: a second of those in the scene shader ran
+// lavapipe's compiler out of memory. Not `SkyOcclusion`'s to turn off: that
+// is the sky's light on surfaces, and with it off a closed room still
+// glowed in its haze (Paul's ablation matrix, 2026-12-24).
+fn haze_open() -> f32 {
+    if !weather_field_on() {
+        return 1.0;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let eye = frame.camera_position.xyz;
+    let grid = floor((eye.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if any(grid < vec2<f32>(0.0)) || any(grid >= vec2<f32>(f32(size))) {
+        return 1.0;
+    }
+    let cell = weather_cell(i32(grid.x), i32(grid.y), size);
+    return max(weather_cell_open(cell, eye.y), surface_sky_open);
+}
+
+// Whether the weather field is sent up this frame.
+fn weather_field_on() -> bool {
+    return frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0;
 }
 
 // How open to the sky `p` is by the near weather field's roofs, blended
@@ -2782,9 +2887,8 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
         let kept = corners * solid;
         let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
             dot(kept, vec4<f32>(1.0)) > 1e-4);
-        near = dot(weights, vec4<f32>(weather_cell_exposure(c00, p.y, false),
-            weather_cell_exposure(c10, p.y, false), weather_cell_exposure(c01, p.y, false),
-            weather_cell_exposure(c11, p.y, false)));
+        near = dot(weights, vec4<f32>(weather_cell_open(c00, p.y), weather_cell_open(c10, p.y),
+            weather_cell_open(c01, p.y), weather_cell_open(c11, p.y)));
         if fade >= 1.0 {
             return near;
         }
@@ -2792,9 +2896,9 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
     var far = 1.0;
     let c = weather_far_corners_known(p, true);
     if c.fade > 0.0 {
-        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, p.y, false),
-            weather_cell_exposure(c.c10, p.y, false), weather_cell_exposure(c.c01, p.y, false),
-            weather_cell_exposure(c.c11, p.y, false))), c.fade);
+        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_open(c.c00, p.y),
+            weather_cell_open(c.c10, p.y), weather_cell_open(c.c01, p.y),
+            weather_cell_open(c.c11, p.y))), c.fade);
     }
     return mix(far, near, fade);
 }

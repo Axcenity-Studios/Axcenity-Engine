@@ -258,7 +258,16 @@ fn every_shader_fits_a_small_gpus_limits() {
                 (
                     "storage buffers",
                     uses.storage_buffers,
-                    limits.max_storage_buffers_per_shader_stage,
+                    // A shader that traces hardware rays runs only on a
+                    // device opened with ray queries, which asks for more
+                    // (`adapters::with_ray_queries`).
+                    if uses.acceleration_structures > 0 {
+                        limits
+                            .max_storage_buffers_per_shader_stage
+                            .max(crate::adapters::RAY_TRACED_STORAGE_BUFFERS)
+                    } else {
+                        limits.max_storage_buffers_per_shader_stage
+                    },
                 ),
                 (
                     "uniform buffers",
