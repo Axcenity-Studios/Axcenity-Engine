@@ -4269,6 +4269,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Gutter layout: Automatic puts a gutter only on eaves long
+                // enough to need one and a downspout for every 34 units of
+                // it; AtEveryEnd (houses saved before this) one on every
+                // eave with a downspout at each end.
+                (
+                    "GutterLayout",
+                    enum_item("PlanRoofGutterLayout", "Automatic"),
+                ),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

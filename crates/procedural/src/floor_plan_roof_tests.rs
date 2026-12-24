@@ -414,6 +414,16 @@ fn swept_named(
         .collect()
 }
 
+/// Sets `roof`'s GutterLayout to AtEveryEnd: a gutter on every eave and a
+/// downspout at each end and corner, as houses saved before it keep.
+pub(crate) fn at_every_end(world: &mut World, roof: InstanceId) {
+    let layout = Value::EnumItem(EnumItem {
+        enum_name: "PlanRoofGutterLayout".to_owned(),
+        item: "AtEveryEnd".to_owned(),
+    });
+    world.set_property(roof, "GutterLayout", layout).unwrap();
+}
+
 #[test]
 fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     // 20 x 20 to the walls' middles, 1 thick: the walls' outer faces are
@@ -426,6 +436,8 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     let plan = floor_plan(&mut world);
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     let fascia = swept_named(&world, plan, hip, "Fascia");
     assert_eq!(fascia.len(), 1);
     let (points, path, closed) = &fascia[0];
@@ -557,6 +569,7 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     // Gable: no eaves over the gable ends, so a fascia and gutter along
     // each of the two long sides, a downspout at each end of each.
     let gable = roof(&mut world, plan, "Gable");
+    at_every_end(&mut world, gable);
     world.destroy(hip).unwrap();
     let fascia = swept_named(&world, plan, gable, "Fascia");
     assert_eq!(fascia.len(), 2);
@@ -816,6 +829,8 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
     let plan = floor_plan(&mut world);
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     // Ground at world Y -1 - 0.4 x: under the floor everywhere round it.
     terrain(&mut world, terrain_data(|x| -1.0 - 0.4 * x));
     let mut read = crate::floor_plan::Plan::of(&world, plan).unwrap();
@@ -1076,6 +1091,8 @@ fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipe
     world.set_parent(base, Some(world.workspace())).unwrap();
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     make(&mut world);
     let made = parts(&world, &[hip]);
     let named = |name: &str| -> Vec<_> { made.iter().filter(|m| m.0 == name).collect() };
