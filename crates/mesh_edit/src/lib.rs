@@ -97,6 +97,9 @@ mod profile_finish_tests;
 mod profile_tests;
 #[cfg(test)]
 mod projector_tests;
+mod quad_remesh;
+#[cfg(test)]
+mod quad_remesh_tests;
 mod reference;
 #[cfg(test)]
 mod regions_tests;
@@ -160,6 +163,7 @@ pub use ops::{
 };
 pub use paint::{MapKind, PaintSet, TexelMap, paint_folder};
 pub use primitives::{PrimitiveSettings, PrimitiveShape};
+pub use quad_remesh::{MAX_QUADS, MIN_QUADS, quad_remesh};
 pub use reference::{Reference, SurfacePoint};
 pub use rig::{ArmBone, Armature, Skin};
 pub use sculpt::{MeshFilter, Sculpt, subdivide, voxel_remesh};
