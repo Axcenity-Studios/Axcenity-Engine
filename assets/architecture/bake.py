@@ -38,7 +38,7 @@ AGENT = {"User-Agent": "axcenity-architecture-bake/1.0"}
 # average roughness, its metalness).
 PHOTOS = {
     "light_oak_planks": ("polyhaven:laminate_floor_02", 1.7, 0.7, None, 0.55, 0.0),
-    "dark_walnut_planks": ("ambientcg:WoodFloor064", 1.5, 0.7, (0.085, 0.048, 0.028), 0.45, 0.0),
+    "dark_walnut_planks": ("ambientcg:WoodFloor064", 1.5, 0.7, (0.10, 0.052, 0.024), 0.45, 0.0),
     "herringbone_parquet": ("polyhaven:herringbone_parquet", 3.4, 0.6, None, 0.5, 0.0),
     "checkerboard_tile": ("ambientcg:Tiles074", 2.1, 0.8, None, 0.3, 0.0),
     "terracotta_tile": ("polyhaven:terracotta_floor_tiles", 2.08, 0.7, (0.36, 0.13, 0.06), 0.7, 0.0),
@@ -46,8 +46,8 @@ PHOTOS = {
     "travertine_slab": ("ambientcg:Travertine009", 1.2, 0.6, None, 0.55, 0.0),
     "low_pile_carpet": ("ambientcg:Carpet016", 1.7, 0.95, (0.62, 0.58, 0.52), 0.95, 0.0),
     "loop_carpet": ("ambientcg:Carpet015", 0.4, 0.95, (0.42, 0.40, 0.37), 0.95, 0.0),
-    "garage_epoxy": ("polyhaven:garage_floor", 1.89, 0.95, (0.22, 0.23, 0.24), 0.22, 0.0),
-    "vinyl_sheet": ("polyhaven:linoleum_brown", 2.0, 0.9, (0.62, 0.60, 0.56), 0.45, 0.0),
+    "garage_epoxy": ("polyhaven:garage_floor", 1.89, 0.95, (0.22, 0.23, 0.24), 0.12, 0.0),
+    "vinyl_sheet": ("polyhaven:linoleum_brown", 2.0, 0.9, (0.62, 0.60, 0.56), 0.35, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
 DRAWN = {"large_porcelain_tile": 2.4, "polished_concrete": 2.0}
@@ -125,6 +125,13 @@ def evened(color: np.ndarray, flatten: float, target) -> np.ndarray:
 
 
 def save(values: np.ndarray, path: Path) -> None:
+    if path.stem.endswith("_normal"):
+        # Normal maps keep every channel at full size and are dithered, so
+        # a nearly flat, glossy floor shows no blocks or steps in its shine.
+        dither = np.random.default_rng(1).uniform(-0.5, 0.5, values.shape) / 255.0
+        pixels = np.clip((values + dither) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        Image.fromarray(pixels, "RGB").save(path, quality=95, subsampling=0)
+        return
     pixels = np.clip(values * 255.0 + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(pixels, "RGB").save(path, quality=90)
 
@@ -168,6 +175,83 @@ def joints(count: int, width_px: float) -> np.ndarray:
     return np.minimum(one[:, None], one[None, :])
 
 
+# Boards laid in rows: name -> (row pitch in pixels, first row's top, what
+# shows the joints). Each board is found and given its own tone.
+PLANKS = {
+    "light_oak_planks": (128.0, 66.5, "ao"),
+    "dark_walnut_planks": (32.0, -1.0, "height"),
+}
+
+
+def boards(edge: np.ndarray, pitch: float, top: float) -> np.ndarray:
+    """A number for each board: rows `pitch` pixels apart, cut where
+    `edge` (strongest along an end joint) peaks across a row."""
+    rows = int(round(SIZE / pitch))
+    ys = np.arange(SIZE)
+    row = np.floor((ys - top) / pitch).astype(int) % rows
+    inside = (ys - top) % pitch
+    ids = np.zeros((SIZE, SIZE), np.int64)
+    for r in range(rows):
+        band = ys[(row == r) & (np.minimum(inside, pitch - inside) > max(3.0, pitch * 0.15))]
+        profile = edge[band].mean(axis=0)
+        threshold = profile.mean() + 4 * profile.std()
+        peaks = [x for x in range(SIZE)
+                 if profile[x] > threshold and profile[x] == profile[np.arange(x - 8, x + 9) % SIZE].max()]
+        cut = np.searchsorted(np.array(peaks, dtype=np.int64), np.arange(SIZE), side="right")
+        if peaks:
+            cut[cut == len(peaks)] = 0  # the last board runs round into the first
+        ids[row == r] = r * 1000 + cut[None, :]
+    return ids
+
+
+def seams(ids: np.ndarray) -> np.ndarray:
+    """0 on the line between two boards, 1 a couple of pixels away."""
+    cut = np.zeros(ids.shape, np.float32)
+    for axis in (0, 1):
+        step = (ids != np.roll(ids, 1, axis=axis)).astype(np.float32)
+        cut = np.maximum(cut, np.maximum(step, np.roll(step, -1, axis=axis)))
+    soft = np.maximum(cut, 0.5 * broad(cut, 3.0) / max(broad(cut, 3.0).max(), 1e-6))
+    return 1.0 - np.clip(soft, 0.0, 1.0)
+
+
+def toned(name: str, color, normal, ao, rough, raw_ao, raw_height):
+    """Each board a little lighter or darker and warmer or cooler, with a
+    clear joint between them."""
+    pitch, top, shows = PLANKS[name]
+    if shows == "ao":
+        edge = 1.0 - raw_ao
+    else:
+        edge = np.abs(np.roll(raw_height, -1, axis=1) - np.roll(raw_height, 1, axis=1))
+    ids = boards(edge, pitch, top)
+    rng = np.random.default_rng(11)
+    tones = {k: (rng.uniform(0.84, 1.16), rng.uniform(-0.04, 0.04)) for k in np.unique(ids)}
+    light = np.vectorize(lambda k: tones[k][0], otypes=[np.float32])(ids)
+    warm = np.vectorize(lambda k: tones[k][1], otypes=[np.float32])(ids)
+    color = color * light[..., None] * (1 + warm[..., None] * np.array([1.0, 0.0, -1.0]))
+    joint = seams(ids)
+    color = color * (0.35 + 0.65 * joint)[..., None]
+    normal = combined(normal, normals_of(joint, 3.0))
+    ao = ao * (0.55 + 0.45 * joint)
+    rough = np.maximum(rough, (1 - joint) * 0.9)
+    return color, normal, ao, rough
+
+
+def slabs(maps: list, count: int, seed: int) -> list:
+    """Each of `count` x `count` slabs cut from its own place in the stone,
+    so its veins don't run on into the next slab's."""
+    rng = np.random.default_rng(seed)
+    side = SIZE // count
+    out = [m.copy() for m in maps]
+    for i in range(count):
+        for j in range(count):
+            dy, dx = (int(v) for v in rng.integers(0, SIZE, 2))
+            shade = rng.uniform(0.94, 1.06)
+            for k, m in enumerate(maps):
+                part = np.roll(m, (dy, dx), axis=(0, 1))[i * side:(i + 1) * side, j * side:(j + 1) * side]
+                out[k][i * side:(i + 1) * side, j * side:(j + 1) * side] = part * shade if k == 0 else part
+    return out
+
+
 def photo(name: str, folder: Path, out: Path) -> None:
     source, metres, flatten, target, rough_mean, metal = PHOTOS[name]
     sid = set_id(source)
@@ -176,8 +260,13 @@ def photo(name: str, folder: Path, out: Path) -> None:
     rough = read(find(folder, sid, "Roughness"), "L")
     ao_path = find(folder, sid, "AmbientOcclusion")
     ao = read(ao_path, "L") if ao_path else np.ones((SIZE, SIZE), np.float32)
+    if name in PLANKS:
+        raw_height = read(find(folder, sid, "Displacement"), "L") if find(folder, sid, "Displacement") else ao
+        color, normal, ao, rough = toned(name, color, normal, ao, rough, ao, raw_height)
     if name == "travertine_slab":
-        # Honed 0.6 m slabs (two each way over a copy) with fine grout.
+        # Honed 0.6 m slabs (two each way over a copy) with fine grout,
+        # each cut from its own part of the stone.
+        color, normal, rough, ao = slabs([color, normal, rough, ao], 2, 7)
         height = joints(2, SIZE / metres * 0.003)
         grout = height[..., None]
         color = color * (0.55 + 0.45 * grout) + np.array([0.30, 0.27, 0.22]) * 0.45 * (1 - grout)
@@ -185,23 +274,28 @@ def photo(name: str, folder: Path, out: Path) -> None:
         ao = ao * (0.6 + 0.4 * height)
         rough = np.maximum(rough, 1 - height)
     if name == "garage_epoxy":
-        # A seamless epoxy coat with flakes of white, grey and black in it.
+        # A flat epoxy coat over a slab, fine chips a few millimetres
+        # across of light and dark grey all through it.
+        mean = color.reshape(-1, 3).mean(axis=0)
+        color = mean + 0.25 * (color - mean)
         rng = np.random.default_rng(3)
         flakes = np.zeros((SIZE, SIZE, 3), np.float32)
         mask = np.zeros((SIZE, SIZE), np.float32)
-        for _ in range(9000):
+        base = float(mean @ LUMA)
+        for _ in range(60000):
             y, x = rng.integers(0, SIZE, 2)
-            r = int(rng.integers(1, 3))
-            shade = rng.choice([0.75, 0.35, 0.05, 0.5]) * np.array([1.0, 1.0, 1.02])
-            ys, xs = np.arange(y - r, y + r + 1) % SIZE, np.arange(x - r, x + r + 1) % SIZE
+            h, w = (int(v) for v in rng.integers(1, 3, 2))
+            shade = base * rng.choice([1.6, 1.3, 0.7, 0.45]) * np.array([1.0, 1.0, 1.02])
+            ys, xs = np.arange(y, y + h) % SIZE, np.arange(x, x + w) % SIZE
             flakes[np.ix_(ys, xs)] = shade
             mask[np.ix_(ys, xs)] = 1.0
         color = color * (1 - mask[..., None]) + flakes * mask[..., None]
-        # The coat levels the slab's bumps out.
-        normal = (normal - 0.5) * np.array([0.35, 0.35, 1.0]) + np.array([0.5, 0.5, 0.0])
-        normal[..., 2] = 1.0
+        # The coat levels the slab's bumps out almost entirely.
         n = normal * 2 - 1
+        n[..., 0:2] *= 0.06
         normal = (n / np.linalg.norm(n, axis=-1, keepdims=True) + 1) / 2
+        rough = 0.5 + 0.05 * (rough - rough.mean())
+        ao = 0.9 + 0.1 * ao
     save(to_srgb(color), out / f"{name}_color.jpg")
     save(normal, out / f"{name}_normal.jpg")
     save(packed(rough, rough_mean, ao, metal), out / f"{name}_rough_ao.jpg")
@@ -223,38 +317,37 @@ def large_porcelain_tile(out: Path) -> None:
     color = tile * height[..., None] + grout * (1 - height[..., None])
     save(to_srgb(color), out / "large_porcelain_tile_color.jpg")
     save(normals_of(height + 0.004 * mottle, 6.0), out / "large_porcelain_tile_normal.jpg")
-    rough = 0.55 + 0.05 * mottle
+    rough = 0.45 + 0.05 * mottle
     rough = np.where(height < 0.5, 0.9, rough)
-    save(packed(rough, 0.58, 0.55 + 0.45 * height, 0.0), out / "large_porcelain_tile_rough_ao.jpg")
+    save(packed(rough, 0.47, 0.55 + 0.45 * height, 0.0), out / "large_porcelain_tile_rough_ao.jpg")
 
 
 def polished_concrete(out: Path) -> None:
     """A ground and sealed slab: soft grey clouds, the cut aggregate
-    showing as small light and dark stones, a satin shine."""
+    showing faintly as small stones a little lighter or darker than the
+    paste, ground flat, with a satin shine."""
     rng = np.random.default_rng(9)
     metres = DRAWN["polished_concrete"]
     clouds = 0.6 * noise(rng, 160.0) + 0.3 * noise(rng, 30.0) + 0.1 * noise(rng, 4.0)
-    color = np.array([0.36, 0.355, 0.345], dtype=np.float32) * (1 + 0.12 * clouds)[..., None]
-    color = np.repeat(color[None], 1, axis=0)[0]
-    height = np.zeros((SIZE, SIZE), np.float32)
+    base = np.array([0.36, 0.355, 0.345], dtype=np.float32)
+    color = base * (1 + 0.12 * clouds)[..., None]
     px = SIZE / metres
-    for _ in range(5200):
+    for _ in range(3800):
         y, x = rng.uniform(0, SIZE, 2)
-        r = px * rng.uniform(0.002, 0.009)
-        shade = rng.choice([0.55, 0.24, 0.16, 0.45]) * rng.uniform(0.85, 1.1)
-        tint = np.array([1.0, 0.98, 0.95]) if rng.uniform() < 0.6 else np.array([0.95, 0.97, 1.0])
+        r = px * rng.uniform(0.002, 0.008)
+        shade = rng.choice([1.12, 0.9, 1.05, 0.82]) * rng.uniform(0.97, 1.03)
+        tint = np.array([1.0, 0.99, 0.97]) if rng.uniform() < 0.6 else np.array([0.98, 0.99, 1.0])
         lo, hi = int(np.floor(y - r)), int(np.ceil(y + r)) + 1
         le, ri = int(np.floor(x - r)), int(np.ceil(x + r)) + 1
         ys, xs = np.arange(lo, hi), np.arange(le, ri)
         d = np.hypot(ys[:, None] - y, xs[None, :] - x) / r
         stone = np.clip((1.0 - d) * 3.0, 0, 1)
         block = np.ix_(ys % SIZE, xs % SIZE)
-        color[block] = color[block] * (1 - stone[..., None]) + shade * tint * stone[..., None]
-        height[block] = np.maximum(height[block], stone * 0.2)
+        color[block] = color[block] * (1 - stone[..., None]) + (base * shade * tint) * stone[..., None]
     save(to_srgb(color), out / "polished_concrete_color.jpg")
-    save(normals_of(height + 0.01 * clouds, 2.0), out / "polished_concrete_normal.jpg")
-    rough = 0.26 + 0.05 * clouds
-    save(packed(rough, 0.26, np.full_like(rough, 1.0), 0.0), out / "polished_concrete_rough_ao.jpg")
+    save(normals_of(0.004 * clouds, 2.0), out / "polished_concrete_normal.jpg")
+    rough = 0.16 + 0.04 * clouds
+    save(packed(rough, 0.16, np.full_like(rough, 1.0), 0.0), out / "polished_concrete_rough_ao.jpg")
 
 
 def main() -> None:
