@@ -481,11 +481,12 @@ fn a_shed_roof_has_a_gutter_on_its_low_eave_and_fascia_up_its_rakes() {
     let mut world = World::new();
     let (plan, roof) = house(&mut world, "Shed", &[]);
     // One run of eaves along the low side (the first longest wall, y = 0):
-    // its fascia, gutter and two downspouts, low.
+    // its fascia, gutter and a downspout at its far end (Automatic: one
+    // drains a run this short), low.
     let gutters = blocks(&world, plan, roof, "Gutter");
     assert_eq!(gutters.len(), 1);
     assert!(gutters[0].center.z < 0.0, "{}", gutters[0].center);
-    assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 2);
+    assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 1);
     assert!(!blocks(&world, plan, roof, "Fascia").is_empty());
     // A board up each rake and along the high side, in one piece, over
     // the high wall's top.
