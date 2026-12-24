@@ -3833,6 +3833,9 @@ impl ClassName {
                 // wide. A material file drawn on it instead, "" for none.
                 ("Surface", enum_item("TerrainPathSurface", "None")),
                 ("SurfaceMaterialVariant", Value::String(String::new())),
+                // On, it's a roundabout's ring: traffic coming in gives
+                // way to it at a dashed line, whatever their sizes.
+                ("Roundabout", Value::Bool(false)),
                 // Paint down the middle (None, Dashed, Solid or
                 // DoubleSolid) in CenterLineColor, white lines between
                 // lanes going the same way (LanesEachWay), and solid white

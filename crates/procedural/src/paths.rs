@@ -78,6 +78,9 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// A roundabout's ring (`Roundabout`): every road meeting it gives
+    /// way to it ([`junctions`](crate::junctions)) at a dashed line.
+    pub roundabout: bool,
     /// Units of planting strip between the curb (or the edge) and the
     /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
     /// only with a sidewalk.
@@ -284,6 +287,7 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            roundabout: on("Roundabout"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
