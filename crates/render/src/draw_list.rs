@@ -3613,6 +3613,10 @@ pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
 pub struct GrassField {
     /// The same for the same layer from frame to frame.
     pub id: u64,
+    /// The [`TerrainLayers::id`] of the terrain it grows in, whose ground
+    /// takes on the grass's colour where the grass thins out with distance
+    /// (`under_grass` in terrain.wgsl). 0 for none.
+    pub terrain: u64,
     pub ground: Arc<GrassGround>,
     pub look: GrassLook,
 }
