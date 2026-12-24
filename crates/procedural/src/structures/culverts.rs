@@ -99,6 +99,12 @@ impl Culvert {
         self.head() * f64::from(SKIRT_RUN)
     }
 
+    /// Units out from the road's line Apply reaches to lower its aprons:
+    /// past the farther apron's far edge.
+    pub(crate) fn reach(&self) -> f64 {
+        self.ends[0].max(self.ends[1]) + self.apron_long() + 1.0
+    }
+
     /// The `side`'s (0 right, 1 left) headwall face's middle on the
     /// apron, its way out, and the way across the box.
     fn mouth(&self, side: usize) -> (DVec3, DVec3, DVec3) {

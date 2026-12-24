@@ -795,6 +795,12 @@ pub fn apply_line_held(
     } else {
         reach
     };
+    // Out to each culvert's aprons, which can lie past the slopes' reach
+    // once an earlier Apply has filled under the road.
+    let reach = culverts
+        .iter()
+        .map(|c| c.reach() as f32)
+        .fold(reach, f32::max);
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
     };

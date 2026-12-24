@@ -476,17 +476,53 @@ fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
         holed.iter().all(|&(x, z)| x.abs() < 8.0 && z.abs() > 8.0),
         "{holed:?}"
     );
-    // The ground on each apron lowered under its top.
-    let apron = named(&after, "CulvertAprons");
+    aprons_are_clear(&world, land, &after);
+    // Applying again changes nothing more.
+    assert_eq!(apply(&mut world, path), 0);
+}
+
+/// Checks that the ground on `pieces`' far apron is under its top, all
+/// the way from the headwall out, not only where the stream's own bed
+/// was low already.
+fn aprons_are_clear(world: &World, land: InstanceId, pieces: &[Piece]) {
+    let data = world.terrain(land).unwrap();
+    let apron = named(pieces, "CulvertAprons");
     let top = points(apron).map(|p| p.y).fold(f64::MIN, f64::max);
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
     let far = points(apron)
         .map(|p| p.z)
         .fold(0.0_f64, |a, z| if z.abs() > a.abs() { z } else { a });
-    let on_apron =
-        crate::paths::solid_ground_y(&placement, &data, 0.0, (far * 0.9) as f32).unwrap();
-    assert!(f64::from(on_apron) < top, "{on_apron} {top}");
-    // Applying again changes nothing more.
+    let near = points(apron)
+        .map(|p| p.z.abs())
+        .fold(f64::MAX, f64::min)
+        .copysign(far);
+    for t in [0.1, 0.3, 0.6, 0.9] {
+        let z = near + (far - near) * t;
+        let on_apron = crate::paths::solid_ground_y(&placement, data, 0.0, z as f32).unwrap();
+        assert!(f64::from(on_apron) < top, "{t}: {on_apron} {top}");
+    }
+}
+
+#[test]
+fn culverts_turned_on_after_a_first_apply_still_clear_their_aprons() {
+    let mut world = World::new();
+    let land = terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "None"),
+    );
+    assert!(apply(&mut world, path) > 0);
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "Box"),
+    );
+    assert!(apply(&mut world, path) > 0);
+    aprons_are_clear(&world, land, &structure(&world, path));
     assert_eq!(apply(&mut world, path), 0);
 }
 
