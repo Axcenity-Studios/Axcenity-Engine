@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Make a new stylesheet for the game's Screens and open it.": "Ein neues Stylesheet für die Screens des Spiels anlegen und öffnen.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Ein .css-Stylesheet öffnen, das die Screens des Spiels gestaltet, um es neben der Szene zu bearbeiten."
+  },
+  "es": {
+    "Make a new stylesheet for the game's Screens and open it.": "Crear una hoja de estilos nueva para las Screens del juego y abrirla.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Abrir una hoja de estilos .css que da estilo a las Screens del juego, para editarla junto a la escena."
+  },
+  "fr": {
+    "Make a new stylesheet for the game's Screens and open it.": "Créer une nouvelle feuille de style pour les Screens du jeu et l'ouvrir.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Ouvrir une feuille de style .css qui met en forme les Screens du jeu, pour la modifier à côté de la scène."
+  },
+  "it": {
+    "Make a new stylesheet for the game's Screens and open it.": "Crea un nuovo foglio di stile per le Screens del gioco e aprilo.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Apri un foglio di stile .css che dà lo stile alle Screens del gioco, per modificarlo accanto alla scena."
+  },
+  "ja": {
+    "Make a new stylesheet for the game's Screens and open it.": "ゲームの Screen 用の新しいスタイルシートを作って開きます。",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "ゲームの Screen のスタイルを決める .css スタイルシートを開き、シーンの横で編集します。"
+  },
+  "ko": {
+    "Make a new stylesheet for the game's Screens and open it.": "게임의 Screen용 새 스타일시트를 만들어 엽니다.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "게임의 Screen 스타일을 정하는 .css 스타일시트를 열어 씬 옆에서 편집합니다."
+  },
+  "pl": {
+    "Make a new stylesheet for the game's Screens and open it.": "Utwórz nowy arkusz stylów dla ekranów (Screens) gry i otwórz go.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Otwórz arkusz stylów .css, który nadaje wygląd ekranom (Screens) gry, aby edytować go obok sceny."
+  },
+  "pt-BR": {
+    "Make a new stylesheet for the game's Screens and open it.": "Criar uma nova folha de estilos para as Screens do jogo e abri-la.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Abrir uma folha de estilos .css que estiliza as Screens do jogo, para editá-la ao lado da cena."
+  },
+  "ru": {
+    "Make a new stylesheet for the game's Screens and open it.": "Создать новую таблицу стилей для экранов (Screens) игры и открыть её.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Открыть таблицу стилей .css, которая оформляет экраны (Screens) игры, чтобы редактировать её рядом со сценой."
+  },
+  "tr": {
+    "Make a new stylesheet for the game's Screens and open it.": "Oyunun Screen'leri için yeni bir stil sayfası oluştur ve aç.",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "Oyunun Screen'lerine stil veren bir .css stil sayfasını sahnenin yanında düzenlemek için aç."
+  },
+  "zh-Hans": {
+    "Make a new stylesheet for the game's Screens and open it.": "为游戏的 Screen 新建一个样式表并打开。",
+    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.": "打开为游戏 Screen 设置样式的 .css 样式表，在场景旁编辑。"
+  }
+}

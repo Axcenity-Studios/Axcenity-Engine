@@ -895,11 +895,11 @@ fn mesh_part_draw_items(
             model.primitives.iter().zip(&mut items[first..]).enumerate()
         {
             let end = start + primitive.positions.len();
-            let tangents = crate::garment_cloth::posed_tangents(posed.map(|p| &**p), model, index);
+            let skinned = crate::garment_cloth::posed_primitive(posed.map(|p| &**p), model, index);
             let mesh = crate::garment_cloth::mesh(
                 primitive,
                 &shape.points[start..end],
-                tangents,
+                skinned,
                 transform,
             );
             item.shape = Shape::Mesh(Arc::new(crate::ropes::RopeMesh {

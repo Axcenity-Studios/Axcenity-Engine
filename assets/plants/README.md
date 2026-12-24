@@ -6,14 +6,16 @@ The small plants and ground cover the Terrain Studio's biomes scatter (`crates/e
 
 ```
 pip install bpy pillow
-python3 -I assets/plants/bake.py --fetch <empty download folder>
+python3 -I assets/plants/bake.py --fetch <empty download folder> [model ...]
 ```
 
-Each is one glTF binary with its maps inside (a PNG colour map with the cut-out in its alpha, glTF `MASK`; an OpenGL normal map; an ORM map), at real size in engine units (1 unit = 0.35 m), Y up, its foot at the origin. Colours are graded in linear light to a shaded plant's measured albedo (a fern about sRGB 70, 92, 38), far darker than a backlit scan. Each has two simpler copies, `<Name>_LOD1` and `<Name>_LOD2`, with fewer cards; the engine makes its far cards copy from the last ([docs/rendering/models.md](../../docs/rendering/models.md)).
+Names after the folder (`Fern`, `Duckweed`…) write only those models.
+
+Each is one glTF binary with its maps inside (a PNG colour map with the cut-out in its alpha, glTF `MASK`; an OpenGL normal map; an ORM map), at real size in engine units (1 unit = 0.35 m), Y up, its foot at the origin. Colours are graded in linear light to a shaded plant's measured albedo (a fern about sRGB 62, 82, 36), far darker than a backlit scan. Each has two simpler copies, `<Name>_LOD1` and `<Name>_LOD2`, with fewer cards; the engine makes its far cards copy from the last ([docs/rendering/models.md](../../docs/rendering/models.md)).
 
 | File | What | Size | Triangles (full, LOD1, LOD2) | Made from |
 |---|---|---|---|---|
-| `Fern.glb` | A fern's crown of 24 arching fronds, inner ones shorter and more upright | 0.8 m fronds | 768, 192, 96 | Poly Haven [Fern 02](https://polyhaven.com/a/fern_02)'s frond photographs (Rob Tuytel, Rico Cilliers) |
+| `Fern.glb` | A fern's crown of 24 arching fronds, inner ones shorter and more upright; one of the five frond pictures yellowing, one deeper green, all darker towards their foot (`FROND_LOOKS`) | 0.8 m fronds | 768, 192, 96 | Poly Haven [Fern 02](https://polyhaven.com/a/fern_02)'s frond photographs (Rob Tuytel, Rico Cilliers) |
 | `FernSmall.glb` | A young fern, 16 fronds | 0.45 m fronds | 512, 128, 48 | the same |
 | `WoodSorrel.glb` | A clump of 11 wood sorrel plants, some in flower | 22 cm across | 1,836, 491, 282 | Poly Haven [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) (Rico Cilliers) |
 | `OakSeedling.glb` | A thin oak stem with six young leaves on its top half | 22 cm tall | 64, 44, 28 | ambientCG [LeafSet016](https://ambientcg.com/a/LeafSet016) (young oak leaves) |

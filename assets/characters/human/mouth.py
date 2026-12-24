@@ -43,12 +43,12 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_mouth"
-VERSION = 1
+VERSION = 2
 #: The enamel's colour: what its lightest painted texels become (sRGB).
 ENAMEL = np.array([236.0, 226.0, 206.0])
 #: How far behind the front teeth a texel is darkest (metres), and how
 #: dark it is there (its share of the light kept).
-DEPTH, DARKEST = 0.045, 0.32
+DEPTH, DARKEST = 0.05, 0.55
 #: The size the depth is drawn at before it is laid over the map.
 DRAWN = 512
 
@@ -147,6 +147,11 @@ def main():
     if done == VERSION:
         print(f"{PARTS} already has mouth version {VERSION}")
         return
+    if done:
+        # Its maps are already painted: painting them again would darken
+        # them twice. Version 2 (2026-12-24) left more light in the back of
+        # the mouth (Paul: no dark hollow gaps).
+        raise SystemExit(f"{PARTS} has mouth version {done}: build it again, then run this")
     teeth = next(m for m in model.json["meshes"] if m.get("name") == "Teeth")
     front = float(read(model, teeth["primitives"][0]["attributes"]["POSITION"])[:, 2].max())
     writer = Writer(model)

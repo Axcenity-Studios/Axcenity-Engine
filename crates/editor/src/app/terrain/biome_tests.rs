@@ -278,23 +278,24 @@ fn write_biome_project() {
     std::fs::create_dir_all(&parent).unwrap();
     let folder = axcenity_project::create_project(&parent, &name).unwrap();
     let mut app = EditorApp::new(Some(&folder));
-    // Dunes are a landscape's shape, not the biome's: their project is
-    // generated dunes (the Desert world preset's), 120 units tall, so
-    // they rise some 5 m.
+    // Dunes are a landscape's shape, not the biome's: their project is the
+    // Desert world preset's, its generated dunes (on 800 units, so several
+    // rise one behind another, 120 tall) with its layers and biome.
     let dunes = name == "Desert Dunes";
+    let (size, samples) = if dunes { (800.0, 401) } else { (160.0, 81) };
     app.terrain_action(TerrainAction::Create {
-        width: 160.0,
-        length: 160.0,
+        width: size,
+        length: size,
         height: if dunes { 120.0 } else { 16.0 },
-        samples: 81,
+        samples,
     });
     let terrain = app.terrain.target.unwrap();
     if dunes {
         use axcenity_terrain::generate::{Preset, Target, generate};
         let target = Target {
-            size_x: 81,
-            size_z: 81,
-            world_size: Vec2::splat(160.0),
+            size_x: samples,
+            size_z: samples,
+            world_size: Vec2::splat(size),
         };
         let control = axcenity_terrain::job::JobControl::new();
         let heights = generate(&Preset::DesertDunes.settings(), target, &control)
@@ -304,14 +305,25 @@ fn write_biome_project() {
         let all = data.bounds();
         data.heights_mut_in(all).copy_from_slice(&heights);
     }
-    // Over the whole terrain from the start, so a swamp digs its pools
-    // everywhere it covers.
-    app.terrain_action(TerrainAction::AddBiome(BiomePreset {
-        low: 0.0,
-        high: 1.0,
-        moisture: (0.0, 1.0),
-        ..preset
-    }));
+    if dunes {
+        app.refresh_world_presets();
+        let desert = app
+            .world_presets
+            .list
+            .iter()
+            .position(|world| world.name == "Desert")
+            .expect("the Desert world preset");
+        app.terrain_action(TerrainAction::ApplyWorldPreset(desert));
+    } else {
+        // Over the whole terrain from the start, so a swamp digs its pools
+        // everywhere it covers.
+        app.terrain_action(TerrainAction::AddBiome(BiomePreset {
+            low: 0.0,
+            high: 1.0,
+            moisture: (0.0, 1.0),
+            ..preset
+        }));
+    }
     let biome = biomes(&app.world, terrain)[0];
     for (name, value) in [
         ("MinHeight", 0.0),

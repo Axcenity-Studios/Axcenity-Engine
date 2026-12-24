@@ -122,6 +122,11 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
             (0.01, 0.0..=1.0)
         }
         "PlaybackSpeed" => (0.01, 0.01..=20.0),
+        // SoundService's weather sound volumes: 1 as built, 0 off, past 1
+        // only louder, to 4 (`sim::weather_sounds`).
+        "WeatherVolume" | "RainVolume" | "SnowVolume" | "WindVolume" | "ThunderVolume" => {
+            (0.01, 0.0..=4.0)
+        }
         "RollOffMinDistance" | "RollOffMaxDistance" => (1.0, 0.0..=100_000.0),
         "NormalStrength" | "EmissiveStrength" | "TextSize" => (0.01, 0.0..=f64::INFINITY),
         "DesignWidth" | "DesignHeight" => (1.0, 1.0..=10_000.0),
@@ -213,6 +218,92 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         }
         (ClassName::DepthOfFieldEffect, "BladeRotation") => rule([0.0, 360.0], "°", Linear),
         (ClassName::Clouds, "Speed") => rule([0.0, 500.0], "units/s", Log),
+        // A Weathering: shares from 0 to 1, and how high damp climbs.
+        (ClassName::Weathering, "Age" | "Moss" | "Damp" | "Rust" | "PeelingPaint" | "Grime") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::Weathering, "DampHeight") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::OutlineEffect, "Thickness") => rule([0.0, 10.0], "px", Linear),
+        // A Season's time of year and the plants' look, 0 to 1.
+        (
+            ClassName::Season,
+            "Progress" | "Strength" | "LeafColor" | "LeafFall" | "Dryness" | "Freshness"
+            | "LeafLitter" | "LitterFreshness" | "FallingLeaves",
+        ) => rule([0.0, 1.0], "", Linear),
+        // A Climate: days, degrees Celsius, snow in lengths and shares.
+        (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
+        (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
+        (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
+        (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
+        (ClassName::Climate, "SleetBand") => rule([0.0, 5.0], "°C", Linear),
+        (ClassName::Climate, "LeafTurnTemperature") => rule([-10.0, 30.0], "°C", Linear),
+        (ClassName::Climate, "Temperature") => rule([-40.0, 50.0], "°C", Linear),
+        (ClassName::Climate, "BudBurstWarmth") => rule([0.0, 200.0], "°C·days", Log),
+        (ClassName::Climate, "LapseRate") => rule([0.0, 2.0], "°C", Linear),
+        (ClassName::Climate, "MaxSnowDepth" | "SnowDepth" | "CanopySnowDepth") => ScrubRule {
+            length: true,
+            ..rule([0.0, 2.0], "", Linear)
+        },
+        (ClassName::Climate, "MeltRate") => rule([0.0, 0.1], "", Log),
+        (ClassName::Climate, "SunMelt") => rule([0.0, 5.0], "×", Linear),
+        (
+            ClassName::Climate,
+            "SnowfallRate" | "StormVariance" | "CanopyMelt" | "DryingRate" | "LeafTurnRate"
+            | "LeafFallRate" | "LitterDecay" | "SeasonProgress" | "LeafColor" | "LeafFall"
+            | "LeafLitter",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::ClimateSeason, "Length") => rule([0.0, 365.0], "", Log),
+        (ClassName::ClimateSeason, "PrecipitationChance") => rule([0.0, 1.0], "", Linear),
+        // A lamp: how bright, how far and how wide.
+        (class, "Brightness") if class.is_light() => rule([0.0, 10.0], "", Linear),
+        (class, "Lumens") if class.is_light() => rule([0.0, 100_000.0], "lm", Log),
+        (class, "Range") if class.is_light() => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::SpotLight, "Angle") => rule([0.0, 180.0], "°", Linear),
+        (ClassName::RectLight, "Width" | "Height") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (class, "ShadowStart" | "SourceRadius") if class.is_light() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::Sound, "TimePosition") => rule([0.0, 3_600.0], "s", Log),
+        // The world's pull, its decal cap, and how far parts blend into
+        // the ground.
+        (ClassName::Workspace, "Gravity") => rule([0.0, 1_000.0], "units/s²", Log),
+        (ClassName::Workspace, "MaxSpawnedDecals") => rule([0.0, 10_000.0], "", Log),
+        (class, "TerrainBlend") if class.is_base_part() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        // The SoundService's volumes, 0 to 1.
+        (
+            ClassName::SoundService,
+            "FootstepVolume" | "WeatherVolume" | "RainVolume" | "SnowVolume" | "ThunderVolume"
+            | "WindVolume",
+        ) => rule([0.0, 1.0], "", Linear),
+        // A probe's spacing and the band it fades in over.
+        (ClassName::LightProbeVolume | ClassName::ReflectionProbe, "Spacing" | "BlendDistance") => {
+            ScrubRule {
+                length: true,
+                ..rule([0.0, 100.0], "", Log)
+            }
+        }
+        (ClassName::GearConstraint, "Ratio") => rule([-10.0, 10.0], "", Linear),
+        // The lens effects' last plain numbers.
+        (ClassName::VignetteEffect, "Size") => rule([0.0, 1.0], "", Linear),
+        (ClassName::FilmGrainEffect, "Size") => rule([0.0, 8.0], "px", Linear),
+        (ClassName::MotionBlurEffect, "CameraBlur") => rule([0.0, 1.0], "", Linear),
+        (ClassName::SunRaysEffect, "Spread") | (ClassName::LensFlareEffect, "Dirt") => {
+            rule([0.0, 1.0], "", Linear)
+        }
         _ => return None,
     })
 }
@@ -237,7 +328,47 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
             label: "Change EV Range",
             rule: rule([-8.0, 8.0], "EV", Linear),
         },
+        // A ClimateSeason's daily low and high, its storms' and dry
+        // spells' shortest and longest, and its storms' strength.
+        (ClassName::ClimateSeason, "MinTemperature") => RangePair {
+            high: "MaxTemperature",
+            label: "Change Temperature",
+            rule: rule([-30.0, 45.0], "°C", Linear),
+        },
+        (ClassName::ClimateSeason, "StormMinHours") => RangePair {
+            high: "StormMaxHours",
+            label: "Change Storm Length",
+            rule: rule([0.0, 72.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "DrySpellMinHours") => RangePair {
+            high: "DrySpellMaxHours",
+            label: "Change Dry Spell",
+            rule: rule([0.0, 240.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "IntensityMin") => RangePair {
+            high: "IntensityMax",
+            label: "Change Storm Strength",
+            rule: rule([0.0, 1.0], "", Linear),
+        },
         // Where distance fog begins and where it hides everything.
+        // How near the world streams in for sure, and how far it aims to.
+        (ClassName::Workspace, "StreamingMinRadius") => RangePair {
+            high: "StreamingTargetRadius",
+            label: "Change Streaming Radius",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 100_000.0], "", Log)
+            },
+        },
+        // Where a placed sound starts to fade and where it's silent.
+        (ClassName::Sound, "RollOffMinDistance") => RangePair {
+            high: "RollOffMaxDistance",
+            label: "Change Fade Distance",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 10_000.0], "", Log)
+            },
+        },
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
             high: if class == ClassName::Lighting {
                 "FogEnd"
@@ -259,7 +390,14 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
 pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
     matches!(
         (class, name),
-        (ClassName::Lighting, "MaxExposure" | "FogEnd") | (ClassName::FogEffect, "End")
+        (ClassName::Lighting, "MaxExposure" | "FogEnd")
+            | (ClassName::FogEffect, "End")
+            | (
+                ClassName::ClimateSeason,
+                "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
+            )
+            | (ClassName::Sound, "RollOffMaxDistance")
+            | (ClassName::Workspace, "StreamingTargetRadius")
     )
 }
 
@@ -496,6 +634,29 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 .suffix("°")
                 .max_decimals(1);
             math_box(ui, 0, drag, current).then_some(Value::Number(number))
+        }
+        // Limited at both ends: a scrub box (by orders of size over a wide
+        // range from 0, such as a design width of 1 to 10,000).
+        Value::Number(mut number)
+            if !length
+                && let Some((_, range)) = number_limits(name)
+                && range.end().is_finite() =>
+        {
+            let (low, high) = (*range.start(), *range.end());
+            let scale = if low >= 0.0 && high - low > 100.0 {
+                numeric::Scale::Log
+            } else {
+                numeric::Scale::Linear
+            };
+            let spec = numeric::Scrub {
+                range: [low as f32, high as f32],
+                unit: "",
+                default: None,
+                scale,
+            };
+            numeric::scrub_with(ui, name, &mut number, &spec)
+                .changed()
+                .then_some(Value::Number(number))
         }
         Value::Number(mut number) => {
             let current = number;
