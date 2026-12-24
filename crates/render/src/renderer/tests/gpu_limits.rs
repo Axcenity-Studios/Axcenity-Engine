@@ -88,6 +88,18 @@ fn shaders() -> Vec<(&'static str, String)> {
         .map(|(label, source)| (label, source.to_owned()))
         .collect();
     shaders.push((
+        "cluster culling",
+        include_str!("../../cluster_culling.wgsl").to_owned(),
+    ));
+    shaders.push((
+        "depth pyramid",
+        include_str!("../../depth_pyramid.wgsl").to_owned(),
+    ));
+    shaders.push((
+        "headset panel",
+        include_str!("../../eye_panel.wgsl").to_owned(),
+    ));
+    shaders.push((
         "auto focus",
         include_str!("../../auto_focus.wgsl").to_owned(),
     ));
