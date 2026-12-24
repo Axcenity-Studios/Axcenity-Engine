@@ -35,8 +35,11 @@ const SETTS: [Color32; 3] = [
 ];
 const GRAVEL: Color32 = Color32::from_rgb(166, 156, 140);
 const GRAVEL_DARK: Color32 = Color32::from_rgb(124, 116, 104);
-const DIRT: Color32 = Color32::from_rgb(150, 114, 78);
-const DIRT_WORN: Color32 = Color32::from_rgb(122, 90, 60);
+/// The trodden earth edging a dirt or gravel band, so it stands out from
+/// the grass at a glance.
+const RIM: Color32 = Color32::from_rgb(92, 70, 46);
+const DIRT: Color32 = Color32::from_rgb(196, 154, 102);
+const DIRT_WORN: Color32 = Color32::from_rgb(148, 104, 64);
 const BOARDS: [Color32; 3] = [
     Color32::from_rgb(176, 136, 94),
     Color32::from_rgb(160, 122, 84),
@@ -170,6 +173,8 @@ pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: PathPreset) {
         } else {
             (GRAVEL, GRAVEL_DARK)
         };
+        scene.layer = 0.9;
+        ragged_band(&mut scene, half + 0.6, 0.7, 0.02, RIM, 11);
         scene.layer = 1.0;
         ragged_band(&mut scene, half, 0.7, 0.03, color, 11);
         if number("Dip") > 0.0 {

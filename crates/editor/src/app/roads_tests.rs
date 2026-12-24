@@ -854,6 +854,9 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
 /// The Roads tab at its narrowest and usual widths, for a street and a
 /// boardwalk, and its cards beside the Floor Plan panel's (look at them
 /// with `AXCENITY_SNAPSHOTS` set).
+/// A card picture for the preview sheet.
+type Picture = Box<dyn Fn(&egui::Painter, egui::Rect)>;
+
 #[test]
 fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
     let (mut app, _terrain) = sloped_ground();
@@ -890,7 +893,7 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
         let width = super::option_pictures::CARD_WIDTH;
         crate::snapshot::snapshot(
             &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
-            egui::vec2(560.0, 820.0),
+            egui::vec2(560.0, 900.0),
             vec![Vec::new(); 3],
             |ui| {
                 ui.ctx().set_pixels_per_point(2.0);
@@ -921,7 +924,7 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
                             super::option_pictures::card(
                                 ui,
                                 kind == PathPreset::Street,
-                                super::road_preset_label(kind),
+                                super::road_panel::kind_card_name(kind),
                                 egui::vec2(84.0, 58.0),
                                 96.0,
                                 |painter, rect, _| {
@@ -931,59 +934,134 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
-                        for barrier in [
-                            Barrier::None,
-                            Barrier::Guardrail,
-                            Barrier::ThrieBeam,
-                            Barrier::ConcreteBarrier,
-                            Barrier::FShape,
-                            Barrier::ConstantSlope,
-                            Barrier::Cable,
-                            Barrier::WaterFilled,
-                        ] {
+                        let roadside: Vec<(&str, Picture)> = vec![
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::None)
+                                }),
+                            ),
+                            (
+                                "Guardrail",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::Guardrail)
+                                }),
+                            ),
+                            (
+                                "Thrie beam",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::ThrieBeam)
+                                }),
+                            ),
+                            (
+                                "Concrete",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(
+                                        p,
+                                        r,
+                                        Barrier::ConcreteBarrier,
+                                    )
+                                }),
+                            ),
+                            (
+                                "Tall F-shape",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::FShape)
+                                }),
+                            ),
+                            (
+                                "Single slope",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::ConstantSlope)
+                                }),
+                            ),
+                            (
+                                "Cable",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::Cable)
+                                }),
+                            ),
+                            (
+                                "Water-filled",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::WaterFilled)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::None)
+                                }),
+                            ),
+                            (
+                                "Tall pole",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::Arm)
+                                }),
+                            ),
+                            (
+                                "Lantern",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::Lantern)
+                                }),
+                            ),
+                            (
+                                "High mast",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::HighMast)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::None)
+                                }),
+                            ),
+                            (
+                                "White",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::WhitePosts)
+                                }),
+                            ),
+                            (
+                                "Yellow",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::YellowPosts)
+                                }),
+                            ),
+                            (
+                                "Snow poles",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::SnowPoles)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::None)
+                                }),
+                            ),
+                            (
+                                "Wood",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::Wood)
+                                }),
+                            ),
+                            (
+                                "Concrete",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::Concrete)
+                                }),
+                            ),
+                        ];
+                        for (name, draw) in &roadside {
                             super::option_pictures::card(
                                 ui,
                                 false,
-                                "",
+                                name,
                                 pictures,
                                 width,
-                                |p, r, _| super::road_pictures::draw_barrier(p, r, barrier),
-                            );
-                        }
-                        for lights in [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast]
-                        {
-                            super::option_pictures::card(
-                                ui,
-                                false,
-                                "",
-                                pictures,
-                                width,
-                                |p, r, _| super::road_pictures::draw_light(p, r, lights),
-                            );
-                        }
-                        for posts in [
-                            Delineators::None,
-                            Delineators::WhitePosts,
-                            Delineators::YellowPosts,
-                            Delineators::SnowPoles,
-                        ] {
-                            super::option_pictures::card(
-                                ui,
-                                false,
-                                "",
-                                pictures,
-                                width,
-                                |p, r, _| super::road_pictures::draw_posts(p, r, posts),
-                            );
-                        }
-                        for poles in [Poles::None, Poles::Wood, Poles::Concrete] {
-                            super::option_pictures::card(
-                                ui,
-                                false,
-                                "",
-                                pictures,
-                                width,
-                                |p, r, _| super::road_pictures::draw_poles(p, r, poles),
+                                |p, r, _| draw(p, r),
                             );
                         }
                     });

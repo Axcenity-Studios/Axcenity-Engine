@@ -577,12 +577,13 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         tr("Click two corners for a grid of streets between them, each its own road."),
         tr("Click the middle, then the ring's size: roads drawn to it give way to it."),
     ];
-    // Wrapping, as the five don't fit across a narrow panel.
-    ui.horizontal_wrapped(|ui| {
-        for ((mode, name), tip) in modes.iter().zip(tips) {
-            ui.selectable_value(&mut draw.mode, *mode, *name).tip(tip);
-        }
-    });
+    // In even rows, as the five don't fit across a narrow panel.
+    let choices: Vec<_> = modes
+        .iter()
+        .zip(tips)
+        .map(|((mode, name), tip)| (*mode, *name, tip))
+        .collect();
+    balanced_choices(ui, &mut draw.mode, &choices);
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(
@@ -656,13 +657,13 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         tr("Over the ground, which Apply leaves alone under it. Roads under it don't join it."),
         tr("Under the ground, which Apply leaves alone over it. Roads over it don't join it."),
     ];
-    // Wrapping, as the four don't fit across a narrow panel.
-    ui.horizontal_wrapped(|ui| {
-        for ((elevation, name), tip) in kinds.iter().zip(tips) {
-            ui.selectable_value(&mut draw.elevation, *elevation, *name)
-                .tip(tip);
-        }
-    });
+    // In even rows, as the four don't fit across a narrow panel.
+    let choices: Vec<_> = kinds
+        .iter()
+        .zip(tips)
+        .map(|((elevation, name), tip)| (*elevation, *name, tip))
+        .collect();
+    balanced_choices(ui, &mut draw.elevation, &choices);
     if draw.elevation == Elevation::Ground {
         return;
     }
@@ -1031,25 +1032,32 @@ fn bike_options(
             The road widens to keep each lane for cars at least 3 m.",
         ),
     );
-    wrapped_in_cell(ui, |ui| {
-        for (kind, name, tip) in [
-            (BikeLane::None, tr("None"), tr("No bike lanes.")),
-            (
-                BikeLane::Painted,
-                tr("Painted"),
-                tr("Behind a solid white line."),
-            ),
-            (
-                BikeLane::Buffered,
-                tr("Buffered"),
-                tr("Behind a striped 600 mm buffer between two lines."),
-            ),
-        ] {
-            ui.selectable_value(&mut options.bike_lanes, kind, name)
-                .tip(tip);
-        }
-    });
-    ui.end_row();
+    let choices = [
+        (BikeLane::None, tr("None"), tr("No bike lanes.")),
+        (
+            BikeLane::Painted,
+            tr("Painted"),
+            tr("Behind a solid white line."),
+        ),
+        (
+            BikeLane::Buffered,
+            tr("Buffered"),
+            tr("Behind a striped 600 mm buffer between two lines."),
+        ),
+    ];
+    // Beside its name when the three fit there, else on one row of their
+    // own under it.
+    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+    if choices_width(ui, &choices) <= room {
+        ui.horizontal(|ui| balanced_choices(ui, &mut options.bike_lanes, &choices));
+        ui.end_row();
+    } else {
+        ui.end_row();
+        full_width_row(ui, |ui| {
+            balanced_choices(ui, &mut options.bike_lanes, &choices)
+        });
+        ui.end_row();
+    }
     if options.bike_lanes == BikeLane::None {
         return;
     }
@@ -1626,6 +1634,89 @@ fn delineator_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
 /// A row of choices in a grid's cell, wrapping at the panel's edge: a
 /// grid's cell can run past it, and one row too wide widens the whole
 /// panel's content, so the cards below would stop wrapping.
+/// How wide a row of `choices` is, buttons and gaps.
+fn choices_width<T>(ui: &egui::Ui, choices: &[(T, &str, &str)]) -> f32 {
+    let widths = choice_widths(ui, choices);
+    widths.iter().sum::<f32>() + ui.spacing().item_spacing.x * (widths.len().max(1) - 1) as f32
+}
+
+fn choice_widths<T>(ui: &egui::Ui, choices: &[(T, &str, &str)]) -> Vec<f32> {
+    choices
+        .iter()
+        .map(|(_, name, _)| {
+            let galley = egui::WidgetText::from(*name).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Button,
+            );
+            galley.size().x + 2.0 * ui.spacing().button_padding.x
+        })
+        .collect()
+}
+
+/// A row of choice buttons, split into rows of about equal length when
+/// they don't fit across (3 and 2, 2 and 2), so none is left alone on a
+/// row of its own.
+fn balanced_choices<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[(T, &str, &str)],
+) {
+    let room = ui
+        .available_width()
+        .min(ui.clip_rect().right() - ui.cursor().left() - 2.0);
+    let widths = choice_widths(ui, choices);
+    let gap = ui.spacing().item_spacing.x;
+    let fits = |per: usize| {
+        widths
+            .chunks(per)
+            .all(|row| row.iter().sum::<f32>() + gap * (row.len() - 1) as f32 <= room)
+    };
+    let count = choices.len().max(1);
+    let per = (1..=count)
+        .map(|rows| count.div_ceil(rows))
+        .find(|&per| fits(per))
+        .unwrap_or(1);
+    ui.vertical(|ui| {
+        for row in choices.chunks(per) {
+            ui.horizontal(|ui| {
+                for (choice, name, tip) in row {
+                    ui.selectable_value(value, *choice, *name).tip(*tip);
+                }
+            });
+        }
+    });
+}
+
+/// A grid row spanning both columns, from the label column's left to the
+/// panel's edge, without widening the label column (its room is taken
+/// as a thin strip, and what's in it is laid in a child over the row).
+fn full_width_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let id = ui.next_auto_id().with("full width row");
+    let tall = ui
+        .data(|data| data.get_temp::<f32>(id))
+        .unwrap_or(ui.spacing().interact_size.y);
+    let top_left = ui.cursor().left_top();
+    let rect = Rect::from_min_max(
+        top_left,
+        egui::pos2(ui.clip_rect().right() - 2.0, top_left.y + tall),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(id)
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    add(&mut child);
+    let used = child.min_rect().height();
+    if (used - tall).abs() > 0.5 {
+        ui.data_mut(|data| data.insert_temp(id, used));
+        ui.ctx().request_repaint();
+    }
+    ui.allocate_space(vec2(1.0, tall));
+}
+
 fn wrapped_in_cell<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     // To the panel's visible edge: a cell's own width is last frame's
     // widest in its column, so it can't be trusted. As tall as it was
@@ -1698,7 +1789,7 @@ fn kind_tile(ui: &mut egui::Ui, kind: PathPreset, on: bool, enabled: bool) -> eg
 
 /// `kind`'s name on its card: short enough to sit inside it with room
 /// either side (its full name is in the tip and the options' heading).
-fn kind_card_name(kind: PathPreset) -> &'static str {
+pub(super) fn kind_card_name(kind: PathPreset) -> &'static str {
     match kind {
         PathPreset::CobblestoneStreet => tr("Cobblestone"),
         _ => super::road_preset_label(kind),
