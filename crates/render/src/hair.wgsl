@@ -167,6 +167,10 @@ fn hair_colour(made: vec3<f32>, along: f32, streak: f32) -> vec3<f32> {
 // From the item's own normal and tangent, not turned to face the camera,
 // so both sides of a card agree which way the root is.
 fn hair_toward_root(in: VertexOut, flow_texel: vec4<f32>) -> vec3<f32> {
+    if is_strand_pixel(in) && dot(in.tangent.xyz, in.tangent.xyz) > 1e-12 {
+        // A strand's own way, root to tip, reversed.
+        return -normalize(in.tangent.xyz);
+    }
     let n = normalize(in.normal);
     let along_u = in.tangent.xyz - n * dot(n, in.tangent.xyz);
     if dot(along_u, along_u) < 1e-12 {
@@ -273,7 +277,11 @@ fn hair_surface(
     flow_texel: vec4<f32>,
 ) -> vec3<f32> {
     // PHONE INSTEAD: return vec3<f32>(0.0);
-    let data = select(HAIR_NO_DATA, data_texel, hair_has_data());
+    var data = select(HAIR_NO_DATA, data_texel, hair_has_data());
+    if is_strand_pixel(in) {
+        // A strand knows how far along it the pixel is and its own value.
+        data = vec4<f32>(in.slab.x, in.slab.z, data.b, data.a);
+    }
     // (Never quite black: the lobes raise it to powers.)
     let colour = max(hair_colour(shaded.base_color, data.r, data.b), vec3<f32>(1e-4));
     let t = hair_toward_root(in, flow_texel);
@@ -338,6 +346,18 @@ fn hair_surface(
 // by the atlas's per-strand value so crossing cards don't cut alike), so
 // TAA averages a card's soft edges and thin strands into their coverage.
 fn hair_cut_threshold(in: VertexOut, cutoff: f32, strand: f32) -> f32 {
+    if is_strand_pixel(in) {
+        // A strand's pixel is kept by the share it covers (its opacity):
+        // hashed over the whole of 0 to 1 under TAA, so the kept share
+        // averages to it; without TAA drawn whole (MSAA's alpha to
+        // coverage grades it instead, `fs_depth_coverage`).
+        if frame.noise.y == 0.0 {
+            return 1e-4;
+        }
+        let layer = floor(in.slab.z * 16.0) * 0.618034;
+        return clamp(fract(pixel_noise(in.clip_position.xy) + 0.618034 * frame.noise.x + layer),
+            0.002, 0.998);
+    }
     if maps.shading.x != SHADING_HAIR || frame.noise.y == 0.0 || cutoff <= 0.0 {
         return cutoff;
     }
@@ -354,4 +374,98 @@ fn hair_cut_threshold(in: VertexOut, cutoff: f32, strand: f32) -> f32 {
     // cut the next swings by a tenth of its brightness), and real atlases
     // are whole or clear but at their strands' edges.
     return clamp(cutoff + HAIR_HASH_BAND * (noise - 0.5), 0.002, 0.998);
+}
+
+// Hair strands (assets' model/groom.rs, docs/rendering/hair.md,
+// "Strands"). A strand is a ribbon of two corners a point, both at the
+// strand's middle: a strand corner's tangent `w` is `STRAND_CODE` or more
+// across (its sign the ribbon's side, and its width and how far along the
+// strand it is packed in, `strand_code` in groom.rs). The vertex shaders
+// spread a point's two corners across the strand as the camera sees it
+// (`strand_spread`), never narrower than `STRAND_LEAST_PIXELS`: drawn
+// that wide, a strand of a tenth of a millimetre a metre off covers a
+// share of its pixels, its coverage, which its pixels take as their
+// opacity (hashed under TAA, `hair_cut_threshold`; alpha to coverage
+// under MSAA). So a strand is never lost between pixels, and many far
+// strands add up to the hair's real density.
+// Must match `STRAND_CODE` in groom.rs.
+const STRAND_CODE: f32 = 2.0;
+const STRAND_WIDTH_STEPS: f32 = 1.0e6;
+// A whole pixel: any narrower and a strand lying between two pixels'
+// middles covers neither (without TAA's jitter, it's never drawn).
+const STRAND_LEAST_PIXELS: f32 = 1.0;
+// A strand pixel's `VertexOut::tangent.w` (others' are 1 or -1).
+const STRAND_MARK: f32 = 2.0;
+// Shadow maps are taken to be this many texels across when a strand is
+// spread in one (`vs_shadow_cut_out`): the smallest the renderer makes.
+// A bigger map only gets strands a little wider and fainter than they
+// need be, which its filter averages the same.
+const STRAND_SHADOW_TEXELS: f32 = 2048.0;
+// How much darker or lighter one strand is than the next.
+const STRAND_SHADE_SPREAD: f32 = 0.2;
+
+// The side a pixel is seen from (1 the front): always the front for a
+// strand, a ribbon turned to the camera whose corners' order says nothing.
+fn pixel_facing(in: VertexOut, front: bool) -> f32 {
+    return select(select(-1.0, 1.0, front), 1.0, is_strand_pixel(in));
+}
+
+// Whether a corner's tangent `w` is a strand's.
+fn is_strand_corner(w: f32) -> bool {
+    return abs(w) >= 1.5;
+}
+
+// Whether a hair pixel is a strand's (`VertexOut::tangent` may be turned
+// by the side it's seen from, so only its size counts).
+fn is_strand_pixel(in: VertexOut) -> bool {
+    return abs(in.tangent.w) >= 1.5;
+}
+
+// A strand corner's width (a share of its model's height) and how far
+// along the strand it is (0 at the root, under 1 at the tip), from its
+// tangent `w`.
+fn strand_parts(w: f32) -> vec2<f32> {
+    let rest = abs(w) - STRAND_CODE;
+    let steps = floor(rest * 0.5);
+    return vec2<f32>(steps / STRAND_WIDTH_STEPS, rest - 2.0 * steps);
+}
+
+// A strand corner at `clip` (as `view_proj` places its point), on `side`
+// (-1 or 1) of a strand running `along` (in the world) and `width` wide
+// (in the world): how far to move it in clip space (xy), and the share of
+// what's drawn the strand covers (z). `pixels` is the target's size.
+// Every pass that draws a strand must spread it with this, from the same
+// values, so their depths agree (`@invariant`).
+fn strand_spread(clip: vec4<f32>, along: vec3<f32>, width: f32, side: f32,
+    view_proj: mat4x4<f32>, pixels: vec2<f32>) -> vec3<f32> {
+    let along_clip = view_proj * vec4<f32>(along, 0.0);
+    // Which way the strand runs on screen, in pixels.
+    var on_screen = (along_clip.xy * clip.w - clip.xy * along_clip.w) * pixels;
+    if dot(on_screen, on_screen) < 1e-20 {
+        on_screen = vec2<f32>(0.0, 1.0);
+    }
+    let across = normalize(vec2<f32>(-on_screen.y, on_screen.x));
+    // Pixels a unit across at this depth: the projection's scale (the
+    // length of its second row, whatever way the camera turns) over the
+    // depth, half the height being one unit of clip space.
+    let scale = length(vec3<f32>(view_proj[0].y, view_proj[1].y, view_proj[2].y));
+    let per_unit = scale * 0.5 * pixels.y / max(abs(clip.w), 1e-6);
+    let real = width * per_unit;
+    let drawn = max(real, STRAND_LEAST_PIXELS);
+    // Half the drawn width each side: pixels to clip space is 2 / pixels.
+    let offset = across * side * drawn / pixels * clip.w;
+    return vec3<f32>(offset, real / drawn);
+}
+
+// A strand's own value from 0 to 1, the same at all its corners (they
+// share their root's texture coordinates, which `attach` in groom.rs
+// nudges apart from strand to strand).
+fn strand_value(uv: vec2<f32>) -> f32 {
+    var h = (bitcast<u32>(uv.x) * 0x9e3779b9u) ^ (bitcast<u32>(uv.y) * 0x85ebca6bu);
+    h ^= h >> 16u;
+    h *= 0x7feb352du;
+    h ^= h >> 15u;
+    h *= 0x846ca68bu;
+    h ^= h >> 16u;
+    return f32(h >> 8u) / 16777216.0;
 }

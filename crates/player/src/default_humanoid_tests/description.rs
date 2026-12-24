@@ -20,7 +20,7 @@ const PARTS: &str = "assets/characters/human/HumanParts.glb";
 const HAIR: &str = "makehuman/hair-short02";
 const BOB: &str = "makehuman/hair-bob02";
 const SHIRT: &str = "makehuman/crude-male-shirt";
-const SUIT: &str = "makehuman/male-casualsuit01";
+const SUIT: &str = "makehuman/male-casualsuit01-shirt";
 const TROUSERS: &str = "makehuman/cargo-pants";
 const SHOES: &str = "makehuman/shoes01";
 const OTHER_SHOES: &str = "makehuman/shoes04";
@@ -268,7 +268,7 @@ fn a_described_character_has_no_simpler_copies_to_be_drawn_from_far_away() {
     let dressed = described(&[], &[SUIT, SHOES, HAIR]);
     apply_description(&mut game.world, &game.assets, character, &dressed).unwrap();
     game.frames(2, MoveInput::default());
-    let worn = [PARTS, "MaleCasualsuit01", "Shoes01", "HairShort02"];
+    let worn = [PARTS, "MaleCasualsuit01Shirt", "Shoes01", "HairShort02"];
     let mut seen = Vec::new();
     for (name, mesh) in mesh_ids(&game) {
         if !worn.iter().any(|part| mesh.contains(part)) {
@@ -303,10 +303,10 @@ fn applied_parts_wear_the_bodys_identity_live_and_follow_its_live_shapes() {
     apply_description(&mut game.world, &game.assets, character, &plain).unwrap();
     let jacket = game
         .world
-        .find_first_child(body, "MaleCasualsuit01")
+        .find_first_child(body, "MaleCasualsuit01Shirt")
         .unwrap();
-    let jacket_mesh = "assets/characters/human/wardrobe/male_casualsuit01/MaleCasualsuit01.glb\
-                       #AxcenityHuman/MaleCasualsuit01"
+    let jacket_mesh = "assets/characters/human/wardrobe/male-casualsuit01-shirt/\
+                       MaleCasualsuit01Shirt.glb#AxcenityHuman/MaleCasualsuit01Shirt"
         .to_owned();
     assert_eq!(mesh_id(&game, jacket), jacket_mesh);
     game.frames(3, MoveInput::default());
@@ -966,4 +966,66 @@ fn the_human_bases_skin_is_a_colour_map_on_the_body_that_follows_its_sliders() {
     assert_eq!(drawn.len(), 4, "each skin is its own texture");
     // Back to the first: the same file, read once.
     assert_eq!(skin(&mut game, &[]).1, young_male);
+}
+
+/// Paul, 2026-12-23: "the ripples and clothing need to act reactively to
+/// the characters movements", on all clothing. A worn top or bottom gets
+/// a ClothSimulation (`Cloth`), so it folds and swings; shoes, hats and
+/// hair don't. One the game has turned off stays off when the character
+/// is dressed again.
+#[test]
+fn a_characters_tops_and_bottoms_move_as_cloth() {
+    let mut game = game("description-cloth");
+    let character = game.character();
+    apply_description(
+        &mut game.world,
+        &game.assets,
+        character,
+        &described(&[], &OUTFIT),
+    )
+    .unwrap();
+    game.frames(3, MoveInput::default());
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let cloth_in = |game: &Game, name: &str| {
+        let part = game.world.find_first_child(body, name).unwrap();
+        game.world
+            .get(part)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|&child| {
+                game.world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::ClothSimulation)
+            })
+            .collect::<Vec<_>>()
+    };
+    for garment in ["CrudeMaleShirt", "CargoPants"] {
+        let cloth = cloth_in(&game, garment);
+        assert_eq!(cloth.len(), 1, "{garment}");
+        assert_eq!(game.world.get(cloth[0]).unwrap().name(), "Cloth");
+    }
+    for other in ["Shoes01", "Fedora"] {
+        assert!(cloth_in(&game, other).is_empty(), "{other}");
+    }
+    let shirt = cloth_in(&game, "CrudeMaleShirt")[0];
+    game.world
+        .set_property(shirt, "Enabled", Value::Bool(false))
+        .unwrap();
+    apply_description(
+        &mut game.world,
+        &game.assets,
+        character,
+        &described(&[], &OUTFIT),
+    )
+    .unwrap();
+    let again = cloth_in(&game, "CrudeMaleShirt");
+    assert_eq!(again, [shirt], "the same one, still off");
+    assert_eq!(
+        game.world.get(shirt).unwrap().property("Enabled"),
+        Some(&Value::Bool(false))
+    );
+    game.frames(3, MoveInput::default());
+    game.no_errors();
 }

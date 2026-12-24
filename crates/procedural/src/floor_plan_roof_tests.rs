@@ -270,7 +270,7 @@ fn a_roof_follows_an_l_shaped_plan() {
     // there is under a downspout, and the gutter's hangers along the eave
     // there reach out past it).
     for (name, center, ..) in &made {
-        if name != "SplashBlock" && name != "GutterHanger" {
+        if !name.starts_with("SplashBlock") && name != "GutterHanger" {
             assert!(!(center.x > 11.5 && center.z > 11.5), "{name} {center}");
         }
     }
@@ -455,13 +455,15 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         // From the gutter's bottom down to the ground beside the wall.
         let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
         assert!(low < 0.5 && low > 0.0, "{low}");
-        // Down the wall 0.14 off its face to just over the ground, then a
-        // square elbow out 0.9 from it, level, its mouth 0.2 over the
-        // splash block's top (0.05 over the ground).
+        // Down the wall 0.09 off its face, then kicked out 0.35 from it
+        // and down at 45°, its mouth's lowest edge 0.2 over the splash
+        // block's channel (0.05 over the ground).
         let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
-        assert!((past_faces(foot) - 0.64).abs() < 1e-3, "{foot}");
-        assert!((past_faces(outlet) - 1.54).abs() < 1e-3, "{outlet}");
-        assert!((foot.y - 0.36).abs() < 1e-3 && (outlet.y - foot.y).abs() < 1e-4);
+        assert!((past_faces(foot) - 0.59).abs() < 1e-3, "{foot}");
+        assert!((past_faces(outlet) - 0.94).abs() < 1e-3, "{outlet}");
+        let mouth = 0.25 + 0.145 / 2.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert!((outlet.y - mouth).abs() < 1e-3, "{outlet}");
+        assert!((foot.y - outlet.y - 0.35).abs() < 1e-3, "45°: {foot}");
         let above = path[path.len() - 3];
         assert!((above.x - foot.x).abs() < 1e-4 && (above.z - foot.z).abs() < 1e-4);
         // Out of the gutter straight down past the fascia's foot (0.8 under
@@ -476,9 +478,25 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
             (bend.y - above.y - back).abs() < 1e-3,
             "45°: {bend} {above}"
         );
-        // The pipe is its full width (round, 0.22 across) where it bends
-        // out at its foot, never pinched to a point there.
-        let out = (outlet - foot).normalize();
+        // A rectangular pipe, 0.145 deep out from the wall (its back just
+        // off the wall's face) where it runs straight down it, from the
+        // top of its foot's round bend (0.25 round, so about 0.1 up).
+        let run: Vec<f32> = points
+            .iter()
+            .filter(|p| p.y > foot.y + 0.09 && p.y < foot.y + 0.2)
+            .map(|p| past_faces(*p))
+            .collect();
+        let (back, front) = (
+            run.iter().copied().fold(f32::MAX, f32::min),
+            run.iter().copied().fold(f32::MIN, f32::max),
+        );
+        assert!(
+            (back - 0.5175).abs() < 1e-3 && (front - 0.6625).abs() < 1e-3,
+            "{back} {front}"
+        );
+        // The pipe is its full width (0.22 across) where it bends out at
+        // its foot, never pinched to a point there.
+        let out = (outlet - foot).with_y(0.0).normalize();
         let along_wall = glam::Vec3::Y.cross(out);
         let elbow: Vec<f32> = points
             .iter()
@@ -493,21 +511,39 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
     let layout = crate::floor_plan::Layout::of(&read);
     let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
-    let splashes: Vec<_> =
-        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
-            .into_iter()
-            .filter(|b| b.name == "SplashBlock")
-            .collect();
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+    let splashes: Vec<_> = blocks.iter().filter(|b| b.name == "SplashBlock").collect();
     assert_eq!(splashes.len(), 4);
     for block in &splashes {
-        // Level ground: its top 0.05 over it, from 0.1 to 2.1 out.
+        // Level ground: a trough, its channel 0.05 over it between sides
+        // 0.1 higher, from 0.2 out (an end closes it against the wall) to
+        // 2.05 out, its middle under the pipe.
         assert!(
-            (block.center.y + block.size.y / 2.0 - 0.05).abs() < 1e-3,
+            (block.center.y + block.size.y / 2.0 - 0.15).abs() < 1e-3,
             "{block:?}"
         );
         let at = glam::Vec3::new(block.center.x, 0.0, block.center.z);
-        assert!((past_faces(at) - 1.6).abs() < 1e-3, "{at}");
+        assert!((past_faces(at) - 1.625).abs() < 1e-3, "{at}");
+        let crate::building::Look::Swept(swept) = &block.look else {
+            panic!("swept");
+        };
+        for p in &swept.path {
+            assert!((block.center.y + p.y - 0.05).abs() < 1e-3, "{p}");
+        }
+        let under = spouts.iter().any(|(_, path, _)| {
+            let mouth = path[path.len() - 1];
+            let (from, to) = (block.center + swept.path[0], block.center + swept.path[1]);
+            let line = (to - from).normalize();
+            let along = (mouth - from).dot(line);
+            let off = (mouth - from - line * along).with_y(0.0).length();
+            along > 0.0 && along < 0.5 && off < 1e-3
+        });
+        assert!(under, "a mouth over the channel's wall end, on its middle");
     }
+    assert_eq!(
+        blocks.iter().filter(|b| b.name == "SplashBlockEnd").count(),
+        4
+    );
     world
         .set_property(hip, "SplashBlocks", Value::Bool(false))
         .unwrap();
@@ -690,7 +726,31 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
             .iter()
             .all(|p| (p.y - ridge.first().unwrap().y).abs() < 1e-3)
     );
-    assert!(ridge[0].y > ridge_height, "{ridge:?}");
+    // Seated 0.01 into the roof, so its wings' edges are under both
+    // slopes' tops (no daylight under them) and the wings stand out of
+    // them.
+    // (The rake boards, on the roof's top, show where its crest is.)
+    let crest = ridge[0].y + 0.01;
+    assert!(crest > ridge_height, "{ridge:?}");
+    let slope_at = |x: f32| crest - (x - 10.0).abs() * rise;
+    for side in [-1.0, 1.0] {
+        let tips: Vec<f32> = caps[0]
+            .0
+            .iter()
+            .filter(|p| ((p.x - 10.0) * side - 0.4).abs() < 1e-3)
+            .map(|p| p.y)
+            .collect();
+        assert!(!tips.is_empty());
+        let (bottom, top) = (
+            tips.iter().copied().fold(f32::MAX, f32::min),
+            tips.iter().copied().fold(f32::MIN, f32::max),
+        );
+        let slope = slope_at(10.0 + 0.4 * side);
+        assert!(
+            bottom < slope - 0.005 && top > slope + 0.05,
+            "{bottom} {top} {slope}"
+        );
+    }
     let rakes = swept_named(&world, plan, gable, "Rake");
     assert_eq!(rakes.len(), 2);
     for (_, path, _) in &rakes {
@@ -710,7 +770,7 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
             );
         }
         let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
-        assert!((high - ridge[0].y).abs() < 0.01, "{high}");
+        assert!((high - crest).abs() < 1e-3, "{high} {crest}");
     }
     // Off, none.
     for (name, setting) in [("RidgeCap", "RidgeCaps"), ("Rake", "Fascia")] {
@@ -777,19 +837,24 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
         .collect();
     assert_eq!(spouts.len(), 4);
     for path in &spouts {
-        // Its level outlet 0.36 over the higher of the ground under the
-        // wall side and under the outlet.
+        // Its mouth 0.3 over the higher of the ground under the wall
+        // side and under the mouth.
         let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
         let ground = (-1.0 - 0.4 * foot.x).max(-1.0 - 0.4 * outlet.x);
-        assert!((foot.y - ground - 0.36).abs() < 0.02, "{foot} {ground}");
+        assert!((outlet.y - ground - 0.3).abs() < 0.02, "{outlet} {ground}");
     }
-    // Splash blocks follow the slope: tilted, their middles just over it.
+    // Splash blocks follow the slope: tilted, their channels just over it.
     let splashes: Vec<_> = blocks.iter().filter(|b| b.name == "SplashBlock").collect();
     assert_eq!(splashes.len(), 4);
     for block in splashes {
-        let top = block.center + block.rotation * glam::Vec3::Y * (block.size.y / 2.0);
-        let ground = -1.0 - 0.4 * top.x;
-        assert!((top.y - ground - 0.05).abs() < 0.05, "{top} {ground}");
+        let crate::building::Look::Swept(swept) = &block.look else {
+            panic!("swept");
+        };
+        for p in &swept.path {
+            let floor = block.center + *p;
+            let ground = -1.0 - 0.4 * floor.x;
+            assert!((floor.y - ground - 0.05).abs() < 0.05, "{floor} {ground}");
+        }
     }
 }
 
@@ -940,11 +1005,17 @@ fn gutters_are_k_style_hung_on_hangers_and_painted() {
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
     // The section: a flat back up against the fascia, a flat bottom, and
-    // its front lip rolled in over the trough, inside 0.6 out and 0.3 down.
+    // its front lip rolled in over the trough, inside 0.4 out and 0.28
+    // down (a 5 inch K-style gutter).
     let gutter = &swept_named(&world, plan, hip, "Gutter")[0].0;
     let top = gutter.iter().map(|p| p.y).fold(f32::MIN, f32::max);
     let bottom = gutter.iter().map(|p| p.y).fold(f32::MAX, f32::min);
-    assert!(top - bottom > 0.3 && top - bottom < 0.45, "{top} {bottom}");
+    assert!(top - bottom > 0.28 && top - bottom < 0.4, "{top} {bottom}");
+    let front = gutter
+        .iter()
+        .map(|p| past_faces(*p))
+        .fold(f32::MIN, f32::max);
+    assert!((front - (1.65 + 0.4)).abs() < 0.02, "{front}");
     let back = gutter
         .iter()
         .filter(|p| (past_faces(**p) - 1.65).abs() < 1e-3)
@@ -961,7 +1032,7 @@ fn gutters_are_k_style_hung_on_hangers_and_painted() {
     for hanger in &hangers {
         // Across the trough's top, from the fascia to the front lip.
         let out = past_faces(hanger.center);
-        assert!((out - (1.65 + 0.3)).abs() < 0.05, "{hanger:?}");
+        assert!((out - (1.65 + 0.2)).abs() < 0.05, "{hanger:?}");
         assert!(
             hanger.center.y < top && hanger.center.y > top - 0.1,
             "{hanger:?}"
@@ -1011,9 +1082,10 @@ fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipe
     let splashes = named("SplashBlock");
     assert_eq!(splashes.len(), 4);
     for (_, at, size, _) in &splashes {
-        // On the baseplate, not a step up over it.
+        // On the baseplate, not a step up over it: its channel 0.05 over
+        // it, between sides 0.1 higher.
         let top = at.y + size.y / 2.0;
-        assert!((top - 0.05).abs() < 0.03, "{at} {size}");
+        assert!((top - 0.15).abs() < 0.03, "{at} {size}");
     }
     let spouts = named("Downspout");
     assert_eq!(spouts.len(), 4);
@@ -1025,4 +1097,51 @@ fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipe
     // Two or three straps up each downspout.
     let straps = named("DownspoutStrap");
     assert!(straps.len() >= 8 && straps.len() <= 12, "{}", straps.len());
+}
+
+#[test]
+fn a_drip_edge_in_the_roofs_colour_laps_over_the_fascia_into_the_gutter() {
+    let past_faces = |p: glam::Vec3| (-p.x).max(-p.z).max(p.x - 20.0).max(p.z - 20.0);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    let fascia = swept_named(&world, plan, hip, "Fascia");
+    let fascia_top = fascia[0].1[0].y;
+    let drips = swept_named(&world, plan, hip, "DripEdge");
+    // One round the hip roof's eaves, as the fascia goes.
+    assert_eq!(drips.len(), 1);
+    let (points, path, closed) = &drips[0];
+    assert!(*closed && path.len() == 4);
+    // From up the roof's top over the eaves' edge (1.5 out), on over the
+    // fascia's top (0.15 thick) to 0.04 past its face, its lip turned
+    // down into the gutter, whose back is on the fascia's face and whose
+    // rim is 0.1 under the fascia's top.
+    let out = points
+        .iter()
+        .map(|p| past_faces(*p))
+        .fold(f32::MIN, f32::max);
+    assert!((out - (1.5 + 0.15 + 0.04)).abs() < 1e-3, "{out}");
+    let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    assert!(low < fascia_top - 0.1 && low > fascia_top - 0.2, "{low}");
+    let high = points
+        .iter()
+        .filter(|p| past_faces(**p) > 1.5)
+        .map(|p| p.y)
+        .fold(f32::MIN, f32::max);
+    assert!((high - (fascia_top + 0.02)).abs() < 1e-3, "{high}");
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+    let drip = blocks.iter().find(|b| b.name == "DripEdge").unwrap();
+    let crate::building::Look::Swept(swept) = &drip.look else {
+        panic!("swept");
+    };
+    assert_eq!(swept.color, made.color);
+    // Without a fascia, none.
+    world
+        .set_property(hip, "Fascia", Value::Bool(false))
+        .unwrap();
+    assert!(swept_named(&world, plan, hip, "DripEdge").is_empty());
 }

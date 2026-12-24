@@ -156,6 +156,14 @@ ScatterRule.AvoidRadius: number
 
 Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 
+#### GatherRadius
+
+```luau
+ScatterRule.GatherRadius: number
+```
+
+Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
+
 #### Underwater
 
 ```luau
@@ -163,6 +171,22 @@ ScatterRule.Underwater: boolean
 ```
 
 If true, it may place under the terrain's water too. False by default.
+
+#### Floats
+
+```luau
+ScatterRule.Floats: boolean
+```
+
+If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
+
+#### ShoreWidth
+
+```luau
+ScatterRule.ShoreWidth: number
+```
+
+Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
 
 #### RotationRange
 

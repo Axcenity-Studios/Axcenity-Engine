@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan roofs get a drip edge over the fascia and a slimmer gutter"
+details = "A drip edge in the roof's colour now laps from under the roofing over the fascia's top and down into the gutter. The roof's edge shows over the gutter instead of the white top of the fascia sticking out at the corners. Gutters are a 5 inch K-style size (about 14 cm across, was 21 cm)."
+features = ["editor.floor-plans"]
+prs = [1338]

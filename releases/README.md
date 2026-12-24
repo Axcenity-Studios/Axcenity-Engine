@@ -11,7 +11,7 @@ releases/
   formats.toml     the file formats the code writes now
 ```
 
-Check everything with `cargo run -p axcenity-release -- check`. Unknown fields are errors, so typos don't silently drop information.
+Check everything with `cargo run -p axcenity-release -- check` before opening a pull request. Unknown fields are errors, so typos don't silently drop information. It also refuses a `subsystem` that isn't one of the list below (`rendering` and `procedural` aren't: use `renderer` and `terrain`) and a feature ID that isn't in `features/`. Leave `features = []` when no feature fits.
 
 ## In a pull request: add a change entry
 

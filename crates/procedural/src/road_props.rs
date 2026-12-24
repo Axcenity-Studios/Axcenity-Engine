@@ -1,0 +1,1179 @@
+//! What a TerrainPath stands along its edges: guardrails or concrete
+//! barriers, a barrier down its middle, streetlights (with the lights
+//! they shine), and retaining walls where the ground beside it stands
+//! higher than the road.
+//!
+//! Everything rides on the road's own line ([`road_line`](crate::paths::road_line))
+//! and is measured out from its [`span`](PathSettings::span), as its curbs
+//! and sidewalks are, so a prop follows every bend and climb of the road.
+//! Props stop where the road's curbs and edge lines stop at a junction
+//! ([`Cuts`]), so nothing stands across the mouth of a side road.
+//!
+//! Rails and barriers are profiles swept along the line, like the road's
+//! own pieces ([`roads`](crate::roads)); posts, poles and lamp heads are
+//! boxes and short sweeps; a retaining wall is built point by point, since
+//! its height changes with the hill behind it. Sizes are real ones: a unit
+//! is 0.35 m.
+
+use axcenity_core::{ClassName, Color3, Instance, InstanceId, Material, Value, Vector3, World};
+use axcenity_mesh_edit::profile::{self, Body, Sweep};
+use glam::{DVec2, DVec3, Vec2};
+
+use crate::junctions::Cuts;
+use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
+use crate::roads::{Piece, cut, flat, kept};
+
+/// Units a prop's foot reaches below the ground it stands on, so it shows
+/// no gap where the ground beside the road isn't quite level.
+const BURY: f64 = 1.5;
+/// Units props stay back from where a junction cuts the road's curbs.
+const JUNCTION_MARGIN: f64 = 3.0;
+
+/// Units from the asphalt's edge to a guardrail's face on a road without
+/// curbs (about 70 cm), and from a curb's or sidewalk's back with them.
+const SHOULDER: f64 = 2.0;
+const BEHIND_CURB: f64 = 0.3;
+
+/// A guardrail's steel beam: its bottom above the ground (about 42 cm),
+/// the posts' spacing (1.9 m), and the block between beam and post.
+const RAIL_BOTTOM: f64 = 1.2;
+const POST_SPACING: f64 = 5.4;
+const POST: f64 = 0.45;
+const BLOCK: f64 = 0.5;
+/// Units over which a guardrail's ends bend down into the ground.
+const RAIL_END: f64 = 10.0;
+/// A concrete barrier's segments (3.8 m) and the gap between them.
+const BARRIER_SEGMENT: f64 = 11.0;
+const BARRIER_GAP: f64 = 0.08;
+/// A concrete barrier's width at its foot.
+const BARRIER_BASE: f64 = 1.75;
+
+/// An arm streetlight's pole (9 m) and arm (2 m), and a lantern's post (4 m).
+const ARM_POLE: f64 = 26.0;
+const ARM_REACH: f64 = 6.0;
+const LANTERN_POST: f64 = 11.0;
+/// Units from a road's line to a streetlight's pole on a road without
+/// curbs, past the asphalt's edge.
+const POLE_OUT: f64 = 3.0;
+/// The most lights one road shines, however long it is.
+const MOST_LIGHTS: usize = 256;
+
+/// Units the ground beside a road must stand above it before a retaining
+/// wall holds it back (about 50 cm), the tallest wall, and its thickness.
+const WALL_FROM: f64 = 1.5;
+const WALL_MOST: f64 = 40.0;
+const WALL_THICK: f64 = 1.4;
+/// Units of wall above the ground it holds back (its coping).
+const WALL_ABOVE: f64 = 0.4;
+/// Units over which a wall's ends come down to nothing.
+const WALL_END: f64 = 4.0;
+/// A wall's cast panels (3.2 m), the expansion joint between two and how
+/// far it's set back, and the chamfer along the top of its face.
+const WALL_PANEL: f64 = 9.0;
+const WALL_JOINT: f64 = 0.12;
+const WALL_JOINT_DEPTH: f64 = 0.08;
+const WALL_CHAMFER: f64 = 0.2;
+
+/// Colours (sRGB) of what the props are made of.
+const STEEL: Color3 = Color3::new(0.64, 0.66, 0.67);
+const POST_STEEL: Color3 = Color3::new(0.52, 0.54, 0.55);
+const BARRIER_CONCRETE: Color3 = Color3::new(0.74, 0.73, 0.7);
+const WALL_CONCRETE: Color3 = Color3::new(0.6, 0.59, 0.56);
+const POLE_GREY: Color3 = Color3::new(0.55, 0.57, 0.58);
+const LANTERN_BLACK: Color3 = Color3::new(0.07, 0.08, 0.08);
+/// A warm white, like an LED streetlight's.
+pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
+
+/// What runs along a road's edges.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Barrier {
+    #[default]
+    None,
+    /// A steel W-beam on posts, its ends bent down into the ground.
+    Guardrail,
+    /// Concrete safety barrier segments, sloped at the foot.
+    ConcreteBarrier,
+}
+
+/// Which edges of a road a prop stands on, right and left as seen going
+/// from the Spline's first point to its last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sides {
+    #[default]
+    Both,
+    Right,
+    Left,
+    /// Both, but taking turns: a light on the right, then one on the left.
+    Staggered,
+}
+
+/// The streetlights along a road.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lights {
+    #[default]
+    None,
+    /// A tall grey pole with an arm reaching over the road: a highway's or
+    /// a main road's.
+    Arm,
+    /// A short black post with a lantern on top: a town street's or a
+    /// park's.
+    Lantern,
+}
+
+/// A TerrainPath's roadside settings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PropSettings {
+    pub barrier: Barrier,
+    pub barrier_sides: Sides,
+    /// A concrete barrier down the middle.
+    pub median: bool,
+    pub lights: Lights,
+    pub light_sides: Sides,
+    /// Units between one streetlight and the next on the same side.
+    pub light_spacing: f64,
+    pub light_color: Color3,
+    pub walls: bool,
+}
+
+impl PropSettings {
+    /// `instance`'s roadside settings, or `None` when it isn't a
+    /// TerrainPath that's on.
+    pub fn of(instance: &Instance) -> Option<PropSettings> {
+        if instance.class() != ClassName::TerrainPath
+            || instance.property("Enabled") != Some(&Value::Bool(true))
+        {
+            return None;
+        }
+        let item = |name| match instance.property(name) {
+            Some(Value::EnumItem(item)) => item.item.as_str(),
+            _ => "",
+        };
+        let sides = |name| match item(name) {
+            "Right" => Sides::Right,
+            "Left" => Sides::Left,
+            "Staggered" => Sides::Staggered,
+            _ => Sides::Both,
+        };
+        let on = |name| instance.property(name) == Some(&Value::Bool(true));
+        Some(PropSettings {
+            barrier: match item("Barrier") {
+                "Guardrail" => Barrier::Guardrail,
+                "ConcreteBarrier" => Barrier::ConcreteBarrier,
+                _ => Barrier::None,
+            },
+            barrier_sides: sides("BarrierSides"),
+            median: on("MedianBarrier"),
+            lights: match item("StreetLights") {
+                "Arm" => Lights::Arm,
+                "Lantern" => Lights::Lantern,
+                _ => Lights::None,
+            },
+            light_sides: sides("StreetLightSides"),
+            light_spacing: instance
+                .property("StreetLightSpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(90.0)
+                .clamp(10.0, 1000.0),
+            light_color: instance
+                .property("StreetLightColor")
+                .and_then(Value::as_color3)
+                .unwrap_or(DEFAULT_LIGHT_COLOR),
+            walls: on("RetainingWalls"),
+        })
+    }
+
+    /// Whether it stands anything beside the road.
+    pub fn any(&self) -> bool {
+        self.barrier != Barrier::None || self.median || self.lights != Lights::None || self.walls
+    }
+
+    /// The edges (0 right, 1 left) its barriers stand on.
+    fn barrier_on(&self, side: usize) -> bool {
+        self.barrier != Barrier::None && on_side(self.barrier_sides, side)
+    }
+}
+
+fn on_side(sides: Sides, side: usize) -> bool {
+    match sides {
+        Sides::Both | Sides::Staggered => true,
+        Sides::Right => side == 0,
+        Sides::Left => side == 1,
+    }
+}
+
+/// Whether `instance` has retaining walls, which read the ground, so it's
+/// made again when the ground changes.
+pub(crate) fn reads_ground(instance: &Instance) -> bool {
+    PropSettings::of(instance).is_some_and(|props| props.walls)
+}
+
+/// For a TerrainPath with retaining walls: each side's (right, then left)
+/// wall's back as units from the road's line, or `None` for a side
+/// without walls (or a path without them). A wall only stands where the
+/// ground just past what Apply changes is more than [`WALL_FROM`] above
+/// the road, so Apply should keep the ground beyond this offset where it's
+/// higher than the road, rather than blending it down to the road.
+pub fn wall_sides(instance: &Instance) -> [Option<f32>; 2] {
+    let (Some(path), Some(props)) = (PathSettings::of(instance), PropSettings::of(instance)) else {
+        return [None; 2];
+    };
+    if !props.walls {
+        return [None; 2];
+    }
+    [0, 1].map(|side| Some((wall_anchor(&path, &props, side) + WALL_THICK) as f32))
+}
+
+/// Units above the road's line the ground (or sidewalk) is `away` units
+/// out, where a prop stands.
+fn base(path: &PathSettings, away: f64) -> f64 {
+    let half = f64::from(path.width) / 2.0;
+    if path.curbs && away > half && away <= f64::from(path.span()) {
+        return f64::from(SURFACE_RISE + path.curb_height);
+    }
+    f64::from(path.ground_offset(away as f32))
+}
+
+/// Units from the line to the road-facing side of a barrier on an edge.
+fn barrier_anchor(path: &PathSettings) -> f64 {
+    let half = f64::from(path.width) / 2.0;
+    let span = f64::from(path.span());
+    if span > half + 1e-6 {
+        span + BEHIND_CURB
+    } else {
+        half + SHOULDER
+    }
+}
+
+/// Units a barrier takes up across, from its road-facing side.
+fn barrier_depth(barrier: Barrier) -> f64 {
+    match barrier {
+        Barrier::None => 0.0,
+        Barrier::Guardrail => 0.24 + BLOCK + POST,
+        Barrier::ConcreteBarrier => BARRIER_BASE,
+    }
+}
+
+/// Units from the line to a retaining wall's face on `side`.
+fn wall_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
+    let half = f64::from(path.width) / 2.0;
+    let span = f64::from(path.span());
+    if props.barrier_on(side) {
+        barrier_anchor(path) + barrier_depth(props.barrier) + 0.5
+    } else if span > half + 1e-6 {
+        span + 0.2
+    } else {
+        half + 1.5
+    }
+}
+
+/// Units from the line to a streetlight's pole on `side`.
+fn pole_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
+    let half = f64::from(path.width) / 2.0;
+    let span = f64::from(path.span());
+    if props.barrier_on(side) {
+        // Behind the barrier, clear of its posts and of what hits it.
+        barrier_anchor(path) + barrier_depth(props.barrier) + 2.0
+    } else if path.sidewalk > 0.0 {
+        // On the sidewalk, near the curb.
+        (half + f64::from(CURB_WIDTH) + 1.2).min(span - 0.5)
+    } else if path.curbs {
+        span + 1.0
+    } else {
+        half + POLE_OUT
+    }
+}
+
+/// The stretches (along the line) `side`'s props leave out at junctions:
+/// where its curbs or edge line stop, and its zebra crossings, so nothing
+/// stands in a pedestrian's way off one.
+fn side_cuts(cuts: &Cuts, side: usize) -> Vec<(f64, f64)> {
+    cuts.kerb[side]
+        .iter()
+        .chain(&cuts.edge[side])
+        .chain(&cuts.crossings)
+        .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
+        .collect()
+}
+
+/// Where a road's line is `along` units along it (seen from above), and
+/// the way it runs there (flat, unit length).
+fn point_at(line: &[DVec3], along: f64) -> (DVec3, DVec3) {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let length = flat(pair[0], pair[1]);
+        if length > 0.0 && walked + length >= along {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let way = DVec3::new(pair[1].x - pair[0].x, 0.0, pair[1].z - pair[0].z) / length;
+            return (pair[0].lerp(pair[1], t), way);
+        }
+        walked += length;
+    }
+    let n = line.len();
+    let way = if n >= 2 {
+        DVec3::new(
+            line[n - 1].x - line[n - 2].x,
+            0.0,
+            line[n - 1].z - line[n - 2].z,
+        )
+        .normalize_or_zero()
+    } else {
+        DVec3::X
+    };
+    (line.last().copied().unwrap_or_default(), way)
+}
+
+/// The right of a way along the ground: the profile's X in a sweep.
+fn right_of(way: DVec3) -> DVec3 {
+    DVec3::new(-way.z, 0.0, way.x)
+}
+
+/// A box: `center`, its three (unit, square, right-handed: the first is
+/// the second crossed with the third) axes and half its size along each,
+/// as a Body with one convex piece to collide as.
+fn cuboid(center: DVec3, axes: [DVec3; 3], half: [f64; 3]) -> Body {
+    let mut body = Body::default();
+    let corner = |sx: f64, sy: f64, sz: f64| {
+        center + axes[0] * (half[0] * sx) + axes[1] * (half[1] * sy) + axes[2] * (half[2] * sz)
+    };
+    // Each face: its normal's axis and sign, and two axes across it.
+    for (axis, sign) in [
+        (0, 1.0),
+        (0, -1.0),
+        (1, 1.0),
+        (1, -1.0),
+        (2, 1.0),
+        (2, -1.0),
+    ] {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let normal = axes[axis] * sign;
+        let base = body.positions.len() as u32;
+        for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let mut s = [0.0; 3];
+            s[axis] = sign;
+            s[u] = a;
+            s[v] = b;
+            let p = corner(s[0], s[1], s[2]);
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+            body.uvs
+                .push([(a * half[u] / 4.0) as f32, (b * half[v] / 4.0) as f32]);
+        }
+        // Anticlockwise from outside: u × v points along +axis.
+        let quad = if sign > 0.0 {
+            [0, 1, 2, 0, 2, 3]
+        } else {
+            [0, 2, 1, 0, 3, 2]
+        };
+        body.indices.extend(quad.map(|i| base + i));
+    }
+    let mut hull = Vec::with_capacity(8);
+    for sx in [-1.0, 1.0] {
+        for sy in [-1.0, 1.0] {
+            for sz in [-1.0, 1.0] {
+                let p = corner(sx, sy, sz);
+                hull.push([p.x as f32, p.y as f32, p.z as f32]);
+            }
+        }
+    }
+    body.pieces.push(hull);
+    body
+}
+
+/// A box standing square to the road at `at`, its X across the road
+/// (`right`), Y up and Z along it.
+fn upright(at: DVec3, right: DVec3, half: [f64; 3]) -> Body {
+    let along = right.cross(DVec3::Y).normalize_or_zero();
+    cuboid(at, [right, DVec3::Y, along], half)
+}
+
+fn add(into: &mut Body, part: Body) {
+    let base = into.positions.len() as u32;
+    into.positions.extend(part.positions);
+    into.normals.extend(part.normals);
+    into.uvs.extend(part.uvs);
+    into.indices
+        .extend(part.indices.into_iter().map(|i| i + base));
+    into.pieces.extend(part.pieces);
+}
+
+fn put(pieces: &mut Vec<Piece>, piece: Piece) {
+    if piece.body.indices.is_empty() {
+        return;
+    }
+    if let Some(have) = pieces.iter_mut().find(|p| p.name == piece.name) {
+        add(&mut have.body, piece.body);
+    } else {
+        pieces.push(piece);
+    }
+}
+
+fn piece(
+    name: &'static str,
+    body: Body,
+    material: Material,
+    color: Color3,
+    collides: bool,
+) -> Piece {
+    Piece {
+        name,
+        body,
+        material,
+        color,
+        variant: String::new(),
+        collides,
+        shadow: true,
+    }
+}
+
+/// A guardrail's W-beam across, X out from its road-facing side and Y up
+/// from its foot: two ridges facing the road, folded back between them
+/// and at top and bottom. Thicker than real steel, so it reads from afar.
+fn w_beam(face: f64, foot: f64) -> Vec<DVec2> {
+    const THICK: f64 = 0.05;
+    let middle = [
+        (0.24, 0.0),
+        (0.06, 0.15),
+        (0.0, 0.22),
+        (0.06, 0.3),
+        (0.2, 0.4),
+        (0.24, 0.445),
+        (0.2, 0.49),
+        (0.06, 0.59),
+        (0.0, 0.67),
+        (0.06, 0.74),
+        (0.24, 0.89),
+    ];
+    let mut outline: Vec<DVec2> = middle
+        .iter()
+        .map(|&(x, y)| DVec2::new(face + x, foot + y))
+        .collect();
+    outline.extend(
+        middle
+            .iter()
+            .rev()
+            .map(|&(x, y)| DVec2::new(face + x + THICK, foot + y)),
+    );
+    outline
+}
+
+/// A concrete barrier across, its road-facing foot at X `face`, standing
+/// on Y `foot`: a short upright toe, a slope, then a steep face to a
+/// narrow top, the same both sides.
+fn barrier_outline(face: f64, foot: f64) -> Vec<DVec2> {
+    let side = [(0.0, 0.22), (0.55, 0.95), (0.66, 2.3)];
+    let mut outline = vec![DVec2::new(face, foot - BURY)];
+    outline.extend(side.iter().map(|&(x, y)| DVec2::new(face + x, foot + y)));
+    outline.extend(
+        side.iter()
+            .rev()
+            .map(|&(x, y)| DVec2::new(face + BARRIER_BASE - x, foot + y)),
+    );
+    outline.push(DVec2::new(face + BARRIER_BASE, foot - BURY));
+    outline
+}
+
+/// A circle of `sides` corners `radius` across, round (0, 0).
+fn round(radius: f64, sides: usize) -> Vec<DVec2> {
+    (0..sides)
+        .map(|k| {
+            let a = std::f64::consts::TAU * k as f64 / sides as f64;
+            DVec2::new(a.cos(), a.sin()) * radius
+        })
+        .collect()
+}
+
+/// The road's line as an open line (a ring with its first point again at
+/// its end), and its length seen from above.
+fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
+    let mut open = line.to_vec();
+    if ring && let Some(&first) = line.first() {
+        open.push(first);
+    }
+    let length = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+    (open, length)
+}
+
+/// The pieces that stand along `path`'s road, laid along `line` (world
+/// points, as the road's own pieces are) less what `cuts` leaves out:
+/// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
+/// StreetLightPoles, StreetLightHeads and StreetLightLamps; and
+/// RetainingWalls, reading the ground through `ground` (world X, Z to its
+/// height, or `None` off the terrain). An error says why one can't be made.
+pub(crate) fn pieces(
+    path: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+    ground: impl Fn(DVec2) -> Option<f64>,
+) -> Result<Vec<Piece>, String> {
+    let mut out = Vec::new();
+    if line.len() < 2 {
+        return Ok(out);
+    }
+    let closed = ring && cuts.is_empty();
+    let (open, length) = opened(line, ring);
+    for side in 0..2 {
+        if props.barrier_on(side) {
+            barriers(
+                path,
+                props.barrier,
+                &open,
+                length,
+                closed,
+                side,
+                cuts,
+                &mut out,
+            )?;
+        }
+        if props.walls {
+            walls(path, props, &open, length, side, cuts, &ground, &mut out);
+        }
+    }
+    if props.median {
+        median(&open, length, cuts, &mut out)?;
+    }
+    for light in streetlights(path, props, line, ring, cuts) {
+        light_pieces(props.lights, &light, props.light_color, &mut out)?;
+    }
+    Ok(out)
+}
+
+/// The stretches of the line (start, end along it) a prop on `side` runs.
+fn runs_on(length: f64, cuts: &Cuts, side: usize) -> Vec<(f64, f64)> {
+    let gone = side_cuts(cuts, side);
+    kept(length, &[&gone])
+}
+
+#[allow(clippy::too_many_arguments)]
+fn barriers(
+    path: &PathSettings,
+    barrier: Barrier,
+    open: &[DVec3],
+    length: f64,
+    closed: bool,
+    side: usize,
+    cuts: &Cuts,
+    out: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let face = barrier_anchor(path);
+    let foot = base(path, face);
+    let flip = side == 1;
+    let how = |closed| Sweep {
+        closed,
+        flip,
+        tile: 8.0,
+        ..Sweep::default()
+    };
+    let runs: Vec<(f64, f64)> = if closed {
+        vec![(0.0, length)]
+    } else {
+        runs_on(length, cuts, side)
+    };
+    match barrier {
+        Barrier::None => {}
+        Barrier::Guardrail => {
+            let beam = w_beam(face, foot + RAIL_BOTTOM);
+            for &(a, b) in &runs {
+                if b - a < 2.0 * POST_SPACING {
+                    continue;
+                }
+                let mut run = if closed {
+                    open[..open.len() - 1].to_vec()
+                } else {
+                    cut(open, a, b)
+                };
+                // The ends bend down into the ground, out of a car's way.
+                let drop = |along: f64| {
+                    if closed {
+                        return 0.0;
+                    }
+                    let from_end = (along - a).min(b - along);
+                    let t = (from_end / RAIL_END).clamp(0.0, 1.0);
+                    (RAIL_BOTTOM + 1.7) * (1.0 - t * t * (3.0 - 2.0 * t))
+                };
+                let mut walked = a;
+                for i in 0..run.len() {
+                    if i > 0 {
+                        walked += flat(run[i - 1], run[i]);
+                    }
+                    run[i].y -= drop(walked);
+                }
+                let body = profile::sweep(&beam, &run, &how(closed))?;
+                put(out, piece("Guardrails", body, Material::Metal, STEEL, true));
+                // Posts, and the blocks holding the beam off them, under
+                // the beam as it comes down at the ends.
+                let mut posts = Body::default();
+                let start = if closed { 0.0 } else { a + RAIL_END * 0.6 };
+                let end = if closed { length } else { b - RAIL_END * 0.6 };
+                let mut at = start;
+                while at <= end {
+                    let (p, way) = point_at(open, at);
+                    let right = right_of(way) * if flip { -1.0 } else { 1.0 };
+                    let post_x = face + 0.24 + BLOCK + POST / 2.0;
+                    let lowered = drop(at);
+                    let top = foot + RAIL_BOTTOM + 0.85 - lowered;
+                    let bottom = foot - BURY;
+                    let center = p + right * post_x + DVec3::Y * ((top + bottom) / 2.0);
+                    add(
+                        &mut posts,
+                        upright(
+                            center,
+                            right,
+                            [POST / 2.0, (top - bottom) / 2.0, POST / 2.0],
+                        ),
+                    );
+                    let block = p
+                        + right * (face + 0.24 + BLOCK / 2.0)
+                        + DVec3::Y * (foot + RAIL_BOTTOM + 0.445 - lowered);
+                    add(&mut posts, upright(block, right, [BLOCK / 2.0, 0.35, 0.3]));
+                    at += POST_SPACING;
+                }
+                put(
+                    out,
+                    piece("GuardrailPosts", posts, Material::Metal, POST_STEEL, true),
+                );
+            }
+        }
+        Barrier::ConcreteBarrier => {
+            let outline = barrier_outline(face, foot);
+            for &(a, b) in &runs {
+                let mut at = a;
+                while b - at > 1.0 {
+                    let to = (at + BARRIER_SEGMENT).min(b);
+                    let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
+                    if run.len() >= 2 {
+                        let body = profile::sweep(&outline, &run, &how(false))?;
+                        put(
+                            out,
+                            piece(
+                                "ConcreteBarriers",
+                                body,
+                                Material::Concrete,
+                                BARRIER_CONCRETE,
+                                true,
+                            ),
+                        );
+                    }
+                    at = to;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A concrete barrier down the road's middle, in segments, stopping where
+/// its paint does at a junction.
+fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) -> Result<(), String> {
+    let outline = barrier_outline(-BARRIER_BASE / 2.0, f64::from(SURFACE_RISE));
+    let gone: Vec<(f64, f64)> = cuts
+        .paint
+        .iter()
+        .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
+        .collect();
+    for (a, b) in kept(length, &[&gone]) {
+        let mut at = a;
+        while b - at > 1.0 {
+            let to = (at + BARRIER_SEGMENT).min(b);
+            let run = cut(open, at, (to - BARRIER_GAP).max(at + 0.5));
+            if run.len() >= 2 {
+                let body = profile::sweep(&outline, &run, &Sweep::default())?;
+                put(
+                    out,
+                    piece(
+                        "MedianBarrier",
+                        body,
+                        Material::Concrete,
+                        BARRIER_CONCRETE,
+                        true,
+                    ),
+                );
+            }
+            at = to;
+        }
+    }
+    Ok(())
+}
+
+/// Retaining walls on `side`: where the ground just past what Apply
+/// changes (so they stay put once it's applied) stands more than
+/// [`WALL_FROM`] above the road's edge, a wall up to it.
+#[allow(clippy::too_many_arguments)]
+fn walls(
+    path: &PathSettings,
+    props: &PropSettings,
+    open: &[DVec3],
+    length: f64,
+    side: usize,
+    cuts: &Cuts,
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    out: &mut Vec<Piece>,
+) {
+    let face = wall_anchor(path, props, side);
+    let foot = base(path, face);
+    let read = f64::from(path.span() + path.falloff) + 1.0;
+    let read = read.max(face + WALL_THICK + 1.0);
+    let sign = if side == 1 { -1.0 } else { 1.0 };
+    for (a, b) in runs_on(length, cuts, side) {
+        // Every unit along: how tall a wall the ground there needs.
+        let steps = ((b - a) / 1.0).ceil().max(1.0) as usize;
+        let mut samples: Vec<WallSample> = (0..=steps)
+            .map(|k| {
+                let along = a + (b - a) * k as f64 / steps as f64;
+                let (p, way) = point_at(open, along);
+                let right = right_of(way) * sign;
+                let at = p + right * read;
+                let need = ground(DVec2::new(at.x, at.z))
+                    .map(|h| h - (p.y + foot))
+                    .filter(|&h| h > WALL_FROM)
+                    .map_or(0.0, |h| (h + WALL_ABOVE).min(WALL_MOST));
+                (along, p, right, need)
+            })
+            .collect();
+        // Smoothed along the road, so its top doesn't jump with every bump.
+        let heights: Vec<f64> = samples.iter().map(|s| s.3).collect();
+        for (k, sample) in samples.iter_mut().enumerate() {
+            let lo = k.saturating_sub(3);
+            let hi = (k + 3).min(heights.len() - 1);
+            let window = &heights[lo..=hi];
+            sample.3 = if heights[k] > 0.0 {
+                window.iter().sum::<f64>() / window.len() as f64
+            } else {
+                0.0
+            };
+        }
+        // Each stretch that needs a wall, its ends coming down to nothing.
+        let mut k = 0;
+        while k < samples.len() {
+            if samples[k].3 <= 0.0 {
+                k += 1;
+                continue;
+            }
+            let start = k;
+            while k < samples.len() && samples[k].3 > 0.0 {
+                k += 1;
+            }
+            let mut stretch: Vec<WallSample> = samples[start..k].to_vec();
+            if stretch.len() < 2 {
+                continue;
+            }
+            let (first, last) = (stretch[0].0, stretch[stretch.len() - 1].0);
+            for s in &mut stretch {
+                let from_end = (s.0 - first).min(last - s.0);
+                s.3 *= (from_end / WALL_END).clamp(0.0, 1.0).max(0.05);
+            }
+            let body = wall_panels(&stretch, face, foot, side == 1);
+            put(
+                out,
+                piece(
+                    "RetainingWalls",
+                    body,
+                    Material::Concrete,
+                    WALL_CONCRETE,
+                    true,
+                ),
+            );
+        }
+    }
+}
+
+/// One sample of a wall: its place along the road, the road's point, the
+/// way out from the road, and the wall's height above its foot.
+type WallSample = (f64, DVec3, DVec3, f64);
+
+/// `stretch` (samples in order along the road) at `along`, between its
+/// samples.
+fn wall_sample_at(stretch: &[WallSample], along: f64) -> WallSample {
+    let k = stretch
+        .windows(2)
+        .position(|w| along <= w[1].0)
+        .unwrap_or(stretch.len().saturating_sub(2));
+    let (a, b) = (stretch[k], stretch[(k + 1).min(stretch.len() - 1)]);
+    let t = if b.0 > a.0 {
+        ((along - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (
+        along,
+        a.1.lerp(b.1, t),
+        a.2.lerp(b.2, t).normalize_or_zero(),
+        a.3 + (b.3 - a.3) * t,
+    )
+}
+
+/// A retaining wall along `stretch`, cast in panels [`WALL_PANEL`] long
+/// with a narrow expansion joint, set back a little, between each two.
+fn wall_panels(stretch: &[WallSample], face: f64, foot: f64, left: bool) -> Body {
+    let mut body = Body::default();
+    let (first, last) = (stretch[0].0, stretch[stretch.len() - 1].0);
+    let between = |from: f64, to: f64| -> Vec<WallSample> {
+        let mut samples = vec![wall_sample_at(stretch, from)];
+        samples.extend(
+            stretch
+                .iter()
+                .copied()
+                .filter(|s| s.0 > from + 0.05 && s.0 < to - 0.05),
+        );
+        samples.push(wall_sample_at(stretch, to));
+        samples
+    };
+    let mut start = first;
+    while last - start > 0.1 {
+        let end = (start + WALL_PANEL).min(last);
+        let ends_here = last - end < WALL_PANEL * 0.3;
+        let end = if ends_here { last } else { end };
+        let from = if start > first {
+            start + WALL_JOINT / 2.0
+        } else {
+            start
+        };
+        let to = if end < last {
+            end - WALL_JOINT / 2.0
+        } else {
+            end
+        };
+        if to - from > 0.1 {
+            add(&mut body, wall_body(&between(from, to), face, foot, left));
+        }
+        if end < last {
+            let joint = between(end - WALL_JOINT / 2.0, end + WALL_JOINT / 2.0);
+            add(
+                &mut body,
+                wall_body(&joint, face + WALL_JOINT_DEPTH, foot, left),
+            );
+        }
+        start = end;
+    }
+    body
+}
+
+/// A wall along `stretch`: its face `face` units out, sloping back a
+/// little, a chamfer along the top of its face, a flat top, its back and
+/// two ends, buried [`BURY`] below its foot. `left` turns its triangles
+/// round, as it's mirrored.
+fn wall_body(stretch: &[WallSample], face: f64, foot: f64, left: bool) -> Body {
+    let mut body = Body::default();
+    // Across the wall, out from the road: face foot, face top, the
+    // chamfer's top, back top, back foot.
+    let corners = |&(_, p, out, h): &WallSample| -> [DVec3; 5] {
+        let at = |x: f64, y: f64| p + out * x + DVec3::Y * (foot + y);
+        let lean = (h * 0.04).min(0.5);
+        let chamfer = (h * 0.3).min(WALL_CHAMFER);
+        [
+            at(face, -BURY),
+            at(face + lean, h - chamfer),
+            at(face + lean + chamfer, h),
+            at(face + WALL_THICK, h),
+            at(face + WALL_THICK, -BURY),
+        ]
+    };
+    let rings: Vec<[DVec3; 5]> = stretch.iter().map(corners).collect();
+    // A flat convex polygon, anticlockwise seen from outside on the right
+    // side, as a fan of triangles.
+    let polygon = |body: &mut Body, points: &[DVec3], uvs: &[[f32; 2]]| {
+        let mut points = points.to_vec();
+        let mut uvs = uvs.to_vec();
+        if left {
+            points[1..].reverse();
+            uvs[1..].reverse();
+        }
+        let normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize_or_zero();
+        let base = body.positions.len() as u32;
+        for (p, uv) in points.iter().zip(&uvs) {
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+            body.uvs.push(*uv);
+        }
+        for k in 1..points.len() as u32 - 1 {
+            body.indices.extend([base, base + k, base + k + 1]);
+        }
+    };
+    let tile = 8.0_f32;
+    for k in 1..rings.len() {
+        let (r0, r1) = (rings[k - 1], rings[k]);
+        let (u0, u1) = (stretch[k - 1].0 as f32 / tile, stretch[k].0 as f32 / tile);
+        let v = |p: DVec3| p.y as f32 / tile;
+        // Each face between two corners of the cross-section, the way
+        // round that faces out of the wall.
+        for i in 0..4 {
+            let j = i + 1;
+            polygon(
+                &mut body,
+                &[r0[i], r0[j], r1[j], r1[i]],
+                &[
+                    [u0, v(r0[i])],
+                    [u0, v(r0[j])],
+                    [u1, v(r1[j])],
+                    [u1, v(r1[i])],
+                ],
+            );
+        }
+        // One convex piece per stretch, to collide as.
+        body.pieces.push(
+            r0.iter()
+                .chain(r1.iter())
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect(),
+        );
+    }
+    // Its two ends.
+    let flat_uv = |r: &[DVec3; 5]| -> Vec<[f32; 2]> {
+        r.iter()
+            .map(|p| [(p.x + p.z) as f32 / tile, p.y as f32 / tile])
+            .collect()
+    };
+    let first = rings[0];
+    let mut reversed = first;
+    reversed.reverse();
+    polygon(&mut body, &reversed, &flat_uv(&reversed));
+    let end = rings[rings.len() - 1];
+    polygon(&mut body, &end, &flat_uv(&end));
+    body
+}
+
+/// One streetlight: where its pole stands (on the ground, or sidewalk),
+/// the way across the road from it (towards the road) and its lamp's
+/// place and the way the lamp shines.
+#[derive(Clone, Debug)]
+pub(crate) struct StreetLight {
+    pub foot: DVec3,
+    pub inward: DVec3,
+    pub lamp: DVec3,
+}
+
+/// The streetlights along the road, every `light_spacing` along each side
+/// they stand on, the first half a spacing in, none where a junction cuts
+/// that side's curbs.
+pub(crate) fn streetlights(
+    path: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+) -> Vec<StreetLight> {
+    let mut lights = Vec::new();
+    if props.lights == Lights::None || line.len() < 2 {
+        return lights;
+    }
+    let (open, length) = opened(line, ring);
+    let spacing = props.light_spacing;
+    for side in 0..2 {
+        if !on_side(props.light_sides, side) {
+            continue;
+        }
+        let gone = side_cuts(cuts, side);
+        let out_x = pole_anchor(path, props, side);
+        let foot_y = base(path, out_x);
+        let sign = if side == 1 { -1.0 } else { 1.0 };
+        // Staggered: the left side's lights sit halfway between the right's.
+        let first = if props.light_sides == Sides::Staggered && side == 1 {
+            spacing
+        } else {
+            spacing / 2.0
+        };
+        let mut at = first.min(length / 2.0);
+        while at <= length - 2.0 && lights.len() < MOST_LIGHTS {
+            if gone.iter().all(|&(a, b)| at < a || at > b) {
+                let (p, way) = point_at(&open, at);
+                let out = right_of(way) * sign;
+                let foot = p + out * out_x + DVec3::Y * foot_y;
+                let lamp = match props.lights {
+                    Lights::Arm => foot - out * ARM_REACH + DVec3::Y * (ARM_POLE - 0.2),
+                    _ => foot + DVec3::Y * (LANTERN_POST + 0.9),
+                };
+                lights.push(StreetLight {
+                    foot,
+                    inward: -out,
+                    lamp,
+                });
+            }
+            at += spacing;
+        }
+    }
+    lights
+}
+
+fn light_pieces(
+    kind: Lights,
+    light: &StreetLight,
+    color: Color3,
+    out: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let StreetLight { foot, inward, .. } = light.clone();
+    let along = inward.cross(DVec3::Y).normalize_or_zero();
+    match kind {
+        Lights::None => {}
+        Lights::Arm => {
+            // The pole, from under the ground to its top, eight-sided.
+            let pole = profile::sweep(
+                &round(0.3, 8),
+                &[foot - DVec3::Y * BURY, foot + DVec3::Y * ARM_POLE],
+                &Sweep {
+                    up: along,
+                    ..Sweep::default()
+                },
+            )?;
+            let base = upright(foot + DVec3::Y * 0.4, -inward, [0.55, 0.9, 0.55]);
+            // The arm, curving out from the pole over the road.
+            let top = foot + DVec3::Y * ARM_POLE;
+            let arm_path = [
+                top - DVec3::Y * 1.6,
+                top + inward * 1.5 - DVec3::Y * 0.4,
+                top + inward * 3.5,
+                top + inward * ARM_REACH + DVec3::Y * 0.15,
+            ];
+            let arm = profile::sweep(
+                &round(0.14, 6),
+                &arm_path,
+                &Sweep {
+                    joins: profile::Joins::Round { radius: 0.8 },
+                    ..Sweep::default()
+                },
+            )?;
+            let mut poles = pole;
+            add(&mut poles, base);
+            add(&mut poles, arm);
+            put(
+                out,
+                piece("StreetLightPoles", poles, Material::Metal, POLE_GREY, true),
+            );
+            // The head at the arm's end, and the lens under it.
+            let head_at = top + inward * (ARM_REACH + 0.6) + DVec3::Y * 0.1;
+            let head = cuboid(head_at, [inward, DVec3::Y, along], [1.2, 0.22, 0.45]);
+            put(
+                out,
+                piece("StreetLightHeads", head, Material::Metal, POLE_GREY, false),
+            );
+            let lens = cuboid(
+                head_at - DVec3::Y * 0.25,
+                [inward, DVec3::Y, along],
+                [0.8, 0.04, 0.3],
+            );
+            put(out, lamp_piece(lens, color));
+        }
+        Lights::Lantern => {
+            let post = profile::sweep(
+                &round(0.2, 8),
+                &[foot - DVec3::Y * BURY, foot + DVec3::Y * LANTERN_POST],
+                &Sweep {
+                    up: along,
+                    ..Sweep::default()
+                },
+            )?;
+            let mut posts = post;
+            let axes = [inward, DVec3::Y, along];
+            add(
+                &mut posts,
+                cuboid(foot + DVec3::Y * 0.6, axes, [0.45, 0.9, 0.45]),
+            );
+            let top = foot + DVec3::Y * LANTERN_POST;
+            add(
+                &mut posts,
+                cuboid(top + DVec3::Y * 0.1, axes, [0.32, 0.1, 0.32]),
+            );
+            put(
+                out,
+                piece(
+                    "StreetLightPoles",
+                    posts,
+                    Material::Metal,
+                    LANTERN_BLACK,
+                    true,
+                ),
+            );
+            // The lantern: a cap over glowing glass.
+            let cap = cuboid(top + DVec3::Y * 1.65, axes, [0.55, 0.12, 0.55]);
+            let mut heads = cap;
+            add(
+                &mut heads,
+                cuboid(top + DVec3::Y * 1.85, axes, [0.25, 0.1, 0.25]),
+            );
+            put(
+                out,
+                piece(
+                    "StreetLightHeads",
+                    heads,
+                    Material::Metal,
+                    LANTERN_BLACK,
+                    false,
+                ),
+            );
+            let glass = cuboid(top + DVec3::Y * 0.9, axes, [0.38, 0.6, 0.38]);
+            put(out, lamp_piece(glass, color));
+        }
+    }
+    Ok(())
+}
+
+/// The glowing part of a streetlight's lamp, in its light's colour.
+fn lamp_piece(body: Body, color: Color3) -> Piece {
+    Piece {
+        shadow: false,
+        ..piece("StreetLightLamps", body, Material::Neon, color, false)
+    }
+}
+
+/// The lights the road's streetlights shine, as free SpotLights (an arm's,
+/// shining down and a little across the road) or PointLights (a lantern's),
+/// named StreetLight, in `path`. Returns them.
+pub(crate) fn add_lights(
+    world: &mut World,
+    path: InstanceId,
+    settings: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+) -> Vec<InstanceId> {
+    let color = Value::Color3(props.light_color);
+    let vector = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
+    streetlights(settings, props, line, ring, cuts)
+        .into_iter()
+        .filter_map(|light| {
+            let lamp = light.lamp;
+            let (class, properties) = match props.lights {
+                Lights::Arm => (
+                    ClassName::SpotLight,
+                    vec![
+                        ("Position", vector(lamp - DVec3::Y * 0.4)),
+                        (
+                            "Direction",
+                            vector((light.inward * 0.2 - DVec3::Y).normalize()),
+                        ),
+                        ("Angle", Value::Number(130.0)),
+                        ("Range", Value::Number(80.0)),
+                        ("Brightness", Value::Number(2.0)),
+                        ("Lumens", Value::Number(12_000.0)),
+                        ("Color", color.clone()),
+                    ],
+                ),
+                _ => (
+                    ClassName::PointLight,
+                    vec![
+                        ("Position", vector(lamp)),
+                        ("Range", Value::Number(36.0)),
+                        ("Brightness", Value::Number(1.5)),
+                        ("Lumens", Value::Number(3_000.0)),
+                        ("Color", color.clone()),
+                    ],
+                ),
+            };
+            crate::add_instance(world, path, class, "StreetLight", properties)
+        })
+        .collect()
+}
+
+/// The height of the ground at world (X, Z) on any terrain in `world`.
+pub(crate) fn ground_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::ground_at(&terrains, Vec2::new(at.x as f32, at.y as f32)).map(f64::from)
+    }
+}

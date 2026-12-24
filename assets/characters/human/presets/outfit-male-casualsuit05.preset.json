@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Jacket and jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-casualsuit05-jacket"
+    },
+    {
+      "id": "makehuman/male-casualsuit03-jeans"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-casualsuit05",
+    "kind": "outfit",
+    "about": "MakeHuman's jacket and jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 50
+  }
+}

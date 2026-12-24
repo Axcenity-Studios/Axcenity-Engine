@@ -881,7 +881,7 @@ impl TreeRecipe {
             Preset::Oak => TreeRecipe {
                 trunk: Trunk {
                     length: 26.0,
-                    radius: 1.15,
+                    radius: 1.6,
                     tip_radius: 0.2,
                     lean: 4.0,
                     flare: 0.35,
@@ -924,9 +924,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.8,
-                    per_cluster: 3,
-                    size: 1.25,
+                    clusters: 1.25,
+                    per_cluster: 4,
+                    size: 1.15,
                     size_jitter: 0.2,
                     spread: 55.0,
                     droop: 0.12,
@@ -935,35 +935,42 @@ impl TreeRecipe {
                     twig_start: 0.2,
                     limb_start: 0.35,
                     crossed: 0.35,
-                    pockets: 0.3,
-                    pocket_size: 3.5,
-                    ..LeafLook::named("Broad (green)").leaves()
+                    pockets: 0.5,
+                    pocket_size: 5.0,
+                    shade_thinning: 0.85,
+                    soft_normals: 0.3,
+                    translucency: 0.65,
+                    color: [0.135, 0.175, 0.028],
+                    // The paintable sprays, a little lighter and warmer than the
+                    // measured summer green: an oak's sunlit crown (Paul,
+                    // 2026-12-24: "lift the leaf albedo slightly").
+                    ..LeafLook::named("Broad (any colour)").leaves()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.2,
-                    crown_width: 0.5,
-                    widest: 0.35,
-                    fullness: 2.2,
-                    lobes: 0.6,
-                    gaps: 0.3,
-                    buds: 1200,
-                    leader: 0.3,
-                    up: 0.12,
+                    crown_base: 0.36,
+                    crown_width: 0.52,
+                    widest: 0.4,
+                    fullness: 2.4,
+                    lobes: 1.0,
+                    gaps: 0.45,
+                    buds: 2200,
+                    leader: 0.42,
+                    up: 0.08,
                     straightness: 0.45,
                     droop: 0.05,
                     exponent: 2.0,
                     prune: 0.6,
-                    twigs: 1.4,
+                    twigs: 2.0,
                     twig_length: 1.2,
                     twig_droop: 0.1,
                     reach: 0.23,
                     kill: 0.054,
                     step: 0.021,
                     lobe_size: 0.23,
-                    crooked: 0.7,
+                    crooked: 0.9,
                     scaffolds: 5,
-                    sprouting: 6,
+                    sprouting: 8,
                     stubs: 3,
                     ..Growth::default()
                 },
@@ -976,6 +983,12 @@ impl TreeRecipe {
                         .zip([0.4, 0.2, 0.1])
                         .map(|(lod, leaves)| LodDetail { leaves, ..lod })
                         .collect(),
+                    // Its stout limbs take more of the stand-in, so it
+                    // has room for its cards still.
+                    proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
+                        triangles: 1_800,
+                        ..proxy
+                    }),
                     ..MeshDetail::default()
                 },
                 ..base

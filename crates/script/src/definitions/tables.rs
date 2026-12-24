@@ -2844,6 +2844,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.",
             },
             Field {
+                name: "XRHandGuides",
+                ty: "boolean",
+                doc: "Whether a see-through hand beside each of the player's bare hands shows the gestures that hand can make (pinch to click, teleport, turn, the palm menu), each until it has been done three times. True by default; nil goes back to true.",
+            },
+            Field {
                 name: "HardwareRayTracing",
                 ty: "boolean",
                 doc: "Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.",

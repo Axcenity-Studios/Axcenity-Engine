@@ -2699,6 +2699,26 @@ impl PartialEq for Shape {
 /// on the origin; the draw item's transform sizes them.
 ///
 /// A trait, so callers hand over their own data without copying it each frame.
+/// [`MeshSource::anchors`] of a corner that moves with its own blend shapes.
+pub const NO_ANCHOR: u32 = u32::MAX;
+
+/// Whether `mesh` is a hairstyle's strands ([`MeshSource::anchors`]).
+pub fn is_strands(mesh: &dyn MeshSource) -> bool {
+    !mesh.anchors().is_empty()
+}
+
+/// `mesh`, or for strands its first simpler copy that isn't strands (the
+/// hairstyle's own mesh): what's drawn of it where strands can't be, such
+/// as in the ray traced scene or a picture made on the CPU.
+pub fn without_strands(mesh: &Arc<dyn MeshSource>) -> Option<&Arc<dyn MeshSource>> {
+    if !is_strands(mesh.as_ref()) {
+        return Some(mesh);
+    }
+    (1..=mesh.lod_count())
+        .filter_map(|level| mesh.lod(level))
+        .find(|copy| !is_strands(copy.as_ref()))
+}
+
 pub trait MeshSource: Send + Sync {
     /// The same for the same mesh, and different for every other mesh: the
     /// renderer keeps one GPU copy per key.
@@ -2718,6 +2738,14 @@ pub trait MeshSource: Send + Sync {
     }
     /// Three per triangle, counter-clockwise seen from outside.
     fn indices(&self) -> &[u32];
+    /// How big the mesh was before its corners were fitted into the unit
+    /// box (a model's own size, `Model::size`), or 1 each way for a mesh
+    /// that wasn't (the default). Snow tells which of its faces look up by
+    /// it (`snow_caps::ledges`): fitted, a wide low model's gentle slopes
+    /// turn steep (a roof's ridge tiles stood bare in the snow).
+    fn native_size(&self) -> [f32; 3] {
+        [1.0; 3]
+    }
     /// A plant's packed data per corner (foliage W3, ADR-0053), one per
     /// position, or empty for none (the default): `[0]` how open it is to
     /// the sky (1 open, darker deep in a crown), `[1]` how much of the
@@ -2751,6 +2779,16 @@ pub trait MeshSource: Send + Sync {
     fn morph(&self, index: usize) -> Option<MorphView<'_>> {
         let _ = index;
         None
+    }
+    /// For a hairstyle's strands (`docs/rendering/hair.md`, "Strands"), one
+    /// per position: the corner of this mesh whose blend shapes the corner
+    /// moves with, or [`NO_ANCHOR`] for one that moves with its own. The
+    /// corners with anchors are the strands' (drawn wider than they are,
+    /// at least about a pixel, by their tangent's `w`); those without come
+    /// first and are drawn by no triangle. Empty for a mesh without strands,
+    /// which is the default.
+    fn anchors(&self) -> &[u32] {
+        &[]
     }
     /// Changes when the corners do (an animated, posed mesh), with the same
     /// key and indices: the renderer then rewrites its copy's corners in

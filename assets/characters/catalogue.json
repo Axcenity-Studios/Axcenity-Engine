@@ -308,9 +308,26 @@
       "thumbnail": "human/wardrobe/fedora_cocked/FedoraCocked.png"
     },
     {
-      "id": "makehuman/female-casualsuit01",
-      "manifest": "human/wardrobe/female_casualsuit01/FemaleCasualsuit01.item.json",
-      "label": "T-shirt and jeans",
+      "id": "makehuman/female-casualsuit01-jeans",
+      "manifest": "human/wardrobe/female-casualsuit01-jeans/FemaleCasualsuit01Jeans.item.json",
+      "label": "Blue jeans",
+      "kind": "garment",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "casual",
+        "female",
+        "feminine",
+        "makehuman"
+      ]
+    },
+    {
+      "id": "makehuman/female-casualsuit01-tshirt",
+      "manifest": "human/wardrobe/female-casualsuit01-tshirt/FemaleCasualsuit01Tshirt.item.json",
+      "label": "Blue T-shirt",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -322,15 +339,14 @@
         "female",
         "feminine",
         "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/female_casualsuit01/FemaleCasualsuit01.png"
+      ]
     },
     {
-      "id": "makehuman/female-casualsuit02",
-      "manifest": "human/wardrobe/female_casualsuit02/FemaleCasualsuit02.item.json",
-      "label": "T-shirt and jean shorts",
+      "id": "makehuman/female-casualsuit02-shorts",
+      "manifest": "human/wardrobe/female-casualsuit02-shorts/FemaleCasualsuit02Shorts.item.json",
+      "label": "Faded jean shorts",
       "kind": "garment",
-      "slot": "top",
+      "slot": "bottom",
       "tier": "built_in",
       "bases": [
         "axcenity/human"
@@ -340,13 +356,12 @@
         "female",
         "feminine",
         "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/female_casualsuit02/FemaleCasualsuit02.png"
+      ]
     },
     {
-      "id": "makehuman/female-elegantsuit01",
-      "manifest": "human/wardrobe/female_elegantsuit01/FemaleElegantsuit01.item.json",
-      "label": "Blouse and skirt",
+      "id": "makehuman/female-elegantsuit01-blouse",
+      "manifest": "human/wardrobe/female-elegantsuit01-blouse/FemaleElegantsuit01Blouse.item.json",
+      "label": "Striped blouse",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -358,8 +373,24 @@
         "female",
         "feminine",
         "makehuman"
+      ]
+    },
+    {
+      "id": "makehuman/female-elegantsuit01-skirt",
+      "manifest": "human/wardrobe/female-elegantsuit01-skirt/FemaleElegantsuit01Skirt.item.json",
+      "label": "Grey pencil skirt",
+      "kind": "garment",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
       ],
-      "thumbnail": "human/wardrobe/female_elegantsuit01/FemaleElegantsuit01.png"
+      "tags": [
+        "elegant",
+        "female",
+        "feminine",
+        "makehuman"
+      ]
     },
     {
       "id": "makehuman/female-panties-01",
@@ -381,9 +412,26 @@
       "thumbnail": "human/wardrobe/female_panties_01/FemalePanties01.png"
     },
     {
-      "id": "makehuman/female-sportsuit01",
-      "manifest": "human/wardrobe/female_sportsuit01/FemaleSportsuit01.item.json",
-      "label": "Crop top and leggings",
+      "id": "makehuman/female-sportsuit01-leggings",
+      "manifest": "human/wardrobe/female-sportsuit01-leggings/FemaleSportsuit01Leggings.item.json",
+      "label": "Black leggings",
+      "kind": "garment",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "female",
+        "feminine",
+        "makehuman",
+        "sport"
+      ]
+    },
+    {
+      "id": "makehuman/female-sportsuit01-top",
+      "manifest": "human/wardrobe/female-sportsuit01-top/FemaleSportsuit01Top.item.json",
+      "label": "Blue crop top",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -395,8 +443,7 @@
         "feminine",
         "makehuman",
         "sport"
-      ],
-      "thumbnail": "human/wardrobe/female_sportsuit01/FemaleSportsuit01.png"
+      ]
     },
     {
       "id": "makehuman/female-top-01",
@@ -627,9 +674,26 @@
       "thumbnail": "human/wardrobe/leg_warmer_socks/LegWarmerSocks.png"
     },
     {
-      "id": "makehuman/male-casualsuit01",
-      "manifest": "human/wardrobe/male_casualsuit01/MaleCasualsuit01.item.json",
-      "label": "Shirt and jeans",
+      "id": "makehuman/male-casualsuit01-jeans",
+      "manifest": "human/wardrobe/male-casualsuit01-jeans/MaleCasualsuit01Jeans.item.json",
+      "label": "Dark jeans and belt",
+      "kind": "garment",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "casual",
+        "makehuman",
+        "male",
+        "masculine"
+      ]
+    },
+    {
+      "id": "makehuman/male-casualsuit01-shirt",
+      "manifest": "human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.item.json",
+      "label": "Navy shirt, tucked in",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -641,13 +705,12 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit01/MaleCasualsuit01.png"
+      ]
     },
     {
-      "id": "makehuman/male-casualsuit02",
-      "manifest": "human/wardrobe/male_casualsuit02/MaleCasualsuit02.item.json",
-      "label": "Long-sleeved top and jeans",
+      "id": "makehuman/male-casualsuit02-top",
+      "manifest": "human/wardrobe/male-casualsuit02-top/MaleCasualsuit02Top.item.json",
+      "label": "Blue long-sleeved top",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -659,13 +722,29 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit02/MaleCasualsuit02.png"
+      ]
     },
     {
-      "id": "makehuman/male-casualsuit03",
-      "manifest": "human/wardrobe/male_casualsuit03/MaleCasualsuit03.item.json",
-      "label": "Striped shirt and jeans",
+      "id": "makehuman/male-casualsuit03-jeans",
+      "manifest": "human/wardrobe/male-casualsuit03-jeans/MaleCasualsuit03Jeans.item.json",
+      "label": "Blue jeans",
+      "kind": "garment",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "casual",
+        "makehuman",
+        "male",
+        "masculine"
+      ]
+    },
+    {
+      "id": "makehuman/male-casualsuit03-shirt",
+      "manifest": "human/wardrobe/male-casualsuit03-shirt/MaleCasualsuit03Shirt.item.json",
+      "label": "Striped shirt",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -677,13 +756,12 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit03/MaleCasualsuit03.png"
+      ]
     },
     {
-      "id": "makehuman/male-casualsuit04",
-      "manifest": "human/wardrobe/male_casualsuit04/MaleCasualsuit04.item.json",
-      "label": "Layered T-shirt and jeans",
+      "id": "makehuman/male-casualsuit04-tshirt",
+      "manifest": "human/wardrobe/male-casualsuit04-tshirt/MaleCasualsuit04Tshirt.item.json",
+      "label": "Layered T-shirt",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -695,13 +773,12 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit04/MaleCasualsuit04.png"
+      ]
     },
     {
-      "id": "makehuman/male-casualsuit05",
-      "manifest": "human/wardrobe/male_casualsuit05/MaleCasualsuit05.item.json",
-      "label": "Jacket and jeans",
+      "id": "makehuman/male-casualsuit05-jacket",
+      "manifest": "human/wardrobe/male-casualsuit05-jacket/MaleCasualsuit05Jacket.item.json",
+      "label": "Jacket over a striped shirt",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -713,13 +790,12 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit05/MaleCasualsuit05.png"
+      ]
     },
     {
-      "id": "makehuman/male-casualsuit06",
-      "manifest": "human/wardrobe/male_casualsuit06/MaleCasualsuit06.item.json",
-      "label": "Grey T-shirt and jeans",
+      "id": "makehuman/male-casualsuit06-tshirt",
+      "manifest": "human/wardrobe/male-casualsuit06-tshirt/MaleCasualsuit06Tshirt.item.json",
+      "label": "Grey T-shirt",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -731,13 +807,12 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_casualsuit06/MaleCasualsuit06.png"
+      ]
     },
     {
-      "id": "makehuman/male-elegantsuit01",
-      "manifest": "human/wardrobe/male_elegantsuit01/MaleElegantsuit01.item.json",
-      "label": "Suit and tie",
+      "id": "makehuman/male-elegantsuit01-jacket",
+      "manifest": "human/wardrobe/male-elegantsuit01-jacket/MaleElegantsuit01Jacket.item.json",
+      "label": "Suit jacket and tie",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -749,15 +824,31 @@
         "makehuman",
         "male",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_elegantsuit01/MaleElegantsuit01.png"
+      ]
     },
     {
-      "id": "makehuman/male-worksuit01",
-      "manifest": "human/wardrobe/male_worksuit01/MaleWorksuit01.item.json",
-      "label": "Overalls",
+      "id": "makehuman/male-elegantsuit01-trousers",
+      "manifest": "human/wardrobe/male-elegantsuit01-trousers/MaleElegantsuit01Trousers.item.json",
+      "label": "Suit trousers",
       "kind": "garment",
-      "slot": "top",
+      "slot": "bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "elegant",
+        "makehuman",
+        "male",
+        "masculine"
+      ]
+    },
+    {
+      "id": "makehuman/male-worksuit01-overalls",
+      "manifest": "human/wardrobe/male-worksuit01-overalls/MaleWorksuit01Overalls.item.json",
+      "label": "Bib overalls",
+      "kind": "garment",
+      "slot": "bottom",
       "tier": "built_in",
       "bases": [
         "axcenity/human"
@@ -765,8 +856,7 @@
       "tags": [
         "makehuman",
         "masculine"
-      ],
-      "thumbnail": "human/wardrobe/male_worksuit01/MaleWorksuit01.png"
+      ]
     },
     {
       "id": "makehuman/pants-harem",
@@ -1357,6 +1447,126 @@
       "label": "Wide",
       "kind": "feature",
       "base": "axcenity/human"
+    },
+    {
+      "id": "axcenity/human-outfit-female-casualsuit01",
+      "file": "human/presets/outfit-female-casualsuit01.preset.json",
+      "label": "T-shirt and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "feminine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-female-casualsuit02",
+      "file": "human/presets/outfit-female-casualsuit02.preset.json",
+      "label": "T-shirt and jean shorts",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "feminine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-female-elegantsuit01",
+      "file": "human/presets/outfit-female-elegantsuit01.preset.json",
+      "label": "Blouse and skirt",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "feminine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-female-sportsuit01",
+      "file": "human/presets/outfit-female-sportsuit01.preset.json",
+      "label": "Crop top and leggings",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "feminine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit01",
+      "file": "human/presets/outfit-male-casualsuit01.preset.json",
+      "label": "Navy shirt and dark jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit02",
+      "file": "human/presets/outfit-male-casualsuit02.preset.json",
+      "label": "Long-sleeved top and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit03",
+      "file": "human/presets/outfit-male-casualsuit03.preset.json",
+      "label": "Striped shirt and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit04",
+      "file": "human/presets/outfit-male-casualsuit04.preset.json",
+      "label": "Layered T-shirt and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit05",
+      "file": "human/presets/outfit-male-casualsuit05.preset.json",
+      "label": "Jacket and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-casualsuit06",
+      "file": "human/presets/outfit-male-casualsuit06.preset.json",
+      "label": "Grey T-shirt and jeans",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-elegantsuit01",
+      "file": "human/presets/outfit-male-elegantsuit01.preset.json",
+      "label": "Suit and tie",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
+    },
+    {
+      "id": "axcenity/human-outfit-male-worksuit01",
+      "file": "human/presets/outfit-male-worksuit01.preset.json",
+      "label": "Overalls and T-shirt",
+      "kind": "outfit",
+      "base": "axcenity/human",
+      "tags": [
+        "masculine"
+      ]
     }
   ]
 }

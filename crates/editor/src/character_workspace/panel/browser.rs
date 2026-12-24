@@ -11,8 +11,8 @@
 //! background, so that click seldom waits. What is listed is `browser::list`;
 //! this only draws it and returns intents.
 
-use axcenity_avatar::{BaseManifest, Library};
-use axcenity_locale::tr;
+use axcenity_avatar::{BaseManifest, Library, PresetKind, matches_preset};
+use axcenity_locale::{tr, tr_args};
 use eframe::egui::{self, Sense, vec2};
 
 use super::super::browser::{self, Browse, Cut, Entry, Filters, Listing, Pick, Shelf};
@@ -202,6 +202,13 @@ pub(super) fn page(
         return intents;
     }
 
+    // Whole outfits (the library's outfit presets: MakeHuman's shirt and
+    // jeans and the like, worn as separate pieces since 2026-12-23), as
+    // chips above the pieces, for the body type the page lists.
+    if shelf == Shelf::Clothing {
+        intents.extend(outfit_chips(ui, workspace, library, filters.cut, feminine));
+    }
+
     // "Show drafts" is a choice only where there are finished items to
     // show without them: a page of drafts alone lists them.
     if listing.finished > 0 && listing.drafts > 0 {
@@ -341,6 +348,47 @@ pub(super) fn page(
         intents.push(Intent::Browse(Browse::Over(hovered.clone())));
     }
 
+    intents
+}
+
+/// The library's outfit presets as a row of chips: a click puts every
+/// piece of one on (and takes off the clothes it doesn't have), one undo
+/// step; the one the character wears is lit. Only those the page's cut
+/// lists (an outfit is tagged with the body type it is made for).
+fn outfit_chips(
+    ui: &mut egui::Ui,
+    workspace: &CharacterWorkspace,
+    library: &Library,
+    cut: Cut,
+    feminine: Option<bool>,
+) -> Vec<Intent> {
+    let mut intents = Vec::new();
+    let description = workspace.description();
+    let listed: Vec<_> = workspace
+        .presets_of(library, PresetKind::Outfit)
+        .into_iter()
+        .filter(|listed| cut.lists(&listed.info.tags, feminine))
+        .collect();
+    if listed.is_empty() {
+        return intents;
+    }
+    widgets::section_label(ui, tr("Outfits"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for listed in &listed {
+            let worn = matches_preset(description, listed.preset, library);
+            if widgets::chip(ui, listed.label(), worn)
+                .on_hover_text(tr_args(
+                    "{about} Puts on all of its pieces in place of the clothes worn now; you can undo it.",
+                    &[("about", &listed.info.about)],
+                ))
+                .clicked()
+            {
+                intents.push(Intent::ApplyPreset(listed.id.to_owned()));
+            }
+        }
+    });
+    ui.add_space(4.0);
     intents
 }
 

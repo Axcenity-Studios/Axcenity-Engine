@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "T-shirt and jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/female-casualsuit01-tshirt"
+    },
+    {
+      "id": "makehuman/female-casualsuit01-jeans"
+    },
+    {
+      "id": "makehuman/shoes04"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-female-casualsuit01",
+    "kind": "outfit",
+    "about": "MakeHuman's t-shirt and jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "feminine"
+    ],
+    "order": 110
+  }
+}

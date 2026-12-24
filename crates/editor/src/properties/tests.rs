@@ -1543,4 +1543,199 @@ mod number_rule_tests {
             ref other => panic!("{other:?}"),
         }
     }
+
+    /// Batch (a) of the inspector overhaul: the sky and weather objects
+    /// show a preset and a few main rows per section, fold the fine-tuning
+    /// under Advanced (N) and hide what does nothing.
+    #[test]
+    fn sky_and_weather_objects_show_their_main_rows_and_fold_the_rest() {
+        // A section's title follows its icon.
+        let has = |shown: &[String], text: &str| {
+            shown
+                .iter()
+                .any(|t| t == text || t.ends_with(&format!("  {text}")))
+        };
+        let mut world = World::new();
+        let lighting = world.lighting();
+        let make = |world: &mut World, class| {
+            let id = world.create(class).unwrap();
+            world.set_parent(id, Some(lighting)).unwrap();
+            id
+        };
+
+        let air = make(&mut world, ClassName::Atmosphere);
+        let shown = shown_with_filter(&world, air, "");
+        for row in [
+            "Clear",
+            "Density",
+            "Haze",
+            "Glare",
+            "Aerial Perspective",
+            "Advanced (4)",
+            "Height Fog",
+            "Height",
+            "Advanced (2)",
+        ] {
+            assert!(has(&shown, row), "Atmosphere {row}: {shown:?}");
+        }
+        for folded in ["Sky Tint", "Night Glow", "Falloff", "Appearance"] {
+            assert!(!has(&shown, folded), "Atmosphere {folded}: {shown:?}");
+        }
+
+        let clouds = make(&mut world, ClassName::Clouds);
+        assert!(has(&shown_with_filter(&world, clouds, ""), "Partly Cloudy"));
+
+        let weather = make(&mut world, ClassName::Weather);
+        let shown = shown_with_filter(&world, weather, "");
+        for row in [
+            "Custom",
+            "Precipitation",
+            "Intensity",
+            "Wetness",
+            "Advanced (3)",
+            "Snow",
+            "Cover",
+            "Depth",
+            "Footprints",
+            "Advanced (5)",
+        ] {
+            assert!(has(&shown, row), "Weather {row}: {shown:?}");
+        }
+        for (name, value) in super::presets::weather_values("Wet After Rain").unwrap() {
+            world.set_property(weather, name, value).unwrap();
+        }
+        let shown = shown_with_filter(&world, weather, "");
+        assert!(has(&shown, "Wet After Rain"), "{shown:?}");
+        assert!(!has(&shown, "Intensity"), "nothing falls: {shown:?}");
+
+        let grade = make(&mut world, ClassName::ColorCorrectionEffect);
+        let shown = shown_with_filter(&world, grade, "");
+        for row in ["Neutral", "Brightness", "Tint", "Look File", "Advanced (7)"] {
+            assert!(has(&shown, row), "Color Correction {row}: {shown:?}");
+        }
+        assert!(!has(&shown, "Shadow Tint"), "{shown:?}");
+
+        let lens = make(&mut world, ClassName::DepthOfFieldEffect);
+        assert!(has(&shown_with_filter(&world, lens, ""), "Focus Distance"));
+        world
+            .set_property(lens, "AutoFocus", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, lens, "");
+        assert!(!has(&shown, "Focus Distance"), "{shown:?}");
+        assert!(
+            has(&shown, "Near Blur") && has(&shown, "Advanced (2)"),
+            "{shown:?}"
+        );
+
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            for (id, file) in [
+                (air, "properties-atmosphere.png"),
+                (weather, "properties-weather.png"),
+                (grade, "properties-color-correction.png"),
+                (lens, "properties-depth-of-field.png"),
+            ] {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(&folder).join(file),
+                    egui::vec2(300.0, 900.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ =
+                                show(ui, &world, &Assets::default(), Some(id), false, &[], |_| {});
+                        });
+                    },
+                );
+            }
+        }
+    }
+}
+
+mod layout_fix_tests {
+    use super::*;
+
+    /// Text drawn for `id` in a 300-point column, with where each was drawn.
+    fn texts(world: &World, id: InstanceId) -> Vec<(String, egui::Rect)> {
+        fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    found.push((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let ctx = theme::test_context();
+        let mut found = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(300.0, 2000.0),
+                )),
+                ..Default::default()
+            };
+            let output = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = show(ui, world, &Assets::default(), Some(id), false, &[], |_| {});
+                });
+            });
+            found.clear();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut found);
+            }
+        }
+        found
+    }
+
+    /// A gear's two joint lists don't share one widget ID (egui painted a
+    /// red clash warning over them, Paul 2026-12-24), and a light's X, Y
+    /// and Z boxes sit on one line instead of Z wrapping over the next row.
+    #[test]
+    fn a_gear_and_a_spot_light_draw_without_clashes_or_wrapped_axes() {
+        let mut world = World::new();
+        let gear = world.create(ClassName::GearConstraint).unwrap();
+        world.set_parent(gear, Some(world.workspace())).unwrap();
+        let shown = texts(&world, gear);
+        assert!(
+            !shown.iter().any(|(text, _)| text.contains("use of widget")),
+            "{shown:?}"
+        );
+
+        let light = world.create(ClassName::SpotLight).unwrap();
+        world.set_parent(light, Some(world.workspace())).unwrap();
+        let shown = texts(&world, light);
+        let axis = |letter: &str| -> Vec<egui::Rect> {
+            shown
+                .iter()
+                .filter(|(text, _)| text.starts_with(letter))
+                .map(|(_, rect)| *rect)
+                .collect()
+        };
+        let (xs, zs) = (axis("X "), axis("Z "));
+        assert!(
+            zs.len() >= 3,
+            "Position, Orientation and Direction: {shown:?}"
+        );
+        for z in &zs {
+            assert!(
+                xs.iter().any(|x| (x.center().y - z.center().y).abs() < 1.0),
+                "Z at {z:?} has no X beside it: {xs:?}"
+            );
+            // Inside the panel's 8-point margin.
+            assert!(z.right() <= 292.5, "{z:?}");
+        }
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            crate::snapshot::snapshot(
+                &std::path::PathBuf::from(folder).join("properties-spot-light.png"),
+                egui::vec2(300.0, 900.0),
+                vec![Vec::new(); 3],
+                &mut |ui: &mut egui::Ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ =
+                            show(ui, &world, &Assets::default(), Some(light), false, &[], |_| {});
+                    });
+                },
+            );
+        }
+    }
 }

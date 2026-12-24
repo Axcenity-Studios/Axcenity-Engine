@@ -20,23 +20,60 @@ use glam::{Vec2, Vec3};
 
 use crate::face::FaceRig;
 
-/// The built-in expressions, in Paul's spec's order.
+/// The built-in expressions, in the order of the 48 Paul's reference
+/// sheets name (2026-12-23), with his spec's `Crying` (2026-11-14) after
+/// `Grief`. The sheets' `Disgust` and `Fear` are the spec's `Disgusted`
+/// and `Fearful`, and `Rolling Eyes` is `EyeRoll`.
 pub const BUILT_IN_EXPRESSIONS: &[&str] = &[
     "Neutral",
     "Happy",
     "Sad",
     "Angry",
     "Surprised",
-    "Confused",
-    "Worried",
-    "Excited",
-    "Frustrated",
-    "Disgusted",
     "Fearful",
+    "Disgusted",
+    "Confused",
+    "Contempt",
+    "Excited",
+    "Pain",
+    "Exhausted",
+    "Worried",
+    "Frustrated",
     "Laughing",
-    "Crying",
     "Determined",
+    "Disappointed",
+    "Proud",
+    "Embarrassed",
+    "Thoughtful",
+    "Bored",
+    "Awestruck",
+    "Sneaky",
+    "Skeptical",
+    "Terrified",
+    "Paranoid",
+    "Shocked",
+    "Grief",
+    "Crying",
+    "Menacing",
+    "Suspicious",
+    "Relieved",
+    "Guilty",
+    "Resolute",
+    "Pleading",
+    "Dazed",
+    "Wincing",
+    "Straining",
+    "Panting",
+    "Screaming",
+    "Smirk",
+    "Concentrating",
     "Sleepy",
+    "Yawning",
+    "Shivering",
+    "Pouting",
+    "EyeRoll",
+    "Winking",
+    "Disbelief",
 ];
 
 fn built_ins() -> &'static [(&'static str, FaceExpression)] {
@@ -61,16 +98,50 @@ fn built_ins() -> &'static [(&'static str, FaceExpression)] {
             preset!("Sad"),
             preset!("Angry"),
             preset!("Surprised"),
-            preset!("Confused"),
-            preset!("Worried"),
-            preset!("Excited"),
-            preset!("Frustrated"),
-            preset!("Disgusted"),
             preset!("Fearful"),
+            preset!("Disgusted"),
+            preset!("Confused"),
+            preset!("Contempt"),
+            preset!("Excited"),
+            preset!("Pain"),
+            preset!("Exhausted"),
+            preset!("Worried"),
+            preset!("Frustrated"),
             preset!("Laughing"),
-            preset!("Crying"),
             preset!("Determined"),
+            preset!("Disappointed"),
+            preset!("Proud"),
+            preset!("Embarrassed"),
+            preset!("Thoughtful"),
+            preset!("Bored"),
+            preset!("Awestruck"),
+            preset!("Sneaky"),
+            preset!("Skeptical"),
+            preset!("Terrified"),
+            preset!("Paranoid"),
+            preset!("Shocked"),
+            preset!("Grief"),
+            preset!("Crying"),
+            preset!("Menacing"),
+            preset!("Suspicious"),
+            preset!("Relieved"),
+            preset!("Guilty"),
+            preset!("Resolute"),
+            preset!("Pleading"),
+            preset!("Dazed"),
+            preset!("Wincing"),
+            preset!("Straining"),
+            preset!("Panting"),
+            preset!("Screaming"),
+            preset!("Smirk"),
+            preset!("Concentrating"),
             preset!("Sleepy"),
+            preset!("Yawning"),
+            preset!("Shivering"),
+            preset!("Pouting"),
+            preset!("EyeRoll"),
+            preset!("Winking"),
+            preset!("Disbelief"),
         ]
     })
 }
@@ -711,7 +782,11 @@ mod tests {
             }
         }
         assert!(built_in_expression("happy").is_some());
-        assert_eq!(expression_names(&FaceExpressions::default()).len(), 15);
+        assert_eq!(
+            expression_names(&FaceExpressions::default()).len(),
+            BUILT_IN_EXPRESSIONS.len()
+        );
+        assert_eq!(BUILT_IN_EXPRESSIONS.len(), 49);
     }
 
     #[test]
@@ -723,10 +798,10 @@ mod tests {
         let layer = advance_expressions(&mut state, &project, 0.25, &mut unknown);
         let (value, cover) = at(&layer, "Mouth_Smile_Left");
         assert!((cover - 0.5).abs() < 1e-6, "halfway in, eased: {cover}");
-        // (Happy's smile is 1: R9 made it a full smile.)
-        assert!((value - 1.0 * 0.5).abs() < 1e-6);
+        // (Happy's smile is 0.85: the cheeks and lip corners do the rest.)
+        assert!((value - 0.85 * 0.5).abs() < 1e-6);
         let layer = advance_expressions(&mut state, &project, 0.5, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.85, 1.0));
         assert_eq!(
             at(&layer, "Blink_Left"),
             (0.0, 0.0),
@@ -738,10 +813,10 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.6, 1.0));
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.65, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
-            (1.0, 1.0),
+            (0.85, 1.0),
             "Sad doesn't say"
         );
 
@@ -773,7 +848,7 @@ mod tests {
         );
         assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Mouth_Open"), (0.3, 1.0), "middle controls stay");
+        assert_eq!(at(&layer, "Mouth_Open"), (0.5, 1.0), "middle controls stay");
     }
 
     #[test]

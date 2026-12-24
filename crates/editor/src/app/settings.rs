@@ -88,7 +88,7 @@ pub(super) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: &[SettingsPage] = &[
+    pub(super) const ALL: &[SettingsPage] = &[
         SettingsPage::Appearance,
         SettingsPage::Typography,
         SettingsPage::Layout,
@@ -188,6 +188,24 @@ pub(super) struct SettingsWindow {
 const WINDOW_SIZE: egui::Vec2 = egui::vec2(780.0, 540.0);
 const NAV_WIDTH: f32 = 172.0;
 
+/// The Settings window's size: [`WINDOW_SIZE`], or as tall as
+/// [`tall_settings_window`] asked.
+fn window_size(ctx: &egui::Context) -> egui::Vec2 {
+    let tall: Option<f32> = ctx.data(|d| d.get_temp(tall_window_id()));
+    tall.map_or(WINDOW_SIZE, |height| egui::vec2(WINDOW_SIZE.x, height))
+}
+
+/// Draws the Settings window `height` points tall in `ctx`, so a whole
+/// page shows without scrolling (the panel gallery, `scripts/panel-gallery/`).
+#[cfg(test)]
+pub(super) fn tall_settings_window(ctx: &egui::Context, height: f32) {
+    ctx.data_mut(|d| d.insert_temp(tall_window_id(), height));
+}
+
+fn tall_window_id() -> egui::Id {
+    egui::Id::new("settings window tall")
+}
+
 impl EditorApp {
     /// Changes the look to `appearance`, fading from the old background if
     /// the theme changed, and remembers it.
@@ -213,14 +231,15 @@ impl EditorApp {
         let mut open = true;
         let mut restart = false;
         let mut appearance = self.appearance.clone();
+        let size = window_size(ctx);
         widgets::tool_window(icons::GEAR_SIX, tr("Settings"))
             .id("settings window")
-            .fixed(WINDOW_SIZE)
+            .fixed(size)
             .show(ctx, &mut open, |ui| {
                 // Keep the inner layout strictly within the fixed window width so
                 // wide page content can never push the body past the top bar.
                 let body_width = ui.available_width();
-                let body_height = ui.available_height().max(WINDOW_SIZE.y - 36.0);
+                let body_height = ui.available_height().max(size.y - 36.0);
                 ui.set_max_width(body_width);
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {

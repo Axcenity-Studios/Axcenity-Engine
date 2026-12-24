@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Striped shirt and jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-casualsuit03-shirt"
+    },
+    {
+      "id": "makehuman/male-casualsuit03-jeans"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-casualsuit03",
+    "kind": "outfit",
+    "about": "MakeHuman's striped shirt and jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 30
+  }
+}

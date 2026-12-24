@@ -3014,6 +3014,8 @@ mod imported_clip_tests;
 #[cfg(test)]
 mod insert_place_tests;
 #[cfg(test)]
+mod inspector_tests;
+#[cfg(test)]
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
@@ -3083,6 +3085,8 @@ mod terrain_path_tests;
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
+#[cfg(test)]
+mod panel_gallery;
 #[cfg(test)]
 mod welcome_tests;
 

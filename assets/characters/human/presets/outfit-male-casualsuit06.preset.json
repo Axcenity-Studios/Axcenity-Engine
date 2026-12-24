@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Grey T-shirt and jeans",
+  "base": "axcenity/human",
+  "items": [
+    {
+      "id": "makehuman/male-casualsuit06-tshirt"
+    },
+    {
+      "id": "makehuman/male-casualsuit03-jeans"
+    },
+    {
+      "id": "makehuman/shoes01"
+    }
+  ],
+  "preset": {
+    "id": "axcenity/human-outfit-male-casualsuit06",
+    "kind": "outfit",
+    "about": "MakeHuman's grey t-shirt and jeans, as separate pieces you can mix with others.",
+    "tags": [
+      "masculine"
+    ],
+    "order": 60
+  }
+}

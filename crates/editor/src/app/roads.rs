@@ -282,7 +282,7 @@ impl EditorApp {
             return None;
         }
         let before = self.world.clone();
-        let (path, spline_name, shaped) = self.lay_road(preset, points, false)?;
+        let (path, spline_name, shaped) = self.lay_road(preset, points, false, true)?;
         self.history
             .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
         self.generate_frame();
@@ -322,7 +322,8 @@ impl EditorApp {
             .iter()
             .filter(|street| street.points.len() >= 2)
             .filter_map(|street| {
-                self.lay_road(preset, &street.points, street.closed)
+                // A grid is raised all over, its streets meeting its ring up there.
+                self.lay_road(preset, &street.points, street.closed, false)
                     .map(|(path, ..)| path)
             })
             .collect();
@@ -355,6 +356,7 @@ impl EditorApp {
         preset: PathPreset,
         points: &[Vec3],
         closed: bool,
+        ramps: bool,
     ) -> Option<(InstanceId, String, bool)> {
         let workspace = self.world.workspace();
         let spline = self.world.create(ClassName::Spline).ok()?;
@@ -363,10 +365,30 @@ impl EditorApp {
         if closed {
             let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
         }
-        for &point in points {
+        // Off the ground, raised (or lowered) as the Roads panel says,
+        // ramping at its ends; each point off the ground is held up so.
+        let lift = self.road_draw.lift(preset);
+        let points = match lift {
+            Some((height, ramp)) => {
+                crate::viewport::road_draw::lifted(points, height, ramp.filter(|_| ramps), closed)
+            }
+            None => points.iter().map(|&p| (p, 0.0)).collect(),
+        };
+        for (point, share) in points {
             let tidy = |v: f32| (v * 1000.0).round() / 1000.0 + 0.0;
             let at = Vector3::new(tidy(point.x), tidy(point.y), tidy(point.z));
             let id = super::splines::new_point(&mut self.world, spline, at);
+            if share > 0.0 {
+                let elevation = self.road_draw.elevation;
+                let _ = self.world.set_property(
+                    id,
+                    "Elevation",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "RoadElevation".to_owned(),
+                        item: elevation.name().to_owned(),
+                    }),
+                );
+            }
             let _ = self.world.set_parent(id, Some(spline));
         }
         let path = self.world.create(ClassName::TerrainPath).ok()?;

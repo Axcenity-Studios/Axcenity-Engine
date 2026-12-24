@@ -360,7 +360,7 @@ impl WearDecal {
             WearDecal::AlligatorCracks => 0.04,
             WearDecal::SealedCracks => 0.02,
             WearDecal::ConcreteCracks => 0.035,
-            WearDecal::OpenPothole => 0.11,
+            WearDecal::OpenPothole => 0.08,
             WearDecal::SealedPatch => 0.02,
             WearDecal::ColdPatch => 0.02,
             WearDecal::TrenchPatch => 0.03,
@@ -810,7 +810,7 @@ mod tests {
                     }
                     // What's sunk goes deep: cracks, holes and the trail
                     // reach most of their depth.
-                    if decal.depth() >= 0.09 {
+                    if decal.depth() >= 0.07 {
                         let deepest = maps.height_map.iter().min().copied().unwrap_or(255);
                         assert!(deepest < 90, "{decal:?}: deepest {deepest}");
                     }

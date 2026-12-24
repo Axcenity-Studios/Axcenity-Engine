@@ -423,6 +423,14 @@ UserGameSettings.XRSeated: boolean
 
 Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
 
+#### XRHandGuides
+
+```luau
+UserGameSettings.XRHandGuides: boolean
+```
+
+Whether a see-through hand beside each of the player's bare hands shows the gestures that hand can make (pinch to click, teleport, turn, the palm menu), each until it has been done three times. True by default; nil goes back to true.
+
 #### HardwareRayTracing
 
 ```luau

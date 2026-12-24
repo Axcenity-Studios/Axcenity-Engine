@@ -795,8 +795,8 @@ impl Animators {
     /// Steps each posed garment with an enabled ClothSimulation inside
     /// ([`crate::garment_cloth`]), after everything is posed.
     fn simulate_garments(&mut self, world: &mut World, assets: &Assets, dt: f64) {
-        use crate::garment_cloth::{GarmentSettings, Garments, Worn};
-        let mut worn = Vec::new();
+        use crate::garment_cloth::{GarmentSettings, Garments, MOST_GARMENTS, Worn, near};
+        let mut wanted = Vec::new();
         for (simulation, garment, body) in Garments::wanted(world) {
             let Some(settings) = world.get(simulation).map(GarmentSettings::of) else {
                 continue;
@@ -816,6 +816,23 @@ impl Animators {
             let Some(place) = ragdoll::placement_with(world, garment, glam::Mat4::IDENTITY) else {
                 continue;
             };
+            // Far from the viewer it's drawn skinned; nearer ones first.
+            let simulated = self.garments.simulates(garment);
+            let distance = match self.viewer {
+                Some(viewer) => place.w_axis.truncate().distance(viewer),
+                None => 0.0,
+            };
+            if !near(distance, simulated) {
+                continue;
+            }
+            // One already simulated keeps its place a little longer.
+            let rank = if simulated { distance * 0.9 } else { distance };
+            wanted.push((rank, garment, body, settings, posed, model, place));
+        }
+        wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        wanted.truncate(MOST_GARMENTS);
+        let mut worn = Vec::with_capacity(wanted.len());
+        for (_, garment, body, settings, posed, model, place) in wanted {
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
