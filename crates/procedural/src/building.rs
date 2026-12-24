@@ -788,44 +788,61 @@ pub const TILE_SIZE: f32 = 8.0;
 /// onto its other side first (the same triangle). A block with no face
 /// looking straight up, or a model, comes back as it was.
 pub(crate) fn lined_up(block: &Block) -> Block {
+    lined_up_on(block, Vec3::ZERO, Vec3::X, Vec3::NEG_Z)
+}
+
+/// `block` (a part) with its textures placed on its face that lies in the
+/// plane through `origin` along `u` and `v` (unit, at right angles; the
+/// face looks along `u × v`) so that they sit where one copy laid over the
+/// whole plane from `origin` would: U along `u`, V along `v`, `TILE_SIZE`
+/// units a copy. [`lined_up`] is the ground's case; a roof slope's is U
+/// along its eave and V up the slope (`floor_plan/roofing.rs`), so pieces
+/// of one slope meet without seams and its courses run level. A wedge whose
+/// face would show its textures mirrored is turned over onto its other
+/// side first (the same triangle). A block with no face in the plane's
+/// direction, or a model, comes back as it was.
+pub(crate) fn lined_up_on(block: &Block, origin: Vec3, u: Vec3, v: Vec3) -> Block {
     let mut block = block.clone();
     let Look::Part { wedge, place, .. } = &mut block.look else {
         return block;
     };
-    let up = |local: Vec3, rotation: Quat| (rotation * local).y > 0.999;
+    let normal = u.cross(v);
+    let facing = |local: Vec3, rotation: Quat| (rotation * local).dot(normal) > 0.999;
     // A wedge's triangular sides: the -X side shows its texture
-    // unmirrored. With +X up, the same triangle is the wedge turned so its
-    // legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X up.
-    if *wedge && up(Vec3::X, block.rotation) {
+    // unmirrored. With +X facing out, the same triangle is the wedge turned
+    // so its legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X out.
+    if *wedge && facing(Vec3::X, block.rotation) {
         let m = Mat3::from_quat(block.rotation);
         block.rotation = Quat::from_mat3(&Mat3::from_cols(-m.x_axis, -m.z_axis, -m.y_axis));
         block.size = Vec3::new(block.size.x, block.size.z, block.size.y);
     }
     let half = block.size / 2.0;
-    // The up face: its outward normal, and the directions its texture's U
+    // The face: its outward normal, and the directions its texture's U
     // and V run (the built-in meshes' layout, `render::mesh`), all local.
     let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
         &[(Vec3::NEG_X, Vec3::Z, Vec3::Y)]
     } else {
         &axcenity_mesh_edit::BLOCK_FACES
     };
-    let Some(&(normal, u, v)) = faces.iter().find(|(n, ..)| up(*n, block.rotation)) else {
+    let Some(&(face_normal, face_u, face_v)) =
+        faces.iter().find(|(n, ..)| facing(*n, block.rotation))
+    else {
         return block;
     };
     // The face's texture starts at its -U -V corner.
-    let corner = (normal - u - v) * half;
-    let origin = block.center + block.rotation * corner;
-    let along = block.rotation * u;
-    // How far round from the ground's U (+X, then -Z) the face's U runs.
-    let (a, b) = (along.x, -along.z);
+    let corner = (face_normal - face_u - face_v) * half;
+    let start = block.center + block.rotation * corner - origin;
+    let along = block.rotation * face_u;
+    // How far round from the plane's U (towards its V) the face's U runs.
+    let (a, b) = (along.dot(u), along.dot(v));
     let turn = (-b).atan2(a);
     let (sin, cos) = turn.sin_cos();
     let turned = |p: Vec2| Vec2::new(p.x * cos + p.y * sin, p.y * cos - p.x * sin);
     // The renderer turns about the middle of a copy (`scene`'s
     // `turn_maps`) and then adds the offset; the face's corner has to land
-    // where the ground copy has it.
+    // where the plane's copy has it.
     let middle = Vec2::splat(0.5);
-    let wanted = Vec2::new(origin.x, -origin.z) / TILE_SIZE;
+    let wanted = Vec2::new(start.dot(u), start.dot(v)) / TILE_SIZE;
     let slide = wanted - middle + turned(middle);
     let slide = Vec2::new(slide.x.rem_euclid(1.0), slide.y.rem_euclid(1.0)) * TILE_SIZE;
     *place = Some(TexturePlace {

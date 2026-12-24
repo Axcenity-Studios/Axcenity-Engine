@@ -170,6 +170,9 @@ pub struct Roof {
     pub brackets: Option<super::Brackets>,
     /// An ornament at each gable's peak, if it has a model for one.
     pub gable_accent: Option<super::GableAccent>,
+    // Roofing materials:
+    /// What covers it: shingles, tiles, slate, metal... (`roofing.rs`).
+    pub covering: super::roofing::Covering,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -615,7 +618,8 @@ fn lift(p: Vec2, up: f32) -> Vec3 {
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
-    let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
+    // Roofing materials: its covering's look, or its own Material.
+    let look = super::roofing::look(roof);
     let wall = plan.wall_look();
     let half = s.wall_thickness / 2.0;
     let top = roof_base(plan, outlines, roof);
@@ -697,6 +701,14 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             }
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look, &wall),
         }
+    }
+    // Roofing materials: the slabs' textures laid along their slopes, and
+    // the covering's seams, eaves and caps.
+    if roof.covering != super::roofing::Covering::Plain {
+        let faces = super::roof_faces(plan, outlines, roof);
+        let lines = super::roof_lines(plan, outlines, roof);
+        super::roofing::lay_all(&mut out, &faces, thickness);
+        out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
     }
     out.truncate(MAX_BLOCKS);
     out

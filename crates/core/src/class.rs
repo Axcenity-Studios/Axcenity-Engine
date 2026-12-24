@@ -4195,6 +4195,10 @@ impl ClassName {
                 ("GableAccent", Value::String(String::new())),
                 // Its width in units; 0 is a share of the gable's width.
                 ("GableAccentWidth", Value::Number(0.0)),
+                // Roofing materials: what covers it. Plain is its Material
+                // and MaterialVariant; a covering stands in for both, tinted
+                // by Color, with its own ridge caps and eave pieces.
+                ("Covering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

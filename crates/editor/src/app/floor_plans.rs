@@ -937,6 +937,7 @@ impl EditorApp {
         let mut finish = None;
         let mut roof_click = false;
         let mut roof_shape = None;
+        let mut roof_covering = None;
         let mut own_roof = false;
         let mut change = None;
         let styles = self.style_menu_state(ui.ctx(), plan);
@@ -1084,6 +1085,8 @@ impl EditorApp {
                         roof_shape = Some(shape);
                     }
                 }
+                ui.separator();
+                roof_covering = super::roof_coverings::covering_menu(ui, roof.covering);
             });
         } else if input.tool == PlanTool::Select && !rooms.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -1185,6 +1188,9 @@ impl EditorApp {
         }
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);
+        }
+        if let (Some(covering), Some(roof)) = (roof_covering, &roof) {
+            self.change_roof_covering(roof.id, covering);
         }
         self.wall_finish_row(ui, plan);
     }

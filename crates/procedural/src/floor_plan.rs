@@ -44,6 +44,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
+mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
@@ -68,6 +69,7 @@ pub use roof_shapes::{Profile, is_upright};
 pub use roofs::{
     Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
 };
+pub use roofing::Covering as RoofCovering;
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
@@ -690,6 +692,8 @@ impl Plan {
                     flashing: flag(item, "ValleyFlashing", true),
                     brackets: Brackets::of(item),
                     gable_accent: GableAccent::of(item),
+                    // Roofing materials:
+                    covering: roofing::Covering::of(item.property("Covering")),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
