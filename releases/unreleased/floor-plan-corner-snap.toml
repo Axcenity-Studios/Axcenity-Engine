@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan walls join a corner they nearly reach"
+details = "Drawing or dragging a wall end close to another wall's corner now joins it there, instead of stopping just short and leaving a gap at the corner."
+features = ["editor.floor-plans"]
+prs = []
