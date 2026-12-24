@@ -171,7 +171,15 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
             look: Look::Model(accent_id.clone()),
         });
         if let (Some(finial), Some(id)) = (accent.finial, &finial_id) {
-            let (center, size) = place(finial, Vec3::splat(scale));
+            let (mut center, size) = place(finial, Vec3::splat(scale));
+            // A small square plinth astride the ridge where the post comes
+            // out of it, so it's seated from the side rather than stuck
+            // through the slates, with a slim cap over it. The post stands
+            // on that cap: the roof's top climbs over the boards' underside
+            // as the pitch steepens, so where the file puts it would leave
+            // its foot inside the plinth on a steep roof.
+            let (base, high) = plinth(plan, roof, peak, front, rotation, center, size);
+            center.y = high + size.y / 2.0;
             out.push(Block {
                 name: "Finial",
                 center,
@@ -179,12 +187,7 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
                 size,
                 look: Look::Model(id.clone()),
             });
-            // A small square plinth astride the ridge where the post comes
-            // out of it, so it's seated from the side rather than stuck
-            // through the slates, with a slim cap over it.
-            for block in plinth(plan, roof, peak, front, rotation, center, size) {
-                out.push(block);
-            }
+            out.extend(base);
         }
     }
 }
@@ -194,7 +197,8 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
 /// wide but narrower than the ridge cap it sits on (`CAP_COVER`), standing
 /// `PLINTH_RISE` of its width over the roof's top and clear over the
 /// cap's crown, its foot down in both slopes; its front no farther out
-/// than the accent's (`front`), but for its cap's lip.
+/// than the accent's (`front`), but for its cap's lip. Also gives the
+/// height of its cap's top, where the finial stands.
 fn plinth(
     plan: &Plan,
     roof: &Roof,
@@ -203,7 +207,7 @@ fn plinth(
     rotation: Quat,
     center: Vec3,
     size: Vec3,
-) -> [Block; 2] {
+) -> ([Block; 2], f32) {
     let cos = peak.pitch.cos().max(0.05);
     // The ridge cap under it: how far out from the ridge it reaches, level,
     // and how high its crown stands over the roof's top.
@@ -230,7 +234,7 @@ fn plinth(
     let look = part(Material::Plastic, plan.settings.trim_color, 0.0);
     let (thick, lip) = (side * PLINTH_CAP.0, side * PLINTH_CAP.1);
     let body_top = high - thick;
-    [
+    let blocks = [
         Block {
             name: "FinialBase",
             center: Vec3::new(middle.x, (foot + body_top) / 2.0, middle.z),
@@ -245,7 +249,8 @@ fn plinth(
             size: Vec3::new(side + lip * 2.0, thick, depth + lip * 2.0),
             look,
         },
-    ]
+    ];
+    (blocks, high)
 }
 
 /// The height of the rake boards' underside where they meet at a peak

@@ -5,8 +5,8 @@ use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use glam::Vec3;
 
-use crate::Generators;
 use crate::floor_plan_tests::{assets, floor_plan, parts, square};
+use crate::Generators;
 
 const MODEL: &str = "assets/models/corbel.glb";
 
@@ -237,7 +237,11 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
                 } else {
                     (c.x, s.x)
                 };
-                if out < 10.0 { c - s / 2.0 } else { c + s / 2.0 }
+                if out < 10.0 {
+                    c - s / 2.0
+                } else {
+                    c + s / 2.0
+                }
             })
             .min_by(|a, b| (a - front).abs().total_cmp(&(b - front).abs()))
             .unwrap();
@@ -256,19 +260,17 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             (accent.y + accent_size.y / 2.0 - under).abs() < 1e-3,
             "{accent} {accent_size} vs {under}"
         );
-        // The finial stands on the peak, 1.5 times its own size.
+        // The finial, 1.5 times its own size, over the peak.
         assert!((*finial_size - Vec3::new(0.6, 2.25, 0.3)).length() < 1e-3);
-        assert!(
-            (finial.y - finial_size.y / 2.0 - under).abs() < 1e-3,
-            "{finial}"
-        );
+        assert!(finial.y - finial_size.y / 2.0 > under, "{finial}");
     }
     // A small square plinth seats each finial on the ridge: 0.75 of the
     // finial's thin side (0.3) wide, well inside the plain ridge cap's
     // width (0.4 each side) so the cap's edges stay clear beside it, its
     // slim cap 0.14 of its width thick and 0.1 out all round; together
     // standing clear over the cap's crown (0.08 over the roof's top, the
-    // boards' top, 0.8 over their underside), the foot down in both slopes.
+    // boards' top, 0.8 over their underside), the foot down in both slopes,
+    // and the finial standing on the cap.
     let piece = |name: &str| -> Vec<(Vec3, Vec3)> {
         made.iter()
             .filter(|(n, ..)| n == name)
@@ -279,7 +281,9 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     assert_eq!((bases.len(), caps.len()), (2, 2));
     let top = under + 0.8 / pitch.cos();
     let side = 0.3 * 0.75;
-    for ((center, size), (cap, cap_size)) in bases.iter().zip(&caps) {
+    for (((center, size), (cap, cap_size)), (_, finial, finial_size, _)) in
+        bases.iter().zip(&caps).zip(&finials)
+    {
         assert!((size.x - side).abs() < 1e-3, "{size}");
         assert!(size.x < 0.4 * 2.0 * 0.7 + 1e-3);
         let foot = center.y - size.y / 2.0;
@@ -291,6 +295,10 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         );
         assert!((cap.y - cap_size.y / 2.0 - (center.y + size.y / 2.0)).abs() < 1e-3);
         assert!((cap_size.x - side * 1.2).abs() < 1e-3, "{cap_size}");
+        assert!(
+            (finial.y - finial_size.y / 2.0 - high).abs() < 1e-3,
+            "{finial} vs {high}"
+        );
     }
     // Off again: none.
     world
