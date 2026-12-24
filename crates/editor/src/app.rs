@@ -147,12 +147,12 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
-mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
+mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -163,6 +163,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod street_kit;
 mod surface_brush;
 mod tags;
 pub(crate) mod team;
@@ -898,6 +899,8 @@ struct RibbonClicks {
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
+    /// Terrain ▸ Street kit: the piece to insert.
+    street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -3165,6 +3168,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod street_kit_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

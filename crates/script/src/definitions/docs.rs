@@ -4590,6 +4590,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "UtilityPoles",
+        "Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPoleSides",
+        "Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPoleSpacing",
+        "Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Bridge",
         "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
     ),
@@ -4767,6 +4782,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::GrassLayer,
         "Seed",
         "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Piece",
+        "The street kit piece it is, by its name in the kit: the poles \"WoodUtilityPole\", \"WoodUtilityPoleTransformer\", \"ConcreteUtilityPole\" and \"ConcreteUtilityPoleTransformer\", and the utility boxes \"PadMountTransformer\", \"TelecomPedestal\", \"SpliceBox\" and \"FiberHandhole\". A name the kit doesn't have makes nothing and says so in Output.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Position",
+        "The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Orientation",
+        "How it's turned, in degrees round X, Y and Z, as a part's. A pole's crossarm runs along its X and its lines along its Z.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "Size",
+        "Its box, in units, which its model is stretched to fill. A new one is the piece's real size (a wooden pole is 6.971 by 31.266 by 1.179 units).",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LinesTo",
+        "Another StreetFixture its lines run to: each line from one of its points (Primary1, Neutral, Secondary1, Telecom1…) to the point of the same name on that pole, sagging as real lines do. They're strung again whenever either pole moves, turns or changes. nil strings nothing.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "CanCollide",
+        "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -10489,6 +10534,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WorkZoneDevice => {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::StreetFixture => {
+            "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole) (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."
