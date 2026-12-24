@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan ridge caps sit on both slopes with no gap"
+details = "Ridge and hip caps now follow each slope on their own side, so a saltbox's gentle back and steep front each get a matching wing. The cap is seated a little into the roof, so no light shows under its edges. Valley flashing also follows each side's slope, and every eave trim is laid from the same eave frame as the roof's edge."
+features = ["editor.floor-plans"]
+prs = []

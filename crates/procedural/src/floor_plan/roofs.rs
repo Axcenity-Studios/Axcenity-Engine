@@ -1012,10 +1012,21 @@ fn pitched_blocks(
     }
     let o = roof.overhang;
     let (low, edge_height) = (surface(-o), surface(0.0));
+    // The eave frame the slabs past the walls and every trim along the
+    // eaves are laid from (`roof_edges::EaveFrame`).
+    let frame = super::roof_edges::EaveFrame {
+        outer,
+        ends,
+        speeds,
+        overhang: o,
+        top: low,
+        base: top,
+        foot_rise,
+    };
     for i in (0..n).filter(|&i| !ends[i]) {
         let (a, b) = (outer[i], outer[(i + 1) % n]);
         let normal = (b - a).normalize_or_zero().perp();
-        let reach = o * speeds[i];
+        let reach = frame.reach(i);
         let out_from = |p: Vec2| p - normal * reach;
         let quad = [
             lift(a, edge_height),
@@ -1036,6 +1047,7 @@ fn pitched_blocks(
             continue;
         }
         let miter = b - velocity((normal, speeds[i]), (next_normal, speeds[next])) * o;
+        let next_reach = frame.reach(next);
         slab(
             out,
             [
@@ -1049,28 +1061,10 @@ fn pitched_blocks(
             [
                 lift(b, edge_height),
                 lift(miter, low),
-                lift(b - next_normal * o * speeds[next], low),
+                lift(b - next_normal * next_reach, low),
             ],
         );
     }
-    // The fascia, gutters and what's under the eaves: one run of eaves
-    // for each speed the slopes start at (all one for most shapes).
-    let mut reaches: Vec<f32> = (0..n).filter(|&i| !ends[i]).map(|i| speeds[i]).collect();
-    reaches.sort_by(f32::total_cmp);
-    reaches.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
-    for reach in reaches {
-        let apart: Vec<bool> = (0..n)
-            .map(|i| ends[i] || (speeds[i] - reach).abs() >= 1e-4)
-            .collect();
-        let eaves = super::roof_edges::Eaves {
-            outer,
-            ends: &apart,
-            overhang: o * reach,
-            top: low,
-            base: top,
-            pitch: (foot_rise / reach.max(1e-3)).atan(),
-            porch: false,
-        };
-        eaves.blocks(out, plan, roof);
-    }
+    // The fascia, gutters and what's under the eaves.
+    frame.blocks(out, plan, roof);
 }
