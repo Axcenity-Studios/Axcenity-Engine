@@ -173,6 +173,19 @@ pub struct Clicked {
     pub keep_group: bool,
 }
 
+/// What's being dragged in the Scene view (see `Viewport::dragged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dragged {
+    /// A Move, Resize or Rotate handle.
+    Handle(Handle),
+    /// The pivot point, in Edit Pivot.
+    Pivot,
+    /// A part, a light or an emitter, by its body.
+    Body,
+    /// A UI element.
+    Ui,
+}
+
 /// What a drag in the viewport does to a part, which names its undo step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragKind {
@@ -1486,6 +1499,16 @@ impl Viewport {
                 live: false,
             }),
         }
+    }
+
+    /// What's being dragged now, for the status bar's next step.
+    pub fn dragged(&self) -> Option<Dragged> {
+        Some(match self.drag.as_ref()? {
+            Dragging::Handle(drag) => Dragged::Handle(drag.handle),
+            Dragging::Pivot(_) => Dragged::Pivot,
+            Dragging::Body(..) | Dragging::Icon(..) => Dragged::Body,
+            Dragging::Ui(_) => Dragged::Ui,
+        })
     }
 
     /// True while a part or a handle is being dragged, or a terrain stroke
