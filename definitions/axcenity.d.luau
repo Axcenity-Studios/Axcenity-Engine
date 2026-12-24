@@ -8704,10 +8704,12 @@ declare extern type TerrainPath extends Instance with
 	TreeGrateShape: any
 	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 	CurbRamps: boolean
-	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 	BikeLanes: any
 	--- Whether the bike lanes are painted green. Off by default.
 	BikeLaneGreen: boolean
+	--- Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
+	BikeLaneJunctions: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
@@ -8867,6 +8869,23 @@ declare extern type BuildingGenerator extends Instance with
 	--- The roof's color.
 	RoofColor: Color
 	--- If true (the default), its parts are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model.
+declare extern type StreetFixture extends Instance with
+	--- The street kit piece it is, by its name in the kit: the poles "WoodUtilityPole", "WoodUtilityPoleTransformer", "ConcreteUtilityPole" and "ConcreteUtilityPoleTransformer", and the utility boxes "PadMountTransformer", "TelecomPedestal", "SpliceBox" and "FiberHandhole", and "FireHydrant", "HydrantMarker", "ValveLid", "CurbPaintFireLane" and "CurbPaintNoParking", and the bus stop's "BusShelter", "BusStopSign", "ArrivalSign", "BusStopPad" and "LitterBin", and the parking lot's "WheelStop", "CartCorral", "PayStation", "EvCharger", "LotLight", "SpeedHump", "SpeedTable", "ClearanceBar" and "PipeGuard", and the railroad crossing's "RailCrossing", "CrossingSignal", "CrossingSignalGateDown" and "RelayBungalow". A name the kit doesn't have makes nothing and says so in Output.
+	Piece: string
+	--- The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.
+	Position: Vector3
+	--- How it's turned, in degrees round X, Y and Z, as a part's. A pole's crossarm runs along its X and its lines along its Z.
+	Orientation: Vector3
+	--- Its box, in units, which its model is stretched to fill. A new one is the piece's real size (a wooden pole is 6.971 by 31.266 by 1.179 units).
+	Size: Vector3
+	--- Another StreetFixture its lines run to: each line from one of its points (Primary1, Neutral, Secondary1, Telecom1…) to the point of the same name on that pole, sagging as real lines do. They're strung again whenever either pole moves, turns or changes. nil strings nothing.
+	LinesTo: Instance?
+	--- Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 	CanCollide: boolean
 	[string]: any
 end
@@ -9994,6 +10013,7 @@ declare extern type InstanceLibrary with
 		& ((className: "TerrainPath") -> TerrainPath)
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
+		& ((className: "StreetFixture") -> StreetFixture)
 		& ((className: "FloorPlan") -> FloorPlan)
 		& ((className: "PlanWall") -> PlanWall)
 		& ((className: "PlanOpening") -> PlanOpening)
