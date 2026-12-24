@@ -573,7 +573,6 @@ fn utility_boxes_stand_at_their_real_sizes_on_the_ground() {
         ("TelecomPedestal", 0.32, 0.30, 1.0, 0.15),
         ("SpliceBox", 0.48, 0.48, 0.3, 0.08),
         ("FiberHandhole", 0.95, 0.62, 0.02, 0.1),
-        ("SignalControlCabinet", 0.95, 0.65, 1.45, 0.15),
     ] {
         let fixture = street_kit::make(name).unwrap();
         let (low, high) = metres_box(&fixture);

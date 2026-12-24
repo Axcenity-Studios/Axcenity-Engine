@@ -1,12 +1,13 @@
 //! Utility boxes on the ground: a pad-mounted transformer on its concrete
-//! pad, a telecom pedestal, a low splice box, a handhole flush in the
-//! ground and a signal control cabinet, each at its real size, in the
+//! pad, a telecom pedestal, a low splice box and a handhole flush in the
+//! ground, each at its real size, in the
 //! kit's own space (Y up, front toward -Z, origin at the middle of its
 //! foot on the ground).
 //!
-//! Painted steel and weathered aluminium are Plastic (a satin finish:
-//! SmoothPlastic mirrors the sky, Metal reads as polished steel), bolts
-//! and hinges Metal, pads and frames Concrete.
+//! Painted steel is Plastic (a satin finish: SmoothPlastic mirrors the
+//! sky, Metal reads as polished steel), bolts and hinges Metal, pads and
+//! frames Concrete. (The signal controller cabinet is `signals::cabinet`'s
+//! SignalCabinet.)
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -24,9 +25,6 @@ const PEDESTAL_GREEN: Color3 = Color3::new(0.34, 0.47, 0.35);
 const PAD_CONCRETE: Color3 = Color3::new(0.63, 0.62, 0.59);
 /// A polymer concrete lid, darker than the frame round it.
 const LID: Color3 = Color3::new(0.44, 0.44, 0.42);
-/// Natural aluminium, weathered dull (Plastic: Metal's photograph reads
-/// it as dark polished steel).
-const ALUMINIUM: Color3 = Color3::new(0.7, 0.71, 0.7);
 /// Bolts, hinges and handles: galvanized.
 const STEEL: Color3 = Color3::new(0.6, 0.62, 0.62);
 /// A warning label's yellow and its black.
@@ -651,149 +649,6 @@ pub fn handhole() -> Fixture {
     put(
         &mut parts,
         Part::new("StreetKitHardware", bolts, Material::Metal, STEEL),
-    );
-    Fixture {
-        parts,
-        points: Vec::new(),
-    }
-}
-
-/// A traffic signal control cabinet (as a NEMA base-mounted one): natural
-/// aluminium, 0.75 m wide, 0.45 m deep and 1.25 m tall under a rain cap
-/// sloping to the back, its door louvred low, on a 0.95 by 0.65 m
-/// concrete base 0.15 m above the ground.
-pub fn control_cabinet() -> Fixture {
-    let mut parts = Vec::new();
-    let mut shell = Body::default();
-    let mut hardware = Body::default();
-    let rise = m(0.15);
-    pad(m(0.95), m(0.65), rise, &mut parts);
-    let (w, d, h) = (m(0.75), m(0.45), m(1.25));
-    let (z0, z1) = (-d / 2.0, d / 2.0);
-    super::shapes::add(
-        &mut shell,
-        block(
-            DVec3::new(-w / 2.0, rise, z0),
-            DVec3::new(w / 2.0, rise + h, z1),
-            m(0.006),
-            true,
-        ),
-    );
-    // The rain cap: overhanging, front higher than the back.
-    let cap_front = rise + h + m(0.02);
-    let cap_back = rise + h;
-    let mut cap = block(
-        DVec3::new(-w / 2.0 - m(0.03), 0.0, z0 - m(0.04)),
-        DVec3::new(w / 2.0 + m(0.03), m(0.012), z1 + m(0.03)),
-        m(0.003),
-        false,
-    );
-    let span = (z1 + m(0.03)) - (z0 - m(0.04));
-    for p in cap.positions.iter_mut() {
-        let t = (f64::from(p[2]) - (z0 - m(0.04))) / span;
-        p[1] += (cap_front + (cap_back - cap_front) * t) as f32;
-    }
-    super::shapes::add(&mut shell, cap);
-    // Its door, 3 mm proud, with a louvred vent low down.
-    let (door_bottom, door_top) = (rise + m(0.06), rise + h - m(0.06));
-    super::shapes::add(
-        &mut shell,
-        block(
-            DVec3::new(-w / 2.0 + m(0.03), door_bottom, z0 - m(0.003)),
-            DVec3::new(w / 2.0 - m(0.03), door_top, z0),
-            m(0.003),
-            false,
-        ),
-    );
-    let mut vents = Body::default();
-    for k in 0..7 {
-        let y = door_bottom + m(0.06) + f64::from(k) * m(0.028);
-        super::shapes::add(
-            &mut vents,
-            bar(
-                DVec3::new(-w * 0.3, y, z0 - m(0.003)),
-                DVec3::new(w * 0.3, y, z0 - m(0.003)),
-                m(0.018),
-                m(0.004),
-                DVec3::new(0.0, 0.7, -0.7),
-                0.0,
-            ),
-        );
-    }
-    super::shapes::add(&mut shell, vents);
-    // Hinges up the left, a handle and lock on the right, and the
-    // police panel (the small door officers open) higher on the right.
-    for (y0, y1) in [
-        (door_bottom + m(0.1), door_bottom + m(0.2)),
-        (door_top - m(0.2), door_top - m(0.1)),
-    ] {
-        hinge(-w / 2.0 + m(0.025), z0 - m(0.008), y0, y1, &mut hardware);
-    }
-    handle(
-        w / 2.0 - m(0.08),
-        door_bottom + (door_top - door_bottom) * 0.5,
-        z0 - m(0.003),
-        m(0.16),
-        &mut hardware,
-    );
-    super::shapes::add(
-        &mut shell,
-        block(
-            DVec3::new(w / 2.0 - m(0.24), door_top - m(0.3), z0 - m(0.006)),
-            DVec3::new(w / 2.0 - m(0.06), door_top - m(0.1), z0 - m(0.003)),
-            m(0.002),
-            false,
-        ),
-    );
-    super::shapes::add(
-        &mut hardware,
-        lathe(
-            DVec3::new(w / 2.0 - m(0.15), door_top - m(0.2), z0 - m(0.006)),
-            -DVec3::Z,
-            &[(0.0, m(0.01)), (m(0.008), m(0.01))],
-            8,
-            false,
-        ),
-    );
-    // Anchor bolts through the cabinet's foot flange.
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            super::shapes::add(
-                &mut hardware,
-                lathe(
-                    DVec3::new(sx * (w / 2.0 + m(0.03)), rise, sz * (d / 2.0 - m(0.06))),
-                    DVec3::Y,
-                    &[(0.0, m(0.014)), (m(0.02), m(0.014)), (m(0.035), m(0.008))],
-                    6,
-                    false,
-                ),
-            );
-        }
-        super::shapes::add(
-            &mut shell,
-            block(
-                DVec3::new(sx * w / 2.0 - m(0.0), rise, z0 + m(0.02)),
-                DVec3::new(sx * (w / 2.0 + m(0.05)), rise + m(0.006), z1 - m(0.02)),
-                0.0,
-                false,
-            ),
-        );
-    }
-    put(
-        &mut parts,
-        Part::new("ControlCabinets", shell, Material::Plastic, ALUMINIUM).colliding(),
-    );
-    put(
-        &mut parts,
-        Part::new("StreetKitHardware", hardware, Material::Metal, STEEL),
-    );
-    warning_label(
-        -w * 0.1,
-        door_top - m(0.16),
-        z0 - m(0.003),
-        m(0.16),
-        m(0.11),
-        &mut parts,
     );
     Fixture {
         parts,

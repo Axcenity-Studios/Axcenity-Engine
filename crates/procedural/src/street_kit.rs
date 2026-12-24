@@ -166,12 +166,6 @@ pub const KIT: &[KitPiece] = &[
         about: "A fiber handhole flush in the ground: a chequered polymer concrete lid, 0.76 by 0.43 m, in a concrete frame",
         build: cabinets::handhole,
     },
-    KitPiece {
-        name: "SignalControlCabinet",
-        group: "Utility boxes",
-        about: "A natural aluminium traffic signal control cabinet, 1.25 m tall, with a rain cap, louvred door and police panel, on a concrete base",
-        build: cabinets::control_cabinet,
-    },
 ];
 
 impl Fixture {
