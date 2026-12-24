@@ -996,6 +996,7 @@ fn written_world_has_the_hand_written_layout() {
             format!("{indent}    \"Roughness\": {roughness},"),
             format!("{indent}    \"Shape\": \"Block\","),
             format!("{indent}    \"Size\": [4, 1, 2],"),
+            format!("{indent}    \"TerrainBlend\": 0,"),
             format!("{indent}    \"TextureOffset\": [0, 0],"),
             format!("{indent}    \"TextureRotation\": 0,"),
             format!("{indent}    \"TileSize\": 8,"),

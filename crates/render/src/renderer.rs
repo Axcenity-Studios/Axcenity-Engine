@@ -120,6 +120,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain;
 mod terrain_blend;
+mod terrain_grass;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
@@ -1378,7 +1379,7 @@ impl Renderer {
             &window,
             (self.config.width, self.config.height),
         );
-        self.scene.queue.submit([encoder.finish()]);
+        crate::gpu_lock::submit(&self.scene.queue, [encoder.finish()]);
         self.scene.queue.present(frame);
         self.present_wait = acquiring.elapsed();
     }
@@ -1732,8 +1733,8 @@ impl TextureRenderer {
             },
             self.texture.size(),
         );
-        self.scene.queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        crate::gpu_lock::submit(&self.scene.queue, [encoder.finish()]);
+        crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |result| {
             result.expect("could not read the texture back");
         });
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();

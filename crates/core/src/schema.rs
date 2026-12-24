@@ -146,7 +146,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // streetlights.
     PropertyEnum {
         name: "TerrainPathBarrier",
-        items: &["None", "Guardrail", "ConcreteBarrier"],
+        items: &["None", "Guardrail", "ConcreteBarrier", "ThrieBeam"],
+    },
+    PropertyEnum {
+        name: "TerrainPathBarrierEnds",
+        items: &["TurnedDown", "ExtruderHead", "Rounded"],
     },
     PropertyEnum {
         name: "TerrainPathSides",
@@ -426,6 +430,59 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "CameraShake",
         items: &crate::camera_rig::ShakeProfile::NAMES,
+    },
+    // Which sign a RoadSign is (regulatory, warning, work zone, guide,
+    // railroad), the way its arrow points, the plaque under it and its
+    // post (`procedural`'s `signs`).
+    PropertyEnum {
+        name: "RoadSignKind",
+        items: &[
+            "Stop",
+            "Yield",
+            "SpeedLimit",
+            "DoNotEnter",
+            "OneWay",
+            "NoLeftTurn",
+            "NoRightTurn",
+            "NoUTurn",
+            "NoParking",
+            "RoadClosed",
+            "Regulatory",
+            "Turn",
+            "Curve",
+            "Chevron",
+            "StopAhead",
+            "SignalAhead",
+            "PedestrianCrossing",
+            "SchoolCrossing",
+            "RailroadAhead",
+            "Warning",
+            "RoadWorkAhead",
+            "Workers",
+            "RoadClosedAhead",
+            "OneLaneRoadAhead",
+            "BePreparedToStop",
+            "Detour",
+            "WorkZone",
+            "StreetName",
+            "Interstate",
+            "USRoute",
+            "StateRoute",
+            "Guide",
+            "Crossbuck",
+        ],
+    },
+    PropertyEnum {
+        name: "RoadSignDirection",
+        items: &["Right", "Left"],
+    },
+    PropertyEnum {
+        name: "RoadSignPlaque",
+        items: &["None", "AllWay", "Ahead", "Text"],
+    },
+    PropertyEnum {
+        name: "RoadSignPost",
+        items: &["UChannel", "SquareTube", "RoundPipe", "Wood", "None"],
     },
 ];
 

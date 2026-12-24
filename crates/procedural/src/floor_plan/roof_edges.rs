@@ -507,9 +507,37 @@ pub(super) fn line_undersides(out: &mut Vec<Block>, plan: &Plan) {
     let linings: Vec<Block> = out
         .iter()
         .filter(|block| block.name == "Roof")
-        .filter_map(|block| lining_under(block, &look))
+        .flat_map(|block| match super::roof_slabs::model_slab(block) {
+            Some((_, under)) => model_lining(under, &look),
+            None => lining_under(block, &look).into_iter().collect(),
+        })
         .collect();
     out.extend(linings);
+}
+
+/// The lining under a slab drawn as a model (`roof_slabs.rs`), whose
+/// underside is the triangle `under`: a wedge pair just under it, if it
+/// lies more flat than upright.
+fn model_lining(under: [Vec3; 3], look: &Look) -> Vec<Block> {
+    let [a, b, c] = under;
+    let mut down = (b - a).cross(c - a).normalize_or_zero();
+    if down.y > 0.0 {
+        down = -down;
+    }
+    if down.y > -0.1 {
+        return Vec::new();
+    }
+    let by = down * (LINING_GAP + LINING / 2.0);
+    triangle_wedges(a + by, b + by, c + by, LINING)
+        .into_iter()
+        .map(|(center, rotation, size)| Block {
+            name: "RoofLining",
+            center,
+            rotation,
+            size,
+            look: as_wedge(look),
+        })
+        .collect()
 }
 
 /// The lining under one slab of roof, if it lies more flat than upright.

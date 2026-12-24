@@ -287,12 +287,20 @@ fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
     let made = parts(&world, &[id]);
     let named = |name: &str| -> Vec<_> { made.iter().filter(|(n, ..)| n == name).collect() };
     // 21 across outside and an overhang of 1 all round: its slopes and
-    // eaves cover 23 x 23 on the plan, 0.5 thick along the slope.
-    let roof: f32 = named("Roof")
-        .iter()
-        .map(|(_, _, s, _)| s.x * s.y * s.z / 2.0)
-        .sum();
-    let expected = 0.5 * 23.0 * 23.0 / 30f32.to_radians().cos();
+    // eaves cover 23 x 23 on the plan, 0.5 thick along the slope, but for
+    // the sliver each slope's slab gives up along the ridge to end on its
+    // upright plane (half of 0.5 by 0.5 tan 30° each, 23 long).
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made_roof = read.roofs.iter().find(|r| r.id == id).unwrap();
+    let roof: f32 =
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made_roof), made_roof)
+            .iter()
+            .filter(|b| b.name == "Roof")
+            .map(crate::floor_plan::roof_slabs::volume)
+            .sum();
+    let pitch = 30f32.to_radians();
+    let expected = 0.5 * 23.0 * 23.0 / pitch.cos() - 2.0 * 0.5 * 0.5 * 0.5 * pitch.tan() * 23.0;
     assert!((roof - expected).abs() < 0.5, "{roof} of {expected}");
     // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20).
     for (_, center, ..) in named("Gable") {
@@ -978,10 +986,34 @@ fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from
         let slabs: Vec<_> = blocks.iter().filter(|b| b.name == "Roof").collect();
         let linings: Vec<_> = blocks.iter().filter(|b| b.name == "RoofLining").collect();
         assert!(!slabs.is_empty(), "{shape}");
-        // One under each slab, the same shape, a little below it and in
-        // painted boards.
-        assert_eq!(slabs.len(), linings.len(), "{shape}");
-        for (slab, lining) in slabs.iter().zip(&linings) {
+        // Under each slab in painted boards: one the same shape a little
+        // below a plain slab, two wedges under a mitred one's underside.
+        let mut linings = linings.into_iter();
+        for slab in &slabs {
+            if let Some((_, under)) = crate::floor_plan::roof_slabs::model_slab(slab) {
+                let down = -crate::floor_plan::roof_slabs::upward(under);
+                for lining in linings.by_ref().take(2) {
+                    assert!(matches!(
+                        lining.look,
+                        crate::building::Look::Part {
+                            wedge: true,
+                            material: axcenity_core::Material::WoodPlanks,
+                            ..
+                        }
+                    ));
+                    // Its middle just under the underside, by half its own
+                    // thickness and a hair.
+                    let below = (lining.center - under[0]).dot(down);
+                    assert!(
+                        below > lining.size.x / 2.0 && below < lining.size.x / 2.0 + 0.02,
+                        "{shape}: {below}"
+                    );
+                }
+                continue;
+            }
+            let lining = linings
+                .next()
+                .unwrap_or_else(|| panic!("{shape}: no lining under {slab:?}"));
             assert!(
                 lining.center.y < slab.center.y,
                 "{shape}: {lining:?} under {slab:?}"
@@ -1009,6 +1041,7 @@ fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from
                 "{shape}: {gap}"
             );
         }
+        assert!(linings.next().is_none(), "{shape}: a lining under no slab");
     }
 }
 
