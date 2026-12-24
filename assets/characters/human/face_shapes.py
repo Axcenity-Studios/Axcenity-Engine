@@ -77,7 +77,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 6
+VERSION = 7
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -96,7 +96,10 @@ UNIT_CONTROLS = {
     "Brow_Lower_{Side}": [("eyebrows-{side}-down", 1.0)],
     "Brow_Raise_{Side}": [("eyebrows-{side}-up", 0.75), ("eyebrows-{side}-extern-up", 0.55),
                           ("eyebrows-{side}-inner-up", 0.35)],
-    "Eye_Squint_{Side}": [("eye-{side}-slit", 0.4)],
+    # A little of MakeHuman's eye slit (version 7: 0.15, was 0.4): it drops
+    # the upper lid, and every squinting smile looked tired or drunk (Paul,
+    # 2026-12-24).
+    "Eye_Squint_{Side}": [("eye-{side}-slit", 0.15)],
     # MakeHuman's wide-open eye at 1 opened the lids 8 % of the eye's width
     # past rest, where Paul's Surprised and Fearful open them 10 %
     # (2026-12-24); the expressions' values are scaled down by as much, so
@@ -263,12 +266,15 @@ FOLD_START = 0.15
 FOLD_RELAX = 16
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
-LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
+LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.002, 0.0]), 0.014
 #: The lower lip's middle lifted over the lower teeth, so that a smile shows
 #: the upper ones (none at the lip's foot), and the lip's height. Version
 #: 5: back 1 mm (forward 1): ours hung thick and forward and jutted in
 #: side view, where Paul's thins and draws back against the teeth.
-LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.0025, -0.001]), 0.012
+LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.0015, -0.001]), 0.012
+#: How far below the corner the lower lip's arc reaches (all of it there,
+#: fading over 8 mm below).
+ARC_DEPTH = 0.014
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -577,6 +583,20 @@ def sculpted(body, human, model):
     spread = np.linalg.norm((rest - corner)[:, :2], axis=1)
     near_corner = np.exp(-(spread / SMILE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02) * left
     smile = near_corner[:, None] * SMILE_CORNER
+    # The lower lip as an arc (version 7): the corner's falloff drew it in
+    # straight lines from each corner to a point at its middle, a V that
+    # held every smile and open mouth (Paul, 2026-12-24: "very rarely does
+    # anybody make that expression; the lip should be more arced"). On the
+    # lower lip each corner of the skin takes the corner's move by the
+    # square of its share of the way out to the corner, so the lip's edge
+    # is a parabola, flat at the middle, that meets the other side's
+    # without a point.
+    out_share = np.clip(rest[:, 0] / abs(corner[0]), 0.0, 1.0)
+    arc = body.jaw ** 2 * smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003)
+    arc *= 1.0 - smooth(((corner[1] - ARC_DEPTH) - rest[:, 1]) / 0.008)
+    arc *= smooth((abs(corner[0]) + 0.003 - rest[:, 0]) / 0.006) * smooth((rest[:, 2] - (corner[2] - 0.006)) / 0.004)
+    arc *= smooth(0.5 + rest[:, 0] / 0.004)
+    smile = smile * (1.0 - arc[:, None]) + (arc * out_share ** 2)[:, None] * SMILE_CORNER
     wing = np.array([FOLD_TOP[0] * corner[0], corner[1] + FOLD_TOP[1]])
     below = np.array([corner[0] + FOLD_BOTTOM[0], corner[1] + FOLD_BOTTOM[1]])
     along = below - wing
