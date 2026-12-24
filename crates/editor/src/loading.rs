@@ -47,7 +47,7 @@ pub struct Loaded {
     /// Holding every Terrain's chunks, as seen from the starting camera.
     pub terrain: TerrainCache,
     /// The character parts brought up to date ([`refresh_characters`]).
-    pub refreshed: Result<Vec<String>, String>,
+    pub refreshed: Result<axcenity_project::CharacterRefresh, String>,
 }
 
 /// Brings the shipped hairstyles, clothes and base models in the
@@ -55,8 +55,11 @@ pub struct Loaded {
 /// project is read (`project::refresh_character_packages`): characters
 /// are drawn from the project's copy, which an older engine made, so a
 /// project would otherwise never get a hairstyle's strands or a newer
-/// fit. Returns their IDs, or why it couldn't.
-pub(crate) fn refresh_characters(folder: &std::path::Path) -> Result<Vec<String>, String> {
+/// fit. Files a person changed or moved are kept. Returns what it did, or
+/// why it couldn't.
+pub(crate) fn refresh_characters(
+    folder: &std::path::Path,
+) -> Result<axcenity_project::CharacterRefresh, String> {
     axcenity_project::refresh_character_packages(folder).map_err(|err| err.to_string())
 }
 

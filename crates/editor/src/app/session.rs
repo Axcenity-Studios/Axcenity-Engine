@@ -280,18 +280,43 @@ impl EditorApp {
     }
     /// Says in Output which character parts opening the project brought up
     /// to date ([`loading::refresh_characters`]).
-    fn report_character_refresh(&mut self, refreshed: Result<Vec<String>, String>) {
-        match refreshed {
-            Ok(ids) if ids.is_empty() => {}
-            Ok(ids) => self.output.info(format!(
+    fn report_character_refresh(
+        &mut self,
+        refreshed: Result<axcenity_project::CharacterRefresh, String>,
+    ) {
+        let refresh = match refreshed {
+            Ok(refresh) => refresh,
+            Err(err) => {
+                self.output.warning(format!(
+                    "Could not bring this project's character parts up to date: {err}"
+                ));
+                return;
+            }
+        };
+        if !refresh.updated.is_empty() {
+            self.output.info(format!(
                 "Brought {} of this project's character parts up to date with this engine \
                  (such as a hairstyle's strands): {}.",
-                ids.len(),
-                ids.join(", ")
-            )),
-            Err(err) => self.output.warning(format!(
-                "Could not bring this project's character parts up to date: {err}"
-            )),
+                refresh.updated.len(),
+                refresh.updated.join(", ")
+            ));
+        }
+        if !refresh.kept.is_empty() {
+            self.output.info(format!(
+                "Kept {} character files changed in this project, without this engine's \
+                 newer version: {}.",
+                refresh.kept.len(),
+                refresh.kept.join(", ")
+            ));
+        }
+        if !refresh.moved.is_empty() {
+            self.output.warning(format!(
+                "{} character files aren't where the character library names them, and a \
+                 file of the same name is elsewhere in the project (moved?), so they weren't \
+                 copied again: {}.",
+                refresh.moved.len(),
+                refresh.moved.join(", ")
+            ));
         }
     }
     /// Opens `project`, read with its models and textures into `assets`.
