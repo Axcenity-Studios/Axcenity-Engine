@@ -14,10 +14,16 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(camera: Camera, rect: egui::Rect) -> Self {
+        Self::with_view(camera, axcenity_render::View::default(), rect)
+    }
+
+    /// [`Self::new`] for a camera drawn through `view` (an off-centre
+    /// projection such as straight verticals' shifted lens).
+    pub fn with_view(camera: Camera, view: axcenity_render::View, rect: egui::Rect) -> Self {
         // `max` keeps a zero-height (minimized) viewport from dividing by zero.
         let aspect = rect.width() / rect.height().max(1.0);
         Self {
-            view: CameraView::new(camera, aspect),
+            view: CameraView::with_view(camera, aspect, view),
             rect,
         }
     }
