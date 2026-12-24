@@ -228,6 +228,35 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
 }
 
 #[test]
+fn wainscoting_stops_at_its_chair_rail_with_painted_drywall_above() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    world
+        .set_property(plan, "InsideFinish", finish("Wainscoting"))
+        .unwrap();
+    make(&mut world);
+    let height = crate::floor_plan::WAINSCOT_HEIGHT;
+    let made = skins(&world, &walls, "Finish");
+    let (wainscot, drywall): (Vec<_>, Vec<_>) = made
+        .iter()
+        .partition(|(_, _, variant)| variant.contains("Wainscoting"));
+    assert_eq!(wainscot.len(), 4, "{made:?}");
+    assert_eq!(drywall.len(), 4, "{made:?}");
+    for (at, size, _) in &wainscot {
+        assert!((at.y - size.y / 2.0).abs() < 1e-3, "{at} {size}");
+        assert!((at.y + size.y / 2.0 - height).abs() < 1e-3, "{at} {size}");
+    }
+    for (at, size, variant) in &drywall {
+        assert!(variant.contains("Painted drywall"), "{variant}");
+        assert!((at.y - size.y / 2.0 - height).abs() < 1e-3, "{at} {size}");
+        // On up to the ceiling, far past one copy of the map (8).
+        assert!(at.y + size.y / 2.0 > 8.0, "{at} {size}");
+    }
+}
+
+#[test]
 fn a_finish_runs_up_to_a_sloping_wall_top_inside_and_out() {
     let mut world = World::new();
     let plan = floor_plan(&mut world);

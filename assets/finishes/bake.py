@@ -183,6 +183,31 @@ def per_metre(metres: float) -> float:
     return SIZE / TILE_METRES * metres
 
 
+def under_butt(rows: np.ndarray) -> np.ndarray:
+    """How much light reaches `rows` (picture rows down from a course's
+    butt above): the overlap's shadow, darkest against the butt."""
+    rows = np.maximum(rows, 0)
+    near, far = per_metre(0.01), per_metre(0.04)
+    return 1.0 - 0.5 * np.exp(-rows / near) - 0.12 * np.exp(-rows / far)
+
+
+def lap_lines(out: Path) -> None:
+    """Deepens the lap siding photo's line under each board's butt, in its
+    colour and occlusion, so the courses read from across a street: 16
+    courses to a copy, their feet where `relief.rs` puts them (0.47 units,
+    0.1645 m, above the map's bottom, and every 0.175 m up)."""
+    color = to_linear(load(out / "lap_siding_color.jpg"))
+    packed_maps = load(out / "lap_siding_rough_ao.jpg")
+    row = SIZE / 16
+    foot = SIZE - 0.47 * 0.35 / TILE_METRES * SIZE
+    rows = np.mod(np.arange(SIZE, dtype=np.float32) - foot, row)
+    light = under_butt(rows)
+    color *= light[:, None, None]
+    packed_maps[..., 1] *= light[:, None]
+    save(to_srgb(color), out / "lap_siding_color.jpg")
+    save(packed_maps, out / "lap_siding_rough_ao.jpg")
+
+
 def shingles(out: Path) -> None:
     """Cedar shingles in staggered courses, 0.18 m to the weather, each its
     own width and shade, their butts shadowed."""
@@ -217,9 +242,9 @@ def shingles(out: Path) -> None:
                 color[top:bottom][:, gap] *= 0.35
                 height[top:bottom][:, gap] = 0.0
             x += width
-        # Shadow under the course above.
-        shadow = slice(top, min(top + 3, bottom))
-        color[shadow] *= 0.45
+        # Shadow under the course above, deepest at its butt and fading
+        # over 2 cm, so the courses still read when the map is seen small.
+        color[top:bottom] *= under_butt(ys[top:bottom] - top)[:, None, None]
     color *= (1.0 + 0.1 * grain + 0.35 * streaks / max(np.abs(streaks).max(), 1e-6))[..., None]
     save(to_srgb(color), out / "wood_shingles_color.jpg")
     save(normals_of(height + 0.05 * grain, 6.0), out / "wood_shingles_normal.jpg")
@@ -388,16 +413,19 @@ def geometric_wallpaper(out: Path) -> None:
 
 
 def wainscoting(out: Path) -> None:
-    """White painted raised panels for the lower part of a wall: rails and
-    stiles round panels 0.7 m apart, from the floor up to 0.8 m (the
-    picture's bottom is the floor), plain paint above."""
+    """White painted raised panels for the lower part of a wall, from the
+    floor (the picture's bottom) up to 0.91 m (36 in), where the chair rail
+    caps them (`WAINSCOT_HEIGHT` in `floor_plan/wall_sides.rs`; above it the
+    wall is painted drywall). A flat base board 0.15 m tall, a bottom rail
+    and a top rail, and stiles 0.56 m apart round panels taller than wide
+    (about 0.48 by 0.53 m). Plain paint above the top."""
     rng = np.random.default_rng(13)
     height = np.zeros((SIZE, SIZE), np.float32)
     px = per_metre(1.0)
-    top = SIZE - int(0.8 * px)  # rows from the top: the top rail's top
-    base = SIZE - int(0.12 * px)
-    stile = 0.09 * px
-    pitch = SIZE / 4
+    top = SIZE - int(0.91 * px)  # rows from the top: the top rail's top
+    base = SIZE - int(0.15 * px)  # the base board's top
+    stile = 0.08 * px
+    pitch = SIZE / 5
     xs = np.arange(SIZE, dtype=np.float32)
     ys = np.arange(SIZE, dtype=np.float32)
     # The frame (rails and stiles) stands at 0.6; each panel's field sinks
@@ -405,13 +433,17 @@ def wainscoting(out: Path) -> None:
     band = (ys >= top) & (ys < base)
     u = np.mod(xs, pitch)
     du = np.minimum(u - stile / 2, pitch - stile / 2 - u)
-    rail = 0.1 * px
-    dv = np.minimum(ys - (top + rail), (base - rail) - ys)
+    # The top rail is deeper than the bottom one: the chair rail covers its
+    # top 5.6 cm.
+    dv = np.minimum(ys - (top + 0.15 * px), (base - 0.08 * px) - ys)
     inside = np.minimum(du[None, :], dv[:, None])
     field = np.where(inside < 0, 0.6, np.clip(0.3 + inside / (0.04 * px) * 0.25, 0.3, 0.55))
     height[band] = field[band]
     height[:top] = 0.6
-    height[base:] = 0.6
+    # The base board stands a little proud of the frame, with a groove at
+    # its top.
+    height[base:] = 0.7
+    height[base : base + max(int(0.01 * px), 1)] = 0.45
     grain = noise(rng, 2.0)
     color = np.full((SIZE, SIZE, 3), 0.83, np.float32) * np.array([1.0, 0.99, 0.96])
     ao = np.clip(1.0 - np.maximum(0.6 - height, 0) * 1.2, 0, 1)
@@ -466,6 +498,7 @@ def bake(folder: Path, out: Path) -> None:
         ao = tiled(ao_path, copies, turn, "L") if ao_path else np.ones_like(rough)
         save(packed(rough, rough_mean, ao, METAL.get(name, 0.0)), out / f"{name}_rough_ao.jpg")
     concrete_marks(out)
+    lap_lines(out)
     shingles(out)
     subway_tile(out)
     floral_wallpaper(out)

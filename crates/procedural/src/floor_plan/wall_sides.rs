@@ -32,6 +32,11 @@ use crate::building::{TILE_SIZE, TexturePlace};
 /// Units a finish stands proud of the wall's face, covering it.
 const PROUD: f32 = 0.01;
 
+/// How high wainscoting reaches, to its chair rail's top: 0.91 m (36 in),
+/// painted drywall above it. `assets/finishes/bake.py` draws its panels to
+/// here, and the chair rail (`relief.rs` `CHAIR_RAIL`) caps it.
+pub const WAINSCOT_HEIGHT: f32 = 2.6;
+
 /// A finish on one side of a wall (`PlanWallFinish`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Finish {
@@ -384,8 +389,6 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         let Some(side) = inside_finish(plan, index, room) else {
             continue;
         };
-        let layer = side.layer();
-        let look = part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
         let ceiling = room.is_some_and(|room| room.ceiling);
         for face in faces(plan, &inner).iter().filter(|f| f.wall == Some(index)) {
             let along = |p: Vec2| (p - wall.start).dot(wall.direction());
@@ -393,30 +396,53 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             if ceiling {
                 top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
             }
-            let depth = layer.thickness.min(wall.thickness / 2.0);
             let d = (face.b - face.a).normalize_or_zero();
-            let pieces: Vec<Block> =
-                skin(face, "Finish", (0.0, top), (-depth, PROUD), false, &look)
-                    .into_iter()
-                    .map(|block| lined_up_on_face(block, d))
-                    .collect();
-            out.extend(
-                side.finish
-                    .relief()
-                    .and_then(|r| relief_block(r, &pieces, &look)),
-            );
-            out.extend(pieces);
-            // Up to a sloping top (a wall with a Rise) under no ceiling.
-            if !ceiling {
-                let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
-                out.extend(sloped_top(
-                    "Finish",
-                    face,
-                    top,
-                    tops,
-                    (-depth, PROUD),
-                    &look,
-                ));
+            // Each band up the face: wainscoting stops at its chair rail,
+            // with painted drywall above it to the top.
+            let bands = match side.finish {
+                Finish::Wainscoting if top > WAINSCOT_HEIGHT => vec![
+                    (side, 0.0, WAINSCOT_HEIGHT),
+                    (
+                        Side {
+                            finish: Finish::Drywall,
+                            ..side
+                        },
+                        WAINSCOT_HEIGHT,
+                        top,
+                    ),
+                ],
+                _ => vec![(side, 0.0, top)],
+            };
+            let last = bands.len() - 1;
+            for (i, (band, low, high)) in bands.into_iter().enumerate() {
+                let layer = band.layer();
+                let look =
+                    part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
+                let depth = layer.thickness.min(wall.thickness / 2.0);
+                let pieces: Vec<Block> =
+                    skin(face, "Finish", (low, high), (-depth, PROUD), false, &look)
+                        .into_iter()
+                        .map(|block| lined_up_on_face(block, d))
+                        .collect();
+                out.extend(
+                    band.finish
+                        .relief()
+                        .and_then(|r| relief_block(r, &pieces, &look)),
+                );
+                out.extend(pieces);
+                // Up to a sloping top (a wall with a Rise) under no ceiling,
+                // in the top band's look.
+                if !ceiling && i == last {
+                    let tops = (wall.top_at(along(face.a)), wall.top_at(along(face.b)));
+                    out.extend(sloped_top(
+                        "Finish",
+                        face,
+                        top,
+                        tops,
+                        (-depth, PROUD),
+                        &look,
+                    ));
+                }
             }
         }
     }

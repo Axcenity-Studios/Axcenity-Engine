@@ -21,7 +21,7 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `drywall_*` | ambientCG PaintedPlaster017, brought to warm white | 1 |
 | `floral_wallpaper_*` | drawn by `bake.py` (roses, 0.56 m half-drop repeat) | |
 | `geometric_wallpaper_*` | drawn by `bake.py` (octagon lattice, 0.35 m repeat) | |
-| `wainscoting_*` | drawn by `bake.py` (raised panels to 0.8 m; the map's bottom is the floor) | |
+| `wainscoting_*` | drawn by `bake.py` (raised panels to 0.91 m, plain above; the map's bottom is the floor) | |
 | `old_brick_*` | ambientCG Bricks090 | 3 |
 | `wood_paneling_*` | ambientCG WoodFloor040 | 3 |
 | `subway_tile_*` | drawn by `bake.py` (3 × 6 inch tiles, running bond) | |

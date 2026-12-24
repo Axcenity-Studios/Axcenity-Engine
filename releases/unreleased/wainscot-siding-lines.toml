@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plans: wainscoting at chair height, siding lines you can see"
+details = "Wainscoting stops at chair height (0.91 m), with painted drywall above it and taller raised panels. Lap siding and shingles show their courses from across a street."
+features = ["editor.floor-plans"]
+prs = []

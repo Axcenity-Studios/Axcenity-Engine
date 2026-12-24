@@ -53,15 +53,15 @@ const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.07
 /// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
 const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
 
-/// A chair rail over the wainscot's top rail, 0.8 m up (2.29 units):
-/// 5.5 cm tall, 3 cm out at its rounded nose.
+/// A chair rail over the wainscot's top rail, its top at the wainscot's
+/// (`WAINSCOT_HEIGHT`, 0.91 m): 5.6 cm tall, 3 cm out at its rounded nose.
 const CHAIR_RAIL: &[[f32; 2]] = &[
-    [2.286, 0.0],
-    [2.286, 0.05],
-    [2.25, 0.085],
-    [2.17, 0.085],
-    [2.13, 0.05],
-    [2.13, 0.0],
+    [2.6, 0.0],
+    [2.6, 0.05],
+    [2.564, 0.085],
+    [2.484, 0.085],
+    [2.44, 0.05],
+    [2.44, 0.0],
 ];
 
 impl Finish {
@@ -73,7 +73,7 @@ impl Finish {
             Finish::LapSiding => Relief::Courses {
                 phase: 0.47,
                 spacing: 0.5,
-                butt: 0.07,
+                butt: 0.085,
                 thin: 0.012,
             },
             Finish::WoodShingles => Relief::Courses {
@@ -500,7 +500,7 @@ mod tests {
             assert!(p.x >= 1.0 - 1e-4 && p.x <= 5.0 + 1e-4, "{p}");
             assert!(p.y >= 0.2 - 1e-4 && p.y <= 2.2 + 1e-4, "{p}");
             // On the skin's face (z 3), never more than a butt out.
-            assert!(p.z >= 3.0 - 1e-4 && p.z <= 3.07 + 1e-4, "{p}");
+            assert!(p.z >= 3.0 - 1e-4 && p.z <= 3.085 + 1e-4, "{p}");
         }
         // A course's foot stands out a butt; just under it, the course
         // below is thin.
@@ -511,8 +511,8 @@ mod tests {
                 .map(|p| p.z - 3.0)
                 .fold(0.0, f32::max)
         };
-        assert!((out_at(0.97) - 0.07).abs() < 1e-3);
-        assert!((out_at(1.47) - 0.07).abs() < 1e-3);
+        assert!((out_at(0.97) - 0.085).abs() < 1e-3);
+        assert!((out_at(1.47) - 0.085).abs() < 1e-3);
         // Every triangle faces out of its prism, and its texture runs
         // across and down as the skin's does.
         assert_eq!(body.indices.len() % 3, 0);
@@ -569,16 +569,20 @@ mod tests {
 
     #[test]
     fn a_chair_rail_runs_along_at_the_wainscots_top_and_nothing_where_the_piece_is_lower() {
-        let piece = skin_piece();
+        let piece = Block {
+            center: Vec3::new(3.0, 1.35, 2.92),
+            size: Vec3::new(4.0, 2.3, 0.16),
+            ..skin_piece()
+        };
         let relief = Finish::Wainscoting.relief().unwrap();
-        // The piece stops at 2.2, under the rail's top (2.286): the rail is
+        // The piece stops at 2.5, under the rail's top (2.6): the rail is
         // cut there.
         let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
         let (points, _) = body_of(&block);
         assert!(
             points
                 .iter()
-                .all(|p| p.y >= 2.13 - 1e-4 && p.y <= 2.2 + 1e-4)
+                .all(|p| p.y >= 2.44 - 1e-4 && p.y <= 2.5 + 1e-4)
         );
         // A piece under a window, from the floor to 1.5, has none.
         let low = Block {
