@@ -23,8 +23,10 @@ use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
 
+mod cushions;
 mod guardrails;
 mod jersey;
+pub use cushions::Cushions;
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub(crate) mod steel;
 pub use guardrails::Ends;
@@ -125,6 +127,8 @@ pub struct PropSettings {
     pub barrier_sides: Sides,
     /// How a guardrail's runs end.
     pub barrier_ends: Ends,
+    /// What shields a concrete barrier's ends from oncoming traffic.
+    pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
     pub lights: Lights,
@@ -175,6 +179,11 @@ impl PropSettings {
                 _ => Barrier::None,
             },
             barrier_sides: sides("BarrierSides"),
+            cushions: match item("BarrierCushions") {
+                "SandBarrels" => Cushions::SandBarrels,
+                "CrashCushion" => Cushions::CrashCushion,
+                _ => Cushions::None,
+            },
             barrier_ends: match item("BarrierEnds") {
                 "ExtruderHead" => Ends::ExtruderHead,
                 "Rounded" => Ends::Rounded,
@@ -563,6 +572,7 @@ pub(crate) fn pieces(
                 path,
                 props.barrier,
                 props.barrier_ends,
+                props.cushions,
                 &open,
                 length,
                 closed,
@@ -577,7 +587,7 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, &mut out);
+        median(&open, length, cuts, props.cushions, &mut out)?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
     for light in &lights {
@@ -610,6 +620,7 @@ fn barriers(
     path: &PathSettings,
     barrier: Barrier,
     ends: Ends,
+    cushions: Cushions,
     open: &[DVec3],
     length: f64,
     closed: bool,
@@ -643,7 +654,13 @@ fn barriers(
         }
         Barrier::ConcreteBarrier => {
             let foot = |x: f64| base(path, x);
+            let sign = if flip { -1.0 } else { 1.0 };
+            let cushioned = cushions != Cushions::None && !closed;
             for &(from, to) in &runs {
+                // Traffic on the right comes on along the line, on the
+                // left back along it: a cushion shields the end it meets
+                // first, which doesn't flare.
+                let (end, toward) = if side == 0 { (from, -1.0) } else { (to, 1.0) };
                 jersey::lay(
                     &jersey::Run {
                         open,
@@ -652,14 +669,32 @@ fn barriers(
                         closed,
                         face,
                         foot: &foot,
-                        sign: if flip { -1.0 } else { 1.0 },
-                        flared: true,
+                        sign,
+                        flare_from: !(cushioned && side == 0),
+                        flare_to: !(cushioned && side == 1),
                         lens: jersey::LENS_WHITE,
                         both_ways: false,
                         name: "ConcreteBarriers",
                     },
                     out,
                 );
+                if cushioned {
+                    cushions::lay(
+                        cushions,
+                        &cushions::Spot {
+                            open,
+                            length,
+                            end,
+                            toward,
+                            middle: face + jersey::depth() / 2.0,
+                            toe: face,
+                            sign,
+                            foot: &foot,
+                            median: false,
+                        },
+                        out,
+                    )?;
+                }
             }
         }
     }
@@ -668,7 +703,13 @@ fn barriers(
 
 /// A concrete barrier down the road's middle, in segments, stopping where
 /// its paint does at a junction.
-fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) {
+fn median(
+    open: &[DVec3],
+    length: f64,
+    cuts: &Cuts,
+    cushions: Cushions,
+    out: &mut Vec<Piece>,
+) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
         .paint
         .iter()
@@ -685,14 +726,36 @@ fn median(open: &[DVec3], length: f64, cuts: &Cuts, out: &mut Vec<Piece>) {
                 face: -jersey::depth() / 2.0,
                 foot: &foot,
                 sign: 1.0,
-                flared: false,
+                flare_from: false,
+                flare_to: false,
                 lens: jersey::LENS_YELLOW,
                 both_ways: true,
                 name: "MedianBarrier",
             },
             out,
         );
+        // Traffic meets a median's ends from both ways.
+        if cushions != Cushions::None {
+            for (end, toward) in [(from, -1.0), (to, 1.0)] {
+                cushions::lay(
+                    cushions,
+                    &cushions::Spot {
+                        open,
+                        length,
+                        end,
+                        toward,
+                        middle: 0.0,
+                        toe: -jersey::depth() / 2.0,
+                        sign: 1.0,
+                        foot: &foot,
+                        median: true,
+                    },
+                    out,
+                )?;
+            }
+        }
     }
+    Ok(())
 }
 
 /// Retaining walls on `side`: where the ground just past what Apply

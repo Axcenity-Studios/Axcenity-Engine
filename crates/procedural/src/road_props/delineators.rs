@@ -202,7 +202,7 @@ fn band_outline(radius: f64, (from, to): (f64, f64)) -> Vec<(f64, f64)> {
 /// A shape turned round the upright through `foot` from `outline` (radius
 /// and height in millimetres, bottom to top), `sides` round: each step of
 /// the outline is a band shaded flat up it and smooth round it.
-fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
+pub(super) fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
     let mut body = Body::default();
     for pair in outline.windows(2) {
         let ((r0, y0), (r1, y1)) = (pair[0], pair[1]);
