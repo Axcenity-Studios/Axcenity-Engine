@@ -73,13 +73,16 @@ const FAR_COVER: f32 = 6.0;
 /// hide most of the ground between them too.
 const FAR_CLUMPS: f32 = 0.2;
 /// The share of the grass's colour the ground under it takes near the
-/// camera, where the grass's own blades and thatch hide it anyway: a
-/// little, so bare spots between clumps keep the ground's own look up close.
-const NEAR_SHARE: f32 = 0.35;
-/// Where the grass starts to thin out, as a share of its first level's
-/// reach and of where it ends: about where its thatch narrows away
-/// (`GRASS_THATCH_FADE`, grass.wgsl, 0.35 of `MaxDistance`).
-const THIN_FROM: f32 = 0.3;
+/// camera, where the grass's own blades and thatch hide it: none, so bare
+/// spots between clumps keep the ground's own look up close.
+const NEAR_SHARE: f32 = 0.0;
+/// Where the ground starts taking on the grass's colour and where it has
+/// all of it, as shares of where the grass ends: as the grass's thatch, the
+/// dark litter lying flat round each tuft that hides the ground under full
+/// grass, narrows away (`GRASS_THATCH_FADE` in grass.wgsl). On Overgrown
+/// Street's high view (PC, 2026-12-24) the thatch's going was most of the
+/// darker ground round the camera.
+const THATCH_FADE: [f32; 2] = [0.35, 0.65];
 
 /// The constants above, which `AXCENITY_GRASS_FAR` (`shade,near,cover,clumps`)
 /// replaces, for measuring them on a real scene.
@@ -210,11 +213,12 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let full = full_distance(ends, reach.full);
     let color = far_color(look, season);
     let hiding = far_hiding(look);
-    // Its tufts thin by a quarter each time the distance doubles from
-    // `full`, and past the third time only a sparse last level is left (to
-    // `ends`): by there the ground must look like the grass.
-    let thin = full.max(THIN_FROM * ends).min(ends * 0.9);
-    let all = (4.0 * full).clamp(thin + 1.0, ends);
+    // From where the thatch starts to narrow away; and by where it's gone
+    // or, if later, where only the sparse last level of tufts is left (its
+    // tufts thin by a quarter each time the distance doubles from `full`,
+    // three times), the ground must look like the grass.
+    let thin = THATCH_FADE[0] * ends;
+    let all = (4.0 * full).clamp(THATCH_FADE[1] * ends, ends);
     GrassFarRaw {
         color: [color[0], color[1], color[2], hiding[0]],
         reach: [thin, all, tuning().near, hiding[1]],
@@ -512,10 +516,10 @@ mod tests {
         };
         let high = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::High.reach());
         let low = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::Low.reach());
-        // High's first level reaches 38 units: tufts thin from 60 (0.3 of
+        // High's first level reaches 38 units: the thatch narrows from 70 (0.35 of
         // 200), and by its third level's end (4 × 38) only a sparse last
         // level is left, so the ground is all grass's colour by there.
-        assert!((high.reach[0] - 60.0).abs() < 1e-3, "{:?}", high.reach);
+        assert!((high.reach[0] - 70.0).abs() < 1e-3, "{:?}", high.reach);
         assert!((high.reach[1] - 152.0).abs() < 1e-3, "{:?}", high.reach);
         // Low draws to 0.6 of it, and its levels are shorter.
         assert!(
