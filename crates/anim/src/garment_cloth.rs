@@ -48,6 +48,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat4, Vec3};
 
 use crate::body_capsules::Capsule;
+use crate::retarget::HumanBone;
 
 /// The height of the body the lengths here are for: a body of another
 /// height (a character 5 units tall in a game) scales them, so cloth
@@ -82,6 +83,12 @@ const LEAST_HELD: f32 = 0.04;
 /// tall is a sixth of the screen's height and a centimetre is a pixel.
 const TIED: f32 = 16.0;
 const UNTIED: f32 = 24.0;
+/// How much less a corner is tied for being weighted to a shoulder or an
+/// upper arm, all of it. Where a raised arm stretches the sleeve off the
+/// back, tied whole the cloth drew a sharp crease from the armpit up the
+/// rear of the shoulder (Paul, 2026-12-24); 30% of its own skinning keeps
+/// the crease soft.
+const ARM_LOOSENING: f32 = 0.3;
 /// Over how many corners round one held off (or untied) the ties ease off.
 const HELD_EASING: usize = 1;
 /// How many times the stretch is averaged with its neighbours'.
@@ -406,6 +413,60 @@ impl Tied {
         let mut used: HashMap<(usize, usize), u32> = HashMap::new();
         let mut corners = Vec::new();
         let mut ties = Vec::new();
+        // How much of each particle's corner is weighted to a shoulder or an
+        // upper arm (or the twist bones under one).
+        let arm_bones: Vec<bool> = worn.model.rig.as_ref().map_or_else(Vec::new, |rig| {
+            let roles = crate::retarget::HumanoidMap::detect(&rig.bones);
+            let arm: Vec<usize> = [
+                HumanBone::LeftShoulder,
+                HumanBone::LeftUpperArm,
+                HumanBone::RightShoulder,
+                HumanBone::RightUpperArm,
+            ]
+            .into_iter()
+            .filter_map(|role| roles.get(role))
+            .collect();
+            let lower: Vec<usize> = [HumanBone::LeftLowerArm, HumanBone::RightLowerArm]
+                .into_iter()
+                .filter_map(|role| roles.get(role))
+                .collect();
+            rig.bones
+                .iter()
+                .enumerate()
+                .map(|(index, bone)| {
+                    arm.contains(&index)
+                        || (!lower.contains(&index)
+                            && bone.parent.is_some_and(|parent| arm.contains(&parent)))
+                })
+                .collect()
+        });
+        let joint_bones: Vec<usize> = worn.model.rig.as_ref().map_or_else(Vec::new, |rig| {
+            rig.joints.iter().map(|joint| joint.bone).collect()
+        });
+        let on_arm = |particle: usize| -> f32 {
+            let Some(&(index, corner)) = corner_of.get(particle) else {
+                return 0.0;
+            };
+            let primitive = &worn.model.primitives[index];
+            let (Some(joints), Some(weights)) =
+                (primitive.joints.get(corner), primitive.weights.get(corner))
+            else {
+                return 0.0;
+            };
+            let (mut arm, mut total) = (0.0, 0.0);
+            for (&joint, &weight) in joints.iter().zip(weights) {
+                total += weight;
+                let bone = joint_bones.get(usize::from(joint));
+                if bone
+                    .and_then(|&bone| arm_bones.get(bone))
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    arm += weight;
+                }
+            }
+            if total > 0.0 { arm / total } else { 0.0 }
+        };
         for (particle, &point) in targets.iter().enumerate() {
             // The nearest skin corner, then the nearest point of the
             // triangles round it.
@@ -463,6 +524,7 @@ impl Tied {
             let offset = frame.transpose() * (point - on);
             let share = ((loose - gap) / (loose - tight)).clamp(0.0, 1.0);
             let share = share * share * (3.0 - 2.0 * share);
+            let share = share * (1.0 - ARM_LOOSENING * on_arm(particle));
             let ids = three.map(|k| {
                 *used.entry((index, k)).or_insert_with(|| {
                     corners.push((index, k));
