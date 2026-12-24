@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Scanned models show the depth of their displacement maps up close"
+details = "A scanned asset's displacement map (Megascans' Displacement, or any map named Height) is now drawn on the model as parallax depth, as SurfaceAppearance height maps already were on parts, so a rock's cracks and ledges sink in as the camera moves close. The Import dialog shows it as a Height map, which becomes the SurfaceAppearance's HeightMap with ParallaxDepth 0.05. Bump maps are left out, since the normal map already has their detail, and a material with an opacity map keeps its opacity instead."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

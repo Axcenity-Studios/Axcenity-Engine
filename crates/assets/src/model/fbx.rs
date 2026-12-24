@@ -132,6 +132,12 @@ fn loose_textures(scene: &ufbx::Scene) -> Vec<(&ufbx::Texture, Option<u32>)> {
         .collect()
 }
 
+/// Whether a texture's file name says it's a displacement or height map
+/// (and not a bump map).
+fn names_depth(name: &str) -> bool {
+    maps::role_from_name(name) == Some(Role::Height) && !maps::name_key(name).contains("bump")
+}
+
 /// The packs of maps beside the model in `folder` ([`beside`]), and the
 /// one each of the scene's materials takes, by element ID.
 fn maps_beside(
@@ -1288,16 +1294,21 @@ impl Reader<'_> {
         self.found.push(found);
     }
 
-    /// Uses `image` for `role`, noting it if that's a height map.
+    /// Uses `image` for `role`. A height map is drawn as depth only when
+    /// its name says it's one (`Rock_Displacement`, `wall_height`): a bump
+    /// map, by name or linked as one, is finer detail a normal map gives,
+    /// and is noted and left out.
     fn use_map(&mut self, result: &mut ModelMaterial, role: Role, image: Arc<Image>, name: &str) {
         if role == Role::Cavity {
             return;
         }
-        if !result.set_map(role, image) {
+        if role == Role::Height && !names_depth(name) {
             self.note(format!(
                 "has a height map `{name}`, which isn't used; a normal map gives the same bumps"
             ));
+            return;
         }
+        result.set_map(role, image);
     }
 
     /// Notes a problem in the model's warnings, once.
