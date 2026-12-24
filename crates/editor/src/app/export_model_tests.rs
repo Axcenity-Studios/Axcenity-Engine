@@ -87,6 +87,72 @@ fn a_floor_plan_house_exports_as_a_glb_at_its_real_size_with_readable_names() {
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
 
+/// The house as a `.usdz` (and a `.usda`), read back by the USD importer
+/// at its real size with its names, materials and textures.
+#[test]
+fn the_usd_export_reads_back_through_the_usd_importer_at_its_real_size() {
+    let folder = copy_of_example("floor-plans", "export-usd");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let plan = building(&app);
+    let name = app.world.get(plan).unwrap().name().to_owned();
+    app.selection = vec![plan];
+    app.selected = Some(plan);
+    app.export_model_with_dialog();
+    let settings = ExportSettings {
+        format: ModelFileFormat::Usd,
+        ..ExportSettings::default()
+    };
+    let (nodes, _, _) = app.export_nodes(&[plan]);
+    let (min, max) = axcenity_mesh_edit::scene_export::export_bounds(&nodes).unwrap();
+    let metres = (max - min) * axcenity_core::units::METRES_PER_UNIT as f32;
+
+    let dir = temp("usd");
+    for file in ["My House.usdz", "My House.usda"] {
+        let out = dir.join(file);
+        let report = app.write_model_export(&out, settings).unwrap();
+        assert!(report.parts > 50, "{file}: {}", report.parts);
+        assert!(report.textures > 0, "{file}: the house has textures");
+        let converted = axcenity_convert::convert(&out).unwrap();
+        assert!(
+            converted.warnings.is_empty(),
+            "{file} reads cleanly: {:?}",
+            converted.warnings
+        );
+        assert_eq!(converted.metres_per_file_unit, Some(1.0), "{file}");
+        let model = load_model(&converted.glb, &dir, ModelFormat::Gltf).unwrap();
+        let size = axcenity_render::glam::Vec3::from(model.size);
+        assert!(
+            (size - metres).abs().max_element() < 0.01,
+            "{file}: {size} m read back, {metres} m exported"
+        );
+        assert!(
+            model
+                .primitives
+                .iter()
+                .any(|p| p.material.base_color_texture.is_some()),
+            "{file}: the textures come back"
+        );
+        let objects = list_objects(&converted.glb, ModelFormat::Gltf).unwrap();
+        let names: Vec<&str> = objects.iter().map(|o| o.name.as_str()).collect();
+        assert!(
+            names.iter().any(|n| n.contains("Wall")),
+            "{file}: the walls keep their names: {:?}",
+            &names[..names.len().min(20)]
+        );
+        let root = axcenity_mesh_edit::scene_export::prim_name(&name);
+        assert!(
+            names.iter().any(|n| *n == root),
+            "{file}: the plan is in the tree as {root}"
+        );
+    }
+    assert!(
+        dir.join("My_House_textures").is_dir(),
+        "the .usda's textures are in a folder beside it"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_obj_export_writes_its_mtl_beside_it_and_reads_back() {
     let folder = copy_of_example("floor-plans", "export-obj");

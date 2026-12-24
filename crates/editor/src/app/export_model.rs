@@ -1,6 +1,6 @@
 //! File ▸ Export as Model… and the Explorer's Export as Model…: the
 //! selection (or a whole building, or the whole world) written as a `.glb`
-//! or an `.obj` for other programs (`mesh_edit::scene_export`), with each
+//! an `.obj` or a USD `.usdz` for other programs (`mesh_edit::scene_export`), with each
 //! part named as in the Explorer, its looks and textures, and lengths in
 //! real metres.
 //!
@@ -33,6 +33,9 @@ pub(crate) enum ModelFileFormat {
     Glb,
     /// Wavefront OBJ with an `.mtl` and a textures folder beside it.
     Obj,
+    /// USD: a `.usdz` with its textures inside, or (a path ending in
+    /// `.usda`) the text layer with a textures folder beside it.
+    Usd,
 }
 
 impl ModelFileFormat {
@@ -40,6 +43,7 @@ impl ModelFileFormat {
         match self {
             ModelFileFormat::Glb => "glb",
             ModelFileFormat::Obj => "obj",
+            ModelFileFormat::Usd => "usdz",
         }
     }
 }
@@ -419,6 +423,34 @@ impl EditorApp {
                 }
                 files.report
             }
+            ModelFileFormat::Usd => {
+                let files = scene_export::export_usda(&nodes, &options, &stem, read);
+                let text = path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("usda"));
+                if text {
+                    write(path.to_path_buf(), files.usda.as_bytes())?;
+                    for (file, bytes) in &files.textures {
+                        let file = folder.join(file);
+                        if let Some(parent) = file.parent() {
+                            std::fs::create_dir_all(parent).map_err(|err| {
+                                format!("Could not make {}: {err}", parent.display())
+                            })?;
+                        }
+                        write(file, bytes)?;
+                    }
+                } else {
+                    let mut packed = vec![(
+                        format!("{}.usda", scene_export::plain_name(&stem)),
+                        files.usda.into_bytes(),
+                    )];
+                    packed.extend(files.textures);
+                    let bytes = axcenity_convert::usd::pack_usdz(&packed)
+                        .map_err(|err| format!("Could not write {}: {err}", path.display()))?;
+                    write(path.to_path_buf(), &bytes)?;
+                }
+                files.report
+            }
         };
         if !credits.is_empty() {
             let mut text = tr("Credits for the assets in this model:").to_owned();
@@ -455,12 +487,15 @@ impl EditorApp {
                 .map_or_else(|| "World".to_owned(), |n| n.to_string_lossy().into_owned()),
         };
         let extension = settings.format.extension();
-        let Some(path) = rfd::FileDialog::new()
+        let mut dialog = rfd::FileDialog::new()
             .set_title(tr("Export as Model"))
             .set_file_name(format!("{name}.{extension}"))
-            .add_filter(extension.to_uppercase(), &[extension])
-            .save_file()
-        else {
+            .add_filter(extension.to_uppercase(), &[extension]);
+        if settings.format == ModelFileFormat::Usd {
+            // The text layer too, with its textures in a folder beside it.
+            dialog = dialog.add_filter("USDA", &["usda"]);
+        }
+        let Some(path) = dialog.save_file() else {
             return;
         };
         match self.write_model_export(&path, settings) {
@@ -527,6 +562,7 @@ impl EditorApp {
                     &[
                         (ModelFileFormat::Glb, None, tr(".glb (one file)")),
                         (ModelFileFormat::Obj, None, tr(".obj + .mtl")),
+                        (ModelFileFormat::Usd, None, tr(".usdz (USD)")),
                     ],
                 );
                 ui.add_space(theme::space::XS);

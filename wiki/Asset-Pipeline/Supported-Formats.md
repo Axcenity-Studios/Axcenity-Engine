@@ -29,7 +29,7 @@ Source asset formats the engine reads. Project data files (JSON) are in [File fo
 | Cooked (generated) | `.axtex`, `.axlod`, `.axmodel` | `assets` | [Cooking](Cooking.md) |
 | Built games | `.axgame` (v1, v2) | `project/src/packed.rs` | v2: zstd per entry, mtimes |
 
-**Written** (editor, File ▸ Export as Model; `mesh_edit` `scene_export.rs`): `.glb` (textures inside, the Explorer's tree as nodes) and `.obj` + `.mtl` (textures in a folder beside it), in metres or engine units, materials shared by look. USD export is not done.
+**Written** (editor, File ▸ Export as Model; `mesh_edit` `scene_export.rs`): `.glb` (textures inside, the Explorer's tree as nodes) and `.obj` + `.mtl` (textures in a folder beside it), and USD (`.usdz` with its textures inside, or `.usda` with a textures folder; `scene_export/usd.rs`, `UsdPreviewSurface` materials, `GeomSubset`s for parts with several looks), in metres or engine units, materials shared by look.
 
 **Not supported**: `.psd`, `.dds`, KTX2 (a model naming one loads without that texture and says so), Alembic (deferred, see ADR-0027), STL, PLY, glTF morph-weight animation, audio formats kira can't decode.
 
