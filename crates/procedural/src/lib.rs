@@ -104,12 +104,22 @@ mod roads;
 mod roads_tests;
 pub mod route;
 mod scatter;
+pub mod signals;
+pub use signals::clock as signal_clock;
+#[cfg(test)]
+mod signals_tests;
 pub mod signs;
 #[cfg(test)]
 mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod bikeways;
+pub mod streetscape;
+#[cfg(test)]
+mod streetscape_tests;
+#[cfg(test)]
+mod bikeways_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;
@@ -162,6 +172,8 @@ pub struct Generators {
     /// Sketch items' formulas, worked out before anything is made.
     formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
+    /// Every TrafficSignal's lamps (`signals`).
+    signals: signals::Signals,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
 }
@@ -182,6 +194,7 @@ impl Generators {
     /// scatter lining a road stands on it. Returns what went wrong, such as
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
+        self.signals.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -201,6 +214,7 @@ impl Generators {
                 forget(assets, &made.models);
             }
             self.doors.forget(id);
+            self.signals.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -292,6 +306,16 @@ impl Generators {
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 ClassName::TerrainPath => roads::make_road(world, assets, id),
                 ClassName::RoadSign => signs::make_sign(world, assets, id),
+                ClassName::TrafficSignal => {
+                    signals::make_signal(world, assets, id, &mut self.signals)
+                }
+                ClassName::PedestrianSignal => {
+                    signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
+                }
+                ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
+                ClassName::WorkZoneDevice => {
+                    signals::work_zone::make_device(world, assets, id, &mut self.signals)
+                }
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -320,6 +344,21 @@ impl Generators {
         self.doors.swing(world, seconds);
     }
 
+    /// Lights each TrafficSignal's lamps for `now`, seconds of a clock
+    /// every device shares (the seconds since 1970, so signals with the
+    /// same times and `Offset` agree everywhere), after
+    /// [`Generators::update`]. With `report` (in a game), a cycling
+    /// signal's `Light` says what it shows.
+    pub fn run_signals(&mut self, world: &mut World, now: f64, report: bool) {
+        self.signals.run(world, now, report);
+    }
+
+    /// Seconds from `now` until a TrafficSignal's lamp next changes on its
+    /// own, if one ever does: when to draw again while editing.
+    pub fn next_signal_change(&self, world: &World, now: f64) -> Option<f64> {
+        self.signals.next_change(world, now)
+    }
+
     /// How far the floor plan door `door` (a PlanOpening) stands open on
     /// this device, from 0 (shut) to 1 (`IsOpen`, all the way): between
     /// the two while it moves. `None` for anything that isn't a door that
@@ -340,6 +379,9 @@ impl Generators {
 impl Drop for Generators {
     fn drop(&mut self) {
         if let Some(assets) = &self.assets {
+            for lens in self.signals.models() {
+                assets.forget(lens);
+            }
             for made in self.made.values() {
                 forget(assets, &made.models);
             }
@@ -377,7 +419,15 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     let Some(instance) = world.get(generator) else {
         return;
     };
+    let signal = instance.class() == ClassName::TrafficSignal;
+    let walk = instance.class() == ClassName::PedestrianSignal;
     for (name, value) in instance.properties() {
+        // A signal's lamps change without making it again.
+        if signal && signals::RUNNING.contains(&name)
+            || walk && signals::pedestrian::RUNNING.contains(&name)
+        {
+            continue;
+        }
         name.hash(hasher);
         format!("{value:?}").hash(hasher);
     }
@@ -486,6 +536,10 @@ fn plan_entry(
                     let Some(item) = world.get(child) else {
                         continue;
                     };
+                    // A drawing to trace over makes nothing.
+                    if item.class() == ClassName::PlanUnderlay {
+                        continue;
+                    }
                     child.hash(&mut hasher);
                     item.class().hash(&mut hasher);
                     let opening = item.class() == ClassName::PlanOpening;

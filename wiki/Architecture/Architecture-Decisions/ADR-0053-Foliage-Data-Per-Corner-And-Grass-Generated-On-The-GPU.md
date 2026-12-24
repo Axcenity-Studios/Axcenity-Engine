@@ -62,6 +62,7 @@ Foliage meshes carry their per-corner data in a storage table read by `vertex_in
 - A `GrassLayer` inside a Terrain becomes a `render::GrassField`: its look and a shared grid of ground samples (height, how much grows, holes), which the scene keeps and remakes chunk by chunk (`scene/src/grass.rs`). The renderer uploads the grid only when its key changes.
 - The compute pass places tufts (not single blades: several blades a tuft, or a weed, flower or seed-head stalk, or dead brush) on a world-anchored grid by 8-unit tiles, thinning by whole levels with distance. They're drawn in 8 buckets (4 kinds × a near and a far shape), so a pass has 8 indirect draws rather than the 2 first planned: each kind keeps its own corner count without wasted corners.
 - No shadow-map shadow, not in the ray traced scene, nothing collides, as decided. Grass is lit through `lit_leaf`, so the leaf weather path covers its snow and wetness.
+- The same table carries other corner data a mesh drawn at rest has, each kind told apart by its instance's `skin.y`: the snow's ledge widths (`LEDGES`, 2026-12-14) and, from 2026-12-24, where water gathers on a road (`LOWS`; `LEDGES_AND_LOWS` puts the ledge word and the lowness word side by side, two words a corner). A mesh with foliage data has neither. The lowness reaches the pixel in the scene shader's foliage output (`zw`), so it takes no new vertex attribute, binding or output (`docs/rendering/weather.md`, puddles where a road marks it low).
 
 ## Implementation references
 

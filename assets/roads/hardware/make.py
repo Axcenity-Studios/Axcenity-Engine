@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Makes the roadside hardware's galvanized steel maps: the zinc a
-guardrail, its posts and its end terminals are drawn with
-(`crates/procedural/src/road_props/guardrails.rs`), and the same zinc
-weathered, with rust where water and soil sit. Nothing is downloaded:
+"""Makes the roadside hardware's maps: the galvanized steel a guardrail,
+its posts and its end terminals are drawn with
+(`crates/procedural/src/road_props/guardrails.rs`), the same zinc
+weathered, with rust where water and soil sit, and the precast concrete of
+a Jersey barrier (`crates/procedural/src/road_props/jersey.rs`). Nothing is downloaded:
 every map is worked out here from random numbers with a fixed seed, so
 the files are our own (CC0, see README.md) and the same each run.
 
@@ -24,6 +25,13 @@ galvanized_weathered: the same zinc, rusting along the image's foot (the
 bottom 300 mm, most in the last 50) in runs that climb a little way up,
 as a post rusts where it leaves the ground. Texture V runs down the
 picture, so a post's coordinates put the ground at the bottom row.
+
+precast_concrete: smooth concrete cast in steel forms, as precast barrier
+segments are. Fine sand grain, broad mottling where the mix and the form
+oil varied, bug holes (small air pockets 2 to 10 mm across left on the
+face), faint rain streaks down it, and road spray along its foot: a
+grimy band, darkest at the ground, ragged up to about 250 mm, freckled
+with splashes above it. Not metal; rough, a little less so where smooth.
 
     python3 -I assets/roads/hardware/make.py
 """
@@ -109,6 +117,38 @@ def zinc(rng):
     return grey, rough, metal, height
 
 
+def bug_holes(rng, count):
+    """Air pockets: `count` small round pits, seamless. Gives each pixel how
+    deep in a pit it is (0 to 1)."""
+    holes = np.zeros((SIZE, SIZE))
+    for _ in range(count):
+        r = rng.uniform(0.001, 0.005) / PX
+        cx, cy = rng.uniform(0, SIZE, 2)
+        reach = int(np.ceil(r)) + 1
+        xs = (np.arange(int(cx) - reach, int(cx) + reach + 1)) % SIZE
+        ys = (np.arange(int(cy) - reach, int(cy) + reach + 1)) % SIZE
+        gx, gy = np.meshgrid(np.arange(-reach, reach + 1) + int(cx) - cx + 0.5,
+                             np.arange(-reach, reach + 1) + int(cy) - cy + 0.5)
+        pit = np.clip(1.0 - np.hypot(gx, gy) / r, 0.0, 1.0) ** 0.6
+        holes[np.ix_(ys, xs)] = np.maximum(holes[np.ix_(ys, xs)], pit)
+    return holes
+
+
+def concrete(rng):
+    grain = noise(rng, 0.0012)
+    sand = noise(rng, 0.004)
+    mottle = noise(rng, 0.15, 0.09)
+    cloud = noise(rng, 0.04)
+    holes = bug_holes(rng, 900)
+    streaks = np.clip(noise(rng, 0.008, 0.5) - 0.6, 0, None)
+    grey = 1.0 + 0.035 * grain + 0.03 * sand + 0.06 * mottle + 0.03 * cloud
+    grey = grey - 0.45 * holes - 0.05 * streaks
+    rough = 0.86 + 0.03 * grain - 0.04 * np.clip(mottle, -1.5, 1.5) + 0.08 * holes
+    height = 0.00012 * grain + 0.00008 * sand - 0.0015 * holes
+    ao = 1.0 - 0.5 * holes
+    return grey, rough, ao, height
+
+
 def save(name, rgb, rough, ao, metal, height):
     color = (to_srgb(rgb) * 255 + 0.5).astype(np.uint8)
     Image.fromarray(color, "RGB").save(HERE / f"{name}_color.jpg", quality=88)
@@ -150,6 +190,20 @@ def main():
     w_ao = 1.0 - 0.25 * rust
     w_height = height + 0.0002 * rust * (1 + 0.5 * speckle)
     save("galvanized_weathered", weathered, w_rough, w_ao, w_metal, w_height)
+
+    grey, rough, ao, height = concrete(rng)
+    # Concrete is a little darker than zinc (about 0.52 in linear light).
+    grey = grey / grey.mean() * 0.52
+    rgb = np.repeat(grey[..., None], 3, axis=-1) * np.array([1.0, 0.995, 0.98])
+    # Road spray along the foot: metres above the image's bottom row.
+    reach = 0.16 + 0.025 * noise(rng, 0.12, 0.4)[0][None, :]
+    spray = np.clip(1.0 - up / np.maximum(reach, 0.02), 0.0, 1.0) ** 0.7
+    splashes = np.clip(noise(rng, 0.003) - 1.6, 0, None) * np.clip(1.0 - up / 0.45, 0, 1)
+    grime = np.clip(0.75 * spray + 0.6 * splashes, 0, 0.85)
+    dirt = np.array([0.2, 0.18, 0.15]) * (0.85 + 0.15 * noise(rng, 0.01))[..., None]
+    rgb = rgb * (1 - grime[..., None]) + dirt * grime[..., None]
+    rough = np.clip(rough + 0.05 * grime, 0, 1)
+    save("precast_concrete", rgb, rough, ao, np.zeros((SIZE, SIZE)), height)
 
 
 if __name__ == "__main__":

@@ -36,12 +36,16 @@ impl EditorApp {
         let problems = self.world.unrecorded(|world| {
             let problems = generators.update(world, assets);
             generators.swing_doors(world, f64::INFINITY);
+            // Traffic signals cycle while editing too; their Light is left
+            // as set, since it's saved.
+            generators.run_signals(world, axcenity_procedural::signal_clock(), false);
             problems
         });
         for problem in problems {
             self.output.warning(problem);
         }
         self.install_used_road_wear();
+        self.install_used_street_materials();
         self.install_used_roadside_materials();
     }
 
@@ -145,8 +149,18 @@ impl EditorApp {
         let Some(instance) = self.world.get(generator) else {
             return;
         };
-        // A road sign's faces are drawn in memory on every device.
-        if !is_generator(instance.class()) || instance.class() == ClassName::RoadSign {
+        // A road sign's faces (and a cabinet's brushed finish) are drawn
+        // in memory on every device, and a signal's lamps change there.
+        if !is_generator(instance.class())
+            || matches!(
+                instance.class(),
+                ClassName::RoadSign
+                    | ClassName::TrafficSignal
+                    | ClassName::PedestrianSignal
+                    | ClassName::SignalCabinet
+                    | ClassName::WorkZoneDevice
+            )
+        {
             return;
         }
         let name = instance.name().to_owned();

@@ -507,6 +507,7 @@ pub(super) fn block_names(kind: &BlockKind) -> (&'static str, Vec<&'static str>)
             (tr("Set Layer Active"), vec![tr("Layer"), tr("Active")])
         }
         BlockKind::WhenConnectionFails { .. } => (tr("When Connection Fails"), vec![]),
+        BlockKind::WhenClock { .. } => (tr("When Clock Reaches"), vec![tr("Moment"), tr("Hour")]),
         BlockKind::WhenChatMessageReceived { .. } => (tr("When Chat Message Received"), vec![]),
         BlockKind::SetGraphicsQuality { .. } => (tr("Set Graphics Quality"), vec![tr("Quality")]),
         BlockKind::SetGraphicsOption { .. } => {
@@ -753,6 +754,8 @@ pub(super) fn block_pin_names(kind: &BlockKind) -> Vec<&'static str> {
         BlockKind::ListCreate { items, .. } => std::iter::once(tr("List"))
             .chain(items.iter().map(|_| tr("Item")))
             .collect(),
+        // The hour only for a time of day.
+        BlockKind::WhenClock { moment, .. } if moment != "Time" => vec![tr("Moment")],
         BlockKind::CloneInto {
             count,
             position,
