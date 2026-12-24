@@ -176,6 +176,10 @@ pub fn small_gpu() -> wgpu::DeviceDescriptor<'static> {
     }
 }
 
+/// The storage buffers a shader stage may read on a device opened with
+/// ray queries: ray traced GI's pass with hardware rays reads nine.
+pub const RAY_TRACED_STORAGE_BUFFERS: u32 = 9;
+
 /// The environment variable that overrides the hardware ray tracing
 /// setting: `1` opens devices with it, `0` without it.
 pub const RAY_TRACING_VARIABLE: &str = "AXCENITY_RAY_TRACING";
@@ -227,6 +231,14 @@ pub fn with_ray_queries(adapter: &wgpu::Adapter, descriptor: &mut wgpu::DeviceDe
         .required_limits
         .clone()
         .using_acceleration_structure_values(adapter.limits());
+    // Ray traced GI's pass with hardware rays reads nine storage buffers
+    // (`renderer/ray_gi.rs`); every GPU with ray queries has far more.
+    let storage = &mut descriptor
+        .required_limits
+        .max_storage_buffers_per_shader_stage;
+    *storage = (*storage)
+        .max(RAY_TRACED_STORAGE_BUFFERS)
+        .min(adapter.limits().max_storage_buffers_per_shader_stage);
     // SAFETY: wgpu marks ray queries experimental: its API may change and
     // misuse may not be caught. The renderer only builds acceleration
     // structures and traces rays while a ray traced effect is on, through

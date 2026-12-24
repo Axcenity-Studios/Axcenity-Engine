@@ -3,7 +3,9 @@
 //! road as a picture of it seen from above with its name under it (a
 //! click draws that kind), and the options the next road is drawn with:
 //! its width, lanes, curbs, sidewalks, zebra crossings and whether it
-//! follows the ground. Every size is in the unit chosen in Settings.
+//! follows the ground, and what stands along its edges (barriers,
+//! streetlights and retaining walls, each a picture to click). Every size
+//! is in the unit chosen in Settings.
 //!
 //! Above them it picks how the tool draws (a line of clicks, curves,
 //! freehand or a grid of streets) and what the next point snaps to
@@ -14,6 +16,8 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 
 use axcenity_locale::{tr, tr_args};
@@ -28,6 +32,8 @@ const TILE: egui::Vec2 = vec2(104.0, 86.0);
 /// The widest road the tiles show, in units: every picture is drawn to
 /// this scale, so they compare.
 const WIDEST: f32 = 36.0;
+/// How big a roadside tile (a barrier or a streetlight) is, in points.
+const PROP_TILE: egui::Vec2 = vec2(72.0, 70.0);
 
 /// The options the next road is drawn with: its kind's own, until they're
 /// changed in the panel.
@@ -41,6 +47,15 @@ pub(crate) struct RoadOptions {
     pub sidewalk: f64,
     pub crosswalks: bool,
     pub follow_ground: bool,
+    /// What stands along its edges (`procedural::road_props`).
+    pub barrier: Barrier,
+    pub barrier_sides: Sides,
+    pub median: bool,
+    pub lights: Lights,
+    pub light_sides: Sides,
+    /// Units between one streetlight and the next on a side.
+    pub light_spacing: f64,
+    pub walls: bool,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
 }
@@ -63,6 +78,16 @@ impl RoadOptions {
         };
         let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0);
         let on = |name: &str| get(name) == Some(Value::Bool(true));
+        let item = |name: &str| match get(name) {
+            Some(Value::EnumItem(item)) => item.item,
+            _ => String::new(),
+        };
+        let sides = |name: &str| {
+            SIDES
+                .into_iter()
+                .find(|s| sides_name(*s) == item(name))
+                .unwrap_or_default()
+        };
         Self {
             kind,
             width: number("Width"),
@@ -71,6 +96,21 @@ impl RoadOptions {
             sidewalk: number("SidewalkWidth"),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
+            barrier: BARRIERS
+                .into_iter()
+                .find(|b| barrier_name(*b) == item("Barrier"))
+                .unwrap_or_default(),
+            barrier_sides: sides("BarrierSides"),
+            median: on("MedianBarrier"),
+            lights: LIGHTS
+                .into_iter()
+                .find(|l| lights_name(*l) == item("StreetLights"))
+                .unwrap_or_default(),
+            light_sides: sides("StreetLightSides"),
+            light_spacing: get("StreetLightSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(90.0),
+            walls: on("RetainingWalls"),
             wear: number("Wear").clamp(0.0, 1.0),
         }
     }
@@ -84,6 +124,25 @@ impl RoadOptions {
             ("SidewalkWidth", Value::Number(self.sidewalk)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
+            (
+                "Barrier",
+                enum_value("TerrainPathBarrier", barrier_name(self.barrier)),
+            ),
+            (
+                "BarrierSides",
+                enum_value("TerrainPathSides", sides_name(self.barrier_sides)),
+            ),
+            ("MedianBarrier", Value::Bool(self.median)),
+            (
+                "StreetLights",
+                enum_value("TerrainPathLights", lights_name(self.lights)),
+            ),
+            (
+                "StreetLightSides",
+                enum_value("TerrainPathSides", sides_name(self.light_sides)),
+            ),
+            ("StreetLightSpacing", Value::Number(self.light_spacing)),
+            ("RetainingWalls", Value::Bool(self.walls)),
             ("Wear", Value::Number(self.wear)),
         ]
     }
@@ -127,6 +186,11 @@ pub(crate) struct RoadDrawSettings {
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
+    /// What its bridges or tunnels are, and whether raised earth has
+    /// stone sides.
+    pub bridge: BridgeKind,
+    pub tunnel: TunnelKind,
+    pub riprap: bool,
 }
 
 impl Default for RoadDrawSettings {
@@ -138,6 +202,9 @@ impl Default for RoadDrawSettings {
             elevation: Elevation::Ground,
             height: 20.0,
             ramps: true,
+            bridge: BridgeKind::Girder,
+            tunnel: TunnelKind::Mountain,
+            riprap: false,
         }
     }
 }
@@ -159,6 +226,30 @@ impl RoadDrawSettings {
         };
         let ramp = self.ramps.then(|| height.abs() / steepest(kind));
         Some((height, ramp))
+    }
+
+    /// The next road's TerrainPath properties for what holds it up: its
+    /// bridge's or tunnel's kind, or its raised earth's sides. None on the
+    /// ground.
+    pub fn structure_properties(&self) -> Vec<(&'static str, Value)> {
+        let item = |enum_name: &str, item: &str| {
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            })
+        };
+        let sides = if self.riprap { "Riprap" } else { "Earth" };
+        match self.elevation {
+            Elevation::Ground => Vec::new(),
+            Elevation::Embankment => {
+                vec![("EmbankmentSides", item("TerrainPathEmbankment", sides))]
+            }
+            Elevation::Bridge => vec![
+                ("Bridge", item("TerrainPathBridge", self.bridge.name())),
+                ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
+            ],
+            Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+        }
     }
 }
 
@@ -310,6 +401,9 @@ impl EditorApp {
             );
             let mut options = self.road_options.clone();
             road_options(ui, &mut options);
+            ui.add_space(6.0);
+            roadside_options(ui, &mut options);
+            ui.add_space(4.0);
             if options != RoadOptions::of(kind)
                 && ui
                     .button(tr("Back to its own options"))
@@ -447,7 +541,97 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             ));
             crate::widgets::toggle(ui, &mut draw.ramps);
             ui.end_row();
+            structure_settings(ui, draw);
         });
+}
+
+/// The next road's bridge or tunnel kind, or whether its raised earth has
+/// stone sides, as rows of the height grid.
+fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    match draw.elevation {
+        Elevation::Bridge => {
+            ui.label(tr("Bridge type")).on_hover_text(scripted(
+                tr("What the bridge is built as, where it stands over the ground."),
+                "Bridge",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in BridgeKind::ALL {
+                    let (name, tip) = bridge_label(kind);
+                    ui.selectable_value(&mut draw.bridge, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Tunnel => {
+            ui.label(tr("Tunnel type")).on_hover_text(scripted(
+                tr("What the tunnel is built as, where it runs under the ground."),
+                "Tunnel",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for kind in TunnelKind::ALL {
+                    let (name, tip) = tunnel_label(kind);
+                    ui.selectable_value(&mut draw.tunnel, kind, name).tip(tip);
+                }
+            });
+            ui.end_row();
+        }
+        Elevation::Ground | Elevation::Embankment => {}
+    }
+    if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
+        ui.label(tr("Stone sides")).on_hover_text(scripted(
+            tr(
+                "Lay rough stone (riprap) on the raised earth's sloped sides, as a causeway \
+                 over wetland or water has.",
+            ),
+            "EmbankmentSides",
+        ));
+        crate::widgets::toggle(ui, &mut draw.riprap);
+        ui.end_row();
+    }
+}
+
+/// A bridge kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
+    match kind {
+        BridgeKind::Girder => (
+            tr("Girder"),
+            tr(
+                "A concrete deck on girders and piers about 16 m apart: creeks, ravines, small roads.",
+            ),
+        ),
+        BridgeKind::Arch => (
+            tr("Stone arch"),
+            tr("Stone arches with stone walls up to the road: an old country bridge or a culvert."),
+        ),
+        BridgeKind::Truss => (
+            tr("Truss"),
+            tr("A steel truss each side of the deck, over spans up to about 55 m."),
+        ),
+        BridgeKind::Suspension => (
+            tr("Suspension"),
+            tr(
+                "Two towers carrying cables the deck hangs from: a landmark over a river or a canyon.",
+            ),
+        ),
+        BridgeKind::Viaduct => (
+            tr("Viaduct"),
+            tr("A concrete box deck on tall single columns: a long road high over a valley."),
+        ),
+    }
+}
+
+/// A tunnel kind's name and what it is, as the Roads panel shows them.
+pub(crate) fn tunnel_label(kind: TunnelKind) -> (&'static str, &'static str) {
+    match kind {
+        TunnelKind::Mountain => (
+            tr("Mountain"),
+            tr("A round-topped bore through a hill, lined in concrete, with stone wing walls."),
+        ),
+        TunnelKind::Box => (
+            tr("Box"),
+            tr("A square concrete box: an underpass under a road, a railway or a city block."),
+        ),
+    }
 }
 
 /// The rows of the next road's options.
@@ -542,6 +726,359 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             }
             ui.end_row();
         });
+}
+
+const BARRIERS: [Barrier; 3] = [Barrier::None, Barrier::Guardrail, Barrier::ConcreteBarrier];
+const LIGHTS: [Lights; 3] = [Lights::None, Lights::Arm, Lights::Lantern];
+const SIDES: [Sides; 4] = [Sides::Both, Sides::Right, Sides::Left, Sides::Staggered];
+
+/// The names scripts and saved files use (`Enum.TerrainPathBarrier`, …).
+fn barrier_name(barrier: Barrier) -> &'static str {
+    match barrier {
+        Barrier::None => "None",
+        Barrier::Guardrail => "Guardrail",
+        Barrier::ConcreteBarrier => "ConcreteBarrier",
+    }
+}
+
+fn lights_name(lights: Lights) -> &'static str {
+    match lights {
+        Lights::None => "None",
+        Lights::Arm => "Arm",
+        Lights::Lantern => "Lantern",
+    }
+}
+
+fn sides_name(sides: Sides) -> &'static str {
+    match sides {
+        Sides::Both => "Both",
+        Sides::Right => "Right",
+        Sides::Left => "Left",
+        Sides::Staggered => "Staggered",
+    }
+}
+
+fn enum_value(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+/// What stands along the next road's edges: a barrier, a barrier down
+/// the middle, streetlights and retaining walls.
+fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    crate::widgets::section_label(ui, tr("Roadside"));
+    ui.label(tr("Barrier")).on_hover_text(scripted(
+        tr("What keeps cars on the road along its edges."),
+        "Barrier",
+    ));
+    let barriers = [
+        (Barrier::None, tr("None"), tr("No barrier along the edges.")),
+        (
+            Barrier::Guardrail,
+            tr("Guardrail"),
+            tr("A steel rail on posts, its ends bent down into the ground (Guardrail in scripts)."),
+        ),
+        (
+            Barrier::ConcreteBarrier,
+            tr("Concrete"),
+            tr("A row of concrete barrier segments, as on a highway (ConcreteBarrier in scripts)."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (barrier, name, tip) in barriers {
+            let on = options.barrier == barrier;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_barrier(painter, rect, barrier)
+            })
+            .clicked()
+            {
+                options.barrier = barrier;
+            }
+        }
+    });
+    if options.barrier != Barrier::None {
+        sides_row(ui, "BarrierSides", &mut options.barrier_sides, false);
+    }
+    ui.add_space(4.0);
+    ui.label(tr("Streetlights")).on_hover_text(scripted(
+        tr("Lights along the road that shine at night."),
+        "StreetLights",
+    ));
+    let lights = [
+        (Lights::None, tr("None"), tr("No streetlights.")),
+        (
+            Lights::Arm,
+            tr("Tall pole"),
+            tr(
+                "A tall pole with an arm reaching over the road, as on a main road (Arm in scripts).",
+            ),
+        ),
+        (
+            Lights::Lantern,
+            tr("Lantern"),
+            tr("A short post with a lantern on top, as on a town street or in a park."),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (light, name, tip) in lights {
+            let on = options.lights == light;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_light(painter, rect, light)
+            })
+            .clicked()
+            {
+                options.lights = light;
+            }
+        }
+    });
+    if options.lights != Lights::None {
+        sides_row(ui, "StreetLightSides", &mut options.light_sides, true);
+    }
+    ui.add_space(4.0);
+    let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
+        ui.label(name).on_hover_text(scripted(tip, script));
+    };
+    egui::Grid::new("road roadside")
+        .num_columns(2)
+        .spacing(vec2(10.0, 6.0))
+        .show(ui, |ui| {
+            if options.lights != Lights::None {
+                row(
+                    ui,
+                    tr("Light spacing"),
+                    "StreetLightSpacing",
+                    tr("How far apart the streetlights on one side are."),
+                );
+                length_box(ui, &mut options.light_spacing, 10.0, 1000.0);
+                ui.end_row();
+            }
+            if options.paved() {
+                row(
+                    ui,
+                    tr("Middle barrier"),
+                    "MedianBarrier",
+                    tr("A concrete barrier down the middle, between the two ways."),
+                );
+                crate::widgets::toggle(ui, &mut options.median);
+                ui.end_row();
+            }
+            row(
+                ui,
+                tr("Retaining walls"),
+                "RetainingWalls",
+                tr("A concrete wall wherever the ground beside the road is higher than it, holding the hill back."),
+            );
+            crate::widgets::toggle(ui, &mut options.walls);
+            ui.end_row();
+        });
+}
+
+/// Which edges a prop stands on. Right and left are as seen going from
+/// the road's first point; `staggered` offers taking turns too.
+fn sides_row(ui: &mut egui::Ui, script: &str, sides: &mut Sides, staggered: bool) {
+    let choices = [
+        (Sides::Both, tr("Both sides"), tr("Along both edges.")),
+        (
+            Sides::Right,
+            tr("Right"),
+            tr("Only the right edge, going from the road's first point."),
+        ),
+        (
+            Sides::Left,
+            tr("Left"),
+            tr("Only the left edge, going from the road's first point."),
+        ),
+        (
+            Sides::Staggered,
+            tr("Taking turns"),
+            tr(
+                "Both edges, each light halfway between two on the other side (Staggered in scripts).",
+            ),
+        ),
+    ];
+    if !staggered && *sides == Sides::Staggered {
+        *sides = Sides::Both;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (choice, name, tip) in choices {
+            if choice == Sides::Staggered && !staggered {
+                continue;
+            }
+            ui.selectable_value(sides, choice, name)
+                .tip(scripted(tip, script));
+        }
+    });
+}
+
+/// A roadside tile: `paint`'s picture, its name under it, lit while it's
+/// picked.
+fn prop_tile(
+    ui: &mut egui::Ui,
+    on: bool,
+    name: &str,
+    tip: &str,
+    paint: impl FnOnce(&egui::Painter, Rect),
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(PROP_TILE, egui::Sense::click());
+    let visuals = ui.visuals();
+    let accent = crate::theme::palette(ui.ctx()).accent;
+    let stroke = if on {
+        Stroke::new(2.0, accent)
+    } else if response.hovered() {
+        visuals.widgets.hovered.bg_stroke
+    } else {
+        visuals.widgets.inactive.bg_stroke
+    };
+    let painter = ui.painter_at(rect.expand(2.0));
+    let fill = if on {
+        accent.gamma_multiply(0.18)
+    } else {
+        visuals.extreme_bg_color
+    };
+    painter.rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
+    let picture = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(rect.width() - 12.0, 38.0));
+    paint(&painter, picture);
+    painter.text(
+        Pos2::new(rect.center().x, rect.max.y - 13.0),
+        egui::Align2::CENTER_CENTER,
+        name,
+        egui::FontId::proportional(crate::theme::type_scale::BODY),
+        visuals.text_color(),
+    );
+    response.on_hover_text(tip)
+}
+
+const SKY: Color32 = Color32::from_rgb(150, 186, 222);
+const VERGE: Color32 = Color32::from_rgb(90, 125, 58);
+const ROAD: Color32 = Color32::from_rgb(74, 74, 76);
+const STEEL: Color32 = Color32::from_rgb(150, 156, 164);
+const BARRIER_CONCRETE: Color32 = Color32::from_rgb(196, 192, 182);
+const LAMP: Color32 = Color32::from_rgb(255, 222, 170);
+
+/// A roadside picture's sky and ground: the road's edge on the left, the
+/// verge beyond it. Gives the ground's height.
+fn paint_roadside(painter: &egui::Painter, rect: Rect) -> f32 {
+    painter.rect_filled(rect, 3.0, SKY);
+    let ground = rect.max.y - 8.0;
+    let verge = Rect::from_x_y_ranges(rect.x_range(), ground..=rect.max.y);
+    painter.rect_filled(verge, 0.0, VERGE);
+    let road = Rect::from_x_y_ranges(
+        rect.min.x..=rect.min.x + rect.width() * 0.3,
+        ground..=rect.max.y,
+    );
+    painter.rect_filled(road, 0.0, ROAD);
+    ground
+}
+
+/// `barrier` seen from the road: a guardrail on its posts, or a concrete
+/// barrier's sloped cross-section.
+fn paint_barrier(painter: &egui::Painter, rect: Rect, barrier: Barrier) {
+    let ground = paint_roadside(painter, rect);
+    match barrier {
+        Barrier::None => {}
+        Barrier::Guardrail => {
+            let (left, right) = (rect.min.x + 4.0, rect.max.x - 4.0);
+            for k in 0..3 {
+                let x = left + 6.0 + (right - left - 12.0) * k as f32 / 2.0;
+                painter.rect_filled(
+                    Rect::from_x_y_ranges(x - 2.0..=x + 2.0, ground - 16.0..=ground),
+                    0.0,
+                    STEEL.gamma_multiply(0.8),
+                );
+            }
+            // The beam, its ends bending down into the ground.
+            let beam = [
+                Pos2::new(left - 2.0, ground),
+                Pos2::new(left + 4.0, ground - 13.0),
+                Pos2::new(right - 4.0, ground - 13.0),
+                Pos2::new(right + 2.0, ground),
+            ];
+            painter.add(egui::Shape::line(beam.to_vec(), Stroke::new(5.0, STEEL)));
+            painter.line_segment(
+                [
+                    Pos2::new(left + 4.0, ground - 13.0),
+                    Pos2::new(right - 4.0, ground - 13.0),
+                ],
+                Stroke::new(1.0, Color32::from_rgb(96, 102, 110)),
+            );
+        }
+        Barrier::ConcreteBarrier => {
+            let x = rect.center().x;
+            let profile = [
+                Pos2::new(x - 13.0, ground),
+                Pos2::new(x - 13.0, ground - 3.0),
+                Pos2::new(x - 7.0, ground - 9.0),
+                Pos2::new(x - 4.0, ground - 24.0),
+                Pos2::new(x + 4.0, ground - 24.0),
+                Pos2::new(x + 7.0, ground - 9.0),
+                Pos2::new(x + 13.0, ground - 3.0),
+                Pos2::new(x + 13.0, ground),
+            ];
+            painter.add(egui::Shape::convex_polygon(
+                profile.to_vec(),
+                BARRIER_CONCRETE,
+                Stroke::new(1.0, Color32::from_rgb(150, 146, 138)),
+            ));
+        }
+    }
+}
+
+/// `lights` from the road: a tall pole with its arm reaching left over
+/// the road, or a short post with a lantern.
+fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
+    let ground = paint_roadside(painter, rect);
+    let x = rect.min.x + rect.width() * 0.68;
+    match lights {
+        Lights::None => {}
+        Lights::Arm => {
+            let top = rect.min.y + 5.0;
+            let pole = Stroke::new(2.5, STEEL);
+            painter.line_segment([Pos2::new(x, ground), Pos2::new(x, top + 3.0)], pole);
+            let reach = x - 24.0;
+            painter.add(egui::Shape::line(
+                vec![
+                    Pos2::new(x, top + 3.0),
+                    Pos2::new(x - 3.0, top),
+                    Pos2::new(reach, top),
+                ],
+                Stroke::new(2.0, STEEL),
+            ));
+            painter.rect_filled(
+                Rect::from_x_y_ranges(reach - 5.0..=reach + 3.0, top - 1.0..=top + 3.0),
+                1.0,
+                STEEL,
+            );
+            painter.circle_filled(Pos2::new(reach - 1.0, top + 4.0), 2.5, LAMP);
+        }
+        Lights::Lantern => {
+            let black = Color32::from_rgb(34, 34, 36);
+            let top = ground - 22.0;
+            painter.line_segment(
+                [Pos2::new(x, ground), Pos2::new(x, top)],
+                Stroke::new(2.5, black),
+            );
+            painter.rect_filled(
+                Rect::from_x_y_ranges(x - 3.0..=x + 3.0, ground - 3.0..=ground),
+                0.0,
+                black,
+            );
+            let glass = Rect::from_x_y_ranges(x - 4.0..=x + 4.0, top - 9.0..=top);
+            painter.rect_filled(glass, 1.0, LAMP);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(x - 6.0, top - 9.0),
+                    Pos2::new(x, top - 14.0),
+                    Pos2::new(x + 6.0, top - 9.0),
+                ],
+                black,
+                Stroke::NONE,
+            ));
+        }
+    }
 }
 
 /// `tip` with the setting's name in scripts under it.

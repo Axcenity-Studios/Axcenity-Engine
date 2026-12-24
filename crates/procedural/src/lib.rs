@@ -34,8 +34,13 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod elevation;
+#[cfg(test)]
+mod elevation_tests;
 mod flatten;
 pub mod floor_plan;
+#[cfg(test)]
+mod floor_plan_belly_band_tests;
 #[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
@@ -77,9 +82,6 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
-pub mod elevation;
-#[cfg(test)]
-mod elevation_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
@@ -103,6 +105,9 @@ mod scatter;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod structures;
+#[cfg(test)]
+mod structures_tests;
 mod surface;
 pub mod terrain_scatter;
 #[cfg(test)]
@@ -250,6 +255,7 @@ impl Generators {
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
+                            || structures::reads_ground(world, id)
                     })
                 {
                     terrains.hash(&mut hasher);
@@ -384,7 +390,13 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         else {
             continue;
         };
-        for name in ["Position", "TangentMode", "InTangent", "OutTangent", "Elevation"] {
+        for name in [
+            "Position",
+            "TangentMode",
+            "InTangent",
+            "OutTangent",
+            "Elevation",
+        ] {
             format!("{:?}", point.property(name)).hash(hasher);
         }
     }
@@ -672,9 +684,12 @@ fn make_plan_item(
             continue;
         };
         let swept = swept.clone();
-        match swept_model(&swept) {
+        // A finish's relief is drawn near only: simplifying it first would
+        // be thrown away.
+        let relief = block.name == "Relief";
+        match swept_model(&swept, !relief) {
             Ok(mut model) => {
-                if block.name == "Relief" {
+                if relief {
                     drawn_near_only(&mut model);
                 }
                 let id = format!(
@@ -760,8 +775,9 @@ fn make_plan_item(
 }
 
 /// A swept floor plan piece's model, drawn with its material and colour:
-/// the built-in look by its name, as a sketch solid's.
-fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String> {
+/// the built-in look by its name, as a sketch solid's. With simpler copies
+/// to draw far away, if `copies`.
+fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets::Model, String> {
     use axcenity_assets::{AlphaMode, ModelMaterial, srgb_to_linear};
     let preset = swept.material.preset();
     // A part's Color is sRGB; a model's colours are linear light.
@@ -787,8 +803,13 @@ fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String
         body.indices.clone(),
         material,
     );
-    axcenity_assets::Model::from_primitives_with_collision(vec![primitive], body.pieces.clone())
-        .map_err(|err| format!("can't be made: {err:?}"))
+    let pieces = body.pieces.clone();
+    if copies {
+        axcenity_assets::Model::from_primitives_with_copies(vec![primitive], pieces)
+    } else {
+        axcenity_assets::Model::from_primitives_with_collision(vec![primitive], pieces)
+    }
+    .map_err(|err| format!("can't be made: {err:?}"))
 }
 
 /// Gives `model` (a finish's relief: siding courses, bricks, stones) an

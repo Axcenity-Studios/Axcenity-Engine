@@ -4449,6 +4449,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.",
     ),
     (
+        ClassName::TerrainPath,
+        "Bridge",
+        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Tunnel",
+        "What the road's tunnels are, where its points' `Elevation` is `Enum.RoadElevation.Tunnel` and it runs more than 18 units under the ground: `Enum.TerrainPathTunnel.Mountain` (the default: a round-topped concrete-lined bore with stone wing walls at its portals) or `Box` (a square concrete box, as under a road or a railway). Each has a walkway along each side (unless the road has sidewalks) and a portal at each end where Apply's cutting stops.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TunnelLights",
+        "If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "EmbankmentSides",
+        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+    ),
+    (
         ClassName::GrassLayer,
         "Enabled",
         "If false, it isn't drawn. True by default.",
@@ -5492,6 +5512,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Covering",
         "What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BellyBand",
+        "If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.",
     ),
     (
         ClassName::Sketch,
@@ -8011,6 +8036,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::BallSocketConstraint,
         "SwingLimitsEnabled",
         "On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "CollideBeyond",
+        "Above 0, the two parts collide with each other everywhere farther than this many units from the joint, so an upper arm stays out of the chest it hangs from. Near the joint, where such parts usually overlap, they still don't. At 0 they never collide.",
     ),
     (
         ClassName::BallSocketConstraint,

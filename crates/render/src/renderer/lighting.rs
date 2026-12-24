@@ -881,9 +881,11 @@ pub(super) fn casters_in_views(
                 .cut_out
                 .filter(|cut_out| stand_in || near || cut_out.every_cascade)
                 .map(|cut_out| cut_out.material);
+            // Through its holes too (CA3): a cut-out's clusters keep each
+            // leaf's outline.
             let full = caster
                 .clusters
-                .filter(|_| !stand_in && material.is_none())
+                .filter(|_| !stand_in)
                 .and_then(|full| clustered.and_then(|clustered| clustered(full)));
             Some((full.unwrap_or(mesh), material))
         };
@@ -2062,7 +2064,9 @@ fn plan_part<'a>(
         let (center, radius) = shape_bounds.sphere(item.transform);
         // A swaying plant reaches past where it rests.
         let sphere = (center, radius + item.sway.map_or(0.0, |sway| sway.reach()));
-        let mut visible = view.touches(sphere);
+        // One drawn only into shadows is planned as a caster alone
+        // (`DrawList::shadow_only`).
+        let mut visible = draw.seen && view.touches(sphere);
         if visible && occluders.is_some_and(|depth| depth.hides(sphere)) {
             visible = false;
             part.hidden += 1;

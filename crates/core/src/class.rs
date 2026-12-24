@@ -3793,6 +3793,18 @@ impl ClassName {
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
+                // What holds it up where its points leave the ground
+                // (structures): its bridges (Girder, Arch, Truss,
+                // Suspension or Viaduct), its tunnels (Mountain or Box),
+                // whether its tunnels have lamps and lights, and its
+                // embankments' sides (Earth, or Riprap stone).
+                ("Bridge", enum_item("TerrainPathBridge", "Girder")),
+                ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
+                ("TunnelLights", Value::Bool(true)),
+                (
+                    "EmbankmentSides",
+                    enum_item("TerrainPathEmbankment", "Earth"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -4253,6 +4265,10 @@ impl ClassName {
                 // and MaterialVariant; a covering stands in for both, tinted
                 // by Color, with its own ridge caps and eave pieces.
                 ("Covering", enum_item("PlanRoofCovering", "Plain")),
+                // Belly band: a trim band in the plan's TrimColor across
+                // each gable's foot, where the gable's siding meets the
+                // wall's (only over a wall with an outside finish).
+                ("BellyBand", Value::Bool(true)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4927,6 +4943,11 @@ impl ClassName {
                     ("SwingDownAngle", Value::Number(45.0)),
                     ("SwingLeftAngle", Value::Number(45.0)),
                     ("SwingRightAngle", Value::Number(45.0)),
+                    // Above 0, the two parts collide with each other
+                    // everywhere farther than this (units) from the joint:
+                    // an upper arm and the chest it hangs from. At 0 they
+                    // never collide.
+                    ("CollideBeyond", Value::Number(0.0)),
                     // Torque per radian a second slowing how fast the parts
                     // turn against each other: a joint that doesn't flop.
                     // With the cone on, only the twist is slowed.

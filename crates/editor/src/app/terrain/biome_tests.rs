@@ -279,10 +279,11 @@ fn write_biome_project() {
     let folder = axcenity_project::create_project(&parent, &name).unwrap();
     let mut app = EditorApp::new(Some(&folder));
     // Dunes are a landscape's shape, not the biome's: their project is the
-    // Desert world preset's, its generated dunes (on 800 units, so several
-    // rise one behind another, 120 tall) with its layers and biome.
+    // Desert world preset's, its generated dunes (on 1200 units, so crests
+    // rise one behind another to the horizon, 120 tall) with its layers
+    // and biome.
     let dunes = name == "Desert Dunes";
-    let (size, samples) = if dunes { (800.0, 401) } else { (160.0, 81) };
+    let (size, samples) = if dunes { (1200.0, 601) } else { (160.0, 81) };
     app.terrain_action(TerrainAction::Create {
         width: size,
         length: size,

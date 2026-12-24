@@ -358,6 +358,60 @@ fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it
 }
 
 #[test]
+fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::{BridgeKind, TunnelKind};
+    let (mut app, _) = sloped_ground();
+    let item = |app: &EditorApp, path: InstanceId, name: &str| match app
+        .world
+        .get(path)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        _ => String::new(),
+    };
+    let made = |app: &EditorApp, path: InstanceId| -> Vec<String> {
+        app.world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 10.0;
+    app.road_draw.bridge = BridgeKind::Truss;
+    app.road_draw.riprap = true;
+    let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
+    let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, bridge, "Bridge"), "Truss");
+    assert_eq!(item(&app, bridge, "EmbankmentSides"), "Riprap");
+    app.generate_frame();
+    let names = made(&app, bridge);
+    for name in ["BridgeDeck", "BridgeTruss", "BridgeAbutments", "Riprap"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // A tunnel deep enough for its bore all the way, as a box.
+    app.road_draw.elevation = Elevation::Tunnel;
+    app.road_draw.height = 25.0;
+    app.road_draw.ramps = false;
+    app.road_draw.tunnel = TunnelKind::Box;
+    let points = [Vec3::new(-100.0, 10.0, 60.0), Vec3::new(100.0, 30.0, 60.0)];
+    let tunnel = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, tunnel, "Tunnel"), "Box");
+    app.generate_frame();
+    let names = made(&app, tunnel);
+    for name in ["TunnelLining", "TunnelPortals", "TunnelLight"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // On the ground, none of them is set.
+    app.road_draw.elevation = Elevation::Ground;
+    assert!(app.road_draw.structure_properties().is_empty());
+}
+
+#[test]
 fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     let folder = super::tests::copy_of_example("part", "worn-road");
     let mut app = EditorApp::new(Some(&folder));
@@ -478,4 +532,88 @@ fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photo
             _ => assert_eq!(variant(path), ""),
         }
     }
+}
+
+#[test]
+fn the_roads_panel_sets_what_stands_beside_the_next_road() {
+    use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.barrier, Barrier::None, "nothing beside a road at first");
+    assert_eq!(own.lights, Lights::None);
+    assert!(!own.walls && !own.median);
+    // Picked in the panel: a guardrail on the left, lights taking turns.
+    app.road_options.barrier = Barrier::Guardrail;
+    app.road_options.barrier_sides = Sides::Left;
+    app.road_options.lights = Lights::Arm;
+    app.road_options.light_sides = Sides::Staggered;
+    app.road_options.light_spacing = 60.0;
+    app.road_options.walls = true;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let item = |name: &str| match app.world.get(path).unwrap().property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("Barrier"), "Guardrail");
+    assert_eq!(item("BarrierSides"), "Left");
+    assert_eq!(item("StreetLights"), "Arm");
+    assert_eq!(item("StreetLightSides"), "Staggered");
+    let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();
+    assert_eq!(property("StreetLightSpacing"), Some(Value::Number(60.0)));
+    assert_eq!(property("RetainingWalls"), Some(Value::Bool(true)));
+    assert_eq!(property("MedianBarrier"), Some(Value::Bool(false)));
+    // The road reads them back as what it stands beside it.
+    let props =
+        axcenity_procedural::road_props::PropSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert_eq!(props.barrier, Barrier::Guardrail);
+    assert_eq!(props.light_sides, Sides::Staggered);
+    assert!(props.walls);
+    // The tab draws the roadside tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-roadside.png"),
+            egui::vec2(260.0, 1700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_edits_kept() {
+    let folder = super::tests::copy_of_example("part", "old-asphalt");
+    // The material file as an older engine wrote it (the smoother photo,
+    // 6 units a copy), and a colour map the project painted over.
+    let material = folder.join(super::roads::ASPHALT_MATERIAL);
+    std::fs::create_dir_all(material.parent().unwrap()).unwrap();
+    let written = super::roads::old_asphalt_json();
+    std::fs::write(&material, &written).unwrap();
+    let painted = folder.join("assets/roads/textures/asphalt_color.jpg");
+    std::fs::create_dir_all(painted.parent().unwrap()).unwrap();
+    std::fs::write(&painted, b"the project's own picture").unwrap();
+
+    let replaced = super::roads::refresh_old_asphalt(&folder);
+    assert_eq!(replaced, [super::roads::ASPHALT_MATERIAL]);
+    // Today's: the finer photo, 1.2 m a copy.
+    let today = std::fs::read_to_string(&material).unwrap();
+    assert_ne!(today, written);
+    assert!(today.contains("2.33"), "{today}");
+    assert_eq!(
+        std::fs::read(&painted).unwrap(),
+        b"the project's own picture"
+    );
+    // And again changes nothing.
+    assert!(super::roads::refresh_old_asphalt(&folder).is_empty());
 }

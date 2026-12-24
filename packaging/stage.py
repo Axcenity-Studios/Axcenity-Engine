@@ -75,10 +75,13 @@ def character_library_files(root: Path = CHARACTERS) -> list[str]:
     to `root`: `catalogue.json`, every manifest it lists and every file a
     manifest names (a base model's or item's model, a groom's cards, strands
     and mesh, thumbnails, variants' pictures), and every preset it lists
-    (`*.preset.json`) with its picture. Build scripts, sources and QA files
-    stay behind."""
+    (`*.preset.json`) with its picture, and `shipped-versions.txt` (the
+    versions the editor may replace in a project's copy). Build scripts,
+    sources and QA files stay behind."""
     catalogue = json.loads((root / "catalogue.json").read_text(encoding="utf-8"))
     files = {"catalogue.json"}
+    if (root / "shipped-versions.txt").is_file():
+        files.add("shipped-versions.txt")
 
     def named(manifest_path: str, relative: str | None) -> None:
         if relative:

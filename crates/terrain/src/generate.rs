@@ -522,7 +522,7 @@ fn fractal_height(s: &GeneratorSettings, local: Vec2, world: Vec2) -> f32 {
             let swell = noise.offset(7).fbm(q.x * 0.5, q.y * 0.5, 2, 0.5, 2.0) * 0.5 + 0.5;
             let main = main * (0.35 + 0.65 * swell);
             let branch = branch * BRANCH * (0.35 + 0.65 * (1.0 - swell));
-            smooth_max(main, branch, 0.15) * (0.75 + 0.25 * hills) + DRAA * (hills - 0.5)
+            smooth_max(main, branch, 0.15) * (0.75 + 0.25 * hills) + DRAA * (hills - 0.25)
         } else {
             ((across + bend).sin() * 0.5 + 0.5).powf(2.2) * (0.6 + 0.4 * hills)
         };

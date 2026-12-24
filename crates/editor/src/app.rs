@@ -93,6 +93,7 @@ mod nav_overlay;
 mod open;
 mod openers;
 mod option_pictures;
+mod organize;
 mod people_history;
 mod plan_tool_icons;
 mod plugins;
@@ -161,6 +162,7 @@ mod tree_ops;
 mod trees;
 mod vehicles;
 mod wall_finishes;
+pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -331,6 +333,11 @@ pub struct EditorApp {
     palette_was_open: bool,
     find: crate::find_in_scripts::FindWindow,
     references: Option<asset_refs::ReferencesWindow>,
+    /// Move into Folders… or Put Back… for texture maps, asking first
+    /// (`app/organize.rs`), and the Assets panel generation Put Back… was
+    /// last worked out for.
+    maps_prompt: Option<organize::MapsPrompt>,
+    put_back_checked: Option<u64>,
     /// Every change made to `world` since it was opened, for undo and redo.
     /// It also knows whether the world is as saved.
     history: History,
@@ -1351,6 +1358,8 @@ impl EditorApp {
             palette_was_open: false,
             find: Default::default(),
             references: None,
+            maps_prompt: None,
+            put_back_checked: None,
             history: History::new(),
             team: None,
             team_start: None,
@@ -2284,6 +2293,10 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        // The Assets panel draws its 3D tiles' pictures and live views on it.
+        if self.asset_browser.render_state.is_none() {
+            self.asset_browser.render_state = render_state.cloned();
+        }
         // The window's close button: stop it and ask first if there are
         // unsaved changes. `closing` lets the close through once allowed.
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -2675,6 +2688,9 @@ impl EditorApp {
             }
             self.after_main_dock(ctx);
             self.floating_windows(ctx, render_state, &palette);
+            // Quick Look (`asset_browser/look.rs`), after the panels, so a
+            // 3D tile under the mouse takes Space first.
+            self.asset_browser.quick_look_window(ctx);
             // Play in its own window: the game's viewport is drawn there.
             if let Some(game) = self.game_window_frame(ctx, render_state) {
                 output = game;
@@ -2859,6 +2875,7 @@ impl EditorApp {
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
+        self.maps_prompt(ctx);
         self.delete_script_prompt(ctx);
         self.attach_script_prompt(ctx);
         self.sky_prompt(ctx);
@@ -3038,7 +3055,11 @@ mod opener_tests;
 #[cfg(test)]
 mod option_picture_tests;
 #[cfg(test)]
+mod organize_tests;
+#[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
@@ -3085,8 +3106,6 @@ mod terrain_path_tests;
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
-#[cfg(test)]
-mod panel_gallery;
 #[cfg(test)]
 mod welcome_tests;
 

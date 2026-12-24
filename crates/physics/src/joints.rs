@@ -26,8 +26,12 @@
 //! past it: physics turns it off and reports it for `Broken`. A breakable
 //! weld isn't part of an assembly; it's a fixed joint between two bodies,
 //! so there is a force to measure.
+//!
+//! A ball socket's two parts don't collide, unless its `CollideBeyond` is
+//! above 0: then they do everywhere farther than that from the joint, so
+//! an upper arm stays out of the chest it hangs from (see [`Apart`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axcenity_core::{ClassName, Instance, InstanceId, Value, Vector3, World};
 use rapier3d::dynamics::{
@@ -36,7 +40,7 @@ use rapier3d::dynamics::{
 use rapier3d::glamx::Vec3;
 use rapier3d::math::Pose;
 use rapier3d::pipeline::PhysicsWorld;
-use rapier3d::prelude::RigidBodyHandle;
+use rapier3d::prelude::{ActiveHooks, ContactModificationContext, RigidBodyHandle};
 
 use crate::{Body, STEP_SECONDS, orientation_to_quat, to_vec3};
 
@@ -74,6 +78,9 @@ pub(crate) struct Joint {
     setpoints: Setpoints,
     /// What breaks it.
     strength: Strength,
+    /// How near the joint its parts don't collide, in units, when they do
+    /// farther away (a ball socket's `CollideBeyond`); 0 when they never do.
+    apart: f32,
 }
 
 /// The most force (mass times units a second squared) and torque a joint
@@ -149,6 +156,7 @@ struct Winch {
 struct Described {
     data: GenericJoint,
     drive: Drive,
+    apart: f32,
 }
 
 /// The constraints in `world` that hold two parts with bodies, by ID:
@@ -196,6 +204,7 @@ pub(crate) fn sync(
             let kept = Described {
                 data: joint.built,
                 drive: Drive::default(),
+                apart: 0.0,
             };
             wanted.insert(id, (bodies, kept, strength));
             continue;
@@ -220,6 +229,7 @@ pub(crate) fn sync(
         match joints.get_mut(&id) {
             Some(joint) => {
                 joint.strength = strength;
+                joint.apart = described.apart;
                 if joint.built != described.data {
                     if let Some(live) = rapier.impulse_joints.get_mut(joint.handle, true) {
                         live.data = described.data;
@@ -256,6 +266,7 @@ pub(crate) fn sync(
                             ..Setpoints::default()
                         },
                         strength,
+                        apart: described.apart,
                     },
                 );
             }
@@ -720,9 +731,18 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
     }
     // Parts on a hinge, ball socket, prismatic or cylindrical constraint
     // often overlap (an axle in a wheel, a door in its frame), so they
-    // don't collide with each other. Ropes, rods and springs still do.
-    joint.set_contacts_enabled(locked.is_empty());
-    Some(Described { data: joint, drive })
+    // don't collide with each other. Ropes, rods and springs still do, and
+    // a ball socket's parts away from it when it says so (see `Apart`).
+    let apart = match constraint.class() {
+        ClassName::BallSocketConstraint => number("CollideBeyond").max(0.0),
+        _ => 0.0,
+    };
+    joint.set_contacts_enabled(locked.is_empty() || apart > 0.0);
+    Some(Described {
+        data: joint,
+        drive,
+        apart,
+    })
 }
 
 /// A spring on `axis` toward `rest` with `[stiffness, damping]`: rapier's
@@ -853,4 +873,185 @@ pub fn attachment_point(world: &World, attachment: InstanceId) -> Option<Vector3
         orientation_to_quat(vector("Orientation")?),
     );
     Some(crate::to_vector3((pose * local).translation))
+}
+
+/// The pairs of bodies whose joint lets them collide away from it (a ball
+/// socket's `CollideBeyond`), found again each frame: by the pair (in
+/// handle order), the body the joint's point is on, that point on it, and
+/// how near it they don't collide.
+///
+/// rapier only has the two bodies collide or not, so they do, and the
+/// contact hook ([`Self::modify`]) drops each contact within that distance
+/// of the joint. A capsule upper arm overlaps the capsule chest it hangs
+/// from at the shoulder, and pushing it out of there would fling it; its
+/// far end, folded into the chest, is pushed back out.
+#[derive(Default)]
+pub(crate) struct Apart {
+    pairs: HashMap<(RigidBodyHandle, RigidBodyHandle), (RigidBodyHandle, Vec3, f32)>,
+}
+
+impl Apart {
+    /// Finds the pairs again from `joints`, and turns the contact hook on
+    /// for their colliders. It isn't turned off for colliders no longer in
+    /// a pair (a collider with weights needs it too; see `material`): for
+    /// those the hook finds nothing to do.
+    pub(crate) fn refresh(
+        &mut self,
+        rapier: &mut PhysicsWorld,
+        joints: &BTreeMap<InstanceId, Joint>,
+    ) {
+        self.pairs.clear();
+        for joint in joints.values().filter(|joint| joint.apart > 0.0) {
+            let (one, two) = joint.bodies;
+            let pivot = joint.built.local_frame1.translation;
+            self.pairs
+                .insert(ordered_pair(one, two), (one, pivot, joint.apart));
+            for body in [one, two] {
+                let Some(body) = rapier.bodies.get(body) else {
+                    continue;
+                };
+                for &handle in body.colliders() {
+                    if let Some(collider) = rapier.colliders.get_mut(handle) {
+                        let hooks = collider.active_hooks() | ActiveHooks::MODIFY_SOLVER_CONTACTS;
+                        collider.set_active_hooks(hooks);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The contact hook. Two capsules (a ragdoll's bodies) touch as the
+    /// first one, and the part of the second's axis farther than the
+    /// distance from the joint, with its full radius: one contact, between
+    /// their nearest points. Other shapes keep only the contacts that far
+    /// from it.
+    ///
+    /// rapier keeps a pair's contacts without calling the hook again while
+    /// the pair barely moves (our patch, vendor/README.md), which is fine
+    /// here: contacts that barely moved are as near the joint as they were.
+    pub(crate) fn modify(&self, context: &mut ContactModificationContext) {
+        let (Some(one), Some(two)) = (context.rigid_body1, context.rigid_body2) else {
+            return;
+        };
+        let Some(&(first, pivot, apart)) = self.pairs.get(&ordered_pair(one, two)) else {
+            return;
+        };
+        let Some(body) = context.bodies.get(first) else {
+            return;
+        };
+        let pivot = body.position() * pivot;
+        let axis = |collider| {
+            let collider = context.colliders.get(collider)?;
+            let capsule = collider.shape().as_capsule()?;
+            let at = |p| collider.position().transform_point(p);
+            Some((at(capsule.segment.a), at(capsule.segment.b), capsule.radius))
+        };
+        let capsules = axis(context.collider1).zip(axis(context.collider2));
+        let Some(manifold) = context.rigid_mut() else {
+            return;
+        };
+        let Some(((a1, b1, r1), (a2, b2, r2))) = capsules else {
+            manifold.solver_contacts.retain(|contact| {
+                contact.anchor1.distance(pivot) > apart && contact.anchor2.distance(pivot) > apart
+            });
+            return;
+        };
+        // Only the second part's axis is cut: the arm's, not the chest's.
+        let nearest = if one == first {
+            beyond(a2, b2, pivot, apart)
+                .map(|two| nearest_points((a1, b1), two))
+                .min_by(|x, y| x.0.distance(x.1).total_cmp(&y.0.distance(y.1)))
+        } else {
+            beyond(a1, b1, pivot, apart)
+                .map(|one| nearest_points(one, (a2, b2)))
+                .min_by(|x, y| x.0.distance(x.1).total_cmp(&y.0.distance(y.1)))
+        };
+        let Some((p1, p2)) = nearest else {
+            manifold.solver_contacts.clear();
+            return;
+        };
+        let gap = p1.distance(p2) - r1 - r2;
+        manifold.solver_contacts.truncate(1);
+        let Some(contact) = manifold.solver_contacts.first_mut() else {
+            return;
+        };
+        // Apart by more than rapier's own prediction would be, or so close
+        // the axes cross (no direction to push): no contact.
+        let normal = (p2 - p1).normalize_or_zero();
+        if gap > r1.min(r2) || normal == Vec3::ZERO {
+            manifold.solver_contacts.clear();
+            return;
+        }
+        *manifold.normal = normal;
+        contact.anchor1 = p1 + normal * r1;
+        contact.anchor2 = p2 - normal * r2;
+        contact.dist = gap;
+    }
+}
+
+/// The parts of the segment from `a` to `b` farther than `apart` from
+/// `pivot`: none, one or two segments.
+fn beyond(a: Vec3, b: Vec3, pivot: Vec3, apart: f32) -> impl Iterator<Item = (Vec3, Vec3)> {
+    let along = b - a;
+    let at = |t: f32| a + along * t;
+    // Where the line meets the sphere of `apart` round `pivot`: t² q + 2t h + c = 0.
+    let (q, h, c) = (
+        along.length_squared(),
+        along.dot(a - pivot),
+        (a - pivot).length_squared() - apart * apart,
+    );
+    let root = h * h - q * c;
+    let pieces = if q <= f32::EPSILON || root <= 0.0 {
+        // A point, or a line that misses the sphere: all in, or all out.
+        [(c > 0.0).then_some((a, b)), None]
+    } else {
+        let (t0, t1) = ((-h - root.sqrt()) / q, (-h + root.sqrt()) / q);
+        [
+            (t0 > 0.0).then(|| (a, at(t0.min(1.0)))),
+            (t1 < 1.0).then(|| (at(t1.max(0.0)), b)),
+        ]
+    };
+    pieces.into_iter().flatten()
+}
+
+/// The nearest points of two segments, one on each (Ericson's *Real-Time
+/// Collision Detection*, 5.1.9).
+fn nearest_points((p1, q1): (Vec3, Vec3), (p2, q2): (Vec3, Vec3)) -> (Vec3, Vec3) {
+    let (d1, d2, r) = (q1 - p1, q2 - p2, p1 - p2);
+    let (a, e, f) = (d1.length_squared(), d2.length_squared(), d2.dot(r));
+    let (s, t) = if a <= f32::EPSILON && e <= f32::EPSILON {
+        (0.0, 0.0)
+    } else if a <= f32::EPSILON {
+        (0.0, (f / e).clamp(0.0, 1.0))
+    } else {
+        let c = d1.dot(r);
+        if e <= f32::EPSILON {
+            ((-c / a).clamp(0.0, 1.0), 0.0)
+        } else {
+            let b = d1.dot(d2);
+            let denom = a * e - b * b;
+            let s = if denom > f32::EPSILON {
+                ((b * f - c * e) / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let t = (b * s + f) / e;
+            if t < 0.0 {
+                ((-c / a).clamp(0.0, 1.0), 0.0)
+            } else if t > 1.0 {
+                (((b - c) / a).clamp(0.0, 1.0), 1.0)
+            } else {
+                (s, t)
+            }
+        }
+    };
+    (p1 + d1 * s, p2 + d2 * t)
+}
+
+fn ordered_pair(a: RigidBodyHandle, b: RigidBodyHandle) -> (RigidBodyHandle, RigidBodyHandle) {
+    if a.into_raw_parts() <= b.into_raw_parts() {
+        (a, b)
+    } else {
+        (b, a)
+    }
 }
