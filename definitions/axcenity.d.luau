@@ -8704,10 +8704,12 @@ declare extern type TerrainPath extends Instance with
 	TreeGrateShape: any
 	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 	CurbRamps: boolean
-	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 	BikeLanes: any
 	--- Whether the bike lanes are painted green. Off by default.
 	BikeLaneGreen: boolean
+	--- Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
+	BikeLaneJunctions: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
@@ -8742,6 +8744,16 @@ declare extern type TerrainPath extends Instance with
 	DelineatorSides: any
 	--- Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
 	DelineatorSpacing: number
+	--- The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.
+	Gantries: any
+	--- Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.
+	GantrySpacing: number
+	--- On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
+	GantryCatwalk: boolean
+	--- The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.
+	Mileposts: any
+	--- The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
+	MilepostStart: number
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
 	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
@@ -8871,9 +8883,9 @@ declare extern type BuildingGenerator extends Instance with
 	[string]: any
 end
 
---- A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole) (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model.
+--- A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model.
 declare extern type StreetFixture extends Instance with
-	--- The street kit piece it is, by its name in the kit: the poles "WoodUtilityPole", "WoodUtilityPoleTransformer", "ConcreteUtilityPole" and "ConcreteUtilityPoleTransformer", and the utility boxes "PadMountTransformer", "TelecomPedestal", "SpliceBox" and "FiberHandhole". A name the kit doesn't have makes nothing and says so in Output.
+	--- The street kit piece it is, by its name in the kit: the poles "WoodUtilityPole", "WoodUtilityPoleTransformer", "ConcreteUtilityPole" and "ConcreteUtilityPoleTransformer", and the utility boxes "PadMountTransformer", "TelecomPedestal", "SpliceBox" and "FiberHandhole", and "FireHydrant", "HydrantMarker", "ValveLid", "CurbPaintFireLane" and "CurbPaintNoParking", and the bus stop's "BusShelter", "BusStopSign", "ArrivalSign", "BusStopPad" and "LitterBin", and the parking lot's "WheelStop", "CartCorral", "PayStation", "EvCharger", "LotLight", "SpeedHump", "SpeedTable", "ClearanceBar" and "PipeGuard", and the railroad crossing's "RailCrossing", "CrossingSignal", "CrossingSignalGateDown" and "RelayBungalow". A name the kit doesn't have makes nothing and says so in Output.
 	Piece: string
 	--- The middle of its box, in units. A new one is a wooden pole's box with the pole's foot at the origin.
 	Position: Vector3
@@ -9524,6 +9536,8 @@ declare extern type Extrude extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9557,6 +9571,8 @@ declare extern type SketchHole extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9596,6 +9612,8 @@ declare extern type Sweep extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9631,6 +9649,8 @@ declare extern type Revolve extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -9664,6 +9684,8 @@ declare extern type Loft extends Instance with
 	PatternAngle: number
 	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
 	Formulas: string
+	--- Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
+	Enabled: boolean
 	[string]: any
 end
 

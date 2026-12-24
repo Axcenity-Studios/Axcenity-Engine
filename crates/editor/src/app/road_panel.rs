@@ -17,7 +17,9 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
-use axcenity_procedural::road_props::{Barrier, Cushions, Ends, LightBase, Lights, Poles, Sides};
+use axcenity_procedural::road_props::{
+    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
+};
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
@@ -59,6 +61,7 @@ pub(crate) struct RoadOptions {
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
+    pub bike_lane_junctions: bool,
     pub crosswalks: bool,
     pub follow_ground: bool,
     /// What stands along its edges (`procedural::road_props`).
@@ -79,6 +82,14 @@ pub(crate) struct RoadOptions {
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
+    /// The sign gantries over it, units apart, and whether they have
+    /// catwalks.
+    pub gantries: Gantries,
+    pub gantry_spacing: f64,
+    pub gantry_catwalk: bool,
+    /// The mileposts along its right edge, and the mile it starts at.
+    pub mileposts: Mileposts,
+    pub milepost_start: f64,
     pub walls: bool,
     /// Utility poles strung with their lines (`procedural::street_kit`),
     /// on which edges and how far apart (units).
@@ -130,6 +141,7 @@ impl RoadOptions {
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             crosswalks: on("Crosswalks"),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -168,6 +180,23 @@ impl RoadOptions {
             delineator_spacing: get("DelineatorSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
+            gantries: match item("Gantries").as_str() {
+                "SignBridge" => Gantries::SignBridge,
+                "Cantilever" => Gantries::Cantilever,
+                _ => Gantries::None,
+            },
+            gantry_spacing: get("GantrySpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(400.0),
+            gantry_catwalk: on("GantryCatwalk"),
+            mileposts: match item("Mileposts").as_str() {
+                "Miles" => Mileposts::Miles,
+                "Tenths" => Mileposts::Tenths,
+                _ => Mileposts::None,
+            },
+            milepost_start: get("MilepostStart")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0),
             walls: on("RetainingWalls"),
             poles: POLES
                 .into_iter()
@@ -186,7 +215,7 @@ impl RoadOptions {
 
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        vec![
+        let mut properties = vec![
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -207,6 +236,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
             ),
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
+            ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("FollowGround", Value::Bool(self.follow_ground)),
             (
@@ -254,6 +284,17 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.delineator_sides)),
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
+            (
+                "Gantries",
+                enum_value("TerrainPathGantries", gantries_name(self.gantries)),
+            ),
+            ("GantrySpacing", Value::Number(self.gantry_spacing)),
+            ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
+            (
+                "Mileposts",
+                enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
+            ),
+            ("MilepostStart", Value::Number(self.milepost_start)),
             ("RetainingWalls", Value::Bool(self.walls)),
             (
                 "UtilityPoles",
@@ -265,7 +306,16 @@ impl RoadOptions {
             ),
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
-        ]
+        ];
+        // Two or more lanes each way are kept apart by a solid double
+        // centre line, as an undivided road that wide is marked, not by
+        // the kind's dashed one that traffic may pass over.
+        let dashed = enum_value("TerrainPathLine", "Dashed");
+        let kinds_line = self.kind.properties().into_iter().find(|(name, _)| *name == "CenterLine");
+        if self.lanes >= 2 && kinds_line.is_some_and(|(_, line)| line == dashed) {
+            properties.push(("CenterLine", enum_value("TerrainPathLine", "DoubleSolid")));
+        }
+        properties
     }
 
     /// From one outer edge to the other (units): the road, its curbs and
@@ -299,6 +349,9 @@ impl RoadOptions {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RoadDrawSettings {
     pub mode: DrawMode,
+    /// Lay each leg as soon as its end is clicked, carrying on from it,
+    /// rather than the whole road on Enter.
+    pub lay_as_you_go: bool,
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
@@ -319,6 +372,7 @@ impl Default for RoadDrawSettings {
     fn default() -> Self {
         Self {
             mode: DrawMode::Line,
+            lay_as_you_go: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
             elevation: Elevation::Ground,
@@ -420,6 +474,7 @@ impl RoadDrawSettings {
             snaps: self.snaps,
             block: self.block as f32,
             roads: &lines.roads,
+            lay_as_you_go: self.lay_as_you_go,
         }
     }
 }
@@ -571,6 +626,18 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             ui.selectable_value(&mut draw.mode, *mode, *name).tip(tip);
         }
     });
+    if matches!(draw.mode, DrawMode::Line | DrawMode::Curve) {
+        let tip = tr(
+            "Each leg is laid as soon as you click its end (each curve as soon as it's done), and \
+             drawing carries on from there. A click on another road joins it and ends the road; \
+             double-click, Enter or Esc ends it too. Off: the whole road is laid when you press \
+             Enter.",
+        );
+        ui.horizontal(|ui| {
+            ui.label(tr("Lay as you go")).on_hover_text(tip);
+            crate::widgets::toggle(ui, &mut draw.lay_as_you_go).on_hover_text(tip);
+        });
+    }
     if draw.mode == DrawMode::Grid {
         ui.horizontal(|ui| {
             ui.label(tr("Block size")).on_hover_text(tr(
@@ -1011,6 +1078,16 @@ fn bike_options(
     );
     crate::widgets::toggle(ui, &mut options.bike_lane_green);
     ui.end_row();
+    row(
+        ui,
+        tr("Through junctions"),
+        "BikeLaneJunctions",
+        tr(
+            "Carry the bike lanes on through junctions as dotted lines, with dashes of green when they're green, where cars cross them.",
+        ),
+    );
+    crate::widgets::toggle(ui, &mut options.bike_lane_junctions);
+    ui.end_row();
     let edge_lines = options
         .kind
         .properties()
@@ -1304,6 +1381,12 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     }
     ui.add_space(4.0);
     delineator_options(ui, options);
+    if options.paved() {
+        ui.add_space(4.0);
+        gantry_options(ui, options);
+        ui.add_space(4.0);
+        milepost_options(ui, options);
+    }
     ui.add_space(4.0);
     let row = |ui: &mut egui::Ui, name: &str, script: &str, tip: &str| {
         ui.label(name).on_hover_text(scripted(tip, script));
@@ -1819,6 +1902,218 @@ fn paint_light(painter: &egui::Painter, rect: Rect, lights: Lights) {
 
 /// The posts marking the road's edges: a tile for each kind, then their
 /// sides and spacing.
+fn gantries_name(gantries: Gantries) -> &'static str {
+    match gantries {
+        Gantries::None => "None",
+        Gantries::SignBridge => "SignBridge",
+        Gantries::Cantilever => "Cantilever",
+    }
+}
+
+/// The sign gantry tiles, and with a gantry its spacing and catwalk.
+fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Sign gantries")).on_hover_text(scripted(
+        tr("Steel frames over the road that carry overhead signs and signals."),
+        "Gantries",
+    ));
+    let kinds = [
+        (Gantries::None, tr("None"), tr("No gantries over the road.")),
+        (
+            Gantries::SignBridge,
+            tr("Sign bridge"),
+            tr(
+                "A steel box truss across the whole road, 6.4 m clear, on a braced frame each side (SignBridge in scripts).",
+            ),
+        ),
+        (
+            Gantries::Cantilever,
+            tr("Cantilever"),
+            tr(
+                "A steel box truss on one frame at the right-hand side, reaching over that side's lanes (Cantilever in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.gantries == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_gantry(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.gantries = kind;
+            }
+        }
+    });
+    if options.gantries != Gantries::None {
+        ui.horizontal(|ui| {
+            ui.label(tr("Gantry spacing")).on_hover_text(scripted(
+                tr("How far apart the gantries are along the road."),
+                "GantrySpacing",
+            ));
+            length_box(ui, &mut options.gantry_spacing, 60.0, 5000.0);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Catwalk")).on_hover_text(scripted(
+                tr("A walkway with a rail along each gantry's front, for servicing a message board."),
+                "GantryCatwalk",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_catwalk);
+        });
+    }
+}
+
+fn mileposts_name(mileposts: Mileposts) -> &'static str {
+    match mileposts {
+        Mileposts::None => "None",
+        Mileposts::Miles => "Miles",
+        Mileposts::Tenths => "Tenths",
+    }
+}
+
+/// The milepost tiles, and with mileposts the mile the road starts at.
+fn milepost_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Mileposts")).on_hover_text(scripted(
+        tr("Small green signs along the right edge that count the miles, so a place on the road can be found."),
+        "Mileposts",
+    ));
+    let kinds = [
+        (Mileposts::None, tr("None"), tr("No mileposts.")),
+        (
+            Mileposts::Miles,
+            tr("Every mile"),
+            tr("A milepost at each whole mile, 1.6 km apart (Miles in scripts)."),
+        ),
+        (
+            Mileposts::Tenths,
+            tr("Every tenth"),
+            tr(
+                "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.mileposts == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                paint_milepost(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.mileposts = kind;
+            }
+        }
+    });
+    if options.mileposts != Mileposts::None {
+        ui.horizontal(|ui| {
+            ui.label(tr("Starts at mile")).on_hover_text(scripted(
+                tr("The mile the road starts at: its mileposts count on from it."),
+                "MilepostStart",
+            ));
+            ui.add(
+                egui::DragValue::new(&mut options.milepost_start)
+                    .range(0.0..=999.0)
+                    .speed(0.1)
+                    .max_decimals(1),
+            );
+        });
+    }
+}
+
+/// `kind` beside the road: a green plate on a post, its stacked digits.
+fn paint_milepost(painter: &egui::Painter, rect: Rect, kind: Mileposts) {
+    painter.rect_filled(rect, 3.0, SKY);
+    let ground = rect.max.y - 8.0;
+    painter.rect_filled(
+        Rect::from_x_y_ranges(rect.x_range(), ground..=rect.max.y),
+        0.0,
+        VERGE,
+    );
+    if kind == Mileposts::None {
+        return;
+    }
+    let x = rect.center().x;
+    let lines = if kind == Mileposts::Tenths { 4.0 } else { 3.0 };
+    let plate = Rect::from_x_y_ranges(
+        x - 5.0..=x + 5.0,
+        rect.min.y + 6.0..=rect.min.y + 6.0 + lines * 6.0,
+    );
+    painter.line_segment(
+        [Pos2::new(x, ground), Pos2::new(x, plate.max.y)],
+        Stroke::new(2.0, STEEL),
+    );
+    painter.rect_filled(plate, 1.5, Color32::from_rgb(0, 106, 64));
+    painter.rect_stroke(
+        plate.shrink(1.0),
+        1.0,
+        Stroke::new(0.8, Color32::WHITE),
+        egui::StrokeKind::Inside,
+    );
+    for k in 1..lines as usize {
+        let y = plate.min.y + 6.0 * k as f32 + 3.0;
+        painter.line_segment(
+            [Pos2::new(x - 1.5, y), Pos2::new(x + 1.5, y)],
+            Stroke::new(1.2, Color32::WHITE),
+        );
+    }
+}
+
+/// `kind` seen down the road: a truss over it on its legs.
+fn paint_gantry(painter: &egui::Painter, rect: Rect, kind: Gantries) {
+    painter.rect_filled(rect, 3.0, SKY);
+    let ground = rect.max.y - 8.0;
+    painter.rect_filled(
+        Rect::from_x_y_ranges(rect.x_range(), ground..=rect.max.y),
+        0.0,
+        VERGE,
+    );
+    let (left, right) = (rect.min.x + 6.0, rect.max.x - 6.0);
+    painter.rect_filled(
+        Rect::from_x_y_ranges(left + 4.0..=right - 4.0, ground..=rect.max.y),
+        0.0,
+        ROAD,
+    );
+    let (low, high) = (rect.min.y + 14.0, rect.min.y + 7.0);
+    let thin = Stroke::new(1.0, STEEL);
+    let leg = Stroke::new(2.5, STEEL);
+    let truss = |from: f32, to: f32| {
+        painter.line_segment(
+            [Pos2::new(from, low), Pos2::new(to, low)],
+            Stroke::new(1.5, STEEL),
+        );
+        painter.line_segment(
+            [Pos2::new(from, high), Pos2::new(to, high)],
+            Stroke::new(1.5, STEEL),
+        );
+        let panels = ((to - from).abs() / 6.0).round().max(2.0) as usize;
+        for k in 0..panels {
+            let a = from + (to - from) * k as f32 / panels as f32;
+            let b = from + (to - from) * (k + 1) as f32 / panels as f32;
+            let (y0, y1) = if k % 2 == 0 { (low, high) } else { (high, low) };
+            painter.line_segment([Pos2::new(a, y0), Pos2::new(b, y1)], thin);
+        }
+    };
+    match kind {
+        Gantries::None => {}
+        Gantries::SignBridge => {
+            truss(left, right);
+            for x in [left, right] {
+                painter.line_segment([Pos2::new(x, ground), Pos2::new(x, high - 2.0)], leg);
+            }
+        }
+        Gantries::Cantilever => {
+            let middle = rect.center().x;
+            truss(right, middle - 4.0);
+            painter.line_segment(
+                [Pos2::new(right, ground), Pos2::new(right, high - 2.0)],
+                leg,
+            );
+        }
+    }
+}
+
 fn delineator_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     ui.label(tr("Edge posts")).on_hover_text(scripted(
         tr("Posts marking the edges where there's no barrier, so they show at night and in snow."),

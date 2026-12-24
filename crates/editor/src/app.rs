@@ -67,6 +67,7 @@ mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -193,6 +194,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -595,6 +597,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The road the Draw Road tool is laying as it's drawn (its
+    /// TerrainPath), while more legs may come.
+    laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
@@ -1497,6 +1502,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
@@ -3066,6 +3072,8 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod fit_to_face_tests;
 #[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]

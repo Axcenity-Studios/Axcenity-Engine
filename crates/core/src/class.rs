@@ -3885,9 +3885,12 @@ impl ClassName {
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
-                // hatched 600 mm buffer); BikeLaneGreen paints them green.
+                // hatched 600 mm buffer); BikeLaneGreen paints them green;
+                // BikeLaneJunctions carries them on through junctions,
+                // dotted (dashed green too when green).
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
+                ("BikeLaneJunctions", Value::Bool(true)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
@@ -3935,6 +3938,17 @@ impl ClassName {
                 ("Delineators", enum_item("TerrainPathDelineators", "None")),
                 ("DelineatorSides", enum_item("TerrainPathSides", "Both")),
                 ("DelineatorSpacing", Value::Number(140.0)),
+                // Sign gantries (None, SignBridge across the road or
+                // Cantilever over its right side) GantrySpacing units
+                // apart, each with a catwalk along its front when
+                // GantryCatwalk is on.
+                ("Gantries", enum_item("TerrainPathGantries", "None")),
+                ("GantrySpacing", Value::Number(400.0)),
+                ("GantryCatwalk", Value::Bool(false)),
+                // Mileposts (None, Miles or Tenths) along its right edge,
+                // counting from MilepostStart miles at its line's start.
+                ("Mileposts", enum_item("TerrainPathMileposts", "None")),
+                ("MilepostStart", Value::Number(0.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -6297,8 +6311,9 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The settings a sketch feature or hole sets out copies of itself with
-/// (sketch modeling, stage 4).
+/// The settings every sketch feature and hole shares: the copies it sets
+/// out of itself (sketch modeling, stage 4), its formulas, and whether
+/// it's on (tool comparison stage 9).
 fn pattern_properties() -> Vec<(&'static str, Value)> {
     vec![
         // None, or copies in a Row (each PatternSpacing on from the last),
@@ -6315,6 +6330,9 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         // attributes of this or any ancestor): `Distance = Height * 2`,
         // `Size.X = Width`. "" for none.
         ("Formulas", Value::String(String::new())),
+        // Off, it makes nothing and cuts nothing, as if it weren't there,
+        // and keeps its settings for when it's turned on again.
+        ("Enabled", Value::Bool(true)),
     ]
 }
 

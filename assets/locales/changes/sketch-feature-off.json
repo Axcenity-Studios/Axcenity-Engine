@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Tut so, als gäbe es das Element nicht, und behält seine Einstellungen: Sein Körper verschwindet, oder ein Schnitt oder Loch füllt sich wieder. Hier wieder einschalten.",
+    "Make or cut it again.": "Wieder erzeugen oder schneiden.",
+    "Turn Off": "Ausschalten",
+    "Turn On": "Einschalten"
+  },
+  "es": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Hace como si no estuviera, conservando sus ajustes: su sólido desaparece, o un corte o agujero se vuelve a rellenar. Actívalo de nuevo aquí.",
+    "Make or cut it again.": "Vuelve a crearlo o a cortar.",
+    "Turn Off": "Desactivar",
+    "Turn On": "Activar"
+  },
+  "fr": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Fait comme s'il n'existait pas, en gardant ses réglages : son solide disparaît, ou une découpe ou un trou se rebouche. Réactivez-le ici.",
+    "Make or cut it again.": "Le refaire ou le découper à nouveau.",
+    "Turn Off": "Désactiver",
+    "Turn On": "Activer"
+  },
+  "it": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Fa come se non ci fosse, mantenendo le impostazioni: il suo solido sparisce, oppure un taglio o un foro si richiude. Riattivalo qui.",
+    "Make or cut it again.": "Crealo o taglialo di nuovo.",
+    "Turn Off": "Disattiva",
+    "Turn On": "Attiva"
+  },
+  "ja": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "設定はそのままで、存在しないものとして扱います。ソリッドは消え、カットや穴は元どおり埋まります。ここで再びオンにできます。",
+    "Make or cut it again.": "もう一度作成、またはカットします。",
+    "Turn Off": "オフにする",
+    "Turn On": "オンにする"
+  },
+  "ko": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "설정은 그대로 두고 없는 것처럼 만듭니다. 솔리드가 사라지거나 자르기나 구멍이 다시 메워집니다. 여기서 다시 켤 수 있습니다.",
+    "Make or cut it again.": "다시 만들거나 자릅니다.",
+    "Turn Off": "끄기",
+    "Turn On": "켜기"
+  },
+  "pl": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Działa tak, jakby go nie było, zachowując ustawienia: jego bryła znika albo wycięcie lub otwór znów się wypełnia. Włącz go ponownie tutaj.",
+    "Make or cut it again.": "Utwórz lub wytnij ponownie.",
+    "Turn Off": "Wyłącz",
+    "Turn On": "Włącz"
+  },
+  "pt-BR": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Faz como se não existisse, mantendo os ajustes: o sólido some, ou um corte ou furo é preenchido de novo. Ligue-o de novo aqui.",
+    "Make or cut it again.": "Criar ou cortar de novo.",
+    "Turn Off": "Desligar",
+    "Turn On": "Ligar"
+  },
+  "ru": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Как будто его нет, но настройки сохраняются: тело исчезает, а вырез или отверстие снова заполняется. Включите его снова здесь.",
+    "Make or cut it again.": "Снова создать или вырезать.",
+    "Turn Off": "Выключить",
+    "Turn On": "Включить"
+  },
+  "tr": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "Ayarlarını koruyarak yokmuş gibi yapar: katısı kaybolur ya da bir kesim veya delik yeniden dolar. Buradan yeniden açın.",
+    "Make or cut it again.": "Yeniden oluştur veya kes.",
+    "Turn Off": "Kapat",
+    "Turn On": "Aç"
+  },
+  "zh-Hans": {
+    "Make it as if it weren't there, keeping its settings: its solid goes, or a cut or hole fills in again. Turn it on again here.": "让它如同不存在，但保留设置：其实体消失，或切割、孔重新填上。可在此重新开启。",
+    "Make or cut it again.": "重新生成或切割。",
+    "Turn Off": "关闭",
+    "Turn On": "开启"
+  }
+}

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Bus stops: a glass shelter with its bench, the stop sign, a solar arrival sign, a litter bin and the pad"
+details = "Terrain ▸ Street kit has a new Transit stop group, each at its real size: a three-bay glass and steel bus shelter with an arched glass roof, a bench inside split by armrests and a lit map case at one end; the bus stop sign on its pole, blue with a bus and BUS STOP on both faces, with a timetable case facing the street; a solar-powered arrival sign with amber lights; a round slatted litter bin; and the 6 by 3 m concrete pad they stand on."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

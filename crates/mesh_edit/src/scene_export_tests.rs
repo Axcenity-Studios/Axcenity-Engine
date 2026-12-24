@@ -234,6 +234,20 @@ fn an_obj_export_reads_back_with_its_objects_materials_and_textures() {
         files.textures[0].0,
         "My_House_textures/Painted_wood_color.png"
     );
+    // Its 0.8 grey tint is in the texture, which Blender and SketchUp
+    // show without `Kd`: red 255 times 0.8 in linear light is 231.
+    let painted = files.mtl.split("newmtl Painted_wood").nth(1).unwrap();
+    assert!(painted.starts_with("\nKd 1 1 1\n"), "{painted}");
+    let pixels = image::load_from_memory(&files.textures[0].1)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(pixels.get_pixel(0, 0).0, [231, 0, 0, 255]);
+    // An untinted look keeps its colour in Kd.
+    assert!(
+        files.mtl.contains("newmtl Brick\nKd 0.6 0.2 0.1\n"),
+        "{}",
+        files.mtl
+    );
 
     let folder = std::env::temp_dir().join(format!("axcenity-obj-export-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
@@ -349,4 +363,68 @@ fn a_part_with_two_looks_gets_a_subset_for_each() {
     assert_eq!(usda.matches("def GeomSubset ").count(), 2, "{usda}");
     assert!(usda.contains("uniform token subsetFamily:materialBind:familyType = \"partition\""));
     assert_eq!(files.report.materials, 2);
+}
+
+/// Four looks whose names clash once spelled for a file: a built-in Wood
+/// in two colours (as a baked plan names them), a Wood and a "Wood 2".
+fn clashing_looks() -> Vec<ExportNode> {
+    let looks = [
+        look(":built-in/Wood", [0.5, 0.3, 0.1, 1.0]),
+        look(":built-in/Wood", [0.6, 0.4, 0.2, 1.0]),
+        look("Wood", [0.7, 0.5, 0.3, 1.0]),
+        look("Wood 2", [0.8, 0.6, 0.4, 1.0]),
+    ];
+    let mut nodes = vec![group("House", None)];
+    for (i, look) in looks.into_iter().enumerate() {
+        let at = [i as f32 * 2.0, 0.5, 0.0];
+        nodes.push(node(Some(0), part("Post", [1.0; 3], at, look)));
+    }
+    nodes
+}
+
+#[test]
+fn every_material_has_its_own_name_as_each_file_spells_it() {
+    use std::collections::HashSet;
+    let nodes = clashing_looks();
+    let options = options(&nodes);
+
+    let files = export_obj(&nodes, &options, "House", |_| None);
+    let mtl: Vec<&str> = files
+        .mtl
+        .lines()
+        .filter_map(|line| line.strip_prefix("newmtl "))
+        .collect();
+    assert_eq!(mtl.len(), 4, "{mtl:?}");
+    assert_eq!(
+        mtl.iter().collect::<HashSet<_>>().len(),
+        4,
+        "unique: {mtl:?}"
+    );
+    assert!(mtl.iter().all(|n| !n.contains("built")), "{mtl:?}");
+    assert_eq!(mtl[0], "Wood");
+
+    let usda = crate::scene_export::export_usda(&nodes, &options, "House", |_| None).usda;
+    let looks: Vec<&str> = usda
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("def Material \""))
+        .collect();
+    assert_eq!(looks.len(), 4, "{looks:?}");
+    assert_eq!(
+        looks.iter().collect::<HashSet<_>>().len(),
+        4,
+        "unique: {looks:?}"
+    );
+    assert!(looks.iter().all(|n| !n.contains("built")), "{looks:?}");
+
+    let (glb, _) = export_glb(&nodes, &options, |_| None);
+    let objects = list_objects(&glb, ModelFormat::Gltf).unwrap();
+    let names: HashSet<&str> = objects
+        .iter()
+        .flat_map(|o| o.materials.iter().map(String::as_str))
+        .collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(
+        names.contains("Wood"),
+        "a built-in Wood is called Wood: {names:?}"
+    );
 }
