@@ -7,15 +7,14 @@
 //! undo step.
 
 use axcenity_core::{EnumItem, Value, Vector2};
-use axcenity_procedural::floor_plan::{
-    GutterLayout, LaidOut, Layout, MARK_REACH, Plan, Roof, gutters_laid_out, nearest_stretch,
-};
+use axcenity_procedural::floor_plan::{GutterLayout, MARK_REACH, Roof, nearest_stretch};
 use axcenity_render::glam::Vec2;
 use axcenity_scene::Ray;
 
 use super::floor_plans::tidy;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
+use crate::viewport::floor_plan::gutters::Eaves;
 use crate::widgets::Tip;
 
 /// The Roof step's Fewer Gutters button: whether it was pressed.
@@ -154,8 +153,7 @@ pub(super) fn gutter_row(ui: &mut egui::Ui, roof: &Roof) -> Option<GutterChoice>
     picked
 }
 
-/// How near a downspout a click must be to take it (on the plan).
-const GRAB: f32 = 2.0;
+const GRAB: f32 = crate::viewport::floor_plan::gutters::GRAB;
 
 /// One gutter or downspout while a step changes them: one there already
 /// (`id`) or a new one.
@@ -164,80 +162,6 @@ struct Mark {
     class: ClassName,
     at: Vec2,
     gone: bool,
-}
-
-/// The eave under a ray: the roof, its run of eaves (corners, closed),
-/// which stretch of it, and the point on the plan under the ray at the
-/// eave's height.
-struct EaveHit {
-    roof: usize,
-    run: usize,
-    stretch: usize,
-    at: Vec2,
-}
-
-/// A plan's roofs and where each lays its eaves, gutters and downspouts.
-struct Eaves {
-    read: Plan,
-    roofs: Vec<(Roof, LaidOut)>,
-}
-
-impl Eaves {
-    fn of(world: &World, plan: InstanceId) -> Option<Eaves> {
-        let read = Plan::of(world, plan)?;
-        let layout = Layout::of(&read);
-        let roofs = read
-            .roofs
-            .iter()
-            .map(|roof| (roof.clone(), gutters_laid_out(&read, &layout, roof)))
-            .collect();
-        Some(Eaves { read, roofs })
-    }
-
-    /// The eave nearest where `ray` crosses its height, within
-    /// [`MARK_REACH`] on the plan.
-    fn under(&self, ray: Ray) -> Option<EaveHit> {
-        let mut best: Option<(f32, EaveHit)> = None;
-        for (r, (_, laid)) in self.roofs.iter().enumerate() {
-            for (run, (points, closed, top)) in laid.eaves.iter().enumerate() {
-                let height = self.read.to_world(Vec2::ZERO, *top).y;
-                if ray.direction.y.abs() < 1e-4 {
-                    continue;
-                }
-                let distance = (height - ray.origin.y) / ray.direction.y;
-                if !(0.0..5000.0).contains(&distance) {
-                    continue;
-                }
-                let at = self.read.to_plan(ray.at(distance));
-                let Some((stretch, off)) = nearest_stretch(points, *closed, at) else {
-                    continue;
-                };
-                if off <= MARK_REACH && best.as_ref().is_none_or(|(d, _)| off < *d) {
-                    let hit = EaveHit {
-                        roof: r,
-                        run,
-                        stretch,
-                        at,
-                    };
-                    best = Some((off, hit));
-                }
-            }
-        }
-        best.map(|(_, hit)| hit)
-    }
-
-    /// The run of eaves `hit` is on.
-    fn run(&self, hit: &EaveHit) -> (&[Vec2], bool) {
-        let (points, closed, _) = &self.roofs[hit.roof].1.eaves[hit.run];
-        (points, *closed)
-    }
-
-    /// Whether `at` is on stretch `hit.stretch` of `hit`'s run.
-    fn on_stretch(&self, hit: &EaveHit, at: Vec2) -> bool {
-        let (points, closed) = self.run(hit);
-        nearest_stretch(points, closed, at)
-            .is_some_and(|(k, off)| k == hit.stretch && off <= MARK_REACH)
-    }
 }
 
 impl EditorApp {
