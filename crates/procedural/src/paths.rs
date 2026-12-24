@@ -220,8 +220,17 @@ pub const MULCH_SINK: f32 = 0.08;
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
 /// Units beside the strip and its falloff where [`road_line`] reads the
-/// ground, so what Apply changes doesn't change the line.
-const GROUND_READ: f32 = 1.0;
+/// ground, so what Apply changes doesn't change the line: past the
+/// diagonal of an ordinary terrain's 2-unit cell, as the ground at a spot
+/// is read from its cell's corners.
+const GROUND_READ: f32 = 3.0;
+
+/// Units past a road's [`span`](PathSettings::span) Apply keeps the
+/// ground level (at the sidewalk's or the edge's height) before it falls
+/// off: a little over the diagonal of an ordinary terrain's 2-unit cell,
+/// so no cell has a corner under the road and another on the ground
+/// rising or falling beside it.
+pub const LEVEL_MARGIN: f32 = 3.0;
 /// Units the line's heights are smoothed over with `FollowGround`.
 const GROUND_SMOOTHING: f32 = 24.0;
 
@@ -319,6 +328,32 @@ impl PathSettings {
         self.width / 2.0 + curb + self.walk_width()
     }
 
+    /// Units from the curve Apply keeps the ground level out to: its
+    /// [`span`](Self::span), and for a road that lays anything,
+    /// [`LEVEL_MARGIN`] more, so the terrain's cells that cross the road's
+    /// edge don't rise up through it.
+    pub fn level_span(&self) -> f32 {
+        self.span() + if self.builds() { LEVEL_MARGIN } else { 0.0 }
+    }
+
+    /// Units from the curve to where the solid pieces behind a curb end
+    /// (all of them reach down under the ground): the curb, then a
+    /// paved or mulched planting strip and the sidewalk behind it. A
+    /// grass strip is the ground itself, so only the curb counts.
+    fn solid_behind_curb(&self) -> f32 {
+        let curb = self.width / 2.0 + CURB_WIDTH;
+        if self.sidewalk <= 0.0 {
+            return curb;
+        }
+        let paved_verge =
+            self.verge <= 0.0 || crate::streetscape::verge_look(self.verge_surface).is_some();
+        if paved_verge {
+            curb + self.verge + self.sidewalk
+        } else {
+            curb
+        }
+    }
+
     /// Units behind each curb (or edge) to the sidewalk's back: its
     /// planting strip and its sidewalk, 0 without a sidewalk.
     pub fn walk_width(&self) -> f32 {
@@ -336,11 +371,16 @@ impl PathSettings {
 
     /// Units above its line the ground goes `away` units from it when
     /// Apply flattens: level under its surface, sunk by `Dip` towards the
-    /// middle, a little below the gutter pan in front of each curb, and up
-    /// at the curbs' top behind them, so a verge or a sidewalk meets the
-    /// ground.
+    /// middle, a little below the gutter pan in front of each curb and on
+    /// under the solid pieces behind it ([`Self::solid_behind_curb`]: were
+    /// it up at their top there, the terrain's cells crossing the curb's
+    /// face would stand up in front of it in wedges), and up at the curbs'
+    /// top past them, so a grass strip or the ground meets them.
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
+        if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
+            return SURFACE_RISE - GUTTER_FALL - 0.02;
+        }
         if self.curbs && away > half {
             // Under a mulch planting strip, below the mulch.
             let verge = half + CURB_WIDTH;
@@ -568,7 +608,7 @@ pub fn road_line_held(
     let held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
-        let read = settings.span() + settings.falloff + GROUND_READ;
+        let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
@@ -869,7 +909,7 @@ pub fn apply_line_held(
     if !path.flatten && !paints {
         return applied;
     }
-    let half = path.span();
+    let half = path.level_span();
     // The ground under each point of the line, and how Apply shapes it
     // there.
     let shapes: Vec<Shape> = line
@@ -895,7 +935,7 @@ pub fn apply_line_held(
     };
     let base_reach = reach;
     let reach = if skirts > 0.0 {
-        let shelf = path.shelf[0].max(path.shelf[1]).max(half);
+        let shelf = path.shelf[0].max(path.shelf[1]).max(path.span());
         reach.max(shelf + skirt_reach)
     } else {
         reach
@@ -941,8 +981,11 @@ pub fn apply_line_held(
                 if path.flatten {
                     // Level out past what stands beside the road, then
                     // sloping.
-                    let shelf = path.shelf[side_of(&line, segment, at)].max(half);
-                    let edge = y + path.ground_offset(away.min(half));
+                    // Raised earth's sides start at the road's own span:
+                    // the level margin is for the ground's cells.
+                    let span = path.span();
+                    let shelf = path.shelf[side_of(&line, segment, at)].max(span);
+                    let edge = y + path.ground_offset(away.min(span));
                     let ground = placement.world_y(height);
                     height = placement.height_of(skirt(edge, away - shelf, ground));
                 }
