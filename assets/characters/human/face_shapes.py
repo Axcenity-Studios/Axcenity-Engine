@@ -77,7 +77,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 4
+VERSION = 5
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -189,6 +189,11 @@ CHEEK_SPREAD = 0.013
 CHEEK_FADE, CHEEK_RELAX = 0.012, 6
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
+#: The cheek's apple (version 5): a round swell out of the skin (metres)
+#: on the cheekbone, where from the eye's joint (out, down) and how wide.
+#: The lift alone moved the cheek up as one sheet, so from the front it
+#: stayed flat, where Paul's cheeks lift into round apples.
+APPLE_OUT, APPLE_AT, APPLE_SPREAD = 0.0035, (0.002, -0.024), 0.011
 #: The puffed cheek's push out of the skin and its spread.
 PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 #: How far the mouth's middle goes sideways, and the spread of the turn
@@ -197,8 +202,11 @@ MOUTH_SIDE, MOUTH_ACROSS, MOUTH_UPDOWN = 0.0055, 0.024, 0.016
 #: How far the jaw's skin goes forward.
 JAW_FORWARD = 0.0045
 #: The smiling corner's move (out, up, back) and the spread of it over the
-#: lips and the skin round them.
-SMILE_CORNER, SMILE_SPREAD = np.array([0.005, 0.004, -0.0045]), 0.014
+#: lips and the skin round them. Version 5: 6.5 mm up (4): beside Paul's
+#: Happy, Excited and Laughing the corners stayed nearly level with the
+#: lower lip's middle, where his rise well above it (the coordinator,
+#: 2026-12-24).
+SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: The cheek over the fold from the nose's wing past the mouth's corner:
 #: its push out of the skin and up, how soon it starts beside the fold, and
 #: how far it reaches into the cheek.
@@ -225,8 +233,10 @@ FOLD_RELAX = 10
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.0035, 0.0]), 0.014
 #: The lower lip's middle lifted over the lower teeth, so that a smile shows
-#: the upper ones (none at the lip's foot), and the lip's height.
-LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.002, 0.001]), 0.012
+#: the upper ones (none at the lip's foot), and the lip's height. Version
+#: 5: back 1 mm (forward 1): ours hung thick and forward and jutted in
+#: side view, where Paul's thins and draws back against the teeth.
+LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.0025, -0.001]), 0.012
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -468,7 +478,10 @@ def sculpted(body, human, model):
     # from the side: the coordinator, 2026-12-24) and averaged with its
     # neighbours.
     lift *= smooth((reach - radius) / CHEEK_FADE)
-    out["cheek"] = relaxed(body, lift[:, None] * CHEEK_MOVE, CHEEK_RELAX)
+    apple_at = np.array([eye[0] + APPLE_AT[0], eye[1] + APPLE_AT[1]])
+    apple = np.exp(-(np.linalg.norm(rest[:, :2] - apple_at, axis=1) / APPLE_SPREAD) ** 2) * facing * left
+    apple *= smooth((reach - radius) / CHEEK_FADE)
+    out["cheek"] = relaxed(body, lift[:, None] * CHEEK_MOVE + (APPLE_OUT * apple)[:, None] * body.normals, CHEEK_RELAX)
     # The puffed cheek: out of the skin between the mouth's corner and the
     # jaw's corner, both sides at once.
     puff_at = np.array([abs(corner[0]) + 0.02, corner[1] + 0.003])

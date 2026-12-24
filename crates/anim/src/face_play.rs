@@ -203,6 +203,38 @@ impl LayerValues {
     }
 }
 
+/// The controls that part the lips and bare the teeth (FACS AU25 to AU27,
+/// and the upper lip's raise, AU10). At part strength an expression's
+/// corners and cheeks lead and these follow: each takes the strength to
+/// the power `PARTING_LATER`, so a Happy at 25 % lifts its corners a
+/// quarter of the way with the lips still nearly together. Taken alike,
+/// the lips parted before the corners lifted, and a weak smile read as
+/// unease (the coordinator beside Paul's references, 2026-12-24).
+const PARTING: &[&str] = &[
+    "Jaw_Open",
+    "Mouth_Open",
+    "Upper_Lip_Raise",
+    "Upper_Lip_Raise_Left",
+    "Upper_Lip_Raise_Right",
+    "Lower_Lip_Lower",
+    "Lower_Lip_Lower_Left",
+    "Lower_Lip_Lower_Right",
+];
+
+/// See [`PARTING`].
+pub const PARTING_LATER: f32 = 1.8;
+
+/// The share of an expression's value `control` takes at `strength`: the
+/// strength itself, or for a control in [`PARTING`] its power
+/// `PARTING_LATER` between 0 and 1 (full strength and past it unchanged).
+pub fn strength_for(control: &str, strength: f32) -> f32 {
+    if (0.0..1.0).contains(&strength) && PARTING.contains(&control) {
+        strength.powf(PARTING_LATER)
+    } else {
+        strength
+    }
+}
+
 /// Eases 0 to 1 in and out.
 fn smooth(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -264,7 +296,8 @@ pub(crate) fn advance_expressions(
             };
             let side = side_scale(FACE_CONTROLS[control].name, play.asymmetry as f32);
             if side > 0.0 {
-                layer.cover(control, value * intensity * side, amount);
+                let strength = strength_for(FACE_CONTROLS[control].name, intensity);
+                layer.cover(control, value * strength * side, amount);
             }
         }
     }

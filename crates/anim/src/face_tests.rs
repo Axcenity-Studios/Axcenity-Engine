@@ -963,3 +963,49 @@ fn a_face_without_procedural_motion_doesnt_blink_or_look_about() {
         );
     }
 }
+
+/// At part strength a smile's corners lead and its lips part later: Happy
+/// at a quarter lifts the corners a quarter of the way, its upper lip
+/// (which bares the teeth) about a twelfth. Full strength is the preset.
+#[test]
+fn a_weak_smile_lifts_its_corners_before_its_lips_part() {
+    use axcenity_core::face::{ExpressionPlay, FaceState};
+    let layer_at = |strength: f64| {
+        let mut state = FaceState::default();
+        state.expressions.push(ExpressionPlay {
+            name: "Happy".into(),
+            intensity: strength,
+            target_intensity: strength,
+            presence: 1.0,
+            target_presence: 1.0,
+            transition: None,
+            weight: 1.0,
+            priority: 0,
+            asymmetry: 0.0,
+            order: 0,
+        });
+        crate::face_play::advance_expressions(
+            &mut state,
+            &axcenity_assets::FaceExpressions::default(),
+            0.0,
+            &mut Vec::new(),
+        )
+    };
+    let happy = crate::face_play::built_in_expression("Happy").unwrap();
+    let preset = |name: &str| happy.controls[name];
+    let at = |layer: &crate::face_play::LayerValues, name: &str| {
+        layer.value[face_control(name).unwrap()]
+    };
+    let quarter = layer_at(0.25);
+    assert!((at(&quarter, "Mouth_Smile_Left") - 0.25 * preset("Mouth_Smile_Left")).abs() < 1e-6);
+    let lip = at(&quarter, "Upper_Lip_Raise") / preset("Upper_Lip_Raise");
+    assert!(
+        (lip - 0.25f32.powf(crate::face_play::PARTING_LATER)).abs() < 1e-6,
+        "{lip}"
+    );
+    assert!(lip < 0.1, "{lip}");
+    let full = layer_at(1.0);
+    assert_eq!(at(&full, "Upper_Lip_Raise"), preset("Upper_Lip_Raise"));
+    assert_eq!(crate::face_play::strength_for("Jaw_Open", 1.5), 1.5);
+    assert_eq!(crate::face_play::strength_for("Mouth_Smile_Left", 0.5), 0.5);
+}
