@@ -85,7 +85,7 @@ const HAIR_WITHIN: f32 = 0.7;
 // past the terminator to n·l 0.1 (until 2026-12-24) the lit crown ended on
 // a line, and read as a cap over the dark hair below it (Paul: "a glossy
 // cap"); real hair carries its light round past where it faces the sun.
-const HAIR_SHELL_WRAP: f32 = 0.05;
+const HAIR_SHELL_WRAP: f32 = 0.15;
 // How far toward the sun a hair pixel's shadow is looked up
 // (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
 // scalp and its strands' lift, well inside the head's own width.
@@ -104,9 +104,12 @@ const HAIR_UNDER_GLOSS: f32 = 0.45;
 // the strands over it, so in sunlight the crown is lit lock by lock with
 // darker hair between, not as one lit patch (still one patch with its
 // highlight alone dimmed: PC pictures, 2026-12-24). The locks take a
-// little more, so the hair is no darker for it.
+// little more, so the hair is no darker for it, but not toward their tips
+// (from `LOCK_SUN_TIP` of the way along): lit tips stood out as bright
+// specks over the crown.
 const HAIR_UNDER_SUN: f32 = 0.6;
 const HAIR_LOCK_SUN: f32 = 1.2;
+const LOCK_SUN_TIP: f32 = 0.6;
 // How wide a lock is drawn where it's seen edge on, against its width
 // facing the camera (`strand_seen_width`): a lock lies on the head as a
 // flat bundle, so at the outline it's seen from its side. Drawn whole,
