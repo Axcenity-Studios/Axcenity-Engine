@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Export as Model: buildings and selections as .glb or .obj"
+details = "File > Export as Model writes the selection, a whole building or the whole world as a .glb or an .obj with its .mtl, for Blender, SketchUp, Revit, renderers and other engines. It's written at its real size in meters (or in engine units), with its materials, its textures inside the .glb or beside the .obj, and the Explorer's names on every object, so a floor plan house opens in another program as walls, floors and windows you can find. Before writing, it lists every texture or model whose licence limits sharing (unknown, no changes, non-commercial, share alike, credit, or from an asset library) and can leave those parts out; credits asked for are written to a text file beside the model."
+features = ["editor.floor-plans", "assets.model-import"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
