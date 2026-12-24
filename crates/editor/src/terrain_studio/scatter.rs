@@ -321,11 +321,13 @@ pub const BILBERRY: RulePreset = RulePreset {
 pub const PINE_CONES: RulePreset = RulePreset {
     name: "Pine Cones",
     models: "assets/plants/PineCones.glb",
+    // Spread over the whole floor, not in clusters with bare floor
+    // between (the round 4 engine shots), and cone-sized from above.
     spacing: 2.0,
     density: 22.0,
-    clumping: 0.5,
+    clumping: 0.25,
     clump_size: 20.0,
-    scale: (1.0, 1.4),
+    scale: (0.8, 1.1),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
