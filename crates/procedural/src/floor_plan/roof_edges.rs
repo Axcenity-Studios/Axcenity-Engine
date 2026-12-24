@@ -10,7 +10,7 @@
 //! wall (Boxed, swept along the eaves too), or the rafters' tails showing
 //! under the slope (Open), or nothing.
 
-use axcenity_mesh_edit::profile::{Moulding, Sweep};
+use axcenity_mesh_edit::profile::{Joins, Moulding, Sweep};
 use glam::DVec2;
 
 use super::roofs::{Roof, UnderEaves, velocity};
@@ -33,11 +33,15 @@ const CAP: f32 = 0.03;
 /// Units thick the board closing a boxed eave's end is.
 const RETURN: f32 = 0.05;
 /// Units a downspout's middle stands off the wall's face: its back just
-/// clear of it (it's 0.22 across).
-const OFF_WALL: f32 = 0.14;
-/// Units: a downspout's radius, and how far under the fascia's foot (its
-/// drip, `Moulding::Fascia` 0.8 deep) its offset back to the wall runs.
-const SPOUT_RADIUS: f32 = 0.11;
+/// clear of it.
+const OFF_WALL: f32 = 0.09;
+/// Units: a downspout's rectangle (a 2 by 3 inch pipe, 5 by 7.5 cm),
+/// across along the wall and deep out from it, and how round its bends
+/// are.
+const SPOUT: (f32, f32) = (0.22, 0.145);
+const BEND: f64 = 0.25;
+/// Units: how far under the fascia's foot (its drip, `Moulding::Fascia`
+/// 0.8 deep) a downspout's offset back to the wall runs.
 const FASCIA_DEPTH: f32 = 0.8;
 const UNDER_FASCIA: f32 = 0.05;
 /// Units: the straps holding a downspout to the wall, each one's height
@@ -45,15 +49,24 @@ const UNDER_FASCIA: f32 = 0.05;
 const STRAP: (f32, f32) = (0.06, 0.03);
 /// Units past the corner of the walls that a downspout comes down.
 const SPOUT_IN: f32 = 0.5;
-/// Units above the ground a downspout's outlet runs (its middle): its
-/// mouth 0.2 (about 7 cm) over the splash block's top, and how far out
-/// from the wall its square elbow kicks it.
-const OUTLET: f32 = SPLASH.2 - SPLASH_SUNK + 0.2 + SPOUT_RADIUS;
-const KICK: f32 = 0.9;
+/// Units above the ground a downspout's mouth is (its middle): the mouth's
+/// lowest edge 0.2 (about 7 cm) over the splash block's channel. The
+/// mouth is cut square across the pipe, which leaves the wall at 45°, so
+/// its lowest edge is half the pipe's depth times cos 45° under its
+/// middle.
+const MOUTH: f32 = SPLASH.2 - SPLASH_SUNK + 0.2 + SPOUT.1 / 2.0 * std::f32::consts::FRAC_1_SQRT_2;
+/// Units out from the wall (and down) that a downspout's foot kicks it, at
+/// 45°.
+const KICK: f32 = 0.35;
 /// Units: a splash block's width, length (out from the wall) and
-/// thickness, and how far it sinks into the ground.
+/// thickness under its channel, and how far it sinks into the ground.
 const SPLASH: (f32, f32, f32) = (1.0, 2.0, 0.15);
 const SPLASH_SUNK: f32 = 0.1;
+/// Units: a splash block's raised sides, how wide each is and how high
+/// over its channel, and how thick the end closing its channel against
+/// the wall is.
+const SPLASH_SIDES: (f32, f32) = (0.15, 0.1);
+const SPLASH_BACK: f32 = 0.15;
 /// Units under the fascia's top that a soffit's top is, at least: in the
 /// fascia's groove, over its drip (`Moulding::Fascia` is 0.8 deep).
 const SOFFIT_DROP: f32 = 0.68;
@@ -224,12 +237,12 @@ impl Eaves<'_> {
                 // past the fascia's foot, bent back to the wall at 45°
                 // just under the eaves, down it to just over the ground
                 // there (the terrain or a part laid as ground under the
-                // house, else the plan's ground) and kicked out from the
-                // wall by a square elbow over the splash block.
+                // house, else the plan's ground) and kicked out and down
+                // from the wall at 45° over the splash block.
                 let middle = at + out_dir * (GUTTER.0 / 2.0);
                 let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL);
                 let bottom = rim - GUTTER.1;
-                let under = self.top - FASCIA_DEPTH - UNDER_FASCIA - SPOUT_RADIUS;
+                let under = self.top - FASCIA_DEPTH - UNDER_FASCIA - SPOUT.0 / 2.0;
                 let back = middle.distance(wall);
                 // Over a porch's roof, it stops on that roof.
                 let porch_roof = (!self.porch)
@@ -546,11 +559,12 @@ fn hangers(points: &[Vec2], closed: bool, rim: f32, look: &Look) -> Vec<Block> {
 
 /// A downspout from `head` (its path from where it leaves a gutter or a
 /// scupper to its last point, on the wall's line `OFF_WALL` off the face
-/// whose outward way is `out`) down the wall to just over the ground
+/// whose outward way is `out`) down the wall, then kicked out and down
+/// from it at 45° by its foot's elbow, its mouth [`MOUTH`] over the ground
 /// there (`Plan::ground_at`, the higher of it under the wall and under the
-/// outlet), or over `stop_on` (a porch roof's top) if it's over one, then
-/// kicked out from the wall by a square elbow, its mouth 0.2 over a splash
-/// block (if `splash`). Two or three straps hold its run down the wall.
+/// mouth), or over `stop_on` (a porch roof's top) if it's over one, and
+/// over a splash block's channel (if `splash`). A rectangular pipe,
+/// bent round smoothly; two or three straps hold its run down the wall.
 /// Nothing if it's less than 1 from leaving to its foot.
 pub(super) fn downspout(
     out: &mut Vec<Block>,
@@ -564,11 +578,12 @@ pub(super) fn downspout(
         return;
     };
     let wall = Vec2::new(last.x, last.z);
-    let outlet = wall + out_dir * KICK;
-    let foot = match stop_on {
-        Some(top) => top + OUTLET,
-        None => plan.ground_at(wall).max(plan.ground_at(outlet)) + OUTLET,
+    let mouth = wall + out_dir * KICK;
+    let low = match stop_on {
+        Some(top) => top + MOUTH,
+        None => plan.ground_at(wall).max(plan.ground_at(mouth)) + MOUTH,
     };
+    let foot = low + KICK;
     if last.y < foot + 1.0 {
         return;
     }
@@ -576,30 +591,56 @@ pub(super) fn downspout(
     let path: Vec<Vec3> = head
         .iter()
         .copied()
-        .chain([lift(wall, foot), lift(outlet, foot)])
+        .chain([lift(wall, foot), lift(mouth, low)])
         .collect();
     // The whole pipe bends in one upright plane, across the wall: its
     // profile is carried square to that plane's sideways, so it can't turn
     // over where it goes down straight (with `up` overhead, the
     // straight-down stretch between a bend in and a bend out had no
-    // sideways of its own, and the pipe pinched to a point there).
+    // sideways of its own, and the pipe pinched to a point there). So the
+    // profile's Y is along the wall (the pipe's width) and its X in the
+    // plane it bends in (its depth, out from the wall), as a rectangular
+    // downspout's elbows bend.
     let along_wall = out_dir.perp();
     let how = Sweep {
         up: glam::DVec3::new(f64::from(along_wall.x), 0.0, f64::from(along_wall.y)),
+        joins: Joins::Round { radius: BEND },
         ..sweeps::open()
     };
-    // A round downspout about 8 cm (3 inches) across: the round handrail's
-    // circle (0.15 round) made smaller.
-    let spout: Vec<DVec2> = sweeps::profile_of(Moulding::HandrailRound)
-        .into_iter()
-        .map(|p| p * f64::from(SPOUT_RADIUS / 0.15))
-        .collect();
     let look = gutter_look(plan);
-    out.extend(sweeps::swept("Downspout", &spout, &path, &how, &look));
+    out.extend(sweeps::swept(
+        "Downspout",
+        &spout_profile(),
+        &path,
+        &how,
+        &look,
+    ));
     out.extend(straps(wall, out_dir, (foot + 0.5, last.y - 0.3), &look));
     if splash {
         out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
     }
+}
+
+/// A rectangular downspout's section ([`SPOUT`]), its corners a little
+/// round, anticlockwise round its middle: X its depth, Y its width.
+fn spout_profile() -> Vec<DVec2> {
+    let (half_x, half_y) = (f64::from(SPOUT.1) / 2.0, f64::from(SPOUT.0) / 2.0);
+    let round = 0.02;
+    let mut points = Vec::new();
+    for (k, (sx, sy)) in [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let corner = DVec2::new(sx * (half_x - round), sy * (half_y - round));
+        // Each corner a quarter circle, from the way of the last side to
+        // the next.
+        let start = std::f64::consts::FRAC_PI_2 * (k as f64 - 1.0);
+        for step in 0..=2 {
+            let a = start + std::f64::consts::FRAC_PI_4 * f64::from(step);
+            points.push(corner + DVec2::new(a.cos(), a.sin()) * round);
+        }
+    }
+    points
 }
 
 /// Straps holding a downspout (its middle at `wall` on the plan, `out`
@@ -615,7 +656,7 @@ fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Bl
     let count = if run > 6.0 { 3 } else { 2 };
     let (tall, past) = STRAP;
     // From the wall's face out to just past the pipe's front.
-    let (back, front) = (-OFF_WALL, SPOUT_RADIUS + past);
+    let (back, front) = (-OFF_WALL, SPOUT.1 / 2.0 + past);
     let middle = wall + out * ((back + front) / 2.0);
     (0..count)
         .map(|k| {
@@ -624,39 +665,66 @@ fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Bl
                 name: "DownspoutStrap",
                 center: Vec3::new(middle.x, y, middle.y),
                 rotation: turn(out.perp()),
-                size: Vec3::new(2.0 * (SPOUT_RADIUS + past), tall, front - back),
+                size: Vec3::new(SPOUT.0 + 2.0 * past, tall, front - back),
                 look: look.clone(),
             }
         })
         .collect()
 }
 
-/// A concrete splash block under a downspout's outlet, on the ground from
-/// `face` (the wall's face under the downspout) out along `out`, tilted
-/// with the ground under its ends and sunk into it a little.
-fn splash_block(plan: &Plan, face: Vec2, out: Vec2) -> Option<Block> {
+/// A concrete splash block under a downspout's mouth, on the ground from
+/// `face` (the wall's face under the downspout) out along `out`, its
+/// middle under the pipe's line: a trough, its channel between two raised
+/// sides closed at the wall's end and open at the far one, tilted with
+/// the ground under its ends and sunk into it a little. Its trough
+/// (`SplashBlock`) and the end closing it (`SplashBlockEnd`).
+fn splash_block(plan: &Plan, face: Vec2, out: Vec2) -> Vec<Block> {
     let (width, length, thick) = SPLASH;
-    let near = face + out * 0.1;
+    let near = face + out * 0.05;
     let far = near + out * length;
     let (low, high) = (plan.ground_at(near), plan.ground_at(far));
-    // Its top's ends just over the ground under them.
-    let rise = Vec3::new(out.x * length, high - low, out.y * length);
-    let x = rise.normalize_or_zero();
-    let z = Vec3::new(-out.y, 0.0, out.x);
-    let y = z.cross(x).normalize_or_zero();
-    if x == Vec3::ZERO || y == Vec3::ZERO {
-        return None;
-    }
-    let top = (low + high) / 2.0 + thick - SPLASH_SUNK;
-    let middle = (near + far) / 2.0;
-    let rotation = Quat::from_mat3(&glam::Mat3::from_cols(x, y, z));
-    Some(Block {
-        name: "SplashBlock",
-        center: Vec3::new(middle.x, top, middle.y) - y * (thick / 2.0),
-        rotation,
-        size: Vec3::new(rise.length(), thick, width),
-        look: part(Material::Concrete, Color3::new(0.62, 0.62, 0.6), 0.0),
-    })
+    // On the channel's floor, `along` (0 to 1) out from the wall's end.
+    let floor = |along: f32| {
+        let p = near + out * (length * along);
+        Vec3::new(p.x, low + (high - low) * along + thick - SPLASH_SUNK, p.y)
+    };
+    let (w, t) = (f64::from(width) / 2.0, f64::from(thick));
+    let (side, tall) = (f64::from(SPLASH_SIDES.0), f64::from(SPLASH_SIDES.1));
+    // Across the trough, its channel's floor at 0, anticlockwise.
+    let trough = [
+        (-w, -t),
+        (w, -t),
+        (w, tall),
+        (w - side, tall),
+        (w - side, 0.0),
+        (side - w, 0.0),
+        (side - w, tall),
+        (-w, tall),
+    ]
+    .map(|(x, y)| DVec2::new(x, y));
+    let end = [(-w, -t), (w, -t), (w, tall), (-w, tall)].map(|(x, y)| DVec2::new(x, y));
+    let back = SPLASH_BACK / length;
+    let look = part(Material::Concrete, Color3::new(0.62, 0.62, 0.6), 0.0);
+    let how = sweeps::open();
+    [
+        sweeps::swept(
+            "SplashBlock",
+            &trough,
+            &[floor(back), floor(1.0)],
+            &how,
+            &look,
+        ),
+        sweeps::swept(
+            "SplashBlockEnd",
+            &end,
+            &[floor(0.0), floor(back)],
+            &how,
+            &look,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Where a run of gutter (on the fascia's face, `points`) has its

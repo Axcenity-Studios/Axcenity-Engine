@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan downspouts are rectangular, with a downward kick onto a trough splash block"
+details = "Downspouts are now a rectangular 2 by 3 inch pipe with smooth bends that hugs the wall. At the foot, a short elbow kicks the pipe out and down at 45°, with its mouth about 7 cm over a concrete trough splash block. The trough has raised sides, is closed against the wall, and sits centred under the pipe."
+features = ["editor.floor-plans"]
+prs = []
