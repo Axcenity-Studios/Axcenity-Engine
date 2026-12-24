@@ -382,3 +382,33 @@ fn elevations_are_named_by_the_compass_and_turn_with_north() {
     let turned = views(&app);
     assert!(width(&turned[0]) < 22.0, "north is now the short +x face");
 }
+
+#[test]
+fn datum_heights_read_the_same_on_every_sheet() {
+    let metre = LengthUnit::Metres.in_units();
+    // Two sections measure the ridge 2 mm apart: both say +9.70 m.
+    assert_eq!(
+        super::plan_print::datum_text(9.698 * metre, LengthUnit::Metres),
+        "+9.70 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(9.696 * metre, LengthUnit::Metres),
+        "+9.70 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(3.85 * metre, LengthUnit::Metres),
+        "+3.85 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(0.001 * metre, LengthUnit::Metres),
+        "±0"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(-2.4 * metre, LengthUnit::Metres),
+        "-2.40 m"
+    );
+    assert_eq!(
+        super::plan_print::datum_text(9.698 * metre, LengthUnit::Millimetres),
+        super::plan_print::datum_text(9.696 * metre, LengthUnit::Millimetres)
+    );
+}

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Printed floor plans: clear gaps where lines cross text, level heights to the centimetre, no pale seams"
+details = "Section and leader lines now stop well clear of the text they cross, level and ridge heights are rounded to the centimetre so they read the same on every sheet, and the faint pale lines PDF viewers drew between faces on elevations, sections and roofs are gone."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

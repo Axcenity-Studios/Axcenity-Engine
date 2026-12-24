@@ -1267,7 +1267,7 @@ fn draw_view(
             Draw::Face { points, grey } => {
                 let points: Vec<Vec2> = points.iter().map(|&p| at(p)).collect();
                 page.fill(points.clone(), *grey);
-                page.polyline(points, true, 0.06, *grey, None);
+                page.polyline(points, true, FACE_SEAM, *grey, None);
             }
             Draw::Edge { a, b } => page.line(at(*a), at(*b), pen::SEEN_LIGHT, 0.0),
         }
@@ -1277,7 +1277,7 @@ fn draw_view(
     for outline in &view.cut_areas {
         let points: Vec<Vec2> = outline.iter().map(|&p| at(p)).collect();
         page.fill(points.clone(), POCHE);
-        page.polyline(points, true, 0.06, POCHE, None);
+        page.polyline(points, true, FACE_SEAM, POCHE, None);
     }
     for [a, b] in &view.cuts {
         page.line(at(*a), at(*b), pen::CUT, 0.0);
@@ -1316,12 +1316,7 @@ fn draw_view(
             NOTE_TEXT,
             Align::Right,
         );
-        let height = f64::from((ground - y) / k);
-        let height = if height.abs() < 0.01 {
-            "±0".to_owned()
-        } else {
-            format!("+{}", format_length(height, unit))
-        };
+        let height = datum_text(f64::from((ground - y) / k), unit);
         page.push_text(Text {
             at: Vec2::new(end - 1.8, y + 3.4),
             text: height,
@@ -2042,3 +2037,53 @@ fn paint_page(ui: &mut egui::Ui, page: &Page, width: f32) {
         }
     }
 }
+
+/// A level mark's height above the ground floor, as drafting gives
+/// datums: "±0" at the ground, else rounded to the centimetre (2 decimals
+/// of a metre), or to 2 decimals of a foot or the inch, so the same
+/// height reads the same on every sheet however finely it was measured.
+pub(super) fn datum_text(height: f64, unit: LengthUnit) -> String {
+    let per = unit.in_units();
+    let text = match unit {
+        LengthUnit::Metres | LengthUnit::Feet | LengthUnit::Units => {
+            let shown = height / per;
+            if shown.abs() < 0.005 {
+                return "±0".to_owned();
+            }
+            let suffix = match unit {
+                LengthUnit::Metres => " m",
+                LengthUnit::Feet => "'",
+                _ => "",
+            };
+            format!("{shown:.2}{suffix}")
+        }
+        LengthUnit::Millimetres | LengthUnit::Centimetres => {
+            let cm = LengthUnit::Centimetres.in_units();
+            let rounded = (height / cm).round() * cm;
+            if rounded.abs() < cm / 2.0 {
+                return "±0".to_owned();
+            }
+            format_length(rounded, unit)
+        }
+        LengthUnit::Inches | LengthUnit::FeetAndInches => {
+            let inch = LengthUnit::Inches.in_units();
+            let rounded = (height / inch).round() * inch;
+            if rounded.abs() < inch / 2.0 {
+                return "±0".to_owned();
+            }
+            format_length(rounded, unit)
+        }
+    };
+    // Below the ground floor (a basement) it reads -2.40 m.
+    if text.starts_with('-') {
+        text
+    } else {
+        format!("+{text}")
+    }
+}
+
+/// Millimetres: each face of a view is outlined in its own grey this
+/// wide, so faces that meet overlap a little. Without it a PDF viewer
+/// smooths both edges of a join against the white page and leaves a
+/// pale hairline seam, worst on screen at low zoom.
+const FACE_SEAM: f32 = 0.25;
