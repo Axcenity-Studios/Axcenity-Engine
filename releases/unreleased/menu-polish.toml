@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Menus show what's in use and list each switch once"
 details = "Viewport no longer lists Light Cones and Game UI twice. View Mode and View > Layout tick the one in use, and Settings > Layout & ribbon outlines the layout in use. File's stylesheet items have icons and a Styles section, with Check Assets and VS Code autocomplete under Tools. A ribbon group scrolled partly out of view keeps its caption under the part that shows."
 features = []
-prs = []
+prs = [1353]
