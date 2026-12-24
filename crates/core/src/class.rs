@@ -4110,6 +4110,12 @@ impl ClassName {
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),
+                // Shaped tops: Flat, Segmental (a shallow arch), Round (a
+                // half round), Pointed, or Circle (the whole opening; a
+                // door takes it as Round). TopRise is how far an arch
+                // rises over its straight sides, 0 for its shape's own.
+                ("Top", enum_item("PlanOpeningTop", "Flat")),
+                ("TopRise", Value::Number(0.0)),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space

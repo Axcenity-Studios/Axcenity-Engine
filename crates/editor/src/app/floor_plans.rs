@@ -322,6 +322,20 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            // Shaped tops.
+            PlanAction::SetOpeningRise { opening, rise } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("TopRise"),
+                    format!("Set the arch rise of {name}"),
+                    vec![Edit::Property(
+                        "TopRise",
+                        Value::Number(f64::from(tidy(rise))),
+                    )],
+                );
+                self.generate_frame();
+            }
             PlanAction::ResizeOpening {
                 opening,
                 offset,

@@ -42,6 +42,8 @@ mod arrows;
 pub use arrows::Target;
 pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
+// Shaped tops: an arch's handle.
+mod opening_shape;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -222,6 +224,9 @@ pub enum PlanAction {
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
+    /// How far an opening's arch rises (a drag of its arch handle, or the
+    /// panel's box: one step).
+    SetOpeningRise { opening: InstanceId, rise: f32 },
     /// Resize an opening by one of its edges (a drag: one step): its new
     /// middle along its wall, width, sill and height.
     ResizeOpening {
@@ -384,6 +389,8 @@ pub enum Edge {
     End,
     Top,
     Sill,
+    /// An arch's spring line (`opening_shape.rs`).
+    Arch,
 }
 
 /// The smallest an opening is resized to, across and up.
@@ -1672,6 +1679,7 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
     if opening.kind != OpeningKind::Door {
         handles.push((Edge::Sill, plan.to_world(along(middle), hole.sill)));
     }
+    handles.extend(opening_shape::arch_handle(plan, wall, &hole));
     handles
 }
 
@@ -1850,6 +1858,7 @@ fn resized(
             other: spot.other(),
             height: middle,
         }),
+        Edge::Arch => None,
         Edge::Top | Edge::Sill => face.up_level.map(|level| OpeningNote {
             opening: Some(opening),
             text: level.text(),
@@ -1867,6 +1876,7 @@ fn resized(
         Edge::End => to = x.clamp((from + SMALLEST_OPENING).min(last), last),
         Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
         Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
+        Edge::Arch => return Some((opening_shape::arch_dragged(opening, &hole, y), None)),
     }
     Some((
         PlanAction::ResizeOpening {

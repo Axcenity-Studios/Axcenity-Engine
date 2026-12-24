@@ -498,6 +498,8 @@ impl EditorApp {
                                 asks.change = Some(OpeningChange::SwapHinge);
                             }
                         });
+                            // Shaped tops: arches, circles and free shapes.
+                            self.opening_top_row(ui, chosen);
                         },
                     );
                 } else if let Some(kind) = input.tool.opening() {
