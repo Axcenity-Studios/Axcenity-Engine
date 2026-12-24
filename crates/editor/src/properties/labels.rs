@@ -234,6 +234,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Offset", tr_key("Along the wall")),
                     ("Top", tr_key("Top shape")),
                     ("TopRise", tr_key("Arch rise")),
+                    ("ShapePoints", tr_key("Shape points")),
                 ],
             ),
             (

@@ -336,6 +336,20 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            PlanAction::SetOpeningShape {
+                opening,
+                points,
+                what,
+            } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("ShapePoints"),
+                    format!("{what} {name}"),
+                    vec![Edit::Property("ShapePoints", Value::String(points))],
+                );
+                self.generate_frame();
+            }
             PlanAction::ResizeOpening {
                 opening,
                 offset,

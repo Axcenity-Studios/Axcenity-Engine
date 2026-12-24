@@ -49,15 +49,19 @@ pub enum OpeningTop {
     /// The whole opening a circle, or an ellipse in a box that isn't
     /// square.
     Circle,
+    /// Any outline of points and bent edges in its box (`ShapePoints`,
+    /// [`super::free_shape`]).
+    Free,
 }
 
 impl OpeningTop {
-    pub const ALL: [OpeningTop; 5] = [
+    pub const ALL: [OpeningTop; 6] = [
         OpeningTop::Flat,
         OpeningTop::Segmental,
         OpeningTop::Round,
         OpeningTop::Pointed,
         OpeningTop::Circle,
+        OpeningTop::Free,
     ];
 
     /// Its name, as `PlanOpeningTop` has it.
@@ -68,6 +72,7 @@ impl OpeningTop {
             OpeningTop::Round => "Round",
             OpeningTop::Pointed => "Pointed",
             OpeningTop::Circle => "Circle",
+            OpeningTop::Free => "Free",
         }
     }
 
@@ -79,6 +84,7 @@ impl OpeningTop {
             OpeningTop::Round => "Half round",
             OpeningTop::Pointed => "Pointed",
             OpeningTop::Circle => "Circle",
+            OpeningTop::Free => "Free shape",
         }
     }
 
@@ -99,7 +105,7 @@ impl OpeningTop {
             OpeningTop::Segmental => width / 6.0,
             OpeningTop::Round => width / 2.0,
             OpeningTop::Pointed => width * 0.75,
-            OpeningTop::Flat | OpeningTop::Circle => 0.0,
+            OpeningTop::Flat | OpeningTop::Circle | OpeningTop::Free => 0.0,
         }
     }
 
@@ -141,6 +147,7 @@ impl Hole {
         match self.shape {
             OpeningTop::Flat => false,
             OpeningTop::Circle => true,
+            OpeningTop::Free => self.free.is_some(),
             _ => self.rise > 0.0,
         }
     }
@@ -149,7 +156,7 @@ impl Hole {
     /// a flat hole, its sill for a circle).
     pub fn spring(&self) -> f32 {
         match self.shape {
-            OpeningTop::Circle => self.sill,
+            OpeningTop::Circle | OpeningTop::Free => self.sill,
             _ => self.top - self.rise,
         }
     }
@@ -161,13 +168,16 @@ impl Hole {
         if !self.is_shaped() {
             return Some(*self);
         }
-        if self.shape == OpeningTop::Circle || self.spring() - self.sill < 0.3 {
+        if matches!(self.shape, OpeningTop::Circle | OpeningTop::Free)
+            || self.spring() - self.sill < 0.3
+        {
             return None;
         }
         Some(Hole {
             top: self.spring(),
             shape: OpeningTop::Flat,
             rise: 0.0,
+            free: None,
             ..*self
         })
     }
@@ -183,6 +193,17 @@ impl Hole {
                 Vec2::new(to, top),
                 Vec2::new(from, top),
             ];
+        }
+        if let (OpeningTop::Free, Some(free)) = (self.shape, &self.free) {
+            // A shape that crosses itself is its box.
+            return free.outline((from, to, sill, top)).unwrap_or_else(|| {
+                vec![
+                    Vec2::new(from, sill),
+                    Vec2::new(to, sill),
+                    Vec2::new(to, top),
+                    Vec2::new(from, top),
+                ]
+            });
         }
         if self.shape == OpeningTop::Circle {
             let middle = Vec2::new((from + to) / 2.0, (sill + top) / 2.0);
@@ -280,7 +301,7 @@ fn arch(shape: OpeningTop, span: (f32, f32), spring: f32, rise: f32) -> Vec<Vec2
             out.extend(left);
             return out;
         }
-        OpeningTop::Flat | OpeningTop::Circle => {}
+        OpeningTop::Flat | OpeningTop::Circle | OpeningTop::Free => {}
     }
     // The last point is the left springing point, exactly.
     if let Some(last) = out.last_mut() {
@@ -731,20 +752,32 @@ impl Lights<'_> {
         );
     }
 
-    /// A circle (or an arch with no straight sides to speak of): one
-    /// fixed light in a frame following its shape, its panes' bars
-    /// clipped to it.
+    /// A circle, a free shape (or an arch with no straight sides to speak
+    /// of): one fixed light in a frame following its shape, its panes'
+    /// bars clipped to it.
     pub fn whole(&self, out: &mut Vec<Block>) {
         let shape = self.hole.outline();
         let shape_d: Vec<DVec2> = shape.iter().map(|p| p.as_dvec2()).collect();
-        let inner: Vec<Vec2> = profile::offset(&shape_d, -f64::from(self.frame))
-            .into_iter()
-            .map(|p| p.as_vec2())
-            .collect();
-        if inner.len() < 3 {
-            out.extend(self.sheet.push("Frame", &[shape], self.across, self.trim));
+        // The inside of its frame: the shape grown in by the frame's
+        // width, or half that where it's too narrow (a star's points), or
+        // none, glass to the shape's edge, where even that crosses itself
+        // or leaves no glass.
+        let inside = |by: f32| {
+            let inner: Vec<Vec2> = profile::offset(&shape_d, -f64::from(by))
+                .into_iter()
+                .map(|p| p.as_vec2())
+                .collect();
+            let fits = inner.len() >= 3
+                && signed_area_of(&inner) > 0.05 * signed_area_of(&shape).abs()
+                && !super::free_shape::crosses_itself(&inner)
+                && inner.iter().all(|&p| inside_outline(&shape, p));
+            fits.then_some(inner)
+        };
+        let Some(inner) = inside(self.frame).or_else(|| inside(self.frame / 2.0)) else {
+            let thin = (-GLASS / 2.0, GLASS / 2.0);
+            out.extend(self.sheet.push("Glass", &[shape], thin, self.glass));
             return;
-        }
+        };
         let mut hole = inner.clone();
         hole.reverse();
         out.extend(
@@ -771,6 +804,21 @@ impl Lights<'_> {
             out,
         );
     }
+}
+
+/// Whether `point` is inside the closed outline `points` (even-odd).
+fn inside_outline(points: &[Vec2], point: Vec2) -> bool {
+    let n = points.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        if (a.y > point.y) != (b.y > point.y)
+            && point.x < a.x + (b.x - a.x) * (point.y - a.y) / (b.y - a.y)
+        {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// `points` without repeats, anticlockwise.

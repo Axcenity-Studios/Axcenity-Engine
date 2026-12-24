@@ -61,6 +61,7 @@ pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
 pub use openings::OpeningTop;
+pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
@@ -386,6 +387,8 @@ pub struct Opening {
     /// How far its arch rises over its straight sides (`TopRise`); 0 for
     /// its shape's own.
     pub top_rise: f32,
+    /// A free shape's points (`ShapePoints`), as written.
+    pub shape_points: String,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -404,6 +407,8 @@ pub struct Hole {
     /// arch rises from its spring line up to `top`.
     pub shape: OpeningTop,
     pub rise: f32,
+    /// A free shape's points (`shape` Free; a hole with none is a box).
+    pub free: Option<FreeShape>,
 }
 
 /// One room, on the plan.
@@ -671,6 +676,10 @@ impl Plan {
                     // Shaped tops:
                     top: OpeningTop::of(item.property("Top")),
                     top_rise: number(item, "TopRise", 0.0).clamp(0.0, 1000.0),
+                    shape_points: match item.property("ShapePoints") {
+                        Some(Value::String(text)) => text.clone(),
+                        _ => String::new(),
+                    },
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -929,12 +938,18 @@ impl Plan {
             0.0
         };
         // A model is stretched over the box. A door takes a circle as a
-        // half round: its leaves need a floor.
+        // half round: its leaves need a floor. A door keeps its box for a
+        // free shape (its leaves are square), and so does a free shape
+        // without points.
+        let door = opening.kind == OpeningKind::Door;
+        let free = FreeShape::of(&opening.shape_points);
         let shape = match opening.top {
             _ if opening.model.is_some() => OpeningTop::Flat,
-            OpeningTop::Circle if opening.kind == OpeningKind::Door => OpeningTop::Round,
+            OpeningTop::Circle if door => OpeningTop::Round,
+            OpeningTop::Free if door || free.is_none() => OpeningTop::Flat,
             shape => shape,
         };
+        let free = free.filter(|_| shape == OpeningTop::Free);
         // A door's arch leaves it at least half its height to hang its
         // leaves in.
         let room = if opening.kind == OpeningKind::Door {
@@ -951,6 +966,7 @@ impl Plan {
             trim,
             shape,
             rise,
+            free,
         })
     }
 

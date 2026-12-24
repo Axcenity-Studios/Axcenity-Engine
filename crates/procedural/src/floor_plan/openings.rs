@@ -21,6 +21,7 @@ use super::*;
 // Shaped tops: arches and circles.
 pub(crate) mod shaped;
 pub use shaped::OpeningTop;
+pub mod free_shape;
 
 /// Units thick: a door leaf.
 const LEAF: f32 = 0.2;

@@ -4116,6 +4116,7 @@ impl ClassName {
                 // rises over its straight sides, 0 for its shape's own.
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
+                ("ShapePoints", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space
