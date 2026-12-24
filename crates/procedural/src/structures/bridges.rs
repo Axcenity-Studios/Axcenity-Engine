@@ -17,6 +17,7 @@ use crate::road_props::PropSettings;
 use crate::roads::Piece;
 
 mod abutments;
+pub use abutments::{BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL};
 mod girders;
 
 /// The material file of a bridge's cast concrete: plywood form panels

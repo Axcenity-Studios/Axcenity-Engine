@@ -260,7 +260,10 @@ fn every_bridge_kind_lays_its_own_structure() {
         }
         // Cast concrete and weathering steel are drawn photographed; the
         // rest keeps its plain material.
-        for piece in &pieces {
+        for piece in pieces
+            .iter()
+            .filter(|p| !p.name.starts_with("AbutmentPanels"))
+        {
             let look = if piece.name == "SteelGirders" {
                 structures::WEATHERING_STEEL_MATERIAL
             } else if piece.material == axcenity_core::Material::Concrete
@@ -674,17 +677,35 @@ fn girder_bridges_end_on_panel_walls_under_their_bearings() {
         let path = bridge(&mut world);
         set(&mut world, path, "Bridge", item("TerrainPathBridge", kind));
         let pieces = structure(&world, path);
-        let panels = named(&pieces, "AbutmentPanels");
-        assert!(panels.body.volume() > 0.0, "{kind}");
+        // In three batches a shade apart, the bridge's concrete and it
+        // darker.
+        let batches: Vec<&Piece> = pieces
+            .iter()
+            .filter(|p| p.name.starts_with("AbutmentPanels"))
+            .collect();
+        assert_eq!(batches.len(), 3, "{kind}");
+        let mut looks: Vec<&str> = batches.iter().map(|p| p.variant.as_str()).collect();
+        looks.sort_unstable();
+        let mut want = [
+            structures::BRIDGE_CONCRETE_MATERIAL,
+            structures::BRIDGE_PANEL_DARK_MATERIAL,
+            structures::BRIDGE_PANEL_GREY_MATERIAL,
+        ];
+        want.sort_unstable();
+        assert_eq!(looks, want, "{kind}");
+        let panel_points = || batches.iter().flat_map(|p| points(p));
+        for batch in &batches {
+            assert!(batch.body.volume() > 0.0, "{kind}");
+        }
         // Under the coping, which is under the bearings' seats.
-        let highest = points(panels).map(|p| p.y).fold(f64::MIN, f64::max);
+        let highest = panel_points().map(|p| p.y).fold(f64::MIN, f64::max);
         let pads = points(named(&pieces, "BridgeBearings"))
             .map(|p| p.y)
             .fold(f64::MAX, f64::min);
         assert!(highest < pads - 1.0, "{kind}: {highest} {pads}");
         // Some of them stand over the ground at both ends.
         for end in [-1.0, 1.0] {
-            let shows = points(panels)
+            let shows = panel_points()
                 .filter(|p| p.x * end > 0.0)
                 .any(|p| p.y > f64::from(gorge(p.x as f32)) + 0.5);
             assert!(shows, "{kind} {end}");
