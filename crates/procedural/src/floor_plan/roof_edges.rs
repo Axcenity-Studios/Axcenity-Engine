@@ -20,8 +20,13 @@ use super::*;
 const FASCIA: f32 = 0.15;
 /// Units: how far below the fascia's top a gutter's rim is.
 const GUTTER_DROP: f32 = 0.1;
-/// Units across and down: a gutter (`gutter_profile`).
-const GUTTER: (f32, f32) = (0.6, 0.3);
+/// Units across and down: a gutter (`gutter_profile`), a 5 inch K-style
+/// one (about 14 by 10 cm).
+const GUTTER: (f32, f32) = (0.4, 0.28);
+/// Units: a drip edge's reach out past the fascia's face, how far it runs
+/// up the roof's top, how far down into the gutter its lip turns, and how
+/// thick it is.
+const DRIP: (f64, f64, f64, f64) = (0.04, 0.3, 0.12, 0.02);
 /// Units: how thick a gutter's sheet is.
 const GUTTER_SHEET: f64 = 0.025;
 /// Units between a gutter's hangers (about 0.8 m, 30 inches), and each
@@ -196,6 +201,12 @@ impl Eaves<'_> {
             if roof.fascia {
                 let path: Vec<Vec3> = reaching.iter().map(|&p| lift(p, self.top)).collect();
                 out.extend(sweeps::swept("Fascia", &fascia, &path, &how, &trim));
+                // Over its top, in the roof's colour, so the roof's edge
+                // overhangs the fascia rather than the white board's top
+                // showing past it.
+                let drip = drip_edge(self.pitch);
+                let look = part(Material::Plastic, roof.color, 0.0);
+                out.extend(sweeps::swept("DripEdge", &drip, &path, &how, &look));
             }
             if !roof.gutters {
                 continue;
@@ -506,6 +517,36 @@ fn gutter_profile() -> Vec<DVec2> {
     } else {
         ring
     }
+}
+
+/// A drip edge's section (drawn at the path's right, the roof's edge at
+/// its origin, the fascia out to +X under it): a flange up under the
+/// roof's top (falling `pitch` radians out; 0.01 under it, so the roof's
+/// covering shows over it, as shingles lie over a drip edge), then out
+/// over the fascia's top a little proud of the roof's top and past the
+/// fascia's face, its lip turned down into the gutter in front of the
+/// gutter's back flange. Anticlockwise.
+fn drip_edge(pitch: f32) -> Vec<DVec2> {
+    let (past, up, down, t) = DRIP;
+    let out = f64::from(FASCIA) + past;
+    let k = f64::from(pitch).tan();
+    let under = 0.01;
+    // Where the flange turns up out of the roof, just in from its edge.
+    let step = 0.02;
+    [
+        (-up, up * k - under - t),
+        (0.0, -under - t),
+        (0.0, 0.0),
+        (out - t, 0.0),
+        (out - t, -down),
+        (out, -down),
+        (out, t),
+        (0.0, t),
+        (-step, step * k - under),
+        (-up, up * k - under),
+    ]
+    .map(|(x, y)| DVec2::new(x, y))
+    .to_vec()
 }
 
 /// The outline of the open line `line` thickened by `h` each side: its
