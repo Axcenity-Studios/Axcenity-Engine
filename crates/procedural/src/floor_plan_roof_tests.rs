@@ -557,7 +557,8 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
             .iter()
             .any(|b| b.name == "EaveReturn")
     );
-    // Off: none. A flat roof has a fascia round its edge.
+    // Off: none. A flat roof without a parapet has a fascia round its
+    // edge.
     world
         .set_property(gable, "Gutters", Value::Bool(false))
         .unwrap();
@@ -568,6 +569,9 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         .unwrap();
     assert!(swept_named(&world, plan, gable, "Fascia").is_empty());
     let flat = roof(&mut world, plan, "Flat");
+    world
+        .set_property(flat, "Parapet", Value::Number(0.0))
+        .unwrap();
     world.destroy(gable).unwrap();
     let fascia = swept_named(&world, plan, flat, "Fascia");
     assert_eq!(fascia.len(), 1);

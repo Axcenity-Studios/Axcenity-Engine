@@ -514,6 +514,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Height", tr_key("Peak height")),
                     ("LowerPitch", tr_key("Lower pitch")),
                     ("BreakHeight", tr_key("Break height")),
+                    ("Parapet", tr_key("Parapet height")),
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),

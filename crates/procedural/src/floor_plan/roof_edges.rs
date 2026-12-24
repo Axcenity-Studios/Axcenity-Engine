@@ -34,7 +34,7 @@ const CAP: f32 = 0.03;
 const RETURN: f32 = 0.05;
 /// Units a downspout's middle stands off the wall's face: its back just
 /// clear of it (it's 0.22 across).
-const OFF_WALL: f32 = 0.14;
+pub(super) const OFF_WALL: f32 = 0.14;
 /// Units: a downspout's radius, and how far under the fascia's foot (its
 /// drip, `Moulding::Fascia` 0.8 deep) its offset back to the wall runs.
 const SPOUT_RADIUS: f32 = 0.11;
