@@ -2,9 +2,10 @@
 //! newest Console message (click opens the Console at it), the error and
 //! warning counts, background work (which moves here from the Busy toast)
 //! and how many Instances are selected. Settings › Layout & ribbon hides it.
-//! At its right end, while a part is dragged or straight after, the
-//! Measurements box shows how far it went and takes an exact number
-//! (`viewport/exact.rs`).
+//! At its left, one sentence says what to do next with the tool in use
+//! (`app/next_step.rs`). At its right end, while a part is dragged or
+//! straight after, the Measurements box shows how far it went and takes an
+//! exact number (`viewport/exact.rs`).
 
 use eframe::egui;
 
@@ -30,6 +31,8 @@ pub(crate) struct Status<'a> {
     pub selected: usize,
     /// The Measurements box, while there's a drag it can show or change.
     pub measure: Option<Measurements>,
+    /// What to do next with the tool in use (`app/next_step.rs`).
+    pub next: Option<String>,
 }
 
 /// What the Measurements box shows.
@@ -55,6 +58,10 @@ pub(crate) struct StatusClick {
     /// A number typed into the Measurements box, with Enter.
     pub measured: Option<String>,
 }
+
+/// How much of the strip's free width the next step takes when there's a
+/// message beside it.
+const NEXT_SHARE: f32 = 0.62;
 
 /// How wide the Measurements box is, in points.
 const MEASURE_WIDTH: f32 = 96.0;
@@ -187,6 +194,28 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
                 );
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                // What to do next comes first: most of the width, and the
+                // newest message after it in what's left.
+                if let Some(next) = &status.next {
+                    let width = if status.last.is_some() {
+                        ui.available_width() * NEXT_SHARE
+                    } else {
+                        ui.available_width()
+                    };
+                    let galley = widgets::elided(
+                        ui,
+                        format!("{} {next}", icons::CURSOR_CLICK),
+                        font.clone(),
+                        palette.text,
+                        width.max(0.0),
+                        1,
+                    );
+                    let response = ui.label(galley).on_hover_text(next);
+                    widgets::describe(&response, egui::WidgetType::Label, None, next);
+                    if status.last.is_some() {
+                        ui.separator();
+                    }
+                }
                 let Some(line) = status.last else {
                     return;
                 };
@@ -220,6 +249,7 @@ impl EditorApp {
     /// Draws the strip under the dock and acts on its clicks.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         let measure = self.status_measurements();
+        let next = self.next_step(ui.ctx());
         let last = self
             .output
             .lines()
@@ -233,6 +263,7 @@ impl EditorApp {
             busy: self.status_busy.as_ref(),
             selected: self.selection.len(),
             measure,
+            next,
         };
         let click = draw(ui, &status);
         let last_kind = last.map(|line| line.kind);
@@ -359,6 +390,7 @@ mod tests {
             busy: Some(&busy),
             selected: 3,
             measure: None,
+            next: None,
         };
         let (_, labels) = drawn(&status, Vec::new());
         for wanted in [
@@ -503,5 +535,70 @@ mod tests {
                 );
             });
         });
+    }
+
+    #[test]
+    fn the_next_step_comes_first_and_the_message_after_it() {
+        let saved = line(OutputKind::Info, "Saved");
+        let status = Status {
+            last: Some(&saved),
+            selected: 1,
+            next: Some("Click a part to move it.".to_owned()),
+            ..Default::default()
+        };
+        let (_, labels) = drawn(&status, Vec::new());
+        let at = |wanted: &str| {
+            labels
+                .iter()
+                .position(|l| l.contains(wanted))
+                .unwrap_or_else(|| panic!("{wanted}: {labels:?}"))
+        };
+        at("Click a part to move it.");
+        at("Saved");
+    }
+
+    /// With `AXCENITY_SNAPSHOTS`, saves `next-step-select.png` (the Select
+    /// tool with a message beside it) and `next-step-dragging.png` (a Move
+    /// drag, with the Measurements box).
+    #[test]
+    fn pictures_of_the_next_step() {
+        let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+            return;
+        };
+        let folder = std::path::PathBuf::from(folder);
+        let saved = line(OutputKind::Info, "Saved Touched");
+        let select = Status {
+            last: Some(&saved),
+            next: Some(
+                "Click something to select it. Shift or Ctrl+click adds more, \
+                 Ctrl+Alt+drag selects in a box."
+                    .to_owned(),
+            ),
+            ..Default::default()
+        };
+        let dragging = Status {
+            selected: 1,
+            next: Some(
+                "Drag an arrow to move it along, or the part itself. \
+                 Type a distance while dragging for an exact one."
+                    .to_owned(),
+            ),
+            measure: Some(Measurements {
+                name: "Distance",
+                text: "1.25m".to_owned(),
+                live: true,
+            }),
+            ..Default::default()
+        };
+        for (name, status) in [("select", &select), ("dragging", &dragging)] {
+            let path = folder.join(format!("next-step-{name}.png"));
+            crate::snapshot::snapshot(&path, egui::vec2(1100.0, 60.0), vec![Vec::new(); 3], |ui| {
+                egui::Panel::bottom("status")
+                    .exact_size(HEIGHT)
+                    .show(ui, |ui| {
+                        draw(ui, status);
+                    });
+            });
+        }
     }
 }

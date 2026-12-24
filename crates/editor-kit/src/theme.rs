@@ -653,6 +653,9 @@ pub struct Appearance {
     /// The strip under the panels with the newest message, the error and
     /// warning counts, background work and the selection (V22).
     pub status_bar: bool,
+    /// The status bar's next step: one sentence on what to do with the
+    /// tool in use (`app/next_step.rs`).
+    pub next_step: bool,
     /// The interface's language: a code from `axcenity_locale::LANGUAGES`,
     /// or `axcenity_locale::MATCH_COMPUTER` (the default) for the
     /// computer's display language.
@@ -676,6 +679,7 @@ impl Default for Appearance {
             code_font: CodeFont::JetBrainsMono,
             custom_fonts: Vec::new(),
             status_bar: true,
+            next_step: true,
             language: axcenity_locale::MATCH_COMPUTER.to_owned(),
         }
     }
@@ -3052,6 +3056,7 @@ mod tests {
                 path: "/tmp/MyFont.ttf".to_owned(),
             }],
             status_bar: false,
+            next_step: false,
             language: "de".to_owned(),
         };
         assert_eq!(Appearance::from_text(&appearance.to_text()), appearance);

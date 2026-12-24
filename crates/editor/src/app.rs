@@ -91,6 +91,7 @@ mod model_studio;
 mod movie;
 mod native_menu;
 mod nav_overlay;
+mod next_step;
 mod open;
 mod openers;
 mod option_pictures;
@@ -3073,6 +3074,8 @@ mod movie_tests;
 mod multi_edit_tests;
 #[cfg(test)]
 mod navigation_tests;
+#[cfg(test)]
+mod next_step_tests;
 #[cfg(test)]
 mod object_script_tests;
 #[cfg(test)]
