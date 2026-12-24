@@ -3733,6 +3733,12 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+                // A second TerrainLayer (by name) laid in patches over
+                // PatchAmount (0 to 1) of its automatic ground, each about
+                // PatchScale units across. Empty or 0: none.
+                ("PatchLayer", Value::String(String::new())),
+                ("PatchAmount", Value::Number(0.0)),
+                ("PatchScale", Value::Number(10.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),

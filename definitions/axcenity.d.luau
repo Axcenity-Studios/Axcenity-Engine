@@ -8645,6 +8645,12 @@ declare extern type Biome extends Instance with
 	EdgeNoise: number
 	--- Units across the edge noise's patches. 48 by default.
 	NoiseScale: number
+	--- The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.
+	PatchLayer: string
+	--- 0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.
+	PatchAmount: number
+	--- Units across one patch of the PatchLayer. 10 by default.
+	PatchScale: number
 	[string]: any
 end
 

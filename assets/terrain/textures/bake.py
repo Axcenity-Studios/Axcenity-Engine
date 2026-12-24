@@ -36,6 +36,7 @@ SETS = {
     "needle_litter": "forrest_ground_03",
     "swamp_mud": "mud_forest",
     "dune_sand": "aerial_beach_01",
+    "forest_moss": "forrest_ground_01",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
 # as sRGB): Aerial Beach 01 is a wet, grey beach, and dry desert sand is
@@ -46,9 +47,14 @@ SETS = {
 # near black in a swamp, lifted to a wet olive brown (his next notes),
 # then a little darker again with its pale grit toned down (the engine
 # shots against his target, 2026-12-24: the bank read as pale gravel).
+# Forest Ground 01's grass and needles are graded to a muted moss olive,
+# the moss patches through a taiga's needles (Paul's target, 2026-12-24),
+# and the needles darker and less red again after the round 10 "before"
+# shots, where the floor between the trees read as pale salmon soil.
 GRADES = {
     "dune_sand": (198, 166, 126),
-    "needle_litter": (98, 79, 60),
+    "needle_litter": (86, 71, 55),
+    "forest_moss": (74, 82, 42),
     "swamp_mud": (70, 56, 40),
 }
 # Sets whose colour's fine contrast is kept to this share (in linear
