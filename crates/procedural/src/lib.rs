@@ -684,9 +684,12 @@ fn make_plan_item(
             continue;
         };
         let swept = swept.clone();
-        match swept_model(&swept) {
+        // A finish's relief is drawn near only: simplifying it first would
+        // be thrown away.
+        let relief = block.name == "Relief";
+        match swept_model(&swept, !relief) {
             Ok(mut model) => {
-                if block.name == "Relief" {
+                if relief {
                     drawn_near_only(&mut model);
                 }
                 let id = format!(
@@ -772,8 +775,9 @@ fn make_plan_item(
 }
 
 /// A swept floor plan piece's model, drawn with its material and colour:
-/// the built-in look by its name, as a sketch solid's.
-fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String> {
+/// the built-in look by its name, as a sketch solid's. With simpler copies
+/// to draw far away, if `copies`.
+fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets::Model, String> {
     use axcenity_assets::{AlphaMode, ModelMaterial, srgb_to_linear};
     let preset = swept.material.preset();
     // A part's Color is sRGB; a model's colours are linear light.
@@ -799,8 +803,13 @@ fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String
         body.indices.clone(),
         material,
     );
-    axcenity_assets::Model::from_primitives_with_collision(vec![primitive], body.pieces.clone())
-        .map_err(|err| format!("can't be made: {err:?}"))
+    let pieces = body.pieces.clone();
+    if copies {
+        axcenity_assets::Model::from_primitives_with_copies(vec![primitive], pieces)
+    } else {
+        axcenity_assets::Model::from_primitives_with_collision(vec![primitive], pieces)
+    }
+    .map_err(|err| format!("can't be made: {err:?}"))
 }
 
 /// Gives `model` (a finish's relief: siding courses, bricks, stones) an

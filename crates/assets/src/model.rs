@@ -179,7 +179,7 @@ impl Model {
     /// 1×1×1 cube as a loaded one is, without simpler copies: one being
     /// edited changes too often to simplify.
     pub fn from_primitives(primitives: Vec<Primitive>) -> Result<Model, ModelError> {
-        fit_with(primitives, Vec::new(), None)
+        fit_with(primitives, Vec::new(), None, false)
     }
 
     /// [`Model::from_primitives`] with convex collision `pieces` (each its
@@ -189,7 +189,21 @@ impl Model {
         primitives: Vec<Primitive>,
         pieces: Vec<Vec<[f32; 3]>>,
     ) -> Result<Model, ModelError> {
-        fit_with(primitives, pieces, None)
+        fit_with(primitives, pieces, None, false)
+    }
+
+    /// [`Model::from_primitives_with_collision`] with simpler copies to
+    /// draw far away, simplified as a loaded model's are ([`lod`]): for
+    /// models made while the game or the editor runs (a floor plan's trims
+    /// and swept pieces, a sketch's solids, road pieces), so a street of
+    /// them doesn't draw every triangle far away. No clusters, which take
+    /// longer to make than a model rebuilt as it's edited can wait, and
+    /// nothing kept on disk.
+    pub fn from_primitives_with_copies(
+        primitives: Vec<Primitive>,
+        pieces: Vec<Vec<[f32; 3]>>,
+    ) -> Result<Model, ModelError> {
+        fit_with(primitives, pieces, Some(None), false)
     }
 
     /// A new model of the same triangles with each primitive drawn by
@@ -3112,14 +3126,16 @@ fn fit(
     pieces: Vec<Vec<[f32; 3]>>,
     in_project: Option<InProject<'_>>,
 ) -> Result<Model, ModelError> {
-    fit_with(primitives, pieces, Some(in_project))
+    fit_with(primitives, pieces, Some(in_project), clusters::on())
 }
 
-/// [`fit`], with simpler copies only if `simplify` (`Some`).
+/// [`fit`], with simpler copies only if `simplify` (`Some`), and clusters
+/// only if `to_clusters` too.
 fn fit_with(
     mut primitives: Vec<Primitive>,
     pieces: Vec<Vec<[f32; 3]>>,
     simplify: Option<Option<InProject<'_>>>,
+    to_clusters: bool,
 ) -> Result<Model, ModelError> {
     // A file with only `_LOD1` objects has them as its full model.
     if primitives
@@ -3218,11 +3234,11 @@ fn fit_with(
         center: center.to_array(),
         primitives: {
             let mut primitives = match simplify {
-                Some(in_project) => lod::attach_leaving(primitives, in_project, clusters::on()),
+                Some(in_project) => lod::attach_leaving(primitives, in_project, to_clusters),
                 None => primitives,
             };
             vertex_order::order(&mut primitives);
-            if let Some(in_project) = simplify {
+            if let Some(in_project) = simplify.filter(|_| to_clusters) {
                 clusters::attach(&mut primitives, in_project);
             }
             primitives
