@@ -835,7 +835,7 @@ impl Mocap {
                 .on_hover_text(tr("A panel floats ahead of you with what's tracked, the countdown and the recording time, and a menu shows over a palm turned toward you. Off, the headset shows its own home while you record."));
             if self.lent {
                 ui.weak(
-                    tr("A game is being played in the headset (Play ▸ VR Headset). Stop it to connect here."),
+                    tr("A game is being played in the headset (Play › VR Headset). Stop it to connect here."),
                 );
             }
             if ui

@@ -60,7 +60,7 @@ pub(crate) fn decode(png_bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
                 .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
                 .collect();
         }
-        other => bail!("the PNG isn't in colour ({other:?})"),
+        other => bail!("the PNG isn't in color ({other:?})"),
     }
     Ok((rgba, info.width, info.height))
 }

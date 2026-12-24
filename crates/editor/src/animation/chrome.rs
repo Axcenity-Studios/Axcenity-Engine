@@ -628,7 +628,7 @@ impl AnimationStudio {
                     // a clip, it's when the state machine plays one.
                     let label = match &first {
                         Some(path) if axcenity_anim::files::clip_name(path) != state => format!(
-                            "{state}  ▸ {}",
+                            "{state}  › {}",
                             axcenity_anim::files::clip_name(path)
                         ),
                         _ => state.clone(),

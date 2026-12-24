@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Large projects open without the editor freezing"
+details = "Opening a large project, or showing its Scene View for the first time, could freeze the editor for most of a minute (Linux offered to force quit it) while the renderer worked out how finely each mesh reads its textures again for every group of objects it met. Each mesh is now worked out once: Overgrown Street's first frame went from 45 seconds to about 1."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

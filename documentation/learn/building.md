@@ -6,7 +6,7 @@ samples: [part, primitives, csg]
 
 # Building and moving objects
 
-Worlds are built from **parts**: blocks, balls, cylinders and wedges you can size, colour and give a material, plus imported models (MeshParts). Everything you build is undoable, one step per action.
+Worlds are built from **parts**: blocks, balls, cylinders and wedges you can size, color and give a material, plus imported models (MeshParts). Everything you build is undoable, one step per action.
 
 ## Insert a part
 
@@ -53,11 +53,11 @@ The **Shape** tab's **Build** group works on every selected part at once:
 
 | Key | Tool | Does |
 |---|---|---|
-| **V** | Paint | Colour swatches, your saved palettes and a colour picker |
+| **V** | Paint | Color swatches, your saved palettes and a color picker |
 | **N** | Material | Built-in materials, prototype textures, and your project's own materials |
 | **M** | Anchor | Switch `Anchored` on or off for the whole selection |
 | **U** | Lighting | Add, remove and tune point, spot and rect lights in the selected parts |
-| **P** | Emission | Glow colour and strength, and particle emitters |
+| **P** | Emission | Glow color and strength, and particle emitters |
 | **R** | Angular | Copy a part around a bend, for rails, arches and rings |
 
 ## Solid modeling and constraints

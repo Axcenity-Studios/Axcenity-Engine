@@ -698,7 +698,7 @@ impl ToolboxPanel {
                 && ui
                     .checkbox(&mut self.restricted, tr("Show restricted"))
                     .on_hover_text(tr(
-                        "Also show sounds whose licence is non-commercial, no-derivatives, \
+                        "Also show sounds whose license is non-commercial, no-derivatives, \
                          share-alike or unknown. Each is marked with why it needs care.",
                     ))
                     .changed()
@@ -1583,7 +1583,7 @@ fn sound_licence_notice(ui: &mut egui::Ui) {
                     (icons::CARET_UP, tr("Fold the notice to one line"))
                 };
                 let text = if folded {
-                    tr("Not for commercial use unless a sound's own licence allows it.")
+                    tr("Not for commercial use unless a sound's own license allows it.")
                 } else {
                     SOUND_LICENCE_NOTICE
                 };

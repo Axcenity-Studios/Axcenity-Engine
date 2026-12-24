@@ -837,7 +837,8 @@ impl Scale {
     }
 
     /// `value` written as its box shows it: as [`shown`] evenly; by orders
-    /// of size, fewer decimals the larger it is ("150", "2.5", "0.35").
+    /// of size, fewer decimals the larger it is ("150", "2.5", "0.35",
+    /// "0.0040").
     pub fn text(self, value: f32, range: [f32; 2]) -> String {
         match self {
             Scale::Linear => shown(value, range),
@@ -847,8 +848,12 @@ impl Scale {
                     0
                 } else if size >= 10.0 {
                     1
-                } else {
+                } else if size >= 0.1 {
                     2
+                } else {
+                    // Two significant digits of a small one ("0.004"),
+                    // never more than five decimals.
+                    ((-size.log10()).ceil() as usize + 1).min(5)
                 };
                 format!("{value:.decimals$}")
             }
@@ -1299,6 +1304,7 @@ mod tests {
         assert_eq!(Scale::Log.value(0.5, range), 990.0);
         assert_eq!(Scale::Log.text(39_800.0, range), "39800");
         assert_eq!(Scale::Log.text(0.35, range), "0.35");
+        assert_eq!(Scale::Log.text(0.004, range), "0.0040");
         // Evenly, the share is plain.
         assert_eq!(Scale::Linear.share(-2.0, [-8.0, 8.0]), 0.375);
         assert_eq!(Scale::Linear.value(0.25, [-8.0, 8.0]), -4.0);

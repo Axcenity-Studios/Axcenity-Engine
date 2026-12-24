@@ -169,7 +169,7 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, "Blend into Terrain".to_owned(), before);
         self.output.info(format!(
-            "Levelled {changed} terrain samples under the selection, and blended {blended} parts into the ground."
+            "Leveled {changed} terrain samples under the selection, and blended {blended} parts into the ground."
         ));
     }
 }

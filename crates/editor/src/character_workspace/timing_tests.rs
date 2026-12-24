@@ -341,3 +341,125 @@ fn browser_costs() {
     }
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// What a frame of the preview costs while the camera moves round the
+/// character, zoomed out and in (Paul, 2026-12-23: "performance is
+/// severely degraded when navigating through the character studio, likely
+/// due to LOD"). For each camera it times the step, the draw list and the
+/// renderer's own sections, and says which level of detail the items drew
+/// at. Ignored by default; run it in a release build:
+///
+/// ```text
+/// cargo test -p axcenity-editor --release -- --ignored navigate_costs --nocapture
+/// ```
+#[test]
+#[ignore = "a measurement: run in release with --ignored"]
+fn navigate_costs() {
+    use axcenity_render::{CpuSection, LOD_LEVELS};
+    let folder = test_folder("navigate-costs");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    for _ in 0..3 {
+        workspace.step_by(1.0 / 60.0);
+    }
+    let instance = axcenity_render::adapters::instance();
+    let Some((device, queue)) =
+        pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+            .ok()
+            .and_then(|adapter| {
+                pollster::block_on(adapter.request_device(&Default::default())).ok()
+            })
+    else {
+        println!("no GPU: nothing measured");
+        return;
+    };
+    let size = std::env::var("AXCENITY_NAVIGATE_SIZE")
+        .ok()
+        .and_then(|text| {
+            let (w, h) = text.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((960u32, 540u32));
+    let mut renderer = axcenity_render::TextureRenderer::new(&device, &queue, size.0, size.1);
+    println!(
+        "navigate costs, {} build, {}x{}",
+        if cfg!(debug_assertions) {
+            "DEBUG"
+        } else {
+            "release"
+        },
+        size.0,
+        size.1
+    );
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    // Still, then orbiting at each distance: the full body, the face, and
+    // closer than the face view (hair filling the picture).
+    for (name, distance, target_y) in [
+        ("full body", 13.5, 0.5),
+        ("face", 3.2, 0.89),
+        ("close", 1.2, 0.89),
+    ] {
+        for orbiting in [false, true] {
+            let mut orbit = stage::ViewPreset::Face.orbit();
+            orbit.distance = distance;
+            orbit.target.y = stage::HEIGHT * target_y;
+            workspace.orbit = orbit;
+            let (mut step, mut list_t, mut render_t, mut total) =
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let mut sections = [Duration::ZERO; CpuSection::COUNT];
+            let mut lods = [0u32; LOD_LEVELS];
+            let (mut triangles, mut draws) = (0u64, 0u32);
+            let frames = 24;
+            for frame in 0..frames + 4 {
+                if orbiting {
+                    workspace.orbit.turn(12.0, 0.0);
+                }
+                let started = Instant::now();
+                workspace.step_by(1.0 / 60.0);
+                stage::apply(&mut workspace.world, workspace.lighting, workspace.backdrop);
+                let stepped = started.elapsed();
+                let list = workspace.draw_list(workspace.orbit.camera());
+                let listed = started.elapsed();
+                renderer.render(&list).unwrap();
+                let _ = renderer.read_pixels();
+                let took = started.elapsed();
+                // The first frames upload what they see.
+                if frame < 4 {
+                    continue;
+                }
+                step.push(stepped);
+                list_t.push(listed - stepped);
+                render_t.push(took - listed);
+                total.push(took);
+                let stats = renderer.stats();
+                for (sum, section) in sections.iter_mut().zip(CpuSection::ALL) {
+                    *sum += stats.cpu_time(section);
+                }
+                lods = stats.lod_items;
+                triangles = stats.triangles;
+                draws = stats.draw_calls;
+            }
+            let mode = if orbiting { "orbiting" } else { "still" };
+            println!("{name} ({distance} units), {mode}:");
+            println!("  frame:               {}", summary(&mut total));
+            println!("  step + stage:        {}", summary(&mut step));
+            println!("  draw list:           {}", summary(&mut list_t));
+            println!("  render + read back:  {}", summary(&mut render_t));
+            println!("  items by LOD level {lods:?}, {triangles} triangles, {draws} draws");
+            let mut by_cost: Vec<_> = CpuSection::ALL
+                .iter()
+                .zip(sections)
+                .filter(|(_, time)| *time > Duration::ZERO)
+                .collect();
+            by_cost.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+            let line: Vec<String> = by_cost
+                .iter()
+                .take(6)
+                .map(|(section, time)| {
+                    format!("{} {:.2}", section.name(), ms(*time) / frames as f64)
+                })
+                .collect();
+            println!("  renderer CPU per frame (ms): {}", line.join(", "));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}

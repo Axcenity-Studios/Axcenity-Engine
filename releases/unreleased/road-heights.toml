@@ -1,5 +1,5 @@
 category = "feature"
-subsystem = "procedural"
+subsystem = "terrain"
 title = "Roads on embankments, bridges and in tunnels, passing over each other"
 details = "Each point of a road can now say what holds it up to the next point: the ground, raised earth, a bridge or a tunnel. The Roads panel has a Height row to draw the next road raised, as a bridge or as a tunnel, with ramps down to the ground at its ends. A bridge passes over the roads under it instead of joining them, Apply builds an embankment up with sloped sides, and the ground under a bridge or over a tunnel is left alone. Bridge decks, piers and tunnel portals come later."
 features = ["terrain.studio"]

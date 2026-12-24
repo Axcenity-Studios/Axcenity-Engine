@@ -116,5 +116,5 @@ A material file it's drawn with instead of Material, tinted by Color. Empty for 
 PlanRamp.Color: Color
 ```
 
-Its colour.
+Its color.
 

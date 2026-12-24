@@ -329,7 +329,7 @@ pub const COMPONENTS: &[Component] = &[
     Component {
         name: tr_key("Skeleton"),
         group: tr_key("Loading"),
-        about: tr_key("A grey placeholder where something is still loading"),
+        about: tr_key("A gray placeholder where something is still loading"),
         build: |b, _| b.root(ClassName::Frame, "Skeleton", "skeleton", [240.0, 16.0], ""),
     },
     Component {

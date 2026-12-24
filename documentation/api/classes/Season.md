@@ -8,7 +8,7 @@ description: "Inside Lighting: the time of year."
 Instance.new("Season")
 ```
 
-Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
+Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change color, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
 
 It also has every member of [Instance](Instance.md).
 
@@ -60,7 +60,7 @@ When true (the default), the leaves follow Season and Progress (the calendar's l
 Season.LeafColor: number
 ```
 
-How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
+How far deciduous trees' leaves have turned to their autumn colors, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
 
 #### LeafFall
 
@@ -100,7 +100,7 @@ How thickly fallen leaves lie on the terrain facing up, from 0 (none, the defaul
 Season.LitterFreshness: number
 ```
 
-The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.
+The share of the fallen leaves still in their autumn colors, from 0 (all brown, the default) to 1.
 
 #### FallingLeaves
 

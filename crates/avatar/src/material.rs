@@ -144,7 +144,7 @@ impl<'de> Deserialize<'de> for Colour {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         Colour::parse(&text)
-            .ok_or_else(|| serde::de::Error::custom(format!("`{text}` isn't a #rrggbb colour")))
+            .ok_or_else(|| serde::de::Error::custom(format!("`{text}` isn't a #rrggbb color")))
     }
 }
 
@@ -201,7 +201,7 @@ const fn colour(name: &'static str, meaning: &'static str) -> ValueSpec {
 }
 
 const STANDARD: &[ValueSpec] = &[
-    colour("tint", "Multiplies the base colour map."),
+    colour("tint", "Multiplies the base color map."),
     number("roughness_scale", 0.0, 2.0, 1.0, "Multiplies roughness."),
 ];
 
@@ -289,8 +289,8 @@ const EYE: &[ValueSpec] = &[
 ];
 
 const CLOTH: &[ValueSpec] = &[
-    colour("tint", "Multiplies the base colour map."),
-    colour("sheen_tint", "Multiplies the authored sheen colour."),
+    colour("tint", "Multiplies the base color map."),
+    colour("sheen_tint", "Multiplies the authored sheen color."),
     number("roughness_scale", 0.5, 1.5, 1.0, "Multiplies roughness."),
     number(
         "sheen_roughness_scale",
@@ -317,13 +317,13 @@ const CLOTH: &[ValueSpec] = &[
 ];
 
 const HAIR: &[ValueSpec] = &[
-    colour("tint", "Multiplies the colour after melanin and dye."),
+    colour("tint", "Multiplies the color after melanin and dye."),
     number(
         "melanin",
         -1.0,
         1.0,
         0.0,
-        "Lighter (-1) to darker (1) than the authored colour, along a melanin curve.",
+        "Lighter (-1) to darker (1) than the authored color, along a melanin curve.",
     ),
     number(
         "redness",
@@ -332,13 +332,13 @@ const HAIR: &[ValueSpec] = &[
         0.0,
         "Less (-1) to more (1) pheomelanin: ash to red.",
     ),
-    colour("dye", "A dye colour, mixed in by `dye_amount`."),
+    colour("dye", "A dye color, mixed in by `dye_amount`."),
     number(
         "dye_amount",
         0.0,
         1.0,
         0.0,
-        "How much of `dye` replaces the natural colour.",
+        "How much of `dye` replaces the natural color.",
     ),
     number(
         "tip_lightening",
@@ -352,7 +352,7 @@ const HAIR: &[ValueSpec] = &[
         0.0,
         2.0,
         1.0,
-        "Strength of the secondary (coloured) highlight.",
+        "Strength of the secondary (colored) highlight.",
     ),
     number(
         "roughness_scale",
@@ -373,7 +373,7 @@ const HAIR: &[ValueSpec] = &[
         0.0,
         1.0,
         0.15,
-        "How far down the strand the roots' colour reaches, as a share of its length.",
+        "How far down the strand the roots' color reaches, as a share of its length.",
     ),
     number(
         "streaks",
@@ -454,13 +454,13 @@ pub(crate) fn check_values(
             (ValueKind::Number { .. }, MaterialValue::Colour(_)) => {
                 problems.push(Problem::new(
                     at,
-                    format!("`{name}` is a number, not a colour"),
+                    format!("`{name}` is a number, not a color"),
                 ));
             }
             (ValueKind::Colour { .. }, MaterialValue::Number(_)) => {
                 problems.push(Problem::new(
                     at,
-                    format!("`{name}` is a colour, not a number"),
+                    format!("`{name}` is a color, not a number"),
                 ));
             }
         }

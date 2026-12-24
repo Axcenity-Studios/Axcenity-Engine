@@ -77,11 +77,17 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 1
+VERSION = 3
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
 CARDS = ("Brows", "Lashes")
+#: Cards whose face shapes follow the skin round them smoothly
+#: (`smooth_binding`) rather than by the fitted binding: the brows, whose
+#: fitted binding bent them at up to 1.5 mm from the skin's move, which
+#: showed as kinks and a heavy bar in Sad, Worried and Fearful (Paul,
+#: 2026-12-24). Version 2.
+SMOOTH_CARDS = ("Brows",)
 
 #: The controls made from MakeHuman's units: control -> [(unit, weight)],
 #: the build's (`face.CONTROLS`) and more. `{side}` is left or right.
@@ -95,8 +101,18 @@ UNIT_CONTROLS = {
     "Chin_Raise": [("mouth-eversion", 1.0)],
     "Neck_Tense": [("neck-platysma", 1.0)],
 }
+#: The build's controls this step makes again from a share of the build's
+#: own units (`face_unit_control`) and a sculpted move (`SCULPTED`). The
+#: smile: MakeHuman's corner puller alone took each corner 10.7 mm up and
+#: only 5 mm out, to a point that turned straight up, with nothing in the
+#: cheek (Paul, 2026-12-24, circling Happy, Excited and Laughing); a third
+#: of it is kept and the rest is the corner drawn out, up and back with the
+#: lips round it, and the cheek bulging over a fold from the nose's wing
+#: (`smile`). Version 3.
+REMADE = {"Mouth_Smile_{Side}": 0.35}
 #: What the build made and this step keeps as it was.
-KEPT = [c for c in face.CONTROLS if not any(c == k.format(Side=s) for k in UNIT_CONTROLS for s in ("Left", "Right"))]
+KEPT = [c for c in face.CONTROLS
+        if not any(c == k.format(Side=s) for k in list(UNIT_CONTROLS) + list(REMADE) for s in ("Left", "Right"))]
 
 #: The controls made here and how much of each sculpted move they take:
 #: control -> [(move, amount)].
@@ -108,6 +124,7 @@ SCULPTED = {
     "Mouth_Left": [("mouth_side", 1.0)],
     "Mouth_Right": [("mouth_side", -1.0)],
     "Jaw_Forward": [("jaw_forward", 1.0)],
+    "Mouth_Smile_{Side}": [("smile", 1.0)],
 }
 #: The standard controls nothing here makes.
 UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
@@ -133,6 +150,19 @@ PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 MOUTH_SIDE, MOUTH_ACROSS, MOUTH_UPDOWN = 0.0055, 0.024, 0.016
 #: How far the jaw's skin goes forward.
 JAW_FORWARD = 0.0045
+#: The smiling corner's move (out, up, back) and the spread of it over the
+#: lips and the skin round them.
+SMILE_CORNER, SMILE_SPREAD = np.array([0.0015, 0.0028, -0.003]), 0.014
+#: The cheek over the fold from the nose's wing past the mouth's corner:
+#: its push out of the skin and up, how soon it starts beside the fold, and
+#: how far it reaches into the cheek.
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0024, 0.0016, 0.009, 0.018
+#: The upper lip thinning as it stretches: how far its edge on the teeth
+#: goes up and back toward its top (none at the top), and how tall it is.
+LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.004, -0.0015]), 0.014
+#: The lower lip's middle lifted over the lower teeth, so that a smile shows
+#: the upper ones (none at the lip's foot), and the lip's height.
+LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.0025, 0.0005]), 0.012
 
 RACES = face.RACES
 SIDES = (("left", "Left", 1.0), ("right", "Right", -1.0))
@@ -327,7 +357,7 @@ def sculpted(body, human, model):
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
-    corner = rest[np.linalg.norm(body.shapes["Mouth_Smile_Left"], axis=1).argmax()]
+    corner = rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", rest), axis=1).argmax()]
     middle = np.array([eye[0] + CHEEK_AT[0], eye[1] + CHEEK_AT[1], 0.0])
     across = np.linalg.norm((rest - middle)[:, :2], axis=1)
     facing = smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02)
@@ -360,6 +390,49 @@ def sculpted(body, human, model):
     together = np.exp(-(spread / BROWS_SPREAD) ** 2) * smooth(rest[:, 0] / 0.008)
     together *= smooth((rest[:, 1] - (eye[1] + 0.006)) / 0.006) * front
     out["brows_together"] = together[:, None] * BROWS_TOGETHER
+    # The smile: the corner out, up and back, the lips and the skin round
+    # it going with it less the farther they are (so the lips curve up to
+    # the corner instead of hooking at it), and the cheek beside the fold
+    # from the nose's wing to past the corner pushed out and up, which
+    # makes the fold.
+    spread = np.linalg.norm((rest - corner)[:, :2], axis=1)
+    near_corner = np.exp(-(spread / SMILE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02) * left
+    smile = near_corner[:, None] * SMILE_CORNER
+    wing = np.array([0.6 * corner[0], corner[1] + 0.024])
+    below = np.array([corner[0] + 0.009, corner[1] - 0.014])
+    along = below - wing
+    length = float(np.linalg.norm(along))
+    along /= length
+    out_of_line = np.array([along[1], -along[0]])
+    if out_of_line[0] < 0:
+        out_of_line = -out_of_line
+    offset = rest[:, :2] - wing
+    t = offset @ along / length
+    beside = offset @ out_of_line
+    fold = smooth(beside / FOLD_EDGE) * np.exp(-(np.maximum(beside - FOLD_EDGE, 0.0) / FOLD_REACH) ** 2)
+    fold *= smooth(t / 0.25) * smooth((1.0 - t) / 0.25 + 0.4)
+    fold *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
+    smile += fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0]))
+    # The upper lip thins as it stretches over the teeth: its edge goes up
+    # and back toward its top, which stays.
+    # From below the lips' seam (which dips under the corners at the
+    # middle), on the skin the jaw doesn't carry: the upper lip.
+    rise = (rest[:, 1] - (corner[1] - 0.003)) / LIP_HEIGHT
+    lip = smooth(rise / 0.1) * np.clip(1.0 - rise, 0.0, 1.0) * (1.0 - body.jaw) ** 2
+    # Half of it on each side at the middle (a smoothstep and its mirror
+    # sum to one), where `left` would give none.
+    lip *= smooth((abs(corner[0]) - rest[:, 0]) / 0.008) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
+    lip *= smooth(0.5 + rest[:, 0] / 0.012)
+    # The lower lip, on the skin the jaw carries, lifted toward the upper
+    # teeth's edges as the corners go up, so that it stays a shallow curve
+    # under them and doesn't bare the lower teeth.
+    drop = ((corner[1] + 0.001) - rest[:, 1]) / LOWER_HEIGHT
+    lower = smooth(drop / 0.1) * np.clip(1.0 - drop, 0.0, 1.0) * body.jaw ** 2
+    lower *= smooth((abs(corner[0]) - 0.004 - rest[:, 0]) / 0.01) * smooth((rest[:, 2] - (corner[2] - 0.004)) / 0.004)
+    lower *= smooth(0.5 + rest[:, 0] / 0.012)
+    smile += lip[:, None] * LIP_THIN
+    smile += lower[:, None] * LOWER_LIFT
+    out["smile"] = smile
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     return out
@@ -371,6 +444,10 @@ def make(body, human, model):
     shapes, own = {}, {}
     for control in KEPT:
         shapes[control] = body.shapes[control]
+    for control, share in REMADE.items():
+        for side, cap, _ in SIDES:
+            name = control.format(Side=cap)
+            shapes[name] = share * face_unit_control(human, name, body.rest)
     for control, terms in UNIT_CONTROLS.items():
         sides = SIDES if "{side}" in str(terms) else ((None, None, 1.0),)
         for side, cap, _ in sides:
@@ -467,6 +544,8 @@ def card_shapes(model, part, body, near, shares, shapes, own):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
     under, _ = nearest(body.rest, points)
+    if part in SMOOTH_CARDS:
+        near, shares = smooth_binding(body.rest, points)
     out = {}
     for control, moves in shapes.items():
         if control in KEPT:
@@ -474,7 +553,10 @@ def card_shapes(model, part, body, near, shares, shapes, own):
                 out[control] = theirs[control]
             continue
         made_here = own.get(control, np.zeros_like(moves))
-        made = carried(near, shares, moves - made_here) + made_here[under]
+        if part in SMOOTH_CARDS:
+            made = carried(near, shares, moves)
+        else:
+            made = carried(near, shares, moves - made_here) + made_here[under]
         if np.abs(made).max() > 1e-5:
             made[np.linalg.norm(made, axis=1) < 1e-6] = 0.0
             out[control] = made
@@ -498,6 +580,27 @@ def unpack(rows):
     for k, row in enumerate(rows):
         for i, (c, w) in enumerate(row):
             near[k, i], shares[k, i] = c, w
+    return near, shares
+
+
+def smooth_binding(points, queries, keep=12):
+    """Each query's `keep` nearest of `points`, with smooth shares (a
+    Gaussian as wide as half the farthest of them, summing to one): a
+    card carried by it moves as the skin round it does, with no step where
+    the nearest skin corner changes."""
+    near = np.zeros((len(queries), keep), dtype=np.int64)
+    shares = np.zeros((len(queries), keep))
+    lo, hi = queries.min(axis=0) - 0.03, queries.max(axis=0) + 0.03
+    around = np.nonzero(((points >= lo) & (points <= hi)).all(axis=1))[0]
+    for start in range(0, len(queries), 1024):
+        q = queries[start:start + 1024]
+        d = np.sqrt(((q[:, None, :] - points[around][None, :, :]) ** 2).sum(axis=2))
+        k = np.argsort(d, axis=1)[:, :keep]
+        dk = np.take_along_axis(d, k, axis=1)
+        width = np.maximum(dk[:, -1:] * 0.5, 1e-6)
+        w = np.exp(-(dk / width) ** 2)
+        near[start:start + 1024] = around[k]
+        shares[start:start + 1024] = w / w.sum(axis=1, keepdims=True)
     return near, shares
 
 
@@ -572,13 +675,14 @@ def main():
         parser.error("--data is needed (MPFB's data folder)")
     body = Body(model, data)
     human = MakeHuman(args.data, body.rest, data["scale"])
-    # The build's smile, read again here, must be the file's.
-    if "Mouth_Smile_Left" in body.shapes:
-        mine = face_unit_control(human, "Mouth_Smile_Left", body.rest)
-        miss = float(np.linalg.norm(mine - body.shapes["Mouth_Smile_Left"], axis=1).max())
+    # The build's frown, read again here, must be the file's (this step
+    # keeps it as the build made it).
+    if "Mouth_Frown_Left" in body.shapes:
+        mine = face_unit_control(human, "Mouth_Frown_Left", body.rest)
+        miss = float(np.linalg.norm(mine - body.shapes["Mouth_Frown_Left"], axis=1).max())
         if miss > MATCH:
-            raise SystemExit(f"MakeHuman's corners don't match the body's: the smile is {miss * 1000:.3f} mm off")
-        print(f"matched MakeHuman's corners: the build's smile within {miss * 1e6:.1f} micrometres")
+            raise SystemExit(f"MakeHuman's corners don't match the body's: the frown is {miss * 1000:.3f} mm off")
+        print(f"matched MakeHuman's corners: the build's frown within {miss * 1e6:.1f} micrometres")
     shapes, own = make(body, human, model)
     order = [c for c in standard_controls() + ["Mouth_Press", "Chin_Raise", "Neck_Tense"] if c in shapes]
     shapes = {c: shapes[c] for c in order}

@@ -17,6 +17,8 @@ const SIMPLEST: u64 = 2;
 /// corner triangles: flat, so both levels look the same.
 struct Grid {
     positions: Vec<[f32; 3]>,
+    /// Across the square, 0 to 1, for a cut-out's texture.
+    uvs: Vec<[f32; 2]>,
     indices: Vec<u32>,
     clusters: Arc<ClusterMesh>,
     /// A simpler copy, drawn in its place far away while clusters are off.
@@ -52,7 +54,7 @@ impl MeshSource for Quad {
 impl Grid {
     fn new() -> Self {
         let corner = |x: u32, y: u32| y * (SIDE + 1) + x;
-        let positions = (0..=SIDE)
+        let positions: Vec<[f32; 3]> = (0..=SIDE)
             .flat_map(|y| {
                 (0..=SIDE).map(move |x| {
                     [
@@ -139,8 +141,10 @@ impl Grid {
             levels: 2,
             vertex_count: (SIDE + 1) * (SIDE + 1),
         };
+        let uvs = positions.iter().map(|p| [p[0] + 0.5, 0.5 - p[1]]).collect();
         Self {
             positions,
+            uvs,
             indices,
             clusters: Arc::new(clusters),
             copy: None,
@@ -169,7 +173,7 @@ impl MeshSource for Grid {
         &NORMALS
     }
     fn uvs(&self) -> &[[f32; 2]] {
-        &[]
+        &self.uvs
     }
     fn indices(&self) -> &[u32] {
         &self.indices
@@ -474,4 +478,56 @@ fn a_far_item_draws_its_page_and_its_full_mesh_comes_once_a_cut_wants_it() {
     assert!(full_on_gpu(&renderer), "the full mesh went up");
     assert_eq!(stats.cluster_page_items, 0);
     assert_eq!((stats.clusters_drawn, stats.triangles), (4, FULL));
+}
+
+/// A cut-out (CA3) is drawn as clusters through its holes, by the camera
+/// and in the sun's shadow, with the same picture as its full mesh.
+#[test]
+fn a_clustered_cut_out_draws_and_casts_through_its_holes() {
+    let Some((device, queue)) = cluster_device() else {
+        eprintln!("skipped: no GPU here draws clusters");
+        return;
+    };
+    let grid = Arc::new(Grid::new());
+    let mut renderer = renderer((&device, &queue), 64, crate::AmbientOcclusion::Off);
+    // A checker of holes, four squares a side.
+    let holes = super::card_set::Made::shared(0xca3, 32, |x, y| {
+        let open = (x / 8 + y / 8) % 2 == 0;
+        [255, 255, 255, if open { 0 } else { 255 }]
+    });
+    let cut_out = Material {
+        base_color_texture: Some(holes),
+        alpha_cutoff: 0.5,
+        ..Material::default()
+    };
+    let mut list = list_of(vec![
+        DrawItem {
+            shape: Shape::Mesh(grid.clone()),
+            transform: Mat4::from_translation(Vec3::new(0.0, 0.0, -2.5)),
+            material: cut_out,
+            id: 1,
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        },
+        DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::new(5.0, 5.0, 0.1),
+                glam::Quat::IDENTITY,
+                Vec3::new(0.0, 0.0, -4.0),
+            ),
+            id: 2,
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        },
+    ]);
+    list.sun.direction = Vec3::new(0.3, 0.2, 1.0).normalize();
+    let (stats, clustered) = settled(&mut renderer, &list, true);
+    assert_eq!(stats.cluster_items, 1, "the camera draws its clusters");
+    assert!(stats.shadow_clusters_drawn > 0, "the sun's views cut it");
+    let (stats, plain) = settled(&mut renderer, &list, false);
+    assert_eq!(stats.cluster_items, 0);
+    assert_eq!(clustered, plain, "the same picture and shadow");
+    // The holes show the wall: neither all the card nor all the wall.
+    list.items[0].material.base_color_texture = None;
+    list.items[0].material.alpha_cutoff = 0.0;
+    let (_, whole) = settled(&mut renderer, &list, true);
+    assert_ne!(clustered, whole, "it's cut out");
 }

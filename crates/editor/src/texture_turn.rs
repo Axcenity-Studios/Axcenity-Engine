@@ -1,10 +1,11 @@
 //! The control for turning a texture (`TextureRotation` on a part, a
 //! MeshPart, a SurfaceAppearance or a terrain layer): a typed or dragged
-//! angle, and a button for each angle textures are most often turned to.
+//! angle, and a strip of the angles textures are most often turned to.
 
 use eframe::egui;
 
-use crate::widgets;
+use crate::theme;
+use axcenity_editor_kit::numeric;
 
 /// The angles, in degrees, the control has a button for.
 pub const PRESET_TURNS: [i32; 5] = [0, 45, 90, 180, 270];
@@ -18,46 +19,109 @@ pub fn preset_of(degrees: f64) -> Option<i32> {
         .find(|&preset| (turned - f64::from(preset)).abs() < 1e-6)
 }
 
-/// Draws `degrees` as an angle to type or drag, then the preset buttons
-/// (the one it's at shown picked). Returns true when the user changed it.
+/// Draws `degrees` as an angle to type or scrub, with a strip of the preset
+/// angles under it (the one it's at shown picked). Returns true when the
+/// user changed it.
 pub fn turn_control(ui: &mut egui::Ui, degrees: &mut f64) -> bool {
     turn_control_at(ui, degrees).0
 }
 
-/// [`turn_control`], also returning where each preset button was drawn.
+/// [`turn_control`], also returning where each preset was drawn.
 fn turn_control_at(ui: &mut egui::Ui, degrees: &mut f64) -> (bool, Vec<egui::Rect>) {
-    let mut changed = false;
-    let mut rects = Vec::new();
-    // Wraps when the value column is too narrow for both.
-    ui.horizontal_wrapped(|ui| {
-        changed |= ui
-            .add(
-                egui::DragValue::new(degrees)
-                    .speed(1.0)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed();
-        // One chip per preset, so a narrow column wraps them; the one it's
-        // at is shown picked.
-        let at = preset_of(*degrees);
-        for preset in PRESET_TURNS {
-            let picked = at == Some(preset);
-            let response = widgets::chip(ui, &format!("{preset}°"), picked);
-            rects.push(response.rect);
-            if response.clicked() && !picked {
-                *degrees = f64::from(preset);
-                changed = true;
-            }
+    ui.vertical(|ui| {
+        let spec = numeric::Scrub {
+            range: [0.0, 360.0],
+            unit: "°",
+            default: Some(0.0),
+            scale: numeric::Scale::Linear,
+        };
+        let scrub = numeric::scrub_with(ui, "turn", degrees, &spec);
+        let mut changed = scrub.changed();
+        // As wide as the box above it.
+        let (picked, rects) = preset_strip(ui, preset_of(*degrees), scrub.rect.width());
+        if let Some(preset) = picked {
+            *degrees = f64::from(preset);
+            changed = true;
         }
-    });
-    (changed, rects)
+        (changed, rects)
+    })
+    .inner
 }
+
+/// The presets as equal cells across `width` (inspector overhaul:
+/// one tidy strip, never wrapping), `at` shown picked. Returns the preset
+/// clicked, if any, and where each cell was drawn.
+fn preset_strip(ui: &mut egui::Ui, at: Option<i32>, width: f32) -> (Option<i32>, Vec<egui::Rect>) {
+    let palette = theme::palette(ui.ctx());
+    let (strip, _) = ui.allocate_exact_size(egui::vec2(width, STRIP_HEIGHT), egui::Sense::hover());
+    ui.painter().rect(
+        strip,
+        theme::radius::CONTROL,
+        palette.inset,
+        egui::Stroke::new(1.0, palette.border),
+        egui::StrokeKind::Inside,
+    );
+    let cells = PRESET_TURNS.len() as f32;
+    let each = (strip.width() - 2.0) / cells;
+    let font = egui::FontId::new(theme::type_scale::SMALL, theme::medium_family());
+    let mut clicked = None;
+    let mut rects = Vec::with_capacity(PRESET_TURNS.len());
+    for (index, preset) in PRESET_TURNS.into_iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(strip.left() + 1.0 + index as f32 * each, strip.top() + 1.0),
+            egui::vec2(each, strip.height() - 2.0),
+        );
+        let label = format!("{preset}°");
+        let response = ui.interact(
+            rect,
+            ui.id().with(("turn preset", preset)),
+            egui::Sense::click(),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::RadioButton,
+                true,
+                at == Some(preset),
+                &label,
+            )
+        });
+        let picked = at == Some(preset);
+        if picked {
+            ui.painter().rect_filled(
+                rect.shrink(1.0),
+                theme::radius::CONTROL,
+                palette.control_active,
+            );
+        } else if response.hovered() {
+            ui.painter()
+                .rect_filled(rect.shrink(1.0), theme::radius::CONTROL, palette.border);
+        }
+        let color = if picked || response.hovered() {
+            palette.text_strong
+        } else {
+            palette.text_weak
+        };
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font.clone(),
+            color,
+        );
+        if response.clicked() && !picked {
+            clicked = Some(preset);
+        }
+        rects.push(rect);
+    }
+    (clicked, rects)
+}
+
+/// How tall the preset strip is.
+const STRIP_HEIGHT: f32 = 22.0;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme;
 
     #[test]
     fn a_turn_is_its_preset_a_whole_turn_either_way() {
@@ -110,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn the_presets_wrap_to_fit_a_narrow_column() {
+    fn the_presets_share_one_strip_across_a_narrow_column() {
         let ctx = theme::test_context();
         let mut degrees = 0.0;
         let mut rects = Vec::new();
@@ -125,8 +189,9 @@ mod tests {
         assert_eq!(rects.len(), PRESET_TURNS.len());
         for rect in &rects {
             assert!(rect.right() <= room.right() + 0.5, "{rect:?} in {room:?}");
+            // One row, equal cells.
+            assert_eq!(rect.top(), rects[0].top());
+            assert!((rect.width() - rects[0].width()).abs() < 0.01);
         }
-        // They took more than one row.
-        assert!(rects.iter().any(|rect| rect.top() > rects[0].bottom()));
     }
 }

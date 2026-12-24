@@ -1,0 +1,5 @@
+---
+date: 2026-12-24
+by: Claude
+---
+- **Settings window polish and US spelling** (`editor` `app/settings.rs`, `app/settings/*`, `app/engine.rs`, `app/asset_libraries.rs`): from Paul's review of all sixteen pages. Numbers are the inspectors' scrub bar (`settings::scrub_row`); Viewport overlays in two columns; Shortcuts groups fold; External tools stops repeating its section names and says Not found; Asset libraries' empty state; This project's links as a 2×2 grid; Security's add buttons outlined; the Engine page explains itself without a source folder. No page stretches the window past its top bar any more (the AI assistant's Context hint did, by 200 points; German External tools by 48): hints wrap, path boxes leave room for their button, and a test draws every page in all 12 languages. Every ▸ in interface text is › (the font has no ▸), and about 290 interface strings use US spelling, their translations carried over in `assets/locales/changes/us-spelling.json`; code names, file names, saved keys and Luau enum names (`Enum.PlaybackState.Cancelled`) are unchanged, and so is "moulding", which `Sketch:AddMoulding` names. `docs/editor/shell.md`.

@@ -10,7 +10,7 @@ python3 assets/terrain/textures/bake.py --fetch <empty download folder> [name ..
 
 Each set has three 1024 × 1024 JPEG maps:
 
-- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats.
+- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats. Dune Sand's is also shaded by its own fine relief, darker in the ripples' hollows (`TROUGHS`), so close up they read crisp; far off the mipmaps average it away.
 - `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`), so a layer's `NormalMapDirectX` is off.
 - `<name>_height_rough_ao.jpg`: one packed map, height (`disp`) in red, roughness (`rough`) in green, ambient occlusion (`ao`) in blue. A layer reads it as its `HeightMap` (red), `RoughnessMap` (`RoughnessChannel` Green) and `AmbientOcclusionMap` (`AmbientOcclusionChannel` Blue).
 

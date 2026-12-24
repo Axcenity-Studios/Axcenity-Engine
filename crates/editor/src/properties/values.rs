@@ -218,6 +218,196 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         }
         (ClassName::DepthOfFieldEffect, "BladeRotation") => rule([0.0, 360.0], "°", Linear),
         (ClassName::Clouds, "Speed") => rule([0.0, 500.0], "units/s", Log),
+        // A Weathering: shares from 0 to 1, and how high damp climbs.
+        (ClassName::Weathering, "Age" | "Moss" | "Damp" | "Rust" | "PeelingPaint" | "Grime") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::Weathering, "DampHeight") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::OutlineEffect, "Thickness") => rule([0.0, 10.0], "px", Linear),
+        // A Season's time of year and the plants' look, 0 to 1.
+        (
+            ClassName::Season,
+            "Progress" | "Strength" | "LeafColor" | "LeafFall" | "Dryness" | "Freshness"
+            | "LeafLitter" | "LitterFreshness" | "FallingLeaves",
+        ) => rule([0.0, 1.0], "", Linear),
+        // A Climate: days, degrees Celsius, snow in lengths and shares.
+        (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
+        (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
+        (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
+        (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
+        (ClassName::Climate, "SleetBand") => rule([0.0, 5.0], "°C", Linear),
+        (ClassName::Climate, "LeafTurnTemperature") => rule([-10.0, 30.0], "°C", Linear),
+        (ClassName::Climate, "Temperature") => rule([-40.0, 50.0], "°C", Linear),
+        (ClassName::Climate, "BudBurstWarmth") => rule([0.0, 200.0], "°C·days", Log),
+        (ClassName::Climate, "LapseRate") => rule([0.0, 2.0], "°C", Linear),
+        (ClassName::Climate, "MaxSnowDepth" | "SnowDepth" | "CanopySnowDepth") => ScrubRule {
+            length: true,
+            ..rule([0.0, 2.0], "", Linear)
+        },
+        (ClassName::Climate, "MeltRate") => rule([0.0, 0.1], "", Log),
+        (ClassName::Climate, "SunMelt") => rule([0.0, 5.0], "×", Linear),
+        (
+            ClassName::Climate,
+            "SnowfallRate" | "StormVariance" | "CanopyMelt" | "DryingRate" | "LeafTurnRate"
+            | "LeafFallRate" | "LitterDecay" | "SeasonProgress" | "LeafColor" | "LeafFall"
+            | "LeafLitter",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::ClimateSeason, "Length") => rule([0.0, 365.0], "", Log),
+        (ClassName::ClimateSeason, "PrecipitationChance") => rule([0.0, 1.0], "", Linear),
+        // A lamp: how bright, how far and how wide.
+        (class, "Brightness") if class.is_light() => rule([0.0, 10.0], "", Linear),
+        (class, "Lumens") if class.is_light() => rule([0.0, 100_000.0], "lm", Log),
+        (class, "Range") if class.is_light() => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::SpotLight, "Angle") => rule([0.0, 180.0], "°", Linear),
+        (ClassName::RectLight, "Width" | "Height") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (class, "ShadowStart" | "SourceRadius") if class.is_light() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::Sound, "TimePosition") => rule([0.0, 3_600.0], "s", Log),
+        // The world's pull, its decal cap, and how far parts blend into
+        // the ground.
+        (ClassName::Workspace, "Gravity") => rule([0.0, 1_000.0], "units/s²", Log),
+        (ClassName::Workspace, "MaxSpawnedDecals") => rule([0.0, 10_000.0], "", Log),
+        (class, "TerrainBlend") if class.is_base_part() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        // The SoundService's volumes, 0 to 1.
+        (
+            ClassName::SoundService,
+            "FootstepVolume" | "WeatherVolume" | "RainVolume" | "SnowVolume" | "ThunderVolume"
+            | "WindVolume",
+        ) => rule([0.0, 1.0], "", Linear),
+        // A probe's spacing and the band it fades in over.
+        (ClassName::LightProbeVolume | ClassName::ReflectionProbe, "Spacing" | "BlendDistance") => {
+            ScrubRule {
+                length: true,
+                ..rule([0.0, 100.0], "", Log)
+            }
+        }
+        (ClassName::GearConstraint, "Ratio") => rule([-10.0, 10.0], "", Linear),
+        // The lens effects' last plain numbers.
+        (ClassName::VignetteEffect, "Size") => rule([0.0, 1.0], "", Linear),
+        (ClassName::FilmGrainEffect, "Size") => rule([0.0, 8.0], "px", Linear),
+        (ClassName::MotionBlurEffect, "CameraBlur") => rule([0.0, 1.0], "", Linear),
+        (ClassName::SunRaysEffect, "Spread") | (ClassName::LensFlareEffect, "Dirt") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        // Water: how high it floods, how far down shows, its waves and
+        // swell in lengths and degrees, and what floats in it.
+        (ClassName::Terrain, "WaterLevel") => ScrubRule {
+            length: true,
+            ..rule([-1_000.0, 1_000.0], "", Linear)
+        },
+        (
+            ClassName::Terrain | ClassName::WaterVolume,
+            "WaterClarity" | "WaveHeight" | "WaveLength" | "SwellHeight" | "SwellLength",
+        ) => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::Terrain | ClassName::WaterVolume, "WaveSpeed") => rule([0.0, 4.0], "", Linear),
+        (ClassName::Terrain | ClassName::WaterVolume, "WaveDirection" | "SwellDirection") => {
+            rule([0.0, 360.0], "°", Linear)
+        }
+        (ClassName::Terrain | ClassName::WaterVolume, "WaveVariation") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::Terrain | ClassName::WaterVolume, "FluidDensity") => rule([0.0, 10.0], "", Log),
+        (ClassName::Terrain | ClassName::WaterVolume, "FluidDrag" | "FluidAngularDrag") => {
+            rule([0.0, 20.0], "", Log)
+        }
+        (ClassName::WaterVolume, "Priority") => rule([-10.0, 10.0], "", Linear),
+        // An emitter: how many a second, how long, how fast and how wide,
+        // and its particles' turn, spin and flipbook.
+        (ClassName::ParticleEmitter, "Rate") => rule([0.0, 1_000.0], "/s", Log),
+        (ClassName::ParticleEmitter, "EmitCount") => rule([0.0, 1_000.0], "", Log),
+        (ClassName::ParticleEmitter, "Lifetime" | "Duration") => rule([0.0, 60.0], "s", Log),
+        (ClassName::ParticleEmitter, "Speed") => rule([0.0, 500.0], "units/s", Log),
+        (ClassName::ParticleEmitter, "SpreadAngle") => rule([0.0, 180.0], "°", Linear),
+        (ClassName::ParticleEmitter, "VelocityInheritance" | "Bounce" | "LifetimeLoss") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::ParticleEmitter, "Drag") => rule([0.0, 20.0], "", Log),
+        (ClassName::ParticleEmitter, "Size" | "SizeEnd") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (ClassName::ParticleEmitter, "Rotation") => rule([-180.0, 180.0], "°", Linear),
+        (ClassName::ParticleEmitter, "RotSpeed") => rule([-720.0, 720.0], "°/s", Linear),
+        (ClassName::ParticleEmitter, "FlipbookFramerate") => rule([0.0, 60.0], "fps", Linear),
+        (ClassName::ParticleEmitter, "LightEmission" | "LightInfluence") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::ParticleEmitter, "Brightness") => rule([0.0, 10.0], "", Linear),
+        // A joint's lengths, angles, speeds and strengths, and how the game
+        // draws it; what breaks it (0 never).
+        (
+            ClassName::RopeConstraint | ClassName::RodConstraint | ClassName::SpringConstraint,
+            "Length" | "FreeLength" | "WinchTarget",
+        ) => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        (ClassName::BallSocketConstraint, "UpperAngle") => rule([0.0, 180.0], "°", Linear),
+        (
+            ClassName::BallSocketConstraint,
+            "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",
+        ) => rule([0.0, 180.0], "°", Linear),
+        (class, "TargetAngle") if class.is_joint() => rule([-180.0, 180.0], "°", Linear),
+        (class, "TargetPosition") if class.is_joint() => ScrubRule {
+            length: true,
+            ..rule([-50.0, 50.0], "", Linear)
+        },
+        (class, "Velocity" | "Speed" | "WinchSpeed") if class.is_joint() => {
+            rule([0.0, 100.0], "units/s", Log)
+        }
+        (class, "AngularVelocity" | "AngularSpeed") if class.is_joint() => {
+            rule([0.0, 50.0], "rad/s", Log)
+        }
+        (
+            class,
+            "MotorMaxForce" | "ServoMaxForce" | "MotorMaxTorque" | "ServoMaxTorque" | "WinchForce"
+            | "Stiffness" | "Damping" | "Friction" | "AngularStiffness" | "AngularDamping"
+            | "AngularFriction" | "BreakForce" | "BreakTorque",
+        ) if class.is_joint() || class == ClassName::WeldConstraint => {
+            rule([0.0, 1_000_000.0], "", Log)
+        }
+        (ClassName::SpringConstraint, "Coils") => rule([0.0, 32.0], "", Linear),
+        (class, "Radius" | "Thickness") if class.is_joint() => ScrubRule {
+            length: true,
+            ..rule([0.0, 10.0], "", Log)
+        },
+        // A spawn point's shield, in seconds.
+        (ClassName::SpawnLocation, "Duration") => rule([0.0, 60.0], "s", Log),
+        // Health: how much, how fast it comes back, how hard falls hurt
+        // and how far its bar shows.
+        (ClassName::Health, "MaxHealth" | "Health") => rule([0.0, 1_000.0], "", Log),
+        (ClassName::Health, "RegenRate") => rule([0.0, 100.0], "/s", Log),
+        (ClassName::Health, "RegenDelay") => rule([0.0, 60.0], "s", Log),
+        (ClassName::Health, "FallDamageThreshold") => rule([0.0, 500.0], "units/s", Log),
+        (ClassName::Health, "FallDamageScale") => rule([0.0, 10.0], "", Linear),
+        (ClassName::Health, "HealthDisplayDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 1_000.0], "", Log)
+        },
+        // A prompt's hold and reach.
+        (ClassName::ProximityPrompt, "HoldDuration") => rule([0.0, 10.0], "s", Log),
+        (ClassName::ProximityPrompt, "MaxActivationDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
         _ => return None,
     })
 }
@@ -242,7 +432,79 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
             label: "Change EV Range",
             rule: rule([-8.0, 8.0], "EV", Linear),
         },
+        // A ClimateSeason's daily low and high, its storms' and dry
+        // spells' shortest and longest, and its storms' strength.
+        (ClassName::ClimateSeason, "MinTemperature") => RangePair {
+            high: "MaxTemperature",
+            label: "Change Temperature",
+            rule: rule([-30.0, 45.0], "°C", Linear),
+        },
+        (ClassName::ClimateSeason, "StormMinHours") => RangePair {
+            high: "StormMaxHours",
+            label: "Change Storm Length",
+            rule: rule([0.0, 72.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "DrySpellMinHours") => RangePair {
+            high: "DrySpellMaxHours",
+            label: "Change Dry Spell",
+            rule: rule([0.0, 240.0], "h", Log),
+        },
+        (ClassName::ClimateSeason, "IntensityMin") => RangePair {
+            high: "IntensityMax",
+            label: "Change Storm Strength",
+            rule: rule([0.0, 1.0], "", Linear),
+        },
         // Where distance fog begins and where it hides everything.
+        // How near the world streams in for sure, and how far it aims to.
+        (ClassName::Workspace, "StreamingMinRadius") => RangePair {
+            high: "StreamingTargetRadius",
+            label: "Change Streaming Radius",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 100_000.0], "", Log)
+            },
+        },
+        // Where a placed sound starts to fade and where it's silent.
+        (ClassName::Sound, "RollOffMinDistance") => RangePair {
+            high: "RollOffMaxDistance",
+            label: "Change Fade Distance",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 10_000.0], "", Log)
+            },
+        },
+        // How far a joint may turn or slide each way while its limits are
+        // on, a ball socket's twist, and a spring's shortest and longest.
+        (ClassName::HingeConstraint | ClassName::CylindricalConstraint, "LowerAngle") => {
+            RangePair {
+                high: "UpperAngle",
+                label: "Change Angle Limits",
+                rule: rule([-180.0, 180.0], "°", Linear),
+            }
+        }
+        (ClassName::BallSocketConstraint, "TwistLowerAngle") => RangePair {
+            high: "TwistUpperAngle",
+            label: "Change Twist Limits",
+            rule: rule([-180.0, 180.0], "°", Linear),
+        },
+        (ClassName::PrismaticConstraint | ClassName::CylindricalConstraint, "LowerLimit") => {
+            RangePair {
+                high: "UpperLimit",
+                label: "Change Slide Limits",
+                rule: ScrubRule {
+                    length: true,
+                    ..rule([-50.0, 50.0], "", Linear)
+                },
+            }
+        }
+        (ClassName::SpringConstraint, "MinLength") => RangePair {
+            high: "MaxLength",
+            label: "Change Length Limits",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 1_000.0], "", Log)
+            },
+        },
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
             high: if class == ClassName::Lighting {
                 "FogEnd"
@@ -264,9 +526,112 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
 pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
     matches!(
         (class, name),
-        (ClassName::Lighting, "MaxExposure" | "FogEnd") | (ClassName::FogEffect, "End")
+        (ClassName::Lighting, "MaxExposure" | "FogEnd")
+            | (ClassName::FogEffect, "End")
+            | (
+                ClassName::ClimateSeason,
+                "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
+            )
+            | (ClassName::Sound, "RollOffMaxDistance")
+            | (ClassName::Workspace, "StreamingTargetRadius")
+            | (
+                ClassName::HingeConstraint | ClassName::CylindricalConstraint,
+                "UpperAngle"
+            )
+            | (ClassName::BallSocketConstraint, "TwistUpperAngle")
+            | (
+                ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
+                "UpperLimit"
+            )
+            | (ClassName::SpringConstraint, "MaxLength")
+            | (
+                ClassName::ParticleEmitter,
+                "SizeEnd" | "ColorEnd" | "TransparencyEnd"
+            )
     )
 }
+
+/// The end value a ParticleEmitter's `start` blends to over each
+/// particle's life, drawn beside it on one row (inspector overhaul).
+pub(super) fn life_end(class: ClassName, start: &str) -> Option<&'static str> {
+    if class != ClassName::ParticleEmitter {
+        return None;
+    }
+    Some(match start {
+        "Size" => "SizeEnd",
+        "Color" => "ColorEnd",
+        "Transparency" => "TransparencyEnd",
+        _ => return None,
+    })
+}
+
+/// A start and end pair's row: the start's box, an arrow, then the end's
+/// box, each half the row; the edit for whichever changed.
+pub(super) fn life_row(
+    ui: &mut egui::Ui,
+    class: ClassName,
+    names: [&'static str; 2],
+    values: [Value; 2],
+) -> Option<Edit> {
+    let room = numeric::row_room(ui);
+    let height = ui.spacing().interact_size.y;
+    let each = ((room - LIFE_ARROW - 2.0 * AXIS_GAP) / 2.0)
+        .floor()
+        .max(MIN_AXIS_WIDTH);
+    let mut edit = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = AXIS_GAP;
+        for (index, (name, value)) in names.into_iter().zip(values).enumerate() {
+            if index == 1 {
+                ui.add_sized(
+                    [LIFE_ARROW, height],
+                    egui::Label::new(egui::RichText::new(crate::theme::icons::ARROW_RIGHT).weak()),
+                )
+                .tip(tr("At birth, then by the end of each particle's life"));
+            }
+            ui.allocate_ui_with_layout(
+                egui::vec2(each, height),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let mut clip = ui.clip_rect();
+                    clip.max.x = clip.max.x.min(ui.max_rect().right());
+                    ui.set_clip_rect(clip);
+                    ui.set_max_width(each);
+                    ui.spacing_mut().interact_size.x = each;
+                    let made = match value {
+                        Value::Number(number) => {
+                            let rule = scrub_rule(class, name).unwrap_or(rule(
+                                [0.0, 1.0],
+                                "",
+                                numeric::Scale::Linear,
+                            ));
+                            scrub_row(ui, name, number, &rule).map(Value::Number)
+                        }
+                        Value::Color3(color) => {
+                            let byte =
+                                |channel: f32| (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+                            let mut bytes = [color.r, color.g, color.b].map(byte);
+                            crate::color_palette::edit_srgb(ui, &mut bytes)
+                                .changed()
+                                .then(|| {
+                                    let [r, g, b] = bytes.map(|channel| f32::from(channel) / 255.0);
+                                    Value::Color3(Color3::new(r, g, b))
+                                })
+                        }
+                        _ => None,
+                    };
+                    if let Some(value) = made {
+                        edit = Some(Edit::Property(name, value));
+                    }
+                },
+            );
+        }
+    });
+    edit
+}
+
+/// The arrow's width between a start and end pair's boxes.
+const LIFE_ARROW: f32 = 12.0;
 
 /// How many units one of the unit lengths are shown in is, and the word
 /// a box shows for it ("units", "m", "ft").
@@ -501,6 +866,29 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 .suffix("°")
                 .max_decimals(1);
             math_box(ui, 0, drag, current).then_some(Value::Number(number))
+        }
+        // Limited at both ends: a scrub box (by orders of size over a wide
+        // range from 0, such as a design width of 1 to 10,000).
+        Value::Number(mut number)
+            if !length
+                && let Some((_, range)) = number_limits(name)
+                && range.end().is_finite() =>
+        {
+            let (low, high) = (*range.start(), *range.end());
+            let scale = if low >= 0.0 && high - low > 100.0 {
+                numeric::Scale::Log
+            } else {
+                numeric::Scale::Linear
+            };
+            let spec = numeric::Scrub {
+                range: [low as f32, high as f32],
+                unit: "",
+                default: None,
+                scale,
+            };
+            numeric::scrub_with(ui, name, &mut number, &spec)
+                .changed()
+                .then_some(Value::Number(number))
         }
         Value::Number(mut number) => {
             let current = number;

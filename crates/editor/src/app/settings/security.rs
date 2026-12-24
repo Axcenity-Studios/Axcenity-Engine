@@ -688,7 +688,7 @@ fn policy_sections(
         );
         let name = state.new_event.trim().to_owned();
         if ui
-            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add event")))
+            .add_enabled(!name.is_empty(), add_button(ui, tr("Add event")))
             .clicked()
         {
             match shield::args_from_words(&state.new_event_args, &[]) {
@@ -735,7 +735,7 @@ fn policy_sections(
         state.new_currency_limits.max_gain_per_minute = (rate > 0.0).then_some(rate);
         let name = state.new_currency.trim().to_owned();
         if ui
-            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add currency")))
+            .add_enabled(!name.is_empty(), add_button(ui, tr("Add currency")))
             .clicked()
         {
             change = Some(Change::Currency {
@@ -834,7 +834,7 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
                 "The risk score; 0 doesn't count it. With flags, both must be reached.",
             ));
         step.score = (score > 0.0).then_some(score);
-        if ui.button(tr("Add step")).clicked() {
+        if ui.add(add_button(ui, tr("Add step"))).clicked() {
             added = Some(step.clone());
         }
     });
@@ -1010,9 +1010,11 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
             .hint_text("RW…")
             .desired_width(ui.available_width()),
     );
-    let check = ui.button(tr("Check rule bundle…")).tip(tr(
-        "Reads a .shield-rules.json and its .minisig beside it. Nothing here is changed.",
-    ));
+    let check = ui
+        .add(file_button(ui, icons::SEAL_CHECK, tr("Check rule bundle…")))
+        .tip(tr(
+            "Reads a .shield-rules.json and its .minisig beside it. Nothing here is changed.",
+        ));
     if check.clicked()
         && let Some(path) = rfd::FileDialog::new()
             .set_title("Check a Shield rule bundle")
@@ -1091,10 +1093,16 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
             ),
         ),
     }
-    let open = ui.button(tr("Open evidence file…")).tip(tr(
-        "Read a session's shield-*.jsonl, or a server's .shield-export.json, newest events \
+    let open = ui
+        .add(file_button(
+            ui,
+            icons::FOLDER_OPEN,
+            tr("Open evidence file…"),
+        ))
+        .tip(tr(
+            "Read a session's shield-*.jsonl, or a server's .shield-export.json, newest events \
          last. Nothing in it is changed.",
-    ));
+        ));
     if open.clicked()
         && let Some(path) = rfd::FileDialog::new()
             .set_title("Open a Shield evidence file or export")
@@ -1175,6 +1183,19 @@ fn event_list(ui: &mut egui::Ui, id: &str, events: &[SecurityEvent]) {
                 ));
             }
         });
+}
+
+/// The outlined button that adds a row (a step, an event, a currency), as
+/// the page's other actions are drawn, so it reads as one.
+fn add_button(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
+    let palette = theme::palette(ui.ctx());
+    widgets::button(widgets::Role::Secondary, Some(icons::PLUS), label, &palette)
+}
+
+/// The outlined button that opens a file to read (a rule bundle, evidence).
+fn file_button(ui: &egui::Ui, icon: &str, label: &str) -> egui::Button<'static> {
+    let palette = theme::palette(ui.ctx());
+    widgets::button(widgets::Role::Secondary, Some(icon), label, &palette)
 }
 
 #[cfg(test)]

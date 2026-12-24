@@ -1228,6 +1228,38 @@ fn the_human_bases_eyes_are_wet_with_no_film_over_the_iris() {
     }
 }
 
+/// The polo shirt's hem (`assets/characters/human/garment_edges.py`) has
+/// no ledge facing the sky: its band's top edge faced straight up where
+/// the cloth round it faces out, and the engine lit it as a white line
+/// along the hem (Paul, 2026-12-23). No corner in the bottom tenth of the
+/// shirt faces straight up now (69 did; the model's fit leans the rest a
+/// little).
+#[test]
+fn the_polo_shirts_hem_has_no_ledge_facing_the_sky() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/characters/human/wardrobe/polo-t-shirt/PoloTShirt.glb");
+    let bytes = std::fs::read(file).unwrap();
+    let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &[Pick::Whole]).unwrap();
+    let primitive = &models[0].primitives[0];
+    let (low, high) = primitive
+        .positions
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(low, high), p| {
+            (low.min(p[1]), high.max(p[1]))
+        });
+    let hem = low + (high - low) * 0.1;
+    let facing_up = primitive
+        .positions
+        .iter()
+        .zip(&primitive.normals)
+        .filter(|(p, n)| p[1] < hem && n[1] > 0.9)
+        .count();
+    assert_eq!(facing_up, 0);
+}
+
 #[test]
 fn in_physical_light_units_lamps_shine_by_lumens_and_the_sun_by_its_lux() {
     use axcenity_core::photometry::brightness_for_lumens;

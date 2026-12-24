@@ -223,11 +223,18 @@ pub fn show(
                     .as_ref()
                     .map_or(0.0, |class| class.size().x + ui.spacing().item_spacing.x);
                 let name_room = ui.available_width() - class_width;
+                // A name that is its class reads as words
+                // (ChromaticAberrationEffect: "Chromatic Aberration Effect").
+                let title = if class.is_none() {
+                    axcenity_editor_kit::label_text::humanize(instance.name(), "")
+                } else {
+                    instance.name().to_owned()
+                };
                 ui.scope(|ui| {
                     ui.set_max_width(name_room.max(24.0));
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(instance.name())
+                            egui::RichText::new(title)
                                 .family(theme::heading_family())
                                 .color(palette.text_strong),
                         )
@@ -406,7 +413,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::TREE, tr("Edit in Tree Studio")))
                     .tip(
-                        tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it."),
+                        tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their color, with a live preview. Every tree of this kind changes with it."),
                     )
                     .clicked()
             {
@@ -576,6 +583,15 @@ pub fn show(
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
                         }
+                        // An emitter's size, color or transparency at birth
+                        // and by the end of each life, on one row.
+                        start @ (Value::Number(_) | Value::Color3(_))
+                            if let Some(end) = values::life_end(instance.class(), name) =>
+                        {
+                            let end_value =
+                                instance.property(end).cloned().unwrap_or(start.clone());
+                            values::life_row(ui, instance.class(), [name, end], [start, end_value])
+                        }
                         // Two ends as one range row (EV Range, a fog's
                         // distance); the high end has no row of its own.
                         Value::Number(low)
@@ -600,6 +616,17 @@ pub fn show(
                         {
                             values::scrub_row(ui, name, number, &rule)
                                 .map(|number| Edit::Property(name, Value::Number(number)))
+                        }
+                        // A probe's bake: which file it was saved to, and the
+                        // button that bakes every probe (Bake Probes).
+                        Value::String(bake)
+                            if name == "Bake"
+                                && matches!(
+                                    instance.class(),
+                                    ClassName::LightProbeVolume | ClassName::ReflectionProbe
+                                ) =>
+                        {
+                            probe_bake_row(ui, &bake, playing)
                         }
                         // The weather's painted indoor and outdoor cells: made
                         // with the paint tool (Weather tool panel), so only
@@ -653,7 +680,7 @@ pub fn show(
                     if !filtering {
                         group
                             .properties
-                            .retain(|(name, _)| !groups::hidden_by(instance, name));
+                            .retain(|(name, _)| !groups::hidden_by(world, instance, name));
                     }
                     if group.title == ADVANCED {
                         advanced.extend(group.properties);
@@ -675,11 +702,14 @@ pub fn show(
                         })
                         .count();
                     section_with_header(ui, title, open, preset_header(instance), |ui| {
-                        crate::responsive::form(ui, title, |ui| {
-                            for (name, value) in common {
-                                row(ui, title, name, value);
-                            }
-                        });
+                        // A section of only rare settings is just its fold.
+                        if !common.is_empty() {
+                            crate::responsive::form(ui, title, |ui| {
+                                for (name, value) in common {
+                                    row(ui, title, name, value);
+                                }
+                            });
+                        }
                         if !rare.is_empty() {
                             advanced_fold(ui, title, rare.len(), changed, open, |ui| {
                                 for (name, value) in rare {
@@ -1143,6 +1173,38 @@ fn section_titled(
         .show(ui, |ui| crate::responsive::form(ui, title, rows));
 }
 
+/// A probe's Bake row: the file its bake was saved to (or that it has
+/// none yet), and a button that bakes every probe in the world, as Bake
+/// Probes on the ribbon does. Not during Play.
+fn probe_bake_row(ui: &mut egui::Ui, bake: &str, playing: bool) -> Option<Edit> {
+    let mut edit = None;
+    ui.vertical(|ui| {
+        let file = std::path::Path::new(bake)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(bake);
+        if bake.is_empty() {
+            ui.weak(tr("Not baked yet"));
+        } else {
+            ui.label(file).tip(bake);
+        }
+        if ui
+            .add_enabled(
+                !playing,
+                egui::Button::new(theme::with_icon(icons::PACKAGE, tr("Bake Probes"))),
+            )
+            .tip(tr(
+                "Bake every light probe volume and reflection probe in the world, as Bake \
+                 Probes on the ribbon does.",
+            ))
+            .clicked()
+        {
+            edit = Some(Edit::BakeProbes);
+        }
+    });
+    edit
+}
+
 /// The icon a section titled `title` has in its header.
 fn section_icon(title: &str) -> &'static str {
     match title {
@@ -1162,15 +1224,54 @@ fn section_icon(title: &str) -> &'static str {
         "Time of Day" => icons::CLOCK,
         "Sky" => icons::CLOUD_SUN,
         "Fog" => icons::CLOUD_FOG,
-        "Atmosphere" => icons::WIND,
+        "Atmosphere" => icons::SUN_HORIZON,
         "Clouds" => icons::CLOUD,
         "Weather" => icons::CLOUD_RAIN,
         "Outlines" => icons::PEN_NIB,
+        "Wind" => icons::WIND,
+        "Decals" => icons::STICKER,
+        "Streaming" => icons::BROADCAST,
+        "Pivot" => icons::CROSSHAIR,
+        "Acoustics" => icons::SPEAKER_HIGH,
+        "Footsteps" => icons::FOOTPRINTS,
+        "Weather Sounds" => icons::CLOUD_RAIN,
+        "Probe" => icons::LIGHTBULB_FILAMENT,
+        "Gear" => icons::GEAR_SIX,
+        "Height Fog" => icons::CLOUD_FOG,
+        "Snow" => icons::SNOWFLAKE,
+        "Weathering" => icons::PAINT_ROLLER,
+        "Season" | "Season Weather" => icons::CALENDAR,
+        "Foliage" | "Leaves" => icons::LEAF,
+        "Climate" => icons::GLOBE_HEMISPHERE_WEST,
+        "Drives" => icons::FLOW_ARROW,
+        "Temperature" => icons::THERMOMETER,
+        "Snow and Melt" => icons::CLOUD_SNOW,
+        "Now" => icons::PULSE,
+        "Other" => icons::LIST_DASHES,
         "Color Correction" => icons::SWATCHES,
         "Lens" => icons::APERTURE,
         "Graphics Volume" => icons::BOUNDING_BOX,
         "Weather Volume" => icons::UMBRELLA,
         "Water" => icons::WAVES,
+        "Waves" | "Swell" => icons::WAVE_SINE,
+        "Floating" => icons::LIFEBUOY,
+        "Emitter" => icons::SPARKLE,
+        "Particles" => icons::CIRCLES_THREE,
+        "Forces" => icons::WIND,
+        "Collisions" => icons::ARROW_ARC_RIGHT,
+        "Flipbook" => icons::FILM_STRIP,
+        "Glow" => icons::SUN_DIM,
+        "Joint" => icons::LINK,
+        "Limits" => icons::ARROWS_IN_LINE_HORIZONTAL,
+        "Motor" | "Slide Motor" | "Turn Motor" => icons::ENGINE,
+        "Muscle" => icons::HAND_GRABBING,
+        "Spring" => icons::SPIRAL,
+        "Winch" => icons::ANCHOR,
+        "Display" => icons::EYE,
+        "Spawn" => icons::FLAG,
+        "Health" => icons::HEART,
+        "Fall Damage" => icons::ARROW_FAT_LINES_DOWN,
+        "Prompt" => icons::HAND_TAP,
         "Effect" => icons::APERTURE,
         "Post-processing" => icons::SPARKLE,
         "Exposure" => icons::APERTURE,

@@ -198,6 +198,22 @@ impl Layout {
         self.switched = preset != Preset::Scripting;
     }
 
+    /// Whether the panels are still where `preset` puts them: the same tabs
+    /// in the same docked areas, however the areas were resized, with no
+    /// panel floated. Script and plugin tabs and the welcome page don't
+    /// count, since switching keeps them.
+    pub fn is_preset(&self, preset: Preset) -> bool {
+        self.windows.is_empty() && arrangement(&self.dock) == arrangement(&preset.dock())
+    }
+
+    /// [`is_preset`](Self::is_preset) for a layout saved with
+    /// [`to_text`](Layout::to_text).
+    pub fn is_saved(&self, text: &str) -> bool {
+        let saved = Layout::from_text(text);
+        self.windows.len() == saved.windows.len()
+            && arrangement(&self.dock) == arrangement(&saved.dock)
+    }
+
     /// Switches to a layout saved with [`to_text`](Layout::to_text).
     pub fn use_saved(&mut self, text: &str) {
         let saved = Layout::from_text(text);
@@ -222,6 +238,21 @@ impl Layout {
         // New ids for the dock areas, so none keeps the old one's state.
         self.dock_generation += 1;
     }
+}
+
+/// The panels of each docked area, in order: what makes two layouts the
+/// same to look at, whatever the areas' sizes and which tab is in front.
+fn arrangement(dock: &DockState<Pane>) -> Vec<Vec<Pane>> {
+    dock.iter_leaves()
+        .map(|(_, leaf)| {
+            leaf.tabs
+                .iter()
+                .copied()
+                .filter(|pane| !matches!(pane, Pane::Script(_) | Pane::Plugin(_) | Pane::Welcome))
+                .collect::<Vec<_>>()
+        })
+        .filter(|tabs| !tabs.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
@@ -286,6 +317,39 @@ mod tests {
             Some(Pane::Script(7)),
             "in front for Scripting"
         );
+    }
+
+    /// View › Layout and Settings tick the layout in use: the preset last
+    /// switched to while its panels stay put, open scripts or not, and none
+    /// once a panel is closed.
+    #[test]
+    fn the_layout_in_use_is_known_until_a_panel_moves() {
+        let layout = Layout::default();
+        let using = |layout: &Layout| {
+            Preset::ALL
+                .into_iter()
+                .filter(|preset| layout.is_preset(*preset))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            using(&layout),
+            [Preset::Default],
+            "a new editor starts on Default"
+        );
+        for preset in Preset::ALL {
+            let mut layout = Layout::default();
+            layout.use_preset(preset);
+            assert_eq!(using(&layout), [preset]);
+            layout.sync_scripts(&[3], None, None);
+            assert_eq!(using(&layout), [preset], "{preset:?} with a script open");
+            let again = Layout::from_text(&layout.to_text());
+            assert_eq!(using(&again), [preset], "{preset:?} after a restart");
+            assert!(again.is_saved(&layout.to_text()));
+        }
+        let mut layout = Layout::default();
+        layout.toggle(Pane::Console);
+        assert!(using(&layout).is_empty(), "the Console closed");
+        assert!(!layout.is_saved(&Layout::default().to_text()));
     }
 
     #[test]

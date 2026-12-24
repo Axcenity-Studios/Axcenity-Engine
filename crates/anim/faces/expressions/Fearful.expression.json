@@ -9,11 +9,11 @@
     "Brow_Raise_Right": 0.6,
     "Eye_Wide_Left": 0.85,
     "Eye_Wide_Right": 0.85,
-    "Jaw_Open": 0.15,
-    "Lip_Corner_Pull_Left": 0.4,
-    "Lip_Corner_Pull_Right": 0.4,
-    "Mouth_Open": 0.3,
-    "Mouth_Wide": 0.25,
+    "Jaw_Open": 0.25,
+    "Lip_Corner_Pull_Left": 0.3,
+    "Lip_Corner_Pull_Right": 0.3,
+    "Mouth_Open": 0.15,
+    "Mouth_Wide": 0.15,
     "Neck_Tense": 0.4
   }
 }
