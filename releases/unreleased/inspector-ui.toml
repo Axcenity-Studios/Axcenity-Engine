@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "UI elements, vehicles, character controllers and movers: tidier Properties"
+details = "A UI element's settings are split into Layout, Look, Text and Interaction, and its transparencies are percentage boxes like every other number instead of round-thumb sliders. A Vehicle Seat shows Driving and Steering, with the engine's idle and redline speeds as one row and the values the game sets while driving folded away. Character controllers split one long Movement list into Movement, Jumping, Crouch and Swim, Climbing and Camera, with units in every box. Movers, vehicle wheels, Clickables and Mechanisms get sections of their own, and a Mechanism's Moving parts list uses the same number boxes. Whole numbers over wide ranges read without decimals."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1400]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

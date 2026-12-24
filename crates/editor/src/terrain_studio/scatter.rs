@@ -321,11 +321,13 @@ pub const BILBERRY: RulePreset = RulePreset {
 pub const PINE_CONES: RulePreset = RulePreset {
     name: "Pine Cones",
     models: "assets/plants/PineCones.glb",
+    // Spread over the whole floor, not in clusters with bare floor
+    // between (the round 4 engine shots), and cone-sized from above.
     spacing: 2.0,
     density: 22.0,
-    clumping: 0.5,
+    clumping: 0.25,
     clump_size: 20.0,
-    scale: (1.0, 1.4),
+    scale: (0.8, 1.1),
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -509,6 +511,25 @@ pub const DUNE_GRASS: RulePreset = RulePreset {
     sink: 0.05,
     ..LEAF_DRIFTS
 };
+/// A few tufts far apart that stay drawn out to 400 units, so the dunes
+/// beyond the near ones aren't bare sand (Paul's notes on the engine
+/// shots, 2026-12-24: a handful of tiny, low tufts across the midground
+/// ridges, the horizon left clear). Painted models are drawn out to 120
+/// units for each unit of their size, so the dune grass's own tufts are
+/// gone some 200 units out; these are the same tuft, the same size, with
+/// a longer draw distance in their file (`axcenity_draw_distance`).
+pub const DUNE_SCRUB: RulePreset = RulePreset {
+    name: "Dune Scrub",
+    models: "assets/plants/DuneScrub.glb",
+    // Scattered loosely in patches, so the ridges have the target's
+    // rhythm: at 0.12 the round 6 shots showed only a few specks.
+    spacing: 12.0,
+    density: 0.3,
+    clumping: 0.45,
+    clump_size: 60.0,
+    seed: 191.0,
+    ..DUNE_GRASS
+};
 pub const DESERT_STONES: RulePreset = RulePreset {
     name: "Desert Stones",
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
@@ -614,8 +635,11 @@ pub const SWAMP_SET: [RulePreset; 6] = [
     SWAMP_DEBRIS,
 ];
 
-/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet.
-pub const DUNE_SET: [RulePreset; 3] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER];
+/// Sand dunes: tufts of dry grass and stones, with pebbles at their feet,
+/// and last the scrub drawn far off (after the pebbles, which would
+/// gather round it too and fill the terrain's foliage budget with specks
+/// no one sees from that far).
+pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER, DUNE_SCRUB];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.
@@ -688,8 +712,7 @@ impl TerrainStudio {
                 ui.horizontal(|ui| {
                     let mut on =
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if ui
-                        .checkbox(&mut on, "")
+                    if crate::widgets::toggle(ui, &mut on)
                         .on_hover_text(tr("Switch this rule on or off"))
                         .changed()
                     {
@@ -895,8 +918,7 @@ fn rule_settings(
         ] {
             field(ui, label);
             let mut value = number(name, otherwise);
-            if ui
-                .add(egui::Slider::new(&mut value, range).suffix(suffix))
+            if numeric::slider(ui, name, &mut value, range, suffix)
                 .on_hover_text(tip)
                 .changed()
             {

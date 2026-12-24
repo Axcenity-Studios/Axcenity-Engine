@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan roof flashing looks painted, not bright blue"
+details = "Skylight, valley and break flashing are now drawn as sheet metal painted the roof's colour, with a satin finish like the gutters. Before, they were bare shiny metal that mirrored the sky and showed as a bright blue strip on a dark roof."
+features = ["editor.floor-plans"]
+prs = [1398]

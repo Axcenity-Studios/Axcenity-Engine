@@ -361,6 +361,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             ..rule([0.0, 1_000.0], "", Log)
         },
         (ClassName::BallSocketConstraint, "UpperAngle") => rule([0.0, 180.0], "°", Linear),
+        // How far from the joint its two parts start to collide (0 never).
+        (ClassName::BallSocketConstraint, "CollideBeyond") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Linear)
+        },
         (
             ClassName::BallSocketConstraint,
             "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",
@@ -402,6 +407,87 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             length: true,
             ..rule([0.0, 1_000.0], "", Log)
         },
+        // A VehicleSeat: speeds, pushes and brakes, engine speeds, and its
+        // steering in degrees and shares.
+        (ClassName::VehicleSeat, "MaxSpeed") => rule([0.0, 500.0], "units/s", Log),
+        (ClassName::VehicleSeat, "Torque" | "BrakeStrength") => {
+            rule([0.0, 1_000.0], "units/s²", Log)
+        }
+        (ClassName::VehicleSeat, "Gears") => rule([0.0, 10.0], "", Linear),
+        (ClassName::VehicleSeat, "SteerAngle") => rule([0.0, 90.0], "°", Linear),
+        (ClassName::VehicleSeat, "TurnSpeed") => rule([0.0, 720.0], "°/s", Log),
+        (ClassName::VehicleSeat, "Ackermann" | "SteerAtSpeed" | "BodyRoll") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::VehicleSeat, "AntiRoll") => rule([0.0, 1_000.0], "", Log),
+        (ClassName::VehicleSeat, "Throttle" | "Steer") => rule([-1.0, 1.0], "", Linear),
+        (ClassName::VehicleSeat, "Speed") => rule([-500.0, 500.0], "units/s", Linear),
+        (ClassName::VehicleSeat, "Gear") => rule([-1.0, 10.0], "", Linear),
+        (ClassName::VehicleSeat, "Rpm") => rule([0.0, 10_000.0], "rpm", Linear),
+        // A character controller: speeds, heights, times and shares.
+        (
+            class,
+            "WalkSpeed" | "RunSpeed" | "SwimSpeed" | "SwimVerticalSpeed" | "ClimbSpeed"
+            | "TerminalVelocity",
+        ) if class.is_character_controller() => rule([0.0, 200.0], "units/s", Log),
+        (class, "Acceleration" | "Deceleration") if class.is_character_controller() => {
+            rule([0.0, 1_000.0], "units/s²", Log)
+        }
+        (
+            class,
+            "JumpHeight" | "MaxStepHeight" | "CrouchHeight" | "MantleHeight" | "CameraDistance"
+            | "CameraHeight" | "EyeHeight",
+        ) if class.is_character_controller() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (
+            class,
+            "AirControl" | "CrouchSpeedScale" | "SnowSpeedScale" | "SwimDepth" | "JumpCutoff",
+        ) if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
+        (class, "CoyoteTime" | "JumpBuffer") if class.is_character_controller() => {
+            rule([0.0, 1.0], "s", Linear)
+        }
+        (class, "MaxJumps") if class.is_character_controller() => rule([0.0, 5.0], "", Linear),
+        (class, "MaxSlopeAngle") if class.is_character_controller() => {
+            rule([0.0, 90.0], "°", Linear)
+        }
+        (class, "TurnSpeed") if class.is_character_controller() => rule([0.0, 2_000.0], "°/s", Log),
+        (class, "GroundFriction") if class.is_character_controller() => {
+            rule([0.0, 10.0], "", Linear)
+        }
+        (class, "PushForce") if class.is_character_controller() => rule([0.0, 100_000.0], "", Log),
+        // A mover's caps and how quickly it gets there.
+        (
+            class,
+            "MaxForce" | "MaxTorque" | "MaxVelocity" | "MaxAngularVelocity" | "Responsiveness",
+        ) if class.is_mover() => rule([0.0, 1_000_000.0], "", Log),
+        // A wheel: its size and spring in lengths, its grip and dust.
+        (ClassName::VehicleWheel, "Radius" | "SuspensionRestLength") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Log)
+        },
+        (ClassName::VehicleWheel, "SuspensionStiffness" | "SuspensionDamping") => {
+            rule([0.0, 1_000.0], "", Log)
+        }
+        (ClassName::VehicleWheel, "Friction") => rule([0.0, 5.0], "", Linear),
+        (ClassName::VehicleWheel, "DustIntensity") => rule([0.0, 3.0], "", Linear),
+        // A Clickable's reach.
+        (ClassName::ClickDetector, "MaxActivationDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 500.0], "", Log)
+        },
+        // A Mechanism's swing or slide, its times, and how far open it is.
+        (ClassName::Mechanism, "OpenAmount") => rule([-180.0, 180.0], "", Linear),
+        (ClassName::Mechanism, "OpenTime" | "AutoCloseDelay") => rule([0.0, 10.0], "s", Log),
+        (ClassName::Mechanism, "Openness") => rule([0.0, 1.0], "", Linear),
+        // A UI element's text size and stacking.
+        (class, "TextSize") if crate::style_panel::is_styled(class) => {
+            rule([0.0, 200.0], "px", Log)
+        }
+        (class, "ZIndex") if crate::style_panel::is_styled(class) => {
+            rule([-10.0, 10.0], "", Linear)
+        }
         // A prompt's hold and reach.
         (ClassName::ProximityPrompt, "HoldDuration") => rule([0.0, 10.0], "s", Log),
         (ClassName::ProximityPrompt, "MaxActivationDistance") => ScrubRule {
@@ -505,6 +591,21 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
                 ..rule([0.0, 1_000.0], "", Log)
             },
         },
+        // A VehicleSeat's engine speed at rest and at its most.
+        (ClassName::VehicleSeat, "IdleRpm") => RangePair {
+            high: "RedlineRpm",
+            label: "Change Engine Speed",
+            rule: rule([0.0, 12_000.0], "rpm", Linear),
+        },
+        // How near and far a controller's camera zooms.
+        (class, "CameraMinZoomDistance") if class.is_character_controller() => RangePair {
+            high: "CameraMaxZoomDistance",
+            label: "Change Zoom",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 1_000.0], "", Log)
+            },
+        },
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
             high: if class == ClassName::Lighting {
                 "FogEnd"
@@ -524,31 +625,33 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
 /// Whether `class`'s `name` is the high end of a range row, so it has no
 /// row of its own.
 pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
-    matches!(
-        (class, name),
-        (ClassName::Lighting, "MaxExposure" | "FogEnd")
-            | (ClassName::FogEffect, "End")
-            | (
-                ClassName::ClimateSeason,
-                "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
-            )
-            | (ClassName::Sound, "RollOffMaxDistance")
-            | (ClassName::Workspace, "StreamingTargetRadius")
-            | (
-                ClassName::HingeConstraint | ClassName::CylindricalConstraint,
-                "UpperAngle"
-            )
-            | (ClassName::BallSocketConstraint, "TwistUpperAngle")
-            | (
-                ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
-                "UpperLimit"
-            )
-            | (ClassName::SpringConstraint, "MaxLength")
-            | (
-                ClassName::ParticleEmitter,
-                "SizeEnd" | "ColorEnd" | "TransparencyEnd"
-            )
-    )
+    (class.is_character_controller() && name == "CameraMaxZoomDistance")
+        || matches!(
+            (class, name),
+            (ClassName::Lighting, "MaxExposure" | "FogEnd")
+                | (ClassName::FogEffect, "End")
+                | (
+                    ClassName::ClimateSeason,
+                    "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
+                )
+                | (ClassName::Sound, "RollOffMaxDistance")
+                | (ClassName::Workspace, "StreamingTargetRadius")
+                | (
+                    ClassName::HingeConstraint | ClassName::CylindricalConstraint,
+                    "UpperAngle"
+                )
+                | (ClassName::BallSocketConstraint, "TwistUpperAngle")
+                | (
+                    ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
+                    "UpperLimit"
+                )
+                | (ClassName::SpringConstraint, "MaxLength")
+                | (ClassName::VehicleSeat, "RedlineRpm")
+                | (
+                    ClassName::ParticleEmitter,
+                    "SizeEnd" | "ColorEnd" | "TransparencyEnd"
+                )
+        )
 }
 
 /// The end value a ParticleEmitter's `start` blends to over each
@@ -852,7 +955,7 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         }
         // A UI element's three see-through parts, as percentages.
         Value::Number(number) if is_ui_transparency(name) => {
-            transparency_slider(ui, number).map(Value::Number)
+            transparency_slider(ui, name, number).map(Value::Number)
         }
         // A texture's turn: typed, or one of the common angles.
         Value::Number(mut number) if name == "TextureRotation" => {

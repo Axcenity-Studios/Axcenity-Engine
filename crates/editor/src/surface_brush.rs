@@ -17,6 +17,7 @@
 use axcenity_core::spline;
 use axcenity_core::surface_paint::{Dab, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
+use axcenity_editor_kit::numeric;
 use axcenity_editor_tools::brush_stroke::{
     BrushStroke, StrokeDab, StrokeGuide, StrokeKind, StrokeStyle,
 };
@@ -504,19 +505,21 @@ pub fn section(
             .show(ui, |ui| {
                 ui.label(tr("Size"))
                     .on_hover_text(tr("Units from the brush's middle to its edge ([ and ])"));
-                ui.add(
-                    egui::Slider::new(&mut brush.radius, RADIUS_RANGE.0..=RADIUS_RANGE.1)
-                        .logarithmic(true)
-                        .max_decimals(2),
-                );
+                let size = numeric::Scrub {
+                    range: [RADIUS_RANGE.0, RADIUS_RANGE.1],
+                    unit: "",
+                    default: None,
+                    scale: numeric::Scale::Log,
+                };
+                numeric::scrub_with(ui, "brush.radius", &mut brush.radius, &size);
                 ui.end_row();
                 ui.label(tr("Strength"))
                     .on_hover_text(tr("How fast a stroke covers: low builds up gently"));
-                ui.add(egui::Slider::new(&mut brush.strength, 0.05..=1.0).max_decimals(2));
+                numeric::slider(ui, "brush.strength", &mut brush.strength, 0.05..=1.0, "");
                 ui.end_row();
                 ui.label(tr("Softness"))
                     .on_hover_text(tr("How softly the paint fades at the brush's edge"));
-                ui.add(egui::Slider::new(&mut brush.softness, 0.0..=1.0).max_decimals(2));
+                numeric::slider(ui, "brush.softness", &mut brush.softness, 0.0..=1.0, "");
                 ui.end_row();
                 stroke_rows(ui, &mut brush.stroke_style);
             });
@@ -562,10 +565,9 @@ fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
     ui.end_row();
     if style.kind == StrokeKind::Spray {
         ui.label(tr("Scatter"));
-        ui.add(egui::Slider::new(&mut style.scatter, 0.0..=2.0))
-            .on_hover_text(tr(
-                "How far from the mouse dabs land, in brush widths (0 keeps them on the line)",
-            ));
+        numeric::slider(ui, "style.scatter", &mut style.scatter, 0.0..=2.0, "").on_hover_text(tr(
+            "How far from the mouse dabs land, in brush widths (0 keeps them on the line)",
+        ));
         ui.end_row();
     }
     if !style.kind.on_release() {

@@ -16,14 +16,17 @@ and `NOTICE` names the three copies.
 ## rapier3d 0.36.1
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
-upstream commit), with four changes:
+upstream commit), with five changes:
 
 - `src/geometry/narrow_phase/pair_update.rs`: contact recycling (reusing a
   pair's contact points while the pair has barely moved) skipped every pair
   with an active hook. Pairs whose only hook is `MODIFY_SOLVER_CONTACTS` are
   now recycled too, keeping what the hook last set. Axcenity's hook
-  (`physics/src/material.rs`) only sets friction and restitution, which
-  depend on the two colliders and not on where they are. Without this, parts
+  (`physics/src/material.rs`) mostly sets friction and restitution, which
+  depend on the two colliders and not on where they are; the one part that
+  depends on where they are (`physics/src/joints.rs` `Apart`, contacts near
+  a ball socket dropped) gives what it gave while the pair barely moved.
+  Without this, parts
   with friction or elasticity weights other than 1 (Ice, Rubber, custom
   `PhysicalProperties`) never kept their contacts, and a stack of ten of them
   toppled where Plastic stood (`physics` test
@@ -58,6 +61,17 @@ upstream commit), with four changes:
   only X limited, or no twist, the reading is upstream's. The multibody
   path (`generic_joint_constraint_builder.rs`, `limit_angular_generic`) is
   unchanged; Axcenity's joints don't use it.
+- The same file, `limit_angular` and `limit_angular_coupled`: an angle past
+  its limit is pushed back at up to `ANGULAR_MAX_CORRECTIVE_VELOCITY` (30)
+  radians a second, where upstream capped it at
+  `max_corrective_velocity()`, a speed in length units a second (3 at the
+  default scale) read as radians. At our gravity (20 times Earth's) a
+  fallen ragdoll's weight pushed a limb on faster than 3 radians a second
+  pushed it back: in 15 of 36 hard falls a hip, wrist or elbow was left up
+  to 74° past its limit, and joints were more than 10° past one in over a
+  third of the frames; now none is left past one and it's under 1% of the
+  frames (`player` test
+  `hard_falls_end_with_the_arms_out_of_the_chest_and_every_joint_within_its_limits`).
 
 ### Upgrading rapier
 

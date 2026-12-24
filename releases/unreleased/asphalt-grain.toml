@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Grittier road asphalt"
+details = "Roads are paved with a new asphalt photo of fine stones a few millimetres across, so the surface catches a low sun up close instead of looking like a smooth grey mat. Projects that still have the old asphalt, unchanged, get the new one when they're opened."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

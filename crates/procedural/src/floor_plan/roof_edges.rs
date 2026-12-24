@@ -262,7 +262,24 @@ impl Eaves<'_> {
                 // showing past it.
                 let drip = drip_edge(self.pitch);
                 let look = part(Material::Plastic, roof.color, 0.0);
-                out.extend(sweeps::swept("DripEdge", &drip, &path, &how, &look));
+                if closed {
+                    out.extend(sweeps::swept("DripEdge", &drip, &path, &how, &look));
+                } else {
+                    // An open run's drip edge stops at the rake line, where
+                    // the rake board comes down over the roof's edge; only
+                    // its part over the fascia (the cap and the lip) runs
+                    // on past it with the fascia, so no flange climbs out
+                    // through the rake board's foot.
+                    let along: Vec<Vec3> = points.iter().map(|&p| lift(p, self.top)).collect();
+                    out.extend(sweeps::swept("DripEdge", &drip, &along, &how, &look));
+                    let lip = drip_lip();
+                    let (last, end) = (points.len() - 1, reaching.len() - 1);
+                    for piece in [[path[0], along[0]], [along[last], path[end]]] {
+                        if piece[0].distance(piece[1]) > 1e-4 {
+                            out.extend(sweeps::swept("DripEdge", &lip, &piece, &how, &look));
+                        }
+                    }
+                }
             }
             if !roof.gutters {
                 continue;
@@ -366,8 +383,23 @@ impl Eaves<'_> {
                     -along.perp()
                 };
                 let wall = edge + inward * self.overhang;
-                let (edge, wall) = (edge + along * (RETURN / 2.0), wall + along * (RETURN / 2.0));
                 let low = top - SOFFIT;
+                // Its back, past the gable: a board along the eave wall's
+                // face from the rake line back to the gable wall, from the
+                // soffit's underside up to the slope's underside there, so
+                // the box closes against the wall instead of the return's
+                // edge hanging in the air beside the corner.
+                if self.overhang > RETURN {
+                    let middle = wall + along * (self.overhang / 2.0) + inward * (RETURN / 2.0);
+                    out.push(Block {
+                        name: "EaveReturn",
+                        center: Vec3::new(middle.x, (low + self.base) / 2.0, middle.y),
+                        rotation: turn(along),
+                        size: Vec3::new(self.overhang, self.base - low, RETURN),
+                        look: look.clone(),
+                    });
+                }
+                let (edge, wall) = (edge + along * (RETURN / 2.0), wall + along * (RETURN / 2.0));
                 let high = |at_wall: bool| {
                     if at_wall { self.base } else { underside }
                 };
@@ -600,6 +632,24 @@ fn drip_edge(pitch: f32) -> Vec<DVec2> {
         (0.0, t),
         (-step, step * k - under),
         (-up, up * k - under),
+    ]
+    .map(|(x, y)| DVec2::new(x, y))
+    .to_vec()
+}
+
+/// The part of [`drip_edge`] out over the fascia: its cap over the
+/// fascia's top and its lip down past the fascia's face, without the
+/// flange up the roof. Anticlockwise.
+fn drip_lip() -> Vec<DVec2> {
+    let (past, _, down, t) = DRIP;
+    let out = f64::from(FASCIA) + past;
+    [
+        (0.0, 0.0),
+        (out - t, 0.0),
+        (out - t, -down),
+        (out, -down),
+        (out, t),
+        (0.0, t),
     ]
     .map(|(x, y)| DVec2::new(x, y))
     .to_vec()

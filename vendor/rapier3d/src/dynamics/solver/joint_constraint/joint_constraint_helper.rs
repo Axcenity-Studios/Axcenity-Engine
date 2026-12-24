@@ -21,6 +21,12 @@ use crate::utils::{
 use simba::scalar::ComplexField as _;
 
 use crate::num::FloatConst;
+
+/// AXCENITY PATCH (vendor/README.md): the most an angular limit row
+/// pushes a joint back past its limit, in radians a second (see
+/// `limit_angular`).
+const ANGULAR_MAX_CORRECTIVE_VELOCITY: Real = 30.0;
+
 #[cfg(feature = "dim2")]
 use crate::num::One;
 
@@ -588,7 +594,16 @@ impl<N: ScalarType> JointConstraintHelper<N> {
         // Like the contact solver, cap the bias so a deep limit violation recovers over a
         // few steps instead of catapulting the bodies (the erp gain is ~1/dt and the wrapped
         // angular error can approach π).
-        let max_bias = N::splat(_params.max_corrective_velocity());
+        // AXCENITY PATCH (vendor/README.md): an angle's cap is in radians
+        // a second, not the length units a second of
+        // `max_corrective_velocity` (3 at the default scale, far too slow
+        // for a world whose gravity is 20 times Earth's): at that a limb a
+        // body fell on was pushed back slower than its weight pushed it
+        // on, and a ragdoll's hips, wrists and elbows were left tens of
+        // degrees past their limits. `ANGULAR_MAX_CORRECTIVE_VELOCITY` puts
+        // back a limit passed by 30° in about a frame.
+        let max_bias =
+            N::splat(ANGULAR_MAX_CORRECTIVE_VELOCITY.max(_params.max_corrective_velocity()));
         let rhs_bias = (((ang - ang_limits[1]).simd_max(zero)
             - (ang_limits[0] - ang).simd_max(zero))
             * erp_inv_dt)
@@ -818,7 +833,8 @@ impl JointConstraintHelper<Real> {
         let rhs_wo_bias = 0.0;
 
         // See `limit_angular`: the bias is capped so deep violations don't catapult.
-        let max_bias = _params.max_corrective_velocity();
+        // AXCENITY PATCH (vendor/README.md): in radians a second, as there.
+        let max_bias = ANGULAR_MAX_CORRECTIVE_VELOCITY.max(_params.max_corrective_velocity());
         let rhs_bias = (((angle - limits[1]).max(0.0) - (limits[0] - angle).max(0.0)) * erp_inv_dt)
             .clamp(-max_bias, max_bias);
 

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "renderer"
+title = "No flat blocks under tight reed beds"
+details = "Grass that grows in tight beds, such as the Swamp's reeds, no longer draws flat mats of dead blades at its feet, which showed as hard-edged blocks on the mud."
+features = ["terrain.studio"]
+prs = [1390]
