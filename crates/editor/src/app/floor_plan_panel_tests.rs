@@ -106,3 +106,119 @@ fn the_floor_plan_panel_in_each_state() {
         });
     }
 }
+
+/// Draws the panel once over a 1000 by 640 view with `ctx`.
+fn draw_once(app: &mut EditorApp, ctx: &egui::Context) {
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 640.0));
+    let input = egui::RawInput {
+        screen_rect: Some(viewport),
+        ..Default::default()
+    };
+    let _ = crate::theme::run(ctx, input, |ui| app.floor_plan_panel(ui.ctx(), viewport));
+}
+
+#[test]
+fn every_tool_is_in_one_step_and_select_in_all() {
+    use super::floor_plan_panel::Step;
+    for tool in PlanTool::ALL {
+        let steps: Vec<Step> = Step::ALL
+            .into_iter()
+            .filter(|s| s.tools().contains(&tool))
+            .collect();
+        if tool == PlanTool::Select {
+            assert_eq!(steps.len(), Step::ALL.len());
+            assert!(Step::ALL.iter().all(|s| s.tools()[0] == PlanTool::Select));
+        } else {
+            assert_eq!(steps.len(), 1, "{tool:?} is in {steps:?}");
+            assert_eq!(Step::of_tool(tool), Some(steps[0]));
+        }
+    }
+}
+
+#[test]
+fn the_panel_shows_the_step_for_the_tool_picked_and_the_thing_selected() {
+    use super::floor_plan_panel::{Step, show_step, shown_step};
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let ctx = crate::theme::test_context();
+    app.select_from_viewport(Some(plan));
+    draw_once(&mut app, &ctx);
+    assert_eq!(
+        shown_step(&ctx),
+        Step::Walls,
+        "a new plan starts at its walls"
+    );
+    // A tool picked from the ribbon shows its step.
+    app.pick_plan_tool(PlanTool::Stairs);
+    draw_once(&mut app, &ctx);
+    assert_eq!(shown_step(&ctx), Step::Stairs);
+    // Selecting a door or the roof shows theirs.
+    app.viewport.plan.tool = PlanTool::Select;
+    let door = children_of(&app, plan, ClassName::PlanOpening)[0];
+    app.select_from_viewport(Some(door));
+    draw_once(&mut app, &ctx);
+    assert_eq!(shown_step(&ctx), Step::Openings);
+    let roof = children_of(&app, plan, ClassName::PlanRoof)[0];
+    app.select_from_viewport(Some(roof));
+    draw_once(&mut app, &ctx);
+    assert_eq!(shown_step(&ctx), Step::Roof);
+    // In Finishes, picking a room stays there, where its finish is.
+    show_step(&ctx, Step::Finishes);
+    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
+    app.select_from_viewport(Some(room));
+    draw_once(&mut app, &ctx);
+    assert_eq!(shown_step(&ctx), Step::Finishes);
+    // A step clicked stays while nothing else changes.
+    show_step(&ctx, Step::Structure);
+    draw_once(&mut app, &ctx);
+    draw_once(&mut app, &ctx);
+    assert_eq!(shown_step(&ctx), Step::Structure);
+}
+
+#[test]
+fn the_docked_panel_fits_a_narrow_tab() {
+    use super::floor_plan_panel::{Step, show_step};
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.select_from_viewport(Some(plan));
+    app.viewport.plan.tool = PlanTool::Select;
+    let ctx = crate::theme::test_context();
+    let size = egui::vec2(270.0, 560.0);
+    let mut widest = 0.0f32;
+    for step in Step::ALL {
+        show_step(&ctx, step);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.floor_plan_pane(ui));
+        });
+        for clipped in &output.shapes {
+            if let egui::Shape::Text(text) = &clipped.shape {
+                widest = widest.max(text.pos.x + text.galley.size().x);
+            }
+        }
+    }
+    assert!(widest <= size.x + 1.0, "text runs off the tab: {widest}");
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        for (step, name) in [
+            (Step::Walls, "panel-narrow-walls.png"),
+            (Step::Openings, "panel-narrow-openings.png"),
+        ] {
+            let path = std::path::PathBuf::from(&folder).join(name);
+            let mut first = true;
+            crate::snapshot::snapshot(&path, size, vec![Vec::new(); 3], |ui| {
+                if first {
+                    // Once the panel has seen the selection, pick the step.
+                    egui::CentralPanel::default().show(ui, |ui| app.floor_plan_pane(ui));
+                    show_step(ui.ctx(), step);
+                    first = false;
+                }
+                egui::CentralPanel::default().show(ui, |ui| app.floor_plan_pane(ui));
+            });
+        }
+    }
+}

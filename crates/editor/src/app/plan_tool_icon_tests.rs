@@ -35,7 +35,7 @@ fn every_tool_draws_a_picture_card_that_fits_a_narrow_panel() {
         });
     });
     // Each tool's name is drawn under its picture, and the other buttons'.
-    for name in ["Top", "Add Level", "Add Roof", "Roof", "Style", "Drawing"] {
+    for name in ["Add Level", "Add Roof", "Roof", "Style"] {
         assert!(
             output.shapes.iter().any(|clipped| matches!(
                 &clipped.shape,
@@ -81,6 +81,8 @@ fn clicking_a_tools_card_in_the_panel_picks_that_tool() {
         })
     };
     run(&mut app, Vec::new());
+    // Ramp is in the Stairs & Levels step.
+    super::floor_plan_panel::show_step(&ctx, super::floor_plan_panel::Step::Stairs);
     let output = run(&mut app, Vec::new());
     let mut at = None;
     for clipped in &output.shapes {

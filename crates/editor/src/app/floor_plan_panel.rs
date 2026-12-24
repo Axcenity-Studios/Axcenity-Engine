@@ -49,6 +49,17 @@ impl Step {
         }
     }
 
+    fn icon(self) -> &'static str {
+        match self {
+            Step::Walls => icons::WALL,
+            Step::Openings => icons::DOOR,
+            Step::Stairs => icons::STAIRS,
+            Step::Roof => icons::HOUSE_LINE,
+            Step::Structure => icons::COLUMNS,
+            Step::Finishes => icons::PAINT_ROLLER,
+        }
+    }
+
     fn number(self) -> usize {
         Step::ALL.iter().position(|&s| s == self).unwrap_or(0) + 1
     }
@@ -82,6 +93,18 @@ impl Step {
                 "Give the whole building a style, and pick what covers the walls and floors."
             }
         }
+    }
+
+    /// Its tip in the list of steps: what it's for and its tools.
+    fn list_tip(self) -> String {
+        let mut names: Vec<&str> = self.tools()[1..].iter().map(|t| t.label()).collect();
+        names.extend(match self {
+            Step::Stairs => &["Add Level"][..],
+            Step::Roof => &["Roof"][..],
+            Step::Finishes => &["Style", "Wall finishes"][..],
+            _ => &[][..],
+        });
+        format!("{} Here: {}.", self.tip(), names.join(", "))
     }
 
     /// The drawing tools it shows, Select first in every step.
@@ -177,6 +200,14 @@ struct StepState {
 
 fn step_id() -> egui::Id {
     egui::Id::new("floor plan panel step")
+}
+
+/// The step the panel shows now.
+#[cfg(test)]
+pub(crate) fn shown_step(ctx: &egui::Context) -> Step {
+    ctx.data(|d| d.get_temp::<StepState>(step_id()))
+        .unwrap_or_default()
+        .step
 }
 
 /// Shows `step`, as clicking it does.
@@ -763,21 +794,27 @@ fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
             );
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if response.tip(step.tip()).clicked() {
+        if response.tip(step.list_tip()).clicked() {
             show_step(ui.ctx(), step);
         }
     }
 }
 
-/// The steps across the top for a narrow panel: a numbered chip each, the
-/// shown one lit.
+/// The steps across the top for a narrow panel: a chip each with its
+/// number and icon (its name on hover, and over the step below), the shown
+/// one lit.
 fn step_chips(ui: &mut egui::Ui, shown: Step) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for step in Step::ALL {
-            let label = format!("{}  {}", step.number(), step.label());
+            let label = format!("{} {}", step.number(), step.icon());
             if crate::widgets::chip(ui, &label, step == shown)
-                .tip(step.tip())
+                .tip(format!(
+                    "{}. {}: {}",
+                    step.number(),
+                    step.label(),
+                    step.list_tip()
+                ))
                 .clicked()
             {
                 show_step(ui.ctx(), step);
