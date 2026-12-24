@@ -24,19 +24,20 @@ use crate::streetscape::{Seat, add, arc, at_along, fan, right_of};
 pub const BIKE_LANE: f64 = 1.5 / 0.35;
 pub const BUFFER: f64 = 0.6 / 0.35;
 pub const LEAST_TRAVEL_LANE: f64 = 3.0 / 0.35;
-/// The buffer's hatching: a 100 mm bar every 3 m, at 30 degrees to the
-/// lane (the MUTCD's 30 to 45), so it still reads as a diagonal from a
-/// driver's or a rider's eye, the buffer being narrow.
+/// The buffer's hatching: a 100 mm bar every 3 m, at 45 degrees to the
+/// lane (the MUTCD allows 30 to 45).
 const HATCH: f64 = 0.1 / 0.35;
 const HATCH_SPACING: f64 = 3.0 / 0.35;
-const HATCH_ANGLE: f64 = 30.0;
+const HATCH_ANGLE: f64 = 45.0;
 /// Symbols: the first this far past a stretch's start (where a road
 /// meets it, from the rider's side), then one every 50 m.
 const SYMBOL_IN: f64 = 4.0 / 0.35;
 const SYMBOL_SPACING: f64 = 50.0 / 0.35;
 /// How much longer the symbols are drawn along the lane than across, so
-/// they read from a bike's saddle, as they're painted.
-const STRETCH: f64 = 1.6;
+/// they read from a bike's saddle, as they're painted: the bicycle comes
+/// out 2.4 m long (the MUTCD's example is 1.8 m, which looks squat from
+/// so low an eye) and 1 m across.
+const STRETCH: f64 = 1.85;
 
 /// How much higher each of a symbol's strokes is than the one before.
 const STROKE_STEP: f64 = 0.0004;
