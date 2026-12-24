@@ -281,12 +281,67 @@ pub(super) fn materials(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
          can change them later in Properties.",
         ),
     );
+    for found in &dialog.maps_found {
+        for line in found_lines(found) {
+            hint(ui, &line);
+        }
+    }
     ui.add_space(6.0);
     let open = dialog.materials.len() <= 2;
     for (index, maps) in dialog.materials.iter_mut().enumerate() {
         material(ui, index, maps, dialog.preview.as_mut(), open || index == 0);
         ui.add_space(4.0);
     }
+}
+
+/// What a material was given from the maps beside the file, as lines:
+/// the maps used, then the ones left out with why, by reason.
+pub(super) fn found_lines(found: &axcenity_assets::MapsFound) -> Vec<String> {
+    use axcenity_assets::MapLeftOut;
+    // The word that names the map ("Gloss" in `Rock_4K_Gloss.jpg`).
+    let word = |file: &String| {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+        stem.rsplit(['_', '-', ' '])
+            .next()
+            .unwrap_or(stem)
+            .to_owned()
+    };
+    let mut lines = Vec::new();
+    if !found.used.is_empty() {
+        let maps: Vec<String> = found.used.iter().map(word).collect();
+        lines.push(tr_args(
+            "Found beside the file for {material}, by their names: {maps}.",
+            &[("material", &found.material), ("maps", &maps.join(", "))],
+        ));
+    }
+    let reasons = [
+        (MapLeftOut::SameAs, tr("another map says the same")),
+        (
+            MapLeftOut::SpecularWorkflow,
+            tr("the specular workflow's; the roughness map is used"),
+        ),
+        (MapLeftOut::Cavity, tr("the occlusion map does its work")),
+        (MapLeftOut::Height, tr("models don't draw height maps yet")),
+        (MapLeftOut::Linked, tr("the file has one already")),
+        (MapLeftOut::Unreadable, tr("couldn't be read")),
+    ];
+    let left: Vec<String> = reasons
+        .iter()
+        .filter_map(|(reason, why)| {
+            let maps: Vec<String> = found
+                .left_out
+                .iter()
+                .filter(|(_, left)| left == reason)
+                .map(|(file, _)| word(file))
+                .collect();
+            (!maps.is_empty()).then(|| format!("{} ({why})", maps.join(", ")))
+        })
+        .collect();
+    if !left.is_empty() {
+        lines.push(tr_args("Left out: {maps}.", &[("maps", &left.join("; "))]));
+    }
+    lines
 }
 
 /// One material, as a card that opens: its name, how many maps, and

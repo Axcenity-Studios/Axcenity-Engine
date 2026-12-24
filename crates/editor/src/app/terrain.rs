@@ -40,6 +40,7 @@ mod disk;
 mod grass;
 mod jobs;
 mod layers;
+mod plants;
 mod scatter;
 mod strokes;
 mod tiles;

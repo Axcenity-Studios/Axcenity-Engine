@@ -163,6 +163,91 @@ pub const BOULDERS: RulePreset = RulePreset {
     lean: 0.8,
     sink: 0.6,
 };
+/// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
+/// fallen oak leaves lying to the ground, cushions of moss, ferns in
+/// patches, wood sorrel and oak seedlings, and the Rocks and wood
+/// generator's forest sticks and stones. The plants' models are written
+/// into the project when a rule names them (`write_built_in_files`).
+pub const LEAF_DRIFTS: RulePreset = RulePreset {
+    name: "Leaf Drifts",
+    models: "assets/plants/LeafLitter.glb; assets/plants/LeafLitterWide.glb",
+    spacing: 3.0,
+    density: 6.0,
+    min_slope: 0.0,
+    max_slope: 40.0,
+    below: None,
+    avoid: 0.0,
+    clumping: 0.3,
+    clump_size: 20.0,
+    randomness: 1.0,
+    scale: (0.8, 1.3),
+    collide: false,
+    seed: 71.0,
+    lean: 1.0,
+    sink: 0.0,
+};
+pub const MOSS_PATCHES: RulePreset = RulePreset {
+    name: "Moss Patches",
+    models: "assets/plants/MossPatch.glb; assets/plants/MossPatchLarge.glb",
+    spacing: 6.0,
+    density: 0.8,
+    clumping: 0.6,
+    clump_size: 25.0,
+    scale: (0.7, 1.4),
+    seed: 73.0,
+    ..LEAF_DRIFTS
+};
+pub const FERNS: RulePreset = RulePreset {
+    name: "Ferns",
+    models: "assets/plants/Fern.glb; assets/plants/FernSmall.glb",
+    spacing: 3.5,
+    density: 3.0,
+    max_slope: 45.0,
+    avoid: 1.5,
+    clumping: 0.7,
+    clump_size: 30.0,
+    scale: (0.7, 1.3),
+    seed: 79.0,
+    lean: 0.3,
+    sink: 0.1,
+    ..LEAF_DRIFTS
+};
+/// Wood sorrel in clumps, with an oak seedling now and then (an entry
+/// named twice comes up twice as often).
+pub const FLOOR_PLANTS: RulePreset = RulePreset {
+    name: "Wood Sorrel and Seedlings",
+    models: "assets/plants/WoodSorrel.glb; assets/plants/WoodSorrel.glb; \
+             assets/plants/OakSeedling.glb",
+    spacing: 4.0,
+    density: 1.8,
+    avoid: 1.0,
+    clumping: 0.8,
+    clump_size: 12.0,
+    scale: (0.8, 1.3),
+    seed: 83.0,
+    lean: 0.5,
+    sink: 0.03,
+    ..LEAF_DRIFTS
+};
+/// The Rocks and wood generator's forest pieces: sticks most often, a
+/// branch, stones and pebbles, now and then a rock.
+pub const FOREST_DEBRIS: RulePreset = RulePreset {
+    name: "Sticks and Stones",
+    // Twigs three times over: a broadleaf floor is strewn with them, the
+    // sticks and branches fewer.
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+             assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
+             assets/debris/ForestBranch.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestPebble.glb",
+    spacing: 3.5,
+    density: 3.5,
+    clumping: 0.4,
+    scale: (0.7, 1.3),
+    seed: 97.0,
+    sink: 0.02,
+    ..LEAF_DRIFTS
+};
+
 /// No models yet: select it and click models or props in Assets.
 pub const YOUR_MODELS: RulePreset = RulePreset {
     name: "Scatter Rule",
@@ -197,6 +282,18 @@ pub const RULE_PRESETS: [RulePreset; 6] = [
 /// [`FOREST_GRASS`] on the ground: grass is a GrassLayer, drawn on the
 /// graphics card, not a rule).
 pub const FOREST_SET: [RulePreset; 2] = [FOREST_TREES, UNDERGROWTH];
+
+/// A deciduous forest, trees to floor: the Forest set, then what lies and
+/// grows under it, each kept clear of the trunks.
+pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
+    FOREST_TREES,
+    UNDERGROWTH,
+    FERNS,
+    FLOOR_PLANTS,
+    MOSS_PATCHES,
+    LEAF_DRIFTS,
+    FOREST_DEBRIS,
+];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.

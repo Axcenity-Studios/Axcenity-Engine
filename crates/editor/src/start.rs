@@ -286,6 +286,8 @@ enum Dialog {
         /// `template`.
         user_template: Option<PathBuf>,
         error: Option<String>,
+        /// Just opened: the suggested name is selected on the next frame.
+        fresh: bool,
     },
     Settings {
         folder: PathBuf,
@@ -474,12 +476,14 @@ impl StartScreen {
     /// Opens the New Project dialog, starting from `template`.
     pub fn new_project(&mut self, template: Template) {
         self.reload_user_templates();
+        let parent = self.last_parent.clone().or_else(default_projects_folder);
         self.dialog = Some(Dialog::New {
-            name: String::new(),
-            parent: self.last_parent.clone().or_else(default_projects_folder),
+            name: suggested_name(parent.as_deref()),
+            parent,
             template,
             user_template: None,
             error: None,
+            fresh: true,
         });
     }
 
@@ -850,7 +854,7 @@ impl StartScreen {
                 }
             }
             View::List => {
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = 6.0;
                 for link in &shown {
                     let thumbnail = self.thumbnail(ctx, &link.folder);
                     let edited = self.edited(&link.folder).map(|time| ago(time, now));

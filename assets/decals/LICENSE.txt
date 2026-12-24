@@ -1,0 +1,18 @@
+Asphalt 04, Clean Asphalt, Concrete Floor Worn 001, Tarred Gravel,
+Concrete Debris, Dry Decay Leaves, Dirt and Brown Mud 02
+
+Created by Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva,
+Rico Cilliers, Amal Kumar, Charlotte Baglioni and Rob Tuytel
+Distributed by Poly Haven (https://polyhaven.com)
+
+License: Creative Commons Zero, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The authors have dedicated this work to the public domain by waiving all of
+their rights to it worldwide under copyright law, including all related and
+neighboring rights, to the extent allowed by law. You may copy, modify,
+distribute and use it, even for commercial purposes, without asking
+permission. Poly Haven's license page: https://polyhaven.com/license
+
+The decals' shapes (and all of TireMarks and OilStain) are drawn by bake.py
+for Axcenity Engine and are under the engine's own licence.

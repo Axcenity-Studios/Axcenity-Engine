@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
 use axcenity_render::glam::{Mat4, Vec3};
-use axcenity_render::{Decal, DecalRole, DrawItem, Material, Shape, decal_quad};
+use axcenity_render::{Decal, DecalRole, DecalSurface, DrawItem, Material, Shape, decal_quad};
 
 use crate::draw_list::{draw_id, image_texture};
 use crate::orientation::rotation_from_orientation;
@@ -61,11 +61,34 @@ fn picture(
     instance: &Instance,
     assets: &Assets,
 ) -> Option<std::sync::Arc<dyn axcenity_render::TextureSource>> {
-    let path = instance.property("Texture").and_then(Value::as_str)?;
+    texture_named(instance, "Texture", assets)
+}
+
+/// The texture the file property `name` names, if it's set and loads.
+fn texture_named(
+    instance: &Instance,
+    name: &str,
+    assets: &Assets,
+) -> Option<std::sync::Arc<dyn axcenity_render::TextureSource>> {
+    let path = instance.property(name).and_then(Value::as_str)?;
     if path.is_empty() {
         return None;
     }
     assets.texture(path).map(|image| image_texture(&image))
+}
+
+/// A ProjectedDecal's surface: its normal, roughness and height maps and
+/// how they're read.
+fn decal_surface(instance: &Instance, assets: &Assets) -> DecalSurface {
+    let defaults = DecalSurface::default();
+    DecalSurface {
+        normal_map: texture_named(instance, "NormalMap", assets),
+        normal_strength: number(instance, "NormalStrength", defaults.normal_strength),
+        roughness: number(instance, "Roughness", defaults.roughness),
+        roughness_map: texture_named(instance, "RoughnessMap", assets),
+        height_map: texture_named(instance, "HeightMap", assets),
+        depth: number(instance, "Depth", defaults.depth),
+    }
 }
 
 /// For a face (`NormalId`), its outward direction in the part's space and
@@ -170,6 +193,7 @@ pub(crate) fn projected_decal(instance: &Instance, assets: &Assets) -> Option<De
             .and_then(Value::as_bool)
             != Some(false),
         only_on_snow: instance.property("OnlyOnSnow").and_then(Value::as_bool) == Some(true),
+        surface: decal_surface(instance, assets),
     })
 }
 
@@ -355,6 +379,40 @@ mod tests {
             .unwrap();
         let decal = projected_decal(world.get(id).unwrap(), &Assets::default()).unwrap();
         assert!(decal.only_on_snow);
+    }
+
+    #[test]
+    fn a_projected_decal_takes_its_surface_maps_and_how_they_are_read() {
+        let mut world = World::new();
+        let id = world.create(ClassName::ProjectedDecal).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        // A new one is matte and flat, with no maps.
+        let decal = projected_decal(world.get(id).unwrap(), &Assets::default()).unwrap();
+        assert!(decal.surface.maps().iter().all(|map| map.is_none()));
+        assert_eq!(decal.surface.roughness, 0.8);
+        assert_eq!(decal.surface.normal_strength, 1.0);
+        assert_eq!(decal.surface.depth, 0.0);
+
+        let assets = Assets::default();
+        for name in ["n.png", "r.png", "h.png"] {
+            let image = axcenity_assets::Image::new(2, 2, [128, 128, 255, 255].repeat(4));
+            assets.put_texture(&format!("assets/decals/{name}"), image);
+        }
+        for (name, value) in [
+            ("NormalMap", Value::String("assets/decals/n.png".into())),
+            ("RoughnessMap", Value::String("assets/decals/r.png".into())),
+            ("HeightMap", Value::String("assets/decals/h.png".into())),
+            ("Roughness", Value::Number(0.3)),
+            ("NormalStrength", Value::Number(1.5)),
+            ("Depth", Value::Number(0.1)),
+        ] {
+            world.set_property(id, name, value).unwrap();
+        }
+        let decal = projected_decal(world.get(id).unwrap(), &assets).unwrap();
+        assert!(decal.surface.maps().iter().all(|map| map.is_some()));
+        assert_eq!(decal.surface.roughness, 0.3);
+        assert_eq!(decal.surface.normal_strength, 1.5);
+        assert!((decal.surface.depth - 0.1).abs() < 1e-6);
     }
 
     #[test]

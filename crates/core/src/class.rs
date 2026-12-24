@@ -2802,6 +2802,21 @@ impl ClassName {
                 // On, it shows only where snow lies, pressed into it as
                 // slush: tyre ruts, trodden paths, the wet band along a curb.
                 ("OnlyOnSnow", Value::Bool(false)),
+                // Its surface, from maps laid like the picture (files
+                // relative to the project, empty for none): an OpenGL
+                // normal map of its bumps and grooves, its roughness in red
+                // (in place of Roughness) and its height in red, light high.
+                ("NormalMap", Value::String(String::new())),
+                ("RoughnessMap", Value::String(String::new())),
+                ("HeightMap", Value::String(String::new())),
+                // 0 mirror-smooth to 1 matte, where there's no RoughnessMap.
+                ("Roughness", Value::Number(0.8)),
+                // How far the NormalMap tips the surface: 1 as made, 0 flat.
+                ("NormalStrength", Value::Number(1.0)),
+                // Units the HeightMap's darkest point lies below the surface
+                // (a crack's floor, a pothole), drawn by parallax up close.
+                // 0 lays it flat.
+                ("Depth", Value::Number(0.0)),
             ],
             ClassName::Ability => vec![
                 // Seconds after activating before it can activate again.
@@ -3825,6 +3840,21 @@ impl ClassName {
                 // hinges and railings break when hit hard enough (its
                 // pieces get Fractures; an aged Weathering weakens wood).
                 ("Breakable", Value::Bool(false)),
+                // Wall sides: the finish on the outside of its outside
+                // walls (brick, siding, stone...) and on the inside of
+                // every wall (drywall, wallpaper, tile...), each tinted by
+                // its colour (white shows it as pictured). A room's
+                // WallFinish and a wall's own win over these.
+                ("OutsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "OutsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
+                ("InsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "InsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -3836,6 +3866,18 @@ impl ClassName {
                 // How much higher its top is at End than at Start: a
                 // sloping top (negative slopes down).
                 ("Rise", Value::Number(0.0)),
+                // Wall sides: its own finish outside and inside (Default
+                // takes its room's or plan's), each tinted by its colour.
+                ("OutsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "OutsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
+                ("InsideFinish", enum_item("PlanWallFinish", "Default")),
+                (
+                    "InsideFinishColor",
+                    Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                ),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3927,6 +3969,11 @@ impl ClassName {
                 // the plan's main roof, which covers every room no other
                 // roof does.
                 ("Roof", Value::Instance(None)),
+                // Wall sides: the finish on its side of the walls round it
+                // (Default takes the plan's InsideFinish), tinted by
+                // WallFinishColor.
+                ("WallFinish", enum_item("PlanWallFinish", "Default")),
+                ("WallFinishColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4099,8 +4146,19 @@ impl ClassName {
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
+                // Degrees its slopes rise (a gambrel's or mansard's upper
+                // slopes).
                 ("Pitch", Value::Number(30.0)),
+                // How high its peak stands over the walls' tops, in units;
+                // 0 lets Pitch set it.
+                ("Height", Value::Number(0.0)),
+                // Degrees a gambrel's or mansard's lower slopes rise; 0 for
+                // the shape's own (60 and 72).
+                ("LowerPitch", Value::Number(0.0)),
+                // Units over the walls' tops where a gambrel's or mansard's
+                // slopes bend, a Dutch gable's small gables start or a
+                // clipped gable's hips start; 0 for the shape's own share.
+                ("BreakHeight", Value::Number(0.0)),
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),

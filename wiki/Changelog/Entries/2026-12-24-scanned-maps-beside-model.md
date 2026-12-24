@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Models take the texture maps beside them that their file doesn't name** (`assets` `model/beside.rs`, `Model::maps_found`; cinematic assets CA2, PR 1; `docs/rendering/models.md` "Maps beside the model", `docs/editor/import.md`): a Megascans rock is one FBX with a bare Lambert material and nine loose 4K maps. Image files in the model's folder (and its `textures` or `maps` folder) are grouped into packs by name; a material takes the pack named for it, or the folder's only pack when it's the only material without maps, for the maps it lacks. Roughness wins over gloss, displacement over bump, the specular workflow's specular is left out beside a roughness map, cavity maps aren't used. FBX, OBJ and glTF; importing copies them; the Import dialog's Materials tab says what it found and left out. Height maps are kept for PR 2 (parallax on models).

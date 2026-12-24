@@ -14,6 +14,7 @@
 //! its own outer faces.
 
 use super::finish::{Face, faces};
+use super::wall_sides::{self, lined_up_on_face};
 use super::*;
 
 /// Units a layer stands proud of the wall's face, covering it.
@@ -86,7 +87,7 @@ fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
 /// cut round the holes in it that reach into that height; `round_trim`
 /// cuts it round a door's casing too (the casing's reach past the hole's
 /// sides), for a skin standing prouder than the casing's foot.
-fn skin(
+pub(super) fn skin(
     face: &Face,
     name: &'static str,
     (bottom, top): (f32, f32),
@@ -132,17 +133,67 @@ fn skin(
     out
 }
 
+/// How far a corner board stands out of a finish's face, and how wide it
+/// is along each face: 3.5 cm by 10 cm.
+const CORNER_BOARD: (f32, f32) = (0.1, 0.3);
+
+/// Corner boards (in the plan's trim colour) up the outside corners at
+/// `face`'s ends, from `bottom` to `top`, so the courses, battens or ribs
+/// of the two faces meeting there end under them as on a real house. The
+/// face whose corner is its start reaches over the corner to close it.
+fn corner_boards(plan: &Plan, face: &Face, (bottom, top): (f32, f32)) -> Vec<Block> {
+    let (out, wide) = CORNER_BOARD;
+    let length = face.a.distance(face.b);
+    let d = (face.b - face.a) / length;
+    let normal = d.perp();
+    let mut boards = Vec::new();
+    for (corner, at_start) in [(face.reflex.0, true), (face.reflex.1, false)] {
+        if !corner || top - bottom < 0.01 {
+            continue;
+        }
+        let (from, to) = if at_start {
+            (-(PROUD + out), wide - PROUD - out)
+        } else {
+            (length - wide, length + PROUD)
+        };
+        let middle = face.a + d * ((from + to) / 2.0) + normal * (PROUD + out / 2.0);
+        boards.push(Block {
+            name: "CornerBoard",
+            center: Vec3::new(middle.x, (bottom + top) / 2.0, middle.y),
+            rotation: turn(d),
+            size: Vec3::new(to - from, top - bottom, out),
+            look: part(Material::Wood, plan.settings.trim_color, 0.0),
+        });
+    }
+    boards
+}
+
+/// The layer on the outside of the wall at `index`: its finish
+/// (`wall_sides`), else the plan's Cladding, if either. Gables take it
+/// too.
+pub(super) fn outside_layer(plan: &Plan, index: usize) -> Option<Layer> {
+    wall_sides::outside_finish(plan, index)
+        .map(|side| side.layer())
+        .or_else(|| plan.settings.cladding.clone())
+}
+
+/// How `layer` is drawn.
+pub(super) fn outside_look(layer: &Layer) -> Look {
+    part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref())
+}
+
 /// The cladding and plinth on the outer faces of the wall at `index`.
 pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let s = &plan.settings;
-    if s.cladding.is_none() && s.plinth.is_none() {
+    let cladding = outside_layer(plan, index);
+    if cladding.is_none() && s.plinth.is_none() {
         return Vec::new();
     }
+    // A finish lines its texture up across its pieces, at its real size;
+    // the plan's own Cladding stays as it always was.
+    let finished = wall_sides::outside_finish(plan, index);
     let wall = &plan.walls[index];
     let base = -s.floor_thickness;
-    let look = |layer: &Layer| {
-        part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref())
-    };
     let mut out = Vec::new();
     for outer in outer_faces(plan, layout) {
         for face in faces(plan, &outer).iter().filter(|f| f.wall == Some(index)) {
@@ -154,16 +205,36 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 .as_ref()
                 .map(|(height, layer)| (height.min(top - base), layer));
             let above = plinth.map_or(base, |(height, _)| height.max(base));
-            if let Some(layer) = &s.cladding {
+            if let Some(layer) = &cladding {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
-                out.extend(skin(
+                let pieces = skin(
                     face,
                     "Cladding",
                     (above, top),
                     (-depth, PROUD),
                     false,
-                    &look(layer),
-                ));
+                    &outside_look(layer),
+                );
+                let d = (face.b - face.a).normalize_or_zero();
+                let pieces: Vec<Block> = pieces
+                    .into_iter()
+                    .map(|block| {
+                        if finished.is_some() {
+                            lined_up_on_face(block, d)
+                        } else {
+                            block
+                        }
+                    })
+                    .collect();
+                // The finish's courses, battens or ribs over its skin.
+                let relief = finished.and_then(|side| side.finish.relief());
+                out.extend(
+                    relief.and_then(|r| wall_sides::relief_block(r, &pieces, &outside_look(layer))),
+                );
+                out.extend(pieces);
+                if relief.is_some() {
+                    out.extend(corner_boards(plan, face, (above, top)));
+                }
             }
             if let Some((height, layer)) = plinth {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
@@ -176,7 +247,7 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     // runs down to the threshold and the plinth stops at
                     // its side.
                     true,
-                    &look(layer),
+                    &outside_look(layer),
                 ));
             }
         }

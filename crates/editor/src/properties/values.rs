@@ -2,6 +2,7 @@
 //! CFrames, enums, physical properties and the rest.
 
 use super::*;
+use axcenity_editor_kit::numeric;
 use axcenity_locale::tr;
 
 /// Where [`math_box`] notes what was typed into each axis this frame, for
@@ -108,51 +109,47 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             .changed()
             .then_some(Value::Bool(on)),
         // A slider shows where between crisp and soft the shadows are.
-        Value::Number(mut number) if name == "ShadowSoftness" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ShadowSoftness" => {
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // Automatic exposure's controls, in stops of brightness.
-        Value::Number(mut number) if name == "ExposureCompensation" => ui
-            .add(
-                egui::Slider::new(&mut number, -4.0..=4.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "MinExposure" => ui
-            .add(
-                egui::Slider::new(&mut number, -8.0..=0.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "MaxExposure" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=8.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix(" stops"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureAdaptationSpeed" => ui
-            .add(egui::Slider::new(&mut number, 0.1..=10.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureBrightenSpeed" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureDarkKeep" || name == "LocalExposure" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "AmbientOcclusionIntensity" => ui
-            .add(egui::Slider::new(&mut number, 0.0..=2.0).clamping(egui::SliderClamping::Edits))
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ExposureCompensation" => {
+            numeric::slider(ui, name, &mut number, -4.0..=4.0, " stops")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "MinExposure" => {
+            numeric::slider(ui, name, &mut number, -8.0..=0.0, " stops")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "MaxExposure" => {
+            numeric::slider(ui, name, &mut number, 0.0..=8.0, " stops")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureAdaptationSpeed" => {
+            numeric::slider(ui, name, &mut number, 0.1..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureBrightenSpeed" => {
+            numeric::slider(ui, name, &mut number, 0.0..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "ExposureDarkKeep" || name == "LocalExposure" => {
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "AmbientOcclusionIntensity" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // Lighting's time of day goes round the clock (the world wraps it).
         Value::Number(mut number) if name == "ClockTime" => ui
             .add(
@@ -165,24 +162,16 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             .then_some(Value::Number(number)),
         // `Edits`, not `Always`: `Always` writes the value back every frame,
         // rounded to one decimal, so just showing it was an undo step.
-        Value::Number(mut number) if name == "GeographicLatitude" => ui
-            .add(
-                egui::Slider::new(&mut number, -90.0..=90.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "GeographicLongitude" => ui
-            .add(
-                egui::Slider::new(&mut number, -180.0..=180.0)
-                    .clamping(egui::SliderClamping::Edits)
-                    .suffix("°")
-                    .max_decimals(2),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "GeographicLatitude" => {
+            numeric::slider(ui, name, &mut number, -90.0..=90.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "GeographicLongitude" => {
+            numeric::slider(ui, name, &mut number, -180.0..=180.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // Hours ahead of UTC: whole, half and quarter hours are all in use.
         Value::Number(mut number) if name == "TimeZone" => ui
             .add(
@@ -232,22 +221,20 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                     | "SnowSpeedScale"
             ) =>
         {
-            ui.add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Always))
+            numeric::slider(ui, name, &mut number, 0.0..=1.0, "")
                 .changed()
                 .then_some(Value::Number(number))
         }
-        Value::Number(mut number) if name == "SnowThickness" => ui
-            .add(
-                egui::Slider::new(&mut number, 0.0..=2.0)
-                    .clamping(egui::SliderClamping::Always)
-                    .suffix(" units"),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
-        Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => ui
-            .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Always))
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "SnowThickness" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, " units")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => {
+            numeric::slider(ui, name, &mut number, 0.0..=10.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         // A UI element's three see-through parts, as percentages.
         Value::Number(number) if is_ui_transparency(name) => {
             transparency_slider(ui, number).map(Value::Number)

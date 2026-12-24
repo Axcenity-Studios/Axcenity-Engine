@@ -53,6 +53,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_roof_shape_tests;
+#[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
@@ -68,6 +70,8 @@ mod floor_plan_tests;
 mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
+#[cfg(test)]
+mod floor_plan_wall_sides_tests;
 mod footprint;
 pub mod junctions;
 #[cfg(test)]
@@ -96,6 +100,7 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod wear_decals;
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
