@@ -279,6 +279,9 @@ pub enum Action {
     Animate(InstanceId),
     /// Save `id` as a prefab, with every asset it uses, in an asset package.
     ExportPackage(InstanceId),
+    /// Write `id` (with the rest of the selection) as a model file for
+    /// other programs (`app/export_model.rs`).
+    ExportModel(InstanceId),
     /// Save the Part `id`'s look as a material file.
     SaveMaterial(InstanceId),
     /// Give the script inside an object `id` a copy of its file of its own
@@ -1289,6 +1292,8 @@ enum RowCommand {
     Animate,
     /// Export it as a prefab in an asset package.
     ExportPackage,
+    /// Export as Model, for other programs.
+    ExportModel,
     /// Save a Part's look as a material file.
     SaveMaterial,
     /// From the Prefab ▸ submenu of a placed copy.
@@ -1328,6 +1333,7 @@ impl RowCommand {
             RowCommand::Open | RowCommand::View | RowCommand::Rename => None,
             RowCommand::Animate => Some(Action::Animate(id)),
             RowCommand::ExportPackage => Some(Action::ExportPackage(id)),
+            RowCommand::ExportModel => Some(Action::ExportModel(id)),
             RowCommand::SaveMaterial => Some(Action::SaveMaterial(id)),
             RowCommand::ReportBug => Some(Action::ReportBug(id)),
             RowCommand::GroupAsMesh => Some(Action::GroupAsMesh(id)),
@@ -1544,6 +1550,20 @@ fn row_menu(
         .clicked()
     {
         chosen = Some(RowCommand::ExportPackage);
+    }
+    if ui
+        .button(theme::menu_item(
+            ui.ctx(),
+            icons::FILE_ARROW_UP,
+            tr("Export as Model…"),
+        ))
+        .on_hover_text(tr(
+            "Write it, with the rest of the selection, as a .glb or .obj file for Blender, \
+             SketchUp and other programs, at its real size.",
+        ))
+        .clicked()
+    {
+        chosen = Some(RowCommand::ExportModel);
     }
     let is_part = world
         .get(id)
@@ -2093,6 +2113,37 @@ pub fn insert_hint(what: Insertable) -> String {
              and Bezier curves, rectangles, circles, polygons and slots; a shape inside \
              another is a hole. An Extrude pushes the shapes up into a solid you can keep \
              changing. Bake keeps it as a model."
+        }
+        Insertable::RoadSign => {
+            "Insert a Road Sign in front of the camera, facing it: a stop sign on a punched \
+             post to begin with. Pick any other sign in its Sign setting (speed limits, turns, \
+             work zone, street names, route shields, railroad), and type the speed, street or \
+             route number in Text. Its faces shine back at headlights."
+        }
+        Insertable::TrafficSignal => {
+            "Insert a Traffic Signal in front of the camera, facing it: heads on a mast arm \
+             over the road, lighting green, yellow and red in turn. Put it on a pedestal or a \
+             span wire in Mount, add a left turn head, and set its seconds. For a cross \
+             street, set Offset to its green and yellow and one more second. Scripts set Mode \
+             to Manual and change Light."
+        }
+        Insertable::PedestrianSignal => {
+            "Insert a Pedestrian Signal in front of the camera, facing it: the hand, the \
+             walking person and a countdown on a post with a push button. With a Traffic \
+             Signal selected it follows it, showing WALK with its green; pick another in its \
+             Signal setting, or put it on a pole with Mount."
+        }
+        Insertable::SignalCabinet => {
+            "Insert a Signal Cabinet in front of the camera, its door toward it: the box at a \
+             junction's corner that holds the signals' controller, on its concrete pad. Make it \
+             tall and narrow or strap it to a pole in Kind, and add a battery cabinet or the \
+             power meter beside it."
+        }
+        Insertable::WorkZoneDevice => {
+            "Insert a Work Zone Device in front of the camera, facing it: a traffic cone. Pick \
+             a tall channelizer, a tubular marker, a drum, a Type II, Type III (ROAD CLOSED) \
+             or folding barricade, a solar hazard beacon or a rumble strip in Device, and give \
+             drums and barricades flashing or steady warning lights."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

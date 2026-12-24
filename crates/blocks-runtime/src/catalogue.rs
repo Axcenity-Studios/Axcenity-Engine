@@ -294,6 +294,10 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "vector" => tr_key("a Vector3"),
         "substring" => tr_key("the text to search for"),
         "decimals" => tr_key("number of digits after the decimal point"),
+        "moment" => {
+            tr_key("sunrise, sunset, a time of day, or the start of a new day, season or year")
+        }
+        "hour" => tr_key("the hour of the day, 0 to 24: 18.5 is 6:30 PM"),
         "h" | "s" | "v" => tr_key("hue, saturation, or value, 0 to 1"),
         _ => return None,
     })
@@ -445,6 +449,11 @@ fn block_words(kind: &BlockKind) -> Words {
             "When connection fails",
             "Runs when hosting or joining fails, a join is refused, or the connection is lost. Outputs Reason.",
             "Show a \"Connection lost\" message with the Reason.",
+        ),
+        B::WhenClock { .. } => (
+            "When the clock reaches",
+            "Runs when the Climate's clock passes sunrise, sunset or a time of day you choose, or a new day, season or year begins, on the server and on every player's device. Needs a Climate in Lighting (Lighting's Day and night cycle switch).",
+            "Turn the street lights on at sunset, or open the shop at 9:00.",
         ),
         B::WhenChatMessageReceived { .. } => (
             "When chat message received",

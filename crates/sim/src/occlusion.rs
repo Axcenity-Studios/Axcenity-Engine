@@ -344,7 +344,7 @@ pub(crate) fn is_wall(world: &World, part: InstanceId) -> bool {
 
 /// Whether `part` belongs to a character: it is, or is inside, a Model
 /// that has a Humanoid or a character controller.
-fn in_a_character(world: &World, part: InstanceId) -> bool {
+pub(crate) fn in_a_character(world: &World, part: InstanceId) -> bool {
     let mut at = Some(part);
     while let Some(id) = at {
         let Some(instance) = world.get(id) else {

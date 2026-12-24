@@ -416,6 +416,22 @@ fn every_slabs_top_lies_on_the_roofs_top_so_bands_meet_without_a_step() {
         let (faces, _) = surface(&world, plan, roof);
         let mut checked = 0;
         for b in blocks(&world, plan, roof, "Roof") {
+            // A slab mitred where slopes meet is a model: its top's corners.
+            if let Some((top, _)) = crate::floor_plan::roof_slabs::model_top(&b, b.center) {
+                let normal = (top[1] - top[0]).cross(top[2] - top[0]).normalize();
+                let normal = if normal.y < 0.0 { -normal } else { normal };
+                for p in top {
+                    let off = faces
+                        .iter()
+                        .filter(|f| f.normal.dot(normal) > 0.9999)
+                        .filter(|f| inside(f, Vec2::new(p.x, p.z)))
+                        .map(|f| (p - f.corners[0]).dot(f.normal).abs())
+                        .fold(f32::MAX, f32::min);
+                    assert!(off < 0.03, "{shape}: {p} is {off} off the top");
+                    checked += 1;
+                }
+                continue;
+            }
             // The wedge's triangle face on top (X is its thickness).
             let x = b.rotation * Vec3::X;
             let up: f32 = if x.y > 0.0 { 0.5 } else { -0.5 };
@@ -440,6 +456,84 @@ fn every_slabs_top_lies_on_the_roofs_top_so_bands_meet_without_a_step() {
             }
         }
         assert!(checked > 20, "{shape}: {checked}");
+    }
+}
+
+/// Every corner of `block`: a model's own, a wedge's six (its slope runs
+/// from the top back edge to the bottom front one), a box's eight.
+fn corners(block: &Block) -> Vec<Vec3> {
+    use crate::building::Look;
+    match &block.look {
+        Look::Swept(swept) => swept
+            .body
+            .positions
+            .iter()
+            .map(|p| block.center + block.rotation * Vec3::from(*p))
+            .collect(),
+        look => {
+            let wedge = matches!(look, Look::Part { wedge: true, .. });
+            let mut out = Vec::new();
+            for x in [-0.5, 0.5] {
+                for y in [-0.5, 0.5] {
+                    for z in [-0.5, 0.5] {
+                        if wedge && y > 0.0 && z < 0.0 {
+                            continue;
+                        }
+                        out.push(block.center + block.rotation * (block.size * Vec3::new(x, y, z)));
+                    }
+                }
+            }
+            out
+        }
+    }
+}
+
+#[test]
+fn no_slopes_slab_comes_up_through_another_at_any_pitch() {
+    // Squared off at a ridge, the far slope's slab stood up through the near
+    // one along the whole ridge on any roof steeper than 45° (0.75 proud at
+    // 65°), and buried the ridge cap. Mitred, nothing of any slab is over
+    // the roof's top: gable, hip, the shapes of two pitches and the rest.
+    for shape in [
+        "Gable",
+        "Hip",
+        "Gambrel",
+        "Mansard",
+        "Saltbox",
+        "DutchGable",
+        "ClippedGable",
+        "Pyramid",
+        "Shed",
+    ] {
+        for pitch in [25.0, 45.0, 55.0, 65.0] {
+            let mut world = World::new();
+            let (plan, roof) = house(&mut world, shape, &[("Pitch", pitch)]);
+            let (faces, _) = surface(&world, plan, roof);
+            let faces: Vec<_> = faces.iter().filter(|f| f.normal.y > 0.05).collect();
+            let mut checked = 0;
+            for b in blocks(&world, plan, roof, "Roof") {
+                for p in corners(&b) {
+                    // How far over each face it's over, seen from above:
+                    // not just over one, through it (a slab standing
+                    // clear over a lower face, as a Dutch gable's upper
+                    // rake over its hips, is over it by far more).
+                    for f in faces.iter().filter(|f| inside(f, Vec2::new(p.x, p.z))) {
+                        let over = (p - f.corners[0]).dot(f.normal) / f.normal.y;
+                        assert!(
+                            !(0.01..1.0).contains(&over),
+                            "{shape} at {pitch}°: {p} is {over} up through the roof's top"
+                        );
+                    }
+                    checked += 1;
+                }
+            }
+            assert!(checked > 20, "{shape}: {checked}");
+            // The ridge caps sit on the ridge, not buried in a slab.
+            if matches!(shape, "Gable" | "Hip") {
+                let caps = blocks(&world, plan, roof, "RidgeCap");
+                assert!(!caps.is_empty(), "{shape} at {pitch}°: no ridge cap");
+            }
+        }
     }
 }
 
@@ -481,11 +575,12 @@ fn a_shed_roof_has_a_gutter_on_its_low_eave_and_fascia_up_its_rakes() {
     let mut world = World::new();
     let (plan, roof) = house(&mut world, "Shed", &[]);
     // One run of eaves along the low side (the first longest wall, y = 0):
-    // its fascia, gutter and two downspouts, low.
+    // its fascia, gutter and a downspout at its far end (Automatic: one
+    // drains a run this short), low.
     let gutters = blocks(&world, plan, roof, "Gutter");
     assert_eq!(gutters.len(), 1);
     assert!(gutters[0].center.z < 0.0, "{}", gutters[0].center);
-    assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 2);
+    assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 1);
     assert!(!blocks(&world, plan, roof, "Fascia").is_empty());
     // A board up each rake and along the high side, in one piece, over
     // the high wall's top.

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Concrete road barriers built like real Jersey barriers"
+details = "A road's concrete barrier, at its edges or down its middle, is now made of real precast Jersey barrier segments: 81 cm tall with the classic sloped foot, 3.8 m long and pinned together at their joints. Each has forklift slots and a drain through its foot, lifting holes and a reflector on top, white along the edges and yellow down the middle. The concrete has its own look, with fine pores and road grime along the foot. At each end of a run, the barrier flares away from the road."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

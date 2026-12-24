@@ -18,8 +18,8 @@ use crate::{
     EASING_DIRECTIONS, EASING_STYLES, Expression, GRAPHICS_NUMBERS, GRAPHICS_OPTIONS,
     GRAPHICS_QUALITIES, GRAPHICS_SWITCHES, LIGHTING_PROPERTIES, LogicOp, MATERIALS, MathFunction,
     MathOp, ObjectRef, PRESET, SIGNAL_METHODS, TERRAIN_AREA_EDITS, TERRAIN_SHAPES, TONE_MAPPINGS,
-    TableField, WEATHER_PRESETS, binary_priority, block_lua, expression_lua, graphics_choices,
-    needs_brackets, translate,
+    TableField, WEATHER_PRESETS, binary_priority, block_lua, clock_moment, expression_lua,
+    graphics_choices, needs_brackets, translate,
 };
 
 /// The services blocks get with `game:GetService`, which the translation
@@ -573,6 +573,19 @@ impl<'a> Converter<'a> {
                 body: self.body(&function.body, scope),
             }));
         }
+        // Lighting.Climate:AtTime(hour, function() ... end)
+        if method == "AtTime"
+            && self.is_climate(signal)
+            && let [hour, handler] = args.as_slice()
+            && let Some(function) = self.handler(handler, 0)
+        {
+            let scope = Scope::default();
+            return Some(Block::new(BlockKind::WhenClock {
+                moment: "Time".to_owned(),
+                hour: self.expression(hour, scope),
+                body: self.body(&function.body, scope),
+            }));
+        }
         if method != "Connect" {
             return None;
         }
@@ -734,6 +747,17 @@ impl<'a> Converter<'a> {
                     return None;
                 }
                 Some(Block::new(BlockKind::WhenChatMessageReceived { body }))
+            }
+            "Sunrise" | "Sunset" | "DayStarted" | "SeasonChanged" | "YearStarted"
+                if self.is_climate(object) =>
+            {
+                let function = self.handler(handler, 0)?;
+                let body = self.body(&function.body, Scope::default());
+                Some(Block::new(BlockKind::WhenClock {
+                    moment: clock_moment(event)?.to_owned(),
+                    hour: Expression::Number { value: 18.0 },
+                    body,
+                }))
             }
             "Completed" => {
                 let sequence = self.target(object)?;
@@ -1068,6 +1092,12 @@ impl<'a> Converter<'a> {
     fn is_data_row(&self, expr: &Expr) -> bool {
         matches!(&expr.kind, ExprKind::Method(table, method, args)
             if method == "Get" && args.len() == 1 && self.data_table(table).is_some())
+    }
+
+    /// `Lighting.Climate`, the Climate a clock block listens to.
+    fn is_climate(&self, expr: &Expr) -> bool {
+        matches!(&expr.kind, ExprKind::Field(lighting, name)
+            if name == "Climate" && self.is_service(lighting, "Lighting"))
     }
 
     fn is_service(&self, expr: &Expr, service: &str) -> bool {

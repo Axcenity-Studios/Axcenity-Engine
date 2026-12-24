@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Message boards and radar speed trailers for road works"
+details = "A Work Zone Device can now be a portable message board on its trailer, showing three lines of amber LED text you type, or two messages in turn. It can also be a radar speed trailer showing SPEED LIMIT, YOUR SPEED and a speed a script sets, flashing when it's over the limit."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1502]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

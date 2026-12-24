@@ -42,8 +42,10 @@
 
 pub mod bake;
 mod collision;
+mod curve_brush;
 mod cut_lines;
 mod detail_levels;
+mod lattice;
 mod live_detail;
 mod lods;
 pub mod materials;
@@ -52,6 +54,7 @@ mod modifiers;
 pub mod paint;
 mod projector;
 mod proportional;
+mod quad_remesh;
 mod regions;
 pub mod rig;
 pub mod sculpt;
@@ -67,6 +70,7 @@ mod view;
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use curve_brush::{CopySource, CurveShape, CurveTool};
 pub use cut_lines::{CutAction, CutLineTool};
 pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
@@ -900,6 +904,8 @@ impl InspectorTab {
     }
 }
 
+/// About how wide Edit mode's Vertex, Edge and Face buttons are.
+const SELECT_MODES_WIDTH: f32 = 250.0;
 /// Narrower than this (points), the inspector stacks above the view
 /// instead of docking beside it.
 const STACK_BELOW: f32 = 420.0;
@@ -970,6 +976,8 @@ pub struct ModelStudio {
     /// The active object's modifiers that couldn't run, worked out for
     /// this revision and object.
     stack_errors: (u64, usize, Vec<(usize, String)>),
+    /// A Lattice modifier's points being edited in the view.
+    lattice: lattice::LatticeEdit,
 }
 
 impl Default for ModelStudio {
@@ -1005,6 +1013,7 @@ impl Default for ModelStudio {
             undocked_tabs: BTreeSet::new(),
             last_mode: Mode::Object,
             stack_errors: (0, 0, Vec::new()),
+            lattice: lattice::LatticeEdit::default(),
         }
     }
 }
@@ -1037,6 +1046,7 @@ impl ModelStudio {
             || self.sculpt.busy()
             || self.rig.busy()
             || self.materials.busy()
+            || self.lattice.dragging()
     }
 
     /// Applies a material asset resolved by the editor onto a hierarchy slot
@@ -1173,7 +1183,10 @@ impl ModelStudio {
         }
 
         // Reserve space at the bottom for the one-click Game Ready validation bar.
-        let bar_height = 26.0;
+        let bar_height = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(validation::bar_height_id()))
+            .unwrap_or(validation::MIN_BAR_HEIGHT);
         let main_height = (ui.available_height() - bar_height).max(64.0);
         ui.allocate_ui(egui::vec2(ui.available_width(), main_height), |ui| {
             if ui.available_width() < STACK_BELOW {
@@ -1267,6 +1280,10 @@ impl ModelStudio {
         });
         ui.separator();
         let active_tab = self.inspector_tab;
+        // A solid scroll bar, shown whenever there's more below, rather
+        // than one that only appears under the mouse: a row cut off at the
+        // bottom then reads as more to scroll to.
+        ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical()
             .id_salt(("studio side", active_tab))
             .show(ui, |ui| {
@@ -1590,6 +1607,9 @@ impl ModelStudio {
             }
             if doc.mode == Mode::Edit {
                 let mut select = doc.selection.mode;
+                // Three buttons drawn as one: onto the next row when they
+                // don't fit, not past the tab's edge.
+                responsive::room_for(ui, SELECT_MODES_WIDTH);
                 if widgets::segmented(
                     ui,
                     &mut select,
@@ -2086,7 +2106,14 @@ impl ModelStudio {
             self.stack_errors = (doc.revision, doc.active, errors);
         }
         surface::panel(ui, doc, editable);
-        modifiers::panel(ui, doc, &self.stack_errors.2, editable, &mut self.notices);
+        modifiers::panel(
+            ui,
+            doc,
+            &self.stack_errors.2,
+            editable,
+            &mut self.lattice,
+            &mut self.notices,
+        );
         collision::panel(ui, doc, editable, &mut self.notices);
     }
 
@@ -2105,11 +2132,13 @@ impl ModelStudio {
         let painting = mode == Some(Mode::Paint);
         let sculpting = mode == Some(Mode::Sculpt);
         let rigging = mode.is_some_and(rig::shows_bones);
+        let lattice = editable && self.editing_lattice();
         let context = view::Frame {
             rect,
             response: &response,
             snap,
-            tool: if editable && matches!(mode, Some(Mode::Object | Mode::Edit)) {
+            // A lattice's points take the clicks, so no handles then.
+            tool: if editable && !lattice && matches!(mode, Some(Mode::Object | Mode::Edit)) {
                 self.tool
             } else {
                 Tool::Select
@@ -2157,6 +2186,9 @@ impl ModelStudio {
         if sculpting {
             extras.hint = self.sculpt.status.clone();
         }
+        if lattice {
+            extras.hint = Some(lattice::hint());
+        }
         // Weights and Pose mode draw the model skinned.
         match self.rig_model_key() {
             Some(key) if self.view.handed() != Some(key) => {
@@ -2170,7 +2202,7 @@ impl ModelStudio {
             return;
         };
         let modal = self.modal.as_mut().map(|(modal, _)| &*modal);
-        let event = self
+        let mut event = self
             .view
             .show(ui, &context, render_state, doc, modal, &extras);
         let screen_size = self.view.screen_size(doc);
@@ -2250,6 +2282,9 @@ impl ModelStudio {
                 self.materials.end_stroke(doc);
             }
             return;
+        }
+        if lattice {
+            self.lattice_in_view(ui, &response, &mut event);
         }
         self.handle(event, ui, &context);
         if editable {
@@ -2604,9 +2639,13 @@ pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
 #[cfg(test)]
+mod curve_brush_tests;
+#[cfg(test)]
 mod cut_lines_tests;
 #[cfg(test)]
 mod detail_levels_tests;
+#[cfg(test)]
+mod lattice_tests;
 #[cfg(test)]
 mod live_detail_tests;
 #[cfg(any(test, feature = "test-support"))]
@@ -2616,7 +2655,11 @@ pub mod modifiers_tests;
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod paint_tests;
 #[cfg(test)]
+mod panel_fit_tests;
+#[cfg(test)]
 mod projector_tests;
+#[cfg(test)]
+mod quad_remesh_tests;
 #[cfg(test)]
 mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Running characters keep their back straighter"
+details = "The built-in jog and sprint bent a character's chest and upper back far forward, so the shoulders curled over and a shirt showed a hump between the shoulder blades. Running characters now lean from the hips as a runner does, with the head and arms moving as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1410]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

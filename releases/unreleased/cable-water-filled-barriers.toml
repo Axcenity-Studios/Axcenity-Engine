@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Cable and water-filled road barriers"
+details = "Two more barriers join the Roads panel. Cable is four steel wire ropes strung on thin posts 3.2 m apart, coming down to a concrete anchor at each end, as in wide medians. Water-filled is orange and white plastic segments 1.83 m long, pinned and chained together, as round road works. Scripts set them with TerrainPath.Barrier = Cable or WaterFilled."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

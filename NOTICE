@@ -99,6 +99,11 @@ metadata.
   https://github.com/google/fonts/tree/main/ofl/oswald. Licence:
   assets/fonts/Oswald-OFL.txt.
 
+- Overpass (Overpass-Bold.ttf in assets/fonts/). Copyright 2021 The Overpass
+  Project Authors (https://github.com/RedHatOfficial/Overpass). Source:
+  https://github.com/google/fonts/tree/main/ofl/overpass. Licence:
+  assets/fonts/Overpass-OFL.txt.
+
 - Plus Jakarta Sans (PlusJakartaSans-Bold.ttf in assets/fonts/). Copyright
   2020 The Plus Jakarta Sans Project Authors
   (https://github.com/tokotype/PlusJakartaSans). Source:
@@ -266,6 +271,8 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/grass_medium_02).
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
+  (https://polyhaven.com/a/grass_medium_02).
+- DuneScrub.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
 - Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
   (https://polyhaven.com/a/fern_02).
@@ -457,6 +464,38 @@ mirror commit.
   (sfx100v2_footstep_wood_02.ogg), wood_08.ogg
   (sfx100v2_footstep_wood_03.ogg), wood_09.ogg
   (sfx100v2_footstep_wood_04.ogg).
+
+Rain recordings
+---------------
+assets/sounds/rain/ (built into the editor and the player: rain heard on
+hard ground, metal, glass, wood and water). Each file is a stretch of a
+Freesound recording's high-quality preview, high-passed, made to loop,
+matched in loudness and encoded as Ogg Vorbis (build.sh);
+assets/sounds/rain/sources.json has each one's stretch and changes.
+
+- glass.ogg: "Gentle Rain from Window.wav" by YostPeter
+  (https://freesound.org/people/YostPeter/sounds/523405/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- glass_inside.ogg: "rain against window 2" by bastipictures
+  (https://freesound.org/people/bastipictures/sounds/243781/). Licence:
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- hard.ogg: "Rain on Sidewalk" by timothyd4y
+  (https://freesound.org/people/timothyd4y/sounds/527498/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- metal.ogg: "Indoors_Shed_RainOnTinRoof_01.wav" by MrFossy
+  (https://freesound.org/people/MrFossy/sounds/521773/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- water.ogg: "180723 Rain, on water lake, modulating light to med, cottage
+  ONTARIO.flac" by TRP (https://freesound.org/people/TRP/sounds/572429/).
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- wood.ogg: "Rain, Heavy, Falling Wooden Porch" by CHallSmith
+  (https://freesound.org/people/CHallSmith/sounds/870825/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
 
 Human character (Character Studio and the default humanoid)
 -----------------------------------------------------------

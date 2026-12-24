@@ -1,0 +1,68 @@
+{
+  "glass.ogg": {
+    "author": "YostPeter",
+    "title": "Gentle Rain from Window.wav",
+    "page": "https://freesound.org/people/YostPeter/sounds/523405/",
+    "fetched_from": "https://cdn.freesound.org/previews/523/523405_8448725-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Gentle rain patter from a window. Some distant highway noise can be heard occasionally.",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 30 s from 100 s, high-passed at 200 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  },
+  "glass_inside.ogg": {
+    "author": "bastipictures",
+    "title": "rain against window 2",
+    "page": "https://freesound.org/people/bastipictures/sounds/243781/",
+    "fetched_from": "https://cdn.freesound.org/previews/243/243781_997601-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Intense rain drops against small window pane recorded with a Zoom H1 XY-microphone. You are free to use the sound wherever you want. If you want to credit me, that's nice. But you don't have to. I would be even more happy, if you let me kno",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 30 s from 0 s, high-passed at 200 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  },
+  "hard.ogg": {
+    "author": "timothyd4y",
+    "title": "Rain on Sidewalk",
+    "page": "https://freesound.org/people/timothyd4y/sounds/527498/",
+    "fetched_from": "https://cdn.freesound.org/previews/527/527498_288104-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Stereo recording of the sound of a heavy rain hitting an urban sidewalk. Exterior.",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 25 s from 0 s, high-passed at 120 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  },
+  "metal.ogg": {
+    "author": "MrFossy",
+    "title": "Indoors_Shed_RainOnTinRoof_01.wav",
+    "page": "https://freesound.org/people/MrFossy/sounds/521773/",
+    "fetched_from": "https://cdn.freesound.org/previews/521/521773_129727-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Rain falls on the tin roof of a garden shed. Recorded with a Tascam DR-40x in Sydney, Australia.",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 30 s from 60 s, high-passed at 120 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  },
+  "water.ogg": {
+    "author": "TRP",
+    "title": "180723 Rain, on water lake, modulating light to med, cottage ONTARIO.flac",
+    "page": "https://freesound.org/people/TRP/sounds/572429/",
+    "fetched_from": "https://cdn.freesound.org/previews/572/572429_97550-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Rain on water, in front of small lake. Stereo spaced EM172s.",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 30 s from 190 s, high-passed at 120 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  },
+  "wood.ogg": {
+    "author": "CHallSmith",
+    "title": "Rain, Heavy, Falling Wooden Porch",
+    "page": "https://freesound.org/people/CHallSmith/sounds/870825/",
+    "fetched_from": "https://cdn.freesound.org/previews/870/870825_18412227-hq.mp3",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licence_checked": "2026-12-24, on the Freesound page",
+    "description": "Heavy rain falls on large wooden balcony. Somewhat resonant.",
+    "changes": "Freesound high-quality preview (128 kbps MP3); 30 s from 76 s, high-passed at 120 Hz, looped by crossfading its last 2 s into its first, matched in loudness (-28 dB mean), stereo 44.1 kHz Ogg Vorbis q3"
+  }
+}

@@ -539,7 +539,7 @@ impl MovieWindow {
                     settings.motion_blur = own.then_some(0.5);
                 }
                 if let Some(strength) = &mut settings.motion_blur {
-                    ui.add(egui::Slider::new(strength, 0.0..=1.0))
+                    axcenity_editor_kit::numeric::slider(ui, "strength", strength, 0.0..=1.0, "")
                         .on_hover_text(tr(
                             "How much of the way something moved in a frame it streaks over: \
                              0.5 is a film camera's shutter, 0 none.",

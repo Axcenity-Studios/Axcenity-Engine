@@ -1057,6 +1057,72 @@ fn the_starter_animations_play_on_the_human_bases_own_skeleton() {
     }
 }
 
+/// A runner's back keeps about its standing curve: the lean comes from the
+/// hips, about 15 degrees from vertical between the low back and the base
+/// of the neck at an easy run. The library's jog bent the chest and the top
+/// of the back 35 to 45 degrees past standing, so a running character's
+/// shoulders curled over and a shirt showed a hump between the shoulder
+/// blades (Paul, 2026-12-24; `assets/characters/human/posture.py`
+/// straightens the walk, run and sprint).
+#[test]
+fn a_running_back_keeps_about_its_standing_curve() {
+    use axcenity_assets::{ModelFormat, Pick, load_models, load_takes};
+    use std::path::Path;
+
+    let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    let takes = std::fs::read(human.join("HumanoidAnimations.glb")).unwrap();
+    let takes = Arc::new(load_takes(&takes, ModelFormat::Gltf).unwrap());
+    let bytes = std::fs::read(human.join("HumanParts.glb")).unwrap();
+    let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
+    let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+    let model = &models[0];
+    let rig = model.rig.clone().unwrap();
+    let chain =
+        ["Hips", "Spine", "Chest", "UpperChest", "Neck"].map(|name| rig.bone(name).unwrap());
+    // Each bone's head in the file's space, which faces +Z with Y up.
+    let unfit = rig.fit.inverse();
+    let heads = |pose: &[BoneTransform]| {
+        let posed = model.pose(pose).unwrap();
+        chain.map(|bone| unfit.transform_point3(posed.bones()[bone].position))
+    };
+    // How far forward of upright a segment leans, and each upper back
+    // joint bends forward (degrees).
+    let lean = |from: Vec3, to: Vec3| (to.z - from.z).atan2(to.y - from.y).to_degrees();
+    let bends = |at: [Vec3; 5]| {
+        [2, 3].map(|joint| lean(at[joint], at[joint + 1]) - lean(at[joint - 1], at[joint]))
+    };
+    let standing = bends(heads(&rig.rest_pose()));
+    for name in ["Walk", "Run", "Sprint"] {
+        let take = takes.iter().find(|take| take.name == name).unwrap();
+        let linked = ClipFile::linked("HumanoidAnimations.glb", name, 0.0, take.duration.into());
+        let clip = Clip::bind(linked, Some(takes.clone()), Some(&rig)).unwrap();
+        let mut trunk = 0.0;
+        for step in 0..8 {
+            let mut pose = rig.rest_pose();
+            clip.sample(
+                f64::from(step) / 8.0 * f64::from(take.duration),
+                &rig,
+                &mut pose,
+            );
+            let at = heads(&pose);
+            for (bend, rest) in bends(at).iter().zip(standing) {
+                assert!(
+                    bend - rest < 12.0,
+                    "{name} at {step}/8: the upper back bends {:.1} degrees past standing",
+                    bend - rest
+                );
+            }
+            trunk += lean(at[0], at[4]) / 8.0;
+        }
+        if name == "Run" {
+            assert!(
+                (10.0..22.0).contains(&trunk),
+                "a run leans {trunk:.1} degrees from the hips to the neck"
+            );
+        }
+    }
+}
+
 /// A finger turns at its knuckle, which is inside the hand: about a
 /// quarter of the first finger bone lies under the skin of the palm, behind
 /// the web between the fingers. MakeHuman's skeleton has that joint at the

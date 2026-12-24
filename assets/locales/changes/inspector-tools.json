@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Parts Collide Past": "Teile kollidieren ab"
+  },
+  "es": {
+    "Parts Collide Past": "Las piezas chocan desde"
+  },
+  "fr": {
+    "Parts Collide Past": "Collision des pièces au-delà de"
+  },
+  "it": {
+    "Parts Collide Past": "Le parti collidono oltre"
+  },
+  "ja": {
+    "Parts Collide Past": "パーツが衝突する距離"
+  },
+  "ko": {
+    "Parts Collide Past": "파트 충돌 시작 거리"
+  },
+  "pl": {
+    "Parts Collide Past": "Części zderzają się od"
+  },
+  "pt-BR": {
+    "Parts Collide Past": "Peças colidem além de"
+  },
+  "ru": {
+    "Parts Collide Past": "Детали сталкиваются дальше"
+  },
+  "tr": {
+    "Parts Collide Past": "Parçalar şu mesafeden çarpışır"
+  },
+  "zh-Hans": {
+    "Parts Collide Past": "部件碰撞起始距离"
+  }
+}

@@ -39,6 +39,8 @@ The stress scenes load one workload of the performance initiative's table at thr
 | `grass`: a Wild Meadow GrassLayer over 1,024 units of rolling terrain, drawn this many units (`MaxDistance`) | 80 | 150 | 300 |
 | `terrain`: the same terrain bare, the grass scenes' baseline (units across) | 1,024 | 1,024 | 1,024 |
 | `rocks`: copies of one 250,000-triangle rock (`testing/src/rock.rs`, written as `assets/models/rock.glb`) on an 8-unit grid, for virtualized geometry (`rendering/virtual-geometry.md`) | 100 | 400 | 1,600 |
+| `houses`: the floor-plans sample's house (two floors and a gable roof) down both sides of a street, for models made while the game runs and their far copies (`rendering/models.md`) | 10 | 40 | 100 |
+| `causeways`: 10-unit embankments 240 units long over flat terrain, their sides in riprap, 100 units apart | 1 | 4 | 8 |
 
 Grass's cost is its run's GPU frame minus the `terrain` run's at the same size and preset (`docs/rendering/grass.md`). High is the initiative brief's number. Particles reach their count only where they move on the GPU: on the CPU an emitter keeps at most 4,000. The server and the test runner don't draw, so lights, particles and characters cost them little; measure those in the player. Container results are in `docs/research/performance-initiative/baselines.md` (PI-8).
 

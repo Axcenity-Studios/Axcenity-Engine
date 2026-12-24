@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Rain sounds like what it falls on"
+details = "The built-in rain now listens to what it lands on round the listener: rain on pavement, a tin roof, a window, a wooden porch and a lake plays real recordings (CC0, credited in NOTICE), leaves crackle and grass and earth patter quietly. A roof right overhead counts most, so a tin roof drums, and from inside a room the rain beating on its windows is heard through the glass. A part's FootstepSurface attribute sets what rain sounds like on it too."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = [1378, 1384]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

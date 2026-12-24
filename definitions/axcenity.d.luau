@@ -2820,6 +2820,8 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How far north of the equator the sun stands, in degrees, when SunMode is Simple: 0 (the default) is the equinox day, rising at 6 and setting at 18; about +23.4 is June's, when north of the equator days are longer and the noon sun higher. A Climate with SeasonalDaylight sets it as the year goes.
+	SunDeclination: number
 	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
 	LightUnits: EnumLightUnits | "Artistic" | "Physical"
 	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
@@ -5243,7 +5245,7 @@ end
 declare extern type ReflectionProbe extends Instance with
 	--- The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probes/Hall.probe.hdr". Empty, or a file that's missing, reflects the sky instead.
 	Bake: string
-	--- How far inside the part's faces, in units, its reflection fades in from what's around it.
+	--- How far inside the part's faces, in units, its reflection fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so what's outside doesn't show in them; outdoors, where the sky is reflected all round, make it long (about a fifth of the box) so its edge doesn't show as a line across wet ground.
 	BlendDistance: number
 	[string]: any
 end
@@ -5254,7 +5256,7 @@ declare extern type LightProbeVolume extends Instance with
 	Bake: string
 	--- About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
 	Spacing: number
-	--- How far inside the part's faces, in units, its light fades in from what's around it.
+	--- How far inside the part's faces, in units, its light fades in from what's around it. Inserted into a part, it starts at an eighth of the box's narrower side (2 to 32). Keep it short (1 to 2) for a room whose box ends at its walls, so the light outside doesn't leak in; outdoors, where the sky lights what's around it, make it long (about 2.5 times Spacing) so its edge doesn't show as a straight line across the ground.
 	BlendDistance: number
 	[string]: any
 end
@@ -5383,10 +5385,22 @@ declare extern type Climate extends Instance with
 	Biome: EnumClimateBiome | "TemperateForest" | "Boreal" | "Alpine" | "Arid"
 	--- Game days since the first spring began; the fraction is the time of day (0.25 is 06:00, the default, 0.5 noon). It moves on by itself during Play while ClockRunning is on. Set it to jump to another day.
 	Day: number
-	--- How many real seconds a game day takes (1200, twenty minutes, by default).
+	--- How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.
 	DayLength: number
 	--- Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.
 	ClockRunning: boolean
+	--- Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.
+	DaysPerYear: number
+	--- How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.
+	DaytimeScale: number
+	--- How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.
+	NightScale: number
+	--- If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.
+	EndlessDay: boolean
+	--- If true, the clock runs on to midnight and stops there, so the night never ends (false by default).
+	EndlessNight: boolean
+	--- If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.
+	SeasonalDaylight: boolean
 	--- How a ClimateSeason's Length reads (`Enum.ClimateLengthUnit`): GameDays (the default) or RealMinutes.
 	LengthUnit: EnumClimateLengthUnit | "GameDays" | "RealMinutes"
 	--- Every random draw (fronts, storms) starts from it, so the same Seed gives the same year every time. 0 (the default) picks a new seed each Play and writes it here, so a run can be replayed.
@@ -5405,6 +5419,8 @@ declare extern type Climate extends Instance with
 	LapseRate: number
 	--- Whether it sets Lighting's ClockTime from the time of day in Day (true by default).
 	DrivesClock: boolean
+	--- Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.
+	DrivesWeather: boolean
 	--- Whether it sets the Clouds' Cover and Density from the storms: overcast through a storm, clearing after (true by default). Needs Clouds in Lighting.
 	DrivesClouds: boolean
 	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
@@ -5443,6 +5459,20 @@ declare extern type Climate extends Instance with
 	SeasonProgress: number
 	--- Read-only: whether rain, sleet or snow is falling now.
 	Storming: boolean
+	--- Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).
+	Year: number
+	--- Read-only: the day of the year, from 1 to DaysPerYear.
+	DayOfYear: number
+	--- Read-only: the day of the season, from 1.
+	DayOfSeason: number
+	--- Read-only: whether the sun is up now.
+	IsDaytime: boolean
+	--- Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.
+	SunriseTime: number
+	--- Read-only: the clock hour the sun sets today (18 on an equinox day).
+	SunsetTime: number
+	--- Read-only: how many hours the sun is up today, from 0 to 24.
+	DaylightHours: number
 	--- Read-only: how deep the snow lies now in the open, in studs.
 	SnowDepth: number
 	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
@@ -5453,6 +5483,16 @@ declare extern type Climate extends Instance with
 	LeafFall: number
 	--- Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
 	LeafLitter: number
+	--- Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).
+	DayStarted: Signal
+	--- Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.
+	Sunrise: Signal
+	--- Fires when the clock passes today's sunset (SunsetTime).
+	Sunset: Signal
+	--- Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).
+	SeasonChanged: Signal
+	--- Fires when a new year starts (the first day of spring). The handler gets the new Year.
+	YearStarted: Signal
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -5466,6 +5506,16 @@ declare extern type Climate extends Instance with
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
 	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
 	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
+	--- The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as "Spring 3, Year 1, 06:30", ready to show players.
+	function GetDate(self, day: number?): { Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }
+	--- When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.
+	function GetSunTimes(self, day: number?): (number, number, number)
+	--- Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.
+	function SetTime(self, hour: number): ()
+	--- A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.
+	function GetTimeSignal(self, hour: number): Signal
+	--- Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).
+	function AtTime(self, hour: number, handler: (hour: number) -> ()): Connection
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
@@ -8624,6 +8674,10 @@ declare extern type TerrainPath extends Instance with
 	Surface: any
 	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
 	SurfaceMaterialVariant: string
+	--- Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).
+	Roundabout: boolean
+	--- Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
+	Manholes: boolean
 	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
 	CenterLine: any
 	--- The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.
@@ -8636,30 +8690,52 @@ declare extern type TerrainPath extends Instance with
 	Curbs: boolean
 	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
 	CurbHeight: number
-	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 	SidewalkWidth: number
-	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
+	Verge: number
+	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).
+	VergeSurface: any
+	--- Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+	TreeGrateSpacing: number
+	--- The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
+	TreeGrateShape: any
+	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
+	CurbRamps: boolean
+	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+	BikeLanes: any
+	--- Whether the bike lanes are painted green. Off by default.
+	BikeLaneGreen: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
-	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel beam on posts, its ends bent down into the ground) or `ConcreteBarrier` (concrete segments sloped at the foot). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins.
+	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
 	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
 	BarrierSides: any
-	--- If true, a concrete barrier runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
+	--- If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 	MedianBarrier: boolean
-	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 	StreetLights: any
 	--- Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
 	StreetLightSides: any
 	--- Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
 	StreetLightSpacing: number
+	--- What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.
+	StreetLightBase: any
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
+	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
+	Delineators: any
+	--- Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
+	DelineatorSides: any
+	--- Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
+	DelineatorSpacing: number
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
 	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
@@ -8670,6 +8746,10 @@ declare extern type TerrainPath extends Instance with
 	TunnelLights: boolean
 	--- What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).
 	EmbankmentSides: any
+	--- How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into a heap of earth on the ground and flares away from the road), `ExtruderHead` (an energy-absorbing crash terminal: a tapered steel housing on the rail's end with a rimmed yellow and black striped impact face, a striped marker on the rail behind it, and a post with a ground strut and anchor cable under it) or `Rounded` (a rounded end shoe: a flat steel sheet as tall as the rail, bolted over its end and bent round in a half turn away from the road).
+	BarrierEnds: any
+	--- What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.
+	BarrierCushions: any
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -8943,6 +9023,12 @@ declare extern type PlanOpening extends Instance with
 	ShutterColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
+	--- The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass. Free cuts the outline `ShapePoints` draws (a door keeps its box); a free-shaped window is fixed glass.
+	Top: any
+	--- Units an arched Top rises over the opening's straight sides, up to its Height (a door's to half its Height, a Segmental arch's to half its Width). 0 (the default) is the shape's own: a sixth of the Width for Segmental, half for Round, three quarters for Pointed.
+	TopRise: number
+	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
+	ShapePoints: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
@@ -8994,6 +9080,8 @@ declare extern type PlanRoom extends Instance with
 	WallFinishColor: Color
 	--- If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.
 	HasRoof: boolean
+	--- Where its name and area sit in the Floor Plan panel's drawing, from the room's middle: (0, 0) is the middle. Dragging the label in the drawing sets it.
+	LabelOffset: Vector2
 	[string]: any
 end
 
@@ -9094,6 +9182,8 @@ declare extern type PlanRoof extends Instance with
 	Covering: any
 	--- If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 	BellyBand: boolean
+	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.
+	GutterLayout: any
 	[string]: any
 end
 
@@ -9210,6 +9300,20 @@ declare extern type PlanSkylight extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts.
+declare extern type PlanGutter extends Instance with
+	--- Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.
+	Point: Vector2
+	[string]: any
+end
+
+--- Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). It makes nothing itself: the roof runs the pipe down the wall to the ground.
+declare extern type PlanDownspout extends Instance with
+	--- Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).
+	Point: Vector2
+	[string]: any
+end
+
 --- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanPorch extends Instance with
 	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
@@ -9246,6 +9350,25 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	[string]: any
+end
+
+--- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
+declare extern type PlanUnderlay extends Instance with
+	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
+	File: string
+	--- Where the drawing's origin is on the plan (X across, Y deep, in units).
+	Offset: Vector2
+	--- Degrees the drawing is turned about its origin, counter-clockwise seen from above.
+	Rotation: number
+	--- Units per drawing unit: a drawing in millimeters is 0.002857 (1000 mm is 2.857 units).
+	Scale: number
+	--- How strongly its lines show, from 0 (hidden) to 1 (0.6 by default).
+	Opacity: number
+	--- The drawing's layers left out, their names split at ";" (furniture, dimensions...).
+	HiddenLayers: string
+	--- Wall corners snap to its lines' ends and along its lines (on by default).
+	Snap: boolean
 	[string]: any
 end
 
@@ -9530,6 +9653,165 @@ declare extern type Guide extends Instance with
 	[string]: any
 end
 
+--- A road sign standing where it is (traffic control): plates of thin aluminium with rounded corners and faces of retroreflective sheeting, drawn as the MUTCD's sign book draws each sign in its colours and real wording (a speed, a street or a route number is what you type in Text), bolted to a punched U-channel, a perforated square tube, a round pipe in band clamps or a wooden post, or street name blades in brackets on the post's top. Its box is Position, Orientation and Size: it stands on the box's bottom, its top Size.Y above, its face looking along its front (-Z). Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a model.
+declare extern type RoadSign extends Instance with
+	--- The middle of its box, in units: the sign stands on the box's bottom (its foot), so with Size.Y 8.3 it's 4.15 above the ground.
+	Position: Vector3
+	--- Its turn (degrees, as any part's); its face looks along its front (-Z turned by it). Keep it upright to stand it on a post.
+	Orientation: Vector3
+	--- X: how big its plates are, 2.18 (the default) being each sign's conventional road size from the sign book (3.27 is half again as big, for an expressway). Y: how high its top stands above its foot, 8.3 by default (7 feet to the bottom of a 30 inch sign). Z isn't used.
+	Size: Vector3
+	--- Which sign it is (Enum.RoadSignKind): regulatory (Stop, Yield, SpeedLimit, DoNotEnter, OneWay, turn bans, NoParking, RoadClosed, or Regulatory with your own words), warning (Turn, Curve, Chevron, StopAhead, SignalAhead, PedestrianCrossing, SchoolCrossing, RailroadAhead, or Warning), work zone in orange (RoadWorkAhead, Workers, RoadClosedAhead, OneLaneRoadAhead, BePreparedToStop, Detour, or WorkZone), guide (StreetName, Interstate, USRoute, StateRoute, or Guide) and the railroad Crossbuck. Stop by default.
+	Sign: any
+	--- What a sign that shows something of yours says: the speed (SpeedLimit), the street (StreetName), the route number (Interstate, USRoute, StateRoute) or the lines of a Regulatory, Warning, WorkZone or Guide sign, split with | or a new line. Empty: the sign's usual wording (25 for a speed limit, Main St for a street).
+	Text: string
+	--- On a StreetName sign: the street on the upper blade, turned a quarter round. Empty: one blade only.
+	CrossStreet: string
+	--- Which way its arrow, curve, chevron or walking figure points (Enum.RoadSignDirection Right or Left). Right by default.
+	Direction: any
+	--- A small plate under the sign (Enum.RoadSignPlaque): AllWay (red, under a stop sign), Ahead, or Text (PlaqueText in the sign's own colours). None by default.
+	Plaque: any
+	--- What a Text plaque says, split into lines with | or a new line. Empty: 500 FT.
+	PlaqueText: string
+	--- What holds it up (Enum.RoadSignPost): UChannel (a punched galvanized channel), SquareTube (a perforated tube in a breakaway sleeve), RoundPipe (the plates in band clamps), Wood (a 4x4) or None (just the plates, to hang on something else). UChannel by default.
+	Post: any
+	--- Pedestrian and school signs in fluorescent yellow-green, as signs are made today (true, the default), or in yellow, the older pedestrian sign with its walker on a crosswalk's lines.
+	Fluorescent: boolean
+	--- How brightly its sheeting shines back at headlights, from 0 (painted) to 1 (the default, sheeting as on real signs); daylight looks the same either way.
+	Reflectivity: number
+	--- Whether bodies bump into its post and plates. True by default.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A traffic signal standing where it is (traffic control): heads of 12 inch LED lamps in sections with tunnel visors and backplates, on a tapered galvanized mast arm over the road, on an aluminium pedestal, or hung from a span wire between two wooden poles, with a head on the pole too. Its lamps light by themselves: green, yellow and red in turn (Mode Cycle, GreenTime, YellowTime and RedTime seconds, its green Offset seconds into a clock every device shares), flashing yellow or red, or dark; in Manual a script sets Light, and in Cycle Light says what it shows. A left turn head shows arrows, or a flashing yellow arrow while the others are green. Position is its pole's foot; its heads face its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that.
+declare extern type TrafficSignal extends Instance with
+	--- Its pole's foot on the ground, in units (a span wire's first pole; a pedestal's foot). The pole stands on the curb at the right of the traffic its heads face.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its heads look along its front (-Z turned by it), toward the traffic they serve, and a mast arm or span wire reaches along its +X, over the road. Keep it upright.
+	Orientation: Vector3
+	--- What holds its heads (Enum.TrafficSignalMount): MastArm (a tapered galvanized pole with an arm Reach units over the road, the heads hung under it), Pedestal (one head on an aluminium post, 10 feet up) or SpanWire (the heads hung from a wire sagging between two wooden poles Reach units apart). MastArm by default.
+	Mount: any
+	--- How far its mast arm reaches over the road, or its span wire runs to its second pole, in units. 26 (30 feet) by default.
+	Reach: number
+	--- How many three-lamp heads hang over the road, one a lane (12 feet apart), from the arm's end inward or round the span's middle. 2 by default.
+	Heads: number
+	--- A head for the left turn lane, at the arm's end (Enum.TrafficSignalTurnHead): None, Arrows (red, yellow and green arrows, which go with the other heads: for a road whose oncoming traffic stops meanwhile) or FlashingYellowArrow (four arrows: while the others are green its yellow arrow flashes, turn when it's clear). None by default.
+	TurnHead: any
+	--- If true (the default), a head on the pole's side too, its bottom 9 feet up, for whoever stops beside it. A pedestal always has its one head.
+	PoleHead: boolean
+	--- From the road to the bottom of the heads over it, in units. 14.4 (16.5 feet) by default; the arm or wire is as high as that takes.
+	Clearance: number
+	--- If true (the default), each head has a black backplate with a retroreflective yellow border round it, so it stands out against the sky.
+	Backplates: boolean
+	--- The colour of its heads' housings and visors: black by default; federal yellow and dark green are common too.
+	HousingColor: Color
+	--- If true, an emergency vehicle preemption detector under the arm near the pole, looking up the road. False by default.
+	PreemptionDetector: boolean
+	--- What it does (Enum.TrafficSignalMode): Cycle (green for GreenTime, yellow for YellowTime, red for RedTime, round and round), FlashingYellow or FlashingRed (once a second), Dark (off), or Manual (it shows Light, for a script to change). Cycle by default.
+	Mode: any
+	--- What it shows (Enum.TrafficSignalLight): Green, Yellow, Red, GreenArrow (its turn heads' green arrow, the others red) or YellowArrow (their yellow arrow, the others red). In Manual, set it to change what it shows; in Cycle, the game keeps it saying what it shows, so a script can read it or listen for its change (in the editor it's left as you set it).
+	Light: any
+	--- Seconds green each cycle. 25 by default.
+	GreenTime: number
+	--- Seconds yellow each cycle. 4 by default.
+	YellowTime: number
+	--- Seconds red each cycle. 31 by default: green and yellow and two seconds, so the cross street goes in between with a second of all red each way.
+	RedTime: number
+	--- Seconds into the cycle its green begins. Signals keep time by the clock (the time of day), so every signal and every player agree: signals with the same times and Offset change together, and a cross street's is GreenTime + YellowTime + 1 (30 by default). 0 by default.
+	Offset: number
+	--- How brightly its backplates' yellow borders shine back at headlights, from 0 to 1 (new sheeting). 1 by default.
+	Reflectivity: number
+	--- If true (the default), its pole, arm and heads are solid; its lamps never are.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that.
+declare extern type PedestrianSignal extends Instance with
+	--- Its post's foot on the ground, in units, or the middle of the pole it's clamped to (Mount Pole) on the ground.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its head looks along its front (-Z turned by it), across the street to whoever waits on the far side; its push button faces its +X, the arrow along the crosswalk. Keep it upright.
+	Orientation: Vector3
+	--- What holds it (Enum.PedestrianSignalMount): Post (its own 4.5 inch aluminium post, the head on top, its bottom 8 feet up) or Pole (clamped to a pole standing at its Position, such as a TrafficSignal's). Post by default.
+	Mount: any
+	--- The TrafficSignal for traffic going the same way: it shows WALK when that one turns green. With none it shows the raised hand.
+	Signal: Instance?
+	--- If true (the default), the head counts down the seconds left while the hand flashes, beside the symbols; false puts the hand and the person side by side.
+	Countdown: boolean
+	--- If true (the default), a push button with its sign 42 inches up, with a ProximityPrompt named Prompt in its part (PushButton) for players: listen to its Triggered.
+	Button: boolean
+	--- The way the push button sign's arrow points along the crosswalk (Enum.RoadSignDirection Right or Left). Right by default.
+	ButtonArrow: any
+	--- Seconds of WALK at the start of the green; then the hand flashes, counting down, until the yellow. 7 by default.
+	WalkTime: number
+	--- What it does (Enum.PedestrianSignalMode): Follow (as its Signal), Manual (it shows Light, for a script to change) or Dark. Follow by default; it's dark too while its Signal flashes or is dark.
+	Mode: any
+	--- What it shows (Enum.PedestrianSignalLight): Walk, FlashingDontWalk or DontWalk. In Manual, set it to change what it shows; in Follow, the game keeps it saying what it shows (in the editor it's left as you set it).
+	Light: any
+	--- The colour of its head's housing and hood: black by default.
+	HousingColor: Color
+	--- If true (the default), its post and head are solid; its lamps and push button never are.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved.
+declare extern type SignalCabinet extends Instance with
+	--- The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its door looks along its front (-Z turned by it). Keep it upright.
+	Orientation: Vector3
+	--- Which cabinet (Enum.SignalCabinetKind): BaseMounted (44 by 56 by 26 inches on a concrete pad), Tall (24 by 66 by 30, on a pad) or PoleMounted (24 by 40 by 16, 30 inches up on two band clamps round a 12 inch pole behind it). BaseMounted by default.
+	Kind: any
+	--- If true, the battery backup cabinet that keeps the signals running in a power cut stands on its left (its +X). False by default.
+	BatteryBackup: boolean
+	--- If true, the power company's meter pedestal stands on its own pad on its right (its -X). False by default.
+	ServiceMeter: boolean
+	--- If true, it's painted in PaintColor; false (the default) leaves it bare aluminium.
+	Painted: boolean
+	--- Its paint when Painted: a dark green by default.
+	PaintColor: Color
+	--- If true (the default), it and its pad are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved.
+declare extern type WorkZoneDevice extends Instance with
+	--- The ground under its middle, in units.
+	Position: Vector3
+	--- Its turn (degrees, as any part's): its front, the side traffic sees, looks along its -Z. Keep it upright. A rumble strip runs along its X, across the lane.
+	Orientation: Vector3
+	--- Which device (Enum.WorkZoneDeviceKind): Cone (28 inches, two white bands), SmallCone (18 inches, plain), ChannelizerCone (42 inches, two white stripes, a handle), TubularMarker (a 42 inch tube on a rubber base), Drum (36 inches on a rubber ring), TypeIIBarricade (two striped rails on a steel A-frame), TypeIIIBarricade (three rails on posts, with a ROAD CLOSED sign), FoldingBarricade (a plastic A-frame), HazardBeacon (a 12 inch amber lamp on a post with a solar panel), RumbleStrip (an 11 foot rubber strip), ArrowBoard (a 96 by 48 inch panel of amber lamps on a trailer, showing ArrowMode), RollUpSign (a 48 inch fabric sign, its face Sign, on a spring stand), MessageBoard (three lines of eight 18 inch amber LED characters on a trailer, showing Message) or SpeedTrailer (a small white trailer with a white panel, SPEED over ShownSpeed in LED digits). Cone by default.
+	Device: any
+	--- Warning lights on a drum or barricade (Enum.WorkZoneLight): None, Flashing (about once a second, every one together) or Steady. A HazardBeacon always has its lamp: it flashes unless this is Steady. None by default.
+	WarningLight: any
+	--- The side traffic passes it on, seen from its front (Enum.RoadSignDirection Right or Left): a barricade's orange stripes slope down toward it. Right by default.
+	PassSide: any
+	--- If true (the default), a TypeIIIBarricade carries the ROAD CLOSED sign (R11-2) on its rails.
+	RoadClosed: boolean
+	--- What an ArrowBoard shows, its arrows pointing toward PassSide (Enum.WorkZoneArrowMode): FlashingArrow, SequentialArrow (its shaft lit a third at a time, then its head), SequentialChevron (three chevrons one after another), DoubleArrow (traffic passes either side) or Caution (the four corner lamps). Each shows 37.5 times a minute, every board together. FlashingArrow by default.
+	ArrowMode: any
+	--- A RollUpSign's face (Enum.RoadSignKind), in its usual words, its arrow or figure toward PassSide. RoadWorkAhead by default.
+	Sign: any
+	--- What a MessageBoard says: up to three lines of up to eight characters (letters, digits and - . , / ! ? : < > & '), split at |, each centred. ROAD|WORK|AHEAD by default.
+	Message: string
+	--- A second message a MessageBoard shows in turn with Message, each for 2.5 seconds, every board together. Empty (the default): Message stays.
+	SecondMessage: string
+	--- A SpeedTrailer's limit, miles an hour (5 to 85): over it the speed flashes, and its SPEED LIMIT sign (LimitSign) shows it. 25 by default.
+	SpeedLimit: number
+	--- The speed a SpeedTrailer's display shows, miles an hour (0 to 99): set it from a script with a passing car's speed. Over SpeedLimit it flashes; 0 (the default) shows nothing.
+	ShownSpeed: number
+	--- If true, a SpeedTrailer carries the SPEED LIMIT sign over its panel. False by default.
+	LimitSign: boolean
+	--- How brightly its white bands, rails and sign shine back at headlights, 0 to 1. 1 by default.
+	Reflectivity: number
+	--- If true (the default), it's solid; its lamps never are.
+	CanCollide: boolean
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -9717,7 +9999,10 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
+		& ((className: "PlanGutter") -> PlanGutter)
+		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
+		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
@@ -9727,6 +10012,11 @@ declare extern type InstanceLibrary with
 		& ((className: "Revolve") -> Revolve)
 		& ((className: "Loft") -> Loft)
 		& ((className: "Guide") -> Guide)
+		& ((className: "RoadSign") -> RoadSign)
+		& ((className: "TrafficSignal") -> TrafficSignal)
+		& ((className: "PedestrianSignal") -> PedestrianSignal)
+		& ((className: "SignalCabinet") -> SignalCabinet)
+		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

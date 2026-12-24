@@ -28,7 +28,7 @@ use super::{ground_beside, piece, put};
 use crate::debris::{DebrisMesh, DebrisRecipe, Detail, Environment, Kind};
 use crate::elevation::{LONGEST_SKIRT, SKIRT_RUN};
 use crate::paths::PathSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 
 /// Strips the bedding is laid in down the slope, so it can be rough
 /// (the stones over it hide most of it).
@@ -223,12 +223,14 @@ fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
 type Section = [Body; 3];
 
 /// Lays riprap down each side of the fill `run` (frames along the road,
-/// in order) into `out`.
+/// in order) into `out`, and its loose stones, in sections with their own
+/// far copies, into `loose`.
 pub(super) fn riprap(
     path: &PathSettings,
     run: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
+    loose: &mut Vec<Copied>,
 ) {
     let span = f64::from(path.span());
     let edge = f64::from(path.ground_offset(path.span()));
@@ -346,11 +348,13 @@ pub(super) fn riprap(
         if near.indices.is_empty() {
             continue;
         }
-        out.push(Piece {
-            collides: false,
-            variant: RIPRAP_STONE_MATERIAL.to_owned(),
+        loose.push(Copied {
+            piece: Piece {
+                collides: false,
+                variant: RIPRAP_STONE_MATERIAL.to_owned(),
+                ..piece("RiprapStones", near, Material::Slate, STONES)
+            },
             lods: vec![middle, far],
-            ..piece("RiprapStones", near, Material::Slate, STONES)
         });
     }
 }

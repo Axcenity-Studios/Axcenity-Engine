@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Pedestrian signals with countdowns and push buttons"
+details = "Insert a Pedestrian Signal with a Traffic Signal selected and it follows it: the walking person when the traffic turns green, then the flashing hand counting down the seconds left to cross, then the steady hand. It stands on its own post or clamps to a pole, with a push button players can press. Scripts can take it over too."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1472]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

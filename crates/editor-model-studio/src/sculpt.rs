@@ -37,6 +37,7 @@ use axcenity_render::{
 };
 use eframe::egui;
 
+use super::curve_brush::CurveTool;
 use super::cut_lines::CutLineTool;
 use super::live_detail::{LiveDetail, LiveStroke};
 use super::projector::ProjectorState;
@@ -71,6 +72,8 @@ pub struct SculptState {
     pub paint: PaintChannels,
     /// Voxel Remesh's voxel size, in units.
     pub voxel_size: f32,
+    /// About how many quads Quad Remesh makes.
+    pub quad_faces: usize,
     /// The Mesh Filter picked, and how much it does (R15.1).
     pub filter: MeshFilter,
     pub filter_amount: f32,
@@ -82,6 +85,9 @@ pub struct SculptState {
     pub area: AreaTool,
     /// Cut lines: Trim, Split or Hide Side along a line on the view.
     pub cut: CutLineTool,
+    /// The curve brush: a tube or copies laid along a curve drawn on the
+    /// model.
+    pub curve: CurveTool,
     /// The Projector: an image over the view that strokes go through.
     pub projector: ProjectorState,
     pub(super) cache: Option<SculptCache>,
@@ -100,12 +106,14 @@ impl Default for SculptState {
             thumbs: StampThumbs::default(),
             paint: PaintChannels::default(),
             voxel_size: 0.05,
+            quad_faces: 2000,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
             live: LiveDetail::default(),
             show_regions: false,
             area: AreaTool::default(),
             cut: CutLineTool::default(),
+            curve: CurveTool::default(),
             projector: ProjectorState::default(),
             cache: None,
             stroke: None,
@@ -274,7 +282,7 @@ impl SculptState {
 /// The sculpt of `doc`'s active object in `cache`, made again if the mesh
 /// changed some other way since (an undo, an operation). The mask is the
 /// object's, if it still fits the vertices.
-fn sculpt_of<'a>(
+pub(super) fn sculpt_of<'a>(
     cache: &'a mut Option<SculptCache>,
     doc: &StudioDoc,
 ) -> Option<&'a mut SculptCache> {
@@ -729,7 +737,8 @@ impl ModelStudio {
         if self.sculpt.stroke.is_none()
             && (placing
                 || self.area_in_view(ui, response, screen)
-                || self.cut_line_in_view(ui, response, screen))
+                || self.cut_line_in_view(ui, response, screen)
+                || self.curve_in_view(ui, response, screen))
         {
             return;
         }
@@ -969,6 +978,8 @@ impl ModelStudio {
             ui.add_space(8.0);
             self.cut_lines_ui(ui);
             ui.add_space(8.0);
+            self.curves_ui(ui);
+            ui.add_space(8.0);
             widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {
                 ui.label(tr("Filter"));
@@ -1036,6 +1047,7 @@ impl ModelStudio {
             if let Some(remesh) = detail {
                 self.sculpt_detail(remesh);
             }
+            self.quad_remesh_ui(ui);
             self.detail_levels_ui(ui);
             self.live_detail_ui(ui);
         });

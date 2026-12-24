@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "terrain"
+title = "Long roads draw their far stretches more cheaply"
+details = "A long road's surface, curbs, paint, barriers and bridges are now made in stretches of about 22 to 45 m, so the distant ones can switch to their simpler far copies instead of the whole road always being drawn in full."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

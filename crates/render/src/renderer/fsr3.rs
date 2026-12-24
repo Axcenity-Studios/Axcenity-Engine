@@ -767,7 +767,7 @@ mod tests {
                 }),
                 ..Default::default()
             });
-            queue.submit([encoder.finish()]);
+            crate::gpu_lock::submit(&queue, [encoder.finish()]);
             let passes = Fsr3Passes::new(&device);
             let (color_view, motion_views, history_views, upscaled_view) = (
                 view(&color),
@@ -873,7 +873,7 @@ mod tests {
             );
             let mut encoder = self.device.create_command_encoder(&Default::default());
             self.passes.encode(&mut encoder, &self.targets, parity);
-            self.queue.submit([encoder.finish()]);
+            crate::gpu_lock::submit(&self.queue, [encoder.finish()]);
             self.frame += 1;
         }
 
@@ -903,8 +903,8 @@ mod tests {
                     depth_or_array_layers: 1,
                 },
             );
-            self.queue.submit([encoder.finish()]);
-            buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            crate::gpu_lock::submit(&self.queue, [encoder.finish()]);
+            crate::gpu_lock::map_async(buffer.slice(..), wgpu::MapMode::Read, |_| {});
             self.device
                 .poll(wgpu::PollType::wait_indefinitely())
                 .unwrap();

@@ -601,7 +601,7 @@ fn profile_settings(ui: &mut egui::Ui, profile: &RetargetProfile) -> Option<Reta
     let mut edited = profile.clone();
     crate::responsive::form(ui, "retarget profile settings", |ui| {
         ui.label(tr("Match rest poses"));
-        ui.checkbox(&mut edited.match_rest_pose, "").on_hover_text(
+        crate::widgets::toggle(ui, &mut edited.match_rest_pose).on_hover_text(
             tr("Turn each bone to rest as the take's skeleton rests first, so a T-pose take plays right on an A-pose model"),
         );
         ui.end_row();
@@ -617,20 +617,26 @@ fn profile_settings(ui: &mut egui::Ui, profile: &RetargetProfile) -> Option<Reta
         ui.end_row();
 
         ui.label(tr("Plant feet"));
-        ui.checkbox(&mut edited.plant_feet, "").on_hover_text(
+        crate::widgets::toggle(ui, &mut edited.plant_feet).on_hover_text(
             tr("Put each foot where the take's is with leg IK, so feet on the ground stay there when the legs are another shape"),
         );
         ui.end_row();
 
         ui.label(tr("Match hands"));
-        ui.checkbox(&mut edited.match_hands, "").on_hover_text(
+        crate::widgets::toggle(ui, &mut edited.match_hands).on_hover_text(
             tr("Put each hand where the take's is from the hips, with arm IK, so hands that touch keep touching"),
         );
         ui.end_row();
 
         ui.label(tr("Fingers"));
-        ui.add(egui::Slider::new(&mut edited.fingers, 0.0..=1.0))
-            .on_hover_text(tr("How much of the take's finger motion plays"));
+        axcenity_editor_kit::numeric::slider(
+            ui,
+            "edited.fingers",
+            &mut edited.fingers,
+            0.0..=1.0,
+            "",
+        )
+        .on_hover_text(tr("How much of the take's finger motion plays"));
         ui.end_row();
     });
     egui::CollapsingHeader::new(tr("Single bones"))

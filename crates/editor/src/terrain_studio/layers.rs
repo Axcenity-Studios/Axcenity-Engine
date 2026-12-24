@@ -155,7 +155,7 @@ pub(super) fn layer_editor(
                           suffix: &str| {
             field(ui, label);
             let mut value = number(name);
-            let response = ui.add(egui::Slider::new(&mut value, range).suffix(suffix));
+            let response = numeric::slider(ui, name, &mut value, range, suffix);
             if response.changed() {
                 actions.push(TerrainAction::SetLayer(layer, name, Value::Number(value)));
             }

@@ -32,13 +32,20 @@ from PIL import Image
 # Each surface's file prefix, where its set comes from, the set, how much
 # of its photo's broad patches (wider than about a sixth of a map) is
 # taken out, 0 to 1 (less for the stones, whose own light and dark is the
-# look), and the average brightness (sRGB, 0 to 1) its colour is brought
-# to, or None to keep the photo's.
+# look), the average brightness (sRGB, 0 to 1) its colour is brought
+# to, or None to keep the photo's, and how much of its bright stones'
+# contrast is kept, 0 to 1 (and of their glint, for a set whose roughness
+# is made from its stones), and what its red, green and blue are each
+# multiplied by (a tint, 1 to keep the photo's).
 SETS = {
-    # Fine, even stones and no cracks (the wear decals lay those), a
-    # weathered dark grey like a town road's.
-    "asphalt": ("ambientcg", "Asphalt015", 0.85, 0.3),
-    "cobblestone": ("polyhaven", "cobblestone_floor_03", 0.5, None),
+    # Fine, even stones and no cracks (the wear decals lay those), the
+    # light, dusty mid-grey of an old town road (Paul's road sheet, its
+    # wear decals panel: the photo's darker grey read bluish under the
+    # sky, 2026-12-24), a touch warm. Its pale stones are toned down a
+    # fifth: at full contrast they read as salt-and-pepper speckle up
+    # close in a low sun (PC stills, 2026-12-24).
+    "asphalt": ("ambientcg", "Asphalt015", 0.85, 0.37, 0.8, (1.0, 0.99, 0.97)),
+    "cobblestone": ("polyhaven", "cobblestone_floor_03", 0.5, None, 1.0, (1.0, 1.0, 1.0)),
 }
 POLY_HAVEN_KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 AMBIENT_CG_MAPS = ["Color", "NormalGL", "Displacement"]
@@ -88,7 +95,7 @@ def save(values: np.ndarray, path: Path) -> None:
     Image.fromarray(pixels, "RGB").save(path, quality=92)
 
 
-def maps(folder: Path, source: str, set_name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def maps(folder: Path, source: str, set_name: str, stones: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """The set's colour, OpenGL normal map, roughness and ambient occlusion."""
     if source == "ambientcg":
         at = lambda map: folder / f"{set_name}_1K-JPG_{map}.jpg"  # noqa: E731
@@ -102,7 +109,7 @@ def maps(folder: Path, source: str, set_name: str) -> tuple[np.ndarray, np.ndarr
         # smoother (they glint in a low sun), the gaps rougher still.
         lum = color.mean(axis=-1)
         stone = np.clip((lum - blurred(lum, 4.0)) * 8.0, 0.0, 1.0)
-        rough = np.clip(0.86 - 0.22 * stone + 0.1 * cavity, 0.0, 1.0)
+        rough = np.clip(0.86 - 0.22 * stones * stone + 0.1 * cavity, 0.0, 1.0)
         return color, load(at("NormalGL")), rough, 1.0 - 0.6 * cavity
     at = lambda suffix: folder / f"{set_name}_{suffix}_1k.jpg"  # noqa: E731
     arm = load(at("arm"))
@@ -110,13 +117,21 @@ def maps(folder: Path, source: str, set_name: str) -> tuple[np.ndarray, np.ndarr
     return load(at("diff")), load(at("nor_gl")), arm[..., 1], arm[..., 0]
 
 
-def bake(folder: Path, out: Path, prefix: str, source: str, set_name: str, flatten: float, bright) -> None:
-    color, normal, rough, occlusion = maps(folder, source, set_name)
+def bake(folder: Path, out: Path, prefix: str, source: str, set_name: str, flatten: float, bright, stones: float, tint) -> None:
+    color, normal, rough, occlusion = maps(folder, source, set_name, stones)
     lum = color.mean(axis=-1)
     patches = np.maximum(broad(lum), 1e-4)
     flat = color * ((lum.mean() / patches) ** flatten)[..., None]
+    if stones < 1.0:
+        # Each pixel brighter than its few-pixel surroundings (a pale
+        # stone) is drawn that much nearer to them; the dark binder stays.
+        lum = flat.mean(axis=-1)
+        around = np.maximum(blurred(lum, 4.0), 1e-4)
+        toned = np.where(lum > around, around + (lum - around) * stones, lum)
+        flat *= (toned / np.maximum(lum, 1e-4))[..., None]
     if bright is not None:
         flat *= bright / flat.mean()
+    flat *= np.asarray(tint, dtype=np.float32)
     save(flat, out / f"{prefix}_color.jpg")
     save(normal, out / f"{prefix}_normal.jpg")
     save(np.stack([rough, occlusion, np.zeros_like(rough)], axis=-1), out / f"{prefix}_rough_ao.jpg")
@@ -126,11 +141,11 @@ def main() -> None:
     args = sys.argv[1:]
     folder = Path(args[-1])
     out = Path(__file__).resolve().parent
-    for prefix, (source, set_name, flatten, bright) in SETS.items():
+    for prefix, (source, set_name, flatten, bright, stones, tint) in SETS.items():
         if "--fetch" in args:
             folder.mkdir(parents=True, exist_ok=True)
             fetch(folder, source, set_name)
-        bake(folder, out, prefix, source, set_name, flatten, bright)
+        bake(folder, out, prefix, source, set_name, flatten, bright, stones, tint)
 
 
 if __name__ == "__main__":

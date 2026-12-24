@@ -57,6 +57,10 @@ pub(super) struct Card {
     pub tip: f32,
     /// Leaning on its neighbours: the axis (in the ground) and the angle.
     pub lean: (Vec2, f32),
+    /// How much it stirs in the wind (0 to 1): 0 for most, which lie
+    /// still; a loose one's tip and sides lift and shiver, its stalk
+    /// stays put.
+    pub loose: f32,
 }
 
 /// Where the curled leaves lie: thickest where the dirt and the bank are,
@@ -100,7 +104,18 @@ pub(super) fn place(canvas: &Canvas, reach: f32, seed: u64) -> Vec<Card> {
                 Vec2::new(lean_angle.cos(), lean_angle.sin()),
                 rng.range(0.0, 0.4) * rng.unit(),
             ),
+            loose: 0.0,
         });
+    }
+    // Which stir, drawn on their own so the pile looks the same as before:
+    // about one in four, more of those out in the road than of those
+    // tucked in against the curb, where the wind hardly reaches.
+    let mut stir = Rng::new(seed, 3);
+    for card in &mut cards {
+        let out = (card.at.y / reach.max(1e-3)).min(1.0);
+        if stir.unit() < 0.12 + 0.3 * out {
+            card.loose = stir.range(0.45, 1.0);
+        }
     }
     cards
 }
@@ -125,7 +140,8 @@ pub(super) fn shade_under(canvas: &mut Canvas, cards: &[Card]) {
 /// toward the curb), each lying on `ground` (metres above the ground at a
 /// place in the picture), within `reach` of the curb and no higher than
 /// `top` metres. `fine` folds and curls each in sixteen triangles;
-/// otherwise two.
+/// otherwise two. Each corner carries its share of the wind's flutter
+/// ([`Card::loose`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mesh(
     cards: &[Card],
@@ -180,6 +196,14 @@ pub(super) fn mesh(
             let y = (base + p.y).min(top);
             mesh.positions.push([x, y, z].map(|m| m * UNITS_A_METRE));
             mesh.uvs.push(uvs[k]);
+            // Its share of the wind's flutter: none at the stalk, most at
+            // the tip, a little more out at the sides.
+            let (a, c) = (
+                (k % na) as f32 / (na - 1) as f32 - 0.5,
+                (k / na) as f32 / (nc - 1) as f32 - 0.5,
+            );
+            let free = smooth(-0.4, 0.5, a) * (0.75 + 0.25 * (2.0 * c).abs());
+            mesh.flutter.push(card.loose * free);
         }
         // Each corner's normal from its neighbours across the card.
         let at = |i: usize, j: usize| points[j.min(nc - 1) * na + i.min(na - 1)];

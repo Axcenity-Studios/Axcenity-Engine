@@ -154,6 +154,9 @@ pub(super) struct ScrubRule {
     pub scale: numeric::Scale,
     /// Stored in units, shown in the unit chosen for lengths.
     pub length: bool,
+    /// How many of what's stored one shown is (60: seconds shown as
+    /// minutes), when it isn't a length.
+    pub per: f64,
 }
 
 const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> ScrubRule {
@@ -162,6 +165,7 @@ const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> Scr
         unit,
         scale,
         length: false,
+        per: 1.0,
     }
 }
 
@@ -235,7 +239,17 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         ) => rule([0.0, 1.0], "", Linear),
         // A Climate: days, degrees Celsius, snow in lengths and shares.
         (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
-        (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        // Stored in seconds, shown in minutes (Paul 2026-12-24: a day's
+        // length in minutes).
+        (ClassName::Climate, "DayLength") => ScrubRule {
+            per: 60.0,
+            ..rule([6.0, 86_400.0], "min", Log)
+        },
+        (ClassName::Climate, "DaysPerYear") => rule([1.0, 365.0], "days", Log),
+        (ClassName::Climate, "DaytimeScale" | "NightScale") => rule([0.1, 10.0], "×", Log),
+        (ClassName::Climate, "SunriseTime" | "SunsetTime" | "DaylightHours") => {
+            rule([0.0, 24.0], "h", Linear)
+        }
         (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
         (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
         (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
@@ -361,6 +375,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             ..rule([0.0, 1_000.0], "", Log)
         },
         (ClassName::BallSocketConstraint, "UpperAngle") => rule([0.0, 180.0], "°", Linear),
+        // How far from the joint its two parts start to collide (0 never).
+        (ClassName::BallSocketConstraint, "CollideBeyond") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Linear)
+        },
         (
             ClassName::BallSocketConstraint,
             "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",
@@ -751,7 +770,7 @@ fn shown_as(rule: &ScrubRule) -> (f64, [f64; 2], &'static str) {
         let (per, word) = length_unit();
         (per, rule.range.map(|end| end / per), word)
     } else {
-        (1.0, rule.range, rule.unit)
+        (rule.per, rule.range.map(|end| end / rule.per), rule.unit)
     }
 }
 
@@ -888,6 +907,12 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         // rounded to one decimal, so just showing it was an undo step.
         Value::Number(mut number) if name == "GeographicLatitude" => {
             numeric::slider(ui, name, &mut number, -90.0..=90.0, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        // The sun's declination: the solstices are about ±23.4°.
+        Value::Number(mut number) if name == "SunDeclination" => {
+            numeric::slider(ui, name, &mut number, -23.44..=23.44, "°")
                 .changed()
                 .then_some(Value::Number(number))
         }

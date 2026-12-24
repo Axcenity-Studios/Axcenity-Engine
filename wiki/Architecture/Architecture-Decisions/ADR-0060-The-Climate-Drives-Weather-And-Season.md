@@ -36,6 +36,7 @@ Weather (rain, snow, wetness, cover, depth) and the Season (leaf colour and drop
 
 ## Consequences
 
+- The clock (2026-12-24, `climate/clock.rs`): the Climate also writes the sun's season (Lighting's `SunDeclination`, or its `Date` for the Geographic sun) and runs daytime and night at their own pace, the same way: properties the renderer already reads, rate-limited writes, nothing new for the other systems.
 - During Play the Weather and Season follow the Climate; a world that wants them by hand switches the Climate off (`Enabled`) or leaves it out.
 - `Enum.Precipitation` gains Sleet, which every reader of `WeatherTarget` handles (rain and snowfall both above 0).
 - Forecasts (`GetForecast`), the editor's Preview Day and the running game agree, as all three call the same functions.

@@ -5,6 +5,7 @@
 use super::layers::new_layer;
 use super::*;
 use crate::terrain_studio::BiomePreset;
+use crate::terrain_studio::biomes::FOREST_FOG_START;
 use axcenity_terrain::pools::{Pools, dig_pools};
 
 impl EditorApp {
@@ -17,9 +18,16 @@ impl EditorApp {
         let Some(instance) = self.world.get(terrain) else {
             return;
         };
-        // Pools change the landscape too, which a tree step can't undo, so
-        // that step is the whole world's.
-        let before = preset.pools.map(|_| self.world.clone());
+        // A forest clears the air under its canopy where the world's fog
+        // still starts at the camera (`BiomePreset::clear_air`).
+        let atmosphere = preset
+            .clear_air
+            .then(|| self.default_fog_atmosphere())
+            .flatten();
+        // Pools change the landscape too, and the fog is the Atmosphere's
+        // property, neither of which a tree step can undo, so that step is
+        // the whole world's.
+        let before = (preset.pools.is_some() || atmosphere.is_some()).then(|| self.world.clone());
         let height = instance
             .property("Size")
             .and_then(Value::as_vector3)
@@ -96,6 +104,20 @@ impl EditorApp {
                 let _ = pools.look.apply(&mut self.world, terrain);
             }
         }
+        if let Some(atmosphere) = atmosphere {
+            let start = Value::Number(FOREST_FOG_START);
+            if self
+                .world
+                .set_property(atmosphere, "FogStart", start)
+                .is_ok()
+            {
+                self.output.info(format!(
+                    "Moved the haze back for {}: the Atmosphere's fog now starts \
+                     {FOREST_FOG_START} units out (FogStart), so the trees nearer read clear.",
+                    preset.name
+                ));
+            }
+        }
         self.write_built_in_files(terrain);
         let label = format!("Add {} Biome", preset.name);
         match before {
@@ -104,6 +126,18 @@ impl EditorApp {
         }
         self.select_from_viewport(Some(biome));
         self.generate_frame();
+    }
+
+    /// The world's Atmosphere, if its fog still starts at the camera
+    /// (`FogStart` 0, the default): one a forest biome may clear.
+    fn default_fog_atmosphere(&self) -> Option<InstanceId> {
+        let lighting = self.world.get(self.world.lighting())?;
+        lighting.children().iter().copied().find(|&id| {
+            self.world.get(id).is_some_and(|child| {
+                child.class() == ClassName::Atmosphere
+                    && matches!(child.property("FogStart"), Some(Value::Number(start)) if *start == 0.0)
+            })
+        })
     }
 
     /// Digs `pools` into where `biome` covers `terrain` and fills them

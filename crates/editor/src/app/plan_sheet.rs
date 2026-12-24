@@ -7,7 +7,7 @@
 //! floor area, and dimensions round the outside faces. `plan_drawing.rs`
 //! paints it and picks from it.
 
-use axcenity_core::{InstanceId, World};
+use axcenity_core::{InstanceId, Value, World};
 use axcenity_procedural::floor_plan::{
     ColumnShape, DoorOperation, Layout, OpeningKind, Plan, StairShape, inner_point, swings,
 };
@@ -63,7 +63,11 @@ pub(crate) struct RoomLabel {
     pub id: InstanceId,
     pub name: String,
     pub area: f64,
+    /// Where its name and area are drawn: `middle` moved by the room's
+    /// LabelOffset.
     pub at: Vec2,
+    /// The room's middle, where the label sits until it's moved.
+    pub middle: Vec2,
     pub outline: Vec<Vec2>,
 }
 
@@ -380,9 +384,13 @@ impl Sheet {
             let Some(outline) = layout.room(plan, room.point) else {
                 continue;
             };
-            let name = world
-                .get(room.id)
-                .map_or(String::new(), |i| i.name().to_owned());
+            let instance = world.get(room.id);
+            let name = instance.map_or(String::new(), |i| i.name().to_owned());
+            let offset = match instance.and_then(|i| i.property("LabelOffset")) {
+                Some(Value::Vector2(v)) => Vec2::new(v.x, v.y),
+                _ => Vec2::ZERO,
+            };
+            let middle = inner_point(&outline);
             let area = areas
                 .iter()
                 .find(|t| t.id == room.id)
@@ -391,7 +399,8 @@ impl Sheet {
                 id: room.id,
                 name,
                 area,
-                at: inner_point(&outline),
+                at: middle + offset,
+                middle,
                 outline,
             });
         }

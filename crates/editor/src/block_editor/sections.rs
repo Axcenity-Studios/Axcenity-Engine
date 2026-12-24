@@ -583,6 +583,18 @@ pub(super) fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> V
             label(tr("when child removed from")),
             object(target, Filter::Places),
         ])],
+        BlockKind::WhenClock { moment, hour, .. } => {
+            let time = moment == "Time";
+            let mut parts = vec![
+                label(tr("when the clock reaches")),
+                Part::Choice(moment, &axcenity_blocks::CLOCK_MOMENTS),
+            ];
+            // A time of day, as an hour from 0 to 24 (18.5 is 6:30 PM).
+            if time {
+                parts.push(Slot(hour, SlotKind::Number));
+            }
+            vec![Row(parts)]
+        }
         BlockKind::WhenTagAdded { tag, .. } => vec![Row(vec![
             label(tr("when tag")),
             Slot(tag, SlotKind::Text),

@@ -1,0 +1,123 @@
+{
+  "de": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Ein 1,5 m breiter Radfahrstreifen an jedem Rand, mit Fahrradsymbol und Pfeil. Die Straße wird breiter, damit jede Fahrspur für Autos mindestens 3 m bleibt.",
+    "Behind a solid white line.": "Hinter einer durchgezogenen weißen Linie.",
+    "Behind a striped 600 mm buffer between two lines.": "Hinter einem schraffierten 600-mm-Puffer zwischen zwei Linien.",
+    "Bike lanes": "Radfahrstreifen",
+    "Buffered": "Mit Puffer",
+    "Green lanes": "Grüne Streifen",
+    "No bike lanes.": "Keine Radfahrstreifen.",
+    "Paint the bike lanes green.": "Die Radfahrstreifen grün einfärben.",
+    "Painted": "Markiert"
+  },
+  "es": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Un carril bici de 1,5 m a cada lado, con un símbolo de bicicleta y una flecha. La calle se ensancha para que cada carril para coches mida al menos 3 m.",
+    "Behind a solid white line.": "Tras una línea blanca continua.",
+    "Behind a striped 600 mm buffer between two lines.": "Tras una franja rayada de 600 mm entre dos líneas.",
+    "Bike lanes": "Carriles bici",
+    "Buffered": "Con franja de separación",
+    "Green lanes": "Carriles verdes",
+    "No bike lanes.": "Sin carriles bici.",
+    "Paint the bike lanes green.": "Pintar de verde los carriles bici.",
+    "Painted": "Pintado"
+  },
+  "fr": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Une bande cyclable de 1,5 m de chaque côté, avec un symbole de vélo et une flèche. La route s'élargit pour que chaque voie pour les voitures garde au moins 3 m.",
+    "Behind a solid white line.": "Derrière une ligne blanche continue.",
+    "Behind a striped 600 mm buffer between two lines.": "Derrière une zone tampon hachurée de 600 mm entre deux lignes.",
+    "Bike lanes": "Bandes cyclables",
+    "Buffered": "Avec zone tampon",
+    "Green lanes": "Bandes vertes",
+    "No bike lanes.": "Pas de bandes cyclables.",
+    "Paint the bike lanes green.": "Peindre les bandes cyclables en vert.",
+    "Painted": "Peinte"
+  },
+  "it": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Una corsia ciclabile di 1,5 m lungo ogni bordo, con il simbolo della bicicletta e una freccia. La strada si allarga perché ogni corsia per le auto resti di almeno 3 m.",
+    "Behind a solid white line.": "Dietro una linea bianca continua.",
+    "Behind a striped 600 mm buffer between two lines.": "Dietro una fascia zebrata di 600 mm tra due linee.",
+    "Bike lanes": "Corsie ciclabili",
+    "Buffered": "Con fascia di separazione",
+    "Green lanes": "Corsie verdi",
+    "No bike lanes.": "Nessuna corsia ciclabile.",
+    "Paint the bike lanes green.": "Dipingi di verde le corsie ciclabili.",
+    "Painted": "Dipinta"
+  },
+  "ja": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "両端に幅 1.5 m の自転車レーンを、自転車マークと矢印つきで設けます。車線がそれぞれ 3 m 以上残るよう道路が広がります。",
+    "Behind a solid white line.": "白の実線の外側。",
+    "Behind a striped 600 mm buffer between two lines.": "2 本の線の間にある 600 mm の斜線の緩衝帯の外側。",
+    "Bike lanes": "自転車レーン",
+    "Buffered": "緩衝帯つき",
+    "Green lanes": "緑のレーン",
+    "No bike lanes.": "自転車レーンなし。",
+    "Paint the bike lanes green.": "自転車レーンを緑に塗ります。",
+    "Painted": "線で区切る"
+  },
+  "ko": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "양쪽 가장자리를 따라 자전거 표시와 화살표가 있는 1.5 m 자전거 차로를 둡니다. 자동차 차로가 각각 3 m 이상 남도록 도로가 넓어집니다.",
+    "Behind a solid white line.": "흰색 실선 바깥쪽.",
+    "Behind a striped 600 mm buffer between two lines.": "두 선 사이의 빗금 친 600 mm 완충 구역 바깥쪽.",
+    "Bike lanes": "자전거 차로",
+    "Buffered": "완충 구역",
+    "Green lanes": "녹색 차로",
+    "No bike lanes.": "자전거 차로 없음.",
+    "Paint the bike lanes green.": "자전거 차로를 녹색으로 칠합니다.",
+    "Painted": "선으로 구분"
+  },
+  "pl": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Pas rowerowy o szerokości 1,5 m wzdłuż każdej krawędzi, z symbolem roweru i strzałką. Droga się poszerza, aby każdy pas dla samochodów miał co najmniej 3 m.",
+    "Behind a solid white line.": "Za ciągłą białą linią.",
+    "Behind a striped 600 mm buffer between two lines.": "Za kreskowanym buforem 600 mm między dwiema liniami.",
+    "Bike lanes": "Pasy rowerowe",
+    "Buffered": "Z buforem",
+    "Green lanes": "Zielone pasy",
+    "No bike lanes.": "Bez pasów rowerowych.",
+    "Paint the bike lanes green.": "Pomaluj pasy rowerowe na zielono.",
+    "Painted": "Malowany"
+  },
+  "pt-BR": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Uma ciclofaixa de 1,5 m em cada borda, com um símbolo de bicicleta e uma seta. A rua fica mais larga para que cada faixa para carros tenha pelo menos 3 m.",
+    "Behind a solid white line.": "Atrás de uma linha branca contínua.",
+    "Behind a striped 600 mm buffer between two lines.": "Atrás de uma faixa zebrada de 600 mm entre duas linhas.",
+    "Bike lanes": "Ciclofaixas",
+    "Buffered": "Com faixa de separação",
+    "Green lanes": "Faixas verdes",
+    "No bike lanes.": "Sem ciclofaixas.",
+    "Paint the bike lanes green.": "Pintar as ciclofaixas de verde.",
+    "Painted": "Pintada"
+  },
+  "ru": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Велополоса шириной 1,5 м у каждого края, с символом велосипеда и стрелкой. Дорога расширяется, чтобы каждая полоса для машин оставалась не уже 3 м.",
+    "Behind a solid white line.": "За сплошной белой линией.",
+    "Behind a striped 600 mm buffer between two lines.": "За заштрихованным буфером 600 мм между двумя линиями.",
+    "Bike lanes": "Велополосы",
+    "Buffered": "С буфером",
+    "Green lanes": "Зелёные полосы",
+    "No bike lanes.": "Без велополос.",
+    "Paint the bike lanes green.": "Окрасить велополосы в зелёный.",
+    "Painted": "Разметкой"
+  },
+  "tr": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "Her kenar boyunca bisiklet simgesi ve oku olan 1,5 m'lik bir bisiklet şeridi. Yol, araçlar için her şerit en az 3 m kalacak şekilde genişler.",
+    "Behind a solid white line.": "Düz beyaz bir çizginin ardında.",
+    "Behind a striped 600 mm buffer between two lines.": "İki çizgi arasındaki taralı 600 mm'lik tamponun ardında.",
+    "Bike lanes": "Bisiklet şeritleri",
+    "Buffered": "Tamponlu",
+    "Green lanes": "Yeşil şeritler",
+    "No bike lanes.": "Bisiklet şeridi yok.",
+    "Paint the bike lanes green.": "Bisiklet şeritlerini yeşile boya.",
+    "Painted": "Çizgili"
+  },
+  "zh-Hans": {
+    "A 1.5 m bike lane along each edge, with a bicycle symbol and an arrow. The road widens to keep each lane for cars at least 3 m.": "沿两侧边缘各设一条 1.5 米宽的自行车道，带自行车标志和箭头。道路会加宽，使每条机动车道至少保留 3 米。",
+    "Behind a solid white line.": "位于白色实线外侧。",
+    "Behind a striped 600 mm buffer between two lines.": "位于两条线之间 600 毫米斜纹缓冲带外侧。",
+    "Bike lanes": "自行车道",
+    "Buffered": "带缓冲带",
+    "Green lanes": "绿色车道",
+    "No bike lanes.": "没有自行车道。",
+    "Paint the bike lanes green.": "将自行车道涂成绿色。",
+    "Painted": "画线"
+  }
+}

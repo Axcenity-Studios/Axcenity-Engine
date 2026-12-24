@@ -497,6 +497,7 @@ fn add_instance(
     world.set_parent(id, Some(parent)).expect("both exist");
 
     apply_properties(world, id, &node.properties, references)?;
+    keep_what_older_files_had(world, id, &node.properties);
     // A script in a file is one inside an object (G2): its code is in the
     // file it names.
     if class.is_script() && world.get(id).and_then(|i| i.source_file()).is_none() {
@@ -611,6 +612,35 @@ fn attribute_json(value: &Value) -> String {
         json_string(&kind.to_string()),
         json_value(value)
     )
+}
+
+/// Properties added with a default that would change what a file saved
+/// before them shows: such a file, without the property, keeps the value
+/// it had. A PlanRoof saved before `GutterLayout` keeps a gutter on every
+/// eave with downspouts at both ends (`AtEveryEnd`), where a new roof gets
+/// the sparser Automatic.
+const OLDER_FILES_KEEP: &[(ClassName, &str, &str, &str)] = &[(
+    ClassName::PlanRoof,
+    "GutterLayout",
+    "PlanRoofGutterLayout",
+    "AtEveryEnd",
+)];
+
+/// Sets [`OLDER_FILES_KEEP`]'s values on `id` where `properties` (as its
+/// file has them) leave them out.
+fn keep_what_older_files_had(world: &mut World, id: InstanceId, properties: &Map<String, Json>) {
+    let Some(class) = world.get(id).map(|instance| instance.class()) else {
+        return;
+    };
+    for &(of, property, enum_name, item) in OLDER_FILES_KEEP {
+        if of == class && !properties.contains_key(property) {
+            let value = Value::EnumItem(EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            });
+            let _ = world.set_property(id, property, value);
+        }
+    }
 }
 
 fn apply_properties(
@@ -1230,6 +1260,12 @@ fn segment_json(segment: &Segment) -> String {
         0 => json_string(&segment.name),
         nth => format!("[{}, {nth}]", json_string(&segment.name)),
     }
+}
+
+/// `value` as the JSON a world file writes it in, which
+/// [`json_to_value`] reads back.
+pub fn value_json(value: &Value) -> String {
+    json_value(value)
 }
 
 fn json_value(value: &Value) -> String {

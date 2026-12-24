@@ -8,8 +8,10 @@
 //! ([`elevation::shape`](crate::elevation)):
 //!
 //! - a **span**, where a bridge stands more than
-//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground,
-//!   which Apply leaves alone: the deck and what holds it up, with an
+//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground
+//!   along a run that reaches [`BRIDGE_RISE`](crate::elevation::BRIDGE_RISE)
+//!   somewhere and is [`SHORTEST_SPAN`](crate::elevation::SHORTEST_SPAN)
+//!   long, which Apply leaves alone: the deck and what holds it up, with an
 //!   abutment at each end where the ramp's fill stops;
 //! - a **bore**, where a tunnel is more than
 //!   [`TUNNEL_COVER`](crate::elevation::TUNNEL_COVER) under it: the
@@ -38,7 +40,7 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
 use crate::road_props::PropSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 use shapes::Frame;
 
 /// The fewest points a part runs through to get a structure.
@@ -215,14 +217,31 @@ pub(crate) fn stretches(
     if held.iter().all(Held::on_ground) {
         return Vec::new();
     }
-    let parts: Vec<Option<Part>> = line
+    let under: Vec<Option<f64>> = line.iter().map(|p| ground(DVec2::new(p.x, p.z))).collect();
+    let mut parts: Vec<Option<Part>> = line
         .iter()
         .enumerate()
         .map(|(i, &p)| {
             let held = held.get(i).copied().unwrap_or_default();
-            part_of(held, p, ground(DVec2::new(p.x, p.z)))
+            part_of(held, p, under[i])
         })
         .collect();
+    // Only a run high and long enough is a span, as Apply leaves it
+    // (`elevation::spans`); the rest stands on the fill Apply lays.
+    let bridged: Vec<bool> = parts.iter().map(|&p| p == Some(Part::Span)).collect();
+    let kept = crate::elevation::spans(
+        &line.iter().map(|p| p.as_vec3()).collect::<Vec<_>>(),
+        &under
+            .iter()
+            .map(|g| g.map(|g| g as f32))
+            .collect::<Vec<_>>(),
+        &bridged,
+    );
+    for (i, part) in parts.iter_mut().enumerate() {
+        if bridged[i] && !kept[i] {
+            *part = Some(Part::Fill);
+        }
+    }
     let mut out = Vec::new();
     let mut i = 0;
     while i < parts.len() {
@@ -307,7 +326,8 @@ pub(crate) fn prop_gaps(
 /// The pieces of the structures holding up `path`'s road along `line`
 /// (world points, as the road's own pieces are; `held` says what holds
 /// each up), reading the ground through `ground`; `props` are its
-/// roadside settings, which a deck makes room for. An error says why one
+/// roadside settings, which a deck makes room for. Pieces with their own
+/// far copies (riprap's stones) go into `copied`. An error says why one
 /// can't be made.
 pub(crate) fn pieces(
     path: &PathSettings,
@@ -316,6 +336,7 @@ pub(crate) fn pieces(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    copied: &mut Vec<Copied>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
     if line.len() < 2 {
@@ -328,7 +349,7 @@ pub(crate) fn pieces(
             Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, run, ground, &mut out);
+                causeway::riprap(path, run, ground, &mut out, copied);
             }
             Part::Fill => {}
         }
@@ -434,7 +455,7 @@ fn piece(
         variant: String::new(),
         collides: true,
         shadow: true,
-        lods: Vec::new(),
+        retroreflection: 0.0,
     }
 }
 
