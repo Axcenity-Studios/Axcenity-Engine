@@ -71,7 +71,7 @@ from refine import Writer, armature, divide_mesh, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_teeth"
-VERSION = 4
+VERSION = 5
 #: The upper front teeth's gum line above the base's feet (metres): where
 #: the map turns from enamel to gum on their front.
 GUM = 1.5735
@@ -169,6 +169,13 @@ BITE = 0.0012
 #: close up each crown showed flat facets and an angular outline (Paul's
 #: brief, 2026-12-24: tooth curvature and edge bevels).
 DIVISIONS = 1
+#: The roughness of the teeth's and the tongue's materials (the build's
+#: 0.6 for both, the same as the skin): wet enamel and a wet tongue show a
+#: small, sharp highlight where at 0.6 the teeth read chalky and matte
+#: (Paul's brief, 2026-12-24: tooth material properties). At 0.32 the
+#: back teeth, darkened in their map for the shadow they sit in, kept a
+#: bright highlight and read as grey metal.
+TEETH_ROUGHNESS, TONGUE_ROUGHNESS = 0.5, 0.4
 
 
 def teeth_of(model, positions):
@@ -473,6 +480,7 @@ def main():
     mouth_depth = depth_map(model, "Teeth", float(teeth[:, 2].max()))
     write_positions(model, teeth_primitive["attributes"]["POSITION"], moved)
     material = model.json["materials"][teeth_primitive["material"]]
+    material["pbrMetallicRoughness"]["roughnessFactor"] = TEETH_ROUGHNESS
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     image = model.json["images"][model.json["textures"][texture]["source"]]
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
@@ -493,6 +501,8 @@ def main():
     image["mimeType"] = "image/jpeg"
     writer.done()
     tongue_primitive, tongue = part(model, "Tongue")
+    tongue_material = model.json["materials"][tongue_primitive["material"]]
+    tongue_material.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = TONGUE_ROUGHNESS
     tongue_moved = tongue - np.array([0.0, LOWER, 0.0])
     tongue_moved[:, 2] += FORWARD * np.exp(-(tongue[:, 0] / FORWARD_SPREAD) ** 2) * 0.5
     write_positions(model, tongue_primitive["attributes"]["POSITION"], tongue_moved)
