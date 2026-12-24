@@ -270,6 +270,9 @@ pub(crate) fn top_of(path: &PathSettings) -> f64 {
     }
 }
 
+/// Stretches along a road's line, as units along it from its start.
+pub(crate) type Gaps = Vec<(f64, f64)>;
+
 /// The stretches along `line` (as units along it, seen from above) where
 /// a road's retaining walls and its streetlights stand no more: walls
 /// over bridges and in tunnels, streetlights in tunnels, which have their
@@ -278,7 +281,7 @@ pub(crate) fn prop_gaps(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
-) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+) -> (Gaps, Gaps) {
     let frames = shapes::frames(line);
     let (mut walls, mut lights) = (Vec::new(), Vec::new());
     for stretch in stretches(line, held, ground) {

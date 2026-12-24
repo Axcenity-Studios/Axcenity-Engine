@@ -180,9 +180,8 @@ fn parapets(
     out: &mut Vec<Piece>,
 ) {
     let top = span.top;
-    for side in 0..2 {
-        let w = span.half[side];
-        let section = if barrier[side] {
+    for (side, (w, barrier)) in span.half.into_iter().zip(barrier).enumerate() {
+        let section = if barrier {
             rect(w - 0.6, w, top - 0.2, top + EDGE_BEAM)
         } else {
             vec![
@@ -474,7 +473,7 @@ fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piec
     for pair in ends.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let length = b - a;
-        let panels = (((length / 11.0).round() as usize).max(4) + 1) / 2 * 2;
+        let panels = ((length / 11.0).round() as usize).max(4).div_ceil(2) * 2;
         let height = (length / 6.0).clamp(15.0, 26.0);
         let xs = [span.half[0] + 0.7, -(span.half[1] + 0.7)];
         let node = |i: usize, x: f64, up: bool| {

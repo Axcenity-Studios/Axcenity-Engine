@@ -358,6 +358,60 @@ fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it
 }
 
 #[test]
+fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::{BridgeKind, TunnelKind};
+    let (mut app, _) = sloped_ground();
+    let item = |app: &EditorApp, path: InstanceId, name: &str| match app
+        .world
+        .get(path)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        _ => String::new(),
+    };
+    let made = |app: &EditorApp, path: InstanceId| -> Vec<String> {
+        app.world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 10.0;
+    app.road_draw.bridge = BridgeKind::Truss;
+    app.road_draw.riprap = true;
+    let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
+    let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, bridge, "Bridge"), "Truss");
+    assert_eq!(item(&app, bridge, "EmbankmentSides"), "Riprap");
+    app.generate_frame();
+    let names = made(&app, bridge);
+    for name in ["BridgeDeck", "BridgeTruss", "BridgeAbutments", "Riprap"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // A tunnel deep enough for its bore all the way, as a box.
+    app.road_draw.elevation = Elevation::Tunnel;
+    app.road_draw.height = 25.0;
+    app.road_draw.ramps = false;
+    app.road_draw.tunnel = TunnelKind::Box;
+    let points = [Vec3::new(-100.0, 10.0, 60.0), Vec3::new(100.0, 30.0, 60.0)];
+    let tunnel = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, tunnel, "Tunnel"), "Box");
+    app.generate_frame();
+    let names = made(&app, tunnel);
+    for name in ["TunnelLining", "TunnelPortals", "TunnelLight"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // On the ground, none of them is set.
+    app.road_draw.elevation = Elevation::Ground;
+    assert!(app.road_draw.structure_properties().is_empty());
+}
+
+#[test]
 fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     let folder = super::tests::copy_of_example("part", "worn-road");
     let mut app = EditorApp::new(Some(&folder));
