@@ -300,6 +300,51 @@ fn a_recipe_reads_back_as_written_and_out_of_range_settings_are_clamped() {
     assert_eq!(made_with(wild), 1);
 }
 
+/// A stump stands on the ground (y 0) with its roots half sunk in it:
+/// nothing of it reaches far under the ground (a flat first ring once
+/// spiked down a whole radius and lifted every stump off the ground), its
+/// roots arch up off the soil somewhere along them, and a broken top is a
+/// hollow: its middle lies below its rim.
+#[test]
+fn stumps_stand_on_the_ground_with_arching_roots_and_a_hollow_top() {
+    for seed in 0..6 {
+        let recipe = DebrisRecipe {
+            seed,
+            ..DebrisRecipe::new(Kind::Stump, Environment::Forest)
+        };
+        let tubes = super::wood::tubes(&recipe);
+        let trunk = &tubes[0];
+        let lowest = generate(&recipe).levels[0]
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MAX, f32::min);
+        assert!(
+            lowest > -trunk.radii[0] * 0.6,
+            "seed {seed}: reaches {lowest} under the ground (trunk radius {})",
+            trunk.radii[0]
+        );
+        // Some root's centre rises a radius over the ground somewhere.
+        let arches = tubes[1..].iter().any(|root| {
+            root.points
+                .iter()
+                .zip(&root.radii)
+                .skip(root.points.len() / 3)
+                .any(|(p, r)| p.y - r > 0.05 * r)
+        });
+        assert!(arches, "seed {seed}: no root arches off the ground");
+        if trunk.hollow > 0.0 {
+            let (rim_out, rim) = super::wood::face_shape(trunk, false, trunk.end, 0.95, 0.3);
+            let (middle_out, middle) = super::wood::face_shape(trunk, false, trunk.end, 0.05, 0.3);
+            assert!(middle_out < rim_out, "seed {seed}: the pit narrows inwards");
+            assert!(
+                middle < rim - trunk.radii[trunk.radii.len() - 1] * 0.4,
+                "seed {seed}: the pit's floor {middle} isn't well under its rim {rim}"
+            );
+        }
+    }
+}
+
 /// Every wood piece faces out: its triangles wind counter-clockwise seen
 /// from outside (a positive volume), and its triangles' corners' normals
 /// agree with them, so a renderer that culls back faces shows the bark.

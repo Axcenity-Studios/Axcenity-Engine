@@ -20,6 +20,7 @@ use glam::{DVec2, DVec3, Vec3};
 
 use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
 use crate::paths::{CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line};
+use crate::road_props;
 use crate::sketch::material_look;
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 
@@ -61,14 +62,14 @@ const SIDEWALK: Color3 = Color3::new(0.7, 0.69, 0.66);
 const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
-struct Piece {
-    name: &'static str,
-    body: Body,
-    material: Material,
-    color: Color3,
-    variant: String,
-    collides: bool,
-    shadow: bool,
+pub(crate) struct Piece {
+    pub(crate) name: &'static str,
+    pub(crate) body: Body,
+    pub(crate) material: Material,
+    pub(crate) color: Color3,
+    pub(crate) variant: String,
+    pub(crate) collides: bool,
+    pub(crate) shadow: bool,
 }
 
 /// The cross-sections of everything `path` lays on the ground, each as
@@ -173,13 +174,13 @@ fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
 
 /// Units between two points seen from above, as distances along a road are
 /// measured (so they match its junctions').
-fn flat(a: DVec3, b: DVec3) -> f64 {
+pub(crate) fn flat(a: DVec3, b: DVec3) -> f64 {
     DVec2::new(a.x - b.x, a.z - b.z).length()
 }
 
 /// The stretch of `path` (open) from `from` to `to` units along it (seen
 /// from above).
-fn cut(path: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
+pub(crate) fn cut(path: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
     let mut out = Vec::new();
     let mut walked = 0.0;
     for pair in path.windows(2) {
@@ -203,7 +204,7 @@ fn cut(path: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
 }
 
 /// What's left of 0 to `length` with the stretches `out` taken away.
-fn kept(length: f64, out: &[&[(f64, f64)]]) -> Vec<(f64, f64)> {
+pub(crate) fn kept(length: f64, out: &[&[(f64, f64)]]) -> Vec<(f64, f64)> {
     let mut gone: Vec<(f64, f64)> = out
         .iter()
         .flat_map(|list| list.iter().copied())
@@ -724,7 +725,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let Some(path) = PathSettings::of(instance) else {
         return nothing;
     };
-    if !path.builds() {
+    let props = road_props::PropSettings::of(instance).filter(|props| props.any());
+    if !path.builds() && props.is_none() {
         return nothing;
     }
     let closed = crate::paths::spline_of(world, id)
@@ -750,7 +752,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
         None => (Cuts::default(), Vec::new()),
     };
-    let pieces = match pieces(&path, &line, closed, &cuts, &meetings) {
+    let made = pieces(&path, &line, closed, &cuts, &meetings).and_then(|mut pieces| {
+        if let Some(props) = &props {
+            let ground = road_props::ground_reader(world);
+            pieces.extend(road_props::pieces(
+                &path, props, &line, closed, &cuts, ground,
+            )?);
+        }
+        Ok(pieces)
+    });
+    let pieces = match made {
         Ok(pieces) => pieces,
         Err(why) => {
             return (
@@ -801,6 +812,11 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
         results.extend(add_result(world, id, piece.name, properties));
         models.push(model_id);
+    }
+    if let Some(props) = &props {
+        results.extend(road_props::add_lights(
+            world, id, &path, props, &line, closed, &cuts,
+        ));
     }
     (results, models, None)
 }

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood: stumps stand as tall trunks with hollow tops and arching roots"
+details = "Stumps from Rocks and wood now stand as a vertical trunk that flares into buttresses at the ground, often with a hollow, rotted top inside a jagged or sawn rim. Their roots arch up off the soil before they dive in, leaving shadowed gaps under them, and bracket fungi grow on the shaded side. A bug that made every generated stump sit too high off the ground is fixed. Stumps made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

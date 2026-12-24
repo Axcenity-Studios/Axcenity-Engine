@@ -260,6 +260,7 @@ ambientCG's 1K scans by Lennart Demes (https://ambientcg.com): fronds,
 leaves and moss laid out into new plants, recoloured to measured albedo.
 Licence of every source: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
+- BarkChips.glb: from Bark014 (https://ambientcg.com/a/Bark014).
 - Bilberry.glb: from LeafSet024 (https://ambientcg.com/a/LeafSet024).
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
@@ -272,8 +273,10 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/fern_02).
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers

@@ -11,7 +11,7 @@ use glam::Vec3;
 
 use super::looks::{Cover, Look, MapSet, Packing};
 use super::noise::{fbm, noise};
-use super::recipe::DebrisRecipe;
+use super::recipe::{DebrisRecipe, Kind};
 use super::rock::{Charts, Grid, RockShape, smoothstep};
 use super::wood::{self, Chart, End, Layout, Tube};
 use super::{Debris, Form, fungi};
@@ -163,6 +163,8 @@ enum What {
         radius: f32,
         broken: bool,
         seed: u64,
+        /// How far into a hollow end's rotten pit (0 on the rim, 1 deep).
+        rot: f32,
     },
     /// A fungus: on chart `part`, `rho` out from the disc's middle (0 to
     /// 1) and `angle` round.
@@ -327,7 +329,11 @@ impl Painter<'_> {
                 radius,
                 broken,
                 seed,
-            } => end_grain(look, rho, angle, radius, broken, seed, spot),
+                rot,
+            } => {
+                let grain = end_grain(look, rho, angle, radius, broken, seed, spot);
+                rotten(grain, rot, rho, angle, seed)
+            }
             What::Fungus {
                 part,
                 rho,
@@ -426,7 +432,13 @@ impl Painter<'_> {
     /// of it, on driftwood), the bare wood grey and finely grooved, a dark
     /// line where the bark's edge lifts.
     fn peel(&self, bark: Look1, round: f32, along: f32, radius: f32, grain_across: Vec3) -> Look1 {
-        let peeled = self.look.peeled;
+        // A stump's bark mostly holds (its roots are under the soil's
+        // damp): about half the bare patches of a fallen limb.
+        let peeled = if self.recipe.kind == Kind::Stump {
+            self.look.peeled * 0.45
+        } else {
+            self.look.peeled
+        };
         if peeled <= 0.0 {
             return bark;
         }
@@ -641,6 +653,32 @@ fn cover_share(
     smoothstep(-edge, edge, b)
 }
 
+/// A hollow stump's pit (`rot` 0 on the rim to 1 deep in it): soft,
+/// crumbling dark-brown wood, darker and damper the deeper, in its shadow.
+fn rotten(grain: Look1, rot: f32, rho: f32, angle: f32, seed: u64) -> Look1 {
+    if rot <= 0.0 {
+        return grain;
+    }
+    let crumb =
+        0.6 * noise(
+            Vec3::new(angle.cos() * 6.0, angle.sin() * 6.0, rho * 12.0),
+            seed ^ 0x40C,
+        ) + 0.4
+            * noise(
+                Vec3::new(angle.cos() * 20.0, angle.sin() * 20.0, rho * 30.0),
+                seed ^ 0x40D,
+            );
+    let mut color = Vec3::new(0.11, 0.075, 0.05) * (0.7 + 0.5 * crumb.abs());
+    color *= 1.0 - 0.45 * rot;
+    Look1 {
+        color: grain.color.lerp(color, rot),
+        lean: grain.lean,
+        height: grain.height * (1.0 - rot) + (0.4 + 0.3 * crumb) * rot,
+        roughness: grain.roughness.max(0.95 * rot),
+        occlusion: grain.occlusion * (1.0 - 0.5 * rot),
+    }
+}
+
 /// The face of a sawn or broken end: growth rings, a darker heart, the
 /// bark's rim, cracks out from the middle; splintered fibres when broken.
 fn end_grain(
@@ -848,18 +886,13 @@ fn wood_spot(
     let angle = dy.atan2(dx);
     let end = if at_start { tube.start } else { tube.end };
     let broken = end == End::Broken;
-    let stand = |rho: f32, angle: f32| {
-        if broken {
-            wood::splinter(tube.seed ^ at_start as u64, rho.min(1.0), angle) * r * tube.splinters
-        } else {
-            0.0
-        }
-    };
+    let hollow = !at_start && tube.hollow > 0.0;
     let place = |rho: f32, angle: f32| {
-        p + (n * angle.cos() + b * angle.sin()) * r * rho + outward * stand(rho, angle)
+        let (out, stand) = wood::face_shape(tube, at_start, end, rho.min(1.05), angle);
+        p + (n * angle.cos() + b * angle.sin()) * r * out + outward * stand
     };
     let position = place(rho, angle);
-    let normal = if broken {
+    let normal = if broken || hollow {
         let e = 0.02;
         let (x0, y0) = (rho * angle.cos(), rho * angle.sin());
         let at = |x: f32, y: f32| place((x * x + y * y).sqrt(), y.atan2(x));
@@ -885,6 +918,11 @@ fn wood_spot(
             radius: r,
             broken,
             seed: tube.seed,
+            rot: if hollow {
+                smoothstep(tube.hollow, tube.hollow * 0.8, rho)
+            } else {
+                0.0
+            },
         },
     })
 }

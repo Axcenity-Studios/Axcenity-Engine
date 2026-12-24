@@ -20,8 +20,13 @@ use crate::job::{JobControl, parallel_rows};
 use crate::noise::{Noise, lerp, smoothstep};
 
 /// The fractal generator's version. Saved with the settings: bump it
-/// whenever the same settings would make a different landscape.
-pub const GENERATOR_VERSION: u32 = 1;
+/// whenever the same settings would make a different landscape, and keep
+/// the older shapes for settings saved with an older version.
+///
+/// 2: dunes are crested, a long gentle windward side and a steep slip face
+/// meeting at a sharp crest (Paul's target image, 2026-12-24); version 1's
+/// were rounded and alike on both sides.
+pub const GENERATOR_VERSION: u32 = 2;
 
 /// What the generator is asked to fill: `size_x` × `size_z` samples over
 /// `world_size` units (X, Z).
@@ -129,7 +134,7 @@ impl Preset {
             },
             Preset::DesertDunes => GeneratorSettings {
                 base_height: 0.2,
-                amplitude: 0.12,
+                amplitude: 0.2,
                 feature_size: 120.0,
                 octaves: 3,
                 roughness: 0.05,
@@ -424,6 +429,24 @@ impl HeightGenerator for Fractal {
     }
 }
 
+/// A crested dune's profile across it, 0 to 1, repeating every 1 of
+/// `phase`: up a long, gently curved windward side for three quarters of
+/// it to a sharp crest, then down a steep slip face (sand's angle of
+/// repose, about 33 degrees, is far steeper than the windward 10 to 15).
+fn crested(phase: f32) -> f32 {
+    const WINDWARD: f32 = 0.75;
+    let t = phase - phase.floor();
+    if t < WINDWARD {
+        // Eases off the trough, steepest just below the crest.
+        let u = t / WINDWARD;
+        u * u * (1.5 - 0.5 * u)
+    } else {
+        // The slip face: nearly straight, rounding into the next trough.
+        let u = (t - WINDWARD) / (1.0 - WINDWARD);
+        (1.0 - u).powf(1.3)
+    }
+}
+
 /// The fractal landscape's height at `local` units from the terrain's
 /// corner. Noise and dunes are sampled `offset` along; the island and
 /// crater shapes are the tile's own.
@@ -465,8 +488,11 @@ fn fractal_height(s: &GeneratorSettings, local: Vec2, world: Vec2) -> f32 {
         let (sin, cos) = s.dune_direction.to_radians().sin_cos();
         let across = (at.x * cos + at.y * sin) / (feature * 0.18);
         let bend = noise.offset(6).fbm(q.x * 0.6, q.y * 0.6, 2, 0.5, 2.0) * 3.0;
-        // Gentle on the windward side, steep on the other.
-        let wave = (across + bend).sin() * 0.5 + 0.5;
+        let wave = if s.version >= 2 {
+            crested((across + bend) / std::f32::consts::TAU)
+        } else {
+            (across + bend).sin() * 0.5 + 0.5
+        };
         let dune = wave.powf(2.2) * (0.6 + 0.4 * hills);
         shape = lerp(shape, dune, s.dunes.clamp(0.0, 1.0));
     }
@@ -576,6 +602,31 @@ mod tests {
         let edge = island[0].max(island[64]).max(island[64 * 65]);
         let middle = island[32 * 65 + 32];
         assert!(edge < middle, "{edge} {middle}");
+    }
+
+    #[test]
+    fn dunes_have_a_gentle_windward_side_and_a_steep_slip_face_from_version_2() {
+        // The profile: three quarters up, a quarter down, a sharp crest.
+        let rise = crested(0.74) - crested(0.70);
+        let fall = crested(0.76) - crested(0.80);
+        assert!(fall > rise * 2.0, "windward {rise}, slip face {fall}");
+        assert!(crested(0.75) > 0.99 && crested(0.0) < 0.01);
+        // Version 1's settings still make version 1's rounded dunes.
+        let new = Preset::DesertDunes.settings();
+        let old = GeneratorSettings {
+            version: 1,
+            ..new.clone()
+        };
+        let (new, old) = (make(&new, 33), make(&old, 33));
+        assert_ne!(new, old);
+        let again = make(
+            &GeneratorSettings {
+                version: 1,
+                ..Preset::DesertDunes.settings()
+            },
+            33,
+        );
+        assert_eq!(old, again);
     }
 
     #[test]

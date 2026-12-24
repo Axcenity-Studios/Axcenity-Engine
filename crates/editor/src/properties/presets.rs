@@ -9,7 +9,7 @@
 //! the same brightness), and **Interior** never keeps less of the dark
 //! than Natural does.
 
-use axcenity_core::{ClassName, Instance, Value};
+use axcenity_core::{ClassName, Color3, EnumItem, Instance, Value};
 use axcenity_locale::tr_key;
 
 use super::{Edit, PresetHeader};
@@ -26,6 +26,8 @@ pub struct Preset {
 pub enum Setting {
     On(bool),
     Number(f64),
+    /// A colour, 0–255 a channel, as the panel shows it.
+    Color([u8; 3]),
 }
 
 impl Setting {
@@ -33,6 +35,10 @@ impl Setting {
         match self {
             Setting::On(on) => Value::Bool(on),
             Setting::Number(number) => Value::Number(number),
+            Setting::Color(rgb) => {
+                let [r, g, b] = rgb.map(|channel| f32::from(channel) / 255.0);
+                Value::Color3(Color3::new(r, g, b))
+            }
         }
     }
 
@@ -40,6 +46,12 @@ impl Setting {
         match (self, value) {
             (Setting::On(on), Some(Value::Bool(is))) => on == *is,
             (Setting::Number(number), Some(Value::Number(is))) => (number - is).abs() < 1.0e-6,
+            (Setting::Color(rgb), Some(Value::Color3(is))) => {
+                let shown = [is.r, is.g, is.b].map(|channel| (channel * 255.0).round());
+                rgb.iter()
+                    .zip(shown)
+                    .all(|(want, is)| (f32::from(*want) - is).abs() < 0.5)
+            }
             _ => false,
         }
     }
@@ -113,12 +125,233 @@ pub const EXPOSURE: &[Preset] = &[
     },
 ];
 
+/// An Atmosphere's looks: its air's thickness, haze, glare around the
+/// sun and distance haze. Clear is the class's own (Earth's air).
+pub const ATMOSPHERE: &[Preset] = &[
+    Preset {
+        name: tr_key("Clear"),
+        about: tr_key("Earth's clean air: a deep blue sky and far things only a little paler."),
+        values: &[
+            ("Density", Setting::Number(0.395)),
+            ("Haze", Setting::Number(0.0)),
+            ("Glare", Setting::Number(0.0)),
+            ("AerialPerspective", Setting::Number(0.5)),
+        ],
+    },
+    Preset {
+        name: tr_key("Hazy"),
+        about: tr_key(
+            "A summer haze: a paler horizon, a soft glow round the sun and far hills fading.",
+        ),
+        values: &[
+            ("Density", Setting::Number(0.395)),
+            ("Haze", Setting::Number(2.0)),
+            ("Glare", Setting::Number(1.0)),
+            ("AerialPerspective", Setting::Number(1.5)),
+        ],
+    },
+    Preset {
+        name: tr_key("Dusty"),
+        about: tr_key("Desert or smoky air: a whitish sky, a dim reddish sun and a short view."),
+        values: &[
+            ("Density", Setting::Number(0.45)),
+            ("Haze", Setting::Number(5.0)),
+            ("Glare", Setting::Number(2.5)),
+            ("AerialPerspective", Setting::Number(2.5)),
+        ],
+    },
+    Preset {
+        name: tr_key("Thin Air"),
+        about: tr_key(
+            "High in the mountains: a darker blue sky, a sharp sun and a long, clear view.",
+        ),
+        values: &[
+            ("Density", Setting::Number(0.25)),
+            ("Haze", Setting::Number(0.0)),
+            ("Glare", Setting::Number(0.5)),
+            ("AerialPerspective", Setting::Number(0.25)),
+        ],
+    },
+];
+
+/// Clouds' skies: how much of it is cloud and how thick. Partly Cloudy is
+/// the class's own.
+pub const CLOUDS: &[Preset] = &[
+    Preset {
+        name: tr_key("Clear"),
+        about: tr_key("A few wisps."),
+        values: &[
+            ("Cover", Setting::Number(0.05)),
+            ("Density", Setting::Number(0.4)),
+        ],
+    },
+    Preset {
+        name: tr_key("Fair"),
+        about: tr_key("Small white clouds with blue between."),
+        values: &[
+            ("Cover", Setting::Number(0.25)),
+            ("Density", Setting::Number(0.5)),
+        ],
+    },
+    Preset {
+        name: tr_key("Partly Cloudy"),
+        about: tr_key("Half the sky, white on top and grey below."),
+        values: &[
+            ("Cover", Setting::Number(0.5)),
+            ("Density", Setting::Number(0.7)),
+        ],
+    },
+    Preset {
+        name: tr_key("Cloudy"),
+        about: tr_key("Mostly cloud, with gaps for the sun."),
+        values: &[
+            ("Cover", Setting::Number(0.75)),
+            ("Density", Setting::Number(0.8)),
+        ],
+    },
+    Preset {
+        name: tr_key("Overcast"),
+        about: tr_key("One thick grey layer: soft light and no sun."),
+        values: &[
+            ("Cover", Setting::Number(1.0)),
+            ("Density", Setting::Number(0.9)),
+        ],
+    },
+];
+
+/// A Color Correction's looks. Neutral is the class's own (no change).
+pub const GRADE: &[Preset] = &[
+    Preset {
+        name: tr_key("Neutral"),
+        about: tr_key("No change to the picture."),
+        values: &grade(0.0, 0.0, 0.0, [255, 255, 255]),
+    },
+    Preset {
+        name: tr_key("Warm"),
+        about: tr_key("A golden, late-afternoon tint."),
+        values: &grade(0.0, 0.05, 0.1, [255, 240, 217]),
+    },
+    Preset {
+        name: tr_key("Cool"),
+        about: tr_key("A blue, early-morning tint."),
+        values: &grade(0.0, 0.05, 0.0, [222, 237, 255]),
+    },
+    Preset {
+        name: tr_key("Vivid"),
+        about: tr_key("More contrast and stronger colors."),
+        values: &grade(0.0, 0.2, 0.25, [255, 255, 255]),
+    },
+    Preset {
+        name: tr_key("Faded"),
+        about: tr_key("Lifted blacks and soft colors, like old film."),
+        values: &grade(0.05, -0.2, -0.3, [255, 255, 255]),
+    },
+    Preset {
+        name: tr_key("Black and White"),
+        about: tr_key("No color, a little more contrast."),
+        values: &grade(0.0, 0.1, -1.0, [255, 255, 255]),
+    },
+];
+
+/// A Color Correction look's values, in the order every one sets them.
+const fn grade(
+    brightness: f64,
+    contrast: f64,
+    saturation: f64,
+    tint: [u8; 3],
+) -> [(&'static str, Setting); 4] {
+    [
+        ("Brightness", Setting::Number(brightness)),
+        ("Contrast", Setting::Number(contrast)),
+        ("Saturation", Setting::Number(saturation)),
+        ("TintColor", Setting::Color(tint)),
+    ]
+}
+
 /// The presets `class`'s section titled `title` has.
 pub fn of(class: ClassName, title: &str) -> Option<&'static [Preset]> {
     match (class, title) {
         (ClassName::Lighting, "Exposure") => Some(EXPOSURE),
+        (ClassName::Atmosphere, "Atmosphere") => Some(ATMOSPHERE),
+        (ClassName::Clouds, "Clouds") => Some(CLOUDS),
+        (ClassName::ColorCorrectionEffect, "Color Correction") => Some(GRADE),
         _ => None,
     }
+}
+
+/// The Weather inspector's one-click presets (`core::weather`), with what
+/// each is for, translated. They set the Workspace's wind too, so picking
+/// one is an [`Edit::WeatherPreset`].
+const WEATHER_ABOUT: [(&str, &str); 8] = [
+    (
+        tr_key("Clear"),
+        tr_key("Nothing falls; the weather is off."),
+    ),
+    (tr_key("Drizzle"), tr_key("Light rain and damp surfaces.")),
+    (
+        tr_key("Rain"),
+        tr_key("Steady rain, wet surfaces and a breeze."),
+    ),
+    (
+        tr_key("Storm"),
+        tr_key("Heavy rain, soaked surfaces and strong wind."),
+    ),
+    (
+        tr_key("Light Snow"),
+        tr_key("Gentle snow and a thin cover."),
+    ),
+    (tr_key("Heavy Snow"), tr_key("Thick snow and a deep cover.")),
+    (
+        tr_key("Blizzard"),
+        tr_key("Driving snow, deep drifts and strong wind."),
+    ),
+    (
+        tr_key("Wet After Rain"),
+        tr_key("Nothing falls, but everything is still wet."),
+    ),
+];
+
+/// Which weather preset a Weather's values are: what falls, how hard, how
+/// wet and snowy (not the wind or how long changes take).
+fn current_weather(weather: &Instance) -> &'static str {
+    let number = |name| weather.property(name).and_then(Value::as_number);
+    let falling = match weather.property("Precipitation") {
+        Some(Value::EnumItem(item)) => item.item.as_str(),
+        _ => "",
+    };
+    let close = |name, want: f64| number(name).is_some_and(|is| (is - want).abs() < 1.0e-6);
+    axcenity_core::weather::WEATHER_PRESETS
+        .iter()
+        .find(|preset| {
+            weather.property("Enabled") == Some(&Value::Bool(preset.enabled))
+                && falling == preset.precipitation
+                && close("Intensity", preset.intensity)
+                && close("Wetness", preset.wetness)
+                && close("SnowCover", preset.snow_cover)
+                && close("SnowThickness", preset.snow_thickness)
+        })
+        .map_or(CUSTOM, |preset| preset.name)
+}
+
+/// The edits a weather preset makes to its Weather (the wind is the
+/// Workspace's, set beside it): `None` for a name that isn't one.
+pub fn weather_values(name: &str) -> Option<Vec<(&'static str, Value)>> {
+    let preset = axcenity_core::weather::weather_preset(name)?;
+    Some(vec![
+        ("Enabled", Value::Bool(preset.enabled)),
+        (
+            "Precipitation",
+            Value::EnumItem(EnumItem {
+                enum_name: "Precipitation".to_owned(),
+                item: preset.precipitation.to_owned(),
+            }),
+        ),
+        ("Intensity", Value::Number(preset.intensity)),
+        ("Wetness", Value::Number(preset.wetness)),
+        ("SnowCover", Value::Number(preset.snow_cover)),
+        ("SnowThickness", Value::Number(preset.snow_thickness)),
+        ("TransitionTime", Value::Number(preset.transition_time)),
+    ])
 }
 
 /// Which of `presets` `instance`'s values are: the first whose every
@@ -156,6 +389,13 @@ pub fn pick(presets: &[Preset], name: &str) -> Option<Edit> {
 
 /// The dropdown the header of `instance`'s section `title` has, if any.
 pub(super) fn header(instance: &Instance, title: &str) -> Option<PresetHeader> {
+    if instance.class() == ClassName::Weather && title == "Weather" {
+        return Some(PresetHeader {
+            current: current_weather(instance),
+            choices: WEATHER_ABOUT.to_vec(),
+            pick: Box::new(|name| Some(Edit::WeatherPreset(name))),
+        });
+    }
     let presets = of(instance.class(), title)?;
     Some(PresetHeader {
         current: current(instance, presets),

@@ -142,6 +142,20 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
     },
+    // What stands along a TerrainPath's edges, which edges, and its
+    // streetlights.
+    PropertyEnum {
+        name: "TerrainPathBarrier",
+        items: &["None", "Guardrail", "ConcreteBarrier"],
+    },
+    PropertyEnum {
+        name: "TerrainPathSides",
+        items: &["Both", "Right", "Left", "Staggered"],
+    },
+    PropertyEnum {
+        name: "TerrainPathLights",
+        items: &["None", "Arm", "Lantern"],
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",

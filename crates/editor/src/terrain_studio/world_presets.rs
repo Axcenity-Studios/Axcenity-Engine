@@ -7,7 +7,7 @@
 use axcenity_locale::{tr, tr_key};
 use axcenity_project::WorldPreset;
 
-use super::biomes::{ALPINE, BEACH, BiomePreset, LOWLAND_FOREST, MEADOW};
+use super::biomes::{ALPINE, BEACH, BiomePreset, DESERT_DUNES, LOWLAND_FOREST, MEADOW};
 use super::grass::{GrassPreset, TUNDRA_GRASS};
 use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SNOW};
 use super::scatter::{CONIFERS, RulePreset, UNDERGROWTH};
@@ -51,8 +51,17 @@ const DESERT_SCRUB: RulePreset = RulePreset {
     seed: 53.0,
     lean: 0.3,
     sink: 0.1,
+    underwater: false,
+    floats: false,
 };
 /// The valley's forest: pines and spruces, with their undergrowth and grass.
+/// The Desert Dunes biome over every dune, wet or dry: a desert world is
+/// all sand.
+const DUNE_SEA: BiomePreset = BiomePreset {
+    moisture: (0.0, 1.0),
+    ..DESERT_DUNES
+};
+
 const MOUNTAIN_FOREST: BiomePreset = BiomePreset {
     name: "Mountain Forest",
     rules: &[CONIFERS, UNDERGROWTH],
@@ -95,7 +104,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             description: tr_key("Dunes with scrub here and there"),
             landscape: Preset::DesertDunes,
             layers: None,
-            biomes: &[],
+            biomes: &[DUNE_SEA],
             rules: &[DESERT_SCRUB],
             grass: None,
             water: None,
