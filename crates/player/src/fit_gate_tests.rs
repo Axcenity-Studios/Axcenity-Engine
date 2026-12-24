@@ -854,13 +854,12 @@ fn human_clothes_cover_the_human_cast() {
     // 4.66 mm (was 13 by 5.29 mm). 2026-12-24: the outfits are pieces
     // (`split_outfits.py`): the shirt and the T-shirt carry the outfits'
     // records (the T-shirt's walk 4.14 mm on 13 bodies, its cloth being
-    // the outfit's). Skin the outfit's file hid shows on more bodies: at
-    // the women's right hip, between the T-shirt's hem and the jeans'
-    // waistband, up to 11.8 mm on the 14 feminine bodies at rest and in
-    // the T-pose (the outfit hid skin there that neither piece is over;
-    // the pieces' covers give it to the T-shirt, which on the feminine
-    // frame rides higher, `split_outfits.py`), and beside the men's jeans
-    // hem in the T-pose, 4.63 mm on seven bodies.
+    // the outfit's). Skin the outfit's file hid shows on more bodies
+    // beside the men's jeans hem in the T-pose, 4.63 mm on seven bodies.
+    // (At first also at the women's right hip, up to 11.8 mm at rest and
+    // in the T-pose: the T-shirt hid skin by the jeans' waistband, and on
+    // the feminine frame its hem rides higher; now skin within 1 cm of a
+    // piece worn under another is neither's to hide, `INNER_EDGE`.)
     let known = [
         ("FemaleCasualsuit01Tshirt", "rest", 2, 0.00206),
         ("FemaleCasualsuit01Tshirt", "TPose", 5, 0.00217),
@@ -869,8 +868,8 @@ fn human_clothes_cover_the_human_cast() {
         ("MaleCasualsuit01Shirt", "TPose", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00159),
         ("SportsBra", "TPose", 1, 0.00101),
-        ("hidden skin showing", "rest", 22, 0.03461),
-        ("hidden skin showing", "TPose", 21, 0.01178),
+        ("hidden skin showing", "rest", 8, 0.03461),
+        ("hidden skin showing", "TPose", 7, 0.00463),
         ("hidden skin showing", "Walk@18", 28, 0.03204),
     ]
     .map(|(garment, pose, cases, worst)| Known {

@@ -20,7 +20,8 @@ item of its own:
   outfits' own maps back within 0.4 % of their lit texels. Red, the skin
   the outfit's file hid, is shared out: a piece hides what it is over or
   beside (the outfit's parts no piece keeps count as beside), the inner
-  piece where two overlap, so a piece worn alone leaves no hole and an
+  piece where two overlap, and skin within `INNER_EDGE` of a piece worn
+  under another is neither's, so a piece worn alone leaves no hole and an
   outer piece's green doesn't cut the one under it;
 - its **manifest** is the outfit's with the piece's slot, layer, label
   and ID, no `also_fills`, and `replaces`: the outfit's ID, so a
@@ -68,6 +69,9 @@ SOURCE_COMMIT = "828bc7c99"
 CLOTH_REACH, CLOTH_BELOW = 0.10, 0.005
 CLOTH_GAIN, CLOTH_LEAST, CLOTH_MOST = 1.0, 0.003, 0.040
 COVER_GROW, COVER_PAST = 1, 12
+# Skin this near the cloth of a piece worn under another is hidden by
+# neither: on another frame the inner piece's edge may be what covers it.
+INNER_EDGE = 0.01
 # The order things are worn in, after the layer (`avatar`'s wearing order).
 SLOT_RANK = {"underwear": 0, "shoes": 1, "bottom": 2, "top": 3, "outerwear": 4}
 
@@ -517,9 +521,13 @@ def write_piece(body, files, outfit, piece_id, label, slot, layer, which, replac
         mine, well = (part[hid] for part in corners_over(keep))
         theirs = [(corners_over(mask)[0][hid], inner) for mask, inner in beside]
         inner_touch = np.any([c > 0 for c, inner in theirs if inner] or [none], axis=0)
+        middles = body.corners[body.faces[hid]].mean(1)
+        # Nor where a piece worn under it comes this close: its edge.
+        for mask, inner in beside:
+            if inner and mask.any():
+                inner_touch |= nearest(middles, points[mask].astype(np.float64)) < INNER_EDGE
         other_full = np.any([c == 3 for c, _ in theirs] or [none], axis=0)
         any_other = np.any([c > 0 for c, _ in theirs] or [none], axis=0)
-        middles = body.corners[body.faces[hid]].mean(1)
         rest = points[~keep].astype(np.float64)
         nearer = (nearest(middles, piece_points) <= nearest(middles, rest)) if len(rest) else ~none
         over = (mine == 3) | ((mine > 0) & ~other_full)
