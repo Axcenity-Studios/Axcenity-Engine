@@ -285,13 +285,15 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         false,
         |p| grid.read(&amount, p, 0.0),
     );
-    for _ in 0..8 + rng.below(10) {
-        let at = Vec2::new(rng.range(0.05, w - 0.05), rng.range(0.02, h * 0.6));
-        let length = rng.range(0.06, 0.25);
-        let thickness = rng.range(0.0015, 0.004);
+    // Twigs and stems caught in the pile, a few lying out on the road.
+    for _ in 0..14 + rng.below(14) {
+        let at = Vec2::new(rng.range(0.05, w - 0.05), rng.range(0.02, h * 0.7));
+        let length = rng.range(0.06, 0.35);
+        let thickness = rng.range(0.0015, 0.005);
         twig(canvas, &mut rng, at, length, thickness);
     }
-    let leaves = 70 + rng.below(90);
+    // Leaves heaped against the curb, overlapping, the odd big one.
+    let leaves = 170 + rng.below(120);
     let colors = leaf_palette();
     let mut placed = 0;
     let mut tries = 0;
@@ -303,7 +305,18 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         }
         placed += 1;
         let color = colors[rng.below(colors.len())] * rng.range(0.75, 1.15);
-        let length = rng.range(0.035, 0.1);
+        let length = if rng.unit() < 0.15 {
+            rng.range(0.1, 0.16)
+        } else {
+            rng.range(0.04, 0.11)
+        };
+        leaf(canvas, &mut rng, at, length, color);
+    }
+    // Strays blown out of the pile, wherever the wind left them.
+    for _ in 0..8 + rng.below(12) {
+        let at = Vec2::new(rng.range(0.08, w - 0.08), rng.range(h * 0.3, h - 0.08));
+        let color = colors[rng.below(colors.len())] * rng.range(0.75, 1.15);
+        let length = rng.range(0.04, 0.11);
         leaf(canvas, &mut rng, at, length, color);
     }
 }
