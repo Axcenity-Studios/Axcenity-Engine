@@ -26,7 +26,7 @@ const POST: [f64; 2] = [64.0, 42.0];
 /// The reflective band on each post: from and to, up from the ground.
 const BAND: (f64, f64) = (860.0, 960.0);
 /// The round socket each post stands in.
-const SOCKET: &[(f64, f64)] = &[(0.0, 25.0), (150.0, 25.0), (150.0, -80.0)];
+const SOCKET: &[(f64, f64)] = &[(150.0, -80.0), (150.0, 25.0), (0.0, 25.0)];
 /// How far the ropes come down at each end, and the anchor block they
 /// meet the ground in (along, across, up).
 const END: f64 = 10_500.0;

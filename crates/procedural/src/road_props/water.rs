@@ -52,7 +52,7 @@ pub(super) const WATER_FILLED: Shape = Shape {
 };
 
 /// A fill cap on each segment's top (radius, height over the top).
-const CAP: &[(f64, f64)] = &[(0.0, 22.0), (62.0, 22.0), (70.0, 14.0), (70.0, -5.0)];
+const CAP: &[(f64, f64)] = &[(70.0, -5.0), (70.0, 14.0), (62.0, 22.0), (0.0, 22.0)];
 /// The shell's steps: the foot (its top, across from the toe), the
 /// recessed middle, the top rail from its foot up (its sides).
 const FOOT: [f64; 3] = [260.0, 0.0, 460.0];

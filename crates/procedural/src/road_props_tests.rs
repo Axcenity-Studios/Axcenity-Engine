@@ -817,6 +817,21 @@ fn tall_concrete_barriers_are_f_shapes_and_constant_slopes() {
     );
 }
 
+/// How many of `piece`'s triangles turn their backs on their own corners'
+/// normals (drawn from inside, they'd vanish from outside).
+fn backwards(piece: &crate::roads::Piece) -> usize {
+    let body = &piece.body;
+    let at = |i: u32| DVec3::from(body.positions[i as usize].map(f64::from));
+    let normal = |i: u32| DVec3::from(body.normals[i as usize].map(f64::from));
+    body.indices
+        .chunks(3)
+        .filter(|t| {
+            let face = (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0]));
+            face.length() > 1e-12 && face.dot(normal(t[0]) + normal(t[1]) + normal(t[2])) < 0.0
+        })
+        .count()
+}
+
 #[test]
 fn cable_barriers_string_four_ropes_on_posts_down_to_anchors() {
     let mut world = World::new();
@@ -882,6 +897,9 @@ fn cable_barriers_string_four_ropes_on_posts_down_to_anchors() {
     assert_eq!(find("CableBarrierAnchors").body.pieces.len(), 2);
     // On its side of the road, behind the shoulder.
     assert!(ropes.iter().all(|p| p.z > 11.5));
+    for piece in &pieces {
+        assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
+    }
     let triangles = |name: &str| find(name).body.indices.len() / 3;
     eprintln!(
         "triangles 200 units of cable barrier: ropes {}, posts {}, bands {}, sockets {}, anchors {}",
@@ -973,6 +991,9 @@ fn water_filled_barriers_are_orange_and_white_segments_pinned_and_chained() {
     let pin_triangles = pins.body.indices.len() / 3;
     assert!(pin_triangles > 0 && pin_triangles % (segments - 1) == 0);
     assert!(!find("WaterBarrierChains").body.indices.is_empty());
+    for piece in &pieces {
+        assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
+    }
     let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
     eprintln!(
         "triangles a water-filled segment: body {}, cap {}, pin {}, chain {}",
