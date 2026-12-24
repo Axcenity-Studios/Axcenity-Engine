@@ -152,6 +152,20 @@ fn the_whole_editor_shows_the_picture_ribbon() {
             ThemeChoice::Dark,
         ),
         (
+            "ribbon-pictures-editor-create-1440",
+            BuiltInTab::Home,
+            (1440.0, 900.0),
+            Accent::Blue,
+            ThemeChoice::Dark,
+        ),
+        (
+            "ribbon-pictures-editor-create-1680",
+            BuiltInTab::Home,
+            (1680.0, 1050.0),
+            Accent::Blue,
+            ThemeChoice::Dark,
+        ),
+        (
             "ribbon-pictures-editor-create-1280",
             BuiltInTab::Home,
             (1280.0, 720.0),

@@ -624,7 +624,7 @@ impl EditorApp {
                         }
                     }
                     let start = ui.cursor().left();
-                    let folded = folded_from(ui, groups, salt, scene, room);
+                    let fits = fitted(ui, groups, salt, scene, room);
                     // Show Scene goes before the first greyed-out group,
                     // where it's seen however narrow the window is.
                     let mut offered = scene;
@@ -634,13 +634,21 @@ impl EditorApp {
                         if index > 0 {
                             ui.add(egui::Separator::default().vertical().spacing(6.0));
                         }
-                        if index >= folded {
+                        let fit = fits[index];
+                        if fit == Fit::Folded {
                             self.folded_group(ui, group, clicks, scene);
                             let width = ui.min_rect().right() - group_start;
-                            let id = group_width_id(salt, group, scene, true);
+                            let id = group_width_id(salt, group, scene, fit);
                             ui.data_mut(|d| d.insert_temp(id, width));
                             continue;
                         }
+                        ribbon::set_room(
+                            ui,
+                            match fit {
+                                Fit::Squeezed(room) => Some(room),
+                                _ => None,
+                            },
+                        );
                         if !offered && group.needs_scene() {
                             offered = true;
                             let show = ui
@@ -663,9 +671,13 @@ impl EditorApp {
                             .response
                             .on_disabled_hover_text(SCENE_HIDDEN);
                         }
-                        let group_width = ui.min_rect().right() - group_start;
-                        let id = group_width_id(salt, group, scene, false);
-                        ui.data_mut(|d| d.insert_temp(id, group_width));
+                        ribbon::set_room(ui, None);
+                        // A squeezed group's width isn't its full one.
+                        if fit == Fit::Full {
+                            let group_width = ui.min_rect().right() - group_start;
+                            let id = group_width_id(salt, group, scene, fit);
+                            ui.data_mut(|d| d.insert_temp(id, group_width));
+                        }
                     }
                     let width = ui.min_rect().right() - start;
                     let known = ui.data(|d| d.get_temp::<f32>(width_id));
@@ -960,7 +972,8 @@ impl EditorApp {
                     let mut open_groups = false;
                     egui::Grid::new("snapping")
                         .num_columns(4)
-                        .spacing([6.0, 4.0])
+                        // Columns well apart, so each box goes with its name.
+                        .spacing([10.0, 4.0])
                         .show(ui, |ui| {
                             ribbon::picture_switch(
                                 ui,
@@ -2453,9 +2466,27 @@ struct PlayButton {
     disabled_hover: &'static str,
 }
 
-/// Where the ribbon remembers how wide `group` was drawn, with the
-/// separator before it: in full, or `folded` into one button.
-fn group_width_id(salt: &str, group: RibbonGroup, scene: bool, folded: bool) -> egui::Id {
+/// How a group is drawn for the room the ribbon has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fit {
+    Full,
+    /// As many of its buttons as fit in this many points, the rest behind
+    /// a More button ([`ribbon::room`]).
+    Squeezed(f32),
+    /// One button with the group's name, opening its buttons in a menu.
+    Folded,
+}
+
+/// Whether `group` can show some of its buttons and put the rest behind
+/// a More button.
+fn squeezes(group: RibbonGroup) -> bool {
+    group == RibbonGroup::Architecture
+}
+
+/// Where the ribbon remembers how wide `group` was drawn in full, or
+/// `folded`, with the separator before it.
+fn group_width_id(salt: &str, group: RibbonGroup, scene: bool, fit: Fit) -> egui::Id {
+    let folded = fit == Fit::Folded;
     egui::Id::new((
         "ribbon group width",
         salt,
@@ -2469,32 +2500,53 @@ fn group_width_id(salt: &str, group: RibbonGroup, scene: bool, folded: bool) -> 
 /// in points, until one has been drawn.
 const FOLDED_WIDTH: f32 = 80.0;
 
-/// The first of `groups` that's folded into a button ([`folded_group`])
-/// so the rest fit in `room`: the groups fold from the right, the last
-/// first. All of them show in full until each has been drawn once.
-///
-/// [`folded_group`]: EditorApp::folded_group
-fn folded_from(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: f32) -> usize {
+/// The least room worth squeezing a group into rather than folding it.
+const SQUEEZED_LEAST: f32 = 240.0;
+
+/// How each of `groups` is drawn so they fit in `room`. From the right,
+/// a group that can shows what fits and puts the rest behind a More
+/// button; one that can't, or would show too little, folds into one
+/// button, and the next group to its left gives way next. All of them
+/// show in full until each has been drawn once.
+fn fitted(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: f32) -> Vec<Fit> {
     let width =
-        |group, folded| ui.data(|d| d.get_temp::<f32>(group_width_id(salt, group, scene, folded)));
+        |group, fit| ui.data(|d| d.get_temp::<f32>(group_width_id(salt, group, scene, fit)));
+    let mut fits = vec![Fit::Full; groups.len()];
     let Some(full) = groups
         .iter()
-        .map(|&group| width(group, false))
+        .map(|&group| width(group, Fit::Full))
         .collect::<Option<Vec<f32>>>()
     else {
-        return groups.len();
+        return fits;
     };
-    let folded: Vec<f32> = groups
-        .iter()
-        .map(|&group| width(group, true).unwrap_or(FOLDED_WIDTH))
-        .collect();
+    let width_of = |index: usize, fit: Fit| match fit {
+        Fit::Full => full[index],
+        Fit::Squeezed(room) => room,
+        Fit::Folded => width(groups[index], fit).unwrap_or(FOLDED_WIDTH),
+    };
     // A little to spare for rounding.
     let room = room - 4.0;
-    (1..=groups.len())
-        .rev()
-        .find(|&shown| {
-            full[..shown].iter().sum::<f32>() + folded[shown..].iter().sum::<f32>() <= room
-        })
-        // The first group always shows; a very narrow window scrolls.
-        .unwrap_or(1)
+    let total = |fits: &[Fit]| {
+        fits.iter()
+            .enumerate()
+            .map(|(i, &fit)| width_of(i, fit))
+            .sum::<f32>()
+    };
+    // The first group always shows in full; a very narrow window scrolls.
+    for index in (1..groups.len()).rev() {
+        if total(&fits) <= room {
+            break;
+        }
+        fits[index] = Fit::Folded;
+        if squeezes(groups[index]) {
+            let others = total(&fits) - width_of(index, Fit::Folded);
+            let left = room - others;
+            if left >= SQUEEZED_LEAST {
+                // The separator before the group takes some of it.
+                fits[index] = Fit::Squeezed(left - 14.0);
+                break;
+            }
+        }
+    }
+    fits
 }

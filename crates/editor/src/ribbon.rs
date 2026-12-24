@@ -33,6 +33,7 @@ pub type Picture<'a> = Box<dyn FnOnce(&egui::Painter, egui::Rect) + 'a>;
 const MIN_BUTTON_WIDTH: f32 = 40.0;
 const ICON_SIZE: f32 = theme::size::ICON_LARGE;
 const CAPTION_HEIGHT: f32 = 13.0;
+const CAPTION_BELOW: f32 = 3.0;
 
 /// An icon with its name under it. Use it with `ui.add` or
 /// `ui.add_enabled`, which greys it out and still shows the disabled hover text.
@@ -103,6 +104,40 @@ impl<'a> RibbonButton<'a> {
     }
 }
 
+/// How wide a button is with a name `label_width` wide.
+fn width_for(density: Density, label_width: f32, picture: bool) -> f32 {
+    if density == Density::Compact {
+        return button_height(density);
+    }
+    let picture = if picture {
+        picture_size(density).x + 4.0
+    } else {
+        0.0
+    };
+    (label_width + 6.0).max(MIN_BUTTON_WIDTH).max(picture)
+}
+
+/// How wide a [`RibbonButton`] named `label` is, with or without a
+/// picture and a dropdown caret, before it's drawn: for a group fitting
+/// its buttons into the room it has ([`room`]).
+pub fn button_width(ui: &egui::Ui, label: &str, picture: bool, dropdown: bool) -> f32 {
+    let caption = if dropdown {
+        format!("{label} {}", theme::icons::CARET_DOWN)
+    } else {
+        label.to_string()
+    };
+    let width = ui
+        .painter()
+        .layout_no_wrap(
+            caption,
+            FontId::proportional(type_scale::CAPTION),
+            Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    width_for(theme::density(ui.ctx()), width, picture)
+}
+
 // `Widget` is egui's trait for things `ui.add` can draw. Implementing it is
 // what lets `ui.add_enabled(false, RibbonButton::new(..))` work.
 impl egui::Widget for RibbonButton<'_> {
@@ -122,16 +157,7 @@ impl egui::Widget for RibbonButton<'_> {
             Color32::PLACEHOLDER,
         );
         let height = button_height(density);
-        let width = if compact {
-            height
-        } else {
-            let picture = if self.picture.is_some() {
-                picture_size(density).x + 4.0
-            } else {
-                0.0
-            };
-            (label.size().x + 6.0).max(MIN_BUTTON_WIDTH).max(picture)
-        };
+        let width = width_for(density, label.size().x, self.picture.is_some());
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
         // For screen readers.
@@ -204,8 +230,9 @@ impl egui::Widget for RibbonButton<'_> {
             match self.picture {
                 Some(draw) => {
                     let mut painter = painter.clone();
+                    // Greyed out, but still clear what it is.
                     if !enabled {
-                        painter.multiply_opacity(0.4);
+                        painter.multiply_opacity(0.55);
                     }
                     draw(
                         &painter,
@@ -261,7 +288,9 @@ pub fn picture_switch(
         Density::Compact => egui::vec2(18.0, 16.0),
     };
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+        // Close together, so the box reads as this name's.
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().icon_spacing = 0.0;
         let mut response = ui.checkbox(on, "");
         let (rect, picture) = ui.allocate_exact_size(size, egui::Sense::click());
         if ui.is_rect_visible(rect) {
@@ -484,22 +513,24 @@ pub fn group_tinted(
         if density == Density::Compact {
             return;
         }
+        // A little room under the caption, so it reads apart from the
+        // ribbon's bottom edge.
         let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(row.rect.width(), CAPTION_HEIGHT),
+            egui::vec2(row.rect.width(), CAPTION_HEIGHT + CAPTION_BELOW),
             egui::Sense::hover(),
         );
+        let rect = rect.with_max_y(rect.max.y - CAPTION_BELOW);
         // Under the part of the group that shows: a group the ribbon has
         // scrolled half out of sight keeps its caption under what's left.
         let center_x = caption_x(rect.x_range(), ui.clip_rect().x_range());
-        // A neutral grey a step brighter than weak text, so the captions
-        // read at a glance without competing with the coloured icons; the
-        // group's colour is only the short bar under it.
+        // The body text colour, so the captions read at a glance at 100 %;
+        // the group's colour is only the short bar under it.
         ui.painter().text(
             egui::pos2(center_x, rect.center().y),
             egui::Align2::CENTER_CENTER,
             caption,
             FontId::proportional(type_scale::CAPTION),
-            ink(&palette, palette.text_secondary),
+            ink(&palette, palette.text),
         );
         if let Some(hue) = hue {
             // A short bar of the group's colour under its caption.
@@ -513,6 +544,38 @@ pub fn group_tinted(
                 hue.ink(&palette).gamma_multiply(0.8),
             );
         }
+    });
+}
+
+fn room_id() -> egui::Id {
+    egui::Id::new("ribbon group room")
+}
+
+/// Tells the group about to be drawn how much room it has, in points,
+/// when the ribbon is short of room, so it puts the buttons that don't fit
+/// behind a More button ([`room`], [`more_button`]); `None` when it has
+/// all it needs.
+pub fn set_room(ui: &egui::Ui, room: Option<f32>) {
+    ui.data_mut(|data| data.insert_temp(room_id(), room));
+}
+
+/// How much room the group being drawn has, when the ribbon is short of
+/// it ([`set_room`]).
+pub fn room(ui: &egui::Ui) -> Option<f32> {
+    ui.data(|data| data.get_temp::<Option<f32>>(room_id()).flatten())
+}
+
+/// A group's More button: a chevron that opens `add_contents`, the
+/// group's lesser buttons, in a menu under it.
+pub fn more_button(ui: &mut egui::Ui, hidden: &str, add_contents: impl FnOnce(&mut egui::Ui)) {
+    let response = ui
+        .add(RibbonButton::new(theme::icons::DOTS_THREE, axcenity_locale::tr("More")).dropdown())
+        .tip(format!("More tools: {hidden}."));
+    egui::Popup::menu(&response).show(|ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            add_contents(ui);
+        });
     });
 }
 
