@@ -320,7 +320,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Weathering,
         "PeelingPaint",
-        "How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.",
+        "How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or gray wood under it.",
     ),
     (
         ClassName::Weathering,
@@ -437,7 +437,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Pinned",
         "How its top edge is held. \"Edge\" (the default): all along it, like a curtain, banner, flag or cape. \"Corners\": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.",
     ),
-    (ClassName::Cloth, "Color", "Its colour."),
+    (ClassName::Cloth, "Color", "Its color."),
     (
         ClassName::Cloth,
         "Material",
@@ -566,7 +566,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Season,
         "LeafColor",
-        "How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.",
+        "How far deciduous trees' leaves have turned to their autumn colors, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.",
     ),
     (
         ClassName::Season,
@@ -591,7 +591,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Season,
         "LitterFreshness",
-        "The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.",
+        "The share of the fallen leaves still in their autumn colors, from 0 (all brown, the default) to 1.",
     ),
     (
         ClassName::Season,
@@ -1225,7 +1225,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TextBox,
         "Placeholder",
-        "Grey text shown while Text is empty.",
+        "Gray text shown while Text is empty.",
     ),
     (ClassName::TextBox, "TextColor", "The text color."),
     (ClassName::TextBox, "TextSize", "The text size in pixels."),
@@ -1782,7 +1782,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FogEffect,
         "Color",
-        "The fog's color. Light grey by default.",
+        "The fog's color. Light gray by default.",
     ),
     (
         ClassName::FogEffect,
@@ -2142,7 +2142,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProjectedDecal,
         "OnlyOnSnow",
-        "On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.",
+        "On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tire ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.",
     ),
     (
         ClassName::ProjectedDecal,
@@ -2565,12 +2565,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Atmosphere,
         "Color",
-        "Tints the whole sky. The default grey leaves it as the air scatters it.",
+        "Tints the whole sky. The default gray leaves it as the air scatters it.",
     ),
     (
         ClassName::Atmosphere,
         "Decay",
-        "Tints the sky away from the sun. The default blue-grey leaves it as the air scatters it.",
+        "Tints the sky away from the sun. The default blue-gray leaves it as the air scatters it.",
     ),
     (
         ClassName::Atmosphere,
@@ -2585,12 +2585,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Atmosphere,
         "AerialPerspective",
-        "How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.",
+        "How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into gray. 0.5 by default.",
     ),
     (
         ClassName::Atmosphere,
         "NightGlow",
-        "Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.",
+        "Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.",
     ),
     (
         ClassName::Atmosphere,
@@ -2665,12 +2665,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ColorCorrectionEffect,
         "Contrast",
-        "Above 0 spreads colors away from mid-grey; below it squeezes them toward it, down to -1 (flat grey). 0 by default.",
+        "Above 0 spreads colors away from mid-gray; below it squeezes them toward it, down to -1 (flat gray). 0 by default.",
     ),
     (
         ClassName::ColorCorrectionEffect,
         "Saturation",
-        "Above 0 makes colors more vivid; below it greys them, down to -1 (black and white). 0 by default.",
+        "Above 0 makes colors more vivid; below it grays them, down to -1 (black and white). 0 by default.",
     ),
     (
         ClassName::ColorCorrectionEffect,
@@ -3561,7 +3561,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SurfaceAppearance,
         "SpecularMap",
-        "How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.",
+        "How strongly non-metal parts shine, for older materials: mid gray is the usual. Empty for none.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -3626,7 +3626,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SurfaceAppearance,
         "ClearCoat",
-        "A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.",
+        "A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the color, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -3636,7 +3636,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SurfaceAppearance,
         "DetailMap",
-        "A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.",
+        "A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibers, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid gray changes nothing), green the normal's Y, blue smoothness (mid gray changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -3881,7 +3881,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "MacroVariation",
-        "0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.",
+        "0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.",
     ),
     (
         ClassName::TerrainLayer,
@@ -4361,12 +4361,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "CenterLineColor",
-        "The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.",
+        "The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.",
     ),
     (
         ClassName::TerrainPath,
         "LanesEachWay",
-        "Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.",
+        "Lanes each side of the center, 1 to 8. With more than one, white dashed lines part them. 1 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4441,12 +4441,32 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "StreetLightColor",
-        "The colour of the streetlights' lamps and the light they shine. A warm white by default.",
+        "The color of the streetlights' lamps and the light they shine. A warm white by default.",
     ),
     (
         ClassName::TerrainPath,
         "RetainingWalls",
         "If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Bridge",
+        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Tunnel",
+        "What the road's tunnels are, where its points' `Elevation` is `Enum.RoadElevation.Tunnel` and it runs more than 18 units under the ground: `Enum.TerrainPathTunnel.Mountain` (the default: a round-topped concrete-lined bore with stone wing walls at its portals) or `Box` (a square concrete box, as under a road or a railway). Each has a walkway along each side (unless the road has sidewalks) and a portal at each end where Apply's cutting stops.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TunnelLights",
+        "If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "EmbankmentSides",
+        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
     ),
     (
         ClassName::GrassLayer,
@@ -4496,32 +4516,32 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "RootColor",
-        "The colour of blades at their foot.",
+        "The color of blades at their foot.",
     ),
     (
         ClassName::GrassLayer,
         "TipColor",
-        "The colour of blades at their tips.",
+        "The color of blades at their tips.",
     ),
     (
         ClassName::GrassLayer,
         "DryColor",
-        "The colour of dry and dead blades, and of dead brush.",
+        "The color of dry and dead blades, and of dead brush.",
     ),
     (
         ClassName::GrassLayer,
         "Saturation",
-        "How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.",
+        "How strong its colors are: 1 as picked, 0 gray, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.",
     ),
     (
         ClassName::GrassLayer,
         "Brightness",
-        "How bright its colours are: 1 as picked, the default.",
+        "How bright its colors are: 1 as picked, the default.",
     ),
     (
         ClassName::GrassLayer,
         "ColorVariation",
-        "0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.",
+        "0 to 1: how much tufts' color differs from one to the next. 0.5 by default.",
     ),
     (
         ClassName::GrassLayer,
@@ -4556,7 +4576,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "FlowerColor",
-        "The colour of some of its flowers; others are white or yellow.",
+        "The color of some of its flowers; others are white or yellow.",
     ),
     (
         ClassName::GrassLayer,
@@ -4767,7 +4787,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "CladdingColor",
-        "The cladding's colour.",
+        "The cladding's color.",
     ),
     (
         ClassName::FloorPlan,
@@ -4784,11 +4804,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "PlinthMaterial",
         "The plinth's material (Granite by default).",
     ),
-    (ClassName::FloorPlan, "PlinthColor", "The plinth's colour."),
+    (ClassName::FloorPlan, "PlinthColor", "The plinth's color."),
     (
         ClassName::FloorPlan,
         "Foundation",
-        "If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.",
+        "If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitered round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.",
     ),
     (
         ClassName::FloorPlan,
@@ -4808,7 +4828,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "FoundationColor",
-        "The foundation's colour.",
+        "The foundation's color.",
     ),
     (
         ClassName::FloorPlan,
@@ -4823,7 +4843,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "OutsideFinishColor",
-        "The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.",
+        "The color the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.",
     ),
     (
         ClassName::FloorPlan,
@@ -4833,7 +4853,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "InsideFinishColor",
-        "The colour the inside finish is tinted; white (the default) shows it as pictured.",
+        "The color the inside finish is tinted; white (the default) shows it as pictured.",
     ),
     (
         ClassName::PlanWall,
@@ -4868,7 +4888,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanWall,
         "OutsideFinishColor",
-        "The colour its own outside finish is tinted; white shows it as pictured.",
+        "The color its own outside finish is tinted; white shows it as pictured.",
     ),
     (
         ClassName::PlanWall,
@@ -4878,7 +4898,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanWall,
         "InsideFinishColor",
-        "The colour its own inside finish is tinted; white shows it as pictured.",
+        "The color its own inside finish is tinted; white shows it as pictured.",
     ),
     (
         ClassName::PlanOpening,
@@ -4978,7 +4998,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "LeafColor",
-        "The colour of a door's leaves.",
+        "The color of a door's leaves.",
     ),
     (
         ClassName::PlanOpening,
@@ -5018,7 +5038,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "ShutterColor",
-        "The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.",
+        "The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.",
     ),
     (
         ClassName::PlanStair,
@@ -5161,7 +5181,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
-    (ClassName::PlanRamp, "Color", "Its colour."),
+    (ClassName::PlanRamp, "Color", "Its color."),
     (
         ClassName::PlanColumn,
         "Point",
@@ -5198,7 +5218,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material. Empty for none.",
     ),
-    (ClassName::PlanColumn, "Color", "Its colour."),
+    (ClassName::PlanColumn, "Color", "Its color."),
     (
         ClassName::PlanBeam,
         "Start",
@@ -5226,7 +5246,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material. Empty for none.",
     ),
-    (ClassName::PlanBeam, "Color", "Its colour."),
+    (ClassName::PlanBeam, "Color", "Its color."),
     (
         ClassName::PlanSkylight,
         "Point",
@@ -5247,7 +5267,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Glass",
         "Its glass: Clear (the default), Tinted or Frosted.",
     ),
-    (ClassName::PlanSkylight, "Color", "Its curb's colour."),
+    (ClassName::PlanSkylight, "Color", "Its curb's color."),
     (
         ClassName::PlanPorch,
         "Start",
@@ -5281,7 +5301,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanPorch,
         "DeckColor",
-        "The deck's and steps' colour.",
+        "The deck's and steps' color.",
     ),
     (
         ClassName::PlanPorch,
@@ -5321,7 +5341,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanPorch,
         "PostColor",
-        "Its posts' and beam's colour.",
+        "Its posts' and beam's color.",
     ),
     (
         ClassName::PlanPorch,
@@ -5364,7 +5384,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRailing,
         "Color",
-        "The colour of its posts, balusters and handrail.",
+        "The color of its posts, balusters and handrail.",
     ),
     (
         ClassName::PlanStair,
@@ -5376,7 +5396,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
-    (ClassName::PlanStair, "Color", "The colour of its steps."),
+    (ClassName::PlanStair, "Color", "The color of its steps."),
     (
         ClassName::PlanRoof,
         "Shape",
@@ -5420,7 +5440,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "Fascia",
-        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.",
+        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitered round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.",
     ),
     (
         ClassName::PlanRoof,
@@ -5462,7 +5482,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Base",
         "The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.",
     ),
-    (ClassName::PlanRoof, "Color", "Its colour."),
+    (ClassName::PlanRoof, "Color", "Its color."),
     (
         ClassName::PlanRoof,
         "Brackets",
@@ -5546,7 +5566,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SketchPoint,
         "TangentMode",
-        "Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).",
+        "Linear (a sharp corner, straight lines to its neighbors), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).",
     ),
     (
         ClassName::SketchPoint,
@@ -5579,7 +5599,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees its sides lean in as it rises (out when negative), like a draft angle.",
     ),
     (ClassName::Extrude, "Material", "What the solid is made of."),
-    (ClassName::Extrude, "Color", "The solid's colour."),
+    (ClassName::Extrude, "Color", "The solid's color."),
     (
         ClassName::Extrude,
         "MaterialVariant",
@@ -5662,7 +5682,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Puts the shapes on the path's left instead of its right.",
     ),
     (ClassName::Sweep, "Material", "What the solid is made of."),
-    (ClassName::Sweep, "Color", "The solid's colour."),
+    (ClassName::Sweep, "Color", "The solid's color."),
     (
         ClassName::Sweep,
         "MaterialVariant",
@@ -5694,7 +5714,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).",
     ),
     (ClassName::Revolve, "Material", "What the solid is made of."),
-    (ClassName::Revolve, "Color", "The solid's colour."),
+    (ClassName::Revolve, "Color", "The solid's color."),
     (
         ClassName::Revolve,
         "MaterialVariant",
@@ -5721,7 +5741,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.",
     ),
     (ClassName::Loft, "Material", "What the solid is made of."),
-    (ClassName::Loft, "Color", "The solid's colour."),
+    (ClassName::Loft, "Color", "The solid's color."),
     (
         ClassName::Loft,
         "MaterialVariant",
@@ -6020,7 +6040,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoom,
         "WallFinishColor",
-        "The colour its wall finish is tinted; white (the default) shows it as pictured.",
+        "The color its wall finish is tinted; white (the default) shows it as pictured.",
     ),
     (
         ClassName::PlanRoom,
@@ -6037,12 +6057,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoom,
         "PaintWalls",
-        "Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.",
+        "Paints the walls' faces round it in WallPaint, so each side of a wall can be its own color; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.",
     ),
     (
         ClassName::PlanRoom,
         "WallPaint",
-        "The colour of its walls' paint, while PaintWalls is on.",
+        "The color of its walls' paint, while PaintWalls is on.",
     ),
     (
         ClassName::PlanRoom,
@@ -6542,7 +6562,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleSeat,
         "BodyRoll",
-        "0 to 1: how much the tyres' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.",
+        "0 to 1: how much the tires' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.",
     ),
     (
         ClassName::VehicleSeat,
@@ -6597,7 +6617,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleWheel,
         "Friction",
-        "How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.",
+        "How much grip the tire has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.",
     ),
     (
         ClassName::VehicleWheel,
@@ -6922,7 +6942,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Fracture,
         "ConnectionStrength",
-        "In Progressive DamageMode, the damage two neighbouring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.",
+        "In Progressive DamageMode, the damage two neighboring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.",
     ),
     (
         ClassName::Fracture,
@@ -7350,7 +7370,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Status",
         "Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.",
     ),
-    (ClassName::Annotation, "Color", "The pin's colour."),
+    (ClassName::Annotation, "Color", "The pin's color."),
     (
         ClassName::Annotation,
         "Metadata",
@@ -7385,12 +7405,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Dimension,
         "Color",
-        "The line's and label's colour.",
+        "The line's and label's color.",
     ),
     (
         ClassName::DataLayer,
         "Color",
-        "The colour the editor's Layers panel marks the layer with (roadmap R16).",
+        "The color the editor's Layers panel marks the layer with (roadmap R16).",
     ),
     (
         ClassName::DataLayer,
@@ -7520,7 +7540,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "SightAngle",
-        "How wide the agent sees, in degrees across, centred on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.",
+        "How wide the agent sees, in degrees across, centered on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.",
     ),
     (
         ClassName::NavigationAgent,
@@ -7560,7 +7580,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplinePoint,
         "TangentMode",
-        "How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbours are; `Linear` heads straight for its neighbours (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.",
+        "How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbors are; `Linear` heads straight for its neighbors (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.",
     ),
     (
         ClassName::SplinePoint,
@@ -8455,7 +8475,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Camera,
         "FocalLength",
-        "The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).",
+        "The lens's focal length in millimeters, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).",
     ),
     (
         ClassName::Camera,
@@ -8465,12 +8485,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Camera,
         "SensorWidth",
-        "The sensor's width in millimetres, for SensorSize Custom.",
+        "The sensor's width in millimeters, for SensorSize Custom.",
     ),
     (
         ClassName::Camera,
         "SensorHeight",
-        "The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.",
+        "The sensor's height in millimeters, for SensorSize Custom: with FocalLength it sets the field of view.",
     ),
     (
         ClassName::Camera,
@@ -8999,7 +9019,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProgressBar,
         "Shape",
-        "\"Bar\" (a filled track) or \"Ring\" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.",
+        "\"Bar\" (a filled track) or \"Ring\" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background color and its thickness is the width of CSS ProgressBar::fill.",
     ),
     (
         ClassName::ProgressBar,
@@ -9944,7 +9964,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game."
         }
         ClassName::Dimension => {
-            "A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game."
+            "A measured line from Start to End, drawn Offset away from them and labeled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game."
         }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
@@ -10056,13 +10076,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. Anchored, half see-through and walked through (CanCollide off) by default. Everything a Part has, and DamagePerSecond."
         }
         ClassName::UnionOperation => {
-            "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back."
+            "Parts combined into one solid by Union or Intersect (Shape › Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back."
         }
         ClassName::GroupedParts => {
-            "The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
+            "The parts a MeshPart made by Group as Mesh (Shape › Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
         }
         ClassName::NegateOperation => {
-            "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
+            "A part made negative by Negate (Shape › Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
         }
         ClassName::Fracture => {
             "Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`, with which pieces touch in `<name>.fracture.json`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime. In Progressive DamageMode it breaks a little at a time instead: hits damage the pieces near them, and only what breaks off or loses its support falls."
@@ -10132,7 +10152,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill."
         }
         ClassName::ItemGrid => {
-            "The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill."
+            "The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> color), the count with ::count and the durability bar with ::fill."
         }
         ClassName::BillboardGui => {
             "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units."
@@ -10165,7 +10185,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
         }
         ClassName::Season => {
-            "Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen."
+            "Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change color, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen."
         }
         ClassName::Climate => {
             "Inside Lighting: the climate. During Play it runs a calendar through Spring, Summer, Autumn and Winter (its Biome's, or a ClimateSeason's for each season that has one), a temperature that rises by day, falls by night and moves with passing cold and warm fronts, and seeded storms whose rain, sleet or snow follows the temperature. It drives Lighting's Weather and Season (making them if there are none), Lighting's ClockTime (DrivesClock), the Clouds (DrivesClouds) and the World's GlobalWind (DrivesWind). The same Seed gives the same year every time; 0 picks a new one each Play. The first in Lighting is used; it does nothing outside Play."

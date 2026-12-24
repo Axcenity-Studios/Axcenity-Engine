@@ -146,7 +146,7 @@ impl UiDesigner {
         .response
         .on_hover_text(tr(
             "The look of the UI kit's components in this Screen. Any Panel can have a \
-             Theme of its own too (Properties ▸ Theme).",
+             Theme of its own too (Properties › Theme).",
         ));
         // The tone and size of what's put in next.
         ui.horizontal(|ui| {
@@ -160,7 +160,7 @@ impl UiDesigner {
                 })
                 .response
                 .on_hover_text(tr(
-                    "The colour of the next component: a class such as primary",
+                    "The color of the next component: a class such as primary",
                 ));
             let size_name = SIZES
                 .iter()

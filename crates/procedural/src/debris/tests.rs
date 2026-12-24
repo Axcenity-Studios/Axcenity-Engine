@@ -342,6 +342,28 @@ fn stumps_stand_on_the_ground_with_arching_roots_and_a_hollow_top() {
                 "seed {seed}: the pit's floor {middle} isn't well under its rim {rim}"
             );
         }
+        // A broken top is blunt: its rim's staves stand low, no needle
+        // spikes (Paul's 2026-12-24 note on the round-three pictures).
+        if trunk.end == super::wood::End::Broken {
+            let r = trunk.radii[trunk.radii.len() - 1];
+            let tallest = (0..64)
+                .flat_map(|k| [0.8, 0.9].map(|rho| (k, rho)))
+                .map(|(k, rho)| {
+                    super::wood::face_shape(
+                        trunk,
+                        false,
+                        trunk.end,
+                        rho,
+                        k as f32 / 64.0 * std::f32::consts::TAU,
+                    )
+                    .1
+                })
+                .fold(f32::MIN, f32::max);
+            assert!(
+                tallest < r * 0.35,
+                "seed {seed}: a splinter stands {tallest} over the break (radius {r})"
+            );
+        }
     }
 }
 
@@ -383,6 +405,27 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
             reach_down * 2 > perched.len() - 1,
             "seed {seed}: roots float over the ground"
         );
+        // Its roots wind in an S instead of running out straight.
+        let winding = |root: &super::wood::Tube| {
+            let (first, last) = (root.points[0], *root.points.last().unwrap());
+            let chord = Vec3::new(last.x - first.x, 0.0, last.z - first.z);
+            let side = chord.normalize_or(Vec3::X).cross(Vec3::Y);
+            let off = root.points.iter().map(|p| (*p - first).dot(side));
+            off.clone().fold(f32::MIN, f32::max) - off.fold(f32::MAX, f32::min)
+        };
+        let wound = |tubes: &[super::wood::Tube]| {
+            tubes[1..]
+                .iter()
+                .map(|r| winding(r) / r.length())
+                .sum::<f32>()
+                / (tubes.len() - 1) as f32
+        };
+        assert!(
+            wound(&perched) > wound(&tall) * 1.3,
+            "seed {seed}: perched roots run straight ({} against {})",
+            wound(&perched),
+            wound(&tall)
+        );
         let trunk = &tall[0];
         if trunk.collapse.share > 0.0 {
             let (p, (n, b), r, _) = trunk.at(1.0);
@@ -408,6 +451,32 @@ fn low_stumps_perch_on_a_mound_and_broken_tops_slump() {
             );
         }
     }
+}
+
+/// Moss on wood is soft olive-brown: across many spots, red about as
+/// strong as green and not much brighter at its tips than in its gaps (the
+/// stone's greener, dark-gapped moss read as neon and blotchy on a fallen
+/// log in Paul's taiga shots).
+#[test]
+fn wood_moss_is_soft_olive_brown() {
+    let mut sum = Vec3::ZERO;
+    let (mut darkest, mut brightest) = (f32::MAX, 0.0f32);
+    for i in 0..4000 {
+        let t = i as f32;
+        let p = Vec3::new(t * 0.013, (t * 0.37).sin() * 2.0, t * 0.0071);
+        let c = bake::wood_moss_at(p, 7).color;
+        assert!(c.x >= c.y * 0.85, "too green at {p}: {c}");
+        sum += c;
+        let luma = c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        darkest = darkest.min(luma);
+        brightest = brightest.max(luma);
+    }
+    let mean = sum / 4000.0;
+    assert!(mean.x >= mean.y * 0.95, "mean {mean} leans green");
+    assert!(
+        brightest < darkest * 6.0,
+        "cushion contrast {darkest}..{brightest}"
+    );
 }
 
 /// Every wood piece faces out: its triangles wind counter-clockwise seen

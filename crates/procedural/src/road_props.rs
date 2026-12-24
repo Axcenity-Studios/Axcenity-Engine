@@ -133,6 +133,13 @@ pub struct PropSettings {
     pub light_spacing: f64,
     pub light_color: Color3,
     pub walls: bool,
+    /// Stretches along the road (as units along its line, seen from
+    /// above) its retaining walls and its streetlights leave out: over
+    /// bridges and through tunnels ([`structures::prop_gaps`]).
+    ///
+    /// [`structures::prop_gaps`]: crate::structures
+    pub(crate) wall_gaps: Vec<(f64, f64)>,
+    pub(crate) light_gaps: Vec<(f64, f64)>,
 }
 
 impl PropSettings {
@@ -180,6 +187,8 @@ impl PropSettings {
                 .and_then(Value::as_color3)
                 .unwrap_or(DEFAULT_LIGHT_COLOR),
             walls: on("RetainingWalls"),
+            wall_gaps: Vec::new(),
+            light_gaps: Vec::new(),
         })
     }
 
@@ -192,6 +201,25 @@ impl PropSettings {
     fn barrier_on(&self, side: usize) -> bool {
         self.barrier != Barrier::None && on_side(self.barrier_sides, side)
     }
+
+    /// Whether a barrier stands on `side` (0 right, 1 left).
+    pub(crate) fn barrier_on_side(&self, side: usize) -> bool {
+        self.barrier_on(side)
+    }
+}
+
+/// Units from `path`'s line to the outside of what `props` stand on
+/// `side` (0 right, 1 left): its barrier and its streetlights' poles, 0
+/// for nothing. A bridge's deck reaches past it.
+pub(crate) fn reach(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
+    let mut out: f64 = 0.0;
+    if props.barrier_on(side) {
+        out = out.max(barrier_anchor(path) + barrier_depth(props.barrier));
+    }
+    if props.lights != Lights::None && on_side(props.light_sides, side) {
+        out = out.max(pole_anchor(path, props, side) + 0.6);
+    }
+    out
 }
 
 fn on_side(sides: Sides, side: usize) -> bool {
@@ -223,6 +251,35 @@ pub fn wall_sides(instance: &Instance) -> [Option<f32>; 2] {
     }
     [0, 1].map(|side| Some((wall_anchor(&path, &props, side) + WALL_THICK) as f32))
 }
+
+/// How far out from the road's line (units, right then left) Apply holds
+/// the ground level before a raised or sunk road's sloped sides start:
+/// out past the barriers and streetlight poles standing on each side, so
+/// they stand on the ground rather than over the slope. The road's own
+/// span where nothing stands beside it (or `instance` isn't a road).
+pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
+    let Some(path) = PathSettings::of(instance) else {
+        return [0.0; 2];
+    };
+    let span = f64::from(path.span());
+    let Some(props) = PropSettings::of(instance) else {
+        return [span as f32; 2];
+    };
+    [0, 1].map(|side| {
+        let mut out = span;
+        if props.barrier_on(side) {
+            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+        }
+        if props.lights != Lights::None && on_side(props.light_sides, side) {
+            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+        }
+        out as f32
+    })
+}
+
+/// Units of level ground kept past a barrier's back or round a pole's
+/// foot before a slope starts.
+const SHELF_MARGIN: f64 = 1.0;
 
 /// Units above the road's line the ground (or sidewalk) is `away` units
 /// out, where a prop stands.
@@ -331,7 +388,7 @@ fn right_of(way: DVec3) -> DVec3 {
 /// A box: `center`, its three (unit, square, right-handed: the first is
 /// the second crossed with the third) axes and half its size along each,
 /// as a Body with one convex piece to collide as.
-fn cuboid(center: DVec3, axes: [DVec3; 3], half: [f64; 3]) -> Body {
+pub(crate) fn cuboid(center: DVec3, axes: [DVec3; 3], half: [f64; 3]) -> Body {
     let mut body = Body::default();
     let corner = |sx: f64, sy: f64, sz: f64| {
         center + axes[0] * (half[0] * sx) + axes[1] * (half[1] * sy) + axes[2] * (half[2] * sz)
@@ -717,7 +774,9 @@ fn walls(
     let read = f64::from(path.span() + path.falloff) + 1.0;
     let read = read.max(face + WALL_THICK + 1.0);
     let sign = if side == 1 { -1.0 } else { 1.0 };
-    for (a, b) in runs_on(length, cuts, side) {
+    let mut gone = side_cuts(cuts, side);
+    gone.extend_from_slice(&props.wall_gaps);
+    for (a, b) in kept(length, &[&gone]) {
         // Every unit along: how tall a wall the ground there needs.
         let steps = ((b - a) / 1.0).ceil().max(1.0) as usize;
         let mut samples: Vec<WallSample> = (0..=steps)
@@ -968,7 +1027,8 @@ pub(crate) fn streetlights(
         if !on_side(props.light_sides, side) {
             continue;
         }
-        let gone = side_cuts(cuts, side);
+        let mut gone = side_cuts(cuts, side);
+        gone.extend_from_slice(&props.light_gaps);
         let out_x = pole_anchor(path, props, side);
         let foot_y = base(path, out_x);
         let sign = if side == 1 { -1.0 } else { 1.0 };

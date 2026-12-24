@@ -1,5 +1,5 @@
 ---
-description: Build Game for Windows, macOS and Linux, what the build contains, the loading screen, credits and licences, testing a build, and multiplayer hosting.
+description: Build Game for Windows, macOS and Linux, what the build contains, the loading screen, credits and licenses, testing a build, and multiplayer hosting.
 icon: package
 samples: [part, loading]
 ---
@@ -10,7 +10,7 @@ samples: [part, loading]
 
 ## Building
 
-1. Choose **File > Build Game ▸ For this OS** (or **Windows**, **macOS** or **Linux**). The Build Game window opens.
+1. Choose **File > Build Game › For this OS** (or **Windows**, **macOS** or **Linux**). The Build Game window opens.
 2. Tick every system you want: one build makes them all, packing your game once.
 3. Check where builds go (Choose… to change it; it starts as a `Builds` folder beside your project). The build makes a folder named after your game there, with one folder per system inside.
 4. Press **Build**. Unsaved changes are saved first.
@@ -21,7 +21,7 @@ While it builds, a window shows each step with a progress bar, and Cancel stops 
 
 With an icon, the game's window and taskbar show it, and the build adds it for each system: on the Windows program itself and as `game.ico` in `data` (for shortcuts and installers), `game.icns` in the macOS app (Finder and the Dock show it), and `icon.png` in the Linux `data` folder. The programs, the macOS app and the Linux launcher carry your game's name.
 
-Every build also writes `LICENSES.txt` (the engine's notices) and, when you used Depot assets, `CREDITS.txt` with the credits their licences ask for.
+Every build also writes `LICENSES.txt` (the engine's notices) and, when you used Depot assets, `CREDITS.txt` with the credits their licenses ask for.
 
 ## Before you ship
 
@@ -33,7 +33,7 @@ Every build also writes `LICENSES.txt` (the engine's notices) and, when you used
 
 ## Build profiles
 
-A build uses a profile. **Release**, the default, ships cooked textures without their sources, a model's built-in textures only once, and only the character skins and clothes your characters wear. **Development** keeps everything and turns on the Game Console (F9). Pick one under **File ▸ Build Game ▸ Build profile**.
+A build uses a profile. **Release**, the default, ships cooked textures without their sources, a model's built-in textures only once, and only the character skins and clothes your characters wear. **Development** keeps everything and turns on the Game Console (F9). Pick one under **File › Build Game › Build profile**.
 
 Make your own in `build-profiles.json` at the project's root:
 

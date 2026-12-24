@@ -46,7 +46,7 @@ pub const SPEC: ToolSpec = ToolSpec {
             "generate: [width,height,length] units",
         ),
         Param::optional("tool", Kind::Enum(TOOLS), "sculpt; default raise"),
-        Param::optional("at", Kind::Vector3, "brush centre; flatten goes to its y"),
+        Param::optional("at", Kind::Vector3, "brush center; flatten goes to its y"),
         Param::optional("to", Kind::Vector3, "stroke from at to here"),
         Param::optional("radius", Kind::Number, "units, default 12"),
         Param::optional("strength", Kind::Number, "0-1, default 0.5"),

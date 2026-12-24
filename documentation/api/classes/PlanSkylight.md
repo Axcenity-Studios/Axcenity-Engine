@@ -52,5 +52,5 @@ Its glass: Clear (the default), Tinted or Frosted.
 PlanSkylight.Color: Color
 ```
 
-Its curb's colour.
+Its curb's color.
 

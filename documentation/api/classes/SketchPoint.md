@@ -28,7 +28,7 @@ Where the corner is, in the sketch's units.
 SketchPoint.TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
 ```
 
-Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
+Linear (a sharp corner, straight lines to its neighbors), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
 
 #### InTangent
 

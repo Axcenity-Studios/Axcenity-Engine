@@ -22,6 +22,20 @@ const AUTO_SHARE: f32 = 0.3;
 const AUTO_WIDTH: (f32, f32) = (2.0, 8.0);
 /// How deep the rake board (`Moulding::Fascia`) is, square to its slope.
 const RAKE_DEPTH: f32 = 0.8;
+/// How far the rake board's face stands out past the gable's edge
+/// (`Moulding::Fascia`, its drip lip at the foot aside).
+const RAKE_FACE: f32 = 0.15;
+/// Units an accent's front sits back from the face over it (the rake
+/// boards', or with `Fascia` off the roof slab's edge): flush to the eye,
+/// in the bargeboards' plane as a real one is fixed, without the two faces
+/// fighting over the same pixels. The rest of it sits back under the
+/// boards, in the overhang: with its back on the gable's edge instead, a
+/// deep one hung out in front of the boards, plain to see from the side.
+const SET_BACK: f32 = 0.02;
+/// Units an accent keeps clear of the gable's wall behind it: one deeper
+/// than the overhang leaves room for is made thinner, so its back doesn't
+/// sink into the wall (a deep model's middle went missing in the brick).
+const WALL_GAP: f32 = 0.05;
 
 /// One of a model's two objects: its size and the middle of its box in
 /// the file, in units.
@@ -85,12 +99,27 @@ pub struct Peak {
     pub pitch: f32,
 }
 
+/// How wide a finial's plinth is, as a share of the finial's box where
+/// it's thinnest.
+const PLINTH_SHARE: f32 = 0.75;
+/// How high a finial's plinth stands over the roof's top at the peak, as a
+/// share of its width.
+const PLINTH_RISE: f32 = 0.35;
+/// The most of a ridge cap's width a plinth may take, so it sits on the
+/// cap with the cap's edges clear beside it: one as wide as the cap had
+/// the cap's edge showing through its sides, a dark slit over a strip of
+/// its foot.
+const CAP_COVER: f32 = 0.7;
+/// How thick a plinth's cap is, and how far it stands out all round, as
+/// shares of the plinth's width.
+const PLINTH_CAP: (f32, f32) = (0.14, 0.1);
+
 /// Units the shortest a gable accent may be across.
 const SMALLEST: f32 = 0.2;
 
-/// The accent (and its finial) `roof` asks for at each of `peaks`, in
-/// `out`.
-pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Peak]) {
+/// The accent (and its finial, on a little square plinth) `roof` asks
+/// for at each of `peaks`, in `out`.
+pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof, peaks: &[Peak]) {
     let Some(accent) = &roof.gable_accent else {
         return;
     };
@@ -103,8 +132,11 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         return;
     }
     let (accent_id, finial_id) = accent.mesh_ids();
-    // The peak in the file: the top of the accent's box, at its back.
-    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, own.size.z / 2.0);
+    // The peak in the file: the top of the accent's box, at its front.
+    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, -own.size.z / 2.0);
+    let face = if roof.fascia { RAKE_FACE } else { 0.0 };
+    // The gable's wall is the overhang back from its edge.
+    let room = (roof.overhang + face - SET_BACK - WALL_GAP).max(0.02);
     for peak in peaks {
         let width = if accent.width > 0.0 {
             accent.width
@@ -114,12 +146,16 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         .min(peak.width)
         .max(SMALLEST);
         let scale = width / own.size.x;
+        // No deeper than the room between the boards' face and the wall.
+        let deep = scale.min(room / own.size.z.max(1e-4));
         // 45° arms in the file to the roof's pitch.
-        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), scale);
+        let stretch = Vec3::new(scale, scale * peak.pitch.tan(), deep);
         let rotation = turn(peak.along);
+        // The file's front (-Z) faces out from the gable.
+        let front = peak.apex + rotation * Vec3::new(0.0, 0.0, -(face - SET_BACK));
         let place = |piece: Piece, by: Vec3| {
             (
-                peak.apex + rotation * ((piece.center - peak_in_file) * by),
+                front + rotation * ((piece.center - peak_in_file) * by),
                 piece.size * by,
             )
         };
@@ -135,7 +171,15 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
             look: Look::Model(accent_id.clone()),
         });
         if let (Some(finial), Some(id)) = (accent.finial, &finial_id) {
-            let (center, size) = place(finial, Vec3::splat(scale));
+            let (mut center, size) = place(finial, Vec3::splat(scale));
+            // A small square plinth astride the ridge where the post comes
+            // out of it, so it's seated from the side rather than stuck
+            // through the slates, with a slim cap over it. The post stands
+            // on that cap: the roof's top climbs over the boards' underside
+            // as the pitch steepens, so where the file puts it would leave
+            // its foot inside the plinth on a steep roof.
+            let (base, high) = plinth(plan, roof, peak, front, rotation, center, size);
+            center.y = high + size.y / 2.0;
             out.push(Block {
                 name: "Finial",
                 center,
@@ -143,16 +187,88 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
                 size,
                 look: Look::Model(id.clone()),
             });
+            out.extend(base);
         }
     }
+}
+
+/// The plinth (`FinialBase`) and its cap (`FinialCap`) for a finial at
+/// `center`, `size` big, on `peak`: square, `PLINTH_SHARE` of the finial
+/// wide but narrower than the ridge cap it sits on (`CAP_COVER`), standing
+/// `PLINTH_RISE` of its width over the roof's top and clear over the
+/// cap's crown, its foot down in both slopes; its front no farther out
+/// than the accent's (`front`), but for its cap's lip. Also gives the
+/// height of its cap's top, where the finial stands.
+fn plinth(
+    plan: &Plan,
+    roof: &Roof,
+    peak: &Peak,
+    front: Vec3,
+    rotation: Quat,
+    center: Vec3,
+    size: Vec3,
+) -> ([Block; 2], f32) {
+    let cos = peak.pitch.cos().max(0.05);
+    // The ridge cap under it: how far out from the ridge it reaches, level,
+    // and how high its crown stands over the roof's top.
+    let cap = if !roof.ridge_caps {
+        None
+    } else if let Some((width, thick)) = roof.covering.ridge_cap_size() {
+        Some((width * cos, thick / cos))
+    } else {
+        Some(super::roof_creases::CAP)
+    };
+    let mut side = size.x.min(size.z) * PLINTH_SHARE;
+    if let Some((reach, _)) = cap {
+        side = side.min(reach * 2.0 * CAP_COVER);
+    }
+    let top = over_rake(peak.apex.y, peak.pitch, roof.fascia, roof.thickness);
+    let foot = top - side / 2.0 * peak.pitch.tan().min(6.0) - 0.02;
+    let crown = cap.map_or(0.0, |(_, stand)| stand);
+    let high = top + (side * PLINTH_RISE).max(crown + side * PLINTH_CAP.0 + 0.03);
+    let out_of = rotation * Vec3::NEG_Z;
+    let ahead = (front - center).dot(out_of).max(0.0);
+    let forward = (side / 2.0).min(ahead);
+    let depth = forward + side / 2.0;
+    let middle = center + out_of * (forward - side / 2.0) / 2.0;
+    let look = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let (thick, lip) = (side * PLINTH_CAP.0, side * PLINTH_CAP.1);
+    let body_top = high - thick;
+    let blocks = [
+        Block {
+            name: "FinialBase",
+            center: Vec3::new(middle.x, (foot + body_top) / 2.0, middle.z),
+            rotation,
+            size: Vec3::new(side, body_top - foot, depth),
+            look: look.clone(),
+        },
+        Block {
+            name: "FinialCap",
+            center: Vec3::new(middle.x, body_top + thick / 2.0, middle.z),
+            rotation,
+            size: Vec3::new(side + lip * 2.0, thick, depth + lip * 2.0),
+            look,
+        },
+    ];
+    (blocks, high)
 }
 
 /// The height of the rake boards' underside where they meet at a peak
 /// `top` high, on a roof `pitch` steep, `thickness` thick: the roof slab's
 /// underside without them (`fascia` off).
 pub(super) fn under_rake(top: f32, pitch: f32, fascia: bool, thickness: f32) -> f32 {
+    top - rake_drop(pitch, fascia, thickness)
+}
+
+/// The other way round: the roof's top over a peak whose rake boards'
+/// underside is `under` high.
+fn over_rake(under: f32, pitch: f32, fascia: bool, thickness: f32) -> f32 {
+    under + rake_drop(pitch, fascia, thickness)
+}
+
+fn rake_drop(pitch: f32, fascia: bool, thickness: f32) -> f32 {
     let depth = if fascia { RAKE_DEPTH } else { thickness };
-    top - depth / pitch.cos().max(0.05)
+    depth / pitch.cos().max(0.05)
 }
 
 #[cfg(test)]
@@ -165,5 +281,19 @@ mod tests {
         let under = under_rake(10.0, pitch, true, 0.5);
         assert!((under - (10.0 - 0.8 * 2f32.sqrt())).abs() < 1e-5, "{under}");
         assert!((under_rake(10.0, 0.0, false, 0.5) - 9.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_rake_boards_depth_and_face_are_the_fascia_profiles() {
+        let profile =
+            super::super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
+        let deepest = profile.iter().fold(0.0_f64, |most, p| most.min(p.y));
+        assert!((deepest as f32 + RAKE_DEPTH).abs() < 1e-6, "{deepest}");
+        // The face: the farthest out at the board's top.
+        let face = profile
+            .iter()
+            .filter(|p| p.y.abs() < 1e-9)
+            .fold(0.0_f64, |most, p| most.max(p.x));
+        assert!((face as f32 - RAKE_FACE).abs() < 1e-6, "{face}");
     }
 }

@@ -19,11 +19,11 @@ impl EditorApp {
     /// (each with ×), then Save Current Layout….
     pub(super) fn layout_menu(&mut self, ui: &mut egui::Ui) {
         for preset in Preset::ALL {
-            if ui
-                .button(theme::with_icon(preset.icon(), preset.label()))
-                .on_hover_text(preset.about())
-                .clicked()
-            {
+            let choice = widgets::menu_choice(
+                self.layout.is_preset(preset),
+                theme::with_icon(preset.icon(), preset.label()),
+            );
+            if ui.add(choice).on_hover_text(preset.about()).clicked() {
                 self.layout.use_preset(preset);
                 ui.close();
             }
@@ -32,10 +32,14 @@ impl EditorApp {
             ui.separator();
         }
         let mut delete = None;
-        for (name, _) in &self.saved_layouts.0 {
+        for (name, text) in &self.saved_layouts.0 {
             ui.horizontal(|ui| {
+                let choice = widgets::menu_choice(
+                    self.layout.is_saved(text),
+                    theme::with_icon(icons::BOOKMARK_SIMPLE, name),
+                );
                 if ui
-                    .button(theme::with_icon(icons::BOOKMARK_SIMPLE, name))
+                    .add(choice)
                     .on_hover_text("Switch to this saved layout.")
                     .clicked()
                 {

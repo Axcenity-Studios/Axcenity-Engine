@@ -595,8 +595,8 @@ impl EditorApp {
             .filter(|(_, result)| result.is_err())
             .count();
         if stopped {
-            self.output.info("Build Game cancelled.".to_owned());
-            self.toasts.warning("Build cancelled.");
+            self.output.info("Build Game canceled.".to_owned());
+            self.toasts.warning("Build canceled.");
         } else if failed > 0 {
             self.toasts.error(format!(
                 "{failed} of {} builds failed: see the Console.",

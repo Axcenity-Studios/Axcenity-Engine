@@ -61,6 +61,7 @@ mod ray_scene_bench;
 mod ray_still_cache;
 mod ray_tracing;
 mod realtime_gi;
+mod soft_shadow_copies;
 mod reflection_probes;
 mod screen_reflections;
 mod screen_space_gi;
@@ -231,6 +232,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         time: 0.0,
         grid: None,
         section: None,
+        shadow_only: Vec::new(),
         wind: Vec3::ZERO,
         edges: None,
         grading: None,

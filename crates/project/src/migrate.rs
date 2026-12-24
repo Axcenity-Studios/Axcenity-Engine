@@ -123,7 +123,7 @@ fn step(from: u32) -> Option<(&'static str, Migration)> {
             migrate_v5_to_v6,
         )),
         6 => Some((
-            "Materials no longer change a part's colour; parts of Wood, Brick and the other patterned materials get the colour they showed.",
+            "Materials no longer change a part's color; parts of Wood, Brick and the other patterned materials get the color they showed.",
             migrate_v6_to_v7,
         )),
         _ => None,

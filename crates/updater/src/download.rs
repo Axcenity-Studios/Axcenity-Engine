@@ -26,7 +26,7 @@ pub enum DownloadError {
     Fetch(String),
     #[error("couldn't save the update: {0}")]
     Io(#[from] io::Error),
-    #[error("the download was cancelled")]
+    #[error("the download was canceled")]
     Cancelled,
     #[error("the download is {got} bytes, not the {expected} its manifest says")]
     WrongSize { expected: u64, got: u64 },

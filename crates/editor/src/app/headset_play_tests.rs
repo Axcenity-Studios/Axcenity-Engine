@@ -75,7 +75,7 @@ fn play_in_the_headset_waits_for_it_and_says_so_when_there_is_none() {
     let errors = errors(&app);
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains("Play in the VR headset didn't start: no OpenXR runtime is set up"));
-    assert!(errors[0].contains("Play ▸ Scene View plays without it"));
+    assert!(errors[0].contains("Play › Scene View plays without it"));
     assert!(!app.animation.headset_lent());
     // The Play menu's pick stays, for the next Play with the headset on.
     assert_eq!(app.play_window, PlayWindow::Headset);

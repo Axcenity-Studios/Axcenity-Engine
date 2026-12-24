@@ -597,7 +597,7 @@ pub fn size_text(bytes: u64) -> String {
 }
 
 /// Now, in UTC, as `2026-11-12T23:10:05Z`.
-fn utc_now() -> String {
+pub(crate) fn utc_now() -> String {
     let seconds = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Leaves against a curb stand up off the road, on a real bank of silt"
+details = "Insert > Decals > Leaves against a curb now brings real 3D fallen leaves and twigs heaped along the curb, on a low bank of silt and dirt that is real geometry: about 3 cm high against the curb, lumpy, with clods of dirt on top, thinning out into the road. The bank uses the decal's own pictures, so it meets the painted dirt round it without a seam. The decal, the bank and the leaves come as one group that moves, copies and deletes together, and New look for the selected wear decals gives the bank a new shape where it is."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
