@@ -2780,6 +2780,16 @@ pub trait MeshSource: Send + Sync {
     fn foliage(&self) -> &[[f32; 4]] {
         &[]
     }
+    /// One per position, or empty: where water gathers on the mesh (a
+    /// road's surface and curbs, from its model's `COLOR_0` marked
+    /// `axcenity_lowness`). `[0]` how low the corner lies, 0 (the crown)
+    /// to 1 (a curb's foot, the dip round a manhole), where rain puddles
+    /// first; `[1]` how worn by wheels it is; the rest unused. Each is 0
+    /// to 1; outside that is clamped. Left out for a mesh with
+    /// [`foliage`](Self::foliage).
+    fn lowness(&self) -> &[[f32; 4]] {
+        &[]
+    }
     /// For an animated mesh, one per position: up to 4 joints of the
     /// item's [`Skin`] the corner moves with, and in [`skin_weights`] how
     /// much each counts (all 0 for a corner that never moves). Empty for a

@@ -1064,3 +1064,51 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     app.undo();
     assert!(children_of(&app, plan, ClassName::PlanPorch).is_empty());
 }
+
+#[test]
+fn fewer_gutters_lays_out_every_older_roof_in_the_house_in_one_step() {
+    use axcenity_core::EnumItem;
+    let layout = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanRoofGutterLayout".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let roof = app.selected.unwrap();
+    // A new roof is already Automatic: nothing to offer.
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    // As a house saved before the setting loads: its roof and a level
+    // above's.
+    app.add_level_above(plan);
+    app.history.seal();
+    let level = children_of(&app, plan, ClassName::FloorPlan)[0];
+    app.add_plan_roof(level);
+    app.history.seal();
+    let upper = app.selected.unwrap();
+    for id in [roof, upper] {
+        app.world
+            .set_property(id, "GutterLayout", layout("AtEveryEnd"))
+            .unwrap();
+    }
+    // Asked from either level, it's the whole house.
+    assert_eq!(app.roofs_with_every_gutter(level).len(), 2);
+    app.use_fewer_gutters(level);
+    app.history.seal();
+    let name = app.world.get(plan).unwrap().name().to_owned();
+    assert_eq!(
+        app.history.undo_label(),
+        Some(format!("Fewer Gutters on {name}").as_str())
+    );
+    for id in [roof, upper] {
+        let got = app.world.get(id).unwrap().property("GutterLayout");
+        assert_eq!(got, Some(&layout("Automatic")));
+    }
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    app.undo();
+    assert_eq!(app.roofs_with_every_gutter(plan).len(), 2);
+}

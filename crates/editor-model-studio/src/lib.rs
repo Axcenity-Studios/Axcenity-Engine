@@ -42,8 +42,10 @@
 
 pub mod bake;
 mod collision;
+mod curve_brush;
 mod cut_lines;
 mod detail_levels;
+mod lattice;
 mod live_detail;
 mod lods;
 pub mod materials;
@@ -52,6 +54,7 @@ mod modifiers;
 pub mod paint;
 mod projector;
 mod proportional;
+mod quad_remesh;
 mod regions;
 pub mod rig;
 pub mod sculpt;
@@ -67,6 +70,7 @@ mod view;
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use curve_brush::{CopySource, CurveShape, CurveTool};
 pub use cut_lines::{CutAction, CutLineTool};
 pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
@@ -970,6 +974,8 @@ pub struct ModelStudio {
     /// The active object's modifiers that couldn't run, worked out for
     /// this revision and object.
     stack_errors: (u64, usize, Vec<(usize, String)>),
+    /// A Lattice modifier's points being edited in the view.
+    lattice: lattice::LatticeEdit,
 }
 
 impl Default for ModelStudio {
@@ -1005,6 +1011,7 @@ impl Default for ModelStudio {
             undocked_tabs: BTreeSet::new(),
             last_mode: Mode::Object,
             stack_errors: (0, 0, Vec::new()),
+            lattice: lattice::LatticeEdit::default(),
         }
     }
 }
@@ -1037,6 +1044,7 @@ impl ModelStudio {
             || self.sculpt.busy()
             || self.rig.busy()
             || self.materials.busy()
+            || self.lattice.dragging()
     }
 
     /// Applies a material asset resolved by the editor onto a hierarchy slot
@@ -2086,7 +2094,14 @@ impl ModelStudio {
             self.stack_errors = (doc.revision, doc.active, errors);
         }
         surface::panel(ui, doc, editable);
-        modifiers::panel(ui, doc, &self.stack_errors.2, editable, &mut self.notices);
+        modifiers::panel(
+            ui,
+            doc,
+            &self.stack_errors.2,
+            editable,
+            &mut self.lattice,
+            &mut self.notices,
+        );
         collision::panel(ui, doc, editable, &mut self.notices);
     }
 
@@ -2105,11 +2120,13 @@ impl ModelStudio {
         let painting = mode == Some(Mode::Paint);
         let sculpting = mode == Some(Mode::Sculpt);
         let rigging = mode.is_some_and(rig::shows_bones);
+        let lattice = editable && self.editing_lattice();
         let context = view::Frame {
             rect,
             response: &response,
             snap,
-            tool: if editable && matches!(mode, Some(Mode::Object | Mode::Edit)) {
+            // A lattice's points take the clicks, so no handles then.
+            tool: if editable && !lattice && matches!(mode, Some(Mode::Object | Mode::Edit)) {
                 self.tool
             } else {
                 Tool::Select
@@ -2157,6 +2174,9 @@ impl ModelStudio {
         if sculpting {
             extras.hint = self.sculpt.status.clone();
         }
+        if lattice {
+            extras.hint = Some(lattice::hint());
+        }
         // Weights and Pose mode draw the model skinned.
         match self.rig_model_key() {
             Some(key) if self.view.handed() != Some(key) => {
@@ -2170,7 +2190,7 @@ impl ModelStudio {
             return;
         };
         let modal = self.modal.as_mut().map(|(modal, _)| &*modal);
-        let event = self
+        let mut event = self
             .view
             .show(ui, &context, render_state, doc, modal, &extras);
         let screen_size = self.view.screen_size(doc);
@@ -2250,6 +2270,9 @@ impl ModelStudio {
                 self.materials.end_stroke(doc);
             }
             return;
+        }
+        if lattice {
+            self.lattice_in_view(ui, &response, &mut event);
         }
         self.handle(event, ui, &context);
         if editable {
@@ -2604,9 +2627,13 @@ pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
 #[cfg(test)]
+mod curve_brush_tests;
+#[cfg(test)]
 mod cut_lines_tests;
 #[cfg(test)]
 mod detail_levels_tests;
+#[cfg(test)]
+mod lattice_tests;
 #[cfg(test)]
 mod live_detail_tests;
 #[cfg(any(test, feature = "test-support"))]
@@ -2617,6 +2644,8 @@ pub mod modifiers_tests;
 pub mod paint_tests;
 #[cfg(test)]
 mod projector_tests;
+#[cfg(test)]
+mod quad_remesh_tests;
 #[cfg(test)]
 mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]

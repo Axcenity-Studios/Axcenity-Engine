@@ -62,7 +62,7 @@ pub(super) fn card(
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
     let colors = theme::palette(ui.ctx());
-    let font = egui::FontId::proportional(10.5);
+    let font = egui::FontId::proportional(theme::type_scale::CAPTION);
     let mut job = egui::text::LayoutJob::simple(
         name.to_owned(),
         font.clone(),
