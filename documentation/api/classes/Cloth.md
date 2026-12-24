@@ -60,7 +60,7 @@ How its top edge is held. "Edge" (the default): all along it, like a curtain, ba
 Cloth.Color: Color
 ```
 
-Its colour.
+Its color.
 
 #### Material
 

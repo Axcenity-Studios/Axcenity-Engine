@@ -5,12 +5,12 @@
   "controls": {
     "Brow_Inward_Left": 0.6,
     "Brow_Inward_Right": 0.6,
-    "Chin_Raise": 0.35,
+    "Chin_Raise": 0.15,
     "Eye_Closed_Left": 0.2,
     "Eye_Closed_Right": 0.2,
     "Eye_Look_Down": 0.2,
     "Mouth_Frown_Left": 0.55,
     "Mouth_Frown_Right": 0.55,
-    "Mouth_Press": 0.2
+    "Mouth_Press": 0.1
   }
 }

@@ -82,7 +82,7 @@ fn words(covering: RoofCovering) -> (&'static str, &'static str) {
         ),
         RoofCovering::SyntheticSlate => (
             "Synthetic Slate",
-            "Moulded composite slates: even sizes and straight edges.",
+            "Molded composite slates: even sizes and straight edges.",
         ),
         RoofCovering::StandingSeam => (
             "Standing Seam",
@@ -169,7 +169,7 @@ pub(super) fn covering_menu(ui: &mut egui::Ui, current: RoofCovering) -> Option<
             }
         }
     });
-    button.response.tip("What covers the roof: shingles, tiles, slate, metal, shakes or gravel. Picking one sets the roof's Color to its usual colour; change Color afterwards to tint it.");
+    button.response.tip("What covers the roof: shingles, tiles, slate, metal, shakes or gravel. Picking one sets the roof's Color to its usual color; change Color afterwards to tint it.");
     picked
 }
 

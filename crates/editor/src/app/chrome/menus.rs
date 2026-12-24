@@ -376,21 +376,36 @@ impl EditorApp {
             self.build_game_menu(ui, editing);
 
             ui.separator();
+            widgets::section_label(ui, tr("Styles"));
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(plain(ui, tr("Open Stylesheet…"))),
+                    egui::Button::new(item(ui, icons::FILE_CSS, tr("Open Stylesheet…"))),
                 )
+                .tip(tr(
+                    "Open a .css stylesheet that styles the game's Screens, to edit it beside the scene.",
+                ))
+                .on_disabled_hover_text(not_editing)
                 .clicked()
             {
                 self.open_stylesheet_with_dialog();
             }
             if ui
-                .add_enabled(editing, egui::Button::new(plain(ui, tr("New Stylesheet"))))
+                .add_enabled(
+                    editing,
+                    egui::Button::new(item(ui, icons::PALETTE, tr("New Stylesheet"))),
+                )
+                .tip(tr(
+                    "Make a new stylesheet for the game's Screens and open it.",
+                ))
+                .on_disabled_hover_text(not_editing)
                 .clicked()
             {
                 self.new_stylesheet();
             }
+
+            ui.separator();
+            widgets::section_label(ui, tr("Tools"));
             if ui
                 .add_enabled(
                     self.project.is_some(),
@@ -747,8 +762,7 @@ impl EditorApp {
         ui.separator();
         crate::widgets::menu_button(ui, Some(icons::EYE), tr("View Mode"), |ui| {
             for mode in ViewMode::all() {
-                let item =
-                    egui::Button::selectable(self.view_mode == mode, plain(ui, mode.label()));
+                let item = widgets::menu_choice(self.view_mode == mode, plain(ui, mode.label()));
                 if ui.add(item).tip(mode.hint()).clicked() {
                     self.view_mode = mode;
                     ui.close();
@@ -756,7 +770,7 @@ impl EditorApp {
             }
         });
         widgets::section_label(ui, tr("Overlays"));
-        self.overlay_items(ui);
+        self.overlay_items(ui, false);
         ui.separator();
         if ui
             .button(theme::menu_item(

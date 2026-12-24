@@ -223,9 +223,17 @@ pub(super) fn graphics_page(
                         None,
                     ),
                     |ui, sharpness| {
-                        ui.add(
-                            egui::Slider::new(sharpness, UPSCALE_SHARPNESS_RANGE).fixed_decimals(2),
-                        )
+                        ui.allocate_ui(egui::vec2(160.0, ui.spacing().interact_size.y), |ui| {
+                            axcenity_editor_kit::numeric::scrub(
+                                ui,
+                                "upscale sharpness",
+                                sharpness,
+                                UPSCALE_SHARPNESS_RANGE,
+                                "",
+                                Some(preset.upscale_sharpness()),
+                            )
+                        })
+                        .inner
                         .tip(tr("1 sharpens most; 0 leaves the upscale soft."));
                     },
                 );

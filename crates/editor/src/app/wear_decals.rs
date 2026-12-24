@@ -18,7 +18,8 @@ use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::debris::Picture;
 use axcenity_procedural::wear_decals::{
-    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, orientation_on,
+    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, keep_off_props,
+    orientation_on, prop_parts,
 };
 use axcenity_project::{ScatterDecal, ScatterPalette};
 use axcenity_render::glam::Vec3;
@@ -227,6 +228,11 @@ pub(crate) fn fresh_seed() -> u32 {
 /// lies across the view with its top edge (the box's +Y) away from the
 /// camera, against the curb it looks at.
 pub(crate) fn lying_orientation(normal: Vec3, forward: Vec3, decal: WearDecal) -> Vector3 {
+    orientation_on(normal, lying_axis(normal, forward, decal))
+}
+
+/// The way a wear decal's width runs as [`lying_orientation`] lays it.
+fn lying_axis(normal: Vec3, forward: Vec3, decal: WearDecal) -> Vec3 {
     let normal = normal.normalize_or(Vec3::Y);
     // The way the camera looks, flattened onto the surface.
     let along = (forward - normal * forward.dot(normal))
@@ -235,12 +241,11 @@ pub(crate) fn lying_orientation(normal: Vec3, forward: Vec3, decal: WearDecal) -
     let right = along.cross(normal);
     // The picture's right-hand side is its box's -X (seen from the front,
     // +X is on the left), so -right reads it the right way round.
-    let width_along = if decal.runs_along() && !decal.against_curb() {
+    if decal.runs_along() && !decal.against_curb() {
         along
     } else {
         -right
-    };
-    orientation_on(normal, width_along)
+    }
 }
 
 /// The wear decals the Road Wear palette scatters, each with its weight:
@@ -349,7 +354,57 @@ impl EditorApp {
                 decal,
             )),
         ));
-        self.insert_named(Insertable::ProjectedDecal, near, decal.name(), properties);
+        let props = decal.props(seed, 1.0);
+        if props.is_empty() {
+            self.insert_named(Insertable::ProjectedDecal, near, decal.name(), properties);
+            return;
+        }
+        keep_off_props(&mut properties, normal);
+        // A decal with 3D pieces over it goes in a Model with them, so
+        // they move, copy and delete as one.
+        for prop in &props {
+            if let Err(err) = super::terrain::plants::write_plant(&project, prop.model) {
+                self.output
+                    .error(format!("Could not write `{}`: {err}", prop.model));
+                return;
+            }
+        }
+        let width_along = lying_axis(normal, camera.look_at - camera.position, decal);
+        let assets = &self.assets;
+        let pieces = prop_parts(&props, spot.point, normal, width_along, |model| {
+            assets.model_blocking(model).map(|model| model.size)
+        });
+        let before = self.world.clone();
+        let parent = crate::tree::insert_parent(&self.world, near, Insertable::Model);
+        let name = crate::tree::unique_name(&self.world, parent, decal.label());
+        let Ok(group) = self.world.create(ClassName::Model) else {
+            return;
+        };
+        let _ = self.world.set_name(group, &name);
+        let _ = self.world.set_parent(group, Some(parent));
+        let Ok(id) = self.world.create(ClassName::ProjectedDecal) else {
+            return;
+        };
+        let _ = self.world.set_name(id, decal.name());
+        for (property, value) in properties {
+            let _ = self.world.set_property(id, property, value);
+        }
+        let _ = self.world.set_parent(id, Some(group));
+        for (model, piece) in props.iter().zip(pieces) {
+            let Ok(part) = self.world.create(ClassName::MeshPart) else {
+                continue;
+            };
+            let stem = model.model.rsplit('/').next().unwrap_or(model.model);
+            let _ = self.world.set_name(part, stem.trim_end_matches(".glb"));
+            for (property, value) in piece {
+                let _ = self.world.set_property(part, property, value);
+            }
+            let _ = self.world.set_parent(part, Some(group));
+        }
+        self.history
+            .record_world(&mut self.world, format!("Insert {name}"), before);
+        self.history.seal();
+        self.select_from_viewport(Some(group));
     }
 
     /// Gives each selected wear decal a new look of the same kind: new
@@ -359,8 +414,17 @@ impl EditorApp {
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };
-        let chosen: Vec<(InstanceId, WearDecal, u32)> = self
-            .selection
+        // A selected group (a curb's leaves, say) brings the decals in it.
+        let mut picked: Vec<InstanceId> = Vec::new();
+        for &id in &self.selection {
+            picked.push(id);
+            if let Some(instance) = self.world.get(id)
+                && instance.class() == ClassName::Model
+            {
+                picked.extend(instance.children().iter().copied());
+            }
+        }
+        let chosen: Vec<(InstanceId, WearDecal, u32)> = picked
             .iter()
             .filter_map(|&id| {
                 let instance = self.world.get(id)?;
@@ -374,7 +438,7 @@ impl EditorApp {
             .collect();
         if chosen.is_empty() {
             self.output.warning(tr(
-                "Select a wear decal first (one inserted from Insert ▸ Decals): New Look makes \
+                "Select a wear decal first (one inserted from Insert › Decals): New Look makes \
                  it again with a different random look.",
             ));
             return;
@@ -527,6 +591,93 @@ mod tests {
         // Looking straight down still gives a decal lying flat.
         let down = rotation_of(lying_orientation(Vec3::Y, Vec3::NEG_Y, WearDecal::OilStain));
         assert!((-down.z_axis).distance(Vec3::Y) < 1e-3, "{down:?}");
+    }
+
+    #[test]
+    fn curb_leaves_lie_on_the_ground_in_the_decal_against_the_curb() {
+        let decal = WearDecal::CurbLeaves;
+        let props = decal.props(3, 1.0);
+        let forward = Vec3::new(0.0, -0.5, -1.0);
+        let centre = Vec3::new(10.0, 2.0, -4.0);
+        let along = lying_axis(Vec3::Y, forward, decal);
+        let pieces = prop_parts(&props, centre, Vec3::Y, along, |model| {
+            // Every built-in plant is in the editor, so its size can be read.
+            let (_, bytes) = super::super::terrain::plants::built_in_plant(model)?;
+            axcenity_assets::load_model(bytes, Path::new("."), axcenity_assets::ModelFormat::Gltf)
+                .ok()
+                .map(|model| model.size)
+        });
+        assert_eq!(pieces.len(), props.len());
+        let [length, depth] = decal.size();
+        for piece in &pieces {
+            let get = |name: &str| {
+                piece
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, v)| v.clone())
+            };
+            let Some(Value::Vector3(size)) = get("Size") else {
+                panic!("{piece:?}")
+            };
+            let Some(Value::Vector3(at)) = get("Position") else {
+                panic!("{piece:?}")
+            };
+            let Some(Value::Vector3(turn)) = get("Orientation") else {
+                panic!("{piece:?}")
+            };
+            // Standing on the ground (a little sunk), upright and low:
+            // fallen leaves lie nearly flat.
+            let bottom = at.y - size.y / 2.0;
+            assert!(
+                bottom < centre.y && bottom > centre.y - size.y * 0.2,
+                "{piece:?}"
+            );
+            assert!(
+                rotation_of(turn).y_axis.distance(Vec3::Y) < 1e-3,
+                "{piece:?}"
+            );
+            assert!(size.y < 0.4, "{piece:?}");
+            // Within the decal: it runs across the view (along X here),
+            // its top edge (the curb) away from the camera (-Z).
+            assert!((at.x - centre.x).abs() <= length / 2.0, "{piece:?}");
+            assert!((at.z - centre.z).abs() < depth, "{piece:?}");
+        }
+        assert!(
+            pieces
+                .iter()
+                .filter(|p| {
+                    let at = p.iter().find(|(n, _)| *n == "Position");
+                    matches!(at, Some((_, Value::Vector3(at))) if at.z < centre.z)
+                })
+                .count()
+                * 2
+                > pieces.len()
+        );
+        // The decal under them reaches only just above the ground, so it
+        // doesn't paint over them.
+        let mut properties = decal.properties(3, 1.0);
+        properties.push((
+            "Position",
+            Value::Vector3(Vector3::new(centre.x, centre.y, centre.z)),
+        ));
+        keep_off_props(&mut properties, Vec3::Y);
+        let value = |name: &str| {
+            properties
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.clone())
+        };
+        let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) =
+            (value("Position"), value("Size"))
+        else {
+            panic!("{properties:?}")
+        };
+        let top = at.y + size.z / 2.0;
+        assert!(
+            (top - (centre.y + axcenity_procedural::wear_decals::ABOVE_PROPS)).abs() < 1e-4,
+            "{at:?} {size:?}"
+        );
+        assert!(at.y - size.z / 2.0 < centre.y - 0.3);
     }
 
     #[test]

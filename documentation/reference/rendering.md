@@ -15,9 +15,9 @@ The renderer is given a list of things to draw (it never sees Instances or scrip
 1. **Shadows** for the sun (in cascades), spot lights and point lights.
 2. A **depth prepass**, then ambient occlusion and contact shadows.
 3. **Volumetric fog** and GPU particles.
-4. The **scene**: solid surfaces, the sky, terrain, water, see-through surfaces, outlines and decals. Materials are physically based (colour, metalness, roughness, normal maps, glow).
+4. The **scene**: solid surfaces, the sky, terrain, water, see-through surfaces, outlines and decals. Materials are physically based (color, metalness, roughness, normal maps, glow).
 5. **Motion vectors** for temporal anti-aliasing and motion blur, then depth of field.
-6. **Post-processing**: bloom, tone mapping, colour grading, lens effects and FXAA.
+6. **Post-processing**: bloom, tone mapping, color grading, lens effects and FXAA.
 7. **UI** on top.
 
 Lights are sorted into screen tiles, so many small lights cost little. Far objects use simpler copies (**levels of detail**) made at import, and objects outside the view or hidden behind others aren't drawn.
@@ -46,7 +46,7 @@ TAA (temporal anti-aliasing) and **real-time global illumination** are overrides
 ## Materials and shaders
 
 - A part's **Material** picks a preset look (Plastic, Metal, Wood, Neon…); **Color**, **Metalness** and **Roughness** adjust it.
-- A **SurfaceAppearance** gives a part or MeshPart texture maps: colour, normal, metalness, roughness, glow and ambient occlusion.
+- A **SurfaceAppearance** gives a part or MeshPart texture maps: color, normal, metalness, roughness, glow and ambient occlusion.
 - **Material files** (`.material.json`), edited in the **Material** tab, save a look to reuse. Their **Graph** view builds a material from nodes.
 - Advanced: a material can carry a **surface shader** written in WGSL, the GPU language. The editor checks it as you type. See the **shader** sample. This is for experienced users and is checked, not sandboxed like Lua.
 
@@ -56,6 +56,6 @@ TAA (temporal anti-aliasing) and **real-time global illumination** are overrides
 - **Viewport > View Mode** shows the scene unlit, as wireframe, normals, metalness, roughness, ambient occlusion, levels of detail or overdraw.
 - The `fps` command in the Game Console (F9) says whether a frame waits on the CPU or the GPU.
 
-> **Known limits.** Overlapping see-through objects can blend in the wrong order (they're sorted by their centres). Rect lights are lit from a representative point. glTF vertex colours and emissive strength aren't read.
+> **Known limits.** Overlapping see-through objects can blend in the wrong order (they're sorted by their centers). Rect lights are lit from a representative point. glTF vertex colors and emissive strength aren't read.
 
 More: [Rendering in the engineering wiki](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Engine-Systems/Rendering.md).

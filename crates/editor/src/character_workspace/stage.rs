@@ -193,7 +193,7 @@ impl Backdrop {
 
     pub fn label(self) -> &'static str {
         match self {
-            Backdrop::Grey => tr("Grey"),
+            Backdrop::Grey => tr("Gray"),
             Backdrop::Light => tr("Light"),
             Backdrop::Dark => tr("Dark"),
             Backdrop::Sky => tr("Sky"),

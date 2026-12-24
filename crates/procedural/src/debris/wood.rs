@@ -44,6 +44,9 @@ pub(super) struct Tube {
     pub seed: u64,
     /// How far a broken end's longest splinters reach, in radii.
     pub splinters: f32,
+    /// How spiky a broken end is: 1 for a snapped stick's needle
+    /// splinters, near 0 for a stump's blunt, stepped break.
+    pub spikes: f32,
     /// How much of the far end's face has rotted out, as a share of the
     /// radius: 0 for solid wood, about 0.6 for a hollow stump, whose rim
     /// stands round a pit.
@@ -326,7 +329,8 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
     let perch = smoothstep_f(0.55, 0.2, shape.height);
     let tall = (shape.height / 0.8).clamp(0.3, 2.5);
     let radius = size * (0.14 + 0.1 * shape.thickness) * (1.0 - 0.45 * perch);
-    let height = size * rng.range(0.42, 0.58) * tall;
+    // A perched trunk still stands clear of its roots, a hub above them.
+    let height = size * rng.range(0.42, 0.58) * tall * (1.0 + 0.4 * perch);
     let mound = Mound {
         height: size * 0.34 * perch,
         radius: size * 0.42,
@@ -356,9 +360,11 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
         shape.bend * 0.15,
         (End::Hidden, top),
     );
-    // A snapped stump's top is jagged, but not a spire, and one side of it
-    // has usually broken lower or fallen in.
-    trunk.splinters = 0.55;
+    // A stump's top broke long ago and has weathered blunt: a stepped rim
+    // of low broken staves, no needle spikes, and one side of it has
+    // usually broken lower or fallen in.
+    trunk.splinters = 0.4;
+    trunk.spikes = 0.15;
     trunk.hollow = hollow;
     if top == End::Broken {
         let band = height * rng.range(0.3, 0.45);
@@ -396,10 +402,16 @@ fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
             heading,
             root_length,
             root_radius,
-            0.85,
+            0.85 + 0.08 * perch,
             wander,
             (End::Hidden, End::Tip),
         );
+        // Over a mound, roots snake: an S bend to one side and back, so
+        // they wind round and under each other.
+        if perch > 0.0 {
+            let (amount, phase) = (rng.range(0.08, 0.17) * perch, rng.range(-0.6, 0.6));
+            snake(&mut root, amount, phase);
+        }
         // Over the ground, not into it: a root arches down from the trunk,
         // then up over the soil (or the mound) with a gap under it before
         // it dives.
@@ -481,12 +493,35 @@ fn branch_root(
         heading,
         length,
         radius,
-        0.85,
+        if mound.height > 0.0 { 0.9 } else { 0.85 },
         wander,
         (End::Hidden, End::Tip),
     );
+    if mound.height > 0.0 {
+        let (amount, phase) = (rng.range(0.05, 0.12), rng.range(-0.6, 0.6));
+        snake(&mut root, amount, phase);
+    }
     lay_along_ground(&mut root, radius, 0.0, arch, mound);
     root
+}
+
+/// Winds `root` sideways in an S: out to one side and back across, by
+/// `amount` of its length, starting `phase` (radians) into the bend. Its
+/// start stays where it leaves its parent.
+fn snake(root: &mut Tube, amount: f32, phase: f32) {
+    let count = root.points.len();
+    let (first, last) = (root.points[0], root.points[count - 1]);
+    let flat = Vec3::new(last.x - first.x, 0.0, last.z - first.z);
+    let length = root.length();
+    let side = flat.normalize_or(Vec3::X).cross(Vec3::Y);
+    for (k, p) in root.points.iter_mut().enumerate() {
+        let t = k as f32 / (count - 1) as f32;
+        let hold = smoothstep_f(0.0, 0.2, t);
+        *p += side
+            * (amount * length * (TAU * t + phase).sin() - (phase).sin() * amount * length)
+            * hold;
+    }
+    root.refresh_frames();
 }
 
 /// Bends `root` (of radius `radius`) down from where it starts until it's
@@ -497,6 +532,7 @@ fn branch_root(
 fn lay_along_ground(root: &mut Tube, radius: f32, reach: f32, arch: f32, mound: Mound) {
     let start_y = root.points[0].y;
     let seed = root.seed;
+    let perched = (mound.height / (mound.radius * 0.8).max(1e-4)).min(1.0);
     let count = root.points.len();
     for (k, p) in root.points.iter_mut().enumerate() {
         let t = k as f32 / (count - 1) as f32;
@@ -508,7 +544,10 @@ fn lay_along_ground(root: &mut Tube, radius: f32, reach: f32, arch: f32, mound: 
         let ripple = noise(Vec3::new(t * 4.0, 0.5, 0.5), seed ^ 0x2007) * radius * 0.35;
         let span = ((t - reach) / (0.9 - reach)).clamp(0.0, 1.0);
         let lift = (span * std::f32::consts::PI).sin().max(0.0).powf(0.8) * arch * radius;
-        let floor = mound.surface(*p) - radius * 0.3;
+        // Off a mound, its tip goes on down into the soil instead of
+        // lying on it.
+        let dive = smoothstep_f(0.82, 1.0, t) * radius * 1.4 * perched;
+        let floor = mound.surface(*p) - radius * 0.3 - dive;
         p.y = start_y + (floor - start_y) * down + (ripple + lift) * down;
     }
     root.refresh_frames();
@@ -605,6 +644,7 @@ fn line(
         end,
         seed,
         splinters: 1.5,
+        spikes: 1.0,
         hollow: 0.0,
         collapse: Collapse::default(),
     }
@@ -961,7 +1001,7 @@ fn smooth_normals(mesh: &mut DebrisMesh, first: usize, rings: usize, row: usize)
 /// How far a broken end's face stands out along the limb at `(rho,
 /// angle)` (rho 0 in the middle to 1 at the bark), as a share of the
 /// radius: jagged splinters, longest in the middle.
-pub(super) fn splinter(seed: u64, rho: f32, angle: f32) -> f32 {
+pub(super) fn splinter(seed: u64, rho: f32, angle: f32, spikes: f32) -> f32 {
     // A snapped end isn't a point: an uneven, stepped plateau across most
     // of the face, long splinters standing out of it anywhere (near the
     // bark too), falling away only at the rim.
@@ -969,7 +1009,9 @@ pub(super) fn splinter(seed: u64, rho: f32, angle: f32) -> f32 {
     let step = (noise(around * 0.7, seed ^ 0xB2) * 2.5).round() * 0.12;
     let jag = noise(around, seed ^ 0xB0).abs() * 1.3 + noise(around * 3.5, seed ^ 0xB1) * 0.3;
     let spike = smoothstep_f(0.55, 0.9, noise(around * 2.5, seed ^ 0xB3)) * 0.8;
-    (1.0 - rho.powi(6)) * (0.2 + step + jag * 0.6 + spike).max(0.0)
+    // A blunt break keeps the steps (broken staves) and loses the spikes.
+    let steps = step * (2.0 - spikes);
+    (1.0 - rho.powi(6)) * (0.2 + steps + (jag * 0.6 + spike) * spikes).max(0.0)
 }
 
 /// Where a point of an end's face is, at `(rho, angle)` of its chart (rho 0
@@ -986,7 +1028,9 @@ pub(super) fn face_shape(
 ) -> (f32, f32) {
     let r = tube.radii[if at_start { 0 } else { tube.radii.len() - 1 }];
     let splinters = |rho: f32| match end {
-        End::Broken => splinter(tube.seed ^ at_start as u64, rho, angle) * r * tube.splinters,
+        End::Broken => {
+            splinter(tube.seed ^ at_start as u64, rho, angle, tube.spikes) * r * tube.splinters
+        }
         _ => 0.0,
     };
     let hollow = if at_start { 0.0 } else { tube.hollow };

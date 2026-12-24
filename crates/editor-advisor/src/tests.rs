@@ -585,7 +585,7 @@ fn part_and_model_colours_outside_natures_range_are_listed() {
     let albedo = &findings[0];
     assert_eq!(
         albedo.title,
-        "1 model and 2 parts with colours too bright, dark or saturated"
+        "1 model and 2 parts with colors too bright, dark or saturated"
     );
     assert!(
         albedo.evidence[0].starts_with("crate.glb: Tar too dark"),

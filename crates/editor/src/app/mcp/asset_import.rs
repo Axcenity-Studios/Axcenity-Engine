@@ -26,7 +26,7 @@ pub const SPEC: ToolSpec = ToolSpec {
     params: &[
         Param::required("file", Kind::String, "full path on this computer"),
         Param::optional("parent", Kind::String, "model's parent"),
-        Param::optional("position", Kind::Vector3, "model's centre"),
+        Param::optional("position", Kind::Vector3, "model's center"),
     ],
 };
 

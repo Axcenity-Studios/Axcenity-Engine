@@ -413,7 +413,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::TREE, tr("Edit in Tree Studio")))
                     .tip(
-                        tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it."),
+                        tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their color, with a live preview. Every tree of this kind changes with it."),
                     )
                     .clicked()
             {

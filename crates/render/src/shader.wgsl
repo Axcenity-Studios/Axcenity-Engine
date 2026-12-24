@@ -507,6 +507,9 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // strand's own value.
         let along = (model * vec4<f32>(posed.tangent, 0.0)).xyz;
         let parts = strand_parts(vertex.tangent.w);
+        // Drawn a little nearer, over the hairstyle's own mesh.
+        out.clip_position = frame.view_proj
+            * vec4<f32>(strand_lifted(world_position.xyz, frame.camera_position.xyz), 1.0);
         let spread = strand_spread(out.clip_position, along,
             parts.x * length(instance.model_1.xyz), sign(vertex.tangent.w), frame.view_proj,
             1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
@@ -2192,8 +2195,10 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     out.clip_position = select(frame.view_proj * world, FALLEN,
         sheds && fallen_cluster(foliage.w));
     if is_strand_corner(tangent.w) {
-        // Spread as `item_vertex` spreads it (the motion itself is the
-        // strand's middle's).
+        // Lifted and spread as `item_vertex` does it (the motion itself is
+        // the strand's middle's).
+        out.clip_position = frame.view_proj
+            * vec4<f32>(strand_lifted(world.xyz, frame.camera_position.xyz), 1.0);
         let spread = strand_spread(out.clip_position, (model * vec4<f32>(posed.tangent, 0.0)).xyz,
             strand_parts(tangent.w).x * length(instance.model_1.xyz), sign(tangent.w),
             frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));

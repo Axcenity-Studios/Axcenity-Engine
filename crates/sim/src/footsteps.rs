@@ -7,7 +7,7 @@
 //! over the character's feet after lifting: a skinned body's foot sockets
 //! (Attachments whose `Bone` is `LeftFoot` and `RightFoot`, which the
 //! Animators pose), so steps keep time with the walk. A character with no
-//! posed feet, or whose feet don't move as it walks, steps every stride
+//! posed feet, or whose feet don't lift as it walks, steps every stride
 //! instead. Landing from a jump or fall is a step of both feet.
 //!
 //! Each step casts one ray down for the ground (and one up for a roof when
@@ -46,6 +46,12 @@ const FOOT_GAP: f32 = 0.18;
 /// one with them walks without a step before one is made up.
 const STRIDE: f32 = 0.4;
 const STRIDES_UNHEARD: f32 = 2.0;
+/// Posed feet that haven't lifted for this many seconds aren't walking (a
+/// pose with no walk in it), so its steps are made up by stride. Feet that
+/// lift are heard only as they land: a run's stride is longer than
+/// [`STRIDES_UNHEARD`], and a made-up step between two landings sounded
+/// like galloping (2026-12-24).
+const FEET_STILL: f32 = 1.0;
 /// Moving further than this in a frame is being put somewhere: no steps.
 const TELEPORT: f32 = 20.0;
 /// How loud a landing is next to a step.
@@ -83,6 +89,8 @@ struct Walker {
     lowest: [Option<f32>; 2],
     lifted: [bool; 2],
     since: [f32; 2],
+    /// Seconds since either posed foot last lifted.
+    still: f32,
     /// Where the body's middle was last frame.
     root: Option<Vec3>,
     /// How far it has walked since its last step, and which foot is next
@@ -101,6 +109,7 @@ impl Default for Walker {
             lowest: [None; 2],
             lifted: [false; 2],
             since: [f32::MAX; 2],
+            still: 0.0,
             root: None,
             walked: 0.0,
             left_next: true,
@@ -434,6 +443,7 @@ impl Walker {
         for since in &mut self.since {
             *since += seconds;
         }
+        self.still += seconds;
         let in_air = characters.in_air(controller).is_some();
         if in_air || characters.swimming(controller) || characters.climbing(controller) {
             self.airborne = in_air;
@@ -477,6 +487,7 @@ impl Walker {
                 let up = over - lowest;
                 if up > LIFTED * height {
                     self.lifted[side] = true;
+                    self.still = 0.0;
                 } else if up <= LANDED * height && self.lifted[side] {
                     self.lifted[side] = false;
                     if speed >= MOVING && self.since[side] >= FOOT_GAP {
@@ -488,7 +499,9 @@ impl Walker {
                 }
             }
         }
-        // No posed feet, or feet that don't move as it walks: a step each stride.
+        // No posed feet, or feet that haven't lifted for a while as it
+        // walks: a step each stride. Feet that lift step as they land.
+        let feet_walk = posed.is_some() && self.still < FEET_STILL;
         let stride = STRIDE
             * height
             * if posed.is_some() {
@@ -496,7 +509,7 @@ impl Walker {
             } else {
                 1.0
             };
-        if self.walked >= stride && speed >= MOVING {
+        if self.walked >= stride && speed >= MOVING && !feet_walk {
             let side = if self.left_next { -1.0 } else { 1.0 };
             let foot = Vec3::new(root.centre.x, bottom, root.centre.z)
                 + root.turn * Vec3::X * (side * 0.12 * height);

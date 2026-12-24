@@ -193,27 +193,30 @@ impl EditorApp {
         let mut add = false;
         let row = ui
             .horizontal(|ui| {
-                let width = (ui.available_width() - 120.0).max(160.0);
-                let field = ui.add_enabled(
-                    !busy,
-                    egui::TextEdit::singleline(&mut self.libraries.address)
-                        .desired_width(width)
-                        .hint_text("https://github.com/owner/name"),
-                );
-                add |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let ready = !busy && !self.libraries.address.trim().is_empty();
-                add |= ui
-                    .add_enabled(
-                        ready,
-                        egui::Button::new(theme::with_icon(icons::DOWNLOAD_SIMPLE, tr("Add"))),
-                    )
-                    .on_hover_text(tr("Download the repository and list its assets"))
-                    .clicked();
+                // Add first from the right, so the box takes what's left
+                // whatever length the button's word has.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let ready = !busy && !self.libraries.address.trim().is_empty();
+                    add |= ui
+                        .add_enabled(
+                            ready,
+                            egui::Button::new(theme::with_icon(icons::DOWNLOAD_SIMPLE, tr("Add"))),
+                        )
+                        .on_hover_text(tr("Download the repository and list its assets"))
+                        .clicked();
+                    let field = ui.add_enabled(
+                        !busy,
+                        egui::TextEdit::singleline(&mut self.libraries.address)
+                            .desired_width(ui.available_width().max(160.0))
+                            .hint_text("https://github.com/owner/name"),
+                    );
+                    add |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                });
             })
             .response
             .tip(tr(
                 "The repository's address, as GitHub shows it under Code, or just owner/name. \
-                 A private GitHub repository opens with your GitHub sign-in (Collaborate ▸ \
+                 A private GitHub repository opens with your GitHub sign-in (Collaborate › \
                  Sign in with GitHub) or the GitHub CLI's.",
             ));
         found(ui, &row, "Add a library");
@@ -261,13 +264,14 @@ impl EditorApp {
 
         section(ui, tr_key("Your libraries"));
         let Some(root) = root else {
+            weak(ui, tr("No libraries added yet."));
             return;
         };
         let libraries = asset_libraries::load(&root);
         if libraries.is_empty() {
             weak(
                 ui,
-                tr("None yet. Paste a repository's address above to add one."),
+                tr("No libraries added yet. Paste a repository's address above to add one."),
             );
         }
         let has_project = self.project.is_some();

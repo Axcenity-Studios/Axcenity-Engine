@@ -526,7 +526,7 @@ fn cancel_stops_the_download_and_forgets_the_ones_waiting() {
     workspace.finish_wardrobe();
     assert!(workspace.wardrobe.job.is_none());
     let notice = workspace.notice.clone().unwrap_or_default();
-    assert!(notice.contains("was cancelled"), "{notice}");
+    assert!(notice.contains("was canceled"), "{notice}");
     assert!(workspace.library().item(TEE).is_none());
     assert!(workspace.library().item(JOGGERS).is_none());
     assert_eq!(catalogue_text(&folder), before);

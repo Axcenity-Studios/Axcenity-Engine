@@ -963,7 +963,7 @@ impl EditorApp {
         let weak = |ui: &mut egui::Ui, text: &str| {
             ui.add(egui::Label::new(egui::RichText::new(text).color(palette.text_weak)).wrap());
         };
-        settings::section(ui, tr("Your name and colour"));
+        settings::section(ui, tr("Your name and color"));
         let identity = self
             .team_panel
             .identity
@@ -975,7 +975,7 @@ impl EditorApp {
                 let mut color = identity.color;
                 ui.horizontal(|ui| {
                     super::color_palette::edit_srgb(ui, &mut color)
-                        .on_hover_text(tr("Your colour: your selections and avatar show in it."));
+                        .on_hover_text(tr("Your color: your selections and avatar show in it."));
                     ui.add(
                         egui::TextEdit::singleline(&mut name)
                             .hint_text(tr("Your name"))

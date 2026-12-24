@@ -32,34 +32,15 @@ struct BuiltInWorld {
     water: Option<f32>,
 }
 
-/// Dry shrubs and small dead snags (Tree Studio's Bush and Dead Tree,
-/// kept small), far apart.
-const DESERT_SCRUB: RulePreset = RulePreset {
-    name: "Desert Scrub",
-    models: "assets/trees/Bush.glb; assets/trees/DeadTree.glb",
-    spacing: 14.0,
-    density: 0.25,
-    min_slope: 0.0,
-    max_slope: 20.0,
-    below: None,
-    avoid: 0.0,
-    clumping: 0.6,
-    clump_size: 60.0,
-    randomness: 1.0,
-    scale: (0.25, 0.5),
-    collide: false,
-    seed: 53.0,
-    lean: 0.3,
-    sink: 0.1,
-    underwater: false,
-    floats: false,
-    shore: 0.0,
-    gather: 0.0,
-};
-/// The valley's forest: pines and spruces, with their undergrowth and grass.
-/// The Desert Dunes biome over every dune, wet or dry: a desert world is
-/// all sand.
+/// The Desert Dunes biome over every dune, wet or dry, high or low, and
+/// up its slip faces: a desert world is all one sand, with only the
+/// biome's sparse tufts and pebbles on it (the engine shots of
+/// 2026-12-24 showed a paler band where the steep faces fell back to the
+/// landscape's own Dune Crest layer, and Paul wants no trees or bushes).
 const DUNE_SEA: BiomePreset = BiomePreset {
+    low: 0.0,
+    high: 1.0,
+    max_slope: 90.0,
     moisture: (0.0, 1.0),
     ..DESERT_DUNES
 };
@@ -107,7 +88,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             landscape: Preset::DesertDunes,
             layers: None,
             biomes: &[DUNE_SEA],
-            rules: &[DESERT_SCRUB],
+            rules: &[],
             grass: None,
             water: None,
         },

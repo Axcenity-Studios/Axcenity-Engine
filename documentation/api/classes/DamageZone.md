@@ -384,7 +384,7 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 DamageZone:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 #### PivotTo
 

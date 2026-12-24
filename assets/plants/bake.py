@@ -9,7 +9,9 @@ in engine units (1 unit = 0.35 m), Y up, its foot at the origin.
 Needs Blender 5.3 as a Python module (`pip install bpy`) and Pillow:
 
     python3 -I assets/plants/bake.py --fetch <empty download folder>
-    python3 -I assets/plants/bake.py <download folder>
+    python3 -I assets/plants/bake.py <download folder> [model ...]
+
+Names after the folder (`Fern`, `Duckweed`...) write only those models.
 
 What each model is, its levels of detail and how it sways: README.md.
 """
@@ -160,6 +162,11 @@ FROND_RECTS = [
 ]
 
 
+# Linear-light tints of some of FROND_RECTS' pictures, by index: an older,
+# yellowing frond and a deeper green one.
+FROND_LOOKS = {1: (1.35, 1.12, 0.5), 3: (0.8, 0.88, 0.78)}
+
+
 def fern_maps(src: Path, out: Path):
     """The fronds, cleaned of the map's stray bits (only what joins each
     frond's midrib is kept), graded to a shaded fern's green."""
@@ -178,7 +185,23 @@ def fern_maps(src: Path, out: Path):
         seed[y0 : y1 + 1, middle - 3 : middle + 4] = True
         keep |= connected_to(solid & box, seed)
     alpha = np.where(keep, alpha, 0.0)
-    rgb = graded(rgb, (70, 92, 38), keep)
+    # A shaded fern's green, darkish: lit through by the sun in the
+    # engine, brighter grades read as flat, bright stars (2026-12-24).
+    rgb = graded(rgb, (62, 82, 36), keep)
+    # Fronds that differ (Paul's notes, 2026-12-24: the tufts sat flat
+    # against the soil): one of the five pictures yellowing as an older
+    # frond does, one a deeper green; and every frond darker towards its
+    # foot, where the crown shades it, so the fern sits in the ground.
+    linear = srgb_to_linear(rgb)
+    for index, (x0, x1, y0, y1) in enumerate(FROND_RECTS):
+        look = FROND_LOOKS.get(index, (1.0, 1.0, 1.0))
+        rows = np.arange(y0, y1 + 1)
+        # 0 at the foot (the picture's bottom, y1), 1 at the tip.
+        t = (y1 - rows) / max(y1 - y0, 1)
+        shade = 0.45 + 0.55 * np.clip(t / 0.3, 0, 1) ** 1.5
+        box = linear[y0 : y1 + 1, x0 : x1 + 1]
+        box *= shade[:, None, None] * np.asarray(look, np.float32)
+    rgb = linear_to_srgb(np.clip(linear, 0, 1))
     rgb = bleed(rgb, alpha)
     save_png(out / "fern_color.png", rgb, alpha)
     save_jpg(out / "fern_normal.jpg", normal)
@@ -337,7 +360,9 @@ def moss_drift_maps(src: Path, out: Path):
     whose outer part breaks up into tufts and specks, thinning out to
     nothing, so drifts that overlap read as one irregular carpet."""
     folder = src / "Moss002"
-    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (84, 104, 34))
+    # Olive, not lime: the engine's sun made the brighter grade neon
+    # (2026-12-24 shots against Paul's target).
+    rgb = graded(load(folder / "Moss002_1K-JPG_Color.jpg", size=(1024, 1024)), (74, 86, 36))
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(1024, 1024))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (1024, 1024))
     rough = load(folder / "Moss002_1K-JPG_Roughness.jpg", "L", (1024, 1024))
@@ -538,7 +563,7 @@ def cattail_maps(src: Path, out: Path):
 
 
 def duckweed_maps(src: Path, out: Path):
-    """A film of duckweed: hundreds of tiny round fronds, bright and
+    """A film of duckweed: hundreds of tiny round fronds, a dull
     yellowish green, crowded in drifts with gaps of water between, thinning
     out towards the card's ragged rim so no straight side shows."""
     from PIL import ImageDraw
@@ -559,7 +584,9 @@ def duckweed_maps(src: Path, out: Path):
             continue
         r = rng.uniform(2.5, 6)
         shade = rng.uniform(0.75, 1.15)
-        green = (int(98 * shade), int(132 * shade), int(36 * shade), 255)
+        # A dull, olive green: brighter read as neon on the dark water in
+        # the engine (2026-12-24 shots).
+        green = (int(84 * shade), int(102 * shade), int(40 * shade), 255)
         draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
     pixels = np.asarray(image, np.float32) / 255.0
     alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
@@ -1660,7 +1687,7 @@ def export(path: Path):
     )
 
 
-def build(src: Path) -> None:
+def build(src: Path, names: list[str]) -> None:
     maps = Path(src) / "baked"
     maps.mkdir(exist_ok=True)
     fronds = fern_maps(src, maps)
@@ -1701,6 +1728,8 @@ def build(src: Path) -> None:
         ("WoodSorrel", lambda: sorrel("WoodSorrel", src, maps, 11, 0.11 * UNITS_PER_METRE, 29)),
     ]
     for name, make in models:
+        if names and name not in names:
+            continue
         reset()
         make()
         export(HERE / f"{name}.glb")
@@ -1714,9 +1743,9 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         fetch(folder)
         args = args[1:]
-    if len(args) != 1:
+    if not args:
         sys.exit(__doc__)
-    build(Path(args[0]))
+    build(Path(args[0]), args[1:])
 
 
 if __name__ == "__main__":

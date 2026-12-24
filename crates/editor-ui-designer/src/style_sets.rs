@@ -80,7 +80,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn {
         kind: Kind::Button,
         name: tr_key("Secondary"),
-        tip: tr_key("A quiet grey button for the less important choice"),
+        tip: tr_key("A quiet gray button for the less important choice"),
         css: ".set { background-color: #374151; background-image: none; color: #f9fafb; border: 1px solid #4b5563; border-radius: 8px; box-shadow: none; font-weight: 500; text-shadow: none; transition: all 0.15s ease; }
 .set:hover { background-color: #4b5563; background-image: none; box-shadow: none; transform: scale(1.02); }
 .set:active { background-color: #1f2937; background-image: none; box-shadow: none; transform: scale(0.97); }
@@ -89,7 +89,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn {
         kind: Kind::Button,
         name: tr_key("Outline"),
-        tip: tr_key("See-through with a coloured border, filled faintly on hover"),
+        tip: tr_key("See-through with a colored border, filled faintly on hover"),
         css: ".set { background-color: rgba(96, 165, 250, 0); background-image: none; color: #60a5fa; border: 2px solid #60a5fa; border-radius: 8px; box-shadow: none; font-weight: 600; text-shadow: none; transition: all 0.15s ease; }
 .set:hover { background-color: rgba(96, 165, 250, 0.15); background-image: none; box-shadow: none; transform: scale(1.02); }
 .set:active { background-color: rgba(96, 165, 250, 0.3); background-image: none; box-shadow: none; transform: scale(0.97); }
@@ -199,7 +199,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn {
         kind: Kind::Text,
         name: tr_key("Subtle"),
-        tip: tr_key("Grey, for hints and captions"),
+        tip: tr_key("Gray, for hints and captions"),
         css: ".set { color: #9ca3af; font-family: Inter; font-weight: 400; font-style: italic; letter-spacing: 0px; text-transform: none; text-shadow: none; -webkit-text-stroke: 0px #000000; }",
     },
     BuiltIn {
@@ -286,7 +286,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn {
         kind: Kind::Toggle,
         name: tr_key("Blue"),
-        tip: tr_key("Grey off, blue on"),
+        tip: tr_key("Gray off, blue on"),
         css: ".set::track { background-color: #4b5563; }
 .set:checked::track { background-color: #3b82f6; }
 .set::thumb { background-color: #ffffff; }
@@ -295,7 +295,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn {
         kind: Kind::Toggle,
         name: tr_key("Green"),
-        tip: tr_key("Grey off, green on"),
+        tip: tr_key("Gray off, green on"),
         css: ".set::track { background-color: #4b5563; }
 .set:checked::track { background-color: #10b981; }
 .set::thumb { background-color: #ffffff; }

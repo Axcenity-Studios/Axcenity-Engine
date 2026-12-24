@@ -28,7 +28,7 @@ If false, it changes nothing.
 FogEffect.Color: Color
 ```
 
-The fog's color. Light grey by default.
+The fog's color. Light gray by default.
 
 #### Start
 

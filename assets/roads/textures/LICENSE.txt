@@ -1,6 +1,5 @@
-Clean Asphalt
-
-Created by Dimitrios Savva
+Clean Asphalt, created by Dimitrios Savva
+Cobblestone Floor 03, created by Rob Tuytel
 Distributed by Poly Haven (https://polyhaven.com)
 
 License: Creative Commons Zero, CC0 1.0 Universal

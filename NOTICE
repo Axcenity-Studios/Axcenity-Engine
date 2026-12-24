@@ -349,12 +349,16 @@ stored in the repository.
 Road surface photographs
 ------------------------
 assets/roads/textures/ (built into the editor and written into a project
-with the material file of a road's asphalt surface) are baked by bake.py
-from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL
-normal map, and roughness and ambient occlusion packed into one. Licence:
-CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+with the material file of a road's asphalt or cobblestone surface) are baked
+by bake.py from Poly Haven's 1K maps (https://polyhaven.com): the colour,
+the OpenGL normal map, and roughness and ambient occlusion packed into one.
+Licence: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
 - Clean Asphalt by Dimitrios Savva (https://polyhaven.com/a/clean_asphalt):
   asphalt_color.jpg, asphalt_normal.jpg, asphalt_rough_ao.jpg.
+- Cobblestone Floor 03 by Rob Tuytel
+  (https://polyhaven.com/a/cobblestone_floor_03): cobblestone_color.jpg,
+  cobblestone_normal.jpg, cobblestone_rough_ao.jpg.
 
 Footstep sounds
 ---------------

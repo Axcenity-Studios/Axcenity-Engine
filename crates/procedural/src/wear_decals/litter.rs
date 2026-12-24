@@ -257,6 +257,8 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
     // Dirt washed in, dark and damp at the curb.
     let dirt = grounds.get(GroundKind::Dirt);
     let damp = canvas.noise(0.3, 3);
+    // Lumps of silt and crumbled leaf, so the heap isn't a smooth smear.
+    let lumps = canvas.noise(0.025, 4);
     for i in 0..canvas.w * canvas.h {
         let a = amount[i];
         if a <= 0.01 {
@@ -265,14 +267,17 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         let p = canvas.at(i);
         let ground = dirt.read(p);
         let wet = smooth(0.5, 1.0, a) * damp[i];
+        // Darkest and wettest right at the curb, where the water runs.
+        let silt = 1.0 - 0.35 * smooth(0.75, 1.0, a);
+        let lump = lumps[i];
         canvas.paint(
             i,
             smooth(0.0, 0.5, a),
-            ground.color * (1.0 - 0.4 * wet),
+            ground.color * (1.0 - 0.4 * wet) * silt * (0.75 + 0.4 * lump),
             0.9 - 0.3 * wet,
         );
-        canvas.raise(i, 0.003 * a);
-        canvas.detail[i] = canvas.detail[i].lerp(ground.lean, a);
+        canvas.raise(i, (0.004 + 0.012 * lump) * a);
+        canvas.detail[i] = canvas.detail[i].lerp(ground.lean * 1.5, a);
     }
     let grid = canvas.grid();
     let palette = stone_palette();
