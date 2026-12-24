@@ -29,8 +29,9 @@ mod shapes;
 mod tunnels;
 
 use axcenity_core::spline::Elevation;
-use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
-use glam::{DVec2, DVec3};
+use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
+use axcenity_terrain::Placement;
+use glam::{DVec2, DVec3, Vec3};
 
 use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
@@ -331,6 +332,42 @@ pub(crate) fn pieces(
         }
     }
     Ok(out)
+}
+
+/// Holes `data`'s cells (placed by `placement`) in the mouth of each of
+/// `path`'s tunnels along `line` (held up by `held`), as Apply does: see
+/// `tunnels::hole_mouths`. The ground is read as it is under any holes,
+/// so the bores are the ones the road's pieces find. Returns how many
+/// cells it holed.
+pub(crate) fn hole_portals(
+    data: &mut TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> usize {
+    if line.len() < 2
+        || !held
+            .iter()
+            .any(|h| !h.on_ground() && h.elevation == Elevation::Tunnel)
+    {
+        return 0;
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let bores: Vec<Stretch> = {
+        let ground = |at: DVec2| {
+            crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+        };
+        stretches(&line, held, &ground)
+            .into_iter()
+            .filter(|s| s.part == Part::Bore)
+            .collect()
+    };
+    let frames = shapes::frames(&line);
+    bores
+        .iter()
+        .map(|s| tunnels::hole_mouths(data, placement, path, &frames[s.from..=s.to]))
+        .sum()
 }
 
 /// The lights of `path`'s tunnels, as PointLights named TunnelLight in
