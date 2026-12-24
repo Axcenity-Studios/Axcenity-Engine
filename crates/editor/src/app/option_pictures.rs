@@ -35,6 +35,10 @@ pub(super) const HOUSE: Color32 = Color32::from_rgb(234, 236, 239);
 pub(super) const ROOF: Color32 = Color32::from_rgb(92, 102, 118);
 pub(super) const RAIL: Color32 = Color32::from_rgb(58, 62, 68);
 
+/// Points across every option card: the same for all, so a row of them
+/// lines up, with a long name wrapping onto a second line.
+const CARD_WIDTH: f32 = 76.0;
+
 /// A card with a picture over its name, lit when `on`.
 fn tile(
     ui: &mut egui::Ui,
@@ -42,25 +46,37 @@ fn tile(
     name: &str,
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
-    card(ui, on, name, PICTURE, draw)
+    card(ui, on, name, PICTURE, CARD_WIDTH, draw)
 }
 
-/// A card with a picture of `picture`'s size over `name`, lit when `on`;
-/// `draw` gets the picture's rect and the accent colour.
+/// A card `width` across with a picture of `picture`'s size over `name`,
+/// lit when `on`; `draw` gets the picture's rect and the accent colour.
+/// Every card is as tall as a two-line name, so cards side by side line
+/// up whatever their names.
 pub(super) fn card(
     ui: &mut egui::Ui,
     on: bool,
     name: &str,
     picture: egui::Vec2,
+    width: f32,
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
     let colors = theme::palette(ui.ctx());
     let font = egui::FontId::proportional(10.5);
-    let galley = ui
+    let mut job = egui::text::LayoutJob::simple(
+        name.to_owned(),
+        font.clone(),
+        Color32::PLACEHOLDER,
+        width - 8.0,
+    );
+    job.halign = egui::Align::Center;
+    let galley = ui.painter().layout_job(job);
+    let two_lines = ui
         .painter()
-        .layout_no_wrap(name.to_owned(), font, colors.text);
-    let width = galley.size().x.max(picture.x) + 12.0;
-    let size = vec2(width, picture.y + galley.size().y + 13.0);
+        .layout_no_wrap("Ag\nAg".to_owned(), font, Color32::PLACEHOLDER)
+        .size()
+        .y;
+    let size = vec2(width.max(picture.x + 8.0), picture.y + two_lines + 12.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let fill = if on {
         colors.accent_soft
@@ -88,11 +104,10 @@ pub(super) fn card(
     );
     draw(&painter, picture, colors.accent);
     let ink = if on { colors.accent_text } else { colors.text };
-    painter.galley(
-        pos2(rect.center().x - galley.size().x / 2.0, picture.max.y + 4.0),
-        galley,
-        ink,
-    );
+    // The name in the middle of the room for two lines, so one-line and
+    // two-line names line up along the row.
+    let top = picture.max.y + 3.0 + (two_lines - galley.size().y) / 2.0;
+    painter.galley(pos2(rect.center().x, top), galley, ink);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

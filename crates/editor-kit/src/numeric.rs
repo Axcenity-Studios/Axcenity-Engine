@@ -633,17 +633,28 @@ pub fn scrub<N: egui::emath::Numeric>(
     unit: &str,
     default: Option<N>,
 ) -> egui::Response {
-    let row = format!("{:?}", ui.id().with(&id_salt));
     let ends = [range.start().to_f64() as f32, range.end().to_f64() as f32];
-    let current = value.to_f64() as f32;
     let spec = Scrub {
         range: ends,
         unit: unit.trim(),
         default: default.map(|default| default.to_f64() as f32),
+        scale: Scale::Linear,
     };
+    scrub_with(ui, id_salt, value, &spec)
+}
+
+/// [`scrub`] as `spec` says: its range, unit, default and [`Scale`].
+pub fn scrub_with<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut N,
+    spec: &Scrub<'_>,
+) -> egui::Response {
+    let row = format!("{:?}", ui.id().with(&id_salt));
+    let current = value.to_f64() as f32;
     ui.vertical(|ui| {
         let width = row_room(ui);
-        let (mut response, asked) = scrub_box(ui, &row, current, &spec, width);
+        let (mut response, asked) = scrub_box(ui, &row, current, spec, width);
         #[cfg(any(test, feature = "test-support"))]
         ui.ctx().data_mut(|data| {
             data.insert_temp(
@@ -685,6 +696,8 @@ pub struct Scrub<'a> {
     pub unit: &'a str,
     /// Set back to by ↺, shown on hover while the value differs.
     pub default: Option<f32>,
+    /// How its range spreads along the box.
+    pub scale: Scale,
 }
 
 /// One number as a dark rounded box `width` wide (the inspector overhaul's
@@ -730,21 +743,29 @@ pub fn scrub_box(
         response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
     };
     let [low, high] = ends(range);
+    let scale = spec.scale;
+    let text = |value: f32| scale.text(value, range);
     let response = response.on_hover_text(match spec.default {
         Some(default) if changed => tr_args(
             "Drag, or click to type a value ({low} to {high}). Shift: finer; Ctrl: coarser. ↺ sets it back to {default}.",
             &[
-                ("low", &shown(low, range)),
-                ("high", &shown(high, range)),
-                ("default", &shown(default, range)),
+                ("low", &text(low)),
+                ("high", &text(high)),
+                ("default", &text(default)),
             ],
         ),
         _ => tr_args(
             "Click to type a value ({low} to {high}), or drag. Shift: finer; Ctrl: coarser",
-            &[("low", &shown(low, range)), ("high", &shown(high, range))],
+            &[("low", &text(low)), ("high", &text(high))],
         ),
     });
-    let mut out = drag(ui, &response, id, value, range);
+    // By orders of size, the drag moves along the box's share of the
+    // range, then back to a value.
+    let mut out = match scale {
+        Scale::Linear => drag(ui, &response, id, value, range),
+        Scale::Log => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
+            .map(|(share, gesture)| (scale.value(share, range), gesture)),
+    };
     if response.clicked() {
         match spec.default {
             Some(default) if over_reset => out = Some((default, Gesture::Commit)),
@@ -760,9 +781,9 @@ pub fn scrub_box(
             ui,
             &response,
             rect,
-            &shown(shown_value, range),
+            &text(shown_value),
             spec.unit,
-            [share(shown_value, range)],
+            [scale.share(shown_value, range)],
             changed && response.hovered(),
         );
     }
@@ -771,6 +792,83 @@ pub fn scrub_box(
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::new(("numeric track", row)), rect));
     (response, out)
+}
+
+/// How a [`scrub`] or [`range`] box spreads its range along its width.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Scale {
+    /// Evenly: the middle of the box is the middle of the range.
+    #[default]
+    Linear,
+    /// By orders of size, for a range from near nothing to a great deal (a
+    /// fog's 0 to 100,000 units, the sun's lux): each tenfold step takes
+    /// about the same drag, so small values are as easy to set as large
+    /// ones. Dragged values keep three significant digits.
+    Log,
+}
+
+impl Scale {
+    /// Where `value` is in `range`, 0 to 1, along the box.
+    pub fn share(self, value: f32, range: [f32; 2]) -> f32 {
+        match self {
+            Scale::Linear => share(value, range),
+            Scale::Log => {
+                let [low, high] = ends(range);
+                let knee = log_knee(range);
+                let whole = (1.0 + (high - low) / knee).ln();
+                ((1.0 + (value.clamp(low, high) - low) / knee).ln() / whole).clamp(0.0, 1.0)
+            }
+        }
+    }
+
+    /// The value `share` of the way along `range` (the inverse of
+    /// [`Scale::share`]).
+    pub fn value(self, share: f32, range: [f32; 2]) -> f32 {
+        let [low, high] = ends(range);
+        match self {
+            Scale::Linear => low + share.clamp(0.0, 1.0) * (high - low),
+            Scale::Log => {
+                let knee = log_knee(range);
+                let whole = (1.0 + (high - low) / knee).ln();
+                let value = low + knee * ((share.clamp(0.0, 1.0) * whole).exp() - 1.0);
+                significant(value, 3).clamp(low, high)
+            }
+        }
+    }
+
+    /// `value` written as its box shows it: as [`shown`] evenly; by orders
+    /// of size, fewer decimals the larger it is ("150", "2.5", "0.35").
+    pub fn text(self, value: f32, range: [f32; 2]) -> String {
+        match self {
+            Scale::Linear => shown(value, range),
+            Scale::Log => {
+                let size = value.abs();
+                let decimals = if size >= 100.0 || value == 0.0 {
+                    0
+                } else if size >= 10.0 {
+                    1
+                } else {
+                    2
+                };
+                format!("{value:.decimals$}")
+            }
+        }
+    }
+}
+
+/// Where a [`Scale::Log`] box turns from even to by orders of size: a ten
+/// thousandth of its range, so its first tenth reaches about 0.25% of it.
+fn log_knee(range: [f32; 2]) -> f32 {
+    (span(range) * 1.0e-4).max(1.0e-6)
+}
+
+/// `value` kept to `digits` significant digits.
+fn significant(value: f32, digits: i32) -> f32 {
+    if value == 0.0 || !value.is_finite() {
+        return value;
+    }
+    let step = 10f32.powi(value.abs().log10().floor() as i32 - (digits - 1));
+    (value / step).round() * step
 }
 
 /// Where `value` is in `range`, 0 to 1.
@@ -928,12 +1026,26 @@ pub fn range<N: egui::emath::Numeric>(
     bounds: std::ops::RangeInclusive<N>,
     unit: &str,
 ) -> egui::Response {
+    range_scaled(ui, id_salt, low, high, bounds, unit, Scale::Linear)
+}
+
+/// [`range`] spread along its box by `scale` (a fog's distances by orders
+/// of size).
+pub fn range_scaled<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    low: &mut N,
+    high: &mut N,
+    bounds: std::ops::RangeInclusive<N>,
+    unit: &str,
+    scale: Scale,
+) -> egui::Response {
     let row = format!("{:?}", ui.id().with(&id_salt));
     let ends = [bounds.start().to_f64() as f32, bounds.end().to_f64() as f32];
     let pair = [low.to_f64() as f32, high.to_f64() as f32];
     ui.vertical(|ui| {
         let width = row_room(ui);
-        let (mut response, asked) = range_box(ui, &row, pair, ends, unit.trim(), width);
+        let (mut response, asked) = range_box(ui, &row, pair, ends, unit.trim(), scale, width);
         #[cfg(any(test, feature = "test-support"))]
         ui.ctx().data_mut(|data| {
             data.insert_temp(
@@ -983,6 +1095,7 @@ fn range_box(
     pair: [f32; 2],
     bounds: [f32; 2],
     unit: &str,
+    scale: Scale,
     width: f32,
 ) -> (egui::Response, Option<[f32; 2]>) {
     let low_row = format!("{row} low");
@@ -1013,9 +1126,12 @@ fn range_box(
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
         .on_hover_text(tr_args(
             "Drag an end, or between them to move both ({low} to {high}). Click a number to type it. Shift: finer; Ctrl: coarser",
-            &[("low", &shown(lowest, bounds)), ("high", &shown(highest, bounds))],
+            &[
+                ("low", &scale.text(lowest, bounds)),
+                ("high", &scale.text(highest, bounds)),
+            ],
         ));
-    let x_of = |value: f32| egui::lerp(rect.x_range(), share(value, bounds));
+    let x_of = |value: f32| egui::lerp(rect.x_range(), scale.share(value, bounds));
     let (origin, at, modifiers, escape) = ui.input(|input| {
         (
             input.pointer.press_origin(),
@@ -1063,15 +1179,23 @@ fn range_box(
                 held.travel.add(at.x - held.x, modifiers);
                 held.x = at.x;
             }
-            let moved = held.travel.scaled / points_per_unit(bounds);
-            let [start_low, start_high] = held.start;
-            let next = match held.grip {
-                Grip::Low => [(start_low + moved).clamp(lowest, start_high), start_high],
-                Grip::High => [start_low, (start_high + moved).clamp(start_low, highest)],
+            // Along the box's share of the range, so a drag by orders of
+            // size moves as an even one does.
+            let moved = held.travel.scaled / FULL_RANGE;
+            let [start_low, start_high] = held.start.map(|end| scale.share(end, bounds));
+            let shares = match held.grip {
+                Grip::Low => [(start_low + moved).clamp(0.0, start_high), start_high],
+                Grip::High => [start_low, (start_high + moved).clamp(start_low, 1.0)],
                 Grip::Both => {
-                    let moved = moved.clamp(lowest - start_low, highest - start_high);
+                    let moved = moved.clamp(-start_low, 1.0 - start_high);
                     [start_low + moved, start_high + moved]
                 }
+            };
+            // An end the grip doesn't hold stays exactly as it was.
+            let next = match held.grip {
+                Grip::Low => [scale.value(shares[0], bounds), held.start[1]],
+                Grip::High => [held.start[0], scale.value(shares[1], bounds)],
+                Grip::Both => shares.map(|share| scale.value(share, bounds)),
             };
             if next != pair {
                 asked = Some(next);
@@ -1099,24 +1223,24 @@ fn range_box(
             ui.is_enabled(),
             format!(
                 "{} to {} {unit}",
-                shown(now[0], bounds),
-                shown(now[1], bounds)
+                scale.text(now[0], bounds),
+                scale.text(now[1], bounds)
             ),
         )
     });
     if ui.is_rect_visible(rect) {
         let high_text = if unit.is_empty() {
-            shown(now[1], bounds)
+            scale.text(now[1], bounds)
         } else {
-            format!("{}  {unit}", shown(now[1], bounds))
+            format!("{}  {unit}", scale.text(now[1], bounds))
         };
         paint_box(
             ui,
             &response,
             rect,
-            &shown(now[0], bounds),
+            &scale.text(now[0], bounds),
             "",
-            [share(now[0], bounds), share(now[1], bounds)],
+            [scale.share(now[0], bounds), scale.share(now[1], bounds)],
             false,
         );
         let palette = theme::palette(ui.ctx());
@@ -1154,6 +1278,32 @@ pub fn field_rect(ctx: &egui::Context, row: &str) -> Option<egui::Rect> {
 
 #[cfg(test)]
 mod tests {
+    /// By orders of size, each tenfold step takes about the same share of
+    /// the box, a value comes back where it went, and dragged values keep
+    /// three significant digits.
+    #[test]
+    fn a_log_box_spreads_its_range_by_orders_of_size() {
+        let range = [0.0, 100_000.0];
+        let at = |value| Scale::Log.share(value, range);
+        assert_eq!(at(0.0), 0.0);
+        assert!((at(100_000.0) - 1.0).abs() < 1.0e-6);
+        let (hundred, thousand, ten_thousand) = (at(100.0), at(1_000.0), at(10_000.0));
+        assert!(((thousand - hundred) - (ten_thousand - thousand)).abs() < 0.03);
+        for value in [0.0, 150.0, 2_500.0, 100_000.0] {
+            let back = Scale::Log.value(at(value), range);
+            assert!(
+                (back - value).abs() <= value * 0.005 + 1.0e-3,
+                "{value} {back}"
+            );
+        }
+        assert_eq!(Scale::Log.value(0.5, range), 990.0);
+        assert_eq!(Scale::Log.text(39_800.0, range), "39800");
+        assert_eq!(Scale::Log.text(0.35, range), "0.35");
+        // Evenly, the share is plain.
+        assert_eq!(Scale::Linear.share(-2.0, [-8.0, 8.0]), 0.375);
+        assert_eq!(Scale::Linear.value(0.25, [-8.0, 8.0]), -4.0);
+    }
+
     use eframe::egui::{Modifiers, Vec2, vec2};
 
     use super::*;

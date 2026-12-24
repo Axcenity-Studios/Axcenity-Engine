@@ -34,7 +34,7 @@ const CAP: f32 = 0.03;
 const RETURN: f32 = 0.05;
 /// Units a downspout's middle stands off the wall's face: its back just
 /// clear of it.
-const OFF_WALL: f32 = 0.09;
+pub(super) const OFF_WALL: f32 = 0.09;
 /// Units: a downspout's rectangle (a 2 by 3 inch pipe, 5 by 7.5 cm),
 /// across along the wall and deep out from it, and how round its bends
 /// are.

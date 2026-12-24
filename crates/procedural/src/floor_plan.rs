@@ -681,6 +681,7 @@ impl Plan {
                     height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
                     lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
                     break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
+                    parapet: number(item, "Parapet", 1.5).clamp(0.0, 100.0),
                     overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
                     thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
                     material: material(item, "Material", Material::Slate),

@@ -4,6 +4,11 @@
 //! click draws that kind), and the options the next road is drawn with:
 //! its width, lanes, curbs, sidewalks, zebra crossings and whether it
 //! follows the ground. Every size is in the unit chosen in Settings.
+//!
+//! Above them it picks how the tool draws (a line of clicks, curves,
+//! freehand or a grid of streets) and what the next point snaps to
+//! (`viewport/road_draw.rs`); those stay as they are from one kind to the
+//! next.
 
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
@@ -13,7 +18,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
 use axcenity_locale::{tr, tr_args};
 
 use super::*;
-use crate::viewport::road::RoadLimits;
+use crate::viewport::road::{RoadDrawing, RoadLimits};
+use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
 
 /// How big a kind's tile is, in points.
@@ -102,6 +108,75 @@ impl RoadOptions {
     }
 }
 
+/// How the Draw Road tool draws, whatever the kind: its mode, its snaps,
+/// and how big a grid's blocks are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RoadDrawSettings {
+    pub mode: DrawMode,
+    pub snaps: RoadSnaps,
+    /// About how far apart a grid's streets are (units).
+    pub block: f64,
+}
+
+impl Default for RoadDrawSettings {
+    fn default() -> Self {
+        Self {
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 120.0,
+        }
+    }
+}
+
+/// The roads in the edited world, as the Draw Road tool snaps to them:
+/// made again only when the world changes.
+#[derive(Default)]
+pub(crate) struct RoadLines {
+    revision: Option<u64>,
+    pub roads: Vec<NearbyRoad>,
+}
+
+/// Units between the points of a road the tool snaps to.
+const SNAP_SPACING: f32 = 4.0;
+
+impl RoadLines {
+    /// Every TerrainPath's road in `world`, unless they're up to date.
+    pub fn refresh(&mut self, world: &axcenity_core::World) {
+        if self.revision == Some(world.revision_version()) {
+            return;
+        }
+        self.revision = Some(world.revision_version());
+        self.roads = world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter_map(|path| {
+                let settings = axcenity_procedural::PathSettings::of(world.get(path)?)?;
+                let line = axcenity_procedural::paths::road_line(world, path, SNAP_SPACING)?;
+                let spline = world.get(path)?.parent()?;
+                let closed = world.get(spline)?.property("Closed") == Some(&Value::Bool(true));
+                (line.len() >= 2).then_some(NearbyRoad {
+                    line,
+                    half: settings.span(),
+                    closed,
+                })
+            })
+            .collect();
+    }
+}
+
+impl RoadDrawSettings {
+    /// How the tool draws roads with `options`, snapping to `lines`.
+    pub fn drawing<'a>(&self, options: &RoadOptions, lines: &'a RoadLines) -> RoadDrawing<'a> {
+        RoadDrawing {
+            limits: options.limits(),
+            mode: self.mode,
+            snaps: self.snaps,
+            block: self.block as f32,
+            roads: &lines.roads,
+        }
+    }
+}
+
 /// The steepest a leg of `kind` may climb, rise over run: about what
 /// such a road is built to, steeper for paths people walk.
 pub(crate) fn steepest(kind: PathPreset) -> f32 {
@@ -122,11 +197,31 @@ impl EditorApp {
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
                 Some(kind) => {
-                    ui.label(tr_args(
-                        "Drawing a {kind}: click points on the ground, then press Enter or \
-                         double-click the last one.",
-                        &[("kind", &super::road_preset_label(kind))],
-                    ));
+                    let label = super::road_preset_label(kind);
+                    let fill: [(&str, &dyn std::fmt::Display); 1] = [("kind", &label)];
+                    ui.label(match self.road_draw.mode {
+                        DrawMode::Line => tr_args(
+                            "Drawing a {kind}: click points on the ground, then press Enter or \
+                             double-click the last one.",
+                            &fill,
+                        ),
+                        DrawMode::Curve => tr_args(
+                            "Drawing a {kind} in curves: click where it starts, then for each \
+                             stretch where it bends towards and where it ends. Press Enter to \
+                             finish.",
+                            &fill,
+                        ),
+                        DrawMode::Free => tr_args(
+                            "Drawing a {kind} freehand: hold the button and drag along the \
+                             ground. Letting go finishes it.",
+                            &fill,
+                        ),
+                        DrawMode::Grid => tr_args(
+                            "Drawing a grid of {kind} roads: click one corner, then the \
+                             opposite one.",
+                            &fill,
+                        ),
+                    });
                     if ui
                         .button(tr("Stop drawing"))
                         .tip(tr("Put the Draw Road tool away (Esc)."))
@@ -138,6 +233,15 @@ impl EditorApp {
                 None => {
                     ui.label(tr("Pick a kind of road to start drawing it."));
                 }
+            }
+            ui.add_space(6.0);
+            let mut draw = self.road_draw;
+            draw_settings(ui, &mut draw);
+            if draw != self.road_draw {
+                if draw.mode != self.road_draw.mode {
+                    self.viewport.road_tool.stop();
+                }
+                self.road_draw = draw;
             }
             ui.add_space(6.0);
             crate::widgets::section_label(ui, tr("Kind"));
@@ -182,6 +286,53 @@ impl EditorApp {
             self.road_options = options;
         });
     }
+}
+
+/// How the tool draws: its mode, a grid's block size and what it snaps
+/// to.
+fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
+    crate::widgets::section_label(ui, tr("How to draw"));
+    let modes = [
+        (DrawMode::Line, None, tr("Line")),
+        (DrawMode::Curve, None, tr("Curve")),
+        (DrawMode::Free, None, tr("Freehand")),
+        (DrawMode::Grid, None, tr("Grid")),
+    ];
+    let tips = [
+        tr("Click each point; the road runs straight between them."),
+        tr("Two clicks a stretch: where it bends towards, then where it ends."),
+        tr("Hold the button and drag; letting go finishes the road."),
+        tr("Click two corners for a grid of streets between them, each its own road."),
+    ];
+    crate::widgets::segmented_tips(ui, &mut draw.mode, &modes, &tips);
+    if draw.mode == DrawMode::Grid {
+        ui.horizontal(|ui| {
+            ui.label(tr("Block size")).on_hover_text(tr(
+                "About how far apart the grid's streets are. The grid fits whole blocks \
+                 between its corners.",
+            ));
+            length_box(ui, &mut draw.block, 20.0, 1000.0);
+        });
+    }
+    ui.add_space(4.0);
+    ui.label(tr("Snap to"));
+    let snaps = &mut draw.snaps;
+    egui::Grid::new("road snaps")
+        .num_columns(2)
+        .spacing(vec2(10.0, 4.0))
+        .show(ui, |ui| {
+            ui.checkbox(&mut snaps.roads, tr("Roads"))
+                .tip(tr("A point on a road joins it there, making a junction."));
+            ui.checkbox(&mut snaps.ends, tr("Road ends"))
+                .tip(tr("A point near a road's end carries on from it."));
+            ui.end_row();
+            ui.checkbox(&mut snaps.angles, tr("Angles")).tip(tr(
+                "Turn in whole steps of the Rotate snap (15° when it's off). Shift draws freely.",
+            ));
+            ui.checkbox(&mut snaps.parallel, tr("Parallel"))
+                .tip(tr("A stretch nearly beside a road runs exactly beside it."));
+            ui.end_row();
+        });
 }
 
 /// The rows of the next road's options.

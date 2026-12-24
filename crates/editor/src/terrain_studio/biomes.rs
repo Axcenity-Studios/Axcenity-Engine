@@ -4,9 +4,11 @@
 //! layer and rules), edited here or in Properties, painted with the Paint
 //! tool on their ground layer (`docs/terrain.md`).
 
-use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, WILDFLOWERS, WOODLAND_GRASS};
+use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, REEDS, WILDFLOWERS, WOODLAND_GRASS};
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
-use super::scatter::{DECIDUOUS_FLOOR_SET, FOREST_SET, RulePreset};
+use super::scatter::{
+    DECIDUOUS_FLOOR_SET, DUNE_SET, FOREST_SET, RulePreset, SWAMP_SET, TAIGA_FLOOR_SET,
+};
 use super::*;
 use axcenity_locale::{tr, tr_args};
 
@@ -112,6 +114,65 @@ pub const DECIDUOUS_FOREST: BiomePreset = BiomePreset {
     rules: &DECIDUOUS_FLOOR_SET,
     grass: Some(WOODLAND_GRASS),
 };
+/// A northern conifer forest (Paul's biome sheets, 2026-12-23): a floor of
+/// fallen needles under pines and spruces, with bilberry, moss, cones and
+/// young spruces.
+pub const TAIGA_FOREST: BiomePreset = BiomePreset {
+    name: "Taiga Forest",
+    ground: Some(ground(
+        "Needle Litter",
+        [0.33, 0.25, 0.17],
+        0.9,
+        "needle_litter",
+        [0.78, 0.72, 0.66],
+    )),
+    low: 0.2,
+    high: 0.75,
+    max_slope: 40.0,
+    moisture: (0.3, 1.0),
+    rules: &TAIGA_FLOOR_SET,
+    grass: Some(WOODLAND_GRASS),
+};
+/// Low, wet, flat ground: dark mud with reeds and cattails, sedges and
+/// duckweed, a few willows and dead trees.
+pub const SWAMP: BiomePreset = BiomePreset {
+    name: "Swamp",
+    ground: Some(ground(
+        "Swamp Mud",
+        [0.2, 0.17, 0.12],
+        0.6,
+        "swamp_mud",
+        [0.85, 0.85, 0.8],
+    )),
+    low: 0.0,
+    high: 0.25,
+    max_slope: 15.0,
+    moisture: (0.6, 1.0),
+    rules: &SWAMP_SET,
+    grass: Some(REEDS),
+};
+/// Dry, sandy ground: warm sand with sparse dry grass and stones.
+pub const DESERT_DUNES: BiomePreset = BiomePreset {
+    name: "Desert Dunes",
+    ground: Some(LayerPreset {
+        // Aerial Beach 01's wind ripples (graded to a desert's pale tan),
+        // a tile 20 units (7 m) across so they lie about 12 cm apart.
+        tile: 20.0,
+        ..ground(
+            "Dune Sand",
+            [0.76, 0.62, 0.42],
+            0.95,
+            "dune_sand",
+            [1.0, 0.97, 0.92],
+        )
+    }),
+    low: 0.05,
+    high: 0.8,
+    max_slope: 35.0,
+    moisture: (0.0, 0.35),
+    rules: &DUNE_SET,
+    grass: None,
+};
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
     ground: Some(ground(
@@ -171,8 +232,11 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
 };
 
 /// The biomes the Add menu offers.
-pub const BIOME_PRESETS: [BiomePreset; 6] = [
+pub const BIOME_PRESETS: [BiomePreset; 9] = [
     DECIDUOUS_FOREST,
+    TAIGA_FOREST,
+    SWAMP,
+    DESERT_DUNES,
     LOWLAND_FOREST,
     MEADOW,
     ALPINE,
