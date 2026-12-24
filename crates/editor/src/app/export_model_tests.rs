@@ -261,3 +261,53 @@ fn a_toolbox_asset_with_a_non_commercial_licence_is_listed_and_credited_beside_t
     }
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
+
+/// The Export as Model window opened while a floor plan is edited is in
+/// front of the Floor Plan panel floating over the view, not under it.
+#[test]
+fn the_export_window_opens_in_front_of_the_floor_plan_panel() {
+    let folder = copy_of_example("floor-plans", "export-front");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let plan = building(&app);
+    app.selection = vec![plan];
+    app.selected = Some(plan);
+    let ctx = crate::theme::test_context();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
+    let viewport = egui::Rect::from_min_size(egui::pos2(0.0, 150.0), egui::vec2(1250.0, 650.0));
+    let frame = |app: &mut EditorApp| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            app.floor_plan_panel(ui.ctx(), viewport);
+            app.export_model_frame(ui.ctx());
+        });
+        out.textures_delta.clear();
+    };
+    frame(&mut app);
+    app.export_model_with_dialog();
+    for _ in 0..3 {
+        frame(&mut app);
+    }
+    let panel_id = egui::Id::new("floor plan panel");
+    let (panel, window) = ctx.memory(|memory| {
+        let panel = memory
+            .area_rect(panel_id)
+            .expect("the panel is over the view");
+        let window = memory
+            .layer_ids()
+            .filter(|layer| layer.id != panel_id && layer.order == egui::Order::Middle)
+            .filter_map(|layer| Some((layer, memory.area_rect(layer.id)?)))
+            .find(|(_, rect)| rect.intersects(panel))
+            .expect("the export window overlaps the panel, as it opens in the middle");
+        (panel, window)
+    });
+    let overlap = panel.intersect(window.1);
+    assert_eq!(
+        ctx.layer_id_at(overlap.center()),
+        Some(window.0),
+        "the window is in front where the two overlap"
+    );
+}

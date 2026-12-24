@@ -19,6 +19,18 @@ use axcenity_render::glam::Vec2;
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
 
+/// What new stairs start with, in units (0.35 m), so they come out at US
+/// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
+/// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
+/// 1¼ in) and a handrail 2.6 above the nosings (910 mm, inside 34 to
+/// 38 in; R318.7.8). Saved stairs keep their own; the class defaults
+/// (0.75, 0.1 and 3) are unchanged, so nothing saved moves.
+const NEW_STAIR: [(&str, f64); 3] = [
+    ("StepHeight", 0.56),
+    ("Nosing", 0.08),
+    ("RailingHeight", 2.6),
+];
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -571,6 +583,7 @@ impl EditorApp {
                 ),
             ),
         ];
+        stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
@@ -937,7 +950,9 @@ impl EditorApp {
 
     /// The Floor Plan panel: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
+    /// the windows' layer, so a window opened from it (Export as Model,
+    /// Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         if self.layout.is_open(Pane::FloorPlan) {
             return;
@@ -951,7 +966,7 @@ impl EditorApp {
             .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
             .constrain_to(below_bar)
             .movable(true)
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .corner_radius(0)

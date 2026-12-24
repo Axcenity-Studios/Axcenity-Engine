@@ -88,3 +88,69 @@ fn a_pole_inserted_with_a_pole_selected_stands_a_span_along_strung_back_to_it() 
     let after = vector(&app, lines_of(&app, second).unwrap(), "Position");
     assert!((after.x - before.x).abs() > 5.0, "{before:?} -> {after:?}");
 }
+
+#[test]
+fn a_piece_inserted_with_nothing_selected_stands_beside_what_is_already_there() {
+    // With no ground, and on a ground plate whose top is at Y = 0.
+    for ground in [false, true] {
+        beside_what_is_already_there(ground);
+    }
+}
+
+fn beside_what_is_already_there(ground: bool) {
+    let mut app = EditorApp::new(None);
+    if ground {
+        let plate = app.world.create(ClassName::Part).unwrap();
+        for (property, value) in [
+            ("Position", Value::Vector3(Vector3::new(0.0, -0.5, 0.0))),
+            ("Size", Value::Vector3(Vector3::new(512.0, 1.0, 512.0))),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            app.world.set_property(plate, property, value).unwrap();
+        }
+        let workspace = app.world.workspace();
+        app.world.set_parent(plate, Some(workspace)).unwrap();
+    }
+    app.insert_street_piece("WoodUtilityPole", None);
+    let pole = app.selected.unwrap();
+    app.history.seal();
+    // Where the view looks there's a pole now: the lamp goes beside it.
+    app.insert_street_piece("LotLight", None);
+    let lamp = app.selected.unwrap();
+    assert_ne!(lamp, pole);
+    let (a, b) = (
+        vector(&app, pole, "Position"),
+        vector(&app, lamp, "Position"),
+    );
+    let (sa, sb) = (vector(&app, pole, "Size"), vector(&app, lamp, "Size"));
+    // Its box at least a metre from the pole's, so its arm isn't against
+    // the pole's crossarm (it was 0.9 m in front of it).
+    let room = street_kit::CLEARANCE as f32 - 0.02;
+    let apart_x = (b.x - a.x).abs() >= (sa.x + sb.x) / 2.0 + room;
+    let apart_z = (b.z - a.z).abs() >= (sa.z + sb.z) / 2.0 + room;
+    assert!(
+        apart_x || apart_z,
+        "pole at {a:?} {sa:?}, lamp at {b:?} {sb:?}"
+    );
+    // As close beside it as it can be.
+    let off = (b.x - a.x).hypot(b.z - a.z);
+    assert!(
+        off < sa.x.max(sa.z) + sb.x.max(sb.z) + 2.0 * street_kit::CLEARANCE as f32,
+        "{off} away"
+    );
+    if ground {
+        // On the plate, as the pole is: its foot at the same height.
+        let foot = |at: Vector3, size: Vector3, model: &str| {
+            let m = axcenity_procedural::street_kit::make(model)
+                .unwrap()
+                .model()
+                .unwrap();
+            at.y - (m.center[1] / m.size[1]) * size.y
+        };
+        let (fa, fb) = (foot(a, sa, "WoodUtilityPole"), foot(b, sb, "LotLight"));
+        assert!(
+            (fa - fb).abs() < 0.01 && fa.abs() < 0.01,
+            "feet at {fa} and {fb}"
+        );
+    }
+}

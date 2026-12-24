@@ -9,6 +9,7 @@
 //! lays them out.
 
 use super::floor_plans::OpeningChange;
+use super::material_picker::PickedMaterial;
 use super::plan_presets::{Row, SavedAsk, SavedKind, saved_presets_row};
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -102,7 +103,7 @@ impl Step {
         names.extend(match self {
             Step::Stairs => &["Add Level"][..],
             Step::Roof => &["Roof"][..],
-            Step::Finishes => &["Style", "Wall finishes"][..],
+            Step::Finishes => &["Style", "Wall finishes", "Floor"][..],
             _ => &[][..],
         });
         format!("{} Here: {}.", self.tip(), names.join(", "))
@@ -244,6 +245,7 @@ struct Asks {
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
     center_labels: bool,
+    floor: Option<PickedMaterial>,
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
@@ -294,6 +296,12 @@ impl EditorApp {
             .or(roofs.first())
             .cloned();
         let step = self.follow_step(ui.ctx());
+        // A step shown with another step's tool still picked (from the
+        // list, or by selecting) goes back to Select, so the tool lit and
+        // the hint are always this step's.
+        if !step.tools().contains(&self.viewport.plan.tool) {
+            self.viewport.plan.tool = PlanTool::Select;
+        }
         let mut asks = Asks::default();
 
         self.panel_header(ui, plan, docked, &mut asks);
@@ -318,8 +326,9 @@ impl EditorApp {
                 });
             });
         } else {
-            step_chips(ui, step);
             ui.add_space(4.0);
+            step_chips(ui, step);
+            ui.add_space(8.0);
             self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
         }
 
@@ -717,6 +726,7 @@ impl EditorApp {
                                 ),
                             ],
                         );
+                        asks.floor = self.floor_picker(ui, rooms);
                     });
                 }
                 options(ui, "Wall finishes", |ui| self.wall_finish_row(ui, plan));
@@ -765,10 +775,21 @@ impl EditorApp {
             ui.label(theme::with_icon(icons::GRID_FOUR, "Grid"))
                 .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
             ui.add(
-                egui::DragValue::new(&mut input.grid)
-                    .range(0.0..=64.0)
-                    .speed(0.05)
-                    .max_decimals(2),
+                axcenity_editor_kit::lengths::drag(
+                    egui::DragValue::new(&mut input.grid)
+                        .range(0.0..=64.0)
+                        .speed(0.05)
+                        .custom_formatter(|v, _| grid_text(v))
+                        .custom_parser(|typed| {
+                            typed
+                                .trim()
+                                .trim_end_matches("units")
+                                .trim_end_matches("unit")
+                                .trim()
+                                .parse()
+                                .ok()
+                        }),
+                ),
             )
             .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
             if ui
@@ -864,9 +885,10 @@ impl EditorApp {
             self.switch_rooms(rooms, key, on);
         }
         if asks.center_labels {
-            for room in rooms {
-                self.move_room_label(room.id, axcenity_render::glam::Vec2::ZERO);
-            }
+            self.center_room_labels(rooms);
+        }
+        if let Some(pick) = asks.floor {
+            self.set_room_floors(rooms, &pick);
         }
         if asks.own_roof {
             self.give_rooms_a_roof(plan, rooms);
@@ -886,6 +908,136 @@ impl EditorApp {
     }
 }
 
+impl EditorApp {
+    /// The rooms' floor material: its name, and a Change button that opens
+    /// the material picker under it. Gives the material picked.
+    fn floor_picker(&mut self, ui: &mut egui::Ui, rooms: &[Room]) -> Option<PickedMaterial> {
+        let floor = |room: &Room| match &room.floor_variant {
+            Some(path) => PickedMaterial::File(path.clone()),
+            None => PickedMaterial::BuiltIn(room.floor_material),
+        };
+        let current = floor(&rooms[0]);
+        let same = rooms.iter().all(|room| floor(room) == current);
+        let open_id = floor_picker_id();
+        let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+        ui.horizontal(|ui| {
+            ui.label("Floor");
+            let name = if same {
+                current.name()
+            } else {
+                "Mixed".to_owned()
+            };
+            ui.label(egui::RichText::new(name).strong());
+            // The button keeps to the row's right end, clear of the
+            // material's name.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = if open { "Done" } else { "Change…" };
+                if ui
+                    .selectable_label(open, button)
+                    .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
+                    .clicked()
+                {
+                    open = !open;
+                }
+            });
+        });
+        ui.data_mut(|d| d.insert_temp(open_id, open));
+        if !open {
+            return None;
+        }
+        self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+    }
+
+    /// Gives `rooms` floors of `pick`, as one undo step. A material file
+    /// draws the floor white, since the file carries its colour; a built-in
+    /// material keeps the floor's colour.
+    pub(super) fn set_room_floors(&mut self, rooms: &[Room], pick: &PickedMaterial) {
+        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
+            .iter()
+            .map(|room| {
+                let edits = match pick {
+                    PickedMaterial::File(path) => vec![
+                        Edit::Property("FloorMaterialVariant", Value::String(path.clone())),
+                        Edit::Property(
+                            "FloorColor",
+                            Value::Color3(axcenity_core::Color3::new(1.0, 1.0, 1.0)),
+                        ),
+                    ],
+                    PickedMaterial::BuiltIn(material) => vec![
+                        Edit::Property("FloorMaterial", Value::Material(*material)),
+                        Edit::Property("FloorMaterialVariant", Value::String(String::new())),
+                    ],
+                };
+                (room.id, edits)
+            })
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        let label = format!(
+            "{} Floor of {}",
+            pick.name(),
+            rooms_name(&self.world, rooms)
+        );
+        self.change_many(Field::Property("FloorMaterial"), label, edits);
+        self.history.seal();
+        self.generate_frame();
+    }
+
+    /// Puts the labels of `rooms` back in their middles, as one undo step.
+    fn center_room_labels(&mut self, rooms: &[Room]) {
+        let middle = Value::Vector2(axcenity_core::Vector2::new(0.0, 0.0));
+        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
+            .iter()
+            .filter(|room| label_moved(&self.world, room.id))
+            .map(|room| (room.id, vec![Edit::Property("LabelOffset", middle.clone())]))
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        let label = if edits.len() == 1 {
+            "Put Label in the Middle".to_owned()
+        } else {
+            format!("Put {} Labels in the Middle", edits.len())
+        };
+        self.change_many(Field::Property("LabelOffset"), label, edits);
+        self.history.seal();
+    }
+}
+
+/// Where the panel keeps whether the floor picker is open.
+fn floor_picker_id() -> egui::Id {
+    egui::Id::new("floor plan floor picker open")
+}
+
+/// Opens the floor picker, as its Change button does.
+#[cfg(test)]
+pub(super) fn open_floor_picker(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(floor_picker_id(), true));
+}
+
+/// What an undo step calls `rooms`: the room's name, or "3 Rooms".
+fn rooms_name(world: &World, rooms: &[Room]) -> String {
+    match rooms {
+        [room] => world
+            .get(room.id)
+            .map_or_else(|| "Room".to_owned(), |i| i.name().to_owned()),
+        _ => format!("{} Rooms", rooms.len()),
+    }
+}
+
+/// The grid's size as its box shows it: "1 unit", "0.5 units", or in the
+/// length unit chosen ("0.35 m").
+fn grid_text(units: f64) -> String {
+    use axcenity_core::units::LengthUnit;
+    let text = axcenity_editor_kit::lengths::text(units);
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units if units == 1.0 => "1 unit".to_owned(),
+        LengthUnit::Units => format!("{text} units"),
+        _ => text,
+    }
+}
+
 /// How wide the list of steps is, beside the step.
 const STEP_LIST_WIDTH: f32 = 172.0;
 
@@ -900,6 +1052,12 @@ fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
         let painter = ui.painter();
         if on {
             painter.rect_filled(rect, 6.0, colors.accent_soft);
+            painter.rect_stroke(
+                rect,
+                6.0,
+                egui::Stroke::new(1.0, colors.accent),
+                egui::StrokeKind::Inside,
+            );
         } else if response.hovered() {
             painter.rect_filled(rect, 6.0, colors.control_hover);
         }
@@ -931,7 +1089,11 @@ fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
                 egui::Align2::RIGHT_CENTER,
                 icons::CHECK,
                 egui::FontId::proportional(theme::type_scale::SMALL),
-                colors.text_weak,
+                if on {
+                    colors.text_strong
+                } else {
+                    colors.accent_text
+                },
             );
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1017,11 +1179,48 @@ fn room_toggles(
     ui.horizontal_wrapped(|ui| {
         for &(key, label, tip, on) in toggles {
             let on = rooms.iter().all(on);
-            if ui.selectable_label(on, label).tip(tip).clicked() {
+            if toggle_pill(ui, label, on).tip(tip).clicked() {
                 asks.finish = Some((key, !on));
             }
         }
     });
+}
+
+/// A switch for a room's finish or part, as a boxed button: a tick and
+/// lit while it's on, plain with an outline while it's off, so it reads as
+/// something to click either way.
+fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
+    let colors = theme::palette(ui.ctx());
+    let text = if on {
+        format!("{} {label}", icons::CHECK)
+    } else {
+        label.to_owned()
+    };
+    let galley = ui.painter().layout_no_wrap(
+        text,
+        egui::FontId::proportional(theme::type_scale::BODY),
+        egui::Color32::PLACEHOLDER,
+    );
+    let size = egui::vec2(galley.size().x + 18.0, 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
+    let hovered = response.hovered();
+    let (fill, stroke, ink) = match (on, hovered) {
+        (true, _) => (colors.accent_soft, colors.accent, colors.accent_text),
+        (false, true) => (colors.control_hover, colors.border, colors.text_strong),
+        (false, false) => (colors.control, colors.border, colors.text),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, fill);
+    painter.rect_stroke(
+        rect,
+        6.0,
+        egui::Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(rect.center() - galley.size() / 2.0, galley, ink);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Whether a room's label has been moved off its middle.
