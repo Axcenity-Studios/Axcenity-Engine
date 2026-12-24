@@ -579,31 +579,36 @@ fn barriers(
                 } else {
                     cut(open, a, b)
                 };
-                if !closed {
-                    // The ends bend down into the ground, out of a car's way.
-                    let mut walked = 0.0;
-                    for i in 0..run.len() {
-                        if i > 0 {
-                            walked += flat(run[i - 1], run[i]);
-                        }
-                        let from_end = walked.min((b - a) - walked);
-                        let t = (from_end / RAIL_END).clamp(0.0, 1.0);
-                        run[i].y -= (RAIL_BOTTOM + 1.2) * (1.0 - t * t * (3.0 - 2.0 * t));
+                // The ends bend down into the ground, out of a car's way.
+                let drop = |along: f64| {
+                    if closed {
+                        return 0.0;
                     }
+                    let from_end = (along - a).min(b - along);
+                    let t = (from_end / RAIL_END).clamp(0.0, 1.0);
+                    (RAIL_BOTTOM + 1.2) * (1.0 - t * t * (3.0 - 2.0 * t))
+                };
+                let mut walked = a;
+                for i in 0..run.len() {
+                    if i > 0 {
+                        walked += flat(run[i - 1], run[i]);
+                    }
+                    run[i].y -= drop(walked);
                 }
                 let body = profile::sweep(&beam, &run, &how(closed))?;
                 put(out, piece("Guardrails", body, Material::Metal, STEEL, true));
-                // Posts, and the blocks holding the beam off them, where
-                // the beam stands at its full height.
+                // Posts, and the blocks holding the beam off them, under
+                // the beam as it comes down at the ends.
                 let mut posts = Body::default();
-                let start = if closed { 0.0 } else { a + RAIL_END * 0.8 };
-                let end = if closed { length } else { b - RAIL_END * 0.8 };
+                let start = if closed { 0.0 } else { a + RAIL_END * 0.6 };
+                let end = if closed { length } else { b - RAIL_END * 0.6 };
                 let mut at = start;
                 while at <= end {
                     let (p, way) = point_at(open, at);
                     let right = right_of(way) * if flip { -1.0 } else { 1.0 };
                     let post_x = face + 0.24 + BLOCK + POST / 2.0;
-                    let top = foot + RAIL_BOTTOM + 0.85;
+                    let lowered = drop(at);
+                    let top = foot + RAIL_BOTTOM + 0.85 - lowered;
                     let bottom = foot - BURY;
                     let center = p + right * post_x + DVec3::Y * ((top + bottom) / 2.0);
                     add(
@@ -616,7 +621,7 @@ fn barriers(
                     );
                     let block = p
                         + right * (face + 0.24 + BLOCK / 2.0)
-                        + DVec3::Y * (foot + RAIL_BOTTOM + 0.445);
+                        + DVec3::Y * (foot + RAIL_BOTTOM + 0.445 - lowered);
                     add(&mut posts, upright(block, right, [BLOCK / 2.0, 0.35, 0.3]));
                     at += POST_SPACING;
                 }
