@@ -11,7 +11,8 @@ use std::f32::consts::FRAC_PI_4;
 use glam::Vec3;
 
 use super::DebrisMesh;
-use super::looks::Look;
+use super::bake::cover_top;
+use super::looks::{Cover, Look, MapSet};
 use super::noise::{fbm, noise};
 use super::recipe::{DebrisRecipe, Kind};
 use crate::rng::Rng;
@@ -55,6 +56,16 @@ pub(super) struct RockShape {
     reach: f32,
     /// The smallest of the radii: the scale details are measured against.
     small: f32,
+    /// Surface detail finer than the grid (chips, fine cracks, pits), in
+    /// units: baked into the normal and height maps, not the mesh.
+    fine: f32,
+    /// Moss with thickness: how thick its cushions grow, in units (0 for
+    /// no moss), and where ([`RockShape::moss_share`]).
+    moss: f32,
+    cover: Cover,
+    recipe_cover: f32,
+    recipe_seed: u64,
+    size: f32,
 }
 
 impl RockShape {
@@ -114,7 +125,19 @@ impl RockShape {
         let octaves = (1.0 / finest).log2().floor().clamp(1.0, 6.0) as u32;
         let layers = (shape.layers + look.layered).clamp(0.0, 1.0);
         let reach = radii.max_element() * 1.9 + small * 0.3;
+        let moss = if look.cover.maps == Some(MapSet::Moss) {
+            (recipe.size * 0.025).clamp(0.02, 0.16) * (recipe.cover * 2.0).min(1.5)
+        } else {
+            0.0
+        };
         Self {
+            // About a centimetre on a boulder, less on a worn pebble.
+            fine: (small * 0.03).clamp(0.006, 0.05) * (0.4 + roughness) * (1.0 - 0.6 * look.worn),
+            moss,
+            cover: look.cover.clone(),
+            recipe_cover: recipe.cover,
+            recipe_seed: recipe.seed,
+            size: recipe.size,
             radii,
             cuts,
             edge,
@@ -198,6 +221,71 @@ impl RockShape {
         d
     }
 
+    /// The surface detail finer than the grid at `p`, in units (negative in
+    /// chips and cracks): weathered grain, a net of hairline fractures and
+    /// pits, about 1 to 30 cm across.
+    pub(super) fn fine_at(&self, p: Vec3) -> f32 {
+        if self.fine <= 0.0 {
+            return 0.0;
+        }
+        let q = p * 3.0 + Vec3::new(0.17, 0.41, 0.29);
+        let grain = fbm(q * 2.0, self.seed ^ 0xF1, 3);
+        // Hairline fractures where the noise crosses zero.
+        let crack = (1.0 - noise(q * 1.3, self.seed ^ 0xF2).abs()).powi(8);
+        let chips = smoothstep(0.25, 0.6, noise(q * 4.0, self.seed ^ 0xF3));
+        let pits = smoothstep(0.45, 0.7, noise(q * 11.0, self.seed ^ 0xF4));
+        self.fine * (0.6 * grain - 1.1 * crack - 0.5 * chips - 0.35 * pits)
+    }
+
+    /// How deep the fine detail's chips and cracks go, at most, in units.
+    pub(super) fn fine_depth(&self) -> f32 {
+        (self.fine * 1.5).max(1e-6)
+    }
+
+    /// Which way the fine detail tilts the surface facing `n` at `p`: the
+    /// part of its slope along the surface.
+    pub(super) fn fine_slope(&self, p: Vec3, n: Vec3) -> Vec3 {
+        if self.fine <= 0.0 {
+            return Vec3::ZERO;
+        }
+        let h = 0.004;
+        let g = Vec3::new(
+            self.fine_at(p + Vec3::X * h) - self.fine_at(p - Vec3::X * h),
+            self.fine_at(p + Vec3::Y * h) - self.fine_at(p - Vec3::Y * h),
+            self.fine_at(p + Vec3::Z * h) - self.fine_at(p - Vec3::Z * h),
+        ) / (2.0 * h);
+        g - n * g.dot(n)
+    }
+
+    /// How much moss covers the surface facing `n` at `p` (open to the sky
+    /// by `occlusion`), 0 to 1: the cover's own rule, without the
+    /// photographs' heights.
+    pub(super) fn moss_share(&self, p: Vec3, n: Vec3, occlusion: f32) -> f32 {
+        if self.moss <= 0.0 {
+            return 0.0;
+        }
+        cover_top(
+            &self.cover,
+            self.recipe_cover,
+            p,
+            n.y,
+            occlusion,
+            self.recipe_seed,
+            self.size,
+        )
+    }
+
+    /// How far the moss stands out of the stone at `p`: its cushions, thin
+    /// at their edges.
+    fn moss_lift(&self, p: Vec3, n: Vec3, occlusion: f32) -> f32 {
+        let share = self.moss_share(p, n, occlusion);
+        if share <= 0.0 {
+            return 0.0;
+        }
+        let cushion = 0.5 + 0.5 * fbm(p * 2.5, self.seed ^ 0x3055, 2);
+        self.moss * smoothstep(0.35, 0.85, share) * (0.45 + 0.55 * cushion)
+    }
+
     /// Where the ray out from the middle along `direction` (unit length)
     /// leaves the rock for the last time.
     pub(super) fn surface(&self, direction: Vec3) -> Vec3 {
@@ -223,6 +311,27 @@ impl RockShape {
             }
         }
         direction * (0.5 * (out + inside))
+    }
+
+    /// The stone's surface point `p` facing `n` with its moss on: lifted
+    /// by the cushions, and turned by their slopes. Neighbouring faces'
+    /// shared edge points come out the same.
+    fn mossed(&self, p: Vec3, n: Vec3, occlusion: f32) -> (Vec3, Vec3) {
+        if self.moss <= 0.0 {
+            return (p, n);
+        }
+        let lift = self.moss_lift(p, n, occlusion);
+        let h = (self.small * 0.02).max(0.01);
+        let g = Vec3::new(
+            self.moss_lift(p + Vec3::X * h, n, occlusion)
+                - self.moss_lift(p - Vec3::X * h, n, occlusion),
+            self.moss_lift(p + Vec3::Y * h, n, occlusion)
+                - self.moss_lift(p - Vec3::Y * h, n, occlusion),
+            self.moss_lift(p + Vec3::Z * h, n, occlusion)
+                - self.moss_lift(p - Vec3::Z * h, n, occlusion),
+        ) / (2.0 * h);
+        let slope = g - n * g.dot(n);
+        (p + n * lift, (n - slope).normalize_or(n))
     }
 
     /// Which way the surface faces at `p`.
@@ -294,6 +403,8 @@ pub(super) struct GridPoint {
     pub position: Vec3,
     pub normal: Vec3,
     pub occlusion: f32,
+    /// How much moss covers it, 0 to 1 (its cushions are in `position`).
+    pub moss: f32,
 }
 
 /// The six faces' grids, with a margin of points beyond each face's edges
@@ -340,6 +451,7 @@ impl Grid {
             out.position += point.position * w;
             out.normal += point.normal * w;
             out.occlusion += point.occlusion * w;
+            out.moss += point.moss * w;
         }
         out.normal = out.normal.normalize_or(Vec3::Y);
         out
@@ -398,12 +510,16 @@ pub(super) fn grid(shape: &RockShape, cells: usize, margin: usize) -> Grid {
                         j as i64 - margin as i64,
                         cells,
                     );
-                    let position = shape.surface(dir);
-                    let normal = shape.normal(position);
+                    let stone = shape.surface(dir);
+                    let normal = shape.normal(stone);
+                    let occlusion = shape.occlusion(stone, normal);
+                    let moss = shape.moss_share(stone, normal, occlusion);
+                    let (position, normal) = shape.mossed(stone, normal, occlusion);
                     *point = GridPoint {
                         position,
                         normal,
-                        occlusion: shape.occlusion(position, normal),
+                        occlusion,
+                        moss,
                     };
                 }
             });
