@@ -258,6 +258,12 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
             tr("Drag along the outside of a wall, from one end of the porch to the other.")
         }
         PlanTool::Skylight => tr("Click under a sloping roof to put a skylight in it."),
+        PlanTool::Gutter => {
+            tr("Click a roof's lower edge to hang a gutter there, or a gutter to take it off.")
+        }
+        PlanTool::Downspout => tr(
+            "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.",
+        ),
     }
 }
 
