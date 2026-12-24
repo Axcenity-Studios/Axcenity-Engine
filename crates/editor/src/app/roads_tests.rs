@@ -189,6 +189,34 @@ fn the_road_tool_goes_away_when_another_left_button_tool_comes_on() {
 }
 
 #[test]
+fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
+    let line = |options: &super::road_panel::RoadOptions| {
+        options
+            .properties()
+            .into_iter()
+            .find(|(name, _)| *name == "CenterLine")
+            .map(|(_, value)| value)
+    };
+    let mut road = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(line(&road), None, "one lane each way keeps the dashed line");
+    road.lanes = 2;
+    assert_eq!(
+        line(&road),
+        Some(Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".into(),
+            item: "DoubleSolid".into()
+        }))
+    );
+    // A kind without a dashed line keeps its own: none on a cobbled
+    // street, a solid line each side of a highway's median.
+    for kind in [PathPreset::CobblestoneStreet, PathPreset::Highway] {
+        let mut options = super::road_panel::RoadOptions::of(kind);
+        options.lanes = 3;
+        assert_eq!(line(&options), None, "{kind:?}");
+    }
+}
+
+#[test]
 fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     let (mut app, _terrain) = sloped_ground();
     assert!(!app.layout.is_open(Pane::Roads));
@@ -929,12 +957,14 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
     }
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         use axcenity_procedural::floor_plan::{RoofShape, StairShape};
-        use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Poles};
+        use axcenity_procedural::road_props::{
+            Barrier, Delineators, Gantries, Lights, Mileposts, Poles,
+        };
         let pictures = super::option_pictures::PICTURE;
         let width = super::option_pictures::CARD_WIDTH;
         crate::snapshot::snapshot(
             &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
-            egui::vec2(560.0, 960.0),
+            egui::vec2(560.0, 1000.0),
             vec![Vec::new(); 3],
             |ui| {
                 ui.ctx().set_pixels_per_point(2.0);
@@ -1110,6 +1140,24 @@ fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
                                 "Cantilever",
                                 Box::new(|p, r| {
                                     super::road_pictures::draw_gantry(p, r, Gantries::Cantilever)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::None)
+                                }),
+                            ),
+                            (
+                                "Every mile",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::Miles)
+                                }),
+                            ),
+                            (
+                                "Every tenth",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::Tenths)
                                 }),
                             ),
                         ];

@@ -49,6 +49,47 @@ pub fn sweep_path(world: &World, sweep: InstanceId) -> Option<(Vec<DVec3>, bool)
     (!stretches.is_empty()).then(|| (profile::flatten(&stretches), closed))
 }
 
+/// The way up a sweep along `path` takes: the world's Y, but for a closed
+/// path flat in a plane that stands up (round a wall's face, Sweep
+/// Around), which has stretches straight up the Y: then that plane's
+/// normal, the way that puts the profile's X (the path's right) out of
+/// the loop, as Y does for a loop round a top face.
+pub fn path_up(path: &[DVec3], closed: bool) -> DVec3 {
+    let n = path.len();
+    if !closed || n < 3 {
+        return DVec3::Y;
+    }
+    // Newell's normal of the loop.
+    let normal = (0..n)
+        .map(|i| {
+            let (a, b) = (path[i], path[(i + 1) % n]);
+            DVec3::new(
+                (a.y - b.y) * (a.z + b.z),
+                (a.z - b.z) * (a.x + b.x),
+                (a.x - b.x) * (a.y + b.y),
+            )
+        })
+        .sum::<DVec3>();
+    let Some(normal) = normal.try_normalize() else {
+        return DVec3::Y;
+    };
+    let middle = path.iter().copied().sum::<DVec3>() / n as f64;
+    let size = path.iter().map(|p| p.distance(middle)).fold(0.0, f64::max);
+    let flat = path
+        .iter()
+        .all(|p| (*p - middle).dot(normal).abs() <= 1e-3 * size.max(1.0));
+    if normal.y.abs() >= 0.5 || !flat {
+        return DVec3::Y;
+    }
+    let out: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (path[i], path[(i + 1) % n]);
+            (b - a).cross(normal).dot((a + b) / 2.0 - middle)
+        })
+        .sum();
+    if out < 0.0 { -normal } else { normal }
+}
+
 /// Feeds what a Sweep is made from into `hasher`: its own properties, its
 /// Sketch with every shape, and its Spline with every point.
 pub(crate) fn sweep_inputs(world: &World, sweep: InstanceId, hasher: &mut DefaultHasher) {
@@ -104,7 +145,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
         } else {
             Joins::Mitre
         },
-        up: DVec3::Y,
+        up: path_up(&path, closed),
         flip: instance.property("Flip") == Some(&Value::Bool(true)),
         tile: number(instance, "TileSize", 8.0),
         ends: None,
@@ -131,7 +172,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
 
 /// A Sweep's solid: a MeshPart named Body along its Spline.
 pub(crate) fn make_sweep(world: &mut World, assets: &Assets, sweep: InstanceId) -> Outcome {
-    let Some(instance) = world.get(sweep) else {
+    let Some(instance) = world.get(sweep).filter(|i| super::is_on(i)) else {
         return (Vec::new(), Vec::new(), None);
     };
     let name = instance.name().to_owned();

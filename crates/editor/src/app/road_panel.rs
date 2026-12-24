@@ -18,7 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
 use axcenity_procedural::road_props::{
-    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Poles, Sides,
+    Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
@@ -84,6 +84,9 @@ pub(crate) struct RoadOptions {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// The mileposts along its right edge, and the mile it starts at.
+    pub mileposts: Mileposts,
+    pub milepost_start: f64,
     pub walls: bool,
     /// Utility poles strung with their lines (`procedural::street_kit`),
     /// on which edges and how far apart (units).
@@ -183,6 +186,14 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(400.0),
             gantry_catwalk: on("GantryCatwalk"),
+            mileposts: match item("Mileposts").as_str() {
+                "Miles" => Mileposts::Miles,
+                "Tenths" => Mileposts::Tenths,
+                _ => Mileposts::None,
+            },
+            milepost_start: get("MilepostStart")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0),
             walls: on("RetainingWalls"),
             poles: POLES
                 .into_iter()
@@ -201,7 +212,7 @@ impl RoadOptions {
 
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        vec![
+        let mut properties = vec![
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -276,6 +287,11 @@ impl RoadOptions {
             ),
             ("GantrySpacing", Value::Number(self.gantry_spacing)),
             ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
+            (
+                "Mileposts",
+                enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
+            ),
+            ("MilepostStart", Value::Number(self.milepost_start)),
             ("RetainingWalls", Value::Bool(self.walls)),
             (
                 "UtilityPoles",
@@ -287,7 +303,20 @@ impl RoadOptions {
             ),
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
-        ]
+        ];
+        // Two or more lanes each way are kept apart by a solid double
+        // centre line, as an undivided road that wide is marked, not by
+        // the kind's dashed one that traffic may pass over.
+        let dashed = enum_value("TerrainPathLine", "Dashed");
+        let kinds_line = self
+            .kind
+            .properties()
+            .into_iter()
+            .find(|(name, _)| *name == "CenterLine");
+        if self.lanes >= 2 && kinds_line.is_some_and(|(_, line)| line == dashed) {
+            properties.push(("CenterLine", enum_value("TerrainPathLine", "DoubleSolid")));
+        }
+        properties
     }
 
     /// From one outer edge to the other (units): the road, its curbs and
@@ -1240,6 +1269,7 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         options.barrier = Barrier::None;
         options.delineators = Delineators::None;
         options.gantries = Gantries::None;
+        options.mileposts = Mileposts::None;
         if matches!(options.lights, Lights::Arm | Lights::HighMast) {
             options.lights = Lights::Lantern;
         }
@@ -1434,6 +1464,8 @@ fn roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         if options.paved() {
             ui.add_space(4.0);
             gantry_options(ui, options);
+            ui.add_space(4.0);
+            milepost_options(ui, options);
         }
     }
     ui.add_space(4.0);
@@ -1692,6 +1724,64 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 "GantryCatwalk",
             ));
             crate::widgets::toggle(ui, &mut options.gantry_catwalk);
+        });
+    }
+}
+
+fn mileposts_name(mileposts: Mileposts) -> &'static str {
+    match mileposts {
+        Mileposts::None => "None",
+        Mileposts::Miles => "Miles",
+        Mileposts::Tenths => "Tenths",
+    }
+}
+
+/// The milepost tiles, and with mileposts the mile the road starts at.
+fn milepost_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.label(tr("Mileposts")).on_hover_text(scripted(
+        tr("Small green signs along the right edge that count the miles, so a place on the road can be found."),
+        "Mileposts",
+    ));
+    let kinds = [
+        (Mileposts::None, tr("None"), tr("No mileposts.")),
+        (
+            Mileposts::Miles,
+            tr("Every mile"),
+            tr("A milepost at each whole mile, 1.6 km apart (Miles in scripts)."),
+        ),
+        (
+            Mileposts::Tenths,
+            tr("Every tenth"),
+            tr(
+                "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.mileposts == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                super::road_pictures::draw_milepost(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.mileposts = kind;
+            }
+        }
+    });
+    if options.mileposts != Mileposts::None {
+        ui.horizontal(|ui| {
+            ui.label(tr("Starts at mile")).on_hover_text(scripted(
+                tr("The mile the road starts at: its mileposts count on from it."),
+                "MilepostStart",
+            ));
+            ui.add(
+                egui::DragValue::new(&mut options.milepost_start)
+                    .range(0.0..=999.0)
+                    .speed(0.1)
+                    .max_decimals(1),
+            );
         });
     }
 }

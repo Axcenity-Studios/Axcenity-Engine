@@ -67,6 +67,7 @@ mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -101,6 +102,7 @@ mod opening_tops;
 mod opening_tops_tests;
 mod option_pictures;
 mod organize;
+mod overlaps;
 mod people_history;
 mod plan_tool_icons;
 mod plugins;
@@ -194,6 +196,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -911,6 +914,8 @@ struct RibbonClicks {
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Overlaps.
+    check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
@@ -2935,6 +2940,7 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
+        self.overlaps_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
@@ -3071,6 +3077,8 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod fit_to_face_tests;
 #[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]

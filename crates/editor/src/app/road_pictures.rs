@@ -12,7 +12,7 @@
 //! than on a real road so a dash shows.
 
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Poles};
+use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Mileposts, Poles};
 use axcenity_render::glam::Vec3;
 use egui::{Color32, Painter, Pos2, Rect, Stroke};
 
@@ -61,6 +61,7 @@ const ARM_WOOD: Color32 = Color32::from_rgb(138, 118, 94);
 const POLE_CONCRETE: Color32 = Color32::from_rgb(182, 180, 174);
 const INSULATOR: Color32 = Color32::from_rgb(222, 226, 228);
 const TRANSFORMER: Color32 = Color32::from_rgb(150, 160, 156);
+const MILEPOST_GREEN: Color32 = Color32::from_rgb(0, 106, 64);
 const WIRE: Color32 = Color32::from_rgb(52, 54, 58);
 
 /// From the front right and above, lit from the back left: as the Floor
@@ -879,6 +880,58 @@ pub(crate) fn draw_gantry(painter: &Painter, rect: Rect, gantries: Gantries) {
         let b = reach + (4.3 - reach) * (k + 1) as f32 / panels as f32;
         let (y0, y1) = if k % 2 == 0 { (low, high) } else { (high, low) };
         scene.line(vec![Vec3::new(a, y0, 0.46), Vec3::new(b, y1, 0.46)], lace);
+    }
+    scene.paint(painter, rect);
+}
+
+/// A milepost card: a green plate on a post at the road's edge, facing
+/// the traffic coming along it, its stacked digits in white.
+pub(crate) fn draw_milepost(painter: &Painter, rect: Rect, mileposts: Mileposts) {
+    let mut scene = scene();
+    roadside(&mut scene);
+    let lines = match mileposts {
+        Mileposts::None => {
+            scene.paint(painter, rect);
+            none_sign(painter, rect);
+            return;
+        }
+        Mileposts::Miles => 3,
+        Mileposts::Tenths => 4,
+    };
+    let x = PROP_X;
+    let (half, row) = (0.75, 0.85);
+    let low = 2.4;
+    let high = low + row * lines as f32 + 0.3;
+    scene.cuboid(
+        Vec3::new(x - 0.12, 0.0, -0.12),
+        Vec3::new(x + 0.12, low + 0.2, 0.12),
+        STEEL,
+    );
+    let front = 0.2;
+    scene.cuboid(
+        Vec3::new(x - half, low, front - 0.12),
+        Vec3::new(x + half, high, front),
+        MILEPOST_GREEN,
+    );
+    // A white border, then a digit a row, drawn as short bars.
+    scene.layer = 4.0;
+    let inside = Vec3::new(x, (low + high) / 2.0, front - 1.0);
+    let at = |u: f32, v: f32| Vec3::new(x + u, v, front + 0.01);
+    let bar = |scene: &mut Scene, u0: f32, u1: f32, v0: f32, v1: f32, color: Color32| {
+        scene.mark(
+            vec![at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)],
+            inside,
+            color,
+        );
+    };
+    let (u, v) = (half - 0.1, 0.08);
+    bar(&mut scene, -u, u, low + 0.08, low + 0.14, WHITE);
+    bar(&mut scene, -u, u, high - 0.14, high - 0.08, WHITE);
+    bar(&mut scene, -u, -u + 0.06, low + 0.08, high - 0.08, WHITE);
+    bar(&mut scene, u - 0.06, u, low + 0.08, high - 0.08, WHITE);
+    for k in 0..lines {
+        let y = high - 0.3 - row * (k as f32 + 0.5);
+        bar(&mut scene, -0.2, 0.2, y - v * 2.0, y + v * 2.0, WHITE);
     }
     scene.paint(painter, rect);
 }

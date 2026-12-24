@@ -199,6 +199,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathGantries",
         items: &["None", "SignBridge", "Cantilever"],
     },
+    // The mileposts along a TerrainPath.
+    PropertyEnum {
+        name: "TerrainPathMileposts",
+        items: &["None", "Miles", "Tenths"],
+    },
     // The utility poles strung along a TerrainPath.
     PropertyEnum {
         name: "TerrainPathUtilityPoles",

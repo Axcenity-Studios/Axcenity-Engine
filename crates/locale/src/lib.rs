@@ -11,11 +11,13 @@
 //! - [`tr_key`] marks text kept in a constant or a table, translated later
 //!   with `tr(CONSTANT)` where it's drawn. It changes nothing by itself.
 //! - [`set_language`] picks the language for the whole program (the editor
-//!   does so from Settings > Appearance > Language).
+//!   does so from Settings > Appearance > Language); [`on_this_thread`]
+//!   gives one thread its own, for a test that draws other languages.
 //!
 //! `python scripts/i18n/strings.py check` finds every `tr`, `tr_args` and
 //! `tr_key` literal in the code and checks each catalog has it.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -186,13 +188,36 @@ pub const MATCH_COMPUTER: &str = "system";
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 
-/// Shows the whole interface in `language` from the next frame on.
+thread_local! {
+    /// The language [`on_this_thread`] gave this thread alone, as its place
+    /// in [`LANGUAGES`].
+    static ON_THIS_THREAD: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Shows the whole interface in `language` from the next frame on. Inside
+/// [`on_this_thread`], only this thread's language changes.
 pub fn set_language(language: &'static Language) {
     let index = LANGUAGES
         .iter()
         .position(|candidate| std::ptr::eq(candidate, language))
         .unwrap_or(0);
-    CURRENT.store(index, Ordering::Relaxed);
+    if ON_THIS_THREAD.get().is_some() {
+        ON_THIS_THREAD.set(Some(index));
+    } else {
+        CURRENT.store(index, Ordering::Relaxed);
+    }
+}
+
+/// Runs `f` with a language of this thread's own, starting from the
+/// current one: [`set_language`] inside `f` changes only this thread's, and
+/// the rest of the program keeps its language. So a test can draw the
+/// editor in every language while other tests in the same process draw it
+/// in English at the same time.
+pub fn on_this_thread<R>(f: impl FnOnce() -> R) -> R {
+    let before = ON_THIS_THREAD.replace(Some(current_index()));
+    let result = f();
+    ON_THIS_THREAD.set(before);
+    result
 }
 
 /// The language the interface is shown in.
@@ -203,7 +228,9 @@ pub fn current() -> &'static Language {
 /// Where [`current`] is in [`LANGUAGES`]: a number that changes when the
 /// language does, for caches of translated text.
 pub fn current_index() -> usize {
-    CURRENT.load(Ordering::Relaxed)
+    ON_THIS_THREAD
+        .get()
+        .unwrap_or_else(|| CURRENT.load(Ordering::Relaxed))
 }
 
 type Catalog = HashMap<&'static str, &'static str>;

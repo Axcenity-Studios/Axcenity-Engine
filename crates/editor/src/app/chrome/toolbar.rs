@@ -122,6 +122,9 @@ impl EditorApp {
         if clicks.section {
             self.toggle_section();
         }
+        if clicks.check_overlaps {
+            self.check_overlaps(ui.ctx());
+        }
         if clicks.pin {
             self.add_pin();
         }
@@ -1438,6 +1441,15 @@ impl EditorApp {
                          through what's cut away.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::INTERSECT, tr("Overlaps"));
+                    clicks.check_overlaps = ui
+                        .add(button)
+                        .tip(tr(
+                            "List the parts that go into each other, in the selection or, with \
+                         nothing selected, the whole Workspace, deepest first. Click a pair to \
+                         pick and look at both.",
+                        ))
                         .clicked();
                 })
             }

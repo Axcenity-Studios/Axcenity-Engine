@@ -298,6 +298,8 @@ pub(super) enum Command {
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
+    /// Check Overlaps (the Measure group's Overlaps).
+    CheckOverlaps,
     /// A review pin (the Measure group's Pin).
     AddPin,
     /// The Measure tool's path kept as Dimensions.
@@ -1645,6 +1647,21 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        add(
+            Command::CheckOverlaps,
+            tr_key("Overlaps"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "interference",
+                "clash",
+                "collision",
+                "intersect",
+                "check",
+                "overlapping parts",
+            ],
+            None,
+            Ok(()),
+        );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
             Command::Weld,
@@ -2315,6 +2332,7 @@ impl EditorApp {
             Command::Road(preset) if !playing => self.toggle_road_tool(preset),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
+            Command::CheckOverlaps => self.check_overlaps(ctx),
             Command::AddPin if !playing => {
                 self.add_pin();
             }
