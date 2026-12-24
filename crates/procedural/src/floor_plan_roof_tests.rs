@@ -517,6 +517,32 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     );
     assert_eq!(swept_named(&world, plan, gable, "Gutter").len(), 2);
     assert_eq!(swept_named(&world, plan, gable, "Downspout").len(), 4);
+    // At the rakes: each gutter end capped, each fascia running on to be
+    // flush with the rake board's face, and the boxed eave's end closed.
+    assert_eq!(swept_named(&world, plan, gable, "GutterCap").len(), 4);
+    let (_, path, _) = &fascia[0];
+    let along = (path[1] - path[0]).normalize();
+    let reach = |name: &str| {
+        swept_named(&world, plan, gable, name)
+            .iter()
+            .flat_map(|(points, _, _)| points.iter().map(|p| p.dot(along)).collect::<Vec<_>>())
+            .fold((f32::MAX, f32::MIN), |(low, high), x| {
+                (low.min(x), high.max(x))
+            })
+    };
+    let (fascia_reach, rake_reach) = (reach("Fascia"), reach("Rake"));
+    assert!(
+        (fascia_reach.0 - rake_reach.0).abs() < 0.01
+            && (fascia_reach.1 - rake_reach.1).abs() < 0.01,
+        "{fascia_reach:?} {rake_reach:?}"
+    );
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+    assert!(
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .iter()
+            .any(|b| b.name == "EaveReturn")
+    );
     // Off: none. A flat roof has a fascia round its edge.
     world
         .set_property(gable, "Gutters", Value::Bool(false))

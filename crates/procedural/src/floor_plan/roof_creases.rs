@@ -278,26 +278,38 @@ impl Creases<'_> {
             }
             // On down the eaves' end to their edge, where an eave meets it
             // (a gable standing on the walls, not one on a Dutch gable's
-            // hips).
+            // hips), cut there upright to butt against the back of the
+            // eave's fascia (which runs on past it, `roof_edges`).
             let o = self.overhang;
+            let (mut start_cut, mut end_cut) = (None, None);
             if o > 0.01 && self.ends[edge] {
                 let before = (edge + n - 1) % n;
                 if !self.ends[before] {
                     points.insert(0, (points[0].0 - self.normal(before) * o, -o));
+                    start_cut = Some(self.normal(before));
                 }
                 let after = (edge + 1) % n;
                 if !self.ends[after] {
                     let last = points[points.len() - 1].0;
                     points.push((last - self.normal(after) * o, -o));
+                    end_cut = Some(self.normal(after));
                 }
             }
+            let path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
+            let last = path.len() - 1;
+            let flat = |cut: Option<Vec2>, square: Vec3| {
+                cut.map_or(square, |c| Vec3::new(c.x, 0.0, c.y)).as_dvec3()
+            };
             // Along the edge as the outline goes, outward is the path's
             // left (as along the eaves).
             let how = Sweep {
                 flip: true,
+                ends: Some([
+                    flat(start_cut, path[1] - path[0]),
+                    flat(end_cut, path[last] - path[last - 1]),
+                ]),
                 ..sweeps::open()
             };
-            let path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
             out.extend(sweeps::swept("Rake", &fascia, &path, &how, &trim));
         }
     }

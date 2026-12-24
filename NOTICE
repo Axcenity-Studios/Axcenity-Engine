@@ -241,6 +241,32 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
   moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
 
+Wear decals
+-----------
+assets/decals/ (built into the editor and written into a project when one is
+used) are baked by bake.py: shapes drawn from seeded noise (cracks, a patch,
+worn paint, tracks, a stain, curb debris, a trail) mask Poly Haven's 2K
+scans (https://polyhaven.com) into a colour picture, an OpenGL normal map, a
+roughness map and a height map each. TireMarks and OilStain are drawn from
+noise alone. Licence of every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Asphalt 04 by Jenelle van Heerden, Sergej Majboroda
+  (https://polyhaven.com/a/asphalt_04): AsphaltCracks_*, PatchedPothole_*.
+- Clean Asphalt by Dimitrios Savva (https://polyhaven.com/a/clean_asphalt):
+  WornLanePaint_*.
+- Concrete Floor Worn 001 by Dimitrios Savva, Rico Cilliers
+  (https://polyhaven.com/a/concrete_floor_worn_001): ConcreteCracks_*.
+- Tarred Gravel by Dimitrios Savva (https://polyhaven.com/a/tarred_gravel):
+  PatchedPothole_*.
+- Concrete Debris by Amal Kumar (https://polyhaven.com/a/concrete_debris):
+  ConcreteCracks_*, CurbGravel_*.
+- Dry Decay Leaves by Amal Kumar (https://polyhaven.com/a/dry_decay_leaves):
+  CurbLeaves_*.
+- Dirt by Charlotte Baglioni (https://polyhaven.com/a/dirt): CurbLeaves_*,
+  DirtTrail_*.
+- Brown Mud 02 by Rob Tuytel (https://polyhaven.com/a/brown_mud_02):
+  DirtTrail_*.
+
 Road surface photographs
 ------------------------
 assets/roads/textures/ (built into the editor and written into a project

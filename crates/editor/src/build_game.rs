@@ -27,6 +27,7 @@ pub mod job;
 pub mod player;
 pub mod server;
 pub mod web;
+pub mod web_server;
 
 pub use player::Program;
 
