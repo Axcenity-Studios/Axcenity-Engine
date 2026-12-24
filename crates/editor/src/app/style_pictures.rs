@@ -273,7 +273,7 @@ pub(crate) fn style_menu(ui: &mut egui::Ui, menu: &StyleMenu) -> Option<usize> {
 }
 
 /// The ground floor's plan of the building `plan` is a level of.
-fn root_of(world: &World, plan: InstanceId) -> InstanceId {
+pub(super) fn root_of(world: &World, plan: InstanceId) -> InstanceId {
     let mut plan = plan;
     while let Some(below) = world
         .get(plan)
@@ -309,7 +309,7 @@ fn style_card(ui: &mut egui::Ui, style: &Style, picture: &Picture, in_use: bool)
                 image_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "Drawing…",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 colors.text_weak,
             );
         }
@@ -318,7 +318,7 @@ fn style_card(ui: &mut egui::Ui, style: &Style, picture: &Picture, in_use: bool)
                 image_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 style.name,
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(theme::type_scale::BODY),
                 colors.text_secondary,
             );
         }
@@ -336,7 +336,7 @@ fn style_card(ui: &mut egui::Ui, style: &Style, picture: &Picture, in_use: bool)
         name_at,
         egui::Align2::LEFT_CENTER,
         style.name,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::type_scale::SMALL),
         if in_use {
             colors.accent_text
         } else {
@@ -348,7 +348,7 @@ fn style_card(ui: &mut egui::Ui, style: &Style, picture: &Picture, in_use: bool)
             egui::pos2(rect.max.x - 2.0, name_at.y),
             egui::Align2::RIGHT_CENTER,
             "In use",
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(theme::type_scale::CAPTION),
             colors.accent_text,
         );
     }

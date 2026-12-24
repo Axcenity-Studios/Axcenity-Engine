@@ -310,6 +310,55 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
 }
 
 #[test]
+fn a_roundabout_is_one_ring_that_roads_drawn_to_it_give_way_to() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw;
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    let half = app.road_options.overall_width() / 2.0;
+    // Too small a ring is made big enough for an island in the middle.
+    let middle = Vec3::new(0.0, 20.0, 0.0);
+    let tiny = road_draw::roundabout_ring(middle, Vec3::new(3.0, 20.0, 0.0), half, 8.0);
+    assert!(
+        (tiny[0].x - (half + road_draw::SMALLEST_ISLAND)).abs() < 1e-3,
+        "{tiny:?}"
+    );
+    let ring = road_draw::roundabout_ring(middle, Vec3::new(30.0, 20.0, 40.0), half, 8.0);
+    // 50 out: a point about every 8 units round.
+    assert_eq!(ring.len(), 40);
+    assert!(
+        ring.iter()
+            .all(|p| (p.distance(middle) - 50.0).abs() < 1e-3)
+    );
+    app.road_action(RoadAction::Roundabout(ring));
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 1);
+    let path = paths[0];
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(spline).unwrap().property("Closed"),
+        Some(&Value::Bool(true))
+    );
+    let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert!(settings.roundabout && !settings.crosswalks);
+    assert_eq!(settings.center_line, axcenity_procedural::paths::Line::None);
+    assert_eq!(app.history.undo_label(), Some("Draw Street Roundabout"));
+    // A street drawn to its ring gives way to it at a dashed line.
+    let street = app
+        .draw_road(
+            PathPreset::Street,
+            &[Vec3::new(0.0, 20.0, 160.0), Vec3::new(0.0, 20.0, 50.0)],
+        )
+        .unwrap();
+    let stops = axcenity_procedural::junctions::stop_lines(&app.world, street);
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    assert!(stops[0].roundabout);
+    assert!(axcenity_procedural::junctions::stop_lines(&app.world, path).is_empty());
+}
+
+#[test]
 fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it() {
     use axcenity_core::spline::Elevation;
     let (mut app, terrain) = sloped_ground();
@@ -563,7 +612,7 @@ fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photo
 
 #[test]
 fn the_roads_panel_sets_what_stands_beside_the_next_road() {
-    use axcenity_procedural::road_props::{Barrier, Lights, Sides};
+    use axcenity_procedural::road_props::{Barrier, Ends, Lights, Sides};
     let (mut app, _terrain) = sloped_ground();
     app.toggle_road_tool(PathPreset::Road);
     let own = super::road_panel::RoadOptions::of(PathPreset::Road);
@@ -573,6 +622,7 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
     // Picked in the panel: a guardrail on the left, lights taking turns.
     app.road_options.barrier = Barrier::Guardrail;
     app.road_options.barrier_sides = Sides::Left;
+    app.road_options.barrier_ends = Ends::ExtruderHead;
     app.road_options.lights = Lights::Arm;
     app.road_options.light_sides = Sides::Staggered;
     app.road_options.light_spacing = 60.0;
@@ -589,6 +639,7 @@ fn the_roads_panel_sets_what_stands_beside_the_next_road() {
     };
     assert_eq!(item("Barrier"), "Guardrail");
     assert_eq!(item("BarrierSides"), "Left");
+    assert_eq!(item("BarrierEnds"), "ExtruderHead");
     assert_eq!(item("StreetLights"), "Arm");
     assert_eq!(item("StreetLightSides"), "Staggered");
     let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();

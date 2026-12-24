@@ -611,7 +611,7 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let depth = max(top - (world.y - tuft.root.y), 0.0);
     let light = grass_cover_light(depth, tuft_fill(tuft.packed));
     out.rise = light.x;
-    out.foliage = vec2<f32>(light.y, -1.0);
+    out.foliage = vec4<f32>(light.y, -1.0, -1.0, -1.0);
     return out;
 }
 

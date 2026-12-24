@@ -51,6 +51,7 @@ struct Maps {
     aging: vec4<f32>,
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
+    // then how retroreflective it is (lighting.wgsl's `retroreflection`),
     // then unused.
     levels: vec4<f32>,
 }
@@ -108,10 +109,42 @@ const NO_FOLIAGE: vec4<f32> = vec4<f32>(1.0, -1.0, 1.0, -1.0);
 // table (`corner_ledge`). Must match `LEDGES` in renderer/foliage.rs.
 const LEDGE_CORNERS: u32 = 4294967293u;
 
+// `skin.y` of an item at rest whose corners' lowness (where water gathers,
+// `corner_lows`) is in the table, a word a corner; and of one with both its
+// ledge widths and its lowness, two words a corner, the ledge's first. Must
+// match `LOWS` and `LEDGES_AND_LOWS` in renderer/foliage.rs.
+const LOW_CORNERS: u32 = 4294967292u;
+const LEDGE_LOW_CORNERS: u32 = 4294967291u;
+
 // Whether an instance's `skin` has it at rest: not posed (0), or at rest
 // with its corners' data in the table.
 fn at_rest(skin: vec2<u32>) -> bool {
-    return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS;
+    return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS
+        || skin.y == LOW_CORNERS || skin.y == LEDGE_LOW_CORNERS;
+}
+
+// Whether an instance's corners have their ledge widths in the table.
+fn has_ledges(skin: vec2<u32>) -> bool {
+    return skin.y == LEDGE_CORNERS || skin.y == LEDGE_LOW_CORNERS;
+}
+
+// Corner `index`'s ledge word, for an instance that `has_ledges`.
+fn ledge_word(index: u32, skin: vec2<u32>) -> u32 {
+    return foliage_corners[skin.x + index * select(1u, 2u, skin.y == LEDGE_LOW_CORNERS)];
+}
+
+// Where water gathers at corner `index` (renderer/foliage.rs's
+// `lowness_words`, from a road's own marks): how low it lies (x: 0 on the
+// crown to 1 at a curb's foot or round a manhole) and how worn by wheels
+// it is (y), or below 0 for an item without the data.
+fn corner_lows(index: u32, skin: vec2<u32>) -> vec2<f32> {
+    if skin.y == LOW_CORNERS {
+        return unpack4x8unorm(foliage_corners[skin.x + index]).xy;
+    }
+    if skin.y == LEDGE_LOW_CORNERS {
+        return unpack4x8unorm(foliage_corners[skin.x + index * 2u + 1u]).xy;
+    }
+    return vec2<f32>(-1.0);
 }
 
 // How near straight up an item's own up has to be for its ledges to be the
@@ -127,10 +160,10 @@ const UPRIGHT: f32 = 0.97;
 // 1, the top code as wide as can be.
 const LEDGE_OCTAVES: f32 = 20.0;
 fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
-    if skin.y != LEDGE_CORNERS {
+    if !has_ledges(skin) {
         return vec4<f32>(65504.0, 65504.0, 0.0, 0.0);
     }
-    let word = foliage_corners[skin.x + index];
+    let word = ledge_word(index, skin);
     let codes = vec2<f32>(f32(word & 255u), f32((word >> 8u) & 255u));
     let wide = select(exp2(codes / 254.0 * LEDGE_OCTAVES - LEDGE_OCTAVES * 0.5),
         vec2<f32>(65504.0), codes > vec2<f32>(254.5));
@@ -144,10 +177,10 @@ fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
 // rounded over (or an item without the data).
 const LEDGE_INWARD_MOST: f32 = 0.3;
 fn corner_inward(index: u32, skin: vec2<u32>) -> f32 {
-    if skin.y != LEDGE_CORNERS {
+    if !has_ledges(skin) {
         return -1.0;
     }
-    let code = foliage_corners[skin.x + index] >> 28u;
+    let code = ledge_word(index, skin) >> 28u;
     return select(f32(code) / 14.0 * LEDGE_INWARD_MOST, -1.0, code == 15u);
 }
 
@@ -347,8 +380,10 @@ struct VertexOut {
     // lets light through as cloth does, not as a leaf.
     @location(12) @interpolate(flat) hangs: f32,
     // A plant's baked data (`corner_foliage`): how open it is to the sky,
-    // and its shade mask (below 0 for an item without the data).
-    @location(13) foliage: vec2<f32>,
+    // and its shade mask (below 0 for an item without the data); and where
+    // water gathers on a road (zw, `corner_lows`: how low, how worn; below
+    // 0 without the data).
+    @location(13) foliage: vec4<f32>,
     // How high the top of the snow lying on the item stands over this
     // point, in units (`item_vertex`): its slab's side is `rise` of it (x).
     // And how its top leans out where it's rounded over its ledge's edge
@@ -418,7 +453,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // tilted item's ledges don't lie up, so its corners keep the item's
         // own limit.
         let upright = normalize(instance.model_1.xyz).y > UPRIGHT;
-        let off_ledges = instance.skin.y == LEDGE_CORNERS && upright && on.x > 65000.0;
+        let off_ledges = has_ledges(instance.skin) && upright && on.x > 65000.0;
         let room = min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow);
         out.rise = select(min(snow_cap(world_position.xyz, facing.y), room), 0.0, off_ledges);
         // How high the slab's top stands here, as a level corner here
@@ -472,7 +507,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         fallen_leaf(foliage.w));
     out.world_position = world_position.xyz;
     out.normal = world_normal;
-    out.foliage = foliage.xw;
+    out.foliage = vec4<f32>(foliage.xw, corner_lows(vertex.index, instance.skin));
     out.base_color = instance.base_color;
     out.emissive = instance.emissive_fade.xyz;
     out.fade = instance.emissive_fade.w;
@@ -1460,6 +1495,8 @@ fn lit_pixel(
     footprint: SkinFootprint,
     see_through: bool,
 ) -> vec4<f32> {
+    // Where a road says water gathers on it, for the weather below.
+    weather_lows = in.foliage.zw;
     let metalness = clamp(shaded.metalness, 0.0, 1.0);
     // Perfectly smooth surfaces make the highlight infinitely small, so keep a minimum.
     let roughness = clamp(shaded.roughness, 0.04, 1.0);
@@ -1527,6 +1564,9 @@ fn lit_pixel(
         }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
+        // How brightly it shines back at lamps by the eye
+        // (`retroreflection_uniform`).
+        retroreflection = maps.levels.y;
         // A tree's bark greys where its mask says it's weathered.
         var base_color = shaded.base_color;
         if foliage {
@@ -2099,6 +2139,7 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
         discard;
     }
     // As the weather leaves it: wet, it's smoother, and rain rings it.
+    weather_lows = in.foliage.zw;
     let weather = weathered_prepass(in.world_position, normalize(in.normal) * facing,
         shaded.roughness);
     var normal = prepass_normal(weather.normal);

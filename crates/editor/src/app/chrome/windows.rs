@@ -535,14 +535,18 @@ impl EditorApp {
         // A count typed for a copy array (x5, /5) takes digits, Enter and
         // Escape straight after a copy is moved.
         let array_typing = !typing && !playing && scene && self.copy_array_keys(ctx);
-        let pulling = self.pull_tool.is_some()
+        // A drag under way takes a typed number (`viewport/exact.rs`).
+        let dragging = self.viewport.is_dragging();
+        let pulling = dragging
+            || self.pull_tool.is_some()
             || self.face_tool.is_some()
             || self.guide_tool.is_some()
             || self.road_tool.is_some()
             || self.viewport.sketch.drawing()
             || self.viewport.sketch.arrow_busy()
             || array_typing;
-        let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
+        let pull_typing = (dragging && !self.viewport.exact.typed.is_empty())
+            || (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
             || (self.face_tool.is_some() && self.viewport.face_tool.typing())
             || (self.guide_tool.is_some() && self.viewport.guide_tool.typing())
             // The Draw Road tool's Enter finishes and Backspace takes a

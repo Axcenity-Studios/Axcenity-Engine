@@ -97,6 +97,7 @@ impl EditorApp {
         };
         let levels = self.levels_of(plan);
         let mut pick_level = None;
+        let mut print = false;
         ui.horizontal_wrapped(|ui| {
             if levels.len() > 1 {
                 for &(level, ref name) in &levels {
@@ -118,7 +119,17 @@ impl EditorApp {
             {
                 set_settings(ui.ctx(), shown);
             }
+            if ui
+                .button(theme::with_icon(icons::PRINTER, "Print…"))
+                .tip("Lay every level out on paper at a drawing scale, with a title block, north arrow and the door and window schedule, and save it as PDF or SVG.")
+                .clicked()
+            {
+                print = true;
+            }
         });
+        if print {
+            self.open_print_window(ui.ctx());
+        }
         let width = if docked {
             ui.available_width()
         } else {

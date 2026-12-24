@@ -126,7 +126,17 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface", "Curbs", "Sidewalks", "CenterLine"]);
+    assert_eq!(
+        names,
+        [
+            "Surface",
+            "Curbs",
+            "Sidewalks",
+            "SidewalksPale",
+            "SidewalksDeep",
+            "CenterLine"
+        ]
+    );
     let pieces = made(&world, path);
     let piece = |name: &str| pieces.iter().find(|(n, _)| n == name).unwrap().1;
 
@@ -190,6 +200,18 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     set(&mut world, path, "EdgeLines", Value::Bool(true));
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let lines = crate::roads::painted_lines(&settings);
+    // Each lane's middle lies halfway between the lines either side of it.
+    let (middles, lane_width) = crate::roads::lane_middles(&settings);
+    assert_eq!(middles.len(), 4);
+    let mut offsets: Vec<f64> = lines.iter().map(|l| l.0).collect();
+    offsets.sort_by(f64::total_cmp);
+    let mut middles_sorted = middles.clone();
+    middles_sorted.sort_by(f32::total_cmp);
+    for (k, middle) in middles_sorted.iter().enumerate() {
+        let between = (offsets[k] + offsets[k + 1]) / 2.0;
+        assert!((f64::from(*middle) - between).abs() < 1e-3, "{middle} vs {between}");
+    }
+    assert!((f64::from(lane_width) - (offsets[1] - offsets[0])).abs() < 1e-3);
     // The middle, one between the two lanes each side, an edge each side.
     assert_eq!(lines.len(), 5);
     assert_eq!(
@@ -205,25 +227,35 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let pieces = made(&world, path);
-    let middle = pieces.iter().find(|(n, _)| n == "CenterLine").unwrap().1;
-    let mesh = world
-        .get(middle)
-        .unwrap()
-        .property("MeshId")
-        .and_then(Value::as_str)
-        .unwrap()
-        .to_owned();
-    let model = assets.model_blocking(&mesh).unwrap();
     // 200 units of 8.6 dashes 25.7 apart: 6 dashes, told apart by the
-    // gaps between their corners along the road.
-    let mut xs: Vec<f32> = model
-        .primitives
+    // gaps between their corners along the road. The road is cut into
+    // stretches, so it's all of them, each model placed where its part is
+    // and sized as it is.
+    let mut xs: Vec<f32> = pieces
         .iter()
-        .flat_map(|p| p.positions.iter().map(|c| c[0]))
+        .filter(|(n, _)| n == "CenterLine")
+        .flat_map(|&(_, id)| {
+            let mesh = world
+                .get(id)
+                .unwrap()
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned();
+            let model = assets.model_blocking(&mesh).unwrap();
+            // (A model's corners are fitted to a unit box round its middle.)
+            let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+            model
+                .primitives
+                .iter()
+                .flat_map(|p| p.positions.iter().map(|c| c[0]))
+                .map(|x| center.x + x * size.x)
+                .collect::<Vec<_>>()
+        })
         .collect();
     xs.sort_by(f32::total_cmp);
-    // (In the model's own frame, whatever its scale: gaps are a tenth of
-    // the run, dashes and the joins in them far less.)
+    // (Gaps are a tenth of the run, dashes and the joins in them far
+    // less.)
     let run = xs.last().unwrap() - xs[0];
     let dashes = 1 + xs.windows(2).filter(|w| w[1] - w[0] > run / 10.0).count();
     assert_eq!(dashes, 6, "{xs:?}");
@@ -374,6 +406,26 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
         .count();
     let in_gutters = worn.len() - on_asphalt;
     assert!(on_asphalt >= 2 && in_gutters >= 10, "{worn:?}");
+    // Every lane's wheel paths worn down it, each at its lane's middle.
+    let settings = PathSettings::of(world.get(street_path).unwrap()).unwrap();
+    let (lanes, _) = crate::roads::lane_middles(&settings);
+    let ruts: Vec<&(WearDecal, Vec3)> = worn
+        .iter()
+        .filter(|(d, _)| *d == WearDecal::WheelRuts)
+        .collect();
+    assert!(ruts.len() >= 4, "{ruts:?}");
+    for (_, at) in &ruts {
+        assert!(
+            lanes.iter().any(|middle| (at.z - middle).abs() < 0.01),
+            "{at} off every lane's middle {lanes:?}"
+        );
+    }
+    for middle in &lanes {
+        assert!(
+            ruts.iter().any(|(_, at)| (at.z - middle).abs() < 0.01),
+            "lane at {middle} has no worn stretch"
+        );
+    }
     // All on the road, within its curbs.
     assert!(
         worn.iter()
@@ -412,6 +464,105 @@ fn preset_road(world: &mut World, preset: crate::paths::PathPreset) -> InstanceI
         set(world, path, name, value);
     }
     path
+}
+
+#[test]
+fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-300.0, 0.0, 0.0), (300.0, 0.0, 0.0)]);
+    for (name, value) in PathPreset::Street.properties() {
+        set(&mut world, path, name, value);
+    }
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    // Two, each in the middle of a lane, one each side, at about a
+    // quarter and three quarters along.
+    let usable = f64::from(settings.width) / 2.0 - f64::from(crate::paths::GUTTER);
+    let across = (usable / 2.0) as f32;
+    let places = crate::manholes::places(
+        &settings,
+        &[
+            glam::DVec3::new(-300.0, 0.0, 0.0),
+            glam::DVec3::new(300.0, 0.0, 0.0),
+        ],
+        false,
+        &crate::junctions::Cuts::default(),
+        &[],
+    );
+    assert_eq!(places.len(), 2, "{places:?}");
+    // Long roads come in stretches, so the covers may be in several parts.
+    let covers: Vec<_> = made(&world, path)
+        .into_iter()
+        .filter(|(name, _)| name == "Manholes")
+        .map(|(_, id)| id)
+        .collect();
+    assert!(!covers.is_empty(), "manhole covers");
+    // Worn tops and the tar round them are their own looks.
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    for look in ["ManholeTops", "ManholeSeams"] {
+        assert!(names.iter().any(|n| n == look), "{look} in {names:?}");
+    }
+    let mut corners: Vec<Vec3> = Vec::new();
+    for &covers in &covers {
+        let part = world.get(covers).unwrap();
+        assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+        let mesh = part.property("MeshId").and_then(Value::as_str).unwrap();
+        let model = assets.model_blocking(mesh).unwrap();
+        let (at, size) = (
+            vector(&world, covers, "Position"),
+            vector(&world, covers, "Size"),
+        );
+        corners.extend(
+            model.primitives[0]
+                .positions
+                .iter()
+                .map(|&p| Vec3::from(p) * size + at),
+        );
+    }
+    let top = crate::paths::SURFACE_RISE;
+    for (along, side) in [(-150.0f32, 1.0f32), (150.0, -1.0)] {
+        let mine: Vec<&Vec3> = corners
+            .iter()
+            .filter(|p| (p.x - along).abs() < 2.0)
+            .collect();
+        assert!(!mine.is_empty(), "{along}");
+        // Round its middle, 850 mm across at most, right of the line
+        // (+Z going +X) on the first.
+        let middle_z = side * across;
+        assert!(
+            mine.iter()
+                .all(|p| ((p.x - along).powi(2) + (p.z - middle_z).powi(2)).sqrt() < 1.22),
+            "{along}"
+        );
+        // Flush with the road: proud by a few millimetres, its frame
+        // sunk into it below.
+        let highest = mine.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        assert!(highest > top && highest < top + 0.03, "{highest}");
+    }
+
+    // A country road (no curbs), or a street with Manholes off, has none.
+    for (name, value) in PathPreset::Road.properties() {
+        set(&mut world, path, name, value);
+    }
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        made(&world, path)
+            .iter()
+            .all(|(name, _)| name != "Manholes")
+    );
+    for (name, value) in PathPreset::Street.properties() {
+        set(&mut world, path, name, value);
+    }
+    set(&mut world, path, "Manholes", Value::Bool(false));
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        made(&world, path)
+            .iter()
+            .all(|(name, _)| name != "Manholes")
+    );
 }
 
 #[test]
@@ -477,7 +628,16 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
     };
     let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
     // Unpainted, with curbs and sidewalks.
-    assert_eq!(names, ["Surface", "Curbs", "Sidewalks"]);
+    assert_eq!(
+        names,
+        [
+            "Surface",
+            "Curbs",
+            "Sidewalks",
+            "SidewalksPale",
+            "SidewalksDeep"
+        ]
+    );
     assert_eq!(
         material(&world, cobbles, "Surface"),
         Material::Granite.model_material_name()
@@ -562,4 +722,223 @@ fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
         "{} board ends for {boards} boards",
         ends.len()
     );
+}
+
+#[test]
+fn a_long_road_is_cut_into_stretches_that_together_make_it() {
+    use crate::roads::{CHUNK, chunks, outlines};
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-200.0, 5.0, 0.0), (200.0, 5.0, 0.0)]);
+    street(&mut world, path);
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let surfaces: Vec<_> = pieces.iter().filter(|(n, _)| n == "Surface").collect();
+    // 400 units: six stretches of 66.7, each a part of the same name.
+    assert_eq!(surfaces.len(), 6, "{pieces:?}");
+    let mut reach = Vec::new();
+    for &(_, id) in &surfaces {
+        let (center, size) = (vector(&world, *id, "Position"), vector(&world, *id, "Size"));
+        assert!(
+            size.x <= 2.0 * CHUNK as f32 && size.x >= CHUNK as f32 * 0.9,
+            "{size}"
+        );
+        reach.push((center.x - size.x / 2.0, center.x + size.x / 2.0));
+    }
+    reach.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // End to end with no gap.
+    assert!((reach[0].0 + 200.0).abs() < 0.5 && (reach[5].1 - 200.0).abs() < 0.5);
+    for pair in reach.windows(2) {
+        assert!(pair[1].0 <= pair[0].1 + 0.01, "{reach:?}");
+    }
+    // Cut by hand: every triangle and collision piece lands in one.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let line: Vec<glam::DVec3> = [-200.0, 200.0]
+        .map(|x| glam::DVec3::new(x, 5.0, 0.0))
+        .to_vec();
+    let (_, outline, _) = outlines(&settings).swap_remove(0);
+    let how = axcenity_mesh_edit::profile::Sweep::default();
+    let body = axcenity_mesh_edit::profile::sweep(&outline, &line, &how).unwrap();
+    let whole = crate::roads::Piece {
+        name: "Surface",
+        body: body.clone(),
+        material: axcenity_core::Material::Concrete,
+        color: axcenity_core::Color3::new(0.3, 0.3, 0.3),
+        variant: String::new(),
+        collides: true,
+        shadow: true,
+        retroreflection: 0.0,
+    };
+    let cut = chunks(whole, &line);
+    assert_eq!(cut.len(), 6);
+    // Every stretch collides, its piece of the solid cut to it.
+    let solids: Vec<usize> = cut.iter().map(|p| p.body.pieces.len()).collect();
+    assert!(solids.iter().all(|&n| n == 1), "{solids:?}");
+    let triangles: usize = cut.iter().map(|p| p.body.indices.len()).sum();
+    let collision: usize = cut.iter().map(|p| p.body.pieces.len()).sum();
+    // Cut where they cross a stretch's end, so at least as many.
+    assert!(triangles >= body.indices.len(), "{triangles}");
+    assert!(collision >= body.pieces.len(), "{collision}");
+    // And the same area of surface seen from above.
+    let area = |body: &axcenity_mesh_edit::profile::Body| -> f64 {
+        body.indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                    let p = body.positions[i as usize];
+                    glam::DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                });
+                (b - a).cross(c - a).length() / 2.0
+            })
+            .sum()
+    };
+    let cut_area: f64 = cut.iter().map(|p| area(&p.body)).sum();
+    assert!(
+        (cut_area - area(&body)).abs() < 1e-3 * area(&body),
+        "{cut_area}"
+    );
+    // A short road stays whole.
+    let short = [line[0], glam::DVec3::new(-200.0 + CHUNK * 1.9, 5.0, 0.0)];
+    let piece = crate::roads::Piece {
+        body: body.clone(),
+        ..cut.into_iter().next().unwrap()
+    };
+    assert_eq!(chunks(piece, &short).len(), 1);
+}
+
+#[test]
+fn a_curb_and_its_gutter_pan_are_street_sized_and_the_same_on_roads_and_corners() {
+    use axcenity_core::units::METRES_PER_UNIT;
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(workspace)).unwrap();
+    set(&mut world, path, "Curbs", Value::Bool(true));
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let gutter = f64::from(crate::paths::GUTTER);
+    let curb = crate::roads::curb_profile(&settings, 0.0, gutter);
+    let metres = |units: f64| units * METRES_PER_UNIT;
+    // The pan: 300 to 450 mm across, its lip flush with the surface and
+    // falling to the curb face, about 1 in 12.
+    let lip = curb[6];
+    let foot = curb[5];
+    assert!((0.3..=0.46).contains(&metres(foot.x - lip.x)), "{curb:?}");
+    assert!((lip.y - f64::from(SURFACE_RISE)).abs() < 1e-9, "{curb:?}");
+    let fall = (lip.y - foot.y) / (foot.x - lip.x);
+    assert!((0.06..=0.1).contains(&fall), "{fall}");
+    // The curb: about 150 mm above the pan's lip, and about 150 mm across.
+    let top = curb.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((0.13..=0.18).contains(&metres(top - lip.y)), "{top}");
+    assert!((0.13..=0.18).contains(&metres(curb[1].x)), "{curb:?}");
+    // Apply keeps the ground under the pan all the way to its foot,
+    // deeper than the surface stands over the line.
+    let half = f64::from(settings.width) / 2.0;
+    for step in 0..=20 {
+        let away = half - gutter + gutter * f64::from(step) / 20.0;
+        let pan = lip.y - fall * (away - (half - gutter));
+        let ground = f64::from(settings.ground_offset(away as f32 - 1e-4));
+        assert!(ground < pan - 0.01, "{away}: ground {ground}, pan {pan}");
+    }
+    // A road's own edge is the same outline moved out to its face.
+    let edge = crate::roads::outlines(&settings)
+        .into_iter()
+        .find(|(name, _, _)| *name == "Curbs")
+        .unwrap()
+        .1;
+    let moved: Vec<_> = curb.iter().map(|p| *p + glam::DVec2::X * half).collect();
+    assert_eq!(edge.len(), moved.len());
+    for (a, b) in edge.iter().zip(&moved) {
+        assert!(a.distance(*b) < 1e-9, "{edge:?} {moved:?}");
+    }
+}
+
+#[test]
+fn a_streets_surface_and_curbs_mark_where_water_gathers_lowest_at_the_curb() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)]);
+    street(&mut world, path);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // Every corner of the surface and curbs, in world units, with its marks.
+    let mut marked = Vec::new();
+    for (name, id) in made(&world, path) {
+        let mesh = world
+            .get(id)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+        for primitive in &model.primitives {
+            let marks = matches!(name.as_str(), "Surface" | "Curbs");
+            assert_eq!(primitive.material.lowness_data, marks, "{name}");
+            if !marks {
+                assert!(primitive.colors.is_empty(), "{name}");
+                continue;
+            }
+            assert_eq!(primitive.colors.len(), primitive.positions.len(), "{name}");
+            for (p, c) in primitive.positions.iter().zip(&primitive.colors) {
+                let at = center + Vec3::from(*p) * size;
+                marked.push((name.clone(), at, *c));
+            }
+        }
+    }
+    let rise = crate::paths::SURFACE_RISE;
+    let near = |name: &str, z: f32, top: bool| {
+        marked
+            .iter()
+            .filter(|(n, at, _)| {
+                n == name && (at.z.abs() - z).abs() < 0.2 && (at.y > rise - 0.15) == top
+            })
+            .map(|(_, _, c)| *c)
+            .collect::<Vec<_>>()
+    };
+    // Dry on the crown, a little low in the wheel paths (1.9 out: a 8.7
+    // lane's middle less 0.85 m), lowest at the curb's foot, and its top dry.
+    let crown = near("Surface", 0.0, true);
+    assert!(
+        !crown.is_empty() && crown.iter().all(|c| c[0] < 0.05),
+        "{crown:?}"
+    );
+    let wheels = near("Surface", 1.92, true);
+    assert!(
+        !wheels.is_empty()
+            && wheels
+                .iter()
+                .all(|c| c[1] > 0.8 && (c[0] - 0.3).abs() < 0.06),
+        "{wheels:?}"
+    );
+    let lip = near("Curbs", 8.7, true);
+    assert!(
+        !lip.is_empty() && lip.iter().all(|c| (c[0] - 0.15).abs() < 0.05),
+        "{lip:?}"
+    );
+    let foot: Vec<_> = marked
+        .iter()
+        .filter(|(n, at, _)| n == "Curbs" && (at.z.abs() - 10.0).abs() < 0.05 && at.y < rise)
+        .map(|(_, _, c)| *c)
+        .collect();
+    assert!(
+        !foot.is_empty() && foot.iter().all(|c| c[0] > 0.95),
+        "{foot:?}"
+    );
+    let curb_top: Vec<_> = marked
+        .iter()
+        .filter(|(n, at, _)| n == "Curbs" && at.y > rise + 0.2)
+        .map(|(_, _, c)| *c)
+        .collect();
+    assert!(
+        !curb_top.is_empty() && curb_top.iter().all(|c| c[0] == 0.0),
+        "{curb_top:?}"
+    );
+    // Without curbs, the edges are where it's lowest.
+    let mut plain = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    plain.curbs = false;
+    let (edge, _) = crate::roads::lowness(&plain, 10.0, 0.0);
+    assert!((edge - 0.5).abs() < 1e-6, "{edge}");
 }

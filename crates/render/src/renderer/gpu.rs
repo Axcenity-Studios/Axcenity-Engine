@@ -1157,13 +1157,27 @@ pub(super) fn upload_custom_mesh_with(
     if let Some((foliage, counted)) = super::foliage::upload(device, bytes, source) {
         mesh.foliage = Some(foliage);
         mesh._foliage_bytes = Some(counted);
-    } else if with_skirt {
-        add_ledges(
-            device,
-            bytes,
-            &mut mesh,
-            &super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size())),
-        );
+    } else {
+        let ledges = if with_skirt {
+            super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size()))
+        } else {
+            Vec::new()
+        };
+        // Where water gathers on it (a road's gutters) goes in beside them.
+        match super::foliage::lowness_words(source) {
+            Some(lows) if ledges.len() == lows.len() => {
+                let both = super::foliage::interleave(&ledges, &lows);
+                add_corner_words(
+                    device,
+                    bytes,
+                    &mut mesh,
+                    &both,
+                    super::foliage::LEDGES_AND_LOWS,
+                );
+            }
+            Some(lows) => add_corner_words(device, bytes, &mut mesh, &lows, super::foliage::LOWS),
+            None => add_ledges(device, bytes, &mut mesh, &ledges),
+        }
     }
     Some(mesh)
 }
@@ -1175,6 +1189,19 @@ pub(super) fn add_ledges(
     bytes: &GpuBytes,
     mesh: &mut GpuMesh,
     words: &[u32],
+) {
+    add_corner_words(device, bytes, mesh, words, super::foliage::LEDGES);
+}
+
+/// Gives `mesh` its corners' words other than foliage (`mark` says what
+/// they are: `foliage::LEDGES`, `LOWS` or `LEDGES_AND_LOWS`), unless there
+/// are none or it already has foliage data or such words.
+fn add_corner_words(
+    device: &wgpu::Device,
+    bytes: &GpuBytes,
+    mesh: &mut GpuMesh,
+    words: &[u32],
+    mark: u32,
 ) {
     use wgpu::util::DeviceExt;
     if words.is_empty() || mesh.foliage.is_some() || mesh.ledges.is_some() {
@@ -1188,6 +1215,7 @@ pub(super) fn add_ledges(
     });
     mesh._ledge_bytes = Some(bytes.count(buffer.size()));
     mesh.ledges = Some(buffer);
+    mesh.ledges_mark = mark;
 }
 
 /// Brings `mesh` up to date with a new [`MeshSource::version`] of the same
@@ -1330,6 +1358,7 @@ pub(super) fn upload_buffers(
         foliage: None,
         _foliage_bytes: None,
         ledges: None,
+        ledges_mark: super::foliage::LEDGES,
         _ledge_bytes: None,
         clusters: None,
     }

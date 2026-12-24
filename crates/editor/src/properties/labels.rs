@@ -232,6 +232,9 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Height", tr_key("Height")),
                     ("Sill", tr_key("Above floor")),
                     ("Offset", tr_key("Along the wall")),
+                    ("Top", tr_key("Top shape")),
+                    ("TopRise", tr_key("Arch rise")),
+                    ("ShapePoints", tr_key("Shape points")),
                 ],
             ),
             (
@@ -447,6 +450,16 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanGutter,
+        sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::PlanDownspout,
+        sections: &[(tr_key("Downspout"), &[("Point", tr_key("Under the gutter at"))])],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanBeam,
         sections: &[
             (
@@ -507,6 +520,29 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanUnderlay,
+        sections: &[
+            (
+                tr_key("Drawing"),
+                &[
+                    ("File", tr_key("Drawing file")),
+                    ("Opacity", tr_key("Opacity")),
+                    ("HiddenLayers", tr_key("Hidden layers")),
+                    ("Snap", tr_key("Walls snap to it")),
+                ],
+            ),
+            (
+                tr_key("Placement"),
+                &[
+                    ("Offset", tr_key("Origin at")),
+                    ("Rotation", tr_key("Turned")),
+                    ("Scale", tr_key("Units per drawing unit")),
+                ],
+            ),
+        ],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (
@@ -521,6 +557,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
+                    ("GutterLayout", tr_key("Gutter layout")),
                     ("SplashBlocks", tr_key("Splash blocks")),
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
@@ -696,6 +733,148 @@ pub const LAYOUTS: &[Layout] = &[
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
             ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    // A road sign (traffic control): what it shows, then what holds it.
+    Layout {
+        class: ClassName::RoadSign,
+        sections: &[
+            (
+                tr_key("Sign"),
+                &[
+                    ("Sign", tr_key("Sign")),
+                    ("Text", tr_key("Text")),
+                    ("CrossStreet", tr_key("Cross street")),
+                    ("Direction", tr_key("Points")),
+                    ("Plaque", tr_key("Plaque")),
+                    ("PlaqueText", tr_key("Plaque text")),
+                    ("Fluorescent", tr_key("Fluorescent yellow-green")),
+                ],
+            ),
+            (
+                tr_key("Post"),
+                &[
+                    ("Post", tr_key("Post")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Size", tr_key("Size"))],
+            ),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A traffic signal: what holds its heads, then how it runs, then its
+    // look.
+    Layout {
+        class: ClassName::TrafficSignal,
+        sections: &[
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Reach", tr_key("Reach")),
+                    ("Heads", tr_key("Heads over the road")),
+                    ("TurnHead", tr_key("Left turn head")),
+                    ("PoleHead", tr_key("Head on the pole")),
+                    ("Clearance", tr_key("Clearance")),
+                ],
+            ),
+            (
+                tr_key("Timing"),
+                &[
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                    ("GreenTime", tr_key("Green seconds")),
+                    ("YellowTime", tr_key("Yellow seconds")),
+                    ("RedTime", tr_key("Red seconds")),
+                    ("Offset", tr_key("Offset seconds")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    ("Backplates", tr_key("Backplates")),
+                    ("HousingColor", tr_key("Housing color")),
+                    ("PreemptionDetector", tr_key("Emergency vehicle detector")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A pedestrian signal: what it follows, then what holds it.
+    Layout {
+        class: ClassName::PedestrianSignal,
+        sections: &[
+            (
+                tr_key("Timing"),
+                &[
+                    ("Signal", tr_key("Follows signal")),
+                    ("WalkTime", tr_key("Walk seconds")),
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                ],
+            ),
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Countdown", tr_key("Countdown")),
+                    ("Button", tr_key("Push button")),
+                    ("ButtonArrow", tr_key("Button arrow points")),
+                    ("HousingColor", tr_key("Housing color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A signal cabinet: which one, what stands beside it, its finish.
+    Layout {
+        class: ClassName::SignalCabinet,
+        sections: &[
+            (
+                tr_key("Cabinet"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("BatteryBackup", tr_key("Battery backup")),
+                    ("ServiceMeter", tr_key("Service meter")),
+                    ("Painted", tr_key("Painted")),
+                    ("PaintColor", tr_key("Paint color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A work zone device: which one, its lights, its stripes.
+    Layout {
+        class: ClassName::WorkZoneDevice,
+        sections: &[
+            (
+                tr_key("Device"),
+                &[
+                    ("Device", tr_key("Device")),
+                    ("WarningLight", tr_key("Warning light")),
+                    ("PassSide", tr_key("Traffic passes on")),
+                    ("RoadClosed", tr_key("ROAD CLOSED sign")),
+                    ("ArrowMode", tr_key("Arrow board shows")),
+                    ("Sign", tr_key("Sign")),
+                    ("Message", tr_key("Message")),
+                    ("SecondMessage", tr_key("Second message")),
+                    ("SpeedLimit", tr_key("Speed limit")),
+                    ("ShownSpeed", tr_key("Speed shown")),
+                    ("LimitSign", tr_key("SPEED LIMIT sign")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Reflectivity", tr_key("Reflects headlights")),
+            ("CanCollide", tr_key("Can collide")),
         ],
     },
     Layout {

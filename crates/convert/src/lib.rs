@@ -15,6 +15,7 @@
 //! here (engineering toolkit M10, `docs/editor/import.md`). 2D drawings
 //! to trace over, such as a DXF floor plan, are an [`Underlay`] instead.
 
+pub mod dxf;
 mod element;
 mod glb;
 mod textures;
@@ -24,7 +25,9 @@ pub mod usd;
 use std::path::Path;
 
 pub use element::{ElementInfo, PropertySet};
-pub use underlay::{Drawing, DrawingLayer, Polyline, Underlay, underlays};
+pub use underlay::{
+    Drawing, DrawingLayer, Polyline, Underlay, read_underlay, underlay_for, underlays,
+};
 
 /// One file format converted to a `.glb` on import.
 ///
@@ -108,6 +111,10 @@ pub enum ConvertError {
     NoMeshes,
     #[error("it isn't a valid {0} file: the file is damaged")]
     Damaged(&'static str),
+    #[error("the {0} file is bigger than {1} MB")]
+    TooBig(&'static str, u64),
+    #[error("it has no lines to trace")]
+    NoLines,
 }
 
 /// Converts the file at `path` into a `.glb`, by its extension.
@@ -157,6 +164,12 @@ mod tests {
             convert(Path::new("house.ifc")),
             Err(ConvertError::NotConverted)
         ));
-        assert!(underlays().is_empty(), "no drawing format yet");
+        let drawings: Vec<&str> = underlays().iter().map(|u| u.name()).collect();
+        assert_eq!(drawings, ["DXF"]);
+        assert_eq!(
+            underlay_for(Path::new("Plans/Ground Floor.DXF")).map(|u| u.name()),
+            Some("DXF")
+        );
+        assert!(underlay_for(Path::new("plan.dwg")).is_none());
     }
 }

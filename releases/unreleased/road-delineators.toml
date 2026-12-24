@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Edge posts and snow poles along roads"
+details = "Roads can have posts marking their edges where there's no barrier: white or yellow flexible posts on a black rubber base, with three reflective bands near the top, or tall orange snow poles that show where the road is under snow. They stand about 50 m apart on the straight and closer on curves, as highway rules space them, so a bend shows ahead. Pick them in the Roads panel's Edge posts row, or set Delineators in a script."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -18,6 +18,11 @@ use glam::{DVec2, DVec3};
 
 use super::*;
 
+// Shaped tops: arches and circles.
+pub(crate) mod shaped;
+pub use shaped::OpeningTop;
+pub mod free_shape;
+
 /// Units thick: a door leaf.
 const LEAF: f32 = 0.2;
 /// Units wide: the frame round a glazed leaf's glass (its stiles and top
@@ -484,8 +489,30 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
     let (glass_material, tint, see_through) = opening.glass.look();
     let glass = part(glass_material, tint, see_through);
-    let (from, to) = (hole.from, hole.to);
     let door = opening.kind == OpeningKind::Door;
+    // Shaped tops: an arched window or door is its usual self up to its
+    // spring line, the arch's head added at the end; a circle is one fixed
+    // light in a round frame.
+    let whole = hole;
+    let lights = |frame: f32, across: (f32, f32)| shaped::Lights {
+        sheet: shaped::Sheet {
+            origin: wall.start,
+            x: d,
+            out: n,
+        },
+        hole: whole,
+        frame,
+        across,
+        glass: &glass,
+        trim: &trim,
+        panes: if door { (1, 1) } else { opening.panes },
+    };
+    let Some(hole) = whole.below_arch() else {
+        let mut out = Vec::new();
+        lights(FRAME.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
+        return out;
+    };
+    let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
     // window's frame stands proud of both faces.
     let frame = if door { DOOR_JAMB } else { FRAME }.min((to - from) / 4.0);
@@ -517,19 +544,24 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         // Casing on both faces: a moulding swept up one side, over the
         // head and down the other, mitred at the corners.
         let mut swept = Vec::new();
-        if head + REVEAL + CASING <= wall.height {
+        // Over a shaped door, the casing runs round its arch.
+        let casing_top = whole.top.max(head + frame) - frame;
+        if casing_top + REVEAL + CASING <= wall.height {
             for (face, out_of) in [(thickness / 2.0, n), (-thickness / 2.0, -n)] {
                 let at = |along: f32, up: f32| {
                     let p = wall.start + d * along + n * face;
                     Vec3::new(p.x, up, p.y)
                 };
                 let (left, right) = (from + frame - REVEAL, to - frame + REVEAL);
-                let path = [
-                    at(left, hole.sill),
-                    at(left, head + REVEAL),
-                    at(right, head + REVEAL),
-                    at(right, hole.sill),
-                ];
+                let path = match shaped::casing_path(&whole, frame, (left, right), REVEAL) {
+                    Some(path) => path.into_iter().map(|p| at(p.x, p.y)).collect(),
+                    None => vec![
+                        at(left, hole.sill),
+                        at(left, head + REVEAL),
+                        at(right, head + REVEAL),
+                        at(right, hole.sill),
+                    ],
+                };
                 swept.extend(casing(&path, d, out_of, &trim));
             }
         }
@@ -752,6 +784,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             }
         }
         OpeningKind::Opening => {}
+    }
+    if whole.is_shaped() {
+        lights(frame, across).arch_head(&mut out);
     }
     out.truncate(MAX_BLOCKS);
     out

@@ -65,6 +65,7 @@ pub(crate) fn built_in(finish: WallFinish) -> Option<BuiltInMaterial> {
         } else {
             1.0
         },
+        tint: [1.0; 3],
     })
 }
 

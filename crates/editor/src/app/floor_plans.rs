@@ -187,6 +187,8 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
+            PlanAction::Gutter { plan, ray } => self.gutter_click(plan, ray),
+            PlanAction::Downspout { plan, from, to } => self.downspout_click(plan, from, to),
             PlanAction::AddSkylight { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Skylight");
                 let light = self.new_plan_item(
@@ -322,6 +324,34 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            // Shaped tops.
+            PlanAction::SetOpeningRise { opening, rise } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("TopRise"),
+                    format!("Set the arch rise of {name}"),
+                    vec![Edit::Property(
+                        "TopRise",
+                        Value::Number(f64::from(tidy(rise))),
+                    )],
+                );
+                self.generate_frame();
+            }
+            PlanAction::SetOpeningShape {
+                opening,
+                points,
+                what,
+            } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("ShapePoints"),
+                    format!("{what} {name}"),
+                    vec![Edit::Property("ShapePoints", Value::String(points))],
+                );
+                self.generate_frame();
+            }
             PlanAction::ResizeOpening {
                 opening,
                 offset,
@@ -348,7 +378,7 @@ impl EditorApp {
     }
 
     /// A new, unparented `class` named `name` with `properties`.
-    fn new_plan_item(
+    pub(super) fn new_plan_item(
         &mut self,
         class: ClassName,
         name: &str,
@@ -489,6 +519,9 @@ impl EditorApp {
             ("Offset", Value::Number(f64::from(tidy(offset)))),
         ];
         properties.extend(preset.properties());
+        // Your own preset, when one is picked for the tool.
+        let kind_of = super::plan_presets::SavedKind::of_opening(kind);
+        properties.extend(self.plan_presets.for_new(kind_of));
         let opening = self.new_plan_item(ClassName::PlanOpening, &name, properties);
         self.place_in_plan(plan, vec![opening], format!("Add {name}"));
         self.select_from_viewport(Some(opening));
@@ -539,6 +572,10 @@ impl EditorApp {
             ),
         ];
         stair_properties.extend(base);
+        stair_properties.extend(
+            self.plan_presets
+                .for_new(super::plan_presets::SavedKind::Stairs),
+        );
         let stair = self.new_plan_item(ClassName::PlanStair, &name, stair_properties);
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
         self.select_from_viewport(Some(stair));
@@ -888,6 +925,11 @@ impl EditorApp {
                     paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
+                // Sketches drawn on it stay sketches, in the Model: their
+                // cuts are in the baked parts now.
+                for sketch in axcenity_procedural::plan_sketches::sketches_on(&self.world, item) {
+                    let _ = self.world.set_parent(sketch, Some(model));
+                }
             }
         }
         model
@@ -1014,7 +1056,7 @@ impl EditorApp {
     }
 
     /// The ground floor's plan of the building `plan` is a level of.
-    fn building_of(&self, plan: InstanceId) -> InstanceId {
+    pub(super) fn building_of(&self, plan: InstanceId) -> InstanceId {
         let mut plan = plan;
         while let Some(below) = self
             .world
@@ -1105,7 +1147,7 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
     })
 }
 
-fn tidy(value: f32) -> f32 {
+pub(super) fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0 + 0.0
 }
 

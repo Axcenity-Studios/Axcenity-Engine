@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Road signs with real wording"
+details = "Insert a Road Sign and pick any of 33 signs from the US sign book: stop, yield, speed limits, turn bans, warning signs, orange work zone signs, street names, route shields and the railroad crossbuck. Type the speed, street name or route number and it's written on the sign. Signs stand on punched steel posts, square tubes, pipes with clamps or wooden posts, and their faces shine back at headlights."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1435]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
