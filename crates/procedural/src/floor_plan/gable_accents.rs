@@ -99,9 +99,20 @@ pub struct Peak {
     pub pitch: f32,
 }
 
+/// How wide a finial's plinth is, as a share of the finial's box where
+/// it's thinnest.
+const PLINTH_SHARE: f32 = 0.75;
 /// How high a finial's plinth stands over the roof's top at the peak, as a
 /// share of its width.
 const PLINTH_RISE: f32 = 0.35;
+/// The most of a ridge cap's width a plinth may take, so it sits on the
+/// cap with the cap's edges clear beside it: one as wide as the cap had
+/// the cap's edge showing through its sides, a dark slit over a strip of
+/// its foot.
+const CAP_COVER: f32 = 0.7;
+/// How thick a plinth's cap is, and how far it stands out all round, as
+/// shares of the plinth's width.
+const PLINTH_CAP: (f32, f32) = (0.14, 0.1);
 
 /// Units the shortest a gable accent may be across.
 const SMALLEST: f32 = 0.2;
@@ -168,29 +179,73 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
                 size,
                 look: Look::Model(id.clone()),
             });
-            // A square plinth astride the ridge where the post comes out of
-            // it, so it's seated from the side rather than stuck through
-            // the slates: as wide as the post's box is thin, standing
-            // PLINTH_RISE of that over the roof's top, its foot down in
-            // the slopes on both sides. Its front no farther out than the
-            // accent's.
-            let side = size.x.min(size.z);
-            let top = over_rake(peak.apex.y, peak.pitch, roof.fascia, roof.thickness);
-            let foot = top - side / 2.0 * peak.pitch.tan().min(6.0) - 0.02;
-            let high = top + side * PLINTH_RISE;
-            let out_of = rotation * Vec3::NEG_Z;
-            let reach = (front - center).dot(out_of);
-            let depth = (side / 2.0).min(reach) + side / 2.0;
-            let middle = center + out_of * ((side / 2.0).min(reach) - side / 2.0) / 2.0;
-            out.push(Block {
-                name: "FinialBase",
-                center: Vec3::new(middle.x, (foot + high) / 2.0, middle.z),
-                rotation,
-                size: Vec3::new(side, high - foot, depth),
-                look: part(Material::Plastic, plan.settings.trim_color, 0.0),
-            });
+            // A small square plinth astride the ridge where the post comes
+            // out of it, so it's seated from the side rather than stuck
+            // through the slates, with a slim cap over it.
+            for block in plinth(plan, roof, peak, front, rotation, center, size) {
+                out.push(block);
+            }
         }
     }
+}
+
+/// The plinth (`FinialBase`) and its cap (`FinialCap`) for a finial at
+/// `center`, `size` big, on `peak`: square, `PLINTH_SHARE` of the finial
+/// wide but narrower than the ridge cap it sits on (`CAP_COVER`), standing
+/// `PLINTH_RISE` of its width over the roof's top and clear over the
+/// cap's crown, its foot down in both slopes; its front no farther out
+/// than the accent's (`front`), but for its cap's lip.
+fn plinth(
+    plan: &Plan,
+    roof: &Roof,
+    peak: &Peak,
+    front: Vec3,
+    rotation: Quat,
+    center: Vec3,
+    size: Vec3,
+) -> [Block; 2] {
+    let cos = peak.pitch.cos().max(0.05);
+    // The ridge cap under it: how far out from the ridge it reaches, level,
+    // and how high its crown stands over the roof's top.
+    let cap = if !roof.ridge_caps {
+        None
+    } else if let Some((width, thick)) = roof.covering.ridge_cap_size() {
+        Some((width * cos, thick / cos))
+    } else {
+        Some(super::roof_creases::CAP)
+    };
+    let mut side = size.x.min(size.z) * PLINTH_SHARE;
+    if let Some((reach, _)) = cap {
+        side = side.min(reach * 2.0 * CAP_COVER);
+    }
+    let top = over_rake(peak.apex.y, peak.pitch, roof.fascia, roof.thickness);
+    let foot = top - side / 2.0 * peak.pitch.tan().min(6.0) - 0.02;
+    let crown = cap.map_or(0.0, |(_, stand)| stand);
+    let high = top + (side * PLINTH_RISE).max(crown + side * PLINTH_CAP.0 + 0.03);
+    let out_of = rotation * Vec3::NEG_Z;
+    let ahead = (front - center).dot(out_of).max(0.0);
+    let forward = (side / 2.0).min(ahead);
+    let depth = forward + side / 2.0;
+    let middle = center + out_of * (forward - side / 2.0) / 2.0;
+    let look = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let (thick, lip) = (side * PLINTH_CAP.0, side * PLINTH_CAP.1);
+    let body_top = high - thick;
+    [
+        Block {
+            name: "FinialBase",
+            center: Vec3::new(middle.x, (foot + body_top) / 2.0, middle.z),
+            rotation,
+            size: Vec3::new(side, body_top - foot, depth),
+            look: look.clone(),
+        },
+        Block {
+            name: "FinialCap",
+            center: Vec3::new(middle.x, body_top + thick / 2.0, middle.z),
+            rotation,
+            size: Vec3::new(side + lip * 2.0, thick, depth + lip * 2.0),
+            look,
+        },
+    ]
 }
 
 /// The height of the rake boards' underside where they meet at a peak

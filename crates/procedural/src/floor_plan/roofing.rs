@@ -283,6 +283,15 @@ impl Covering {
         self.cap().is_some()
     }
 
+    /// Its own ridge caps' size in units, if it has them: how far they
+    /// reach down each slope and how thick (or, round, how high) they are.
+    pub fn ridge_cap_size(self) -> Option<(f32, f32)> {
+        self.cap().map(|cap| match cap {
+            Cap::Saddle { width, thick, .. } => (width * UNITS, thick * UNITS),
+            Cap::Barrel { width, rise, .. } => (width * UNITS, rise * UNITS),
+        })
+    }
+
     /// The paths (in a project) of its three maps: colour, normal, and
     /// roughness/occlusion/metalness packed. None for Plain.
     pub fn maps(self) -> Option<[String; 3]> {

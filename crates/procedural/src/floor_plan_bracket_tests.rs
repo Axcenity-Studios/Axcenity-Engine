@@ -263,18 +263,34 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             "{finial}"
         );
     }
-    // A square plinth seats each finial on the ridge: as wide as the
-    // finial is thin (0.3), standing 0.35 of that over the roof's top
-    // (the boards' top, 0.8 over their underside), its foot down in both
-    // slopes.
-    let bases: Vec<_> = made.iter().filter(|(n, ..)| n == "FinialBase").collect();
-    assert_eq!(bases.len(), 2);
+    // A small square plinth seats each finial on the ridge: 0.75 of the
+    // finial's thin side (0.3) wide, well inside the plain ridge cap's
+    // width (0.4 each side) so the cap's edges stay clear beside it, its
+    // slim cap 0.14 of its width thick and 0.1 out all round; together
+    // standing clear over the cap's crown (0.08 over the roof's top, the
+    // boards' top, 0.8 over their underside), the foot down in both slopes.
+    let piece = |name: &str| -> Vec<(Vec3, Vec3)> {
+        made.iter()
+            .filter(|(n, ..)| n == name)
+            .map(|(_, c, s, _)| (*c, *s))
+            .collect()
+    };
+    let (bases, caps) = (piece("FinialBase"), piece("FinialCap"));
+    assert_eq!((bases.len(), caps.len()), (2, 2));
     let top = under + 0.8 / pitch.cos();
-    for (_, center, size, _) in bases {
-        assert!((size.x - 0.3).abs() < 1e-3, "{size}");
-        let (high, foot) = (center.y + size.y / 2.0, center.y - size.y / 2.0);
-        assert!((high - (top + 0.3 * 0.35)).abs() < 1e-3, "{high} vs {top}");
-        assert!(foot < top - 0.15 * pitch.tan(), "{foot}");
+    let side = 0.3 * 0.75;
+    for ((center, size), (cap, cap_size)) in bases.iter().zip(&caps) {
+        assert!((size.x - side).abs() < 1e-3, "{size}");
+        assert!(size.x < 0.4 * 2.0 * 0.7 + 1e-3);
+        let foot = center.y - size.y / 2.0;
+        assert!(foot < top - side / 2.0 * pitch.tan(), "{foot}");
+        let high = top + 0.08 + side * 0.14 + 0.03;
+        assert!(
+            (cap.y + cap_size.y / 2.0 - high).abs() < 1e-3,
+            "{cap} vs {top}"
+        );
+        assert!((cap.y - cap_size.y / 2.0 - (center.y + size.y / 2.0)).abs() < 1e-3);
+        assert!((cap_size.x - side * 1.2).abs() < 1e-3, "{cap_size}");
     }
     // Off again: none.
     world
@@ -282,10 +298,10 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         .unwrap();
     make_with(&mut world, &assets);
     let made = parts(&world, &[roof]);
-    assert!(
-        made.iter()
-            .all(|(n, ..)| n != "GableAccent" && n != "Finial" && n != "FinialBase")
-    );
+    assert!(made.iter().all(|(n, ..)| !matches!(
+        n.as_str(),
+        "GableAccent" | "Finial" | "FinialBase" | "FinialCap"
+    )));
 }
 
 #[test]
