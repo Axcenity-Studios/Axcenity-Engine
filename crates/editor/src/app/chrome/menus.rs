@@ -336,6 +336,19 @@ impl EditorApp {
                     self.export_quantities(format);
                 }
             }
+            if ui
+                .add_enabled(
+                    self.project.is_some(),
+                    egui::Button::new(item(ui, icons::PRINTER, tr("Print Floor Plan…"))),
+                )
+                .tip(tr(
+                    "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
+                .clicked()
+            {
+                self.open_print_window(ui.ctx());
+            }
 
             ui.separator();
             widgets::section_label(ui, tr("Collaborate"));

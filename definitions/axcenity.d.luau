@@ -5483,6 +5483,16 @@ declare extern type Climate extends Instance with
 	LeafFall: number
 	--- Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
 	LeafLitter: number
+	--- Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).
+	DayStarted: Signal
+	--- Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.
+	Sunrise: Signal
+	--- Fires when the clock passes today's sunset (SunsetTime).
+	Sunset: Signal
+	--- Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).
+	SeasonChanged: Signal
+	--- Fires when a new year starts (the first day of spring). The handler gets the new Year.
+	YearStarted: Signal
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -5496,6 +5506,16 @@ declare extern type Climate extends Instance with
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
 	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
 	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
+	--- The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as "Spring 3, Year 1, 06:30", ready to show players.
+	function GetDate(self, day: number?): { Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }
+	--- When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.
+	function GetSunTimes(self, day: number?): (number, number, number)
+	--- Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.
+	function SetTime(self, hour: number): ()
+	--- A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.
+	function GetTimeSignal(self, hour: number): Signal
+	--- Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).
+	function AtTime(self, hour: number, handler: (hour: number) -> ()): Connection
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
@@ -8666,10 +8686,20 @@ declare extern type TerrainPath extends Instance with
 	Curbs: boolean
 	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
 	CurbHeight: number
-	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs), poured as slabs of broom-finished concrete scored across every 1.5 m (the editor writes its material file, assets/materials/SidewalkConcrete.material.json, into the project). 0, none, by default.
 	SidewalkWidth: number
-	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- Units of planting strip between each curb (or edge) and the sidewalk, only with a sidewalk: 2.6 to 5 units (0.9 to 1.8 m) is usual. It ends before a corner, where the sidewalk's concrete wraps round. 0, none, by default.
+	Verge: number
+	--- What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the ground itself, which Apply lifts to the curb's top, with its own paint and grass and uneven bare soil along its edges), `Mulch` (dark bark mulch a little lower) or `Pavers` (brick pavers in running bond level with the curb; the editor writes their material file, assets/materials/BrickPavers.material.json, into the project).
+	VergeSurface: any
+	--- Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+	TreeGrateSpacing: number
+	--- The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
+	TreeGrateShape: any
+	--- Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
+	CurbRamps: boolean
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.

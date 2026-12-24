@@ -681,9 +681,32 @@ impl ScriptRuntime {
 
     /// The end of frame step 4, after `Touched`: fires `RunService.Heartbeat`
     /// with the frame's length in seconds, in Scripts and then in LocalScripts.
+    /// Before it, the Climate's clock events since the last frame
+    /// (`climate_events`), in Scripts and then in LocalScripts.
     pub fn heartbeat(&mut self, world: &mut World, seconds: f64) {
         profiling::scope!("ScriptRuntime::heartbeat");
         self.fire_changes(world);
+        let clock = self.clock_watch.step(world);
+        for event in &clock.events {
+            for side in [Side::Server, Side::Client] {
+                self.context(side).fire_instance_event_values(
+                    world,
+                    event.climate,
+                    event.event,
+                    &event.args,
+                );
+                self.collect(side);
+                self.fire_changes(world);
+            }
+        }
+        if let Some((climate, from, to)) = clock.moved {
+            for side in [Side::Server, Side::Client] {
+                self.context(side)
+                    .fire_clock_times(world, climate, from, to);
+                self.collect(side);
+                self.fire_changes(world);
+            }
+        }
         for side in [Side::Server, Side::Client] {
             self.context(side).fire_heartbeat(world, seconds);
             self.collect(side);

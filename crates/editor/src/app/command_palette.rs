@@ -184,6 +184,9 @@ pub(super) enum Command {
     /// File > Export Quantities as CSV… / JSON…: the Quantities panel's
     /// takeoff written to a file.
     ExportQuantities(QuantitiesFormat),
+    /// File > Export > Print Floor Plan…: the building's levels laid out
+    /// on paper, saved as PDF or SVG (`app/plan_print.rs`).
+    PrintFloorPlan,
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -646,6 +649,14 @@ impl EditorApp {
             tr_key("Export Quantities as JSON…"),
             tr_key("File"),
             &["takeoff", "bill of materials"],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::PrintFloorPlan,
+            tr_key("Print Floor Plan…"),
+            tr_key("File"),
+            &["pdf", "svg", "sheet", "drawing", "plot", "export plan", "blueprint"],
             None,
             when(project, tr_key("Open a project first.")),
         );
@@ -2072,6 +2083,7 @@ impl EditorApp {
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
             Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
+            Command::PrintFloorPlan => self.open_print_window(ctx),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),
