@@ -338,6 +338,8 @@ fn strands_primitive(
             .unwrap_or([0.5, 0.5]);
         let nudge = |salt: u32| (unit_hash(strand as u32, salt) - 0.5) * UV_NUDGE;
         let uv = [u + nudge(1), v + nudge(2)];
+        let metre = stretch.length() / 3f32.sqrt();
+        let (mut reach, mut last) = (0.0f32, None::<Vec3>);
         for (k, (&point, &width)) in points.iter().zip(widths).enumerate() {
             let place = Vec3::from(point);
             let anchor = near.find(place);
@@ -345,7 +347,9 @@ fn strands_primitive(
             let before = Vec3::from(points[k.saturating_sub(1)]);
             let after = Vec3::from(points[(k + 1).min(count - 1)]);
             let along = ((after - before) * stretch).normalize_or(Vec3::Y);
-            let fitted = to_fitted.transform_point3(place);
+            let mut fitted = to_fitted.transform_point3(place);
+            reach += last.map_or(0.0, |last| last.distance(fitted));
+            last = Some(fitted);
             // Out from the inside of the hair, as the shell's normal there.
             let mut normal = Vec3::from(
                 shell
@@ -357,6 +361,9 @@ fn strands_primitive(
             if normal.dot(fitted - middle) < 0.0 {
                 normal = -normal;
             }
+            // Up out of the shell onto it, once past the rise from the
+            // root (`lifted_out`).
+            fitted += normal * lifted_out(shell, anchor, fitted, normal, reach, metre);
             let share = k as f32 / (count - 1).max(1) as f32;
             let width = width * widen / height;
             for side in [-1.0, 1.0] {
@@ -388,6 +395,40 @@ fn strands_primitive(
         out.uvs.clear();
     }
     out
+}
+
+/// Metres (a groom file's units) a strand rises from its root to its
+/// place in the hair (`RISE` in hair_strands.py, and a little more); how
+/// far over the shell a strand is put, and the farthest one is moved.
+const RISE: f32 = 0.015;
+const OVER_SHELL: f32 = 0.0005;
+const MOST_LIFT: f32 = 0.01;
+
+/// How far out along `normal` (its anchor's, outward) a strand's point
+/// `fitted`, `reach` along its strand, moves to lie just over the shell
+/// at its `anchor` corner: the grower lays strands from on the shell to
+/// 7 mm under it, where the shell drawn under them hides them, and the
+/// shell sunk below them instead showed the scalp where they're sparse
+/// (PC pictures, 2026-12-24). Eased in over the rise from the root, which
+/// runs up from the scalp through the shell; never in, and at most
+/// [`MOST_LIFT`] (a corner whose normal runs along its strands would
+/// otherwise move it centimetres). `metre` is a file metre in the fitted
+/// space.
+fn lifted_out(
+    shell: &Primitive,
+    anchor: u32,
+    fitted: Vec3,
+    normal: Vec3,
+    reach: f32,
+    metre: f32,
+) -> f32 {
+    let Some(corner) = shell.positions.get(anchor as usize) else {
+        return 0.0;
+    };
+    let under = (Vec3::from(*corner) - fitted).dot(normal) + OVER_SHELL * metre;
+    let rise = (reach / (RISE * metre)).clamp(0.0, 1.0);
+    let ease = rise * rise * (3.0 - 2.0 * rise);
+    under.clamp(0.0, MOST_LIFT * metre) * ease
 }
 
 /// A strand corner moves as its anchor did: `positions` (the primitive's,

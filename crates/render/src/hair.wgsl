@@ -403,12 +403,12 @@ const STRAND_MARK: f32 = 2.0;
 const STRAND_SHADOW_TEXELS: f32 = 2048.0;
 // How much darker or lighter one strand is than the next.
 const STRAND_SHADE_SPREAD: f32 = 0.2;
-// How far toward the camera a strand is drawn (units: 7 mm). The grower
-// lays strands from on the hairstyle's own mesh to 7 mm under it, and the
-// mesh is drawn under them to cover the scalp: drawn where they are, it
-// hid nearly all of them; sunk below them, it opened the scalp. Moved
-// along the line of sight, a strand stays on the same pixels.
-const STRAND_LIFT: f32 = 0.02;
+// How far toward the camera a strand is drawn (units: 2 mm), so one lying
+// on the hairstyle's own mesh under it (assets' groom.rs `lifted_out`)
+// wins the depth test against it. Moved along the line of sight, a strand
+// stays on the same pixels. (7 mm, before the strands were moved out onto
+// the mesh, drew a short hairstyle's strands over the ear.)
+const STRAND_LIFT: f32 = 0.006;
 
 // A strand's point `world` drawn `STRAND_LIFT` nearer the camera at `eye`,
 // along the line between them (so it lands on the same pixel). Every pass

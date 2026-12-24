@@ -50,10 +50,14 @@
 //!   and cameras, by name, separated by `,` (from [`LIGHTS`] and
 //!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
-//!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`; from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`, `play`, `play-front` (a game's third
+//!   person camera, from behind and from in front); from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
+//! - `AXCENITY_CAPTURE_TIME=<frames>`: that many more frames of each view,
+//!   with the GPU's median time for them, its triangles and each part's
+//!   level of detail written out.
 //! - `AXCENITY_CAPTURE_POSE` also takes the held poses of the brief's body
 //!   tests ([`HeldPose`]): `t-pose`, `arms-raised`, `elbows-bent`,
 //!   `knees-bent`, both sides, at the Blender harness's angles.
@@ -237,7 +241,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 8] = [
+pub(crate) const MORE_VIEWS: [View; 10] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -253,6 +257,21 @@ pub(crate) const MORE_VIEWS: [View; 8] = [
         eye: [0.0, 2.6, -57.0],
         target: [0.0, 2.6, 0.0],
         fov: 35.0,
+    },
+    // As a game's third person camera sees the character: a character
+    // controller's `CameraDistance` (12) back and a little up and aside,
+    // at its 70 degree field of view; from behind, and from in front.
+    View {
+        name: "play",
+        eye: [3.0, 6.4, 11.6],
+        target: [0.0, 4.4, 0.0],
+        fov: 70.0,
+    },
+    View {
+        name: "play-front",
+        eye: [-3.0, 6.4, -11.6],
+        target: [0.0, 4.4, 0.0],
+        fov: 70.0,
     },
     // The face at 45 degrees and in profile, at `face`'s distance.
     View {
@@ -1254,7 +1273,7 @@ pub(crate) fn draw_staged(
                 look_at: Vec3::from(view.target) + lift,
                 fov_y_degrees: view.fov,
             };
-            for _ in 0..settings.frames.max(1) {
+            let mut frame = |renderer: &mut TextureRenderer| -> Result<(), String> {
                 let mut list = axcenity_scene::build_draw_list_posed(
                     world,
                     assets,
@@ -1279,12 +1298,46 @@ pub(crate) fn draw_staged(
                 device
                     .poll(wgpu::PollType::wait_indefinitely())
                     .map_err(|err| err.to_string())?;
+                Ok(())
+            };
+            for _ in 0..settings.frames.max(1) {
+                frame(&mut renderer)?;
+            }
+            // `AXCENITY_CAPTURE_TIME=<frames>`: that many more frames of
+            // the view, and the GPU's median time for them.
+            if let Some(frames) = std::env::var("AXCENITY_CAPTURE_TIME")
+                .ok()
+                .and_then(|frames| frames.trim().parse::<usize>().ok())
+            {
+                let mut readings = renderer.stats().gpu_readings;
+                let mut times = Vec::new();
+                for _ in 0..frames {
+                    frame(&mut renderer)?;
+                    let stats = renderer.stats();
+                    if stats.gpu_readings > readings {
+                        readings = stats.gpu_readings;
+                        times.extend(stats.gpu_time);
+                    }
+                }
+                times.sort();
+                let stats = renderer.stats();
+                match times.get(times.len() / 2) {
+                    Some(median) => eprintln!(
+                        "{} {}: GPU {:.3} ms (median of {}), {} triangles",
+                        light.name,
+                        view.name,
+                        median.as_secs_f64() * 1000.0,
+                        times.len(),
+                        stats.triangles
+                    ),
+                    None => eprintln!("{} {}: no GPU times", light.name, view.name),
+                }
             }
             // Which level of detail each part was drawn at: each picks its
             // own by its size on screen, and a simpler copy of a garment
             // doesn't keep its clearance from the skin, so a reviewer must
             // know which pictures show full detail.
-            let levels = world
+            let levels: Vec<(String, usize)> = world
                 .all_below(world.workspace(), |class| class == ClassName::MeshPart)
                 .into_iter()
                 .filter_map(|part| {
@@ -1292,6 +1345,13 @@ pub(crate) fn draw_staged(
                     Some((world.get(part)?.name().to_owned(), level))
                 })
                 .collect();
+            if std::env::var_os("AXCENITY_CAPTURE_TIME").is_some() {
+                let named: Vec<String> = levels
+                    .iter()
+                    .map(|(name, level)| format!("{name} {level}"))
+                    .collect();
+                eprintln!("{} {}: levels {}", light.name, view.name, named.join(", "));
+            }
             shots.push(Shot {
                 light: light.name,
                 view: view.name,

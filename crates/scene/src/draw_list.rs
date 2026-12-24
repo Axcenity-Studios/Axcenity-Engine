@@ -421,6 +421,16 @@ pub fn build_draw_list_with_ui_interaction(
     (list, layout)
 }
 
+/// How much bigger a hairstyle with strands counts on screen when its
+/// level of detail is picked. With the renderer's thresholds (0.3 and 0.12
+/// of `screen_size`), a human's hairstyle draws all its strands out to
+/// about 16 units at a 70° field of view (a character controller's camera
+/// is 12 back), a 30% share of them to about 40, and its own mesh beyond.
+/// Unbiased, the strands drew only when the head filled about a third of
+/// the screen, never at a third person camera's distance (Paul,
+/// 2026-12-24).
+const STRAND_DETAIL: f32 = 7.0;
+
 /// Where a light shines from: just above the parent part, so the part's own
 /// top and the things around it are lit. A light at the part's center sits
 /// inside the mesh, and the outer faces point away from it.
@@ -861,7 +871,11 @@ fn mesh_part_draw_items(
             material::modulate(&mut material, instance, &primitive.material.name);
         }
         items.push(DrawItem {
-            lod_bias,
+            // A hairstyle's strands draw out to playing distance.
+            lod_bias: match primitive.strands.is_empty() {
+                true => lod_bias,
+                false => lod_bias * STRAND_DETAIL,
+            },
             shape: piece.shape.clone(),
             transform,
             material,
