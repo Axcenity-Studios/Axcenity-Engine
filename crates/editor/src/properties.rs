@@ -583,6 +583,15 @@ pub fn show(
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
                         }
+                        // An emitter's size, color or transparency at birth
+                        // and by the end of each life, on one row.
+                        start @ (Value::Number(_) | Value::Color3(_))
+                            if let Some(end) = values::life_end(instance.class(), name) =>
+                        {
+                            let end_value =
+                                instance.property(end).cloned().unwrap_or(start.clone());
+                            values::life_row(ui, instance.class(), [name, end], [start, end_value])
+                        }
                         // Two ends as one range row (EV Range, a fog's
                         // distance); the high end has no row of its own.
                         Value::Number(low)
@@ -1244,6 +1253,25 @@ fn section_icon(title: &str) -> &'static str {
         "Graphics Volume" => icons::BOUNDING_BOX,
         "Weather Volume" => icons::UMBRELLA,
         "Water" => icons::WAVES,
+        "Waves" | "Swell" => icons::WAVE_SINE,
+        "Floating" => icons::LIFEBUOY,
+        "Emitter" => icons::SPARKLE,
+        "Particles" => icons::CIRCLES_THREE,
+        "Forces" => icons::WIND,
+        "Collisions" => icons::ARROW_ARC_RIGHT,
+        "Flipbook" => icons::FILM_STRIP,
+        "Glow" => icons::SUN_DIM,
+        "Joint" => icons::LINK,
+        "Limits" => icons::ARROWS_IN_LINE_HORIZONTAL,
+        "Motor" | "Slide Motor" | "Turn Motor" => icons::ENGINE,
+        "Muscle" => icons::HAND_GRABBING,
+        "Spring" => icons::SPIRAL,
+        "Winch" => icons::ANCHOR,
+        "Display" => icons::EYE,
+        "Spawn" => icons::FLAG,
+        "Health" => icons::HEART,
+        "Fall Damage" => icons::ARROW_FAT_LINES_DOWN,
+        "Prompt" => icons::HAND_TAP,
         "Effect" => icons::APERTURE,
         "Post-processing" => icons::SPARKLE,
         "Exposure" => icons::APERTURE,

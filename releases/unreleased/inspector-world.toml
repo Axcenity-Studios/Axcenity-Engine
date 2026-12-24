@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Water, particles, joints and gameplay objects: tidier Properties"
+details = "A Terrain's or Water Volume's water is split into Water, Waves, Swell and Floating, with lengths and degrees inside the boxes, and settings that do nothing stay out of the way until they would (the flood level until the Terrain floods, the swell's length until it has a height, drag until the water holds things up). A Particle Emitter's long lists become Emitter, Shape, Particles, Forces, Collisions, Flipbook and Glow; its size, color and transparency at birth and at the end of each particle's life share one row, and bursts, sub-emitting and curves fold under Advanced. Hinges, sliders, ball sockets, springs, ropes and rods show their attachments, limits as one range row, and only the drive settings the chosen motor, servo or spring uses, instead of one alphabetical list. Attachments, spawn points, Health and interact prompts get sections of their own."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
