@@ -727,8 +727,13 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
-// The farthest contact shadows search without TAA, in units.
-const STILL_CONTACT_REACH: f32 = 1.0;
+// The farthest contact shadows search without TAA, in units: about 10 cm
+// on a character, as far as the gaps the shadow maps miss (a foot on the
+// floor, a chin over the neck). At 1 unit, the still steps drew a stair of
+// bands on a shoulder under the neck, each step its own copy of the
+// neck's outline (Paul's Character Studio Face view, 2026-12-24), where
+// the shadow maps already shade it.
+const STILL_CONTACT_REACH: f32 = 0.3;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light

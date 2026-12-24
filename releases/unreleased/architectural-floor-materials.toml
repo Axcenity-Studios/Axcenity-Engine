@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Thirteen floor materials at their real size"
+details = "The material picker, and a room's floor in the Floor Plan panel, have a Floors group: light oak, dark walnut and herringbone parquet; large porcelain, checkerboard, terracotta, hexagon mosaic and travertine tile; low-pile and loop carpet, polished concrete, garage epoxy and vinyl sheet. Each comes out at its real size on any part or floor, and the light ones (carpet, vinyl, porcelain) take the color you give them."
+features = ["editor.building-tools", "editor.floor-plans"]
+prs = []
