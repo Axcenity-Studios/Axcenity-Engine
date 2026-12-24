@@ -101,6 +101,9 @@ ROUND, ROUND_HEIGHT = 0.0004, 0.35
 #: `NARROWER` of the size, so the teeth stay touching and the arch's shape
 #: is kept.
 NARROWER = 0.86
+#: Each tooth's width kept (more than its place's share, so neighbours
+#: close up: at 0.86 the gaps between them showed as dark lines).
+WIDTH_KEPT = 0.93
 
 
 def teeth_of(model, positions):
@@ -150,7 +153,7 @@ def narrower(model, teeth, moved, lower):
                 c, s_ = np.cos(turn), np.sin(turn)
                 direction = old_tangent / max(np.linalg.norm(old_tangent), 1e-9)
                 across = xz @ direction
-                xz = xz - (1.0 - NARROWER) * across[:, None] * direction
+                xz = xz - (1.0 - WIDTH_KEPT) * across[:, None] * direction
                 xz = xz @ np.array([[c, s_], [-s_, c]])
                 moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0]
                 moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
