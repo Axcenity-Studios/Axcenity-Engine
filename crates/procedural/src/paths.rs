@@ -163,6 +163,13 @@ pub struct PavedBeside {
     /// road's own height near its end would otherwise pull to a step), and
     /// whose slope it bends to near them ([`grade`](Self::grade)).
     pub bigger: Vec<Bigger>,
+    /// The smaller roads that come out of it (each one's line and how far
+    /// out its Apply levels the ground, [`PathSettings::level_span`]), and
+    /// the corners they lay: their Apply lays the ground there, bent to
+    /// this road's slope, and this road's Apply leaves it to them, so
+    /// applying either road again changes neither.
+    pub smaller: Vec<(Vec<Vec2>, f32)>,
+    pub smaller_corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
 }
 
 /// A bigger road a road meets, seen from the smaller one.
@@ -201,18 +208,21 @@ impl PavedBeside {
             .roads
             .iter()
             .any(|(line, half)| on_line(line, *half, at));
-        on_road
-            || self
-                .corners
+        on_road || self.corners.iter().any(|&corner| in_corner(corner, at))
+    }
+
+    /// Whether world `at` (X, Z) is where a smaller road coming out of it
+    /// lays the ground (outside this road's own surface, `half` of it).
+    pub fn left_to_smaller(&self, at: Vec2, away: f32, half: f32) -> bool {
+        away > half
+            && (self
+                .smaller
                 .iter()
-                .any(|&(middle, radius, from, to, reach)| {
-                    let (from, to, v) = (from - middle, to - middle, at - middle);
-                    let turn = from.perp_dot(to);
-                    // Between the arc's ends as seen from its middle, and
-                    // beyond the arc.
-                    let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
-                    between && v.length() > radius && v.length() <= reach + 0.5
-                })
+                .any(|(line, span)| on_line(line, *span, at))
+                || self
+                    .smaller_corners
+                    .iter()
+                    .any(|&corner| in_corner(corner, at)))
     }
 
     /// Whether world `at` (X, Z) is on a bigger road's surface (or
@@ -253,6 +263,16 @@ impl PavedBeside {
             })
             .sum()
     }
+}
+
+/// Whether `at` is on a corner's surface (as [`PavedBeside::corners`]
+/// has it): between its arc's ends as seen from its middle, and beyond
+/// the arc.
+fn in_corner((middle, radius, from, to, reach): (Vec2, f32, Vec2, Vec2, f32), at: Vec2) -> bool {
+    let (from, to, v) = (from - middle, to - middle, at - middle);
+    let turn = from.perp_dot(to);
+    let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
+    between && v.length() > radius && v.length() <= reach + 0.5
 }
 
 /// Whether `at` is within `half` of `line` (X, Z), seen from above.
@@ -726,19 +746,46 @@ pub fn road_line_held(
                 beside[i][side] = ground_at(&terrains, spot);
             }
         }
+        // Where another road shapes a point's sides, it reads the ground
+        // under itself instead, which its own Apply lays at its height:
+        // adding or applying any other road then leaves it where it is.
+        // How meeting bigger roads changes each point's height (`a + b *
+        // y`, as `meet_majors` brings it to theirs), to read the ground
+        // under it as it was before.
+        let met = shaped.iter().any(|&s| s).then(|| {
+            let probe = |y: f32| {
+                let mut probe: Vec<Vec3> = line.iter().map(|p| Vec3::new(p.x, y, p.z)).collect();
+                crate::junctions::meet_majors(world, path, &mut probe, spacing, |major| {
+                    road_line(world, major, spacing)
+                });
+                probe
+            };
+            let (zero, one) = (probe(0.0), probe(1.0));
+            zero.iter()
+                .zip(&one)
+                .map(|(z, o)| (z.y, o.y - z.y))
+                .collect::<Vec<_>>()
+        });
+        let unmet = |i: usize, y: f32| match &met {
+            Some(met) if met[i].1 > 1e-3 => (y - met[i].0) / met[i].1,
+            _ => y,
+        };
+        let own: Vec<Option<f32>> = (0..line.len())
+            .map(|i| {
+                (shaped[i] && held[i].lift <= 0.0)
+                    .then(|| ground_at(&terrains, Vec2::new(line[i].x, line[i].z)))
+                    .flatten()
+                    .map(|g| unmet(i, g - settings.ground_offset(0.0)))
+            })
+            .collect();
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
                 }
-                if held[i].lift <= 0.0 && shaped[i] {
-                    // Beside it another road shapes the ground: the ground
-                    // under it instead, which its own Apply lays at its
-                    // height (and a smaller road's leaves alone,
-                    // [`PavedBeside::under_bigger`]), so it keeps that.
-                    let at = Vec2::new(line[i].x, line[i].z);
-                    return ground_at(&terrains, at).map(|g| g - settings.ground_offset(0.0));
+                if let Some(own) = own[i] {
+                    return Some(own);
                 }
                 if held[i].lift <= 0.0 {
                     let sides: Vec<f32> = beside[i].iter().flatten().copied().collect();
@@ -775,7 +822,15 @@ pub fn road_line_held(
                 }
             })
             .collect();
-        let grounded = smoothed(&line, &heights);
+        let mut grounded = smoothed(&line, &heights);
+        // Not smoothed where it reads its own ground, so applying it again
+        // lays about the same (within a tenth of a unit by a junction,
+        // less each time).
+        for (point, own) in grounded.iter_mut().zip(&own) {
+            if let Some(own) = own {
+                point.y = *own;
+            }
+        }
         for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
             // Off the ground (or part way up a ramp), towards the curve's.
             point.y = ground.y + (point.y - ground.y) * held.lift;
@@ -1182,6 +1237,8 @@ pub fn apply_line_held(
                 // Only paint reaches out here.
             } else if path.beside.under_bigger(at) {
                 // A bigger road's own Apply lays the ground under it.
+            } else if path.beside.left_to_smaller(at, away, path.width / 2.0) {
+                // So does a smaller road's, bent to this one's slope.
             } else if path.flatten {
                 let amount = if away <= half {
                     1.0

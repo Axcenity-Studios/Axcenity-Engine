@@ -338,19 +338,27 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
                 reach: other.settings.span() + BLEND,
             });
         }
-        beside.roads.push((
-            other.plan.iter().map(|&p| flat(p)).collect(),
-            other.settings.width / 2.0,
-        ));
+        let plan: Vec<_> = other.plan.iter().map(|&p| flat(p)).collect();
+        let smaller = !other.outranks(&me);
+        if smaller {
+            beside
+                .smaller
+                .push((plan.clone(), other.settings.level_span()));
+        }
+        beside.roads.push((plan, other.settings.width / 2.0));
         for mouth in &met {
             for (_, corner) in &mouth.corners {
-                beside.corners.push((
+                let corner = (
                     flat(corner.center),
                     corner.radius as f32,
                     flat(corner.minor_tangent),
                     flat(corner.major_tangent),
                     corner.point.distance(corner.center) as f32,
-                ));
+                );
+                beside.corners.push(corner);
+                if smaller {
+                    beside.smaller_corners.push(corner);
+                }
             }
         }
     }
