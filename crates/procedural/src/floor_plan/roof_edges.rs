@@ -281,7 +281,7 @@ impl Eaves<'_> {
                     }
                 }
             }
-            record(|laid| laid.eaves.push((points.clone(), closed)));
+            record(|laid| laid.eaves.push((points.clone(), closed, self.top)));
             if !roof.gutters {
                 continue;
             }
@@ -927,8 +927,9 @@ pub struct ByHand {
 /// [`laid_out`] finds them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LaidOut {
-    /// Each run of eaves' corners, and whether it's closed.
-    pub eaves: Vec<(Vec<Vec2>, bool)>,
+    /// Each run of eaves' corners, whether it's closed, and how high its
+    /// edge's top is on the plan.
+    pub eaves: Vec<(Vec<Vec2>, bool, f32)>,
     /// The middle of each stretch of eaves with a gutter.
     pub gutters: Vec<Vec2>,
     /// Each downspout's spot under its gutter.
@@ -1139,7 +1140,7 @@ impl GutterLayout {
 
 /// The stretch of the line `points` (round to the start if `closed`)
 /// nearest `at`, and how far it is.
-fn nearest_stretch(points: &[Vec2], closed: bool, at: Vec2) -> Option<(usize, f32)> {
+pub fn nearest_stretch(points: &[Vec2], closed: bool, at: Vec2) -> Option<(usize, f32)> {
     let n = points.len();
     let stretches = if closed { n } else { n.saturating_sub(1) };
     (0..stretches)

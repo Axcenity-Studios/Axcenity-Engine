@@ -34,6 +34,7 @@ use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 mod arrows;
+mod gutters;
 pub use arrows::Target;
 
 /// How near the mouse must be to a corner to snap to it, in points.
@@ -75,13 +76,15 @@ pub enum PlanTool {
     Beam,
     Porch,
     Skylight,
+    Gutter,
+    Downspout,
 }
 
 impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 13] = [
+    pub const ALL: [PlanTool; 15] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -95,6 +98,8 @@ impl PlanTool {
         PlanTool::Beam,
         PlanTool::Porch,
         PlanTool::Skylight,
+        PlanTool::Gutter,
+        PlanTool::Downspout,
     ];
 
     pub fn label(self) -> &'static str {
@@ -112,6 +117,8 @@ impl PlanTool {
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
             PlanTool::Skylight => "Skylight",
+            PlanTool::Gutter => "Gutter",
+            PlanTool::Downspout => "Downspout",
         }
     }
 
@@ -149,6 +156,12 @@ impl PlanTool {
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
             }
+            PlanTool::Gutter => {
+                "Click an eave to hang a gutter on it, with a downspout at the end nearer the click; click a gutter to take it off. The roof's gutters are placed by hand from then on (Gutters: By Hand), starting from the ones it had."
+            }
+            PlanTool::Downspout => {
+                "Click a gutter to add a downspout there, click a downspout to take it off, or drag one along its gutter to move it. The roof's gutters are placed by hand from then on (Gutters: By Hand)."
+            }
         }
     }
 
@@ -169,6 +182,8 @@ impl PlanTool {
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
             PlanTool::Skylight => icons::SUN,
+            PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
+            PlanTool::Downspout => icons::DROP,
         }
     }
 
@@ -236,6 +251,15 @@ pub enum PlanAction {
     AddColumn { plan: InstanceId, at: Vec2 },
     /// A skylight in the roof over `at` (a click with the Skylight tool).
     AddSkylight { plan: InstanceId, at: Vec2 },
+    /// A click with the Gutter tool, along `ray`.
+    Gutter { plan: InstanceId, ray: axcenity_scene::Ray },
+    /// A click (`from` and `to` the same) or a drag with the Downspout
+    /// tool.
+    Downspout {
+        plan: InstanceId,
+        from: axcenity_scene::Ray,
+        to: axcenity_scene::Ray,
+    },
     /// A beam from `start` to `end` (a drag with the Beam tool).
     AddBeam {
         plan: InstanceId,
@@ -380,6 +404,9 @@ pub struct PlanInput {
     /// A length being typed while a run of walls or railings is drawn
     /// (see [`typed_length`]).
     pub typed: String,
+    // Gutter layout:
+    /// Where the Downspout tool's press was, while the button is down.
+    spout_press: Option<egui::Pos2>,
 }
 
 impl Default for PlanInput {
@@ -407,6 +434,7 @@ impl Default for PlanInput {
             move_step: Some(1.0),
             drag_moved: false,
             typed: String::new(),
+            spout_press: None,
         }
     }
 }
@@ -1093,6 +1121,9 @@ impl PlanInput {
                     }),
                     true,
                 )
+            }
+            PlanTool::Gutter | PlanTool::Downspout => {
+                gutters::input(self, screen, plan_id, over, pressed, down, clicked)
             }
             PlanTool::Skylight => {
                 self.hover =
