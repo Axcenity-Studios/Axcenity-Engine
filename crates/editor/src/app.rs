@@ -94,6 +94,9 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_tops;
+#[cfg(test)]
+mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod people_history;
@@ -148,8 +151,9 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
-mod plan_sheet;
+mod plan_presets;
 mod plan_print;
+mod plan_sheet;
 mod road_panel;
 mod roads;
 mod sketches;
@@ -541,6 +545,9 @@ pub struct EditorApp {
     confirm_sky: Option<String>,
     /// The Levels panel's typing and the level it acts on (`app/levels.rs`).
     levels_panel: crate::levels::LevelsPanel,
+    /// Your own floor plan presets and the tools' picks of them
+    /// (`app/plan_presets.rs`).
+    plan_presets: plan_presets::PlanPresets,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -1462,6 +1469,7 @@ impl EditorApp {
             confirm_attach: None,
             confirm_sky: None,
             levels_panel: Default::default(),
+            plan_presets: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -3108,7 +3116,11 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_presets_tests;
+#[cfg(test)]
 mod plan_print_tests;
+#[cfg(test)]
+mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]

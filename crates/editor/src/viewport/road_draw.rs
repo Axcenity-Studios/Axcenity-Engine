@@ -22,6 +22,8 @@ pub enum DrawMode {
     Free,
     /// Click two corners for a grid of streets between them.
     Grid,
+    /// Click the middle of a roundabout, then how far out its ring runs.
+    Roundabout,
 }
 
 /// What the next point snaps to.
@@ -243,6 +245,39 @@ pub fn grid_streets(a: Vec3, b: Vec3, block: f32, half: f32) -> Vec<Street> {
         });
     }
     streets
+}
+
+/// Units at least between a roundabout's middle and the inside of its
+/// ring: an island about 3 m across, a mini roundabout's.
+pub const SMALLEST_ISLAND: f32 = 4.0;
+
+/// The line of a roundabout's ring round `middle` (from above, along X and
+/// Z) out to `edge`, the mouse: a circle through it, never so small that
+/// a road `half` units from its line to its outer edge leaves less than
+/// [`SMALLEST_ISLAND`] in the middle, through a point about every `step`
+/// units (at least 12). Heights are left at `middle`'s; the caller puts
+/// them on the ground.
+pub fn roundabout_ring(middle: Vec3, edge: Vec3, half: f32, step: f32) -> Vec<Vec3> {
+    let radius = roundabout_radius(middle, edge, half);
+    let count = ((std::f32::consts::TAU * radius / step.max(1.0)).ceil() as usize).max(12);
+    (0..count)
+        .map(|k| {
+            let angle = std::f32::consts::TAU * k as f32 / count as f32;
+            Vec3::new(
+                middle.x + radius * angle.cos(),
+                middle.y,
+                middle.z + radius * angle.sin(),
+            )
+        })
+        .collect()
+}
+
+/// How far a roundabout's ring round `middle` runs from it, out to the
+/// mouse at `edge` ([`roundabout_ring`]).
+pub fn roundabout_radius(middle: Vec3, edge: Vec3, half: f32) -> f32 {
+    flat(middle)
+        .distance(flat(edge))
+        .max(half + SMALLEST_ISLAND)
 }
 
 /// `line` with a point about every `step` units between its points, so

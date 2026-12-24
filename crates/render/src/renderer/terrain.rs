@@ -26,6 +26,7 @@ use crate::draw_list::{ChannelMap, TerrainLayers, TerrainSurface, TerrainView, T
 use super::gpu::mip_levels;
 use super::lighting::linear_color;
 use super::terrain_grass::{GRASS_LAYERS, GrassCovers, GrassFarRaw, GrassUnder};
+use super::terrain_shore::ShoreTextures;
 use super::{
     Cached, Counted, GpuBytes, GpuTexture, KEEP_UNDRAWN_FRAMES, TEXTURE_FORMAT, TEXTURE_SRGB_FORMAT,
 };
@@ -57,6 +58,9 @@ struct TerrainLayerRaw {
     /// Its Weathering's moss, damp, rust and peeling paint (a painted
     /// part's, [`TerrainLayers::aging`]; 0 on a terrain).
     aging: [f32; 4],
+    /// Its wet shore's band in units ([`TerrainLayer::shore_wetness`]),
+    /// and its colour under water (linear).
+    shore: [f32; 4],
 }
 
 /// Must match `Terrain` in terrain.wgsl.
@@ -79,6 +83,11 @@ struct TerrainUniform {
     grass: [GrassFarRaw; GRASS_LAYERS],
     /// The world X and Z to the grass texture's coordinates.
     grass_place: [f32; 4],
+    /// The world X and Z to the shore texture's coordinates
+    /// (renderer/terrain_shore.rs).
+    shore_place: [f32; 4],
+    /// x: 1 with a shore texture, y: its reach in units.
+    shore: [f32; 4],
 }
 
 /// The layers' textures, one slice per layer.
@@ -177,11 +186,13 @@ pub(super) struct TerrainPass {
     /// Each terrain's uniform, by [`TerrainLayers::id`], with the
     /// [`TerrainLayers::key`] it holds.
     uniforms: HashMap<u64, Cached<(Vec<u8>, wgpu::Buffer)>>,
-    /// Each chunk's bind group, with the key of the grass ground it binds
-    /// (0 for none).
-    groups: HashMap<TerrainKey, Cached<(u64, wgpu::BindGroup)>>,
+    /// Each chunk's bind group, with the keys of the grass ground and the
+    /// shore it binds (0 for none).
+    groups: HashMap<TerrainKey, Cached<([u64; 2], wgpu::BindGroup)>>,
     /// Each terrain's grass ground (renderer/terrain_grass.rs).
     pub(super) grass: GrassCovers,
+    /// Each terrain's shore (renderer/terrain_shore.rs).
+    shores: ShoreTextures,
     /// What stands in a terrain, blended into it (renderer/terrain_blend.rs).
     pub(super) blend: super::terrain_blend::TerrainBlendPass,
     /// The scene's texture bytes, which the arrays are counted in.
@@ -238,6 +249,8 @@ impl TerrainPass {
                 },
                 // Where its grass layers grow (renderer/terrain_grass.rs).
                 texture(8, wgpu::TextureViewDimension::D2),
+                // How its ground lies against its water (terrain_shore.rs).
+                texture(9, wgpu::TextureViewDimension::D2),
             ],
         });
         let layer_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -283,6 +296,7 @@ impl TerrainPass {
             uniforms: HashMap::new(),
             groups: HashMap::new(),
             grass: GrassCovers::new(device, queue, texture_bytes.clone()),
+            shores: ShoreTextures::new(device, queue, texture_bytes.clone()),
             blend,
             texture_bytes,
             skipped_levels: 0,
@@ -338,17 +352,19 @@ impl TerrainPass {
             self.prepare_layers(device, queue, layers, arrays_key, frame);
         }
         let grass = self.grass.of(layers.id);
-        let grass_key = grass.map_or(0, |(cover, _)| cover.key);
+        let shore = self.shores.of(layers.id);
+        let bound = [
+            grass.map_or(0, |(cover, _)| cover.key),
+            shore.map_or(0, |shore| shore.key),
+        ];
         if let Some(cached) = self.groups.get_mut(&key)
-            && cached
-                .gpu
-                .as_ref()
-                .is_some_and(|(held, _)| *held == grass_key)
+            && cached.gpu.as_ref().is_some_and(|(held, _)| *held == bound)
         {
             cached.last_drawn = frame;
             return;
         }
         let grass_view = grass.map_or(&self.grass.none, |(cover, _)| &cover.view);
+        let shore_view = shore.map_or(&self.shores.none, |shore| &shore.view);
         let (Some(arrays), Some((_, uniform))) = (
             self.arrays.get(&arrays_key).and_then(|c| c.gpu.as_ref()),
             self.uniforms.get(&layers.id).and_then(|c| c.gpu.as_ref()),
@@ -382,12 +398,13 @@ impl TerrainPass {
                     resource: uniform.as_entire_binding(),
                 },
                 view(8, grass_view),
+                view(9, shore_view),
             ],
         });
         self.groups.insert(
             key,
             Cached {
-                gpu: Some((grass_key, group)),
+                gpu: Some((bound, group)),
                 last_drawn: frame,
             },
         );
@@ -418,8 +435,14 @@ impl TerrainPass {
         } else if let Some(cached) = self.arrays.get_mut(&arrays_key) {
             cached.last_drawn = frame;
         }
+        self.shores
+            .prepare((device, queue), layers.id, layers.shore.as_deref(), frame);
         let grass = self.grass.of(layers.id).map(|(_, under)| under);
-        let contents = bytemuck::bytes_of(&uniform(layers, grass)).to_vec();
+        let shore = self
+            .shores
+            .of(layers.id)
+            .map(|shore| (shore.place, shore.reach));
+        let contents = bytemuck::bytes_of(&uniform(layers, grass, shore)).to_vec();
         match self.uniforms.entry(layers.id) {
             Entry::Occupied(mut cached) => {
                 let cached = cached.get_mut();
@@ -464,6 +487,7 @@ impl TerrainPass {
         self.arrays
             .retain(|_, cached| within(cached.last_drawn, KEEP_UNDRAWN_FRAMES));
         self.grass.forget(frame, KEEP_TERRAIN_GROUPS);
+        self.shores.forget(frame, KEEP_TERRAIN_GROUPS);
         self.blend.forget(frame);
     }
 }
@@ -487,7 +511,12 @@ fn terrain_pipeline(
 }
 
 /// The uniform for `layers`, with its terrain's `grass` this frame.
-fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform {
+/// `shore`: where its shore texture lies and its reach, with one.
+fn uniform(
+    layers: &TerrainLayers,
+    grass: Option<GrassUnder>,
+    shore: Option<([f32; 4], f32)>,
+) -> TerrainUniform {
     let grass = grass.unwrap_or_default();
     let mut raw = [TerrainLayerRaw::default(); TERRAIN_LAYERS];
     for (slot, layer) in raw.iter_mut().zip(&layers.layers) {
@@ -526,6 +555,10 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
                 0.0,
             ],
             aging: [0.0; 4],
+            shore: {
+                let under = linear_color(layer.submerged_color);
+                [layer.shore_wetness.max(0.0), under.x, under.y, under.z]
+            },
         };
     }
     // A painted part's Weathering, layer by layer, its place from the
@@ -564,6 +597,8 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
         aging_place,
         grass: grass.layers,
         grass_place: grass.place,
+        shore_place: shore.map_or([0.0; 4], |(place, _)| place),
+        shore: shore.map_or([0.0; 4], |(_, reach)| [1.0, reach, 0.0, 0.0]),
     }
 }
 
@@ -828,6 +863,8 @@ pub(super) mod tests {
             triplanar: false,
             anti_tiling: 0.0,
             macro_variation: 0.0,
+            shore_wetness: 0.0,
+            submerged_color: [1.0; 3],
             height_blend: 0.0,
             parallax_depth: 0.0,
             debug_color: [1.0, 0.0, 0.0],
@@ -869,6 +906,7 @@ pub(super) mod tests {
             grid_cell: [1.0; 2],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         };
         let before = arrays_key(&layers);
         layers.layers[0].color = [0.2, 0.5, 0.1];
@@ -883,7 +921,7 @@ pub(super) mod tests {
             invert: false,
         });
         layers.layers[0].roughness = 0.6;
-        let raw = uniform(&layers, None);
+        let raw = uniform(&layers, None, None);
         assert_eq!(raw.layers[0].surface[1], 0.6);
         assert_eq!(raw.info[0], 1.0);
         assert_eq!(raw.layers[0].tint_tile[3], 3.0);

@@ -26,6 +26,9 @@ struct TerrainLayer {
     // Its Weathering's moss, damp, rust and peeling paint (a painted
     // part's; 0 on a terrain).
     aging: vec4<f32>,
+    // x: its wet shore's band, in units above the water (0 none), yzw:
+    // its colour under water (linear, white for none; `terrain_shore`).
+    shore: vec4<f32>,
 }
 
 // A grass layer as the ground under it reads it. Must match `GrassFarRaw`
@@ -62,6 +65,11 @@ struct Terrain {
     // and Z to `grass_cover`'s coordinates (u = x * xy.x + zw.x).
     grass: array<GrassFar, 4>,
     grass_place: vec4<f32>,
+    // The world X and Z to `shore_field`'s coordinates (u = x * xy.x +
+    // zw.x), and x: 1 with one, y: how far across the ground it looked for
+    // water, in units.
+    shore_place: vec4<f32>,
+    shore_info: vec4<f32>,
 }
 
 @group(1) @binding(0) var splat_low: texture_2d<f32>;
@@ -74,6 +82,10 @@ struct Terrain {
 @group(1) @binding(7) var<uniform> terrain: Terrain;
 // How much of each grass layer grows at each sample, a channel a layer.
 @group(1) @binding(8) var grass_cover: texture_2d<f32>;
+// How each sample lies against the terrain's water (renderer/terrain_shore.rs):
+// r its height above it, squeezed (`SHORE_SCALE`), g how far off it is
+// over `shore_info.y`.
+@group(1) @binding(9) var shore_field: texture_2d<f32>;
 
 struct TerrainIn {
     @location(0) position: vec3<f32>,
@@ -646,6 +658,103 @@ fn blended_layers(
     return look;
 }
 
+// Units of height `shore_field`'s red is squeezed by. Must match
+// `SHORE_SCALE` in renderer/terrain_shore.rs.
+const SHORE_SCALE: f32 = 4.0;
+// A wet shore (`TerrainLayer.ShoreWetness`, W units): from W above the
+// water down to `SHORE_SOAKED.x` of it the ground darkens as it soaks, as
+// rain soaks it (lighting.wgsl's WET_DARKENING); below `SHORE_SOAKED.y` of
+// it water stands between its grains and it goes glossy (wet mud, wet
+// sand). The edges are uneven: the height is moved by up to
+// `SHORE_RAGGED` of W by noise a few units across and finer, and by
+// `SHORE_HOLLOWS` of W where the layer's height map is low (its hollows
+// stay wet longer, its bumps dry first). Under water it takes its colour
+// under water over `SHORE_DEPTH` units. Past `SHORE_FAR` of the field's
+// reach across the ground it dries out to nothing at the reach.
+const SHORE_SOAKED: vec2<f32> = vec2<f32>(0.4, 0.22);
+const SHORE_RAGGED: f32 = 0.55;
+const SHORE_HOLLOWS: f32 = 0.5;
+const SHORE_DEPTH: f32 = 1.2;
+const SHORE_FAR: f32 = 0.6;
+// The least band a layer with only a colour under water gets, so its edge
+// at the waterline is soft.
+const SHORE_LEAST: f32 = 0.08;
+
+struct ShoreLook {
+    base_color: vec3<f32>,
+    roughness: f32,
+    normal: vec3<f32>,
+}
+
+// The ground at `world` (`n` its normal, `shading` its layers') as the
+// terrain's water leaves it (`terrain.shore_*`), by its layers' `weights`
+// and their bands. `height`: how high the layers' height maps stand here.
+// Read from the samples and noise in the world, never the camera, so it
+// stays put however it's seen.
+fn terrain_shore(
+    weights: array<f32, 8>, world: vec3<f32>, n: vec3<f32>, shading: vec3<f32>,
+    base_color: vec3<f32>, roughness: f32, metalness: f32, height: f32,
+) -> ShoreLook {
+    var out = ShoreLook(base_color, roughness, shading);
+    let count = u32(terrain.info.x);
+    var w = weights;
+    var width = 0.0;
+    var under = vec3<f32>(0.0);
+    var total = 0.0;
+    for (var i = 0u; i < count; i++) {
+        let share = max(w[i], 0.0);
+        let layer = terrain.layers[i];
+        let tinted = any(layer.shore.yzw != vec3<f32>(1.0));
+        width += share * select(layer.shore.x, max(layer.shore.x, SHORE_LEAST),
+            tinted && layer.shore.x <= 0.0);
+        under += share * layer.shore.yzw;
+        total += share;
+    }
+    if total <= 0.0 {
+        return out;
+    }
+    width /= total;
+    under /= total;
+    if width <= 0.0 {
+        return out;
+    }
+    let uv = world.xz * terrain.shore_place.xy + terrain.shore_place.zw;
+    let field = textureSampleLevel(shore_field, splat_sampler, uv, 0.0);
+    let squeezed = clamp(2.0 * field.r - 1.0, -0.996, 0.996);
+    let above = SHORE_SCALE * 0.5 * log((1.0 + squeezed) / (1.0 - squeezed));
+    let away = field.g;
+    let p = world.xz;
+    let ragged = 0.65 * value_noise(p / 3.7 + vec2<f32>(17.0, 3.0))
+        + 0.35 * value_noise(p * 0.9 + vec2<f32>(5.0, 41.0)) - 0.5;
+    let level = above + width * (2.0 * SHORE_RAGGED * ragged + SHORE_HOLLOWS * (height - 0.5));
+    let reached = 1.0 - smoothstep(SHORE_FAR, 1.0, away);
+    let damp = (1.0 - smoothstep(SHORE_SOAKED.x * width, width, level)) * reached;
+    let wet = (1.0 - smoothstep(0.0, SHORE_SOAKED.y * width, level)) * reached;
+    if damp <= 0.0 {
+        return out;
+    }
+    // Soaked as rain soaks it: porous ground darkens and deepens in colour.
+    let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
+    let soaked = damp * porous;
+    let darker = base_color * mix(1.0, WET_DARKENING, soaked)
+        * mix(1.0, WET_GATHERED_DARKENING, wet * porous);
+    let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
+    out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
+    // Under water, its own colour there, more of it deeper.
+    let sunk = smoothstep(0.0, SHORE_DEPTH, -above) * reached;
+    out.base_color *= mix(vec3<f32>(1.0), under, sunk);
+    // A film over the damp grains, then water standing between them: in
+    // patches at the waterline (the noise again, finer), so wet mud shines
+    // in places and not in a band.
+    let film = mix(roughness, ground_film(roughness, 0.0), damp);
+    let patches = mix(0.55, 1.0, smoothstep(0.3, 0.7, value_noise(p * 1.7 + vec2<f32>(29.0, 7.0))));
+    out.roughness = gathered_roughness(roughness, film, wet * patches);
+    // Standing water levels the grains' bumps.
+    out.normal = normalize(mix(shading, n, 0.7 * wet * patches));
+    shore_soaked = soaked;
+    return out;
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Everything that needs the neighbouring pixels comes first, before
@@ -713,6 +822,14 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         base_color = grassed.rgb;
         shading_normal = normalize(mix(shading_normal, n, grassed.w));
         roughness = mix(roughness, 0.9, grassed.w);
+        // Damp, then wet, then under water near the terrain's water.
+        if terrain.shore_info.x > 0.5 && view != 3u {
+            let shore = terrain_shore(weights, in.world_position, n, shading_normal, base_color,
+                roughness, metalness, height);
+            base_color = shore.base_color;
+            roughness = shore.roughness;
+            shading_normal = shore.normal;
+        }
         if view == 3u {
             var debug = vec3<f32>(0.0);
             for (var i = 0u; i < count; i++) {

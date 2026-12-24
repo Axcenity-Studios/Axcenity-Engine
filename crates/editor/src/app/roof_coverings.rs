@@ -54,6 +54,7 @@ pub(crate) fn built_in(covering: RoofCovering) -> Option<BuiltInMaterial> {
         normal: (normal_file, normal),
         rough_ao_metal: (rough_ao_file, rough_ao),
         normal_strength: 1.0,
+        tint: [1.0; 3],
     })
 }
 

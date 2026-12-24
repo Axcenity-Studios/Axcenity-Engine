@@ -70,6 +70,14 @@ struct WaterLook {
     swell_height: f32,
     swell_length: f32,
     swell_direction: f32,
+    // What's held in the water (`water_through`): its colour (linear) and
+    // how much, 0 to 1.
+    held: vec3<f32>,
+    turbidity: f32,
+    // 0 to 1: how much what's seen through it takes its colour with depth.
+    depth_tint: f32,
+    // 0 to 1: how often small rings spread here and there (`water_stirs`).
+    disturbance: f32,
 }
 
 fn water_look() -> WaterLook {
@@ -79,8 +87,52 @@ fn water_look() -> WaterLook {
     let d = maps.params[3];
     // params[4] and [5] are the ground map's (`water_ground_depth`).
     let e = maps.params[6];
+    let f = maps.params[7];
     return WaterLook(a.xyz, max(a.w, 0.01), max(b.x, 0.0), max(b.y, 0.1), b.z, b.w, max(c.x, 0.0),
-        c.y, clamp(c.w, 0.0, 1.0), d.xy, max(e.x, 0.0), max(e.y, 1.0), e.z);
+        c.y, clamp(c.w, 0.0, 1.0), d.xy, max(e.x, 0.0), max(e.y, 1.0), e.z, max(f.xyz, vec3<f32>(0.0)),
+        clamp(f.w, 0.0, 1.0), clamp(d.z, 0.0, 1.0), clamp(d.w, 0.0, 1.0));
+}
+
+// How light crosses water (`WaterLook`): how fast it's soaked up, each of
+// red, green and blue, and how fast what's held scatters it, both per
+// unit. Clear water soaks the three up alike at one over its clarity; its
+// depth tint soaks up fastest the ones its colour has least of (by how
+// much less, out of `WATER_TINT_SPREAD`), keeping the average, so it
+// doesn't get darker on the whole. Turbidity 1 scatters `WATER_HELD`
+// per unit: about a third of what's under shows through a quarter of a
+// unit (some 9 cm).
+const WATER_TINT_SPREAD: f32 = 0.25;
+const WATER_HELD: f32 = 4.0;
+struct Crossing {
+    soaked: vec3<f32>,
+    scattered: f32,
+}
+fn water_crossing(look: WaterLook) -> Crossing {
+    let lum = dot(look.deep, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let hue = look.deep / max(lum, 1e-4);
+    let rate = 1.0 / (hue + WATER_TINT_SPREAD);
+    let tinted = rate / max(dot(rate, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
+    let soaked = mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity;
+    return Crossing(soaked, look.turbidity * WATER_HELD);
+}
+
+// What `depth` units of water let through of what's under it (rgb, the
+// rest of each is the water's own light) and the light the water sends
+// back toward the eye in its place, lit by `lit`: its own colour where it
+// soaks light up, and what it holds where that scatters. With no
+// turbidity and no depth tint, `exp(-depth / clarity)` and the deep
+// colour, as it was before either.
+struct Through {
+    kept: vec3<f32>,
+    own: vec3<f32>,
+}
+fn water_through(look: WaterLook, depth: f32, lit: vec3<f32>) -> Through {
+    let crossing = water_crossing(look);
+    let total = crossing.soaked + vec3<f32>(crossing.scattered);
+    let kept = exp(-depth * total);
+    let share_held = crossing.scattered / max(total, vec3<f32>(1e-5));
+    let own = mix(look.deep, look.held, share_held) * lit * (1.0 - kept);
+    return Through(kept, own);
 }
 
 // Where the waves move a point of the surface resting at `rest` (over the
@@ -844,6 +896,69 @@ fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
     return vec3<f32>(out.xy, min(out.z, 1.0));
 }
 
+// Small rings that spread now and then here and there on the water
+// (`WaterLook::disturbance`): an insect landing, a bubble rising, a drip
+// from a plant. The surface is cut into cells `WATER_STIR_CELL` units
+// across; each cell may start a ring once every `WATER_STIR_EVERY` seconds
+// (a little more or less, by its own hash), at a place and a moment of its
+// own, as often as the disturbance says: all from the world's place and
+// the clock, so they're the same from any camera. Each ring lives
+// `WATER_STIR_LIFE` seconds, its front spreading at `WATER_STIR_SPEED`
+// units a second, a short packet of ripples `WATER_STIR_WAVE` long that
+// lowers as it widens. A ring reaches into the next cells, so the nine
+// round a point are read. Too small to see more than a few pixels across,
+// they fade out (`footprint`), and cost nothing past that.
+const WATER_STIR_CELL: f32 = 3.0;
+const WATER_STIR_EVERY: f32 = 5.0;
+const WATER_STIR_LIFE: f32 = 2.4;
+const WATER_STIR_SPEED: f32 = 0.55;
+const WATER_STIR_WAVE: f32 = 0.16;
+const WATER_STIR_HEIGHT: f32 = 0.004;
+// `water_hash` from 0 to 1.
+fn stir_hash(cell: vec2<i32>) -> f32 {
+    return 0.5 + 0.5 * water_hash(cell);
+}
+fn water_stirs(rest: vec2<f32>, time: f32, look: WaterLook, footprint: f32) -> vec2<f32> {
+    let fine = smoothstep(1.5 * footprint, 4.0 * footprint, WATER_STIR_WAVE);
+    if look.disturbance <= 0.0 || fine <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    let home = floor(rest / WATER_STIR_CELL);
+    let k = 6.2831853 / WATER_STIR_WAVE;
+    var slope = vec2<f32>(0.0);
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let cell = home + vec2<f32>(f32(i), f32(j));
+            let every = WATER_STIR_EVERY * (0.7 + 0.6 * stir_hash(vec2<i32>(cell) + vec2<i32>(17, 3)));
+            let shift = every * stir_hash(vec2<i32>(cell) + vec2<i32>(5, 41));
+            let round_ = floor((time + shift) / every);
+            let age = time + shift - round_ * every;
+            let seed = vec2<i32>(cell) * 7 + vec2<i32>(i32(round_) * 13, i32(round_) * 29);
+            // Only so many of the cells' turns start a ring.
+            if stir_hash(seed + vec2<i32>(3, 7)) > look.disturbance || age >= WATER_STIR_LIFE {
+                continue;
+            }
+            let at = (cell + vec2<f32>(stir_hash(seed), stir_hash(seed + vec2<i32>(11, 1))))
+                * WATER_STIR_CELL;
+            let offset = rest - at;
+            let d = length(offset);
+            let s = d - WATER_STIR_SPEED * age;
+            let width = 0.08 + 0.12 * age;
+            if abs(s) > 3.0 * width {
+                continue;
+            }
+            let life = 1.0 - age / WATER_STIR_LIFE;
+            let height = WATER_STIR_HEIGHT * life * life
+                * inverseSqrt(1.0 + WATER_STIR_SPEED * age / WATER_STIR_WAVE);
+            let envelope = exp(-(s * s) / (width * width));
+            let along = height * envelope
+                * (-2.0 * s / (width * width) * cos(k * s) - k * sin(k * s));
+            slope += offset / max(d, 1e-3) * along;
+        }
+    }
+    return slope * fine;
+}
+
 // How rough the surface looks at a point with waves `sea`: a calm
 // surface's own (rougher as the wind there picks up, for the ripples
 // smaller than any wave drawn), spread by the slopes of the waves too
@@ -942,7 +1057,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let calm = max(water_shore(water_depth_at(in.rest, in.world_position, up), look), 0.25);
     let far = 1.0 - 0.15 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
     // Rings spreading from what moves through the water ride on its waves.
-    let rings = water_ripples(in.rest, footprint);
+    let rings = water_ripples(in.rest, footprint)
+        + vec3<f32>(water_stirs(in.rest, time, look, footprint), 0.0);
     let n = normalize(mix(up, waves, calm * far) - vec3<f32>(rings.x, 0.0, rings.y));
     // How much the normal turns across the pixel: what's drawn of the waves
     // (not what faded into `unseen`) still bends within a pixel at sharp
@@ -1038,8 +1154,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
         let shore_fade = smoothstep(0.0, 0.14, vertical_depth);
-        let clear = exp(-depth / look.clarity);
-        var water = color + through * (under.rgb * in.tint.rgb * clear + scattered * (1.0 - clear));
+        let crossed = water_through(look, depth, lit);
+        var water = color + through * (under.rgb * in.tint.rgb * crossed.kept + crossed.own);
         if look.foam > 0.0 {
             // Depth straight down, from depth along the view (or the
             // distance to a pile).
@@ -1060,7 +1176,11 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         color = mix(straight.rgb, water, clamp(in.tint.a * shore_fade * edge_fade, 0.0, 1.0));
     } else {
         // Low: no copy of the scene, so the water is blended over it.
-        color += through * scattered + (rings.z * 0.5 + whitecaps) * vec3<f32>(0.9) * lit;
+        // What it holds lightens it as it would a few units deep.
+        let held = water_through(look, 4.0, lit);
+        let own = mix(scattered, held.own / max(1.0 - held.kept, vec3<f32>(1e-4)),
+            look.turbidity);
+        color += through * own + (rings.z * 0.5 + whitecaps) * vec3<f32>(0.9) * lit;
         alpha = clamp(in.tint.a * edge_fade * mix(0.75, 1.0, reflectance.x), 0.0, 1.0);
     }
     // Premultiplied, as every see-through scene pipeline blends
