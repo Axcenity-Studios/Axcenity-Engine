@@ -359,6 +359,7 @@ pub(crate) fn pieces(
     let shelf = crate::road_props::shelf_of(path, props).map(f64::from);
     culverts::lay(
         &culverts::culverts(path, shelf, line, held, ground, tops),
+        ground,
         &mut out,
     );
     Ok(out)

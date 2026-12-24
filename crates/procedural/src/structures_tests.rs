@@ -26,6 +26,11 @@ fn item(enum_name: &str, item: &str) -> Value {
 /// A 256-unit terrain round the origin, `height` units high at each world
 /// X (the same all along Z).
 fn terrain(world: &mut World, height: impl Fn(f32) -> f32) -> InstanceId {
+    terrain_xz(world, |x, _| height(x))
+}
+
+/// As [`terrain`], its height at world (X, Z).
+fn terrain_xz(world: &mut World, height: impl Fn(f32, f32) -> f32) -> InstanceId {
     let workspace = world.workspace();
     let land = world.create(ClassName::Terrain).unwrap();
     world.set_parent(land, Some(workspace)).unwrap();
@@ -41,7 +46,7 @@ fn terrain(world: &mut World, height: impl Fn(f32) -> f32) -> InstanceId {
     let heights = data.heights_mut_in(all);
     for z in 0..129 {
         for x in 0..129 {
-            heights[z * 129 + x] = height(x as f32 * 2.0 - 128.0) / 100.0;
+            heights[z * 129 + x] = height(x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0) / 100.0;
         }
     }
     world.set_terrain(land, Arc::new(data));
@@ -580,9 +585,42 @@ fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
 
 #[test]
 fn a_culverts_concrete_hides_the_ground_round_it() {
+    // A narrow stream under a high fill, and a wide shallow one under a
+    // low fill with guardrails (its slopes starting further out).
+    let wide = |x: f32| {
+        let t = ((x.abs() - 4.0) / 18.0).clamp(0.0, 1.0);
+        20.0 - 9.0 * (1.0 - t * t * (3.0 - 2.0 * t))
+    };
+    hides_the_ground(|x, _| stream(x), 30.0, false);
+    hides_the_ground(|x, z| wide(x) + 0.3 * (z / 23.0).sin(), 25.0, true);
+}
+
+fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: bool) {
     let mut world = World::new();
-    let land = terrain(&mut world, stream);
-    let path = culverted(&mut world);
+    let land = terrain_xz(&mut world, ground);
+    let path = road(
+        &mut world,
+        &[(-100.0, high, "Embankment"), (100.0, high, "Embankment")],
+    );
+    if guardrails {
+        // And a ragged edge, as the Road kind has.
+        set(
+            &mut world,
+            path,
+            "Barrier",
+            item("TerrainPathBarrier", "Guardrail"),
+        );
+        set(&mut world, path, "EdgeNoise", Value::Number(0.5));
+        set(&mut world, path, "Falloff", Value::Number(6.0));
+        // Applied once before culverts are turned on, as when drawn.
+        assert!(apply(&mut world, path) > 0);
+    }
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "Box"),
+    );
     assert!(apply(&mut world, path) > 0);
     let pieces = structure(&world, path);
     let culvert: Vec<&Piece> = pieces
@@ -590,32 +628,46 @@ fn a_culverts_concrete_hides_the_ground_round_it() {
         .filter(|p| p.name.starts_with("Culvert"))
         .collect();
     let aprons = [named(&pieces, "CulvertAprons")];
+    let soil = [named(&pieces, "CulvertBackfill")];
     let data = world.terrain(land).unwrap();
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
     // Cells 2 units, from -128; every holed one has concrete (or the
     // backfill behind it) over all of it, so no sky shows through.
     let mut gaps = Vec::new();
     let mut teeth = Vec::new();
+    let mut poking = Vec::new();
     for cz in 0..127 {
         for cx in 0..127 {
             let (x0, z0) = (f64::from(cx) * 2.0 - 128.0, f64::from(cz) * 2.0 - 128.0);
-            for (i, j) in [(0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9), (0.5, 0.5)] {
+            for k in 0..25 {
+                let (i, j) = (
+                    0.05 + 0.225 * f64::from(k % 5),
+                    0.05 + 0.225 * f64::from(k / 5),
+                );
                 let (x, z) = (x0 + 2.0 * i, z0 + 2.0 * j);
+                let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
+                let ground = f64::from(ground.unwrap());
                 if data.is_hole(cx as usize, cz as usize) {
-                    if cover_at(&culvert, x, z).is_none() {
+                    // And, but on the open apron, not far under where the
+                    // ground would be, so looking slantwise into the hole
+                    // under a bank finds it too.
+                    let open = cover_at(&aprons, x, z).is_some();
+                    if cover_at(&culvert, x, z).is_none_or(|y| !open && y < ground - 0.75) {
                         gaps.push((x, z));
                     }
                 } else if let Some(top) = cover_at(&aprons, x, z) {
                     // No ground pokes up through an apron.
-                    let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
-                    let ground = f64::from(ground.unwrap());
                     if ground > top + 0.05 {
                         teeth.push((x, z, ground - top));
                     }
+                } else if cover_at(&soil, x, z).is_some_and(|y| y > ground + 0.05) {
+                    // Nor the backfill up through the ground.
+                    poking.push((x, z));
                 }
             }
         }
     }
+    assert!(poking.is_empty(), "backfill over the ground {poking:?}");
     assert!(gaps.is_empty(), "uncovered holes {gaps:?}");
     let worst: Vec<_> = teeth
         .iter()
