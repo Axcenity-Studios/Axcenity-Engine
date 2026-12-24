@@ -536,6 +536,20 @@ impl EditorApp {
                 sketch
             };
         }
+        // Straight verticals: two-point perspective, as an architect's
+        // camera shifts its lens rather than tilting.
+        let upright = crate::widgets::icon_button(
+            ui,
+            icons::PERSPECTIVE,
+            tr(
+                "Straight verticals: upright lines stay upright as you look up or down \
+                (two-point perspective). Looking steeply down, the view tilts as usual.",
+            ),
+            self.viewport.straight_verticals,
+        );
+        if upright.clicked() {
+            self.viewport.straight_verticals = !self.viewport.straight_verticals;
+        }
         divider(ui);
 
         // How fast it draws.
