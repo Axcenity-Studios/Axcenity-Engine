@@ -218,9 +218,11 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
         } else {
             center.x
         };
-        // Its back on the gable's edge, its front out past it.
+        // Its front just out past the gable's edge (the rake boards'
+        // face), the rest of it back under the boards.
         assert!(
-            ((out - (-1.5 - 0.225)).abs() < 1e-3) || ((out - (21.5 + 0.225)).abs() < 1e-3),
+            ((out - (-1.5 - 0.05 + 0.225)).abs() < 1e-3)
+                || ((out - (21.5 + 0.05 - 0.225)).abs() < 1e-3),
             "{center}"
         );
     }

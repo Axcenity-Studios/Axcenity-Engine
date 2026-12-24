@@ -22,6 +22,12 @@ const AUTO_SHARE: f32 = 0.3;
 const AUTO_WIDTH: (f32, f32) = (2.0, 8.0);
 /// How deep the rake board (`Moulding::Fascia`) is, square to its slope.
 const RAKE_DEPTH: f32 = 0.8;
+/// Units an accent's front stands out past the gable's edge (the rake
+/// boards' face). The rest of it sits back under the boards, in the
+/// overhang, as a real one is fixed between the bargeboards: with its back
+/// on the edge instead, a deep one hung out in front of the boards, plain
+/// to see from the side.
+const PROUD: f32 = 0.05;
 
 /// One of a model's two objects: its size and the middle of its box in
 /// the file, in units.
@@ -103,8 +109,8 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         return;
     }
     let (accent_id, finial_id) = accent.mesh_ids();
-    // The peak in the file: the top of the accent's box, at its back.
-    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, own.size.z / 2.0);
+    // The peak in the file: the top of the accent's box, at its front.
+    let peak_in_file = own.center + Vec3::new(0.0, own.size.y / 2.0, -own.size.z / 2.0);
     for peak in peaks {
         let width = if accent.width > 0.0 {
             accent.width
@@ -117,9 +123,11 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, roof: &Roof, peaks: &[Pe
         // 45° arms in the file to the roof's pitch.
         let stretch = Vec3::new(scale, scale * peak.pitch.tan(), scale);
         let rotation = turn(peak.along);
+        // The file's front (-Z) faces out from the gable.
+        let front = peak.apex + rotation * Vec3::new(0.0, 0.0, -PROUD);
         let place = |piece: Piece, by: Vec3| {
             (
-                peak.apex + rotation * ((piece.center - peak_in_file) * by),
+                front + rotation * ((piece.center - peak_in_file) * by),
                 piece.size * by,
             )
         };
