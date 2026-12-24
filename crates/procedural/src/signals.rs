@@ -24,6 +24,7 @@ use glam::{Vec2, Vec3};
 
 use crate::signs::{INCH, Mesh, aluminium, galvanized, treated_wood};
 
+pub(crate) mod cabinet;
 pub(crate) mod pedestrian;
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,

@@ -304,6 +304,7 @@ impl Generators {
                 ClassName::PedestrianSignal => {
                     signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
                 }
+                ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),

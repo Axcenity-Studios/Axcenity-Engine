@@ -4944,6 +4944,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its post and head are solid; its lamps and push button never are.",
     ),
     (
+        ClassName::SignalCabinet,
+        "Position",
+        "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Orientation",
+        "Its turn (degrees, as any part's): its door looks along its front (-Z turned by it). Keep it upright.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Kind",
+        "Which cabinet (Enum.SignalCabinetKind): BaseMounted (44 by 56 by 26 inches on a concrete pad), Tall (24 by 66 by 30, on a pad) or PoleMounted (24 by 40 by 16, 30 inches up on two band clamps round a 12 inch pole behind it). BaseMounted by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "BatteryBackup",
+        "If true, the battery backup cabinet that keeps the signals running in a power cut stands on its left (its +X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "ServiceMeter",
+        "If true, the power company's meter pedestal stands on its own pad on its right (its -X). False by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "Painted",
+        "If true, it's painted in PaintColor; false (the default) leaves it bare aluminium.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "PaintColor",
+        "Its paint when Painted: a dark green by default.",
+    ),
+    (
+        ClassName::SignalCabinet,
+        "CanCollide",
+        "If true (the default), it and its pad are solid.",
+    ),
+    (
         ClassName::FloorPlan,
         "Orientation",
         "Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.",
@@ -10123,6 +10163,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PedestrianSignal => {
             "A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. It follows its Signal (a TrafficSignal): WALK for WalkTime seconds when that one turns green, then the flashing hand counting down to its yellow, then the steady hand; dark while it flashes. In Manual a script sets Light; in Follow, Light says what it shows. Position is its post's foot; its head faces its front (-Z). Its parts are made again on every device whenever what it looks like changes and are never saved; its lamps change without that."
+        }
+        ClassName::SignalCabinet => {
+            "A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. Position is the ground under its middle; its door faces its front (-Z). Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."

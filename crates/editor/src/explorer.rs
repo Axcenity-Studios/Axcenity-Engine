@@ -2113,6 +2113,12 @@ pub fn insert_hint(what: Insertable) -> String {
              Signal selected it follows it, showing WALK with its green; pick another in its \
              Signal setting, or put it on a pole with Mount."
         }
+        Insertable::SignalCabinet => {
+            "Insert a Signal Cabinet in front of the camera, its door toward it: the box at a \
+             junction's corner that holds the signals' controller, on its concrete pad. Make it \
+             tall and narrow or strap it to a pole in Kind, and add a battery cabinet or the \
+             power meter beside it."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \

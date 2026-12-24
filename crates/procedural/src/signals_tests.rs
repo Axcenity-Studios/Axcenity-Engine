@@ -1,7 +1,9 @@
 //! TrafficSignal: its cycle and its cross street's never both go, its
 //! heads hang at the clearance asked for, its lamps light in turn, flash,
 //! go dark or show what a script sets, without making it again, and every
-//! mount and turn head is made.
+//! mount and turn head is made. PedestrianSignal: it walks, flashes and
+//! counts down with its signal. SignalCabinet: every kind stands where it
+//! should, its door in front.
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
@@ -371,4 +373,108 @@ fn a_pedestrian_signal_follows_the_signal_it_names() {
         .unwrap();
     assert!(generators.update(&mut world, &assets).is_empty());
     assert_eq!(world.get(id).unwrap().children().len(), 2);
+}
+
+#[test]
+fn every_signal_cabinet_stands_on_its_ground_its_door_in_front() {
+    use crate::signals::cabinet::{CabinetKind, CabinetSettings, cabinet_model};
+    use crate::signs::INCH;
+    for kind in [
+        CabinetKind::BaseMounted,
+        CabinetKind::Tall,
+        CabinetKind::PoleMounted,
+    ] {
+        for (battery_backup, service_meter) in [(false, false), (true, true)] {
+            let settings = CabinetSettings {
+                kind,
+                battery_backup,
+                service_meter,
+                paint: None,
+            };
+            let model = cabinet_model(&settings).unwrap();
+            let (center, size) = (model.center, model.size);
+            let (bottom, top) = (center[1] - size[1] / 2.0, center[1] + size[1] / 2.0);
+            if kind == CabinetKind::PoleMounted && !service_meter {
+                // Strapped 30 inches up, nothing on the ground.
+                assert!((bottom - 30.0 * INCH).abs() < 0.05, "{kind:?} {bottom}");
+            } else {
+                // Its pad sunk 3 inches into the ground.
+                assert!((bottom + 3.0 * INCH).abs() < 0.01, "{kind:?} {bottom}");
+            }
+            let tall = match kind {
+                CabinetKind::BaseMounted => 56.0 + 4.0,
+                CabinetKind::Tall => 66.0 + 4.0,
+                CabinetKind::PoleMounted => 40.0 + 30.0,
+            };
+            assert!((top - (tall + 1.7) * INCH).abs() < 0.05, "{kind:?} {top}");
+            // Its handle stands out in front of its door (-Z).
+            let front = center[2] - size[2] / 2.0;
+            let door = match kind {
+                CabinetKind::PoleMounted => -(16.0 + 7.5) * INCH,
+                _ => -13.0 * INCH,
+            };
+            assert!(front < door - 1.4 * INCH, "{kind:?} {front}");
+            // The battery cabinet stands on its left (+X), the meter on
+            // its right (-X).
+            let wide = size[0] / INCH;
+            let alone = kind.size().x + 2.0;
+            if battery_backup {
+                assert!(wide > alone + 30.0, "{kind:?} {wide}");
+            } else {
+                assert!(wide < alone + 9.0, "{kind:?} {wide}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_signal_cabinet_is_one_part_made_again_when_it_changes() {
+    let mut world = World::new();
+    let id = world.create(ClassName::SignalCabinet).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    world
+        .set_property(id, "Position", Value::Vector3(Vector3::new(5.0, 2.0, 0.0)))
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let part = |world: &World| {
+        let children = world.get(id).unwrap().children().to_vec();
+        assert_eq!(children.len(), 1);
+        let part = world.get(children[0]).unwrap();
+        assert_eq!(part.name(), "Cabinet");
+        (
+            part.property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned(),
+            part.property("Position")
+                .and_then(Value::as_vector3)
+                .unwrap(),
+            part.property("Size").and_then(Value::as_vector3).unwrap(),
+        )
+    };
+    let (mesh, at, size) = part(&world);
+    // Its foot at its Position, the pad just under the ground.
+    assert!((at.y - size.y / 2.0 - 2.0 + 3.0 * crate::signs::INCH).abs() < 0.01);
+    assert!((at.x - 5.0).abs() < 0.2, "{at:?}");
+    world
+        .set_property(id, "Kind", enum_value("SignalCabinetKind", "Tall"))
+        .unwrap();
+    world
+        .set_property(id, "Painted", Value::Bool(true))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    let (again, _, tall) = part(&world);
+    assert_ne!(mesh, again);
+    assert!(tall.y > size.y && tall.x < size.x, "{tall:?} {size:?}");
+    let model = assets.model_blocking(&again).unwrap();
+    assert!(
+        model
+            .primitives
+            .iter()
+            .all(|p| p.material.name != "CabinetAluminium"),
+        "painted, not bare"
+    );
 }

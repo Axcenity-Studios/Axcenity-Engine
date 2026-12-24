@@ -239,7 +239,10 @@ impl EditorApp {
         }
         if matches!(
             what,
-            Insertable::RoadSign | Insertable::TrafficSignal | Insertable::PedestrianSignal
+            Insertable::RoadSign
+                | Insertable::TrafficSignal
+                | Insertable::PedestrianSignal
+                | Insertable::SignalCabinet
         ) {
             self.insert_road_sign(what);
             return;

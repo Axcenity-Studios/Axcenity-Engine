@@ -159,5 +159,35 @@ fn a_pedestrian_signal_inserted_with_a_traffic_signal_selected_follows_it() {
         .iter()
         .map(|&id| app.world.get(id).unwrap().name())
         .collect();
-    assert_eq!(names, ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]);
+    assert_eq!(
+        names,
+        ["Signal", "SymbolLamp", "CountdownLamp", "PushButton"]
+    );
+}
+
+#[test]
+fn an_inserted_signal_cabinet_faces_the_camera_and_cant_be_baked() {
+    let mut app = EditorApp::new(None);
+    let cabinet = inserted(&mut app, Insertable::SignalCabinet, None);
+    let instance = app.world.get(cabinet).unwrap();
+    assert_eq!(instance.class(), ClassName::SignalCabinet);
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    assert_eq!(names, ["Cabinet"]);
+    // Its door (-Z) toward the camera.
+    let v = |name: &str| {
+        let v = instance.property(name).and_then(Value::as_vector3).unwrap();
+        axcenity_render::glam::Vec3::new(v.x, v.y, v.z)
+    };
+    let turn = axcenity_procedural::rotation_from_orientation(v("Orientation"));
+    let front = turn * -axcenity_render::glam::Vec3::Z;
+    let toward = app.viewport.render_camera().position - v("Position");
+    let flat = |v: axcenity_render::glam::Vec3| v.with_y(0.0).normalize();
+    assert!(flat(front).dot(flat(toward)) > 0.99, "{front} {toward}");
+    // Nothing to bake: it's made on every device.
+    app.apply(cabinet, Edit::BakeSpline);
+    assert_eq!(app.world.get(cabinet).unwrap().children().len(), 1);
 }
