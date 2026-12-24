@@ -217,7 +217,7 @@ fn at_the_eyes_the_camera_sees_the_body_without_the_head_and_the_head_still_cast
         fov_y_degrees: 70.0,
     };
     let mut cache = axcenity_scene::TerrainCache::new();
-    let mut draw = |cache: &mut axcenity_scene::TerrainCache| {
+    let draw = |cache: &mut axcenity_scene::TerrainCache| {
         axcenity_scene::build_draw_list_posed(
             &world,
             &stage.assets,
