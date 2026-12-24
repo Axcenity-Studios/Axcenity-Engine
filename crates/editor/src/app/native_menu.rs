@@ -264,6 +264,11 @@ impl EditorApp {
             .command(tr_key("Import…"), Command::Import, when(editing))
             .separator()
             .command(
+                tr_key("Export as Model…"),
+                Command::ExportModel,
+                when(editing),
+            )
+            .command(
                 tr_key("Export Quantities as CSV…"),
                 Command::ExportQuantities(super::quantities::QuantitiesFormat::Csv),
                 when(project),
@@ -271,6 +276,11 @@ impl EditorApp {
             .command(
                 tr_key("Export Quantities as JSON…"),
                 Command::ExportQuantities(super::quantities::QuantitiesFormat::Json),
+                when(project),
+            )
+            .command(
+                tr_key("Print Floor Plan…"),
+                Command::PrintFloorPlan,
                 when(project),
             )
             .separator();
