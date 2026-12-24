@@ -4927,40 +4927,43 @@ fn scene_pipelines(
         whole,
         whole_double,
         capped,
-    ] = gpu::in_parallel([
-        &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-        &|| pipeline(false, false),
-        &|| pipeline(true, false),
-        &|| pipeline(false, true),
-        &|| pipeline(true, true),
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_outline", "fs_outline"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-        &|| prefill(depth_fill, false, DepthUse::Fill),
-        &|| prefill(depth_fill, true, DepthUse::Fill),
-        &|| prefill("fs_prefilled", false, DepthUse::Filled),
-        &|| prefill("fs_prefilled", true, DepthUse::Filled),
-        &|| prefill("fs_prefilled", false, DepthUse::Plain),
-        &|| prefill("fs_prefilled", true, DepthUse::Plain),
-        // Drawn from both sides, so the cut shows the back faces inside.
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_main", "fs_capped"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-    ]);
+    ] = gpu::in_parallel(
+        gpu::is_software(device),
+        [
+            &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
+            &|| pipeline(false, false),
+            &|| pipeline(true, false),
+            &|| pipeline(false, true),
+            &|| pipeline(true, true),
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_outline", "fs_outline"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+            &|| prefill(depth_fill, false, DepthUse::Fill),
+            &|| prefill(depth_fill, true, DepthUse::Fill),
+            &|| prefill("fs_prefilled", false, DepthUse::Filled),
+            &|| prefill("fs_prefilled", true, DepthUse::Filled),
+            &|| prefill("fs_prefilled", false, DepthUse::Plain),
+            &|| prefill("fs_prefilled", true, DepthUse::Plain),
+            // Drawn from both sides, so the cut shows the back faces inside.
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_main", "fs_capped"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+        ],
+    );
     (
         sky,
         ItemPipelines {
