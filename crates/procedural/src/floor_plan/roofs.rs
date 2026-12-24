@@ -698,6 +698,26 @@ fn parapet_blocks(
     }
 }
 
+/// How far a wall piece `half` thick, centred on `outline`'s edges, runs
+/// past `corner` along each edge so its outside face reaches the walls'
+/// outside corner there: `half` at a square corner, more at a sharper
+/// one (up to three times `half`), none where the outline turns in.
+fn corner_reach(outline: &[Vec2], corner: usize, half: f32) -> f32 {
+    let n = outline.len();
+    let before = (outline[corner] - outline[(corner + n - 1) % n]).normalize_or_zero();
+    let after = (outline[(corner + 1) % n] - outline[corner]).normalize_or_zero();
+    // Anticlockwise outlines turn left (perp_dot > 0) at their outside corners.
+    let area: f32 = (0..n)
+        .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
+        .sum();
+    let turn = before.perp_dot(after) * area.signum();
+    if turn <= 0.0 {
+        return 0.0;
+    }
+    let angle = turn.atan2(before.dot(after));
+    (half * (angle / 2.0).tan()).min(3.0 * half)
+}
+
 /// A shed roof's edges: its low eave like a gable roof's (fascia, gutter,
 /// downspouts, soffit, `roof_edges::Eaves`), and a fascia board up each
 /// rake and along the high side, its feet cut upright against the back
@@ -840,16 +860,50 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     let at = |p: Vec2| lift(p, height(inwards(p)));
                     triangle(&mut out, "Roof", [at(a), at(b), at(c)], thickness, &look);
                 }
-                // The walls filled up to the roof's underside.
+                // The walls filled up to the roof's underside, each out to
+                // the outside corners so neighbours close round them.
+                let area: f32 = (0..n)
+                    .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
+                    .sum();
                 for i in 0..n {
-                    let (a, b) = (outline[i], outline[(i + 1) % n]);
+                    let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
+                    let along = (middle_b - middle_a).normalize_or_zero();
+                    let a = middle_a - along * corner_reach(&outline, i, half);
+                    let b = middle_b + along * corner_reach(&outline, (i + 1) % n, half);
                     let up = |p: Vec2| height(inwards(p)) - lift_off;
                     let (ta, tb) = (up(a), up(b));
                     if ta.max(tb) - top < 0.01 {
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
-                    let wall = super::gables::gable_look(plan, (a, b));
+                    let wall = super::gables::gable_look(plan, (middle_a, middle_b));
+                    // Where the roof climbs on out over the wall (the high
+                    // side), a wedge on the outer half of its top meets
+                    // the roof's underside at its outside face.
+                    let outward = -along.perp() * area.signum();
+                    let climb = half * rise * outward.dot(d.perp());
+                    if climb > 0.005 {
+                        let t = (corners[2] - corners[3]).normalize_or_zero();
+                        let z = Vec3::new(outward.x, 0.0, outward.y);
+                        let mut y = t.cross(z);
+                        if y.y < 0.0 {
+                            y = -y;
+                        }
+                        let tall = climb * (1.0 - t.y * t.y).sqrt();
+                        out.push(Block {
+                            name: "Gable",
+                            center: (corners[2] + corners[3]) / 2.0
+                                + z * (half / 2.0)
+                                + y * (tall / 2.0),
+                            rotation: glam::Quat::from_mat3(&glam::Mat3::from_cols(
+                                y.cross(z),
+                                y,
+                                z,
+                            )),
+                            size: Vec3::new(corners[2].distance(corners[3]), tall, half),
+                            look: as_wedge(&wall),
+                        });
+                    }
                     triangle(
                         &mut out,
                         "Gable",
