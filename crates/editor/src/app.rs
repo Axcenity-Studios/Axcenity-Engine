@@ -67,6 +67,7 @@ mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -145,12 +146,12 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
-mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_elevations;
+mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -190,6 +191,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -3051,6 +3053,8 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod fit_to_face_tests;
 #[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]
