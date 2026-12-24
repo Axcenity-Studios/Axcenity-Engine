@@ -46,10 +46,8 @@ const HEADWALL_ABOVE: f64 = 0.3 * M;
 const WING: f64 = 0.3 * M;
 const FLARE_DEGREES: f64 = 30.0;
 const WING_END: f64 = 0.45 * M;
-/// Frames along each wing wall, its top read at each; and how far past
-/// its outer face the ground it holds back is read.
+/// Frames along each wing wall.
 const WING_STEPS: usize = 8;
-const OUTSIDE: f64 = 1.0;
 /// Soil laid just under the ground round each mouth, behind the headwall
 /// and out past the wing walls and the apron's far edge: how far out from
 /// the apron's outline (past a wall's line), how far under the ground,
@@ -63,6 +61,13 @@ const OUTSIDE: f64 = 1.0;
 /// up to 2 units.
 const BACKFILL: f64 = 3.5;
 const BACKFILL_UNDER: f64 = 0.1;
+/// Units under the ground the soil lies over a holed cell, where none of
+/// the ground is drawn: just under, so it meets the cells round it with
+/// no step.
+const BACKFILL_ON_HOLES: f64 = 0.02;
+/// Pieces each side a holed cell's soil is cut into, so it can bend over
+/// the box behind the headwall.
+const HOLE_PIECES: usize = 4;
 const BACKFILL_THICK: f64 = 0.3;
 const BACKFILL_STEP: f64 = 0.5;
 /// The most the backfill goes lower where the ground bends up: more
@@ -322,19 +327,16 @@ pub(crate) fn culverts(
                 ends,
                 wing_tops: [[[0.0; WING_STEPS + 1]; 2]; 2],
             };
-            culvert.wing_tops = [0, 1].map(|side| {
-                HANDS.map(|hand| {
-                    let (start, dir, outward, long) = culvert.wing(side, hand);
-                    std::array::from_fn(|k| {
-                        let t = long * k as f64 / WING_STEPS as f64;
-                        // Read short of the far end, where Apply grades
-                        // the ground past the apron.
-                        let q = start + dir * t.min(long - 2.0) + outward * (WING / 2.0 + OUTSIDE);
-                        let held = ground(DVec2::new(q.x, q.z)).map_or(f64::MIN, |g| g - bed[side]);
-                        culvert.slope_at(t).max(held).max(WING_END)
-                    })
-                })
+            // Each wing wall's top slopes down in one straight line from
+            // the headwall (as high as the fill's slope there) to its low
+            // square end; Apply grades the ground beside it down to it.
+            // (Not read from the ground, which Apply changes.)
+            let head = culvert.slope_at(0.0).max(WING_END);
+            let tops = std::array::from_fn(|k| {
+                let t = k as f64 / WING_STEPS as f64;
+                head + (WING_END - head) * t
             });
+            culvert.wing_tops = [[tops; 2]; 2];
             found.push(culvert);
         }
     }
@@ -399,6 +401,7 @@ fn toe(
 pub(crate) fn lay(
     culverts: &[Culvert],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
     out: &mut Vec<Piece>,
 ) {
     let concrete = |name, body| piece(name, body, Material::Concrete, CULVERT_CONCRETE);
@@ -412,7 +415,7 @@ pub(crate) fn lay(
                 out,
                 piece(
                     "CulvertBackfill",
-                    backfill(c, side, ground),
+                    backfill(c, side, ground, hole_cell),
                     Material::Sand,
                     BACKFILL_SOIL,
                 ),
@@ -523,7 +526,12 @@ fn wing_walls(c: &Culvert, side: usize) -> Body {
 /// The `side`'s backfill: a skin of soil just under the `ground` behind
 /// its headwall and round its apron outside it, never low enough behind
 /// the headwall's face to show across the box's mouth.
-fn backfill(c: &Culvert, side: usize, ground: &impl Fn(DVec2) -> Option<f64>) -> Body {
+fn backfill(
+    c: &Culvert,
+    side: usize,
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
+) -> Body {
     let mut body = Body::default();
     let (at, way, across) = c.mouth(side);
     let long = c.apron_long();
@@ -570,8 +578,7 @@ fn backfill(c: &Culvert, side: usize, ground: &impl Fn(DVec2) -> Option<f64>) ->
                 bend = bend.max((u + v) / 2.0 - here);
             }
         }
-        let low = here - bend.min(BACKFILL_BEND);
-        let mut y = low - BACKFILL_UNDER;
+        let mut y = here - bend.min(BACKFILL_BEND) - BACKFILL_UNDER;
         if out_by < 0.0 && aside.abs() < beside {
             y = y.max(box_top);
         }
@@ -644,7 +651,126 @@ fn backfill(c: &Culvert, side: usize, ground: &impl Fn(DVec2) -> Option<f64>) ->
             );
         }
     }
+    // Over each holed cell round it, the cell's own ground (its corners'
+    // heights, so along its edges it's where the cells round it are
+    // drawn), outside the apron.
+    let mut cells: Vec<[DVec2; 4]> = Vec::new();
+    for i in 0..=rows * 2 {
+        for j in 0..=cols * 2 {
+            let (out_by, aside) = place(i as f64 / 2.0, j as f64 / 2.0);
+            if let Some(cell) = hole_cell(flat(out_by, aside))
+                && !cells.iter().any(|c| c[0].distance(cell[0]) < 1e-6)
+            {
+                cells.push(cell);
+            }
+        }
+    }
+    let lift = |p: DVec3| {
+        let rel = DVec2::new(p.x, p.z) - DVec2::new(at.x, at.z);
+        let (out_by, aside) = (
+            rel.dot(DVec2::new(way.x, way.z)),
+            rel.dot(DVec2::new(across.x, across.z)),
+        );
+        if out_by < 1e-6 && aside.abs() < beside {
+            DVec3::new(p.x, p.y.max(box_top), p.z)
+        } else {
+            p
+        }
+    };
+    for cell in cells {
+        let Some(heights) = cell
+            .iter()
+            .map(|&p| ground(p).map(|y| y - BACKFILL_ON_HOLES))
+            .collect::<Option<Vec<f64>>>()
+        else {
+            continue;
+        };
+        // Bilinear between the corners (in order round the cell).
+        let point = |u: f64, v: f64| {
+            let flat = cell[0] * ((1.0 - u) * (1.0 - v))
+                + cell[1] * (u * (1.0 - v))
+                + cell[2] * (u * v)
+                + cell[3] * ((1.0 - u) * v);
+            let y = heights[0] * (1.0 - u) * (1.0 - v)
+                + heights[1] * u * (1.0 - v)
+                + heights[2] * u * v
+                + heights[3] * (1.0 - u) * v;
+            DVec3::new(flat.x, y, flat.y)
+        };
+        let n = HOLE_PIECES as f64;
+        let mut hull = Vec::new();
+        for a in 0..HOLE_PIECES {
+            for b in 0..HOLE_PIECES {
+                let (u0, u1, v0, v1) = (
+                    a as f64 / n,
+                    (a + 1) as f64 / n,
+                    b as f64 / n,
+                    (b + 1) as f64 / n,
+                );
+                let q = [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)];
+                for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                    for part in outside_of(&outline, &tri) {
+                        let part: Vec<DVec3> = part.into_iter().map(lift).collect();
+                        hull.extend(part.iter().copied());
+                        shapes::upward(&mut body, &part);
+                    }
+                }
+            }
+        }
+        if !hull.is_empty() {
+            let under = hull.iter().map(|&p| p - DVec3::Y * BACKFILL_THICK);
+            let hull: Vec<DVec3> = hull.iter().copied().chain(under).collect();
+            body.pieces.push(
+                hull.iter()
+                    .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                    .collect(),
+            );
+        }
+    }
     body
+}
+
+/// The parts of the triangle (or convex polygon) `points` outside the
+/// convex `outline` (either winding), each convex, read from above.
+fn outside_of(outline: &[DVec2], points: &[DVec3]) -> Vec<Vec<DVec3>> {
+    let n = outline.len();
+    let turn: f64 = (0..n)
+        .map(|j| outline[j].perp_dot(outline[(j + 1) % n]))
+        .sum::<f64>()
+        .signum();
+    // Each piece past one edge and inside those before it.
+    let mut rest = points.to_vec();
+    let mut parts = Vec::new();
+    for j in 0..n {
+        if rest.len() < 3 {
+            break;
+        }
+        let (a, b) = (outline[j], outline[(j + 1) % n]);
+        // Positive inside the outline.
+        let side = |p: DVec3| turn * (b - a).perp_dot(DVec2::new(p.x, p.z) - a);
+        let out = clip(&rest, |p| -side(p));
+        if out.len() >= 3 {
+            parts.push(out);
+        }
+        rest = clip(&rest, side);
+    }
+    parts
+}
+
+/// The part of convex polygon `points` where `side` is at least 0.
+fn clip(points: &[DVec3], side: impl Fn(DVec3) -> f64) -> Vec<DVec3> {
+    let mut out = Vec::new();
+    for k in 0..points.len() {
+        let (p, q) = (points[k], points[(k + 1) % points.len()]);
+        let (sp, sq) = (side(p), side(q));
+        if sp >= 0.0 {
+            out.push(p);
+        }
+        if (sp >= 0.0) != (sq >= 0.0) {
+            out.push(p + (q - p) * (sp / (sp - sq)));
+        }
+    }
+    out
 }
 
 /// The `side`'s apron between the wing walls, with its cutoff wall down
@@ -697,6 +823,42 @@ pub(crate) fn lowered_at(culverts: &[Culvert], x: f32, z: f32, step: f64) -> Opt
         })
     });
     lowered.reduce(f64::min).map(|y| y as f32)
+}
+
+/// The most the ground at world (`x`, `z`) may stand round one of
+/// `culverts`' wing walls: the wall's top nearest it, then rising 1 in
+/// [`SKIRT_RUN`] away from the wall, so the ground is graded down to the
+/// wall's straight top and round its low end. None away from them.
+pub(crate) fn capped_at(culverts: &[Culvert], x: f32, z: f32) -> Option<f32> {
+    let p = DVec2::new(f64::from(x), f64::from(z));
+    let flat = |v: DVec3| DVec2::new(v.x, v.z);
+    let reach = f64::from(LONGEST_SKIRT);
+    let caps = culverts.iter().flat_map(|c| {
+        [0, 1].into_iter().flat_map(move |side| {
+            HANDS.into_iter().enumerate().filter_map(move |(h, hand)| {
+                let (start, dir, outward, long) = c.wing(side, hand);
+                let (start, dir) = (flat(start), flat(dir).normalize());
+                let along = (p - start).dot(dir);
+                let out = (p - start).dot(flat(outward).normalize());
+                // Only in front of the headwall's face, and outside the
+                // wall but past its end (the apron inside is lowered).
+                if along < 0.0 || (out < -WING / 2.0 && along <= long) {
+                    return None;
+                }
+                let t = along.min(long);
+                let away = (p.distance(start + dir * t) - WING / 2.0).max(0.0);
+                if away > reach {
+                    return None;
+                }
+                let tops = &c.wing_tops[side][h];
+                let at = t / long * WING_STEPS as f64;
+                let k = (at.floor() as usize).min(WING_STEPS - 1);
+                let top = tops[k] + (tops[k + 1] - tops[k]) * (at - k as f64);
+                Some(c.bed[side] + top - 0.05 + away / f64::from(SKIRT_RUN))
+            })
+        })
+    });
+    caps.reduce(f64::min).map(|y| y as f32)
 }
 
 /// Whether `p` is inside the convex `outline` (either winding).

@@ -692,6 +692,27 @@ pub(crate) fn ground_at(
         .reduce(f32::max)
 }
 
+/// The corners (world X, Z, in order round it) of the holed cell of any
+/// of `terrains` round world `at` (X, Z), if there's one.
+pub(crate) fn holed_cell_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<[Vec2; 4]> {
+    terrains.iter().find_map(|(placement, data)| {
+        let grid = placement.to_grid(data, at.x, at.y);
+        let (size_x, size_z) = data.size();
+        let over = grid.x >= 0.0
+            && grid.y >= 0.0
+            && grid.x < (size_x - 1) as f32
+            && grid.y < (size_z - 1) as f32;
+        let (x, z) = (grid.x.floor(), grid.y.floor());
+        (over && data.is_hole(x as usize, z as usize)).then(|| {
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(a, b)| placement.to_world_xz(data, Vec2::new(x + a, z + b)))
+        })
+    })
+}
+
 /// The highest of `terrains`' cell corners round world `at` (X, Z), if
 /// it's over any: a reading Apply can't change by lowering the ground to
 /// it or above, as it can a reading between the corners.
@@ -1017,6 +1038,15 @@ pub fn apply_line_held(
                 };
                 let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;
+            }
+            // Beside a culvert's wing walls the ground is graded down to
+            // their sloping tops (but not again by a rounding's worth, so
+            // the next Apply changes nothing).
+            if path.flatten
+                && let Some(cap) = crate::structures::cap_culverts(&culverts, at.x, at.y)
+                && placement.world_y(height) > cap + 0.001
+            {
+                height = placement.height_of(cap);
             }
             let mut weights = was.1;
             if paints {

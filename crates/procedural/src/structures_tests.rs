@@ -142,6 +142,7 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &held,
         &ground_of(world),
         &crate::road_props::cell_top_reader(world),
+        &crate::road_props::hole_cell_reader(world),
     )
     .unwrap()
 }
@@ -615,6 +616,9 @@ fn a_culverts_concrete_hides_the_ground_round_it() {
     hides_the_ground(|x, z| wide(x) + 0.3 * (z / 23.0).sin(), 25.0, true);
 }
 
+/// Units under the ground the cover over a holed cell may be.
+const HOLE_STEP: f64 = 0.15;
+
 fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: bool) {
     let mut world = World::new();
     let land = terrain_xz(&mut world, ground);
@@ -668,12 +672,13 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
                 let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
                 let ground = f64::from(ground.unwrap());
                 if data.is_hole(cx as usize, cz as usize) {
-                    // And, but on the open apron, not far under where the
-                    // ground would be, so looking slantwise into the hole
-                    // under a bank finds it too.
+                    // And, but on the open apron, at the ground (as near
+                    // as the ground's own drawing differs from this
+                    // reading), so the soil meets the walls with no step
+                    // and looking slantwise into the hole finds nothing.
                     let open = cover_at(&aprons, x, z).is_some();
-                    if cover_at(&culvert, x, z).is_none_or(|y| !open && y < ground - 0.75) {
-                        gaps.push((x, z));
+                    if cover_at(&culvert, x, z).is_none_or(|y| !open && y < ground - HOLE_STEP) {
+                        gaps.push((x.round(), z.round()));
                     }
                 } else if let Some(top) = cover_at(&aprons, x, z) {
                     // No ground pokes up through an apron.
@@ -716,6 +721,42 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
         }
     }
     assert!(blocked.is_empty(), "in the barrel: {blocked:?}");
+    // Each wing wall's top slopes down in one straight line from the
+    // headwall, never rising again, and the ground beside it is graded
+    // down to it.
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
+    let (line, held) = road_line_held(&world, path, 0.5).unwrap();
+    let culverts = structures::culverts_of(data, &placement, &settings, &line, &held);
+    assert!(!culverts.is_empty());
+    for c in &culverts {
+        for tops in c.wing_tops.iter().flatten() {
+            let fall = tops[0] - tops[1];
+            assert!(fall >= 0.0, "{tops:?}");
+            for k in 1..tops.len() {
+                assert!(
+                    (tops[k - 1] - tops[k] - fall).abs() < 1e-6,
+                    "not straight {tops:?}"
+                );
+            }
+        }
+    }
+    let mut over = Vec::new();
+    for gz in 0..129 {
+        for gx in 0..129 {
+            let (x, z) = (gx as f32 * 2.0 - 128.0, gz as f32 * 2.0 - 128.0);
+            let Some(cap) = structures::cap_culverts(&culverts, x, z) else {
+                continue;
+            };
+            let ground = crate::paths::solid_ground_y(&placement, data, x, z).unwrap();
+            if ground > cap + 0.01 {
+                over.push((x, z, ground - cap));
+            }
+        }
+    }
+    assert!(over.is_empty(), "ground over the wing walls {over:?}");
+    // And Apply again changes nothing.
+    assert_eq!(apply(&mut world, path), 0);
     // No soil pokes out of a wall's inner face over an apron.
     let soil_piece = soil[0];
     let at = |i: u32| {

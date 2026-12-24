@@ -328,9 +328,12 @@ pub(crate) fn prop_gaps(
 
 /// The pieces of the structures holding up `path`'s road along `line`
 /// (world points, as the road's own pieces are; `held` says what holds
-/// each up), reading the ground through `ground`; `props` are its
-/// roadside settings, which a deck makes room for. An error says why one
-/// can't be made.
+/// each up), reading the ground through `ground` (its cells' highest
+/// corners through `tops`, and the holed cell round a point through
+/// `hole_cell`); `props`
+/// are its roadside settings, which a deck makes room for. An error says
+/// why one can't be made.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces(
     path: &PathSettings,
     settings: &StructureSettings,
@@ -339,6 +342,7 @@ pub(crate) fn pieces(
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
     tops: &impl Fn(DVec2) -> Option<f64>,
+    hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
     if line.len() < 2 {
@@ -360,6 +364,7 @@ pub(crate) fn pieces(
     culverts::lay(
         &culverts::culverts(path, shelf, line, held, ground, tops),
         ground,
+        hole_cell,
         &mut out,
     );
     Ok(out)
@@ -388,6 +393,12 @@ pub(crate) fn culverts_of(
         crate::paths::cell_top_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
     };
     culverts::culverts(path, shelf, &line, held, &ground, &tops)
+}
+
+/// The most the ground at world (`x`, `z`) may stand beside one of
+/// `culverts`' wing walls, if it's beside one.
+pub(crate) fn cap_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Option<f32> {
+    culverts::capped_at(culverts, x, z)
 }
 
 /// The height Apply lowers the ground at world (`x`, `z`) to near one of
