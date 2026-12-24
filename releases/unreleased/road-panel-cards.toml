@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Roads panel: 3D cards and only the options a path has"
+details = "Every kind of road and every roadside choice in the Roads panel is a small 3D picture in the Floor Plan panel's style. A boardwalk, footpath, concrete path or trail no longer offers lanes, curbs, sidewalks, crossings, bike lanes, barriers or edge posts. Card names fit with room to spare, the Wear box matches the length boxes, and a width in units shows its size in metres beside it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

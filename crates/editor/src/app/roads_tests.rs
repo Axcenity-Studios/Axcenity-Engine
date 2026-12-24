@@ -714,3 +714,223 @@ fn todays_asphalt_maps_are_none_of_the_old_ones_they_replace() {
         assert!(ASPHALT_MAPS.iter().any(|(file, _)| *file == old), "{old}");
     }
 }
+
+/// Each piece of text the Roads tab shows, drawn `width` points across.
+fn road_pane_texts(app: &mut EditorApp, width: f32) -> Vec<String> {
+    let ctx = crate::theme::test_context();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, 4000.0),
+        )),
+        ..egui::RawInput::default()
+    };
+    let output = crate::theme::run(&ctx, input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+    });
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|clipped| match clipped.shape {
+            egui::Shape::Text(shape) => Some(shape.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn paths_people_walk_are_offered_only_what_a_path_has() {
+    let (mut app, _terrain) = sloped_ground();
+    let road_only = [
+        "Lanes each way",
+        "Curbs",
+        "Sidewalks",
+        "Zebra crossings",
+        "Bike lanes",
+        "Barrier",
+        "Middle barrier",
+        "Edge posts",
+        "Tall pole",
+        "High mast",
+    ];
+    app.toggle_road_tool(PathPreset::Street);
+    let street = road_pane_texts(&mut app, 300.0);
+    for name in road_only {
+        assert!(street.iter().any(|t| t == name), "a street offers {name}");
+    }
+    for kind in [
+        PathPreset::Boardwalk,
+        PathPreset::ConcretePath,
+        PathPreset::Footpath,
+        PathPreset::Trail,
+    ] {
+        app.toggle_road_tool(kind);
+        let shown = road_pane_texts(&mut app, 300.0);
+        for name in road_only {
+            assert!(!shown.iter().any(|t| t == name), "{kind:?} offers {name}");
+        }
+        for name in [
+            "Width",
+            "Follow the ground",
+            "Wear",
+            "Streetlights",
+            "Lantern",
+        ] {
+            assert!(shown.iter().any(|t| t == name), "{kind:?} lacks {name}");
+        }
+        // With lengths in units, its width in metres beside it.
+        let width = super::road_panel::RoadOptions::of(kind).width;
+        let metres = format!(
+            "≈ {}",
+            axcenity_core::units::format_length(width, axcenity_core::units::LengthUnit::Metres)
+        );
+        assert!(shown.contains(&metres), "{kind:?}: {metres} in {shown:?}");
+        // Nothing it can't have is set when it's drawn.
+        let options = &app.road_options;
+        assert_eq!(
+            options.barrier,
+            axcenity_procedural::road_props::Barrier::None
+        );
+        assert_eq!(
+            options.lights,
+            axcenity_procedural::road_props::Lights::None
+        );
+    }
+    // Short names on the cards, with room either side.
+    assert!(street.iter().any(|t| t == "Cobblestone"), "{street:?}");
+    for name in ["White", "Yellow", "Snow poles"] {
+        assert!(street.iter().any(|t| t == name), "{name}");
+    }
+}
+
+/// The Roads tab at its narrowest and usual widths, for a street and a
+/// boardwalk, and its cards beside the Floor Plan panel's (look at them
+/// with `AXCENITY_SNAPSHOTS` set).
+#[test]
+fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
+    let (mut app, _terrain) = sloped_ground();
+    for (kind, name) in [
+        (PathPreset::Street, "street"),
+        (PathPreset::Boardwalk, "boardwalk"),
+    ] {
+        app.toggle_road_tool(kind);
+        for width in [260.0f32, 340.0] {
+            let texts = road_pane_texts(&mut app, width);
+            assert!(
+                texts.iter().any(|t| t.eq_ignore_ascii_case("Kind")),
+                "{texts:?}"
+            );
+            if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(folder)
+                        .join(format!("roads-panel-{name}-{width}.png")),
+                    egui::vec2(width, 1700.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        ui.ctx().set_pixels_per_point(2.0);
+                        egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+                    },
+                );
+            }
+        }
+        app.toggle_road_tool(kind);
+    }
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        use axcenity_procedural::floor_plan::{RoofShape, StairShape};
+        use axcenity_procedural::road_props::{Barrier, Delineators, Lights};
+        let pictures = super::option_pictures::PICTURE;
+        let width = super::option_pictures::CARD_WIDTH;
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
+            egui::vec2(560.0, 760.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                ui.ctx().set_pixels_per_point(2.0);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.label("Floor Plan panel");
+                    ui.horizontal_wrapped(|ui| {
+                        for shape in [RoofShape::Gable, RoofShape::Hip, RoofShape::Flat] {
+                            super::option_pictures::roof_button(ui, false, shape);
+                        }
+                        super::option_pictures::stair_button(
+                            ui,
+                            false,
+                            StairShape::Straight,
+                            "Straight",
+                            false,
+                        );
+                        super::option_pictures::stair_button(
+                            ui,
+                            true,
+                            StairShape::L,
+                            "L-Shape",
+                            false,
+                        );
+                    });
+                    ui.label("Roads panel");
+                    ui.horizontal_wrapped(|ui| {
+                        for kind in PathPreset::ALL {
+                            super::option_pictures::card(
+                                ui,
+                                kind == PathPreset::Street,
+                                super::road_preset_label(kind),
+                                egui::vec2(84.0, 58.0),
+                                96.0,
+                                |painter, rect, _| {
+                                    super::road_pictures::draw_kind(painter, rect, kind)
+                                },
+                            );
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for barrier in [
+                            Barrier::None,
+                            Barrier::Guardrail,
+                            Barrier::ThrieBeam,
+                            Barrier::ConcreteBarrier,
+                            Barrier::FShape,
+                            Barrier::ConstantSlope,
+                            Barrier::Cable,
+                            Barrier::WaterFilled,
+                        ] {
+                            super::option_pictures::card(
+                                ui,
+                                false,
+                                "",
+                                pictures,
+                                width,
+                                |p, r, _| super::road_pictures::draw_barrier(p, r, barrier),
+                            );
+                        }
+                        for lights in [Lights::None, Lights::Arm, Lights::Lantern, Lights::HighMast]
+                        {
+                            super::option_pictures::card(
+                                ui,
+                                false,
+                                "",
+                                pictures,
+                                width,
+                                |p, r, _| super::road_pictures::draw_light(p, r, lights),
+                            );
+                        }
+                        for posts in [
+                            Delineators::None,
+                            Delineators::WhitePosts,
+                            Delineators::YellowPosts,
+                            Delineators::SnowPoles,
+                        ] {
+                            super::option_pictures::card(
+                                ui,
+                                false,
+                                "",
+                                pictures,
+                                width,
+                                |p, r, _| super::road_pictures::draw_posts(p, r, posts),
+                            );
+                        }
+                    });
+                });
+            },
+        );
+    }
+}

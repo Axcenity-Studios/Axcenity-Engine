@@ -155,6 +155,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod road_panel;
+mod road_pictures;
 mod roads;
 mod sketches;
 mod sky;
