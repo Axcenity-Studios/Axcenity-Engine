@@ -226,8 +226,16 @@ fn a_winter_sun_stands_lower_and_sets_before_a_summer_one() {
     climate_at(&mut world, winter + 0.5);
     let (winter_noon, winter_above) = frame(&mut renderer, &world, &above);
     let height = |list: &DrawList| list.sun.direction.y.asin().to_degrees();
-    assert!((height(&summer_noon) - 73.4).abs() < 0.5, "{}", height(&summer_noon));
-    assert!((height(&winter_noon) - 26.6).abs() < 0.5, "{}", height(&winter_noon));
+    assert!(
+        (height(&summer_noon) - 73.4).abs() < 0.5,
+        "{}",
+        height(&summer_noon)
+    );
+    assert!(
+        (height(&winter_noon) - 26.6).abs() < 0.5,
+        "{}",
+        height(&winter_noon)
+    );
     let (summer_shadow, winter_shadow) = (
         shadowed_pixels(&summer_above),
         shadowed_pixels(&winter_above),
@@ -254,7 +262,11 @@ fn a_winter_sun_stands_lower_and_sets_before_a_summer_one() {
         tests::write_png(&folder.join(format!("axcenity-{name}.png")), pixels, SIZE);
     }
     assert!(summer_evening.sun.direction.y > 0.05 && summer_evening.sky.stars < 0.01);
-    assert!(winter_evening.sky.stars > 0.99, "{}", winter_evening.sky.stars);
+    assert!(
+        winter_evening.sky.stars > 0.99,
+        "{}",
+        winter_evening.sky.stars
+    );
     let brightness = |pixels: &[u8]| {
         let sky = sky_color(pixels);
         sky[0] + sky[1] + sky[2]
