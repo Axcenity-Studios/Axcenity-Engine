@@ -205,25 +205,35 @@ fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let pieces = made(&world, path);
-    let middle = pieces.iter().find(|(n, _)| n == "CenterLine").unwrap().1;
-    let mesh = world
-        .get(middle)
-        .unwrap()
-        .property("MeshId")
-        .and_then(Value::as_str)
-        .unwrap()
-        .to_owned();
-    let model = assets.model_blocking(&mesh).unwrap();
     // 200 units of 8.6 dashes 25.7 apart: 6 dashes, told apart by the
-    // gaps between their corners along the road.
-    let mut xs: Vec<f32> = model
-        .primitives
+    // gaps between their corners along the road. The road is cut into
+    // stretches, so it's all of them, each model placed where its part is
+    // and sized as it is.
+    let mut xs: Vec<f32> = pieces
         .iter()
-        .flat_map(|p| p.positions.iter().map(|c| c[0]))
+        .filter(|(n, _)| n == "CenterLine")
+        .flat_map(|&(_, id)| {
+            let mesh = world
+                .get(id)
+                .unwrap()
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned();
+            let model = assets.model_blocking(&mesh).unwrap();
+            // (A model's corners are fitted to a unit box round its middle.)
+            let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+            model
+                .primitives
+                .iter()
+                .flat_map(|p| p.positions.iter().map(|c| c[0]))
+                .map(|x| center.x + x * size.x)
+                .collect::<Vec<_>>()
+        })
         .collect();
     xs.sort_by(f32::total_cmp);
-    // (In the model's own frame, whatever its scale: gaps are a tenth of
-    // the run, dashes and the joins in them far less.)
+    // (Gaps are a tenth of the run, dashes and the joins in them far
+    // less.)
     let run = xs.last().unwrap() - xs[0];
     let dashes = 1 + xs.windows(2).filter(|w| w[1] - w[0] > run / 10.0).count();
     assert_eq!(dashes, 6, "{xs:?}");
@@ -655,6 +665,88 @@ fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
         "{} board ends for {boards} boards",
         ends.len()
     );
+}
+
+#[test]
+fn a_long_road_is_cut_into_stretches_that_together_make_it() {
+    use crate::roads::{CHUNK, chunks, outlines};
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-200.0, 5.0, 0.0), (200.0, 5.0, 0.0)]);
+    street(&mut world, path);
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let surfaces: Vec<_> = pieces.iter().filter(|(n, _)| n == "Surface").collect();
+    // 400 units: six stretches of 66.7, each a part of the same name.
+    assert_eq!(surfaces.len(), 6, "{pieces:?}");
+    let mut reach = Vec::new();
+    for &(_, id) in &surfaces {
+        let (center, size) = (vector(&world, *id, "Position"), vector(&world, *id, "Size"));
+        assert!(
+            size.x <= 2.0 * CHUNK as f32 && size.x >= CHUNK as f32 * 0.9,
+            "{size}"
+        );
+        reach.push((center.x - size.x / 2.0, center.x + size.x / 2.0));
+    }
+    reach.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // End to end with no gap.
+    assert!((reach[0].0 + 200.0).abs() < 0.5 && (reach[5].1 - 200.0).abs() < 0.5);
+    for pair in reach.windows(2) {
+        assert!(pair[1].0 <= pair[0].1 + 0.01, "{reach:?}");
+    }
+    // Cut by hand: every triangle and collision piece lands in one.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let line: Vec<glam::DVec3> = [-200.0, 200.0]
+        .map(|x| glam::DVec3::new(x, 5.0, 0.0))
+        .to_vec();
+    let (_, outline, _) = outlines(&settings).swap_remove(0);
+    let how = axcenity_mesh_edit::profile::Sweep::default();
+    let body = axcenity_mesh_edit::profile::sweep(&outline, &line, &how).unwrap();
+    let whole = crate::roads::Piece {
+        name: "Surface",
+        body: body.clone(),
+        material: axcenity_core::Material::Concrete,
+        color: axcenity_core::Color3::new(0.3, 0.3, 0.3),
+        variant: String::new(),
+        collides: true,
+        shadow: true,
+    };
+    let cut = chunks(whole, &line);
+    assert_eq!(cut.len(), 6);
+    // Every stretch collides, its piece of the solid cut to it.
+    let solids: Vec<usize> = cut.iter().map(|p| p.body.pieces.len()).collect();
+    assert!(solids.iter().all(|&n| n == 1), "{solids:?}");
+    let triangles: usize = cut.iter().map(|p| p.body.indices.len()).sum();
+    let collision: usize = cut.iter().map(|p| p.body.pieces.len()).sum();
+    // Cut where they cross a stretch's end, so at least as many.
+    assert!(triangles >= body.indices.len(), "{triangles}");
+    assert!(collision >= body.pieces.len(), "{collision}");
+    // And the same area of surface seen from above.
+    let area = |body: &axcenity_mesh_edit::profile::Body| -> f64 {
+        body.indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                    let p = body.positions[i as usize];
+                    glam::DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                });
+                (b - a).cross(c - a).length() / 2.0
+            })
+            .sum()
+    };
+    let cut_area: f64 = cut.iter().map(|p| area(&p.body)).sum();
+    assert!(
+        (cut_area - area(&body)).abs() < 1e-3 * area(&body),
+        "{cut_area}"
+    );
+    // A short road stays whole.
+    let short = [line[0], glam::DVec3::new(-200.0 + CHUNK * 1.9, 5.0, 0.0)];
+    let piece = crate::roads::Piece {
+        body: body.clone(),
+        ..cut.into_iter().next().unwrap()
+    };
+    assert_eq!(chunks(piece, &short).len(), 1);
 }
 
 #[test]

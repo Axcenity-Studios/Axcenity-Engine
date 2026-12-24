@@ -687,6 +687,13 @@ pub enum ClassName {
     /// at `Point` when `Direction` is zero. Shown only while editing, never
     /// in a game; drawing snaps to it.
     Guide,
+    /// A road sign on its post (road furniture): a stop sign, a speed
+    /// limit, a warning, a street name, a route shield and the rest, at
+    /// their real (MUTCD) shapes, colours and wording, its own text where
+    /// it has some. Its `Size` box holds it: the sign as wide as the box,
+    /// its top at the box's top, its post down to the box's bottom. What
+    /// it makes is made again whenever it changes and never saved.
+    RoadSign,
 }
 
 impl ClassName {
@@ -890,6 +897,7 @@ impl ClassName {
         ClassName::Revolve,
         ClassName::Loft,
         ClassName::Guide,
+        ClassName::RoadSign,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1079,6 +1087,7 @@ impl ClassName {
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
             ClassName::Guide => "Guide",
+            ClassName::RoadSign => "RoadSign",
         }
     }
 
@@ -3780,7 +3789,7 @@ impl ClassName {
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
                 // What stands along its edges (road_props): a Barrier
-                // (None, Guardrail or ConcreteBarrier) on BarrierSides
+                // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
                 // point), and a concrete barrier down the middle.
                 ("Barrier", enum_item("TerrainPathBarrier", "None")),
@@ -3810,6 +3819,12 @@ impl ClassName {
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
+                ),
+                // How a guardrail's (or thrie-beam's) runs end: TurnedDown
+                // into the ground, or in an ExtruderHead crash terminal.
+                (
+                    "BarrierEnds",
+                    enum_item("TerrainPathBarrierEnds", "TurnedDown"),
                 ),
             ],
             ClassName::BuildingGenerator => vec![
@@ -4039,6 +4054,9 @@ impl ClassName {
                 // False leaves it open to the sky: no roof covers it (a
                 // courtyard, a walled garden, a yard).
                 ("HasRoof", Value::Bool(true)),
+                // Room labels: where its name and area sit in the plan
+                // drawing, from the room's middle (0, 0 is the middle).
+                ("LabelOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -4425,6 +4443,34 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::RoadSign => vec![
+                // The middle of the box it stands in: its post's foot is at
+                // the box's bottom, the sign's top at the box's top.
+                ("Position", Value::Vector3(Vector3::new(0.0, 4.15, 0.0))),
+                // Its face looks along -Z when this is zero.
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The sign's width, from the ground to its top, and its
+                // depth (a stop sign 30 inches wide, its foot 7 feet up).
+                ("Size", Value::Vector3(Vector3::new(2.18, 8.3, 0.4))),
+                ("Sign", enum_item("RoadSignKind", "Stop")),
+                // Its words or number, for the signs that have their own:
+                // a speed, a street name, a route, a message. Empty gives
+                // the sign's usual one.
+                ("Text", Value::String(String::new())),
+                // A street name sign's second blade, across the first.
+                ("CrossStreet", Value::String(String::new())),
+                // The way its arrow or curve points, where it has one.
+                ("Direction", enum_item("RoadSignDirection", "Right")),
+                // A small sign under it on the same post.
+                ("Plaque", enum_item("RoadSignPlaque", "None")),
+                ("PlaqueText", Value::String(String::new())),
+                ("Post", enum_item("RoadSignPost", "UChannel")),
+                // How brightly its face shines back at headlights (new
+                // sheeting 1, old and faded less).
+                ("Fluorescent", Value::Bool(true)),
+                ("Reflectivity", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5419,6 +5465,7 @@ impl ClassName {
             | ClassName::Revolve
             | ClassName::Loft
             | ClassName::Guide
+            | ClassName::RoadSign
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

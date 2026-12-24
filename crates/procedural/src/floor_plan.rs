@@ -45,6 +45,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
+pub(crate) mod roof_slabs;
 mod roofing;
 mod roofs;
 mod shutters;

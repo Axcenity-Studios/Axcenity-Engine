@@ -8,6 +8,8 @@
 //! iron) a few millimetres proud of the asphalt, ringed by a dark sealed
 //! seam. The raised parts are worn bright by tyres; the recesses hold dark
 //! grime. Nothing collides: the road under it does.
+//!
+//! Laid by `roads.rs` (`make_road`), after the road's own pieces.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;

@@ -76,6 +76,9 @@ const HAIR_NO_DATA: vec4<f32> = vec4<f32>(0.5, 0.5, 0.0, 1.0);
 // hashed alpha grades under TAA (`hair_cut_threshold`): 0.2 to 0.8 at
 // glTF's default cutoff of 0.5.
 const HAIR_HASH_BAND: f32 = 0.6;
+// How much sky light comes back out of the hair after passing through
+// strands inside it (`hair_within`), against the colour's own.
+const HAIR_WITHIN: f32 = 0.7;
 // A hair shell's terminator (`hair_shell`): its light is gone where the
 // surface faces this far away from the light (as n·l), and whole where it
 // faces it by this much.
@@ -103,6 +106,19 @@ fn hair_has_flow() -> bool {
 // do.
 fn hair_shadow_point(world: vec3<f32>) -> vec3<f32> {
     return world + frame.sun_direction.xyz * HAIR_SHADOW_REACH;
+}
+
+// The sky's light that comes back out of the hair after passing through
+// strands inside it, as a share of the light on it, beside the colour's
+// own (which is what one layer of strands gives back): more saturated
+// than the colour (each strand passed through takes more of what the
+// pigment absorbs), little of it in near-black hair, which keeps what
+// enters, and in white hair, whose colour is already near all of it.
+// Without it, brown hair in shade under a blue sky took the sky's sheen
+// and read blue-black (long01 outdoors, PC pictures 2026-12-24).
+fn hair_within(colour: vec3<f32>) -> vec3<f32> {
+    let luma = max(dot(colour, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
+    return HAIR_WITHIN * colour * min(colour / luma, vec3<f32>(2.0)) * (1.0 - colour);
 }
 
 // The share of the sky's light the data map's occlusion `a` leaves a
@@ -364,7 +380,7 @@ fn hair_surface(
         environment);
     let ambient = occlusion * hair_data_occlusion(data.a) * (
         lit_around.ambient * reflectance
-        + lit_around.light * colour
+        + lit_around.light * (colour + hair_within(colour))
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
             pixel, solid, lit_around) * reflectance);
     return lit + ambient;
