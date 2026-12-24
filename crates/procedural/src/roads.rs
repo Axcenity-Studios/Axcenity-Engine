@@ -19,8 +19,11 @@ use axcenity_mesh_edit::profile::{self, Body, Sweep};
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::junctions::{self, Cuts, Meeting, Paved, corner_gutter, right};
-use crate::paths::{CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line};
+use crate::paths::{
+    CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
+};
 use crate::road_props;
+use crate::structures::{self, StructureSettings};
 use crate::sketch::material_look;
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 
@@ -725,19 +728,26 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let Some(path) = PathSettings::of(instance) else {
         return nothing;
     };
-    let props = road_props::PropSettings::of(instance).filter(|props| props.any());
-    if !path.builds() && props.is_none() {
-        return nothing;
-    }
+    let mut props = road_props::PropSettings::of(instance).filter(|props| props.any());
+    let structure = StructureSettings::of(instance).unwrap_or_default();
     let closed = crate::paths::spline_of(world, id)
         .and_then(|spline| world.get(spline))
         .is_some_and(|spline| spline.property("Closed") == Some(&Value::Bool(true)));
-    let Some(line) = road_line(world, id, SPACING) else {
+    let Some((line, held)) = road_line_held(world, id, SPACING) else {
         return nothing;
     };
+    // Off the ground, what holds it up is laid even without a surface.
+    let holds = structures::any(&structure, &held);
+    if !path.builds() && props.is_none() && !holds {
+        return nothing;
+    }
     let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
     if line.len() < 2 {
         return nothing;
+    }
+    let under = holds.then(|| road_props::ground_reader(world));
+    if let (Some(props), Some(ground)) = (&mut props, &under) {
+        (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
     let (cuts, meetings) = match Paved::of(world, id, SPACING) {
         Some(me) => {
@@ -757,6 +767,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             let ground = road_props::ground_reader(world);
             pieces.extend(road_props::pieces(
                 &path, props, &line, closed, &cuts, ground,
+            )?);
+        }
+        if let Some(ground) = &under {
+            pieces.extend(structures::pieces(
+                &path,
+                &structure,
+                props.as_ref(),
+                &line,
+                &held,
+                ground,
             )?);
         }
         Ok(pieces)
@@ -816,6 +836,11 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if let Some(props) = &props {
         results.extend(road_props::add_lights(
             world, id, &path, props, &line, closed, &cuts,
+        ));
+    }
+    if let Some(ground) = &under {
+        results.extend(structures::add_lights(
+            world, id, &path, &structure, &line, &held, ground,
         ));
     }
     (results, models, None)

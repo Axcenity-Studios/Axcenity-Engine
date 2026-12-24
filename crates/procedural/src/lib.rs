@@ -103,6 +103,9 @@ mod scatter;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod structures;
+#[cfg(test)]
+mod structures_tests;
 mod surface;
 pub mod terrain_scatter;
 #[cfg(test)]
@@ -250,6 +253,7 @@ impl Generators {
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
+                            || structures::reads_ground(world, id)
                     })
                 {
                     terrains.hash(&mut hasher);

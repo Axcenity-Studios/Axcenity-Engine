@@ -32,11 +32,15 @@ pub const SKIRT_RUN: f32 = 2.0;
 /// The most units out from a road's edge Apply's sloped sides reach.
 pub const LONGEST_SKIRT: f32 = 120.0;
 /// Units above the ground a bridge's road may be and still have the ground
-/// built up under it: the ramp to it. Higher, the ground is left alone.
+/// built up under it: the ramp to it. Higher, the ground is left alone,
+/// and the bridge's span starts: its abutment stands where the fill stops
+/// ([`structures`](crate::structures)).
 pub const BRIDGE_CLEAR: f32 = 3.0;
 /// Units under the ground a tunnel's road may be and still have the ground
-/// cut away over it: the cutting leading in. Deeper, the ground is left.
-pub const TUNNEL_COVER: f32 = 8.0;
+/// cut away over it: the cutting leading in. Deeper, the ground is left,
+/// and the tunnel's bore starts, with a portal where the cutting stops.
+/// Every bore's lining fits under this much hill (about 6.3 m).
+pub const TUNNEL_COVER: f32 = 18.0;
 
 /// What holds one point of a road's line up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
