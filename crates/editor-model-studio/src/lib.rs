@@ -904,6 +904,8 @@ impl InspectorTab {
     }
 }
 
+/// About how wide Edit mode's Vertex, Edge and Face buttons are.
+const SELECT_MODES_WIDTH: f32 = 250.0;
 /// Narrower than this (points), the inspector stacks above the view
 /// instead of docking beside it.
 const STACK_BELOW: f32 = 420.0;
@@ -1181,7 +1183,10 @@ impl ModelStudio {
         }
 
         // Reserve space at the bottom for the one-click Game Ready validation bar.
-        let bar_height = 26.0;
+        let bar_height = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(validation::bar_height_id()))
+            .unwrap_or(validation::MIN_BAR_HEIGHT);
         let main_height = (ui.available_height() - bar_height).max(64.0);
         ui.allocate_ui(egui::vec2(ui.available_width(), main_height), |ui| {
             if ui.available_width() < STACK_BELOW {
@@ -1275,6 +1280,10 @@ impl ModelStudio {
         });
         ui.separator();
         let active_tab = self.inspector_tab;
+        // A solid scroll bar, shown whenever there's more below, rather
+        // than one that only appears under the mouse: a row cut off at the
+        // bottom then reads as more to scroll to.
+        ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical()
             .id_salt(("studio side", active_tab))
             .show(ui, |ui| {
@@ -1598,6 +1607,9 @@ impl ModelStudio {
             }
             if doc.mode == Mode::Edit {
                 let mut select = doc.selection.mode;
+                // Three buttons drawn as one: onto the next row when they
+                // don't fit, not past the tab's edge.
+                responsive::room_for(ui, SELECT_MODES_WIDTH);
                 if widgets::segmented(
                     ui,
                     &mut select,
@@ -2642,6 +2654,8 @@ pub mod modifiers_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod paint_tests;
+#[cfg(test)]
+mod panel_fit_tests;
 #[cfg(test)]
 mod projector_tests;
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! The roadside hardware's materials (galvanized steel, the same
-//! weathered, and precast concrete: `procedural::road_props::GALVANIZED_MATERIAL`,
-//! `WEATHERED_MATERIAL` and `PRECAST_CONCRETE_MATERIAL`): their maps are built in (`assets/roads/hardware/`)
+//! weathered, precast concrete and worn moulded plastic:
+//! `procedural::road_props::GALVANIZED_MATERIAL`, `WEATHERED_MATERIAL`,
+//! `PRECAST_CONCRETE_MATERIAL`, and `ORANGE_PLASTIC_MATERIAL` and `WHITE_PLASTIC_MATERIAL`, one set of maps in two colours): their maps are built in (`assets/roads/hardware/`)
 //! and written into the project, with a material file, the first time a
 //! road's guardrail (or another kit's piece) uses one.
 
@@ -10,47 +11,72 @@ use std::time::{Duration, Instant};
 
 use axcenity_core::{ClassName, Value};
 use axcenity_procedural::road_props::{
-    GALVANIZED_MATERIAL, PRECAST_CONCRETE_MATERIAL, WEATHERED_MATERIAL,
+    GALVANIZED_MATERIAL, ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE,
+    PRECAST_CONCRETE_MATERIAL, WEATHERED_MATERIAL, WHITE_PLASTIC_MATERIAL,
 };
 
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 
-/// Each material's stem (its maps' names) and its material file.
-const MATERIALS: [(&str, &str, [&[u8]; 3]); 3] = [
+/// Each material's stem (its maps' names), its material file, and its
+/// colour over the maps.
+const MATERIALS: [(&str, &str, [f32; 3]); 5] = [
+    ("galvanized", GALVANIZED_MATERIAL, [1.0; 3]),
+    ("galvanized_weathered", WEATHERED_MATERIAL, [1.0; 3]),
+    ("precast_concrete", PRECAST_CONCRETE_MATERIAL, [1.0; 3]),
     (
-        "galvanized",
-        GALVANIZED_MATERIAL,
-        [
-            include_bytes!("../../../../assets/roads/hardware/galvanized_color.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/galvanized_normal.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/galvanized_rough_ao.jpg"),
-        ],
+        "moulded_plastic",
+        ORANGE_PLASTIC_MATERIAL,
+        rgb(PLASTIC_ORANGE),
     ),
     (
-        "galvanized_weathered",
-        WEATHERED_MATERIAL,
-        [
-            include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_color.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_normal.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/galvanized_weathered_rough_ao.jpg"),
-        ],
-    ),
-    (
-        "precast_concrete",
-        PRECAST_CONCRETE_MATERIAL,
-        [
-            include_bytes!("../../../../assets/roads/hardware/precast_concrete_color.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/precast_concrete_normal.jpg"),
-            include_bytes!("../../../../assets/roads/hardware/precast_concrete_rough_ao.jpg"),
-        ],
+        "moulded_plastic",
+        WHITE_PLASTIC_MATERIAL,
+        rgb(PLASTIC_WHITE),
     ),
 ];
 
+const fn rgb(color: axcenity_core::Color3) -> [f32; 3] {
+    [color.r, color.g, color.b]
+}
+
+/// The built-in maps of the material `stem`: colour, normal, and
+/// roughness, occlusion and metalness.
+fn maps(stem: &str) -> Option<[&'static [u8]; 3]> {
+    macro_rules! of {
+        ($stem:literal) => {
+            [
+                include_bytes!(concat!(
+                    "../../../../assets/roads/hardware/",
+                    $stem,
+                    "_color.jpg"
+                )),
+                include_bytes!(concat!(
+                    "../../../../assets/roads/hardware/",
+                    $stem,
+                    "_normal.jpg"
+                )),
+                include_bytes!(concat!(
+                    "../../../../assets/roads/hardware/",
+                    $stem,
+                    "_rough_ao.jpg"
+                )),
+            ]
+        };
+    }
+    Some(match stem {
+        "galvanized" => of!("galvanized"),
+        "galvanized_weathered" => of!("galvanized_weathered"),
+        "precast_concrete" => of!("precast_concrete"),
+        "moulded_plastic" => of!("moulded_plastic"),
+        _ => return None,
+    })
+}
+
 /// The built-in material whose file is `file`, if it's one of these.
 pub(crate) fn built_in(file: &str) -> Option<BuiltInMaterial> {
-    let (stem, material_file, [color, normal, rough_ao]) =
-        MATERIALS.iter().find(|(_, path, _)| *path == file)?;
+    let (stem, material_file, tint) = MATERIALS.iter().find(|(_, path, _)| *path == file)?;
+    let [color, normal, rough_ao] = maps(stem)?;
     let map = |kind: &str| format!("assets/textures/roadside/{stem}_{kind}.jpg");
     Some(BuiltInMaterial {
         material_file: (*material_file).to_owned(),
@@ -58,6 +84,7 @@ pub(crate) fn built_in(file: &str) -> Option<BuiltInMaterial> {
         normal: (map("normal"), normal),
         rough_ao_metal: (map("rough_ao"), rough_ao),
         normal_strength: 1.0,
+        tint: *tint,
     })
 }
 
@@ -123,7 +150,13 @@ mod tests {
 
     #[test]
     fn each_roadside_material_has_its_maps_built_in() {
-        for file in [GALVANIZED_MATERIAL, WEATHERED_MATERIAL] {
+        for file in [
+            GALVANIZED_MATERIAL,
+            WEATHERED_MATERIAL,
+            PRECAST_CONCRETE_MATERIAL,
+            ORANGE_PLASTIC_MATERIAL,
+            WHITE_PLASTIC_MATERIAL,
+        ] {
             let material = built_in(file).unwrap();
             for (_, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
                 assert!(image::load_from_memory(bytes).is_ok(), "{file}");

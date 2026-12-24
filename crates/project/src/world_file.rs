@@ -1262,6 +1262,12 @@ fn segment_json(segment: &Segment) -> String {
     }
 }
 
+/// `value` as the JSON a world file writes it in, which
+/// [`json_to_value`] reads back.
+pub fn value_json(value: &Value) -> String {
+    json_value(value)
+}
+
 fn json_value(value: &Value) -> String {
     match value {
         Value::Bool(b) => b.to_string(),

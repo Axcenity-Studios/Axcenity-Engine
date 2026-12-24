@@ -161,11 +161,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // streetlights.
     PropertyEnum {
         name: "TerrainPathBarrier",
-        items: &["None", "Guardrail", "ConcreteBarrier", "ThrieBeam"],
+        items: &[
+            "None",
+            "Guardrail",
+            "ConcreteBarrier",
+            "ThrieBeam",
+            "FShape",
+            "ConstantSlope",
+            "Cable",
+            "WaterFilled",
+        ],
     },
     PropertyEnum {
         name: "TerrainPathBarrierEnds",
         items: &["TurnedDown", "ExtruderHead", "Rounded"],
+    },
+    // What shields a concrete barrier's ends from oncoming traffic.
+    PropertyEnum {
+        name: "TerrainPathCushions",
+        items: &["None", "SandBarrels", "CrashCushion"],
     },
     PropertyEnum {
         name: "TerrainPathSides",
@@ -227,6 +241,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
+    },
+    // The shape of a PlanOpening's top (world building).
+    PropertyEnum {
+        name: "PlanOpeningTop",
+        items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
@@ -304,7 +323,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",
-        items: &["Automatic", "AtEveryEnd"],
+        items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
