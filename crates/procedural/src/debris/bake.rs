@@ -12,9 +12,9 @@ use glam::Vec3;
 use super::looks::{Cover, Look, MapSet, Packing};
 use super::noise::{fbm, noise};
 use super::recipe::DebrisRecipe;
-use super::rock::{Charts, Grid, smoothstep};
-use super::wood::{self, End, Layout, Tube};
-use super::{Debris, Form};
+use super::rock::{Charts, Grid, RockShape, smoothstep};
+use super::wood::{self, Chart, End, Layout, Tube};
+use super::{Debris, Form, fungi};
 
 /// A picture, 8 bits a channel, rows from the top.
 #[derive(Clone, Debug, PartialEq)]
@@ -109,13 +109,13 @@ struct Read {
 
 /// A surface's look at one texel, before it's written.
 #[derive(Clone, Copy, Debug, Default)]
-struct Look1 {
-    color: Vec3,
+pub(super) struct Look1 {
+    pub color: Vec3,
     /// How the normal leans off the surface's own, in the world.
-    lean: Vec3,
-    height: f32,
-    roughness: f32,
-    occlusion: f32,
+    pub lean: Vec3,
+    pub height: f32,
+    pub roughness: f32,
+    pub occlusion: f32,
 }
 
 /// The baked maps: colour (sRGB), OpenGL normal map and ORM (occlusion,
@@ -143,7 +143,10 @@ struct Spot {
 
 #[derive(Clone, Copy, Debug)]
 enum What {
-    Stone,
+    /// Stone, with the shape's detail finer than the mesh: its `slope`
+    /// (along the surface), how deep in a chip or crack it is (`cavity`, 0
+    /// to 1) and how much moss with thickness covers it (`moss`).
+    Stone { slope: Vec3, cavity: f32, moss: f32 },
     Bark {
         /// Units round and along the limb.
         round: f32,
@@ -159,6 +162,14 @@ enum What {
         angle: f32,
         radius: f32,
         broken: bool,
+        seed: u64,
+    },
+    /// A fungus: on chart `part`, `rho` out from the disc's middle (0 to
+    /// 1) and `angle` round.
+    Fungus {
+        part: fungi::Part,
+        rho: f32,
+        angle: f32,
         seed: u64,
     },
 }
@@ -217,10 +228,18 @@ pub fn bake(
                     let index = chunk * rows * row_len + k;
                     let (x, y) = ((index % row_len) as u32, (index / row_len) as u32);
                     let spot = match &debris.form {
-                        Form::Rock { grid, charts, .. } => Some(rock_spot(grid, charts, x, y)),
-                        Form::Wood { tubes, layout } => {
+                        Form::Rock {
+                            shape,
+                            grid,
+                            charts,
+                        } => Some(rock_spot(shape, grid, charts, x, y)),
+                        Form::Wood {
+                            tubes,
+                            fungi,
+                            layout,
+                        } => {
                             let chart = charts.map_or(-1, |c| c[index]);
-                            wood_spot(tubes, layout, chart, x, y, ground)
+                            wood_spot(tubes, fungi, layout, chart, x, y, ground)
                         }
                     };
                     let Some(spot) = spot else {
@@ -265,7 +284,15 @@ impl Painter<'_> {
         let recipe = self.recipe;
         let look = self.look;
         let base = match spot.what {
-            What::Stone => self.stone_at(spot),
+            What::Stone { slope, cavity, .. } => {
+                let mut stone = self.stone_at(spot);
+                // The shape's own chips and cracks, over the photograph's.
+                stone.lean -= slope;
+                stone.height -= 0.35 * cavity;
+                stone.occlusion *= 1.0 - 0.45 * cavity;
+                stone.color *= 1.0 - 0.25 * cavity;
+                stone
+            }
             What::Bark {
                 round,
                 along,
@@ -283,7 +310,15 @@ impl Painter<'_> {
                     roughness: read.roughness,
                     occlusion: read.occlusion,
                 };
-                self.peel(bark, round, along, radius, grain_across)
+                let mut bark = self.peel(bark, round, along, radius, grain_across);
+                // Sticks and twigs dry out and weather paler and greyer
+                // than a trunk's bark: about 1.5 cm across and under.
+                let thin = smoothstep(0.25, 0.04, radius);
+                if thin > 0.0 {
+                    let weathered = Vec3::new(0.19, 0.15, 0.11) * (0.75 + 0.5 * read.height);
+                    bark.color = bark.color.lerp(weathered, 0.3 * thin) * (1.0 + 0.15 * thin);
+                }
+                bark
             }
             What::EndFace {
                 rho,
@@ -292,6 +327,21 @@ impl Painter<'_> {
                 broken,
                 seed,
             } => end_grain(look, rho, angle, radius, broken, seed, spot),
+            What::Fungus {
+                part,
+                rho,
+                angle,
+                seed,
+            } => {
+                let (color, height, roughness) = fungi::paint(part, rho, angle, seed);
+                Look1 {
+                    color,
+                    lean: Vec3::ZERO,
+                    height,
+                    roughness,
+                    occlusion: 1.0,
+                }
+            }
         };
         // Broad, soft patches of lighter and darker colour, each piece its
         // own.
@@ -299,12 +349,22 @@ impl Painter<'_> {
         let mut color = base.color * Vec3::from(recipe.tint) * tone;
         let mut lean = base.lean;
         let mut roughness = base.roughness;
-        if matches!(spot.what, What::Stone) {
+        if matches!(spot.what, What::Stone { .. }) {
             color *= Vec3::from(look.stone_tint);
             roughness *= look.stone_roughness;
         }
         let occlusion = spot.occlusion;
-        let w = cover_share(
+        // Nothing settles on fungi: they'd be lost under it.
+        let fungus = matches!(spot.what, What::Fungus { .. });
+        // Where the moss has thickness, it's moss all over.
+        let thick = match spot.what {
+            What::Stone { moss, .. } => smoothstep(0.35, 0.6, moss),
+            _ => 0.0,
+        };
+        let w = if fungus {
+            0.0
+        } else {
+            cover_share(
             &look.cover,
             recipe.cover,
             spot,
@@ -312,12 +372,34 @@ impl Painter<'_> {
             self.cover_height(spot),
             recipe.seed,
             self.scale,
-        );
+            )
+            .max(thick)
+                // Thin wood fell too recently to grow much: moss starts on
+                // limbs over about 2 cm across and covers logs.
+                * match spot.what {
+                    What::Bark { radius, .. } => smoothstep(0.02, 0.2, radius),
+                    _ => 1.0,
+                }
+        };
         if w > 0.0 {
             let (cover_color, cover_lean, cover_rough) = self.cover_at(spot);
             color = color.lerp(cover_color, w);
             lean = lean.lerp(cover_lean, w);
             roughness = roughness + (cover_rough - roughness) * w;
+        }
+        // Bark's underside: damp, earth-stained where it lies on the
+        // soil, green with algae and moss where moss grows.
+        if matches!(spot.what, What::Bark { .. }) {
+            let under = smoothstep(0.2, -0.7, spot.normal.y);
+            if under > 0.0 {
+                let stain = if look.cover.maps == Some(MapSet::Moss) {
+                    Vec3::new(0.03, 0.042, 0.012)
+                } else {
+                    Vec3::new(0.05, 0.036, 0.022)
+                };
+                color = color.lerp(stain, under * 0.4);
+                roughness = roughness.max(0.9 * under + roughness * (1.0 - under));
+            }
         }
         // Cracks and the ground's shadow darken the colour a little too
         // (the occlusion map does the rest while drawing: more here
@@ -430,21 +512,24 @@ impl Painter<'_> {
 /// scan is moss flattened on wood, streaked and smooth): small cushions
 /// a few centimetres across with dark gaps between them, fuzz on each,
 /// brighter yellow-green where they stand up and drier, browner patches.
-fn moss_at(p: Vec3, seed: u64) -> Look1 {
+pub(super) fn moss_at(p: Vec3, seed: u64) -> Look1 {
     // Cushions about 0.12 units (4 cm) across.
     let cushions = |p: Vec3| fbm(p * 8.0, seed ^ 0x3055, 3);
     let clump = cushions(p);
     let fuzz = noise(p * 60.0, seed ^ 0x3056);
     let height = (0.5 + 0.42 * clump + 0.08 * fuzz).clamp(0.0, 1.0);
-    let gap = Vec3::new(0.012, 0.022, 0.006);
-    let deep = Vec3::new(0.03, 0.055, 0.012);
-    let tip = Vec3::new(0.1, 0.14, 0.025);
-    let dry = Vec3::new(0.12, 0.11, 0.045);
+    // Olive to yellow-green, like the forest floor's moss patches, so
+    // moss on rocks and logs and on the ground reads as one forest.
+    let gap = Vec3::new(0.012, 0.018, 0.004);
+    let deep = Vec3::new(0.038, 0.058, 0.006);
+    let tip = Vec3::new(0.15, 0.175, 0.02);
+    let dry = Vec3::new(0.15, 0.14, 0.035);
     let mut color = gap.lerp(deep, smoothstep(0.15, 0.45, height));
     color = color.lerp(tip, smoothstep(0.5, 0.85, height));
     let dryness = smoothstep(0.2, 0.8, noise(p * 1.8 + Vec3::splat(0.37), seed ^ 0x3057));
-    color = color.lerp(dry, dryness * 0.45);
-    color *= 0.9 + 0.2 * fuzz;
+    color = color.lerp(dry, dryness * 0.3);
+    // Velvety rather than speckled: the fuzz only stirs the colour.
+    color *= 0.95 + 0.1 * fuzz;
     // The cushions' slopes, as a lean of the normal.
     let h = 0.01;
     let slope = Vec3::new(
@@ -464,7 +549,7 @@ fn moss_at(p: Vec3, seed: u64) -> Look1 {
 /// `photo` read along the three axes at `p` and blended by `n`, the
 /// normal map's leans turned into the world (each side's picture laid so
 /// it isn't mirrored seen from outside).
-fn triplanar(photo: &Photo, p: Vec3, n: Vec3, tile: f32) -> Look1 {
+pub(super) fn triplanar(photo: &Photo, p: Vec3, n: Vec3, tile: f32) -> Look1 {
     let w = n.abs().powf(4.0);
     let w = w / w.element_sum().max(1e-6);
     let mut out = Look1::default();
@@ -492,6 +577,42 @@ fn triplanar(photo: &Photo, p: Vec3, n: Vec3, tile: f32) -> Look1 {
 }
 
 /// How much of `spot` the cover takes, 0 to 1.
+/// Where the cover lies on a surface at `p` whose normal rises `up`, open
+/// to the sky by `occlusion`, 0 to 1, before the photographs' heights
+/// blend its edge: on faces turned up and in hollows, in patches.
+pub(super) fn cover_top(
+    cover: &Cover,
+    recipe_cover: f32,
+    p: Vec3,
+    up: f32,
+    occlusion: f32,
+    seed: u64,
+    scale: f32,
+) -> f32 {
+    let amount = cover.amount * recipe_cover * 2.0;
+    if amount <= 1e-3 {
+        return 0.0;
+    }
+    // Patches about a third of the piece across (and no bigger than a few
+    // units), different for every seed.
+    let patch_scale = 3.0 / scale.clamp(0.2, 6.0);
+    let patch = fbm(p * patch_scale, seed ^ 0xC0FE, 3)
+        // A ragged fringe, finer than the patches.
+        + 0.22 * fbm(p * 7.0, seed ^ 0xF219, 2);
+    // The cover reaches further down the sides the more there is.
+    let reach = 1.0 - 1.6 * amount.min(1.0);
+    let soft = 0.08 + 0.3 * cover.softness;
+    let top = smoothstep(
+        reach - soft,
+        reach + soft,
+        up + patch * cover.patchiness * 0.6,
+    );
+    let hollow = ((1.0 - occlusion) * 2.2).clamp(0.0, 1.0) * amount.min(1.0);
+    let w = cover.on_top * top + (1.0 - cover.on_top) * top.max(hollow).max(top * 0.5);
+    // Patchy covers come in islands.
+    (w * (1.0 - cover.patchiness * smoothstep(0.1, -0.3, patch) * 0.9)).max(0.0)
+}
+
 fn cover_share(
     cover: &Cover,
     recipe_cover: f32,
@@ -501,29 +622,15 @@ fn cover_share(
     seed: u64,
     scale: f32,
 ) -> f32 {
-    let amount = cover.amount * recipe_cover * 2.0;
-    if amount <= 1e-3 {
-        return 0.0;
-    }
-    let up = spot.normal.y;
-    // Patches about a third of the piece across (and no bigger than a few
-    // units), different for every seed.
-    let patch_scale = 3.0 / scale.clamp(0.2, 6.0);
-    let patch = fbm(spot.position * patch_scale, seed ^ 0xC0FE, 3)
-        // A ragged fringe, finer than the patches.
-        + 0.22 * fbm(spot.position * 7.0, seed ^ 0xF219, 2);
-    // The cover reaches further down the sides the more there is.
-    let reach = 1.0 - 1.6 * amount.min(1.0);
-    let soft = 0.08 + 0.3 * cover.softness;
-    let top = smoothstep(
-        reach - soft,
-        reach + soft,
-        up + patch * cover.patchiness * 0.6,
+    let w = cover_top(
+        cover,
+        recipe_cover,
+        spot.position,
+        spot.normal.y,
+        spot.occlusion,
+        seed,
+        scale,
     );
-    let hollow = ((1.0 - spot.occlusion) * 2.2).clamp(0.0, 1.0) * amount.min(1.0);
-    let mut w = cover.on_top * top + (1.0 - cover.on_top) * top.max(hollow).max(top * 0.5);
-    // Patchy covers come in islands.
-    w *= 1.0 - cover.patchiness * smoothstep(0.1, -0.3, patch) * 0.9;
     if w <= 0.0 {
         return 0.0;
     }
@@ -582,7 +689,7 @@ fn end_grain(
 }
 
 /// A rock's texel: its face and place on the face, then the grid there.
-fn rock_spot(grid: &Grid, charts: &Charts, x: u32, y: u32) -> Spot {
+fn rock_spot(shape: &RockShape, grid: &Grid, charts: &Charts, x: u32, y: u32) -> Spot {
     let (face, a, b) = charts.angles(x, y);
     let n = grid.cells as f32;
     let m = grid.margin as f32;
@@ -604,7 +711,11 @@ fn rock_spot(grid: &Grid, charts: &Charts, x: u32, y: u32) -> Spot {
         across,
         up,
         occlusion: here.occlusion,
-        what: What::Stone,
+        what: What::Stone {
+            slope: shape.fine_slope(here.position, normal),
+            cavity: (-shape.fine_at(here.position) / shape.fine_depth()).clamp(0.0, 1.0),
+            moss: here.moss,
+        },
     }
 }
 
@@ -614,23 +725,28 @@ fn wood_charts(layout: &Layout) -> Vec<i32> {
     let size = layout.size as usize;
     let mut map = vec![-1i32; size * size];
     let g = layout.gutter;
-    for (k, tube) in layout.tubes.iter().enumerate() {
-        for (part, chart) in [Some(tube.bark), tube.start, tube.end]
-            .into_iter()
-            .enumerate()
-        {
-            let Some(chart) = chart else { continue };
-            let id = (k * 3 + part) as i32;
-            let x0 = (chart.x - g).floor().max(0.0) as usize;
-            let y0 = (chart.y - g).floor().max(0.0) as usize;
-            let x1 = ((chart.x + chart.w + g).ceil() as usize).min(size);
-            let y1 = ((chart.y + chart.h + g).ceil() as usize).min(size);
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    map[y * size + x] = id;
-                }
+    let mark = |map: &mut Vec<i32>, chart: &Chart, id: i32| {
+        let x0 = (chart.x - g).floor().max(0.0) as usize;
+        let y0 = (chart.y - g).floor().max(0.0) as usize;
+        let x1 = ((chart.x + chart.w + g).ceil() as usize).min(size);
+        let y1 = ((chart.y + chart.h + g).ceil() as usize).min(size);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                map[y * size + x] = id;
             }
         }
+    };
+    for (k, tube) in layout.tubes.iter().enumerate() {
+        for piece in &tube.bark {
+            mark(&mut map, &piece.chart, (k * 3) as i32);
+        }
+        for (part, chart) in [(1, tube.start), (2, tube.end)] {
+            let Some(chart) = chart else { continue };
+            mark(&mut map, &chart, (k * 3 + part) as i32);
+        }
+    }
+    for (part, chart) in layout.fungi.iter().flatten().enumerate() {
+        mark(&mut map, chart, (layout.tubes.len() * 3 + part) as i32);
     }
     map
 }
@@ -638,6 +754,7 @@ fn wood_charts(layout: &Layout) -> Vec<i32> {
 /// A wood texel, from its chart.
 fn wood_spot(
     tubes: &[Tube],
+    fungi: &[fungi::Fungus],
     layout: &Layout,
     chart: i32,
     x: u32,
@@ -647,15 +764,38 @@ fn wood_spot(
     if chart < 0 {
         return None;
     }
+    if chart as usize >= tubes.len() * 3 {
+        return fungus_spot(fungi, layout, chart as usize - tubes.len() * 3, x, y);
+    }
     let (k, part) = (chart as usize / 3, chart as usize % 3);
     let tube = &tubes[k];
     let charts = &layout.tubes[k];
-    let c = match part {
-        0 => charts.bark,
-        1 => charts.start?,
-        _ => charts.end?,
+    let (c, (s, t)) = match part {
+        0 => {
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            let point = charts.bark_point(x, y);
+            let c = charts
+                .bark
+                .iter()
+                .find(|piece| {
+                    let c = &piece.chart;
+                    x >= c.x - layout.gutter
+                        && x <= c.x + c.w + layout.gutter
+                        && y >= c.y - layout.gutter
+                        && y <= c.y + c.h + layout.gutter
+                })
+                .map_or(charts.bark[0].chart, |piece| piece.chart);
+            (c, point)
+        }
+        1 => {
+            let c = charts.start?;
+            (c, c.point(x as f32 + 0.5, y as f32 + 0.5))
+        }
+        _ => {
+            let c = charts.end?;
+            (c, c.point(x as f32 + 0.5, y as f32 + 0.5))
+        }
     };
-    let (s, t) = c.point(x as f32 + 0.5, y as f32 + 0.5);
     let open = |p: Vec3, n: Vec3, r: f32| {
         let under = 0.6 + 0.4 * smoothstep(-0.8, 0.6, n.y);
         let near = 0.7 + 0.3 * smoothstep(ground, ground + 2.0 * r.max(1e-3), p.y);
@@ -748,7 +888,37 @@ fn wood_spot(
     })
 }
 
-fn to_linear(c: f32) -> f32 {
+/// A fungus texel: on chart `part` ([`fungi::Part::ALL`]'s order). The
+/// charts are shared, so it stands for every fungus at once.
+fn fungus_spot(
+    fungi: &[fungi::Fungus],
+    layout: &Layout,
+    part: usize,
+    x: u32,
+    y: u32,
+) -> Option<Spot> {
+    let chart = layout.fungi.as_ref()?.get(part)?;
+    let first = fungi.first()?;
+    let (s, t) = chart.point(x as f32 + 0.5, y as f32 + 0.5);
+    let (dx, dy) = ((s - 0.5) / 0.48, (t - 0.5) / 0.48);
+    let rho = (dx * dx + dy * dy).sqrt().min(1.2);
+    let angle = dy.atan2(dx);
+    Some(Spot {
+        position: first.root,
+        normal: Vec3::Y,
+        across: Vec3::X,
+        up: Vec3::Z,
+        occlusion: 1.0,
+        what: What::Fungus {
+            part: fungi::Part::ALL[part],
+            rho,
+            angle,
+            seed: first.seed,
+        },
+    })
+}
+
+pub(super) fn to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {
@@ -765,7 +935,7 @@ fn to_srgb(c: f32) -> f32 {
     }
 }
 
-fn encode_color(linear: Vec3) -> [u8; 3] {
+pub(super) fn encode_color(linear: Vec3) -> [u8; 3] {
     linear
         .to_array()
         .map(|c| (to_srgb(c) * 255.0).round().clamp(0.0, 255.0) as u8)

@@ -96,6 +96,10 @@ pub enum Pane {
     /// place of the panel over the Scene view. Starts closed; that
     /// panel's Dock button opens it.
     FloorPlan,
+    /// The Roads panel (`app/road_panel.rs`): the kinds of road to draw,
+    /// as pictures, and the next road's options. Starts closed; the Draw
+    /// Road tool opens it.
+    Roads,
     /// How much the world's floor plans and parts are made of
     /// (`app/quantities.rs`): wall and room areas, the door and window
     /// schedule, stairs, trims and parts. Starts closed.
@@ -197,6 +201,7 @@ impl Pane {
                 Pane::Layers,
                 Pane::Tags,
                 Pane::FloorPlan,
+                Pane::Roads,
                 Pane::Quantities,
             ],
         },
@@ -273,6 +278,7 @@ impl Pane {
         Pane::Material,
         Pane::Tags,
         Pane::FloorPlan,
+        Pane::Roads,
         Pane::Quantities,
         Pane::Layers,
         Pane::Levels,
@@ -315,6 +321,7 @@ impl Pane {
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
             Pane::FloorPlan => tr("Floor Plan"),
+            Pane::Roads => tr("Roads"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
@@ -361,6 +368,7 @@ impl Pane {
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
             Pane::FloorPlan => icons::BLUEPRINT,
+            Pane::Roads => icons::PATH,
             Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
@@ -595,6 +603,7 @@ impl Layout {
             | Pane::Scatter
             | Pane::Tags
             | Pane::FloorPlan
+            | Pane::Roads
             | Pane::Quantities
             | Pane::Layers
             | Pane::Levels
@@ -639,6 +648,7 @@ impl Layout {
                 | Pane::Scatter
                 | Pane::Tags
                 | Pane::FloorPlan
+                | Pane::Roads
                 | Pane::Quantities
                 | Pane::Layers
                 | Pane::Levels
@@ -1096,6 +1106,7 @@ mod tests {
                     | Pane::Material
                     | Pane::Tags
                     | Pane::FloorPlan
+                    | Pane::Roads
                     | Pane::Quantities
                     | Pane::Layers
                     | Pane::Levels

@@ -202,7 +202,8 @@ impl Creases<'_> {
             closed,
             ..sweeps::open()
         };
-        if roof.ridge_caps {
+        // Roofing materials: a covering has ridge and hip caps of its own.
+        if roof.ridge_caps && !roof.covering.caps_ridges() {
             for (points, closed, fall) in runs(Kind::Ridge) {
                 // A shallow upside-down V on the crease, its wings lying
                 // on the slopes.
@@ -259,7 +260,7 @@ impl Creases<'_> {
     /// roof's top, out over the gable.
     fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, creases: &[Crease]) {
         let n = self.outer.len();
-        let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let raked = |edge: usize| creases.iter().any(|c| c.kind == Kind::Rake(edge));
         for edge in (0..n).filter(|&i| raked(i)) {

@@ -18,7 +18,9 @@
 //! skinned primitive of a model that has such a body: the human base's
 //! own boxer briefs, which have no blend shapes of their own, showed the
 //! hidden skin through from far away (Paul, 2026-12-23, in VR). A file's
-//! own copies of any of these are still used.
+//! own copies of any of these are still used, but not a billboard copy (a
+//! material named `…Billboard…` or `…Impostor…`, as a Megascans plant's
+//! last copy is): it's meant to turn to the camera, which a copy can't.
 //! A project's model also keeps them on disk ([`super::lod_cache`]), so
 //! loading it again doesn't simplify again.
 //!
@@ -71,10 +73,16 @@ pub fn level_of(name: &str) -> u8 {
     if name.ends_with(PROXY_SUFFIX) && name.len() > PROXY_SUFFIX.len() {
         return PROXY;
     }
-    (1..=LEVELS)
+    // Copies past the renderer's two (a scanned plant's `_LOD3`) are read
+    // as copies too, so they're never drawn as parts of the full model,
+    // and left out (`attach_leaving`).
+    (1..=MOST_LEVELS)
         .find(|level| name.ends_with(&format!("_lod{level}")))
         .unwrap_or(0)
 }
+
+/// The deepest `_LODn` a name is read as a copy for.
+const MOST_LEVELS: u8 = 9;
 
 /// The level of a `_PROXY` object: the model's stand-in for far shadows
 /// and ray tracing ([`Model::proxy`](super::Model)), never drawn as it.
@@ -92,6 +100,55 @@ pub(super) fn full_path(path: &str) -> Option<&str> {
         PROXY => Some(&path[..path.len() - PROXY_SUFFIX.len()]),
         _ => Some(&path[..path.len() - "_lod1".len()]),
     }
+}
+
+/// The object read at `path`, the same for an object and its copies: the
+/// path in lower case without a `_LODn` or `_PROXY` ending (`rock` for
+/// `Rock`, `Rock_LOD0` and `Rock_LOD1`).
+pub(super) fn object_path(path: &str) -> String {
+    let path = path.trim_end();
+    let lower = path.to_ascii_lowercase();
+    let full = match full_path(path) {
+        Some(full) => full,
+        None if lower.ends_with("_lod0") && path.len() > "_lod0".len() => {
+            &path[..path.len() - "_lod0".len()]
+        }
+        None => path,
+    };
+    full.to_ascii_lowercase()
+}
+
+/// Whether a primitive read from `object` is part of the object a copy of
+/// `copy` is of: the same, or inside it (`rock/mesh` in `rock`).
+fn is_part_of(object: &str, copy: &str) -> bool {
+    !copy.is_empty()
+        && object
+            .strip_prefix(copy)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The full primitive a copy is of: one of its own object's (by material,
+/// or the only one), else any with its material, or the model's only one.
+/// Each variation of a scanned plant has its own copies, all with the
+/// plant's one material.
+fn owner_of(full: &[Primitive], copy: &Primitive) -> Option<usize> {
+    let same_material = |index: &usize| full[*index].material.name == copy.material.name;
+    let own: Vec<usize> = (0..full.len())
+        .filter(|&index| is_part_of(&full[index].object, &copy.object))
+        .collect();
+    own.iter()
+        .copied()
+        .find(same_material)
+        .or_else(|| (own.len() == 1).then(|| own[0]))
+        .or_else(|| (full.len() == 1).then_some(0))
+        .or_else(|| (0..full.len()).find(same_material))
+}
+
+/// Whether a copy's material is a billboard's or an impostor's
+/// (`MI_Plant_Billboard`), a card meant to turn to face the camera.
+fn is_billboard(material: &str) -> bool {
+    let name = material.to_lowercase();
+    name.contains("billboard") || name.contains("impostor")
 }
 
 /// Splits `primitives` into the full model's and their simpler copies, and
@@ -117,14 +174,16 @@ pub(super) fn attach_leaving(
         .into_iter()
         .partition(|primitive| primitive.level == 0);
     for copy in copies {
-        // Its full primitive has its material, or is the only one.
-        let only = full.len() == 1;
-        let Some(owner) = full
-            .iter_mut()
-            .find(|primitive| only || primitive.material.name == copy.material.name)
-        else {
+        // A camera-facing billboard (a scanned plant's last copy) can't be
+        // turned to the camera here, and the far leaf cards stand in for it.
+        // Nor are copies past the two the renderer draws.
+        if is_billboard(&copy.material.name) || copy.level > LEVELS {
+            continue;
+        }
+        let Some(owner) = owner_of(&full, &copy) else {
             continue;
         };
+        let owner = &mut full[owner];
         let level = usize::from(copy.level);
         while owner.lods.len() < level {
             owner.lods.push(Primitive::empty_like(owner));
@@ -404,6 +463,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: like.level,
+            object: like.object.clone(),
         }
     }
 
@@ -454,6 +514,7 @@ impl Primitive {
             lods: Vec::new(),
             clusters: None,
             level: self.level,
+            object: self.object.clone(),
         }
     }
 
@@ -524,6 +585,7 @@ mod tests {
             lods: Vec::new(),
             clusters: None,
             level: 0,
+            object: String::new(),
         };
         for z in 0..side {
             for x in 0..side {
@@ -718,6 +780,37 @@ mod tests {
         assert_eq!(one[0].lods.len(), 1);
     }
 
+    /// A scanned plant's variations share one material, and each has its
+    /// own copies: each goes to its own variation, found by name.
+    #[test]
+    fn each_variation_of_a_plant_gets_its_own_copies() {
+        let named = |count, level, object: &str| {
+            let mut bush = bush(count, level);
+            bush.object = object_path(object);
+            bush
+        };
+        let full = attach(
+            vec![
+                named(400, 0, "SM_Plant_VarA"),
+                named(300, 0, "SM_Plant_VarB"),
+                named(200, 1, "SM_Plant_VarA_LOD1"),
+                named(150, 1, "SM_Plant_VarB_LOD1"),
+                named(140, 2, "SM_Plant_VarB_LOD2"),
+            ],
+            None,
+        );
+        let triangles = |p: &Primitive| p.indices.len() / 3;
+        // Two triangles a card.
+        let copies = |p: &Primitive| p.lods.iter().map(triangles).collect::<Vec<_>>();
+        assert_eq!(copies(&full[0]), [400]);
+        assert_eq!(copies(&full[1])[..2], [300, 280]);
+        // Inside a group, a copy still finds its object's primitive.
+        assert_eq!(object_path("Plant/Rock_LOD0"), "plant/rock");
+        assert!(is_part_of("rock/mesh", &object_path("Rock_LOD1")));
+        assert!(!is_part_of("rocks", &object_path("Rock_LOD1")));
+        assert!(!is_part_of("rock", ""));
+    }
+
     #[test]
     fn a_cut_out_primitive_is_not_simplified() {
         let mut leaves = wavy_grid(40);
@@ -780,12 +873,14 @@ mod tests {
     }
 
     #[test]
-    fn names_ending_in_lod_1_or_2_are_simpler_copies() {
+    fn names_ending_in_lod_and_a_number_are_simpler_copies() {
         assert_eq!(level_of("Rock_LOD1"), 1);
         assert_eq!(level_of("rock_lod2 "), 2);
         assert_eq!(level_of("Rock_LOD0"), 0);
         assert_eq!(level_of("Rock"), 0);
-        assert_eq!(level_of("Rock_LOD3"), 0);
+        // Read as a copy (a scanned plant's billboard), to be left out.
+        assert_eq!(level_of("Rock_LOD3"), 3);
+        assert_eq!(full_path("SM_Plant_VarA_LOD3"), Some("SM_Plant_VarA"));
         assert_eq!(level_of("LOD1"), 0);
         assert_eq!(level_of("Tree_PROXY"), PROXY);
         assert_eq!(level_of("tree_proxy "), PROXY);

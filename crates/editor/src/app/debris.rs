@@ -281,10 +281,14 @@ fn write_piece(
 /// How far up a piece standing in the ground takes the terrain's look
 /// where it meets it (`TerrainBlend`, `docs/rendering/terrain-blend.md`):
 /// an eighth of its height, 0.05 to 0.3, just enough to bed it in (more
-/// read as grass smeared up a boulder's side). Sticks, branches and logs
+/// read as grass smeared up a boulder's side). Sticks and branches get
+/// a thin film, half their height (2 to 6 cm), so their ends and
+/// underside settle into the soil instead of looking dropped on it; logs
 /// lie on the ground rather than in it: none.
 pub(super) fn terrain_blend(kind: Kind, height: f32) -> f64 {
-    if kind.is_wood() && kind != Kind::Stump {
+    if matches!(kind, Kind::Stick | Kind::Branch) {
+        f64::from(height / 2.0).clamp(0.06, 0.17)
+    } else if kind == Kind::Log {
         0.0
     } else {
         f64::from(height / 8.0).clamp(0.05, MAX_TERRAIN_BLEND)

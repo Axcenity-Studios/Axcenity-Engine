@@ -358,6 +358,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::Roads,
     Pane::Quantities,
     Pane::Layers,
     Pane::Levels,

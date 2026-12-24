@@ -94,6 +94,7 @@ mod open;
 mod openers;
 mod option_pictures;
 mod people_history;
+mod plan_tool_icons;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -103,6 +104,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roof_coverings;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -134,6 +136,7 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_sheet;
+mod road_panel;
 mod roads;
 mod sketches;
 mod sky;
@@ -556,6 +559,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The options the next road is drawn with (the Roads panel).
+    road_options: road_panel::RoadOptions,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -929,6 +934,7 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::Roads => self.app.road_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
@@ -1433,6 +1439,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            road_options: road_panel::RoadOptions::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -3026,6 +3033,8 @@ mod option_picture_tests;
 mod palette_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_tool_icon_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]
