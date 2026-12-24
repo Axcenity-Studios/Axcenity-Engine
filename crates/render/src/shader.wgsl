@@ -1208,8 +1208,7 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     hair_gloss = select(1.0, HAIR_UNDER_GLOSS, under_locks);
     // It takes less of the sun, the locks over it a little more.
     hair_sun = select(select(1.0, HAIR_UNDER_SUN, under_locks),
-        select(1.0, mix(HAIR_LOCK_SUN, 1.0, smoothstep(LOCK_SUN_TIP, 1.0, in.slab.x)),
-            in.slab.y > 0.999), strand);
+        select(1.0, HAIR_LOCK_SUN, in.slab.y > 0.999), strand);
     // Its strand lines, for `hair_surface` (in uniform control flow: they
     // take the pixel's derivatives).
     lock_line = select(vec2<f32>(1.0, 0.5), lock_fibres(in), strand);
