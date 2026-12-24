@@ -112,6 +112,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::Spline,
     Insertable::BuildingGenerator,
     Insertable::RoadSign,
+    Insertable::TrafficSignal,
     Insertable::FloorPlan,
     Insertable::Sketch,
     // A new character's controller or agent: each makes its own Model.

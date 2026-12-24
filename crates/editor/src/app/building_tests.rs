@@ -102,3 +102,42 @@ fn an_inserted_road_sign_stands_in_front_of_the_camera_facing_it() {
     app.apply(sign, Edit::BakeSpline);
     assert!(app.world.get(sign).is_some());
 }
+
+#[test]
+fn an_inserted_traffic_signal_stands_on_the_ground_its_lamps_lit() {
+    let mut app = EditorApp::new(None);
+    let spot = app.viewport.spawn_spot(&app.world);
+    let signal = inserted(&mut app, Insertable::TrafficSignal, None);
+    let instance = app.world.get(signal).unwrap();
+    assert_eq!(instance.class(), ClassName::TrafficSignal);
+    assert_eq!(app.history.undo_label(), Some("Insert TrafficSignal"));
+    // Its foot where the view looks (to the grid), not lifted.
+    let at = instance.property("Position").unwrap().as_vector3().unwrap();
+    assert!((at.y - spot.point.y).abs() < 0.51, "{at:?} {spot:?}");
+    // Its signal and a lamp of each colour in each of three heads, one
+    // lamp of each head lit, while editing too.
+    let made = instance.children().to_vec();
+    assert_eq!(made.len(), 1 + 9);
+    let lit = made
+        .iter()
+        .filter(|&&id| {
+            app.world
+                .get(id)
+                .and_then(|p| p.property("MeshId"))
+                .and_then(Value::as_str)
+                .is_some_and(|mesh| mesh.ends_with("-lit.glb"))
+        })
+        .count();
+    assert_eq!(lit, 3);
+    // Editing leaves its Light as set (it's saved).
+    assert_eq!(
+        instance.property("Light"),
+        ClassName::TrafficSignal
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "Light")
+            .map(|(_, value)| value)
+    );
+    app.apply(signal, Edit::BakeSpline);
+    assert!(app.world.get(signal).is_some());
+}

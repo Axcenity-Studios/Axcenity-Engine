@@ -202,6 +202,10 @@ impl ScriptRuntime {
         }
         // Floor plan doors move on towards their IsOpen, on every device.
         self.generators.swing_doors(world, seconds);
+        // Traffic signals light their lamps by the time of day, so every
+        // device shows the same.
+        self.generators
+            .run_signals(world, axcenity_procedural::signal_clock(), true);
         self.fire_changes(world);
         let destroyed = world.take_destroyed();
         for side in [Side::Server, Side::Client] {

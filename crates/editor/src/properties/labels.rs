@@ -727,6 +727,46 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // A traffic signal: what holds its heads, then how it runs, then its
+    // look.
+    Layout {
+        class: ClassName::TrafficSignal,
+        sections: &[
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Reach", tr_key("Reach")),
+                    ("Heads", tr_key("Heads over the road")),
+                    ("TurnHead", tr_key("Left turn head")),
+                    ("PoleHead", tr_key("Head on the pole")),
+                    ("Clearance", tr_key("Clearance")),
+                ],
+            ),
+            (
+                tr_key("Timing"),
+                &[
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                    ("GreenTime", tr_key("Green seconds")),
+                    ("YellowTime", tr_key("Yellow seconds")),
+                    ("RedTime", tr_key("Red seconds")),
+                    ("Offset", tr_key("Offset seconds")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    ("Backplates", tr_key("Backplates")),
+                    ("HousingColor", tr_key("Housing color")),
+                    ("PreemptionDetector", tr_key("Emergency vehicle detector")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
     Layout {
         class: ClassName::Guide,
         sections: &[(

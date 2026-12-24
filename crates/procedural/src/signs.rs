@@ -12,7 +12,7 @@
 
 pub(crate) mod canvas;
 pub mod faces;
-mod finish;
+pub(crate) mod finish;
 
 use crate::{
     NEXT_MODEL, Outcome, add_result, orientation_from_rotation, rotation_from_orientation, v3,
@@ -210,7 +210,7 @@ pub(crate) fn make_sign(world: &mut World, assets: &Assets, id: InstanceId) -> O
 
 /// Triangles being gathered for one material.
 #[derive(Default)]
-struct Mesh {
+pub(crate) struct Mesh {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
@@ -218,7 +218,7 @@ struct Mesh {
 }
 
 impl Mesh {
-    fn corner(&mut self, p: Vec3, n: Vec3, uv: [f32; 2]) -> u32 {
+    pub(crate) fn corner(&mut self, p: Vec3, n: Vec3, uv: [f32; 2]) -> u32 {
         self.positions.push(p.to_array());
         self.normals.push(n.to_array());
         self.uvs.push(uv);
@@ -227,7 +227,7 @@ impl Mesh {
 
     /// A flat polygon (convex, or star-shaped round its first point's
     /// middle), its corners anticlockwise seen from the side `n` faces.
-    fn polygon(&mut self, points: &[Vec3], n: Vec3, uvs: &[[f32; 2]]) {
+    pub(crate) fn polygon(&mut self, points: &[Vec3], n: Vec3, uvs: &[[f32; 2]]) {
         let first = self.positions.len() as u32;
         for (&p, &uv) in points.iter().zip(uvs) {
             self.corner(p, n, uv);
@@ -249,7 +249,7 @@ impl Mesh {
 
     /// A box round `center`, its axes `axes` (right-handed), `half` along
     /// each; texture coordinates in inches.
-    fn cuboid(&mut self, center: Vec3, axes: [Vec3; 3], half: [f32; 3]) {
+    pub(crate) fn cuboid(&mut self, center: Vec3, axes: [Vec3; 3], half: [f32; 3]) {
         for (axis, sign) in [
             (0, 1.0),
             (0, -1.0),
@@ -277,7 +277,7 @@ impl Mesh {
 
     /// A round bar from `from` to `to`, `radius` thick, `sides` round,
     /// its ends closed.
-    fn bar(&mut self, from: Vec3, to: Vec3, radius: f32, sides: u32) {
+    pub(crate) fn bar(&mut self, from: Vec3, to: Vec3, radius: f32, sides: u32) {
         let along = (to - from).normalize_or_zero();
         if along == Vec3::ZERO {
             return;
@@ -313,7 +313,7 @@ impl Mesh {
     /// An upright box round `center`, `half` along each axis, its sides'
     /// texture running up it (a wooden post's grain), a copy every four
     /// units.
-    fn upright(&mut self, center: Vec3, half: Vec3) {
+    pub(crate) fn upright(&mut self, center: Vec3, half: Vec3) {
         let per = 1.0 / 4.0;
         for (n, across) in [
             (Vec3::X, Vec3::Z),
@@ -364,7 +364,15 @@ impl Mesh {
         }
     }
 
-    fn primitive(self, material: ModelMaterial) -> Option<Primitive> {
+    pub(crate) fn positions_len(&self) -> u32 {
+        self.positions.len() as u32
+    }
+
+    pub(crate) fn push_indices(&mut self, indices: impl IntoIterator<Item = u32>) {
+        self.indices.extend(indices);
+    }
+
+    pub(crate) fn primitive(self, material: ModelMaterial) -> Option<Primitive> {
         (!self.indices.is_empty()).then(|| {
             Primitive::new(
                 self.positions,
@@ -760,7 +768,7 @@ fn face_material(face: &Face, reflectivity: f32) -> ModelMaterial {
 }
 
 /// Mill finish aluminium, brushed: a plate's back and edge.
-fn aluminium() -> ModelMaterial {
+pub(crate) fn aluminium() -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignAluminium".to_owned(),
         base_color: [1.0; 4],
@@ -772,7 +780,7 @@ fn aluminium() -> ModelMaterial {
 }
 
 /// Hot-dip galvanized steel, its spangle showing: posts, bolts, clamps.
-fn galvanized() -> ModelMaterial {
+pub(crate) fn galvanized() -> ModelMaterial {
     ModelMaterial {
         name: "RoadSignGalvanized".to_owned(),
         base_color: [1.0; 4],
@@ -795,6 +803,6 @@ fn punched_steel(post: Post) -> ModelMaterial {
 }
 
 /// Treated pine, weathered.
-fn treated_wood() -> ModelMaterial {
+pub(crate) fn treated_wood() -> ModelMaterial {
     crate::sketch::material_look(Material::Wood, axcenity_core::Color3::new(0.43, 0.37, 0.29))
 }
