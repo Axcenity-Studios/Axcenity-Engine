@@ -81,6 +81,7 @@ mod new_project;
 mod output;
 mod panorama;
 mod people_history;
+mod photo_match;
 mod phases;
 mod physics_drop;
 mod placing;
