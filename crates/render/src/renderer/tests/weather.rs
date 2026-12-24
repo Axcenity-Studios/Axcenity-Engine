@@ -4333,6 +4333,13 @@ impl RoadSheet {
         }
         sheet
     }
+
+    /// The same sheet with every corner `low` (a wide wheel path's).
+    fn even(key: u64, low: f32) -> Self {
+        let mut sheet = RoadSheet::new(key, true);
+        sheet.lowness.fill([low, 0.0, 0.0, 0.0]);
+        sheet
+    }
 }
 
 impl MeshSource for RoadSheet {
@@ -4450,5 +4457,73 @@ fn rain_gathers_where_a_road_marks_it_low_and_not_on_its_crown() {
         marked_low.abs_diff(marked_crown) * 5 > marked_crown.max(1),
         "with them the low half holds water and the crown doesn't: {marked_low} against \
          {marked_crown}"
+    );
+}
+
+/// Marks change only across a road, so water standing wherever they pass a
+/// threshold would lie in even strips with straight edges the length of
+/// it (on a generated street every wheel path was one; the coordinator,
+/// 2026-12-24: "no straight line is visible from eye level"). Instead it
+/// pools in stretches with damp road between them: a sheet marked all
+/// alike, as low as a wheel path, is neither all under water nor all dry.
+#[test]
+fn a_wheel_paths_water_pools_in_stretches_not_one_even_strip() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = list_of(vec![DrawItem {
+        transform: Mat4::from_scale(Vec3::new(40.0, 1.0, 40.0)),
+        material: Material {
+            base_color: [0.0; 3],
+            roughness: 0.85,
+            ..Material::default()
+        },
+        ..item(
+            Shape::Mesh(std::sync::Arc::new(RoadSheet::even(0x60_77f0, 0.3))),
+            Vec3::ZERO,
+            1.0,
+        )
+    }]);
+    list.sky = Sky {
+        top_color: [0.05; 3],
+        horizon_color: [1.0; 3],
+        ground_color: [0.05; 3],
+        environment_intensity: 1.0,
+        image: None,
+        ..Sky::default()
+    };
+    list.camera = Camera {
+        position: Vec3::new(0.0, 5.0, 12.0),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 70.0,
+    };
+    list.sun.intensity = 0.0;
+    list.ambient.intensity = 0.0;
+    list.weather = Weather {
+        wetness: 0.9,
+        ..Weather::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let side = SIZE as usize;
+    // The sheet's pixels: the lower half of the frame, under the horizon.
+    let seen: Vec<u32> = (side * side / 2..side * side)
+        .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+        .collect();
+    let (least, most) = (*seen.iter().min().unwrap(), *seen.iter().max().unwrap());
+    let pooled = seen.iter().filter(|&&b| b * 2 > least + most).count() as f32 / seen.len() as f32;
+    eprintln!("brightness {least} to {most}; {pooled} of the sheet under water");
+    // Measured 2026-12-24 on lavapipe: 39 to 204, 0.16 under water (the
+    // deepest stretches; at 0.75 wet 0.11).
+    assert!(
+        most > least + 40,
+        "pools and damp road look alike: {least} to {most}"
+    );
+    assert!(
+        (0.05..0.85).contains(&pooled),
+        "the water lies in pools with damp road between them: {pooled} of the sheet"
     );
 }
