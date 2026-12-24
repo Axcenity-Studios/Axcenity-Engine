@@ -75,8 +75,14 @@ COLOUR = (72, 50, 38)
 #: (a share of the painting's): laid over Paul's faces (2026-12-24) ours
 #: drew nearly twice as thick at the inner end, a heavy, blunt head that
 #: read as stern in the smiles (the coordinator, beside his Happy, Excited
-#: and Laughing). Version 3.
-THICK_INNER, THICK_TAIL = 0.62, 0.9
+#: and Laughing); at 0.62 they read as pencil lines. Version 3.
+THICK_INNER, THICK_TAIL = 0.8, 1.0
+#: The painting softened (a blur this wide, in its texels), made denser
+#: (its opacity to this power) and faded in over this share of the brow at
+#: the inner end: at 0.62 thick the brows read as pencil lines beside the
+#: full, soft brows of Paul's photos, which he had asked for thicker and
+#: less patchy (2026-12-24 04:59Z).
+SOFTEN, DENSER, INNER_FADE_IN = 1.2, 0.8, 0.08
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -171,8 +177,12 @@ def thinner(alpha):
         f = source - s0
         xs = np.broadcast_to(np.arange(width), s0.shape)
         sampled = alpha[s0, xs] * (1 - f) + alpha[s1, xs] * f
-        out[top:bottom] = np.where(inside, sampled, 0.0)
-    return out
+        fade = np.clip(toward_tail / INNER_FADE_IN, 0.0, 1.0)
+        fade = fade * fade * (3 - 2 * fade)
+        out[top:bottom] = np.where(inside, sampled, 0.0) * (0.35 + 0.65 * fade)[None, :]
+    from scipy.ndimage import gaussian_filter
+    out = gaussian_filter(out, SOFTEN)
+    return 255.0 * (np.clip(out, 0.0, 255.0) / 255.0) ** DENSER
 
 
 def painting_on_cards(assets, size):

@@ -97,6 +97,11 @@ UNIT_CONTROLS = {
     "Brow_Raise_{Side}": [("eyebrows-{side}-up", 0.75), ("eyebrows-{side}-extern-up", 0.55),
                           ("eyebrows-{side}-inner-up", 0.35)],
     "Eye_Squint_{Side}": [("eye-{side}-slit", 0.4)],
+    # MakeHuman's wide-open eye at 1 opened the lids 8 % of the eye's width
+    # past rest, where Paul's Surprised and Fearful open them 10 %
+    # (2026-12-24); the expressions' values are scaled down by as much, so
+    # they look as they did.
+    "Eye_Wide_{Side}": [("eye-{side}-opened-up", 1.3)],
     "Mouth_Press": [("mouth-compression", 1.0)],
     "Chin_Raise": [("mouth-eversion", 1.0)],
     "Neck_Tense": [("neck-platysma", 1.0)],
