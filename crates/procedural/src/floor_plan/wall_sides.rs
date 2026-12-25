@@ -24,7 +24,7 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, skin, skin_ends, wall_faces};
+use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
 use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
@@ -385,6 +385,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         return Vec::new();
     }
     let mut out = Vec::new();
+    let open = open_ends(plan, layout, index);
     for (room, inner) in rooms_and_faces(plan, layout) {
         let Some(side) = inside_finish(plan, index, room) else {
             continue;
@@ -436,6 +437,47 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 _ => vec![(side, 0.0, top)],
             };
             let last = bands.len() - 1;
+            // Its half of the caps on its wall's ends inside the house that
+            // show over lower walls (`cladding::open_ends`), in the top
+            // band's finish, from the middle of the end to past this face's
+            // skin.
+            let (top_band, _, _) = bands[last];
+            let top_layer = top_band.layer();
+            let top_look = part(top_layer.material, top_layer.color, 0.0)
+                .with_variant(top_layer.variant.as_deref());
+            let side_at = (face.a - wall.start).dot(wall.direction().perp());
+            let half = if side_at > 0.0 {
+                (0.0, side_at + PROUD)
+            } else {
+                (side_at - PROUD, 0.0)
+            };
+            let caps: Vec<Block> = open
+                .iter()
+                .filter(|end| {
+                    !end.outside
+                        && [face.a, face.b]
+                            .into_iter()
+                            .any(|corner| (along(corner) - end.at).abs() < 2e-3)
+                })
+                .flat_map(|end| {
+                    end_cap(
+                        plan,
+                        index,
+                        end,
+                        half,
+                        ("Finish", finish_top(end.top + TOP_LIP)),
+                        &top_look,
+                    )
+                })
+                .map(|(block, along)| lined_up_on_face(block, along))
+                .collect();
+            out.extend(
+                top_band
+                    .finish
+                    .relief()
+                    .and_then(|r| relief_block(r, &caps, &top_look)),
+            );
+            out.extend(caps);
             for (i, (band, low, high)) in bands.into_iter().enumerate() {
                 let layer = band.layer();
                 let look =

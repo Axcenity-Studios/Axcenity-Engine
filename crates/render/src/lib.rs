@@ -22,6 +22,7 @@ mod overdraw;
 mod pacing;
 pub mod pipeline_cache;
 mod renderer;
+mod sketch_style;
 mod tone_mapping;
 pub mod video_memory;
 mod water;
@@ -103,6 +104,7 @@ pub use renderer::{
 };
 #[cfg(feature = "debug-views")]
 pub use renderer::{Capture, DebugView, Illuminance};
+pub use sketch_style::SketchStyle;
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

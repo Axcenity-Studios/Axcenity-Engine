@@ -173,10 +173,10 @@ impl Step {
     fn select_hint(self, selected: bool) -> &'static str {
         match (self, selected) {
             (Step::Walls, false) => {
-                "Pick Wall or Room, then draw in the Scene view. With Select, drag a corner or a wall's line to move it."
+                "Pick Wall or Room, then draw in the Scene view. With Select, click a corner to change its angles, or drag it (Point) or a wall's line (Edge) to move it."
             }
             (Step::Walls, true) => {
-                "Drag a corner or the wall's line to move it. Its height and thickness are in Properties."
+                "Drag a corner (Point) or the wall's line (Edge) to move it, or click a corner to change its angles. Its height and thickness are in Properties."
             }
             (Step::Openings, false) => {
                 "Pick Door, Window or Opening and a style below, then click a wall. With Select, click one to change it."
@@ -251,6 +251,8 @@ struct Asks {
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
+    // Simple porches:
+    porch: Option<super::porch_options::PorchAsk>,
 }
 
 impl EditorApp {
@@ -433,6 +435,9 @@ impl EditorApp {
             tool.hint()
         };
         hint_line(ui, hint);
+        if tool == PlanTool::Select {
+            self.plan_pick_switch(ui);
+        }
         // Your own presets, read again if their folder changed.
         self.refresh_plan_presets();
         let has_project = self.project.is_some();
@@ -708,7 +713,7 @@ impl EditorApp {
                     });
                 }
             }
-            Step::Structure => {}
+            Step::Structure => asks.porch = self.porch_options(ui, plan),
             Step::Finishes => {
                 if input.tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
@@ -905,6 +910,9 @@ impl EditorApp {
         }
         if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
             self.choose_gutters(plan, roof.id, choice);
+        }
+        if let Some(ask) = asks.porch {
+            self.do_porch_ask(plan, ask);
         }
     }
 }
@@ -1137,7 +1145,7 @@ fn hint_line(ui: &mut egui::Ui, hint: &str) {
 }
 
 /// A box of options under a title, such as "Room: Kitchen" or "New door".
-fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let colors = theme::palette(ui.ctx());
     ui.add_space(4.0);
     egui::Frame::new()
@@ -1158,7 +1166,7 @@ fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// "Room: Kitchen", or "3 rooms" when several are selected.
-fn selection_title(kind: &str, ids: &[InstanceId], world: &World) -> String {
+pub(super) fn selection_title(kind: &str, ids: &[InstanceId], world: &World) -> String {
     match ids {
         [one] => match world.get(*one).map(|i| i.name()) {
             Some(name) if !name.is_empty() && name != kind => format!("{kind}: {name}"),
@@ -1190,7 +1198,7 @@ fn room_toggles(
 /// A switch for a room's finish or part, as a boxed button: a tick and
 /// lit while it's on, plain with an outline while it's off, so it reads as
 /// something to click either way.
-fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
+pub(super) fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
     let colors = theme::palette(ui.ctx());
     let text = if on {
         format!("{} {label}", icons::CHECK)
