@@ -905,8 +905,21 @@ fn shoot_project() {
     for problem in &project.problems {
         eprintln!("load problem: {problem}");
     }
-    let world = project.world;
+    let mut world = project.world;
     let assets = Assets::new(&folder);
+    // `AXCENITY_SHOT_GENERATE`: the world's generators (roads, their
+    // bridges and tunnels, spline meshes, floor plans) make what they
+    // make first, as the game does when it starts; kept alive to the end,
+    // since their models go with them.
+    let _generators = std::env::var_os("AXCENITY_SHOT_GENERATE").map(|_| {
+        let made = Instant::now();
+        let mut generators = axcenity_procedural::Generators::default();
+        for problem in generators.update(&mut world, &assets) {
+            eprintln!("generator problem: {problem}");
+        }
+        println!("generators made in {:.2} s", made.elapsed().as_secs_f64());
+        generators
+    });
     let vector_of = |text: &str| {
         let numbers: Vec<f32> = text.split(',').map(|n| n.trim().parse().unwrap()).collect();
         Vec3::new(numbers[0], numbers[1], numbers[2])
@@ -1320,8 +1333,21 @@ fn bench_project_frame_thread() {
     for problem in &project.problems {
         eprintln!("load problem: {problem}");
     }
-    let world = project.world;
+    let mut world = project.world;
     let assets = Assets::new(&folder);
+    // `AXCENITY_SHOT_GENERATE`: the world's generators (roads, their
+    // bridges and tunnels, spline meshes, floor plans) make what they
+    // make first, as the game does when it starts; kept alive to the end,
+    // since their models go with them.
+    let _generators = std::env::var_os("AXCENITY_SHOT_GENERATE").map(|_| {
+        let made = Instant::now();
+        let mut generators = axcenity_procedural::Generators::default();
+        for problem in generators.update(&mut world, &assets) {
+            eprintln!("generator problem: {problem}");
+        }
+        println!("generators made in {:.2} s", made.elapsed().as_secs_f64());
+        generators
+    });
     let vector_of = |text: &str| {
         let numbers: Vec<f32> = text.split(',').map(|n| n.trim().parse().unwrap()).collect();
         Vec3::new(numbers[0], numbers[1], numbers[2])
