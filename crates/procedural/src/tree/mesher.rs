@@ -81,6 +81,51 @@ impl TreeMesh {
             .extend(other.indices.iter().map(|&i| first + i));
     }
 
+    /// The triangles `keep` says (one flag a triangle), with only the
+    /// corners they use.
+    fn subset(&self, keep: &[bool]) -> TreeMesh {
+        // The corners kept stay in their order, so a limb's rings still
+        // come one after another.
+        let mut used = vec![false; self.positions.len()];
+        for (triangle, corners) in self.indices.chunks_exact(3).enumerate() {
+            if keep[triangle] {
+                for &corner in corners {
+                    used[corner as usize] = true;
+                }
+            }
+        }
+        let mut out = TreeMesh::default();
+        let mut map = vec![u32::MAX; self.positions.len()];
+        let each = |len: usize| len == self.positions.len();
+        for c in (0..self.positions.len()).filter(|&c| used[c]) {
+            map[c] = out.positions.len() as u32;
+            out.positions.push(self.positions[c]);
+            out.normals.push(self.normals[c]);
+            out.uvs.push(self.uvs[c]);
+            if each(self.tangents.len()) {
+                out.tangents.push(self.tangents[c]);
+            }
+            if each(self.crown.len()) {
+                out.crown.push(self.crown[c]);
+            }
+            if each(self.weathering.len()) {
+                out.weathering.push(self.weathering[c]);
+            }
+            if each(self.colors.len()) {
+                out.colors.push(self.colors[c]);
+            }
+            if each(self.limbs.len()) {
+                out.limbs.push(self.limbs[c]);
+            }
+        }
+        for (triangle, corners) in self.indices.chunks_exact(3).enumerate() {
+            if keep[triangle] {
+                out.indices.extend(corners.iter().map(|&c| map[c as usize]));
+            }
+        }
+        out
+    }
+
     /// Joins `rings` rings of `ring` corners each (the last repeating the
     /// first, for the texture's seam), starting at corner `first`.
     fn strip(&mut self, first: u32, rings: u32, ring: u32) {
@@ -102,12 +147,18 @@ impl TreeMesh {
 pub struct TreeLevel {
     pub base: TreeMesh,
     pub bark: TreeMesh,
+    /// The bark higher up when it has another look ([`super::Bark::upper`]);
+    /// empty when it hasn't.
+    pub upper: TreeMesh,
     pub leaves: TreeMesh,
 }
 
 impl TreeLevel {
     pub fn triangles(&self) -> usize {
-        self.base.triangles() + self.bark.triangles() + self.leaves.triangles()
+        self.base.triangles()
+            + self.bark.triangles()
+            + self.upper.triangles()
+            + self.leaves.triangles()
     }
 }
 
@@ -1170,4 +1221,40 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
 fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
     let t = ((x - low) / (high - low).max(1e-6)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Moves the triangles of `level`'s bark above where its recipe's upper
+/// bark starts ([`super::Bark::upper`]) into `level.upper`: by each
+/// triangle's middle against a line `from` of `height` up, raised and
+/// lowered round the tree by a smooth noise as far as `ragged` says. The
+/// base (the trunk's foot) keeps the lower bark.
+pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLevel) {
+    let Some(upper) = &recipe.bark.upper else {
+        return;
+    };
+    let line = upper.from.clamp(0.0, 1.0) * height;
+    let wander = upper.ragged.clamp(0.0, 1.0) * 0.15 * height;
+    // The noise changes over about a trunk's width, so the line wanders
+    // in tongues and flakes rather than a zigzag a triangle wide.
+    let scale = (recipe.trunk.radius * 1.5).max(0.1);
+    let mesh = &level.bark;
+    let above: Vec<bool> = mesh
+        .indices
+        .chunks_exact(3)
+        .map(|corners| {
+            let middle = corners
+                .iter()
+                .map(|&c| Vec3::from(mesh.positions[c as usize]))
+                .sum::<Vec3>()
+                / 3.0;
+            let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
+            middle.y > line + wander * (noise * 2.0 - 1.0)
+        })
+        .collect();
+    if !above.iter().any(|&a| a) {
+        return;
+    }
+    let below: Vec<bool> = above.iter().map(|&a| !a).collect();
+    level.upper = mesh.subset(&above);
+    level.bark = mesh.subset(&below);
 }

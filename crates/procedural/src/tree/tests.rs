@@ -227,12 +227,20 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
             .iter()
             .map(|p| p.material.name.as_str())
             .collect();
+        // A tree with bark of another look higher up has it after the bark.
+        let upper = recipe.bark.upper.is_some();
+        let bark: &[&str] = if upper {
+            &["TrunkBase", "Bark", "UpperBark"]
+        } else {
+            &["TrunkBase", "Bark"]
+        };
         if recipe.leaves.enabled {
-            assert_eq!(names, ["TrunkBase", "Bark", "Leaves"]);
-            let leaves = &model.primitives[2].material;
+            assert_eq!(names[..names.len() - 1], *bark);
+            assert_eq!(names.last(), Some(&"Leaves"));
+            let leaves = &model.primitives[names.len() - 1].material;
             assert!(leaves.double_sided && leaves.translucency > 0.0 && leaves.flutter > 0.0);
         } else {
-            assert_eq!(names, ["TrunkBase", "Bark"]);
+            assert_eq!(names, bark);
         }
         for primitive in &model.primitives {
             // The base sways with the rest, so they never part.
@@ -1754,4 +1762,59 @@ fn a_tree_made_big_keeps_a_full_crown() {
         println!("{preset:?}: {own:.2} -> {made_big:.2}");
         assert!(made_big > own * 0.8, "{preset:?}: {own} -> {made_big}");
     }
+}
+
+/// A Scots pine's bark changes part way up (Paul's reference sheet, dark
+/// plates low and orange above): the same triangles, those above a ragged
+/// line in the upper bark's own material, those below in the bark's.
+#[test]
+fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
+    let recipe = TreeRecipe::preset(Preset::Pine);
+    let upper = recipe.bark.upper.clone().expect("the pine has upper bark");
+    let tree = generate(&recipe, 0);
+    let mut plain = recipe.clone();
+    plain.bark.upper = None;
+    let one_bark = generate(&plain, 0);
+    let height = tree
+        .skeleton
+        .stems
+        .iter()
+        .flat_map(|stem| stem.points.iter().map(|p| p.y))
+        .fold(0.0, f32::max);
+    let line = upper.from * height;
+    let wander = upper.ragged * 0.15 * height;
+    let middles = |mesh: &mesher::TreeMesh| -> Vec<f32> {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|t| {
+                t.iter()
+                    .map(|&c| mesh.positions[c as usize][1])
+                    .sum::<f32>()
+                    / 3.0
+            })
+            .collect()
+    };
+    for (level, plain) in tree.levels.iter().zip(&one_bark.levels) {
+        assert_eq!(
+            level.bark.triangles() + level.upper.triangles(),
+            plain.bark.triangles()
+        );
+        let low = middles(&level.bark);
+        let high = middles(&level.upper);
+        assert!(!high.is_empty() && !low.is_empty());
+        assert!(high.iter().all(|&y| y > line - wander - 1e-3));
+        assert!(low.iter().all(|&y| y < line + wander + 1e-3));
+        // Ragged: it wanders, so both barks meet over a band of heights.
+        let lowest_high = high.iter().copied().fold(f32::MAX, f32::min);
+        let highest_low = low.iter().copied().fold(f32::MIN, f32::max);
+        assert!(highest_low > lowest_high, "{highest_low} {lowest_high}");
+        assert_eq!(level.upper.colors.len(), level.upper.positions.len());
+    }
+    let model = tree.to_model(&recipe).unwrap();
+    let material = &model.primitives[2].material;
+    assert_eq!(material.name, "UpperBark");
+    assert_eq!(material.base_color[..3], upper.color);
+    let textures = super::Tree::textures(&recipe);
+    let upper_maps = textures.iter().find(|t| t.material == "UpperBark").unwrap();
+    assert_eq!(upper_maps.color.as_deref(), Some(upper.texture.as_str()));
 }

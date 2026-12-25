@@ -1,0 +1,7 @@
+---
+date: 2026-12-25
+history: Specialized editors (Tree Studio) gains bark of another look higher up and browner bark tints
+pages: Editor/Specialized-Editors
+by: Claude
+---
+- **Bark can change part way up a tree** (`procedural` `tree/recipe.rs` `UpperBark`, `tree/mesher.rs` `split_upper`, `tree/mod.rs`): a recipe's `Bark::upper` gives the bark above a share of the tree's height its own maps and colour, along a ragged line round the trunk, as its own `UpperBark` material. The Pine is dark grey-brown and plated low and orange above, after Paul's Scots pine reference; the Oak and Willow bark is tinted browner (the oak scan read blue-grey under the sky) and the Spruce's greyer (generator version 18).

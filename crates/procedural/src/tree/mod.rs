@@ -33,13 +33,13 @@ pub use looks::{BARK_LOOKS, BarkLook, HEIGHT_RANGE, LEAF_LOOKS, LeafLook};
 pub use mesher::{TreeLevel, TreeMesh};
 pub use recipe::{
     Bark, BranchLevel, Curve, Growth, GrowthMethod, Leaves, LodDetail, MeshDetail, Preset,
-    TreeRecipe, Trunk, textures,
+    TreeRecipe, Trunk, UpperBark, textures,
 };
 pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 17;
+pub const TREE_GENERATOR_VERSION: u32 = 18;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -127,6 +127,16 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     for level in levels.iter_mut().chain(&mut proxy) {
         paint::bark(&skeleton, &sway, shading, &mut level.base);
         paint::bark(&skeleton, &sway, shading, &mut level.bark);
+    }
+    // The bark higher up, when it has another look (the stand-in, seen
+    // only far off, keeps one).
+    let height = skeleton
+        .stems
+        .iter()
+        .flat_map(|stem| stem.points.iter().map(|p| p.y))
+        .fold(0.0, f32::max);
+    for level in &mut levels {
+        mesher::split_upper(recipe, height, level);
     }
     for (index, level) in levels.iter_mut().enumerate() {
         let (budget, keep, shell) = match index {
@@ -291,15 +301,26 @@ impl Tree {
     fn level_primitives(&self, recipe: &TreeRecipe) -> Vec<Vec<Primitive>> {
         let full = self.full();
         let has_base = !full.base.indices.is_empty();
+        let has_upper = !full.upper.indices.is_empty();
         let has_leaves = !full.leaves.indices.is_empty();
+        let mut upper = &full.upper;
         let mut leaves = &full.leaves;
         self.levels
             .iter()
             .map(|level| {
+                if !level.upper.indices.is_empty() {
+                    upper = &level.upper;
+                }
                 if !level.leaves.indices.is_empty() {
                     leaves = &level.leaves;
                 }
-                parts(recipe, level, has_base, has_leaves.then_some(leaves))
+                parts(
+                    recipe,
+                    level,
+                    has_base,
+                    has_upper.then_some(upper),
+                    has_leaves.then_some(leaves),
+                )
             })
             .collect()
     }
@@ -318,16 +339,17 @@ impl Tree {
             ..TreeLevel::default()
         };
         let leaves = (!proxy.leaves.indices.is_empty()).then_some(&proxy.leaves);
-        parts(recipe, &joined, false, leaves)
+        parts(recipe, &joined, false, None, leaves)
     }
 }
 
-/// One copy's primitives: its trunk's base (`has_base`), its bark and
-/// `leaves` (when it has any).
+/// One copy's primitives: its trunk's base (`has_base`), its bark, the
+/// bark higher up (`upper`) and `leaves` (when it has any).
 fn parts(
     recipe: &TreeRecipe,
     level: &TreeLevel,
     has_base: bool,
+    upper: Option<&TreeMesh>,
     leaves: Option<&TreeMesh>,
 ) -> Vec<Primitive> {
     let bark = &recipe.bark;
@@ -380,6 +402,15 @@ fn parts(
         primitives.push(primitive(&level.base, material("TrunkBase")));
     }
     primitives.push(primitive(&level.bark, material("Bark")));
+    if let (Some(mesh), Some(look)) = (upper, &bark.upper) {
+        let material = ModelMaterial {
+            name: "UpperBark".to_owned(),
+            base_color: [look.color[0], look.color[1], look.color[2], 1.0],
+            roughness: look.roughness.clamp(0.0, 1.0),
+            ..material("UpperBark")
+        };
+        primitives.push(primitive(mesh, material));
+    }
     if let Some(leaves) = leaves {
         primitives.push(primitive(leaves, leaf_material));
     }
@@ -404,8 +435,16 @@ impl Tree {
             normal: file(&recipe.leaves.normal_map),
             orm: file(&recipe.leaves.orm_map),
         };
-        [bark("TrunkBase"), bark("Bark"), leaves]
+        let upper = recipe.bark.upper.as_ref().map(|upper| MaterialTextures {
+            material: "UpperBark".to_owned(),
+            color: file(&upper.texture),
+            normal: file(&upper.normal_map),
+            orm: file(&upper.orm_map),
+        });
+        [bark("TrunkBase"), bark("Bark")]
             .into_iter()
+            .chain(upper)
+            .chain([leaves])
             .filter(|textures| {
                 textures.color.is_some() || textures.normal.is_some() || textures.orm.is_some()
             })

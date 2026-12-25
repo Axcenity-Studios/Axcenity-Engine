@@ -712,6 +712,42 @@ pub struct Bark {
     /// the tree's height). Carried per corner for the renderer.
     pub weathering: f32,
     pub weathering_from: f32,
+    /// Bark of another look higher up the tree, as a Scots pine's thin
+    /// orange bark above its dark plated foot; `None` for one bark all
+    /// the way up.
+    pub upper: Option<UpperBark>,
+}
+
+/// The bark a tree has from part way up ([`Bark::upper`]): its own
+/// pictures and colour, at the lower bark's tiling.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpperBark {
+    /// Linear color, multiplied with the texture when there is one.
+    pub color: [f32; 3],
+    pub roughness: f32,
+    pub texture: String,
+    pub normal_map: String,
+    pub orm_map: String,
+    /// Where it starts, a share of the tree's height, and how ragged the
+    /// line where it does is: 0 level, 1 wandering up and down 15% of
+    /// the tree's height round the trunk.
+    pub from: f32,
+    pub ragged: f32,
+}
+
+impl Default for UpperBark {
+    fn default() -> Self {
+        Self {
+            color: [1.0, 1.0, 1.0],
+            roughness: 0.9,
+            texture: String::new(),
+            normal_map: String::new(),
+            orm_map: String::new(),
+            from: 0.5,
+            ragged: 0.5,
+        }
+    }
 }
 
 impl Default for Bark {
@@ -726,6 +762,7 @@ impl Default for Bark {
             twist: 0.0,
             weathering: 0.0,
             weathering_from: 0.5,
+            upper: None,
         }
     }
 }
@@ -921,6 +958,9 @@ impl TreeRecipe {
                 bark: Bark {
                     twist: 1.5,
                     weathering: 0.2,
+                    // The scan is a neutral grey that reads blue-grey under the sky;
+                    // an oak's bark is a dark grey-brown (Paul's reference).
+                    color: [1.0, 0.88, 0.74],
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
@@ -1037,6 +1077,19 @@ impl TreeRecipe {
                 pipe: 0.3,
                 bark: Bark {
                     twist: 2.0,
+                    // A Scots pine: dark grey-brown plates low on the trunk, thin
+                    // flaking orange bark from about half way up (Paul's
+                    // reference sheet).
+                    color: [0.6, 0.66, 0.74],
+                    upper: Some(UpperBark {
+                        color: [1.0, 0.6, 0.36],
+                        roughness: 0.85,
+                        texture: textures::SMOOTH_BARK.to_owned(),
+                        normal_map: textures::SMOOTH_BARK_NORMAL.to_owned(),
+                        orm_map: textures::SMOOTH_BARK_ORM.to_owned(),
+                        from: 0.45,
+                        ragged: 0.8,
+                    }),
                     ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
@@ -1336,6 +1389,7 @@ impl TreeRecipe {
                 bark: Bark {
                     twist: 2.0,
                     weathering: 0.1,
+                    color: [0.95, 0.86, 0.74],
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
@@ -1523,6 +1577,8 @@ impl TreeRecipe {
                 pipe: 0.3,
                 bark: Bark {
                     twist: 1.0,
+                    // A spruce's scaly bark is greyer and darker than a pine's.
+                    color: [0.62, 0.62, 0.66],
                     ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {

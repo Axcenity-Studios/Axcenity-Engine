@@ -1526,8 +1526,17 @@ mod tests {
             Ok("High") => Quality::High,
             _ => return axcenity_render::TextureRenderer::new(device, queue, width, height),
         };
+        // MSAA unless `AXCENITY_AA` says otherwise (FXAA takes far less
+        // memory on a software renderer).
+        use axcenity_render::AntiAliasing;
+        let anti_aliasing = match std::env::var("AXCENITY_AA").as_deref() {
+            Ok("Off") => AntiAliasing::Off,
+            Ok("Fxaa") => AntiAliasing::Fxaa,
+            Ok("Msaa2") => AntiAliasing::Msaa2,
+            _ => AntiAliasing::Msaa4,
+        };
         let settings = GraphicsSettings {
-            anti_aliasing: Some(axcenity_render::AntiAliasing::Msaa4),
+            anti_aliasing: Some(anti_aliasing),
             ..GraphicsSettings::preset(quality)
         };
         axcenity_render::TextureRenderer::with_graphics(device, queue, (width, height), settings)
