@@ -167,8 +167,9 @@ NARROWER = 0.72
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.76
-#: The two middle upper teeth's (they stood out as wide flat blocks).
-MIDDLE_WIDTH_KEPT = 0.68
+#: The two middle upper teeth's (they stood out as wide flat blocks at
+#: 0.76 before they were shortened; at 0.68, shortened, tall and narrow).
+MIDDLE_WIDTH_KEPT = 0.74
 #: The side upper teeth's, reached over `SIDE_NARROWER_FROM` to twice
 #: that out from the middle (they read as one even band, where Paul's
 #: get narrower toward the corners).
@@ -211,7 +212,10 @@ BITE = 0.0012
 EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0022, 0.016, 0.0
 #: The curve's middle this far below the middle teeth's own edge (metres):
 #: Paul's open smiles show the upper teeth about half the opening's height.
-EDGE_DOWN = 0.002
+#: 0.5 mm since the evening of 2026-12-25 (2 mm; Paul: "some of the teeth
+#: are a bit long like rabbit teeth"): the middle two stood 17.3 mm tall
+#: and 6.7 wide; now 15.8 by 7.2, and a smile shows as much tooth as his.
+EDGE_DOWN = 0.0005
 #: Times each of the teeth's triangles is divided in four by Loop's rules
 #: (`refine.divide_mesh`), which round the surface between its corners:
 #: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and

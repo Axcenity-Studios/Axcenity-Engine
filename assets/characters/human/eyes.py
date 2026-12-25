@@ -112,7 +112,10 @@ IRIS_EDGE = (0.98, 1.3)
 #: stays whole. And the iris's rim darker toward its edge (a limbal ring),
 #: from `RIM_FROM` of its radius, by `RIM_DARK` at the edge.
 #: 1.3 since 2026-12-25: the pupil a third of the iris's width, as indoors.
-PUPIL_SQUEEZE = 1.15
+#: 0.8 since the evening of 2026-12-25 (Paul: "a bit too dilated"): the
+#: drawn pupil measured 0.38 to 0.43 of the iris's width beside his
+#: photographs' 0.23 to 0.33; now 0.23 to 0.30. Below 1 the pupil narrows.
+PUPIL_SQUEEZE = 0.8
 #: The iris drawn this share of its painted size (ours was 48.5 % of the
 #: eye's width beside Paul's 47 to 48, in a narrower opening).
 IRIS_SIZE = 0.91
