@@ -1607,13 +1607,11 @@ mod tests {
         // Far enough back for the whole row, and for the tallest of a
         // short row.
         let tall = tallest * 0.55 / 22.5f32.to_radians().tan();
-        let middle = Vec3::new(
-            x / 2.0,
-            if tall > x * 0.5 { tallest * 0.5 } else { 14.0 },
-            0.0,
-        );
+        // Aimed at half the tallest's height, never above 14 units (a
+        // shrub alone was below the frame).
+        let middle = Vec3::new(x / 2.0, (tallest * 0.5).min(14.0), 0.0);
         let camera = axcenity_render::Camera {
-            position: middle + Vec3::new(0.0, 4.0, (x * 0.5).max(tall)),
+            position: middle + Vec3::new(0.0, (tallest * 0.3).min(4.0), (x * 0.5).max(tall)),
             look_at: middle,
             fov_y_degrees: 45.0,
         };
