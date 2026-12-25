@@ -152,6 +152,10 @@ fn write_ivy_projects() {
         let folder = axcenity_project::create_project(&parent, name).unwrap();
         let mut app = EditorApp::new(Some(&folder));
         let workspace = app.world.workspace();
+        // The template's spawn pad would sit in the wall's foot.
+        if let Some(pad) = app.world.find_first_child(workspace, "SpawnPoint") {
+            app.world.destroy(pad).unwrap();
+        }
         let model = app.world.create(ClassName::Model).unwrap();
         app.world.set_parent(model, Some(workspace)).unwrap();
         for (size, at) in parts {
