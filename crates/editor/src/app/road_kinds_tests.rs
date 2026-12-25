@@ -304,12 +304,13 @@ fn a_picture_file_becomes_a_kinds_card() {
 #[test]
 fn the_roads_panel_shows_your_kinds() {
     let (mut app, folder) = editor("panel");
+    // (Tall enough for every row of the panel, down to its buttons.)
     let texts = |app: &mut EditorApp, width: f32| {
         let ctx = crate::theme::test_context();
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(width, 4000.0),
+                egui::vec2(width, 6000.0),
             )),
             ..egui::RawInput::default()
         };

@@ -1013,6 +1013,8 @@ impl EditorApp {
     /// left (below the viewport bar when it's shown), or in its Tool
     /// Options tab when docked (`app/tool_panel.rs`).
     pub(super) fn tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        // The Lighting tool has no panel: it places the light the ribbon's
+        // Lighting menu picked, and a light's own bar and handles set it.
         if !self.tool_options_in_use() {
             return;
         }

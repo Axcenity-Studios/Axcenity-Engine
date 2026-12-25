@@ -608,6 +608,15 @@ pub enum ClassName {
     /// Made again whenever it or its `LinesTo` changes and never saved;
     /// Bake keeps it.
     StreetFixture,
+    /// What a road junction does differently from what its roads ask: a
+    /// note kept inside one of the TerrainPaths that meet there, at the
+    /// junction's middle (`Position`). Everything Automatic leaves the
+    /// junction as its roads make it; each setting changes only that
+    /// junction: its crosswalks, stop lines, signs or signals, corner
+    /// size and the road that has the way. Made by clicking a junction in
+    /// the Scene view and changing something; deleting it puts the
+    /// junction back as its roads make it.
+    Intersection,
     /// A floor plan (world building): walls drawn as lines between
     /// corners, seen from above, with doors, windows and rooms. It holds
     /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
@@ -661,6 +670,11 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a chimney at `Point` on the plan, standing
+    /// against the outside of the nearest wall when the point is outside
+    /// the building, or up through the roof when it's inside. Made again
+    /// whenever the plan changes and never saved.
+    PlanChimney,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -934,6 +948,7 @@ impl ClassName {
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
         ClassName::StreetFixture,
+        ClassName::Intersection,
         ClassName::FloorPlan,
         ClassName::PlanWall,
         ClassName::PlanOpening,
@@ -946,6 +961,7 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanChimney,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1134,6 +1150,7 @@ impl ClassName {
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
             ClassName::StreetFixture => "StreetFixture",
+            ClassName::Intersection => "Intersection",
             ClassName::FloorPlan => "FloorPlan",
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
@@ -1146,6 +1163,7 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanChimney => "PlanChimney",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -2949,6 +2967,9 @@ impl ClassName {
                         item: "Ground".to_owned(),
                     }),
                 ),
+                // On, the curve runs straight from here to the next point,
+                // and bends away along that line at both ends.
+                ("Straight", Value::Bool(false)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -3982,6 +4003,9 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // On, a stop line is painted across its lanes where it
+                // stops at a junction (with a centre line).
+                ("StopLines", Value::Bool(true)),
                 // What it puts up where it meets a bigger road (None, Yield,
                 // Stop, AllWayStop or Signals): a junction gets the more of
                 // what its two roads ask for.
@@ -4117,6 +4141,16 @@ impl ClassName {
                 ("Gantries", enum_item("TerrainPathGantries", "None")),
                 ("GantrySpacing", Value::Number(400.0)),
                 ("GantryCatwalk", Value::Bool(false)),
+                // With GantryLaneSignals, a lane control signal hangs over
+                // each lane from each gantry; with GantryMessageBoard, a
+                // message board over each way's lanes shows GantryMessage
+                // ("/" starts a new line).
+                ("GantryLaneSignals", Value::Bool(false)),
+                ("GantryMessageBoard", Value::Bool(false)),
+                (
+                    "GantryMessage",
+                    Value::String("ROAD WORK AHEAD/EXPECT DELAYS".into()),
+                ),
                 // Mileposts (None, Miles or Tenths) along its right edge,
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
@@ -4224,6 +4258,31 @@ impl ClassName {
                 // The colour its lights shine (a streetlight's lamp glows in
                 // it too); black keeps the piece's own.
                 ("LightColor", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+            ],
+            ClassName::Intersection => vec![
+                // The junction's middle: it changes the junction there of
+                // the road it's in (the nearest within a few road widths).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Zebra crossings on every way in: Automatic (as each road
+                // asks with its Crosswalks), On or Off.
+                ("Crosswalks", enum_item("IntersectionChoice", "Automatic")),
+                // Stop lines where traffic stops: Automatic (as each road
+                // asks with its StopLines), On (also on roads without a
+                // centre line) or Off.
+                ("StopLines", enum_item("IntersectionChoice", "Automatic")),
+                // Turn arrows in the lanes coming in: Automatic (where two
+                // or more lanes come in), On or Off.
+                ("TurnArrows", enum_item("IntersectionChoice", "Automatic")),
+                // What stands at it: Automatic (the more of what its roads
+                // ask with their JunctionControl), None, Yield, Stop (the
+                // smaller roads stop), AllWayStop or Signals.
+                ("Control", enum_item("IntersectionControl", "Automatic")),
+                // The radius of its corners in units, 0 for each pair of
+                // roads' own.
+                ("CornerRadius", Value::Number(0.0)),
+                // The road that has the way (the others stop for it), none
+                // for the biggest.
+                ("MainRoad", Value::Instance(None)),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -4398,6 +4457,13 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Heads and sills outside: what crowns it (a brick soldier
+                // course, a flat arch, a stone lintel, a keystone, a crown
+                // or a pediment) and what a window stands on (its wooden
+                // ledge, a stone sill or a brick one). Auto picks by its
+                // wall's outside: brick, stone, or neither.
+                ("HeadStyle", enum_item("PlanOpeningHead", "Auto")),
+                ("SillStyle", enum_item("PlanOpeningSill", "Auto")),
                 // Architectural materials: a material file a door's leaves
                 // are drawn with, as pictured, its grain up the leaf. ""
                 // for LeafColor's paint.
@@ -4621,6 +4687,34 @@ impl ClassName {
                 // Its curb's colour (a dark metal frame).
                 ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
+            ClassName::PlanChimney => vec![
+                // Its middle, seen from above, on the plan: outside the
+                // building it stands against the nearest wall; inside, it
+                // comes up through the roof.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Units across its face (along the wall) and out from the
+                // wall (front to back): about 0.9 m by 0.6 m.
+                ("Width", Value::Number(2.6)),
+                ("Depth", Value::Number(1.8)),
+                // Units its top stands above the least it may (3 ft over
+                // where it comes through the roof, 2 ft over any roof within
+                // 10 ft).
+                ("ExtraHeight", Value::Number(0.0)),
+                ("Material", Value::Material(Material::Brick)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.55, 0.3, 0.22))),
+                // Courses stepping out under its crown.
+                ("Corbel", Value::Bool(true)),
+                // Clay chimney pots standing on its crown (0 to 4); with
+                // none its flue tile shows.
+                ("Pots", Value::Number(2.0)),
+                // A metal rain cap over each flue.
+                ("Cap", Value::Bool(false)),
+                // A model drawn as the part above the roof instead (its
+                // flashing still made). "" for none.
+                ("Model", Value::String(String::new())),
+            ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
                 // reaches out from that wall's face on the side away from
@@ -4674,6 +4768,9 @@ impl ClassName {
                 // RoofCovering.
                 ("MatchHouseRoof", Value::Bool(true)),
                 ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
+                // Stair handles and railings at creation: how its railing
+                // is built, as a PlanRailing's Style.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as
@@ -6126,6 +6223,7 @@ impl ClassName {
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
             | ClassName::StreetFixture
+            | ClassName::Intersection
             | ClassName::FloorPlan
             | ClassName::PlanWall
             | ClassName::PlanRoom
@@ -6137,6 +6235,7 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch

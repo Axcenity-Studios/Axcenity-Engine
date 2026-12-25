@@ -31,6 +31,7 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod brackets;
+mod chimneys;
 mod cladding;
 mod drawn_roofs;
 mod fences;
@@ -65,6 +66,7 @@ mod trims;
 mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
+pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
@@ -82,6 +84,7 @@ pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
+pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
@@ -425,6 +428,11 @@ pub struct Opening {
     pub top_rise: f32,
     /// A free shape's points (`ShapePoints`), as written.
     pub shape_points: String,
+    // Heads and sills:
+    /// What crowns it outside (`HeadStyle`), and what a window stands on
+    /// (`SillStyle`); Auto goes by its wall.
+    pub head_style: openings::surrounds::Head,
+    pub sill_style: openings::surrounds::Sill,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -445,6 +453,10 @@ pub struct Hole {
     pub rise: f32,
     /// A free shape's points (`shape` Free; a hole with none is a box).
     pub free: Option<FreeShape>,
+    // Heads and sills:
+    /// Its head and sill outside, and the bands of the wall's outside
+    /// layer they take.
+    pub surround: Surround,
 }
 
 /// One room, on the plan.
@@ -490,6 +502,8 @@ pub struct Plan {
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
     pub skylights: Vec<Skylight>,
+    /// Its PlanChimneys.
+    pub chimneys: Vec<Chimney>,
     pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
@@ -497,6 +511,10 @@ pub struct Plan {
     pub wells_below: Vec<Vec<Vec2>>,
     /// The railings round those stairwells (see [`guards`]), on this plan.
     pub guards_below: Vec<Guard>,
+    /// The doors and windows of the levels below, on this plan: each
+    /// one's ends along its wall's middle line and that wall's thickness.
+    /// An outside chimney coming down past them keeps clear of them.
+    pub openings_below: Vec<(Vec2, Vec2, f32)>,
     /// How high the ground under the whole house is, on this plan: 0, or
     /// below it for a level above (where downspouts reach down to).
     pub ground: f32,
@@ -643,6 +661,7 @@ impl Plan {
         let mut columns = Vec::new();
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
+        let mut chimneys = Vec::new();
         let mut porches = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
@@ -731,6 +750,8 @@ impl Plan {
                         Some(Value::String(text)) => text.clone(),
                         _ => String::new(),
                     },
+                    head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
+                    sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -842,6 +863,23 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
                 }),
+                ClassName::PlanChimney => chimneys.push(Chimney {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    // Wide enough for the pots asked for.
+                    width: number(item, "Width", 2.6)
+                        .clamp(0.5, 40.0)
+                        .max(chimneys::width_for_pots(chimney_pots(item))),
+                    depth: number(item, "Depth", 1.8).clamp(0.5, 40.0),
+                    extra_height: number(item, "ExtraHeight", 0.0).clamp(0.0, 100.0),
+                    material: material(item, "Material", Material::Brick),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.55, 0.3, 0.22)),
+                    corbel: !matches!(item.property("Corbel"), Some(Value::Bool(false))),
+                    pots: chimney_pots(item),
+                    cap: matches!(item.property("Cap"), Some(Value::Bool(true))),
+                    model: path(item, "Model"),
+                }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -870,6 +908,8 @@ impl Plan {
                     roof_shape: PorchRoof::of(item.property("RoofShape")),
                     covering: (!flag(item, "MatchHouseRoof", true))
                         .then(|| roofing::Covering::of(item.property("RoofCovering"))),
+                    // Stair handles and railings at creation:
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
@@ -980,9 +1020,11 @@ impl Plan {
             columns,
             beams,
             skylights,
+            chimneys,
             porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
+            openings_below: Vec::new(),
             ground: 0.0,
             grade: None,
             // Downspout heads:
@@ -1013,7 +1055,7 @@ impl Plan {
                 .collect();
             plan.ground = below.to_world(Vec2::ZERO, below.ground).y - plan.settings.origin.y;
             let onto = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
-            plan.guards_below = guards(&below.stairs)
+            let guards_below = guards(&below.stairs)
                 .into_iter()
                 .map(|guard| Guard {
                     a: onto(guard.a),
@@ -1022,6 +1064,21 @@ impl Plan {
                     ..guard
                 })
                 .collect();
+            let openings_below = below
+                .openings
+                .iter()
+                .filter_map(|opening| {
+                    let wall = below.walls.iter().find(|w| Some(w.id) == opening.wall)?;
+                    let d = wall.direction();
+                    let middle = wall.start + d * opening.offset;
+                    let half = d * opening.width / 2.0;
+                    Some((middle - half, middle + half, wall.thickness))
+                })
+                .chain(below.openings_below.iter().copied())
+                .map(|(a, b, thickness)| (onto(a), onto(b), thickness))
+                .collect();
+            plan.guards_below = guards_below;
+            plan.openings_below = openings_below;
         }
         Some(plan)
     }
@@ -1069,7 +1126,7 @@ impl Plan {
             top - sill
         };
         let rise = openings::shaped::rise_of(shape, opening.top_rise, to - from, room);
-        (top - sill > 0.05).then_some(Hole {
+        let mut hole = Hole {
             from,
             to,
             sill,
@@ -1078,7 +1135,11 @@ impl Plan {
             shape,
             rise,
             free,
-        })
+            surround: Default::default(),
+        };
+        let index = self.wall_index(opening.wall?)?;
+        hole.surround = openings::surrounds::surround(self, index, opening, &hole);
+        (top - sill > 0.05).then_some(hole)
     }
 
     /// Where along its wall `opening`'s hole may be, from its start: clear
@@ -2293,4 +2354,9 @@ pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
             }
         }
     })
+}
+
+/// A PlanChimney's `Pots` (0 to 4).
+fn chimney_pots(item: &axcenity_core::Instance) -> usize {
+    number(item, "Pots", 2.0).round().clamp(0.0, 4.0) as usize
 }

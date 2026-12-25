@@ -252,6 +252,11 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Window => tr("Click a wall to put a window in it."),
         PlanTool::Opening => tr("Click a wall to cut an opening in it."),
         PlanTool::Stairs => tr("Drag from the foot of the stairs up their first flight."),
+        // The rest of the Ramp tool's ways come up as it's drawn, so its
+        // hint can stay one line (the coordinator's review, 2026-12-25).
+        PlanTool::Ramp if drawing => tr(
+            "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.",
+        ),
         PlanTool::Ramp => tr("Click the foot of the ramp, then a point at each turn."),
         PlanTool::Column => tr("Click to stand a column there."),
         PlanTool::Beam => tr("Drag from one end of the beam to the other."),
@@ -259,6 +264,9 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
             tr("Drag along the outside of a wall, from one end of the porch to the other.")
         }
         PlanTool::Skylight => tr("Click under a sloping roof to put a skylight in it."),
+        PlanTool::Chimney => tr(
+            "Click inside the walls for a chimney through the roof, or outside one to stand it there.",
+        ),
         PlanTool::Gutter => {
             tr("Click a roof's lower edge to hang a gutter there, or a gutter to take it off.")
         }

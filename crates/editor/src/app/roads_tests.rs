@@ -615,6 +615,78 @@ fn a_low_bridge_with_ramps_on_a_long_road_builds() {
 }
 
 #[test]
+fn page_up_raises_the_next_point_and_an_automatic_road_bridges_where_it_stands_high() {
+    use crate::viewport::road::RoadAction;
+    use axcenity_core::spline::Elevation;
+    let (mut app, terrain) = sloped_ground();
+    // Automatic by default, starting on the ground.
+    assert_eq!(app.road_draw.elevation, Elevation::Automatic);
+    assert_eq!(app.road_draw.raise, 0.0);
+    // Page Up three times, then Shift+Page Up: 8 steps of 1 m.
+    let step = app.road_draw.raise_step;
+    for steps in [1.0, 1.0, 1.0, 5.0] {
+        app.road_action(RoadAction::Raise(steps));
+    }
+    assert!((app.road_draw.raise - 8.0 * step).abs() < 1e-9);
+    app.road_action(RoadAction::Raise(-8.0));
+    assert_eq!(app.road_draw.raise, 0.0);
+
+    // Points on the ground at each end and raised 10 in the middle (as
+    // the tool clicks them with Page Up pressed): a bridge in the middle,
+    // ramps on fill each side, the ground left alone under the span.
+    let ground = |x: f32| 20.0 + x * 0.1;
+    let points = [
+        Vec3::new(-100.0, ground(-100.0), 0.0),
+        Vec3::new(-15.0, ground(-15.0) + 10.0, 0.0),
+        Vec3::new(15.0, ground(15.0) + 10.0, 0.0),
+        Vec3::new(100.0, ground(100.0), 0.0),
+    ];
+    let before = ground_at(&app, terrain, 0.0, 0.0);
+    let path = app.draw_road(PathPreset::Road, &points).unwrap();
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let ids = crate::splines::points(&app.world, spline);
+    assert_eq!(ids.len(), 4);
+    assert!(
+        ids.iter()
+            .all(|&id| Elevation::of(&app.world, id) == Elevation::Automatic)
+    );
+    app.generate_frame();
+    let names: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    assert!(names.iter().any(|n| n == "BridgeDeck"), "{names:?}");
+    assert!((ground_at(&app, terrain, 0.0, 0.0) - before).abs() < 1e-3);
+
+    // On the ground all along: nothing built under it, as a road on the
+    // ground.
+    let flat = [
+        Vec3::new(-100.0, ground(-100.0), 60.0),
+        Vec3::new(100.0, ground(100.0), 60.0),
+    ];
+    let road = app.draw_road(PathPreset::Road, &flat).unwrap();
+    app.generate_frame();
+    let names: Vec<String> = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    assert!(!names.iter().any(|n| n.starts_with("Bridge")), "{names:?}");
+
+    // Always on the ground: Page Up does nothing.
+    app.road_draw.elevation = Elevation::Ground;
+    app.road_action(RoadAction::Raise(3.0));
+    assert_eq!(app.road_draw.raise, 0.0);
+}
+
+#[test]
 fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     use axcenity_core::spline::Elevation;
     use axcenity_procedural::structures::{BridgeKind, TunnelKind};

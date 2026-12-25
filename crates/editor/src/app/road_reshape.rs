@@ -53,6 +53,21 @@ impl ReshapeCheck {
         })
     }
 
+    /// Why the road as `world` has it now can't be built, by the shared
+    /// shape check, if it can't (its climb is left to its legs' checks).
+    pub(super) fn problem(&self, world: &World) -> Option<Blocked> {
+        let line = axcenity_procedural::paths::road_line(world, self.path, SPACING)?;
+        let others: Vec<OtherRoad> = self
+            .others
+            .iter()
+            .map(|(line, half)| OtherRoad { line, half: *half })
+            .collect();
+        road_shape::check(&line, &self.limits, &others)
+            .into_iter()
+            .find(|problem| !matches!(problem.reason, road_shape::ShapeReason::Steep { .. }))
+            .map(|problem| Blocked::of_shape(problem.reason))
+    }
+
     /// The road as `world` has it now, with `point` (one of its Spline's
     /// points) where it's been dragged: its line and why it can't be
     /// built so, if it can't.

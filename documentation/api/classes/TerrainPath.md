@@ -222,6 +222,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 
+#### StopLines
+
+```luau
+TerrainPath.StopLines: boolean
+```
+
+Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.
+
 #### JunctionControl
 
 ```luau
@@ -565,6 +573,30 @@ TerrainPath.GantryCatwalk: boolean
 ```
 
 On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
+
+#### GantryLaneSignals
+
+```luau
+TerrainPath.GantryLaneSignals: boolean
+```
+
+On, each sign gantry has a lane control signal hung under its bottom chord over the middle of each lane it serves: a black box with a 760 mm (30 in) square face and a visor, its green LED arrow pointing down at the lane (open). Off by default. Pieces GantrySignalHeads, GantrySignalHangers and GantrySignalLights.
+
+#### GantryMessageBoard
+
+```luau
+TerrainPath.GantryMessageBoard: boolean
+```
+
+On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a grey cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face (in a grey frame) showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.
+
+#### GantryMessage
+
+```luau
+TerrainPath.GantryMessage: string
+```
+
+What the message boards show (with GantryMessageBoard): up to three lines, a `/` between one and the next, in capitals; letters, digits and `- . , : ' ! ? & + %` show, anything else is left blank, and a line longer than the board is cut. Default "ROAD WORK AHEAD/EXPECT DELAYS"; empty leaves the boards dark.
 
 #### Mileposts
 
