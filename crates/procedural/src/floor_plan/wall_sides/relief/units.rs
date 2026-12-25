@@ -153,7 +153,15 @@ fn area(polygon: &[Vec2]) -> f32 {
 
 /// Adds `set`'s units over `piece` to `body`: every copy of the map's
 /// units that falls on it, `out` from its face.
-pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f32) {
+/// Only those whose middle is `within` (its low and high corners, across
+/// and up), if given.
+pub(super) fn lay(
+    body: &mut Body,
+    piece: &Piece,
+    set: Units,
+    (out, bevel): (f32, f32),
+    within: Option<[Vec2; 2]>,
+) {
     let shapes = set.shapes();
     let tiles =
         |a: f32, b: f32| (a / TILE_SIZE).floor() as i32 - 1..=(b / TILE_SIZE).floor() as i32 + 1;
@@ -167,6 +175,15 @@ pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f
                     |(lo, hi), &p| (lo.min(p), hi.max(p)),
                 );
                 if hi.x <= piece.from || lo.x >= piece.to || hi.y <= piece.low || lo.y >= piece.high
+                {
+                    continue;
+                }
+                let middle = (lo + hi) / 2.0;
+                if let Some([low, high]) = within
+                    && !(middle.x >= low.x
+                        && middle.x < high.x
+                        && middle.y >= low.y
+                        && middle.y < high.y)
                 {
                     continue;
                 }
@@ -499,7 +516,7 @@ mod tests {
             cuts: Vec::new(),
         };
         let mut body = Body::default();
-        lay(&mut body, &piece, Units::Brick, 0.03, 0.008);
+        lay(&mut body, &piece, Units::Brick, (0.03, 0.008), None);
         // About 1 m² (1.4 by 0.7 m) of brick wall, at 60 to 100 bricks a
         // m².
         assert!(

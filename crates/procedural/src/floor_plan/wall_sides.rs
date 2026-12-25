@@ -576,7 +576,9 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 top_band
                     .finish
                     .relief()
-                    .and_then(|r| relief_block(r, &caps, &top_look)),
+                    .map(|r| relief_block(r, &caps, &top_look))
+                    .into_iter()
+                    .flatten(),
             );
             out.extend(caps);
             for corner in [face.a, face.b] {
@@ -613,7 +615,9 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 out.extend(
                     band.finish
                         .relief()
-                        .and_then(|r| relief_block(r, &pieces, &look)),
+                        .map(|r| relief_block(r, &pieces, &look))
+                        .into_iter()
+                        .flatten(),
                 );
                 out.extend(pieces);
                 // Up to a sloping top (a wall with a Rise) under no ceiling,
