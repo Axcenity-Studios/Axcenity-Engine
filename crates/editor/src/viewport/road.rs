@@ -24,7 +24,10 @@
 //! The card at the mouse shows the next leg's length (in the unit chosen
 //! in Settings) and its slope. A leg steeper than the kind of
 //! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
-//! red with the reason on the card, and a click there puts no point.
+//! red with the reason on the card, and a click there puts no point. So
+//! is one whose curve bends tighter than the road is wide, crosses the
+//! road's own line or runs along inside another road ([`shape_blocked`],
+//! by the shape check every road tool shares).
 //!
 //! The Roads panel picks how it draws (`road_draw.rs`): a line of clicks,
 //! curves (a click for where each stretch bends towards, then one for its
@@ -69,6 +72,16 @@ pub enum Blocked {
     Steep { slope: f32, most: f32 },
     /// Turning `turn` degrees from the leg before, more than `most`.
     Sharp { turn: f32, most: f32 },
+    /// Bending round `radius` units, tighter than `least`: the road's
+    /// inner edge would fold over itself.
+    Tight { radius: f32, least: f32 },
+    /// Crossing its own line.
+    CrossesItself,
+    /// Running along inside another road.
+    RunsAlong,
+    /// Meeting another road `angle` degrees from its heading, less than
+    /// `least`: too shallow for a junction.
+    SharpMeeting { angle: f32, least: f32 },
 }
 
 impl Blocked {
@@ -84,6 +97,28 @@ impl Blocked {
                 &[
                     ("turn", &format!("{turn:.0}°")),
                     ("most", &format!("{most:.0}°")),
+                ],
+            ),
+            Blocked::Tight { radius, least } => axcenity_locale::tr_args(
+                "Too tight: a bend {radius} round, the least is {least}",
+                &[
+                    (
+                        "radius",
+                        &axcenity_editor_kit::lengths::text(f64::from(radius)),
+                    ),
+                    (
+                        "least",
+                        &axcenity_editor_kit::lengths::text(f64::from(least)),
+                    ),
+                ],
+            ),
+            Blocked::CrossesItself => axcenity_locale::tr("Crosses itself").to_owned(),
+            Blocked::RunsAlong => axcenity_locale::tr("Runs along inside another road").to_owned(),
+            Blocked::SharpMeeting { angle, least } => axcenity_locale::tr_args(
+                "Meets a road too shallowly: {angle}, the least is {least}",
+                &[
+                    ("angle", &format!("{angle:.0}°")),
+                    ("least", &format!("{least:.0}°")),
                 ],
             ),
         }
@@ -145,6 +180,67 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
         }
     }
     None
+}
+
+/// Why the road through `points` and on through `ahead` can't be built
+/// where `ahead` goes, by the shape check every road tool shares
+/// (`procedural::road_shape`), on the curve the road will follow: a bend
+/// tighter than the road is wide, the road crossing itself, or running
+/// along inside one of `roads`. (Each leg's climb is
+/// [`blocked`]'s to say.)
+pub fn shape_blocked(
+    points: &[Vec3],
+    ahead: &[Vec3],
+    limits: RoadLimits,
+    roads: &[NearbyRoad],
+) -> Option<Blocked> {
+    use axcenity_core::Vector3;
+    use axcenity_core::spline::{ControlPoint, SplineCurve};
+    use axcenity_procedural::road_shape::{self, OtherRoad, ShapeLimits, ShapeReason};
+    if points.is_empty() || ahead.is_empty() {
+        return None;
+    }
+    let controls: Vec<ControlPoint> = points
+        .iter()
+        .chain(ahead)
+        .map(|p| ControlPoint::at(Vector3::new(p.x, p.y, p.z)))
+        .collect();
+    let curve = SplineCurve::new(&controls, false)?;
+    let line: Vec<Vec3> = curve
+        .polyline(1.0)
+        .into_iter()
+        .map(|p| Vec3::new(p.x, p.y, p.z))
+        .collect();
+    // Where the stretch the mouse adds begins: a bend ahead of the last
+    // point counts, as its curve changes there too.
+    let from = curve
+        .stretch_starts()
+        .get(points.len() - 1)
+        .copied()
+        .unwrap_or(0.0);
+    let others: Vec<OtherRoad> = roads
+        .iter()
+        .map(|road| OtherRoad {
+            line: &road.line,
+            half: road.half,
+        })
+        .collect();
+    let shape = ShapeLimits {
+        steepest: limits.steepest,
+        half: limits.width / 2.0,
+    };
+    road_shape::check(&line, &shape, &others)
+        .into_iter()
+        .filter(|problem| problem.to > from)
+        .find_map(|problem| match problem.reason {
+            ShapeReason::Steep { .. } => None,
+            ShapeReason::Tight { radius, least } => Some(Blocked::Tight { radius, least }),
+            ShapeReason::CrossesItself => Some(Blocked::CrossesItself),
+            ShapeReason::RunsAlong => Some(Blocked::RunsAlong),
+            ShapeReason::SharpMeeting { angle, least } => {
+                Some(Blocked::SharpMeeting { angle, least })
+            }
+        })
 }
 
 /// What the Draw Road tool did this frame.
@@ -298,9 +394,11 @@ impl RoadToolInput {
     }
 
     /// Why the next stretch to `hover` can't be drawn, in this mode.
-    fn why_not(&self, world: &World, hover: Vec3, limits: RoadLimits) -> Option<Blocked> {
+    fn why_not(&self, world: &World, hover: Vec3, drawing: &RoadDrawing) -> Option<Blocked> {
+        let limits = drawing.limits;
         match (self.mode, self.bend) {
-            (DrawMode::Line, _) | (DrawMode::Curve, None) => blocked(&self.points, hover, limits),
+            (DrawMode::Line, _) | (DrawMode::Curve, None) => blocked(&self.points, hover, limits)
+                .or_else(|| shape_blocked(&self.points, &[hover], limits, drawing.roads)),
             (DrawMode::Curve, Some(bend)) => {
                 // Its first leg turns from the leg before; each leg climbs.
                 let mut legs = self.points.clone();
@@ -315,7 +413,8 @@ impl RoadToolInput {
                     }
                     legs.push(point);
                 }
-                None
+                let ahead = &legs[self.points.len()..];
+                shape_blocked(&self.points, ahead, limits, drawing.roads)
             }
             (DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout, _) => None,
         }
@@ -349,7 +448,7 @@ impl RoadToolInput {
         self.snapped = placed.and_then(|(_, kind)| kind);
         self.blocked = self
             .hover
-            .and_then(|hover| self.why_not(world, hover, drawing.limits));
+            .and_then(|hover| self.why_not(world, hover, &drawing));
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
@@ -411,7 +510,7 @@ impl RoadToolInput {
             let way = line.direction(reference(&self.points), toward);
             let at = Vec2::new(last.x, last.z) + way * line.length;
             let next = on_ground(world, at, last.y);
-            if blocked(&self.points, next, drawing.limits).is_none() {
+            if self.why_not(world, next, &drawing).is_none() {
                 self.points.push(next);
             }
         }
@@ -1020,6 +1119,55 @@ mod tests {
         // The first leg's heading snaps too.
         let first = super::snapped(&world, &points[..1], Vec3::new(10.0, 0.0, 1.0), 15.0);
         assert!(first.z.abs() < 1e-3, "{first}");
+    }
+
+    #[test]
+    fn a_bend_too_tight_a_road_crossing_itself_or_running_inside_another_is_blocked() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.1,
+        };
+        let points = [Vec3::ZERO, Vec3::new(30.0, 0.0, 0.0)];
+        // A short leg turning hard bends tighter than the road is wide.
+        let tight = shape_blocked(&points, &[Vec3::new(32.0, 0.0, 3.0)], limits, &[]);
+        assert!(matches!(tight, Some(Blocked::Tight { .. })), "{tight:?}");
+        assert!(tight.unwrap().text().contains("Too tight"));
+        // A long gentle one doesn't.
+        assert_eq!(
+            shape_blocked(&points, &[Vec3::new(70.0, 0.0, 12.0)], limits, &[]),
+            None
+        );
+        // Round a block and back across its first leg.
+        let square = [
+            Vec3::ZERO,
+            Vec3::new(60.0, 0.0, 0.0),
+            Vec3::new(60.0, 0.0, 60.0),
+            Vec3::new(0.0, 0.0, 60.0),
+        ];
+        assert_eq!(
+            shape_blocked(&square, &[Vec3::new(20.0, 0.0, -40.0)], limits, &[]),
+            Some(Blocked::CrossesItself)
+        );
+        // Along the middle of a road already there.
+        let other = [NearbyRoad {
+            line: (0..=100)
+                .map(|x| Vec3::new(x as f32 - 50.0, 0.0, 0.0))
+                .collect(),
+            half: 6.0,
+            ..NearbyRoad::default()
+        }];
+        let beside = [Vec3::new(-30.0, 0.0, 2.0), Vec3::new(-20.0, 0.0, 2.0)];
+        assert_eq!(
+            shape_blocked(&beside, &[Vec3::new(20.0, 0.0, 2.0)], limits, &other),
+            Some(Blocked::RunsAlong)
+        );
+        // Across it, or ending on it as a side road does, is fine.
+        let side = [Vec3::new(0.0, 0.0, -40.0), Vec3::new(0.0, 0.0, -20.0)];
+        assert_eq!(
+            shape_blocked(&side, &[Vec3::new(0.0, 0.0, 30.0)], limits, &other),
+            None
+        );
+        assert_eq!(shape_blocked(&side, &[Vec3::ZERO], limits, &other), None);
     }
 
     #[test]
