@@ -25,11 +25,12 @@ use super::stairs::{Flight, Stair};
 use super::*;
 
 mod parts;
+mod styles;
+
+pub use styles::Style;
 
 /// Units across and up: a handrail drawn as a box (not swept).
 const RAIL: (f32, f32) = (0.33, parts::TOP_DEPTH);
-/// Units across: a baluster, 38 mm square (a 2x2).
-const BALUSTER: f32 = 38.0 / 350.0;
 /// Units across: a post at an end or a corner (a 6x6, 140 mm).
 pub(super) const POST: f32 = 0.4;
 /// How far in from the edge of what it guards a railing's line stands:
@@ -127,9 +128,10 @@ impl Sides {
     }
 }
 
-/// Puts railings' boxes in `out`, `height` above what they guard. Its
-/// handrails go in when it's dropped (at the end of the scope it was made
-/// in), each run of them that meets end to end swept as one round rail.
+/// Puts railings' pieces in `out`, `height` above what they guard, built
+/// as its `style` says. Its rails go in when it's dropped (at the end of
+/// the scope it was made in), each run of them that meets end to end
+/// swept as one.
 pub(super) struct Rails<'a> {
     pub out: &'a mut Vec<Block>,
     pub look: &'a Look,
@@ -140,14 +142,21 @@ pub(super) struct Rails<'a> {
     /// post: a riser, where a flight's rail starts a step up from the
     /// floor or landing the post stands on.
     pub climb: f32,
-    /// Where posts are already, not to stand two in one place, and
-    /// which of `out` each is (turned square to its rails at the end).
-    posts: Vec<(Vec2, usize)>,
-    /// Each handrail stretch so far (the middle of the cap's top), from
-    /// one point to another.
+    pub style: Style,
+    /// Where posts are already (on the plan, and the floor they stand
+    /// on), not to stand two in one place, and which of `out` each is
+    /// (turned square to its rails at the end).
+    posts: Vec<(Vec3, usize)>,
+    /// Each handrail stretch so far (the middle of its top), from one
+    /// point to another.
     lines: Vec<(Vec3, Vec3)>,
     /// Each bottom rail stretch so far (the middle of its underside).
     bottoms: Vec<(Vec3, Vec3)>,
+    /// Each cable's or mid rail's stretch so far (its middle).
+    cables: Vec<(Vec3, Vec3)>,
+    /// Turned balusters made so far, by their height in millimetres: one
+    /// model for each height, shared.
+    turned: Vec<(u32, Look, Vec3, Vec3)>,
 }
 
 impl<'a> Rails<'a> {
@@ -158,10 +167,17 @@ impl<'a> Rails<'a> {
             height,
             spacing: SPACING,
             climb: 0.0,
+            style: Style::Porch,
             posts: Vec::new(),
             lines: Vec::new(),
             bottoms: Vec::new(),
+            cables: Vec::new(),
+            turned: Vec::new(),
         }
+    }
+
+    fn kit(&self) -> &'static styles::Kit {
+        self.style.kit()
     }
 
     /// A stretch of handrail (its centre line) from `a` to `b`.
@@ -171,54 +187,125 @@ impl<'a> Rails<'a> {
         }
     }
 
-    /// An upright box at `at` from `bottom` to `top`, `across` square,
-    /// square to `facing` on the plan: a baluster, its tone and grain its
-    /// own.
-    fn upright(
-        &mut self,
-        name: &'static str,
-        at: Vec2,
-        (bottom, top): (f32, f32),
-        across: f32,
-        facing: Vec2,
-    ) {
+    /// Whether a post stands within `by` of `at` on the plan, on a floor
+    /// near `floor` (a path can come back over a spot higher up).
+    fn post_near(&self, at: Vec2, floor: f32, by: f32) -> bool {
+        self.posts.iter().any(|(p, _)| {
+            Vec2::new(p.x, p.z).distance(at) < by && (p.y - floor).abs() < self.height / 2.0
+        })
+    }
+
+    /// The most units between balusters' middles: `spacing`, and for any
+    /// style but Porch (whose saved railings keep theirs) no more than a
+    /// 98 mm gap between them.
+    fn most_apart(&self, across: f32) -> f32 {
+        let most = self.spacing.max(across + 0.02);
+        if self.style == Style::Porch {
+            most
+        } else {
+            most.min(across + 98.0 / 350.0)
+        }
+    }
+
+    /// An upright piece of the style's infill at `at` from `bottom` to
+    /// `top`, square to `facing` on the plan: a baluster or a picket, its
+    /// tone and grain its own if wood. Lines and panels make none.
+    fn baluster(&mut self, at: Vec2, (bottom, top): (f32, f32), facing: Vec2) {
+        let kit = self.kit();
+        let infill = match kit.infill {
+            // On a spiral, a style of lines or panels has pickets.
+            styles::Infill::Cables { .. } | styles::Infill::Glass { .. } => {
+                styles::Infill::Pickets(19.0 / 350.0)
+            }
+            styles::Infill::MidRail => styles::Infill::Pickets(2.0 * styles::PIPE),
+            infill => infill,
+        };
+        let (styles::Infill::Square(across)
+        | styles::Infill::Turned(across)
+        | styles::Infill::Pickets(across)) = infill
+        else {
+            return;
+        };
         if top - bottom < 0.01 {
             return;
         }
         // Not through a post.
-        let clear = parts::FOOT + across / 2.0;
-        if name == "Baluster" && self.posts.iter().any(|(p, _)| p.distance(at) < clear) {
+        if self.post_near(at, bottom, parts::FOOT + across / 2.0) {
             return;
         }
-        let mut look = self.look.clone();
-        if let Look::Part { color, place, .. } = &mut look {
+        let rotation = turn(facing.try_normalize().unwrap_or(Vec2::X));
+        if let styles::Infill::Turned(across) = infill
+            && let Look::Part {
+                material,
+                color,
+                variant,
+                ..
+            } = self.look
+        {
+            let key = ((top - bottom) * 350.0).round() as u32;
+            let made = match self.turned.iter().find(|(k, ..)| *k == key) {
+                Some(made) => made.clone(),
+                None => {
+                    let section = styles::turned_section(across / 2.0, key as f32 / 350.0);
+                    let (look, middle, size) = parts::upright_solid(
+                        &section,
+                        *material,
+                        parts::tone(*color, Vec2::ZERO, 1),
+                        variant.clone(),
+                    );
+                    self.turned.push((key, look, middle, size));
+                    self.turned[self.turned.len() - 1].clone()
+                }
+            };
+            let (_, look, middle, size) = made;
+            self.out.push(Block {
+                name: "Baluster",
+                center: Vec3::new(at.x, bottom, at.y) + rotation * middle,
+                rotation,
+                size,
+                look,
+            });
+            return;
+        }
+        let mut look = styles::finished(self.look, kit.fill);
+        if let (styles::Infill::Square(_), Look::Part { color, place, .. }) = (infill, &mut look) {
             *color = parts::tone(*color, at, 1);
             *place = Some(parts::grain_shift(at));
         }
         self.out.push(Block {
-            name,
+            name: "Baluster",
             center: Vec3::new(at.x, (bottom + top) / 2.0, at.y),
-            rotation: turn(facing.try_normalize().unwrap_or(Vec2::X)),
+            rotation,
             size: Vec3::new(across, top - bottom, across),
             look,
         });
     }
 
-    /// A post at `at` standing on `floor`, a little taller than the rail,
-    /// with a base trim and a cap.
+    /// A post at `at` standing on `floor`, a little taller than the rail
+    /// (or as tall, for a metal one), shaped as the style's are.
     pub fn post(&mut self, at: Vec2, floor: f32) {
-        if self.posts.iter().any(|(p, _)| p.distance(at) < POST) {
+        let rail = floor + self.height;
+        self.post_to(at, floor, (rail, rail + self.climb));
+    }
+
+    /// A post at `at` standing on `floor`, its top rails meeting it from
+    /// `rails.0` up to `rails.1` (their tops' heights).
+    fn post_to(&mut self, at: Vec2, floor: f32, rails: (f32, f32)) {
+        if self.post_near(at, floor, POST) {
             return;
         }
-        self.posts.push((at, self.out.len()));
-        let top = floor + self.height + self.climb + 0.3;
-        self.out.push(parts::post(
-            at,
-            (floor, top),
-            POST / 2.0,
-            Vec2::X,
-            self.look,
-        ));
+        let kit = self.kit();
+        let section = styles::post_section(
+            kit.post,
+            kit.post_half,
+            rails.1 + kit.above - floor,
+            (rails.0 - floor, rails.1 - floor),
+        );
+        self.posts
+            .push((Vec3::new(at.x, floor, at.y), self.out.len()));
+        let look = styles::finished(self.look, kit.frame);
+        self.out
+            .push(parts::post(at, floor, &section, Vec2::X, &look));
     }
 
     /// A stretch of bottom rail (the middle of its underside) from `a` to
@@ -248,32 +335,128 @@ impl<'a> Rails<'a> {
             self.level(from, from + d * run, base);
             return;
         }
+        let kit = self.kit();
         let going = run / treads as f32;
         // The line of the steps' front edges: a riser up at the foot, the
         // top at the end.
         let nose = |x: f32| base + riser + x * riser / going;
-        // Up into the rail's underside: its depth square to the slope is
-        // taller upright.
-        let under = parts::TOP_DEPTH * (riser.hypot(going) / going) - parts::INTO_RAIL;
-        for k in 0..treads {
-            let tread = base + (k + 1) as f32 * riser;
-            for part in [0.25, 0.75] {
-                let x = going * (k as f32 + part);
-                self.upright(
-                    "Baluster",
-                    from + d * x,
-                    (tread, nose(x) + h - under),
-                    BALUSTER,
-                    d,
+        let slope = riser.hypot(going) / going;
+        let (a, b) = (-reach.0, run + reach.1);
+        let lift = |x: f32, y: f32| {
+            let p = from + d * x;
+            Vec3::new(p.x, y, p.y)
+        };
+        if kit.infill.upright() {
+            // Up into the rail's underside: its depth square to the slope
+            // is taller upright.
+            let under = kit.top.depth * slope - parts::INTO_RAIL;
+            for k in 0..treads {
+                let tread = base + (k + 1) as f32 * riser;
+                for part in [0.25, 0.75] {
+                    let x = going * (k as f32 + part);
+                    self.baluster(from + d * x, (tread, nose(x) + h - under), d);
+                }
+            }
+        } else {
+            // Posts on the treads between, no more than a bay apart, and
+            // the infill from post to post.
+            // Each in the middle of its tread, so its foot stands on it.
+            let n = ((b - a) / kit.bay).ceil().max(1.0) as u32;
+            let step = |x: f32| (x / going).floor().clamp(0.0, treads as f32 - 1.0);
+            let mut stations: Vec<f32> =
+                (0..=n).map(|k| a + (b - a) * k as f32 / n as f32).collect();
+            let last = stations.len() - 1;
+            for station in &mut stations[1..last] {
+                let tread = step(*station);
+                *station = going * (tread + 0.5);
+                let rail = nose(*station) + h;
+                self.post_to(
+                    from + d * *station,
+                    base + riser * (tread + 1.0),
+                    (rail, rail),
+                );
+            }
+            stations.dedup_by(|x, y| (*x - *y).abs() < 0.01);
+            for w in stations.windows(2) {
+                let (x0, x1) = (w[0], w[1]);
+                self.infill(
+                    (lift(x0, nose(x0) + h), lift(x1, nose(x1) + h)),
+                    (nose(x0), nose(x1)),
+                    slope,
                 );
             }
         }
-        let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
-        let (a, b) = (-reach.0, run + reach.1);
-        self.rail(
-            lift(from + d * a, nose(a) + h),
-            lift(from + d * b, nose(b) + h),
-        );
+        self.rail(lift(a, nose(a) + h), lift(b, nose(b) + h));
+    }
+
+    /// The style's lines or panel in one bay, from the post at the
+    /// rail's top `tops.0` to the one at `tops.1`, over a floor at
+    /// `floors` under each (the steps' front edges on a flight); `slope`
+    /// is how much deeper upright than square a rail along it is.
+    fn infill(&mut self, tops: (Vec3, Vec3), floors: (f32, f32), slope: f32) {
+        let kit = self.kit();
+        let depth = kit.top.depth * slope;
+        let down = |p: Vec3, by: f32| p - Vec3::Y * by;
+        // Room between the rail's underside and the floor, at its least.
+        let room = (tops.0.y - floors.0).min(tops.1.y - floors.1) - depth;
+        match kit.infill {
+            styles::Infill::Cables { gap, .. } => {
+                // Evenly from under the rail to the floor, none more than
+                // `gap` apart.
+                let n = (room / gap).ceil() as u32;
+                for j in 1..n {
+                    let by = depth + room * j as f32 / n as f32;
+                    let line = (down(tops.0, by), down(tops.1, by));
+                    if line.0.distance(line.1) > 0.01 {
+                        self.cables.push(line);
+                    }
+                }
+            }
+            styles::Infill::MidRail => {
+                // Its middle halfway between the top rail's and the floor.
+                let middle = |top: Vec3, floor: f32| {
+                    Vec3::new(top.x, (top.y - styles::PIPE + floor) / 2.0, top.z)
+                };
+                let line = (middle(tops.0, floors.0), middle(tops.1, floors.1));
+                if line.0.distance(line.1) > 0.01 && room > 0.3 {
+                    self.cables.push(line);
+                }
+            }
+            styles::Infill::Glass { thick } => {
+                let Look::Part { .. } = self.look else {
+                    return;
+                };
+                let flat = Vec2::new(tops.1.x - tops.0.x, tops.1.z - tops.0.z);
+                let length = flat.length();
+                let clear = kit.post_half + 25.0 / 350.0;
+                if length < clear * 2.0 + 0.1 {
+                    return;
+                }
+                let t = clear / length;
+                let (a, b) = (tops.0.lerp(tops.1, t), tops.0.lerp(tops.1, 1.0 - t));
+                let floor = |t: f32| floors.0 + (floors.1 - floors.0) * t;
+                // From over the bottom rail (or 76 mm off the floor) to
+                // 25 mm under the top rail.
+                let low = kit
+                    .bottom
+                    .map_or(76.0 / 350.0, |(rail, gap)| gap + rail.depth * slope)
+                    + 10.0 / 350.0;
+                let high = depth + 25.0 / 350.0;
+                let corners = [
+                    Vec3::new(a.x, floor(t) + low, a.z),
+                    Vec3::new(b.x, floor(1.0 - t) + low, b.z),
+                    down(b, high),
+                    down(a, high),
+                ];
+                if corners[3].y - corners[0].y < 0.1 {
+                    return;
+                }
+                let look = styles::finished(self.look, kit.fill);
+                self.out
+                    .extend(parts::panel("Glass", corners, thick, &look));
+            }
+            _ => {}
+        }
     }
 
     /// A level rail from `a` to `b` over a floor at `floor`.
@@ -282,71 +465,152 @@ impl<'a> Rails<'a> {
     }
 
     /// A rail from `a` to `b` (posts' middles) over a floor rising evenly
-    /// from `floors.0` at `a` to `floors.1` at `b`: a bottom rail off the
-    /// floor, held up by a block in the middle of a long run, and
-    /// balusters upright between the rails, evenly spaced from one post's
-    /// face to the other's, at most `spacing` apart.
+    /// from `floors.0` at `a` to `floors.1` at `b`.
     pub fn sloped(&mut self, a: Vec2, b: Vec2, floors: (f32, f32)) {
+        self.run(a, b, floors, (true, true));
+    }
+
+    /// A rail from `a` to `b` over a floor rising evenly from `floors.0`
+    /// to `floors.1`, with a post at each end that `posts` says (else it
+    /// bends on into the next stretch there): posts between where it's
+    /// longer than the style's bay, a bottom rail off the floor (held up
+    /// by a block in the middle of a long wood run), and the infill
+    /// between, balusters evenly spaced from one post's face to the
+    /// other's, at most `spacing` apart.
+    fn run(&mut self, a: Vec2, b: Vec2, floors: (f32, f32), posts: (bool, bool)) {
         let length = a.distance(b);
         if length < 0.05 {
             return;
         }
-        let d = (b - a) / length;
+        let kit = self.kit();
         let floor = |t: f32| floors.0 + (floors.1 - floors.0) * t;
-        // A rail square to the slope is deeper upright.
-        let upright = ((floors.1 - floors.0).hypot(length) / length).max(1.0);
-        let (from, to) = if length > POST * 2.0 {
-            (POST / 2.0, length - POST / 2.0)
-        } else {
-            (0.0, length)
-        };
-        let span = to - from;
-        let most = self.spacing.max(BALUSTER + 0.02);
-        let n = ((span - most + BALUSTER) / most).ceil().max(0.0) as u32;
-        let gap = (span - n as f32 * BALUSTER) / (n + 1) as f32;
-        let bottom = parts::BOTTOM_GAP + parts::BOTTOM.1 * upright - parts::INTO_RAIL;
-        let top = self.height - parts::TOP_DEPTH * upright + parts::INTO_RAIL;
-        for k in 0..n {
-            let x = from + gap * (k + 1) as f32 + BALUSTER * (k as f32 + 0.5);
-            let t = x / length;
-            let at = a + d * x;
-            self.upright(
-                "Baluster",
-                at,
-                (floor(t) + bottom, floor(t) + top),
-                BALUSTER,
-                d,
-            );
-        }
         let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
+        // A rail square to the slope is deeper upright.
+        let slope = ((floors.1 - floors.0).hypot(length) / length).max(1.0);
+        let n = (length / kit.bay).ceil().max(1.0) as u32;
+        let at = |k: u32| k as f32 / n as f32;
+        for k in 1..n {
+            self.post(a.lerp(b, at(k)), floor(at(k)));
+        }
+        for k in 0..n {
+            let (t0, t1) = (at(k), at(k + 1));
+            let (p, q) = (a.lerp(b, t0), a.lerp(b, t1));
+            let ends = (k > 0 || posts.0, k + 1 < n || posts.1);
+            if kit.infill.upright() {
+                self.balusters(p, q, (floor(t0), floor(t1)), ends, slope);
+            } else {
+                let h = self.height;
+                self.infill(
+                    (lift(p, floor(t0) + h), lift(q, floor(t1) + h)),
+                    (floor(t0), floor(t1)),
+                    slope,
+                );
+            }
+        }
         self.rail(
             lift(a, floors.0 + self.height),
             lift(b, floors.1 + self.height),
         );
-        if top - bottom > 0.3 {
-            self.bottom(
-                lift(a, floors.0 + parts::BOTTOM_GAP),
-                lift(b, floors.1 + parts::BOTTOM_GAP),
-            );
-            // A block under the middle of each stretch longer than
-            // SUPPORTED, so the rail doesn't sag.
-            let blocks = (span / parts::SUPPORTED).floor() as u32;
-            for k in 1..=blocks {
-                let x = from + span * k as f32 / (blocks + 1) as f32;
-                let at = a + d * x;
+        let Some((rail, gap)) = kit.bottom else {
+            return;
+        };
+        if self.height - kit.top.depth - gap - rail.depth < 0.3 {
+            return;
+        }
+        self.bottom(lift(a, floors.0 + gap), lift(b, floors.1 + gap));
+        if !kit.supports {
+            return;
+        }
+        // A block under the middle of each stretch longer than SUPPORTED
+        // between posts, so the rail doesn't sag.
+        let bay = length / n as f32;
+        let blocks = ((bay - POST) / parts::SUPPORTED).floor() as u32;
+        let d = (b - a) / length;
+        for k in 0..n {
+            for j in 1..=blocks {
+                let x = bay * (k as f32 + j as f32 / (blocks + 1) as f32);
                 let t = x / length;
+                let at = a + d * x;
                 self.out.push(Block {
                     name: "Support",
-                    center: Vec3::new(at.x, floor(t) + parts::BOTTOM_GAP / 2.0, at.y),
+                    center: Vec3::new(at.x, floor(t) + gap / 2.0, at.y),
                     rotation: turn(d),
-                    size: Vec3::new(
-                        parts::BOTTOM.0,
-                        parts::BOTTOM_GAP + 0.01,
-                        parts::BOTTOM.0 * 0.8,
-                    ),
+                    size: Vec3::new(rail.size.0, gap + 0.01, rail.size.0 * 0.8),
                     look: self.look.clone(),
                 });
             }
+        }
+    }
+
+    /// Balusters (or pickets) upright between the rails from `a` to `b`,
+    /// evenly spaced from one end to the other (from a post's face where
+    /// `posts` says there's one).
+    fn balusters(&mut self, a: Vec2, b: Vec2, floors: (f32, f32), posts: (bool, bool), slope: f32) {
+        let kit = self.kit();
+        let length = a.distance(b);
+        let d = (b - a) / length;
+        let floor = |t: f32| floors.0 + (floors.1 - floors.0) * t;
+        let (styles::Infill::Square(across)
+        | styles::Infill::Turned(across)
+        | styles::Infill::Pickets(across)) = kit.infill
+        else {
+            return;
+        };
+        let half = kit.post_half;
+        let (from, to) = if length > half * 4.0 {
+            (
+                if posts.0 { half } else { 0.0 },
+                length - if posts.1 { half } else { 0.0 },
+            )
+        } else {
+            (0.0, length)
+        };
+        let span = to - from;
+        let most = self.most_apart(across);
+        let n = ((span - most + across) / most).ceil().max(0.0) as u32;
+        let gap = (span - n as f32 * across) / (n + 1) as f32;
+        let bottom = match kit.bottom {
+            Some((rail, gap)) => gap + rail.depth * slope - parts::INTO_RAIL,
+            None => parts::BOTTOM_GAP,
+        };
+        let top = self.height - kit.top.depth * slope + parts::INTO_RAIL;
+        for k in 0..n {
+            let x = from + gap * (k + 1) as f32 + across * (k as f32 + 0.5);
+            let t = x / length;
+            self.baluster(a + d * x, (floor(t) + bottom, floor(t) + top), d);
+        }
+    }
+
+    /// A railing along `path` (points on the plan with the height of the
+    /// floor under each in Y): a post at each end and where it turns on
+    /// the plan, and it bends without one where only its slope changes.
+    pub fn along(&mut self, path: &[Vec3]) {
+        let flat = |p: Vec3| Vec2::new(p.x, p.z);
+        let mut path: Vec<Vec3> = path.to_vec();
+        path.dedup_by(|b, a| flat(*a).distance(flat(*b)) < 0.01);
+        if path.len() < 2 {
+            return;
+        }
+        // Where a post stands: each end, and each point where it turns
+        // more than a few degrees on the plan.
+        let turns = |i: usize| {
+            if i == 0 || i == path.len() - 1 {
+                return true;
+            }
+            let (u, v) = (
+                (flat(path[i]) - flat(path[i - 1])).normalize_or_zero(),
+                (flat(path[i + 1]) - flat(path[i])).normalize_or_zero(),
+            );
+            u.dot(v) < 0.995
+        };
+        for (i, p) in path.iter().enumerate() {
+            if turns(i) {
+                self.post(flat(*p), p.y);
+            }
+        }
+        for i in 0..path.len() - 1 {
+            let (p, q) = (path[i], path[i + 1]);
+            self.run(flat(p), flat(q), (p.y, q.y), (turns(i), turns(i + 1)));
         }
     }
 
@@ -523,6 +787,7 @@ impl Drop for Rails<'_> {
         }
         // Each post square to the first rail that meets it.
         for &(at, index) in &self.posts {
+            let at = Vec2::new(at.x, at.z);
             let along = self.lines.iter().find_map(|&(a, b)| {
                 let (a2, b2) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
                 let near = a2.distance(at) < POST || b2.distance(at) < POST;
@@ -532,40 +797,74 @@ impl Drop for Rails<'_> {
                 post.rotation = turn(along);
             }
         }
-        let rails = [
-            ("Handrail", parts::top_rail_profile(), &self.lines, RAIL, 2),
-            (
+        let kit = self.kit();
+        let frame = styles::finished(self.look, kit.frame);
+        let fill = styles::finished(self.look, kit.fill);
+        let cable = match kit.infill {
+            styles::Infill::Cables { thick, .. } => thick / 2.0,
+            _ => styles::PIPE,
+        };
+        let cable_profile = styles::circle(cable, 0.0);
+        let mut rails = vec![(
+            "Handrail",
+            (kit.top.profile)(),
+            &self.lines,
+            kit.top.size,
+            2,
+            &frame,
+        )];
+        if let Some((rail, _)) = kit.bottom {
+            rails.push((
                 "BottomRail",
-                parts::bottom_rail_profile(),
+                (rail.profile)(),
                 &self.bottoms,
-                parts::BOTTOM,
+                rail.size,
                 3,
-            ),
-        ];
+                &frame,
+            ));
+        }
+        let name = if kit.infill == styles::Infill::MidRail {
+            "MidRail"
+        } else {
+            "Cable"
+        };
+        let look = if name == "MidRail" { &frame } else { &fill };
+        rails.push((
+            name,
+            cable_profile,
+            &self.cables,
+            (cable * 2.0, cable * 2.0),
+            4,
+            look,
+        ));
         let mut made = Vec::new();
-        for (name, profile, lines, (across, up), k) in rails {
+        for (name, profile, lines, (across, up), k, look) in rails {
             for (path, closed) in sweeps::runs(lines) {
                 let how = Sweep {
                     closed,
                     ..sweeps::open()
                 };
                 let first = path.first().map_or(Vec2::ZERO, |p| Vec2::new(p.x, p.z));
-                let mut look = self.look.clone();
+                let mut look = look.clone();
                 if let Look::Part { color, .. } = &mut look {
                     *color = parts::tone(*color, first, k);
                 }
                 match sweeps::swept(name, &profile, &path, &how, &look) {
                     Some(rail) => made.push(along_grain(rail)),
                     // Not a plain part's look, or it can't be swept: a box
-                    // along each stretch, under its line (the top rail) or
-                    // over it (the bottom one).
+                    // along each stretch, under its line (the top rail),
+                    // over it (the bottom one) or round it.
                     None => {
                         let mut stretches: Vec<(Vec3, Vec3)> =
                             path.windows(2).map(|w| (w[0], w[1])).collect();
                         if closed && let (Some(&a), Some(&b)) = (path.last(), path.first()) {
                             stretches.push((a, b));
                         }
-                        let lift = if name == "Handrail" { -up } else { up } / 2.0;
+                        let lift = match name {
+                            "Handrail" => -up / 2.0,
+                            "BottomRail" => up / 2.0,
+                            _ => 0.0,
+                        };
                         let lift = Vec3::new(0.0, lift, 0.0);
                         for (a, b) in stretches {
                             made.extend(beam(name, a + lift, b + lift, (across, up), &look));
@@ -598,6 +897,7 @@ pub struct Railing {
     pub rise: f32,
     pub height: f32,
     pub spacing: f32,
+    pub style: Style,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -615,6 +915,7 @@ pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
     }
     let mut rails = Rails::new(&mut out, &look, railing.height);
     rails.spacing = railing.spacing;
+    rails.style = railing.style;
     let shared = plan
         .railings
         .iter()
@@ -625,6 +926,54 @@ pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
         rails.post(railing.end, top);
     }
     rails.sloped(railing.start, railing.end, (railing.base, top));
+    drop(rails);
+    out
+}
+
+/// How a railing made by [`railing_along`] looks: a PlanRailing's
+/// settings, or a PlanStair's or PlanRamp's `RailingStyle`,
+/// `RailingHeight`, `Material`, `MaterialVariant` and `Color`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RailingLook {
+    pub style: Style,
+    /// Its rail's top above the floor.
+    pub height: f32,
+    /// The most units between balusters' middles.
+    pub spacing: f32,
+    pub material: Material,
+    pub variant: Option<String>,
+    pub color: Color3,
+}
+
+impl RailingLook {
+    /// A Porch railing `height` tall, in `material` and `color`.
+    pub fn new(height: f32, material: Material, color: Color3) -> Self {
+        Self {
+            style: Style::Porch,
+            height,
+            spacing: SPACING,
+            material,
+            variant: None,
+            color,
+        }
+    }
+}
+
+/// A railing along `path` (its points on the plan, each with the height
+/// of the floor under it in Y), as `look` says: a post at each end and
+/// wherever it turns on the plan (and between, no more than the style's
+/// bay apart); where only its slope changes (a ramp meeting a landing) it
+/// bends on without one. Stand `path` [`INSET`] in from the edge of what
+/// it guards, so its posts' feet stand wholly on it. A path can come back
+/// over a spot higher up (a ramp that turns back above itself): posts
+/// are shared only at the same spot and height.
+pub fn railing_along(path: &[Vec3], look: &RailingLook) -> Vec<Block> {
+    let part = part(look.material, look.color, 0.0).with_variant(look.variant.as_deref());
+    let mut out = Vec::new();
+    let mut rails = Rails::new(&mut out, &part, look.height);
+    rails.spacing = look.spacing;
+    rails.style = look.style;
+    rails.along(path);
     drop(rails);
     out
 }
@@ -739,13 +1088,8 @@ pub(super) fn spiral(rails: &mut Rails, stair: &Stair, ends: &[(Vec2, f32)]) {
     for (i, &(at, top)) in ends.iter().enumerate() {
         let next = ends.get(i + 1).or(ends.get(i.wrapping_sub(1)));
         let facing = next.map_or(Vec2::X, |&(p, _)| p - at);
-        rails.upright(
-            "Baluster",
-            at,
-            (top, top + h - parts::TOP_DEPTH + parts::INTO_RAIL),
-            BALUSTER,
-            facing,
-        );
+        let depth = rails.kit().top.depth;
+        rails.baluster(at, (top, top + h - depth + parts::INTO_RAIL), facing);
     }
     for pair in ends.windows(2) {
         let lift = |(p, y): (Vec2, f32)| Vec3::new(p.x, y + h, p.y);

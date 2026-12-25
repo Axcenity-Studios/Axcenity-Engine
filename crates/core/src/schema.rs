@@ -375,6 +375,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairRailing",
         items: &["None", "Left", "Right", "Both"],
     },
+    // How a floor plan railing is built (world building).
+    PropertyEnum {
+        name: "PlanRailingStyle",
+        items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+    },
     // A Sketch's SketchProfile (sketch modeling).
     PropertyEnum {
         name: "SketchShape",

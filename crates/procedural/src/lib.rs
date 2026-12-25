@@ -68,6 +68,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_railing_style_tests;
+#[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
@@ -776,10 +778,18 @@ fn make_plan_item(
     }
     // Swept pieces (handrails): a model of their own each.
     let mut variants = Vec::new();
+    // Pieces sharing one solid (a railing's turned balusters) share its
+    // model.
+    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
     for block in &mut blocks {
         let Look::Swept(swept) = &block.look else {
             continue;
         };
+        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+            block.look = Look::Model(id.clone());
+            continue;
+        }
+        let original = swept.clone();
         // (A moulding's maps were turned to run along it as it was swept,
         // `floor_plan::sweeps::swept`.)
         let swept = swept.clone();
@@ -797,6 +807,7 @@ fn make_plan_item(
                 );
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
+                shared.push((original, id.clone()));
                 if let Some(variant) = &swept.variant {
                     variants.push((id.clone(), variant.clone(), swept.clone()));
                 }

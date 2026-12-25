@@ -32,6 +32,7 @@ pub struct Ramp {
     pub landing: f32,
     pub railing: Sides,
     pub railing_height: f32,
+    pub railing_style: railings::Style,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -175,6 +176,7 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
     }
     let mut railing = Vec::new();
     let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
+    rails.style = ramp.railing_style;
     let inset = w / 2.0 - railings::INSET;
     for left in [true, false] {
         if !ramp.railing.has(left) {
