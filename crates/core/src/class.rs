@@ -608,6 +608,15 @@ pub enum ClassName {
     /// Made again whenever it or its `LinesTo` changes and never saved;
     /// Bake keeps it.
     StreetFixture,
+    /// What a road junction does differently from what its roads ask: a
+    /// note kept inside one of the TerrainPaths that meet there, at the
+    /// junction's middle (`Position`). Everything Automatic leaves the
+    /// junction as its roads make it; each setting changes only that
+    /// junction: its crosswalks, stop lines, signs or signals, corner
+    /// size and the road that has the way. Made by clicking a junction in
+    /// the Scene view and changing something; deleting it puts the
+    /// junction back as its roads make it.
+    Intersection,
     /// A floor plan (world building): walls drawn as lines between
     /// corners, seen from above, with doors, windows and rooms. It holds
     /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
@@ -941,6 +950,7 @@ impl ClassName {
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
         ClassName::StreetFixture,
+        ClassName::Intersection,
         ClassName::FloorPlan,
         ClassName::PlanWall,
         ClassName::PlanOpening,
@@ -1142,6 +1152,7 @@ impl ClassName {
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
             ClassName::StreetFixture => "StreetFixture",
+            ClassName::Intersection => "Intersection",
             ClassName::FloorPlan => "FloorPlan",
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
@@ -2958,6 +2969,9 @@ impl ClassName {
                         item: "Ground".to_owned(),
                     }),
                 ),
+                // On, the curve runs straight from here to the next point,
+                // and bends away along that line at both ends.
+                ("Straight", Value::Bool(false)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -3991,6 +4005,9 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // On, a stop line is painted across its lanes where it
+                // stops at a junction (with a centre line).
+                ("StopLines", Value::Bool(true)),
                 // What it puts up where it meets a bigger road (None, Yield,
                 // Stop, AllWayStop or Signals): a junction gets the more of
                 // what its two roads ask for.
@@ -4252,6 +4269,31 @@ impl ClassName {
                 // The colour its lights shine (a streetlight's lamp glows in
                 // it too); black keeps the piece's own.
                 ("LightColor", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+            ],
+            ClassName::Intersection => vec![
+                // The junction's middle: it changes the junction there of
+                // the road it's in (the nearest within a few road widths).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Zebra crossings on every way in: Automatic (as each road
+                // asks with its Crosswalks), On or Off.
+                ("Crosswalks", enum_item("IntersectionChoice", "Automatic")),
+                // Stop lines where traffic stops: Automatic (as each road
+                // asks with its StopLines), On (also on roads without a
+                // centre line) or Off.
+                ("StopLines", enum_item("IntersectionChoice", "Automatic")),
+                // Turn arrows in the lanes coming in: Automatic (where two
+                // or more lanes come in), On or Off.
+                ("TurnArrows", enum_item("IntersectionChoice", "Automatic")),
+                // What stands at it: Automatic (the more of what its roads
+                // ask with their JunctionControl), None, Yield, Stop (the
+                // smaller roads stop), AllWayStop or Signals.
+                ("Control", enum_item("IntersectionControl", "Automatic")),
+                // The radius of its corners in units, 0 for each pair of
+                // roads' own.
+                ("CornerRadius", Value::Number(0.0)),
+                // The road that has the way (the others stop for it), none
+                // for the biggest.
+                ("MainRoad", Value::Instance(None)),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -6179,6 +6221,7 @@ impl ClassName {
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
             | ClassName::StreetFixture
+            | ClassName::Intersection
             | ClassName::FloorPlan
             | ClassName::PlanWall
             | ClassName::PlanRoom

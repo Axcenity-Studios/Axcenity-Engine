@@ -8822,6 +8822,8 @@ declare extern type TerrainPath extends Instance with
 	SidewalkWidth: number
 	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.
+	StopLines: boolean
 	--- What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.
 	JunctionControl: any
 	--- Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).
@@ -9087,6 +9089,25 @@ declare extern type StreetFixture extends Instance with
 	RoadSpot: string
 	--- The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.
 	LightColor: Color
+	[string]: any
+end
+
+--- What one road junction does differently from what its roads ask (roads): its crosswalks, stop lines, signs or signals, how round its corners are and which road has the way. It sits inside one of the TerrainPaths that meet there, at the junction's middle (Position). Each setting left Automatic is as the roads make it, so deleting it puts the junction back. In the editor, click a junction in the Scene view to change it.
+declare extern type Intersection extends Instance with
+	--- The middle of the junction it changes, in units: the junction of the TerrainPath it's in nearest it, within a few road widths. The editor sets it when you click a junction and keeps it there when you move its roads.
+	Position: Vector3
+	--- Zebra crossings on every way into the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own Crosswalks says), `On` or `Off`.
+	Crosswalks: any
+	--- Stop lines where traffic stops at the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own StopLines says, on roads with a centre line), `On` (also on roads without one) or `Off` (none, though traffic still stops there).
+	StopLines: any
+	--- Arrows painted in each lane coming into the junction, saying where it can go (left, straight on, right, or two of them): `Enum.IntersectionChoice.Automatic` (the default: where two or more lanes come in), `On` (every lane, one lane in too) or `Off`.
+	TurnArrows: any
+	--- What the junction is controlled by: `Enum.IntersectionControl.Automatic` (the default: the more of what its roads' JunctionControl asks for), `None` (the smaller roads give way, with nothing put up), `Yield` or `Stop` (a YIELD or STOP sign where each smaller road comes in), `AllWayStop` (every way in stops, with ALL WAY plaques) or `Signals` (a traffic signal over every way in).
+	Control: any
+	--- How round its corners are: their radius in units, or 0 (the default) for each pair of roads' own. A corner too big to fit between its roads is made as big as fits.
+	CornerRadius: number
+	--- The TerrainPath that has the way through the junction: the others stop or give way to it. Empty (the default) for the biggest road, or every way stopping where the roads are alike.
+	MainRoad: Instance?
 	[string]: any
 end
 
@@ -10333,6 +10354,7 @@ declare extern type InstanceLibrary with
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
 		& ((className: "StreetFixture") -> StreetFixture)
+		& ((className: "Intersection") -> Intersection)
 		& ((className: "FloorPlan") -> FloorPlan)
 		& ((className: "PlanWall") -> PlanWall)
 		& ((className: "PlanOpening") -> PlanOpening)

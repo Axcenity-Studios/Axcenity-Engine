@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Turn arrows in the lanes coming into an intersection"
+details = "Where two or more lanes come into a junction, each lane gets a painted arrow saying where it can go: left, straight on, right, or two of them, worked out from the roads that leave the junction. An intersection's More options can turn the arrows on for one-lane roads too, or off."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

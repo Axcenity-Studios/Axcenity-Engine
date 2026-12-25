@@ -25,7 +25,8 @@ use axcenity_terrain::keep_out::{KeepOut, PartBox};
 
 use super::*;
 use crate::scatter_pane::{
-    FIRST_PALETTE, PaletteEntry, RADIUS_RANGE, ScatterAction, ScatterContext, unique_name,
+    FIRST_PALETTE, PaletteEntry, RADIUS_RANGE, ScatterAction, ScatterContext, ScatterMode,
+    unique_name,
 };
 use crate::terrain_studio::ActiveStroke;
 use crate::viewport::{TerrainBrush, TerrainPointer};
@@ -37,6 +38,8 @@ const FALLOFF: f32 = 0.3;
 
 #[path = "decal_scatter.rs"]
 mod decal_scatter;
+#[path = "scatter_place.rs"]
+mod scatter_place;
 
 impl EditorApp {
     /// The Scatter panel.
@@ -78,8 +81,17 @@ impl EditorApp {
             return;
         }
         match action {
-            ScatterAction::Paint(on) | ScatterAction::PaintDecals(on) => {
+            ScatterAction::Paint(_) | ScatterAction::PaintDecals(_) | ScatterAction::Arm(_) => {
+                let on = match action {
+                    ScatterAction::Paint(on) | ScatterAction::PaintDecals(on) => on,
+                    _ => true,
+                };
                 self.finish_scatter_stroke();
+                self.scatter.outline.clear();
+                self.scatter.mode = match action {
+                    ScatterAction::Arm(mode) => mode,
+                    _ => ScatterMode::Paint,
+                };
                 self.scatter.painting = on && self.scatter_terrain().is_some();
                 self.scatter.decals =
                     self.scatter.painting && matches!(action, ScatterAction::PaintDecals(_));
@@ -330,9 +342,14 @@ impl EditorApp {
         if !self.scatter_brushing() {
             return None;
         }
+        // Single and Fill place at a point: a small mark, not the brush.
+        let radius = match self.scatter.mode {
+            ScatterMode::Paint => self.scatter.radius,
+            _ => 0.3,
+        };
         Some(TerrainBrush {
             terrain: self.scatter_terrain()?,
-            radius: self.scatter.radius,
+            radius,
             falloff: FALLOFF,
             square: false,
             color: self.scatter.brush_color(theme::palette(ctx).accent),
@@ -349,6 +366,10 @@ impl EditorApp {
             self.scatter.picking = false;
             self.scatter.picking_decals = false;
             self.finish_scatter_stroke();
+        }
+        if !self.scatter.painting {
+            self.scatter.outline.clear();
+            self.scatter.hover = None;
         }
         // A terrain tool picked since the brush was armed puts it down.
         if self.scatter.painting && self.terrain.tool.is_some() {
@@ -381,7 +402,30 @@ impl EditorApp {
             if bigger {
                 *radius = (*radius * BRUSH_STEP).min(RADIUS_RANGE.1);
             }
-            if escape {
+            // Fill's outline: Enter fills it, Backspace takes back its
+            // last point and Escape starts it again before it puts the
+            // brush down (shared tool rules 1, 3 and 5).
+            let drawing =
+                self.scatter.mode == ScatterMode::Fill && !self.scatter.outline.is_empty();
+            let (enter, back) = if drawing {
+                ctx.input_mut(|input| {
+                    (
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
+                    )
+                })
+            } else {
+                (false, false)
+            };
+            if enter {
+                self.fill_outline();
+            }
+            if back {
+                self.scatter.outline.pop();
+            }
+            if escape && drawing {
+                self.scatter.outline.clear();
+            } else if escape {
                 self.scatter.painting = false;
                 self.finish_scatter_stroke();
             }
@@ -543,11 +587,16 @@ impl EditorApp {
         let Some(terrain) = self.scatter_terrain() else {
             return;
         };
-        // Alt+click picks up what's painted there (shared rule 17).
+        // Alt+click picks up what's painted there (shared rule 17), in
+        // every mode.
         if pointer.picked {
             if let Some(point) = pointer.point {
                 self.pick_scatter_item(terrain, point);
             }
+            return;
+        }
+        if self.scatter.mode != ScatterMode::Paint {
+            self.place_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed

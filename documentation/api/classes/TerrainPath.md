@@ -222,6 +222,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 
+#### StopLines
+
+```luau
+TerrainPath.StopLines: boolean
+```
+
+Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.
+
 #### JunctionControl
 
 ```luau

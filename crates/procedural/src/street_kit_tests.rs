@@ -537,6 +537,65 @@ fn a_street_fixture_fills_its_box_and_strings_lines_that_follow_either_pole() {
     assert!(made_named(&world, first, "Lines").is_none());
 }
 
+#[test]
+fn standing_poles_are_guyed_at_the_ends_of_their_line_and_where_it_turns() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let pole = |world: &mut World, x: f32, z: f32| {
+        standing(world, "WoodUtilityPole", Vector3::new(x, 14.0, z))
+    };
+    let (a, b, c) = (
+        pole(&mut world, 0.0, 0.0),
+        pole(&mut world, 0.0, 100.0),
+        pole(&mut world, 0.0, 200.0),
+    );
+    set(&mut world, b, "LinesTo", Value::Instance(Some(a)));
+    set(&mut world, c, "LinesTo", Value::Instance(Some(b)));
+    let mut generators = crate::Generators::default();
+    generators.update(&mut world, &assets);
+    let guy = |world: &World, id| made_named(world, id, "Guy");
+    // A straight line: guyed at its two ends, pulling back against it.
+    let (ga, gc) = (guy(&world, a).expect("a"), guy(&world, c).expect("c"));
+    assert!(guy(&world, b).is_none(), "the middle of a straight line");
+    let low = |world: &World, id| {
+        let (at, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+        (
+            at.z - size.z / 2.0,
+            at.z + size.z / 2.0,
+            at.y - size.y / 2.0,
+        )
+    };
+    let (from, _, bottom) = low(&world, ga);
+    assert!(from < -5.0, "the first pole's guy reaches back to {from}");
+    // Its anchor rod in the ground at the foot's level.
+    assert!(
+        bottom > -3.0 && bottom < 0.0,
+        "its anchor in the ground, {bottom}"
+    );
+    let (_, to, _) = low(&world, gc);
+    assert!(to > 205.0, "the last pole's guy reaches on to {to}");
+    assert_eq!(
+        world.get(ga).and_then(|g| g.property("CanCollide")),
+        Some(&Value::Bool(false))
+    );
+    // The line turns a corner at the middle pole: moving the last one
+    // guys it there.
+    set(
+        &mut world,
+        c,
+        "Position",
+        Value::Vector3(Vector3::new(100.0, 14.0, 100.0)),
+    );
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some(), "a corner is guyed");
+    // The last pole taken out of the line: the middle one is its end now,
+    // and a pole strung to nothing isn't guyed.
+    set(&mut world, c, "LinesTo", Value::Instance(None));
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some());
+    assert!(guy(&world, c).is_none(), "a pole on its own");
+}
+
 fn lines_of(world: &World, fixture: InstanceId) -> InstanceId {
     made_named(world, fixture, "Lines").unwrap()
 }

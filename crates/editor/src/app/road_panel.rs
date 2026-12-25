@@ -86,6 +86,8 @@ pub(crate) struct RoadOptions {
     /// What stands in a buffered lane's buffer.
     pub bike_separator: Separator,
     pub crosswalks: bool,
+    /// Stop lines where it stops at a junction.
+    pub stop_lines: bool,
     /// What it puts up where it meets a bigger road
     /// (`procedural::junction_control`).
     pub junctions: JunctionControl,
@@ -237,6 +239,7 @@ impl RoadOptions {
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             bike_separator: Separator::from_name(&item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -422,6 +425,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeSeparator", self.bike_separator.name()),
             ),
             ("Crosswalks", Value::Bool(self.crosswalks)),
+            ("StopLines", Value::Bool(self.stop_lines)),
             (
                 "JunctionControl",
                 enum_value("TerrainPathJunctionControl", self.junctions.name()),
@@ -811,6 +815,11 @@ impl EditorApp {
             let right = ui.max_rect().right();
             ui.data_mut(|data| data.insert_temp(egui::Id::new(PANEL_RIGHT), right));
             let playing = self.playing();
+            // The junction clicked in the Scene view, first.
+            if !playing && let Some(junction) = self.shown_junction() {
+                self.intersection_section(ui, &junction, true);
+                ui.add_space(8.0);
+            }
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
                 Some(kind) => {
@@ -1301,6 +1310,14 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     tr("Paint a zebra crossing where this road meets a bigger one."),
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
+                ui.end_row();
+                row(
+                    ui,
+                    tr("Stop lines"),
+                    "StopLines",
+                    tr("Paint a stop line across its lanes where it stops at a junction."),
+                );
+                crate::widgets::toggle(ui, &mut options.stop_lines);
                 ui.end_row();
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
@@ -3023,7 +3040,7 @@ fn choice_widths<T>(ui: &egui::Ui, choices: &[(T, &str, &str)]) -> Vec<f32> {
 /// A row of choice buttons, split into rows of about equal length when
 /// they don't fit across (3 and 2, 2 and 2), so none is left alone on a
 /// row of its own.
-fn balanced_choices<T: PartialEq + Copy>(
+pub(super) fn balanced_choices<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],
