@@ -405,6 +405,16 @@ fn shading_noise(pixel: vec2<f32>) -> f32 {
 // shadows step half way into each of their steps.
 const SHADING_NOISE_EVEN: f32 = 0.5;
 
+// The narrowest a sun shadow's soft edge is on the surface being lit, in
+// units across its middle (the filter's radius): 0 but on skin, which sets
+// it for its sun (skin.wgsl `SKIN_SHADOW_SOFT_MM`). Light enters skin and
+// comes out a few millimetres away, so a shadow's edge on it is never as
+// sharp as the sun's own penumbra: a nose's shadow 1 to 2 cm off the
+// cheek has a penumbra of about 0.2 mm, and drawn that sharp it showed
+// the nose's 3 to 4 mm triangles as straight steps along its edge, with
+// shadow maps and ray traced shadows alike (faces thread, 2026-12-25).
+var<private> shadow_soft_least: f32 = 0.0;
+
 // Sunlight reaching `world_position` as seen by cascade `index`: x is 1 in
 // the open and 0 in shadow, y how far toward the cascade's edge the point
 // is (0 inside, rising to 1 at the edge), or -1 if the cascade doesn't
@@ -492,6 +502,8 @@ fn cascade_visibility(
     // last (a turn of `golden`), at radius sqrt of its share.
     let bias = texel_depth * (1.0 + 0.5 * radius * slope);
     let count = select(16u, STILL_FILTER_SAMPLES, still);
+    // Skin's light scatters under a shadow's edge (`shadow_soft_least`).
+    let spread = min(max(radius, shadow_soft_least / texel), MAX_FILTER_TEXELS);
     let golden = mat2x2<f32>(GOLDEN_COS, GOLDEN_SIN, -GOLDEN_SIN, GOLDEN_COS);
     var way = vec2<f32>(1.0, 0.0);
     var lit = 0.0;
@@ -501,7 +513,7 @@ fn cascade_visibility(
             disc = way * sqrt((f32(k) + 0.5) / f32(count));
             way = golden * way;
         }
-        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc * (radius / size),
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc * (spread / size),
             layer, receiver - bias);
     }
     lit /= f32(count);

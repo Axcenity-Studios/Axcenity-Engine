@@ -52,6 +52,14 @@ const SKIN_DETAIL: vec3<f32> = vec3<f32>(0.0, 0.1, 0.2);
 // widens it, so the edge of a shadow on skin is redder (light scatters
 // in under it).
 const SKIN_PENUMBRA: vec3<f32> = vec3<f32>(0.55, 0.85, 0.95);
+// How wide, at scatter 1, the sun shadow's soft edge on skin is at least,
+// in millimetres (`shadow_soft_least`; ray_shadows.wgsl's
+// `SKIN_SHADOW_SOFT_MM` matches it): about the width over which human
+// skin's diffusion profile carries red light under an edge (d'Eon and
+// Luebke's widest Gaussians, GPU Gems 3, chapter 14). Wider than the
+// filter's texel only in a close-up; in a game's view the shadow map's
+// texel is wider already and nothing changes.
+const SKIN_SHADOW_SOFT_MM: f32 = 2.5;
 // The most red a shadow's edge has over its green: red at most half as
 // bright again, and a little, so deep inside a shadow skin doesn't glow.
 const SKIN_PENUMBRA_RED: vec2<f32> = vec2<f32>(1.5, 0.02);
@@ -265,7 +273,9 @@ fn skin_surface(
     let sharp = skin_widened(clamp(weather.roughness * SKIN_SHARP, 0.04, 1.0), footprint.variance);
     let broad = skin_widened(clamp(weather.roughness * SKIN_BROAD, 0.04, 1.0), footprint.variance);
 
+    shadow_soft_least = SKIN_SHADOW_SOFT_MM * 0.5 * scatter / SKIN_MM_PER_UNIT;
     let sun = sun_arrival_parts(world_position, geometric, pixel, solid);
+    shadow_soft_least = 0.0;
     var lit = skin_light(n, diffuse_n, red_n, geometric, v, sun, base_color, row, sharp, broad)
         * sun.arrival.radiance;
     let flash = lightning_arrival(world_position, sun.arrival.l, sun.shadow);

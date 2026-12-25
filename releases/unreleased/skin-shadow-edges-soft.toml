@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Shadows on a character's skin no longer show the shape of its polygons"
+details = "A nose's shadow falling on the cheek right beside it was nearly hard, so it drew the nose's polygon outline as little steps, with or without ray tracing. Light travels a few millimetres under real skin, which softens that edge, and skin now softens every shadow's edge at least that much. Shadows elsewhere are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

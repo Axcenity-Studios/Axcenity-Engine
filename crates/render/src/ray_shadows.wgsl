@@ -112,6 +112,14 @@ const CUT_OUT_NEAR: f32 = 0.35;
 // The prepass normal's w on a cut-out's pixel (shader.wgsl's
 // `PREPASS_CUT_OUT`).
 const PREPASS_CUT_OUT: f32 = 0.875;
+// A character's pixel in the prepass's normal (shader.wgsl's
+// `prepass_normal`: 0.5, or `PREPASS_CHARACTER_CUT_OUT` for a cut-out one).
+const PREPASS_CHARACTER: f32 = 0.5;
+const PREPASS_CHARACTER_CUT_OUT: f32 = 0.625;
+// skin.wgsl's: the narrowest a shadow's soft edge on skin is, in mm at
+// scatter 1, and its millimetres to a unit.
+const SKIN_SHADOW_SOFT_MM: f32 = 2.5;
+const SKIN_MM_PER_UNIT: f32 = 350.0;
 // The pixel being traced's `cut_out_near`, set by `cs_trace` and `cs_air`.
 var<private> cut_out_near_here: f32 = CUT_OUT_NEAR;
 // The ray being traced's place in the pattern a thinning shadow is left
@@ -463,7 +471,8 @@ fn smoothed_along(pixel: vec2<i32>, step: vec2<i32>) -> vec2<f32> {
     }
     let point = world_at(pixel);
     let distance = length(point.xyz - rays.camera.xyz);
-    let normal = textureLoad(normal_texture, pixel, 0).xyz;
+    let marked = textureLoad(normal_texture, pixel, 0);
+    let normal = marked.xyz;
     let world_normal = normalize((rays.view_to_world * vec4<f32>(normal, 0.0)).xyz);
     let last = vec2<i32>(rays.size.xy) - 1;
     // How far a neighbour may be off this pixel's surface (its plane, so a
@@ -477,7 +486,14 @@ fn smoothed_along(pixel: vec2<i32>, step: vec2<i32>) -> vec2<f32> {
         let other = unpack2x16float(source[index_of(clamp(pixel + step * k, vec2<i32>(0), last))]);
         blocker = max(blocker, other.y);
     }
-    let radius = blur_radius(distance, blocker);
+    var radius = blur_radius(distance, blocker);
+    // A character's pixel (the prepass marks them for decals): skin's
+    // light scatters under a shadow's edge, so it's at least that soft
+    // (`shadow_soft_least` in lighting.wgsl, for the shadow maps).
+    if abs(marked.w - PREPASS_CHARACTER) < 0.05 || abs(marked.w - PREPASS_CHARACTER_CUT_OUT) < 0.05 {
+        let least = SKIN_SHADOW_SOFT_MM * 0.5 / SKIN_MM_PER_UNIT / max(distance * rays.settings.z, 1e-5);
+        radius = clamp(max(radius, least), MIN_BLUR, f32(MAX_BLUR));
+    }
     let reach = i32(ceil(radius));
     var total = 0.0;
     var weights = 0.0;

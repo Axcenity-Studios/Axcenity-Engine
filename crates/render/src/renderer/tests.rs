@@ -70,6 +70,7 @@ mod seasons;
 mod section;
 mod see_through;
 mod shading;
+mod shadow_terminator;
 mod shadows;
 mod skin;
 mod skin_layers;
