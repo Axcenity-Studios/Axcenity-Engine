@@ -165,10 +165,25 @@ pub(super) fn voices(flow: &FlowFn) {
                     "{name}\t{action}\t{waited:.1}\t{seconds:.2}\t{result}"
                 );
                 eprintln!("{name} {action}: {waited:.1} s for {seconds:.2} s of speech, {result}");
-                // Let the face finish saying it before the next action.
-                f.draw(((seconds / 0.5).ceil() as usize + 2).min(40));
+                // Picture it mid-line, then let the face finish saying it
+                // before the next action: the preview moves on by the
+                // time between frames (at most 0.1 s a frame), so wait in
+                // real time, not in frames.
+                f.draw(2);
                 f.rest();
                 f.shot(&format!("{name}-{step}"), &[]);
+                let saying = Instant::now();
+                while f
+                    .app
+                    .character_workspace
+                    .as_ref()
+                    .is_some_and(|w| w.speaking())
+                    && saying.elapsed() < Duration::from_secs_f64(seconds + 10.0)
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                    f.input(Vec::new());
+                }
+                f.draw(1);
             }
         }
         std::fs::write(f.out.join("voices-timings.txt"), &report).unwrap();
