@@ -123,9 +123,12 @@ fn every_style_sets_each_material_file_so_the_next_style_replaces_it() {
         .iter()
         .find(|s| s.name == "Modern Farmhouse")
         .unwrap();
-    assert!(
-        farmhouse
-            .material_files()
-            .contains(&format!("{LIBRARY_FOLDER}/Light oak planks.material.json"))
-    );
+    for name in ["Light oak planks", "Painted board and batten"] {
+        assert!(
+            farmhouse
+                .material_files()
+                .contains(&format!("{LIBRARY_FOLDER}/{name}.material.json")),
+            "{name}"
+        );
+    }
 }

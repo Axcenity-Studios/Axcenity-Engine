@@ -140,13 +140,15 @@ fn as_pictured() -> Value {
     rgb(1.0, 1.0, 1.0)
 }
 
-/// The walls' own look and the cladding's: `None` for no cladding. The
+/// The walls' own look and the cladding's (its built-in material, colour,
+/// thickness and the architectural material drawn over it, if any):
+/// `None` for no cladding. The
 /// trims are drawn with `trim_file` if there's one, else painted `trim`
 /// (which the fascia and corner boards are painted either way).
 fn walls(
     wall: (Material, Value),
     (trim, trim_file): (Value, Option<&str>),
-    cladding: Option<(Material, Value, f64)>,
+    cladding: Option<(Material, Value, f64, Option<&str>)>,
     plinth: Option<(f64, Material, Value)>,
 ) -> Vec<(&'static str, Value)> {
     let mut out = vec![
@@ -158,10 +160,10 @@ fn walls(
         ("Cladding", Value::Bool(cladding.is_some())),
         ("Foundation", Value::Bool(true)),
     ];
-    if let Some((material, color, thickness)) = cladding {
+    if let Some((material, color, thickness, file)) = cladding {
         out.extend([
             ("CladdingMaterial", Value::Material(material)),
-            ("CladdingMaterialVariant", Value::String(String::new())),
+            ("CladdingMaterialVariant", library(file)),
             ("CladdingColor", color),
             ("CladdingThickness", number(thickness)),
         ]);
@@ -264,7 +266,7 @@ pub const STYLES: &[Style] = &[
             walls(
                 (Material::Plastic, rgb(0.9, 0.88, 0.84)),
                 (rgb(0.93, 0.92, 0.9), Some("Painted wood")),
-                Some((Material::Brick, rgb(0.56, 0.3, 0.24), 0.3)),
+                Some((Material::Brick, rgb(0.56, 0.3, 0.24), 0.3, None)),
                 Some((1.5, Material::Granite, rgb(0.45, 0.44, 0.42))),
             )
         },
@@ -290,12 +292,17 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Farmhouse",
-        tip: "White board siding on a concrete footing, dark trim, a steep standing seam gable roof with its rafter tails showing, plain double-hung windows, a barn red front door, light oak floors and a deck of boards.",
+        tip: "White painted lap siding on a concrete footing, dark trim, a steep standing seam gable roof with its rafter tails showing, plain double-hung windows, a barn red front door, light oak floors and a deck of boards.",
         plan: || {
             walls(
                 (Material::Plastic, rgb(0.92, 0.91, 0.88)),
                 (rgb(0.18, 0.18, 0.2), None),
-                Some((Material::WoodPlanks, rgb(0.92, 0.92, 0.9), 0.2)),
+                Some((
+                    Material::WoodPlanks,
+                    rgb(0.97, 0.97, 0.96),
+                    0.2,
+                    Some("Painted lap siding"),
+                )),
                 Some((1.0, Material::Concrete, rgb(0.6, 0.6, 0.58))),
             )
         },
@@ -321,12 +328,17 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Modern Farmhouse",
-        tip: "White board siding, black metal window frames and fascia, a black standing seam gable roof boxed under its eaves, big casement windows, an oak front door, light oak floors and a concrete porch on oak posts.",
+        tip: "White painted board and batten siding, black metal window frames and fascia, a black standing seam gable roof boxed under its eaves, big casement windows, an oak front door, light oak floors and a concrete porch on oak posts.",
         plan: || {
             walls(
                 (Material::Plastic, rgb(0.95, 0.95, 0.94)),
                 (rgb(0.1, 0.1, 0.11), Some("Matte black metal")),
-                Some((Material::WoodPlanks, rgb(0.96, 0.96, 0.95), 0.2)),
+                Some((
+                    Material::WoodPlanks,
+                    as_pictured(),
+                    0.2,
+                    Some("Painted board and batten"),
+                )),
                 Some((0.8, Material::Concrete, rgb(0.6, 0.6, 0.58))),
             )
         },
@@ -388,7 +400,7 @@ pub const STYLES: &[Style] = &[
             walls(
                 (Material::Plastic, rgb(0.86, 0.8, 0.7)),
                 (rgb(0.36, 0.25, 0.16), Some("Stained oak")),
-                Some((Material::Slate, rgb(0.52, 0.5, 0.46), 0.4)),
+                Some((Material::Slate, rgb(0.52, 0.5, 0.46), 0.4, None)),
                 None,
             )
         },
@@ -414,12 +426,17 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Classic",
-        tip: "Pale grey-blue siding on a brick plinth, white painted trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three, a black front door, herringbone parquet floors and a brick porch.",
+        tip: "Pale grey-blue painted lap siding on a brick plinth, white painted trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three, a black front door, herringbone parquet floors and a brick porch.",
         plan: || {
             walls(
                 (Material::Plastic, rgb(0.9, 0.88, 0.84)),
                 (rgb(0.95, 0.95, 0.94), Some("Painted wood")),
-                Some((Material::WoodPlanks, rgb(0.66, 0.72, 0.76), 0.2)),
+                Some((
+                    Material::WoodPlanks,
+                    rgb(0.7, 0.77, 0.82),
+                    0.2,
+                    Some("Painted lap siding"),
+                )),
                 Some((1.5, Material::Brick, rgb(0.52, 0.28, 0.22))),
             )
         },
