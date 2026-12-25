@@ -621,6 +621,8 @@ impl EditorApp {
     /// The Roads tab: the kinds of road to draw and the next one's options.
     pub(super) fn road_pane(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
+            let right = ui.max_rect().right();
+            ui.data_mut(|data| data.insert_temp(egui::Id::new(PANEL_RIGHT), right));
             let playing = self.playing();
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
@@ -1049,7 +1051,6 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 ),
             );
             condition_choice(ui, options);
-            ui.end_row();
             row(
                 ui,
                 tr("Wear"),
@@ -1352,8 +1353,13 @@ fn real_size(ui: &mut egui::Ui, units: f64) {
 fn condition_choice(ui: &mut egui::Ui, options: &mut RoadOptions) {
     use axcenity_procedural::wear_decals::Condition;
     let now = Condition::of(options.wear);
-    ui.horizontal_wrapped(|ui| {
-        for (condition, name, tip) in [
+    let mut picked = now;
+    // A click on the condition it's in still sets its Wear and Tire wear,
+    // after either was changed by hand.
+    let clicked = choices_cell(
+        ui,
+        &mut picked,
+        &[
             (
                 Condition::New,
                 tr("New"),
@@ -1374,17 +1380,12 @@ fn condition_choice(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 tr("Deteriorated"),
                 tr("Left to crumble: crazed, potholed and cold-patched."),
             ),
-        ] {
-            if ui
-                .selectable_label(now == condition, name)
-                .tip(tip)
-                .clicked()
-            {
-                options.wear = condition.wear();
-                options.tire_wear = condition.tire_wear();
-            }
-        }
-    });
+        ],
+    );
+    if clicked {
+        options.wear = picked.wear();
+        options.tire_wear = picked.tire_wear();
+    }
 }
 
 /// The rows for what lies beside a road's sidewalk: its planting strip,
@@ -1635,7 +1636,7 @@ fn bike_options(
     ];
     // Beside its name when the three fit there, else on one row of their
     // own under it.
-    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+    let room = panel_right(ui) - ui.cursor().left();
     if choices_width(ui, &choices) <= room {
         wrapped_in_cell(ui, |ui| {
             balanced_choices(ui, &mut options.bike_lanes, &choices)
@@ -1644,7 +1645,7 @@ fn bike_options(
     } else {
         ui.end_row();
         full_width_row(ui, |ui| {
-            balanced_choices(ui, &mut options.bike_lanes, &choices)
+            balanced_choices(ui, &mut options.bike_lanes, &choices);
         });
         ui.end_row();
     }
@@ -2473,20 +2474,25 @@ fn balanced_choices<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],
-) {
+) -> bool {
     let room = ui
         .available_width()
-        .min(ui.clip_rect().right() - ui.cursor().left() - 2.0);
+        .min(panel_right(ui) - ui.cursor().left());
     let per = choices_per_row(ui, choices, room);
+    let mut clicked = false;
     ui.vertical(|ui| {
         for row in choices.chunks(per) {
             ui.horizontal(|ui| {
                 for (choice, name, tip) in row {
-                    ui.selectable_value(value, *choice, *name).tip(*tip);
+                    clicked |= ui
+                        .selectable_value(value, *choice, *name)
+                        .tip(*tip)
+                        .clicked();
                 }
             });
         }
     });
+    clicked
 }
 
 /// How many of `choices` go on each of `balanced_choices`' even rows in
@@ -2513,17 +2519,34 @@ fn choices_cell<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],
-) {
-    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+) -> bool {
+    let room = panel_right(ui) - ui.cursor().left();
     let rows = choices.len().div_ceil(choices_per_row(ui, choices, room));
+    let mut clicked = false;
     if rows <= 2 {
-        wrapped_in_cell(ui, |ui| balanced_choices(ui, value, choices));
+        clicked = wrapped_in_cell(ui, |ui| balanced_choices(ui, value, choices));
     } else {
         ui.end_row();
-        full_width_row(ui, |ui| balanced_choices(ui, value, choices));
+        full_width_row(ui, |ui| clicked = balanced_choices(ui, value, choices));
     }
     ui.end_row();
+    clicked
 }
+
+/// Where the panel's room ends on the right, for rows in a grid cell
+/// (a cell's own width is last frame's widest in its column, so it
+/// can't be trusted). `road_pane` notes it each frame; the clip
+/// rectangle is the fallback, though it takes in the panel's margin.
+fn panel_right(ui: &egui::Ui) -> f32 {
+    let noted = ui.data(|data| data.get_temp::<f32>(egui::Id::new(PANEL_RIGHT)));
+    noted
+        .unwrap_or_else(|| ui.clip_rect().right())
+        .min(ui.clip_rect().right())
+        - 2.0
+}
+
+/// Where `road_pane` notes its room's right edge.
+const PANEL_RIGHT: &str = "roads panel right";
 
 /// A grid row spanning both columns, from the label column's left to the
 /// panel's edge, without widening the label column (its room is taken
@@ -2534,10 +2557,7 @@ fn full_width_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         .data(|data| data.get_temp::<f32>(id))
         .unwrap_or(ui.spacing().interact_size.y);
     let top_left = ui.cursor().left_top();
-    let rect = Rect::from_min_max(
-        top_left,
-        egui::pos2(ui.clip_rect().right() - 2.0, top_left.y + tall),
-    );
+    let rect = Rect::from_min_max(top_left, egui::pos2(panel_right(ui), top_left.y + tall));
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt(id)
@@ -2557,7 +2577,7 @@ fn wrapped_in_cell<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
     // To the panel's visible edge: a cell's own width is last frame's
     // widest in its column, so it can't be trusted. As tall as it was
     // last frame, so the grid makes its row room for every line.
-    let room = (ui.clip_rect().right() - ui.cursor().left() - 2.0).max(80.0);
+    let room = (panel_right(ui) - ui.cursor().left()).max(80.0);
     let id = ui.next_auto_id().with("wrapped cell");
     let tall = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
     let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
