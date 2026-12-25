@@ -22,6 +22,14 @@ FirstPersonController.FootPlacement: boolean
 
 If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
 
+#### BodyLean
+
+```luau
+FirstPersonController.BodyLean: number
+```
+
+0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.
+
 #### Movement
 
 ```luau

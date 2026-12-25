@@ -387,6 +387,9 @@ struct Running {
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
     look: crate::look_around::Run,
+    /// The skeleton's spine for `BodyLean` (found again for a new model).
+    lean_bones: Option<crate::lean::LeanBones>,
+    lean: crate::lean::Run,
     face: Option<FaceRun>,
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
@@ -1061,6 +1064,8 @@ impl Animators {
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
+            running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
+            running.lean = crate::lean::Run::default();
             was_in = running.machine.take().map(RunningMachine::where_it_is);
         }
         if !changed.is_empty() {
@@ -1347,6 +1352,13 @@ impl Animators {
             // just turned off still has its feet to bring back.
             let controller = parts.animator.and_then(|_| feet::wanted(world, owner));
             let wants_feet = controller.is_some_and(|(on, _)| on);
+            // A controller's BodyLean leans the body as it moves.
+            let lean_amount = parts
+                .animator
+                .and_then(|_| crate::lean::wanted(world, owner))
+                .unwrap_or(0.0);
+            let wants_lean =
+                running.lean_bones.is_some() && (lean_amount > 0.0 || running.lean.busy());
             // An Animator with nothing to play still leads the parts
             // inside its MeshPart: it's posed at rest, so they're placed
             // on it (a character standing still wears its clothes).
@@ -1369,6 +1381,7 @@ impl Animators {
                 || wants_feet
                 || running.feet.busy()
                 || wants_look
+                || wants_lean
                 || face.is_some()
                 || support.is_some()
             {
@@ -1397,7 +1410,8 @@ impl Animators {
                     && support.is_none()
                     && !wants_feet
                     && !running.feet.busy()
-                    && !wants_look;
+                    && !wants_look
+                    && !wants_lean;
                 if only_clips {
                     running.ik.clear();
                     jobs.push(PoseJob {
@@ -1450,9 +1464,24 @@ impl Animators {
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
+                        running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
                     } else {
+                        // The lean first, so the feet are planted under it.
+                        if let (true, Some(bones)) = (wants_lean, &running.lean_bones) {
+                            crate::lean::lean(
+                                world,
+                                owner,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.lean,
+                                lean_amount,
+                                wants_feet && running.legs.is_some(),
+                                game_dt,
+                            );
+                        }
                         if let (Some(probe), Some((on, holder))) = (self.ground, controller) {
                             match &running.legs {
                                 Some(legs) => feet::plant(

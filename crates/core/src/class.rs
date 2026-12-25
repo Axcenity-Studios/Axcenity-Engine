@@ -6888,6 +6888,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // On, a skinned character plants its feet on slopes and stairs and
         // lowers its hips to match, on each device.
         ("FootPlacement", Value::Bool(false)),
+        // 0 to 1: how much a skinned character's body leans the way it
+        // moves (into turns, forward setting off, back pulling up, into a
+        // climb); 0 doesn't lean.
+        ("BodyLean", Value::Number(0.0)),
         // "Walk", "Run" or "Crouch". Any other name is a custom mode that
         // scripts move; "" clears it back to the built-in mode it replaced.
         ("Movement", Value::String("Walk".to_owned())),
