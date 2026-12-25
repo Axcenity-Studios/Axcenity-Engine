@@ -52,6 +52,7 @@ mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
+mod chimneys;
 mod stairs;
 mod structure;
 mod styles;
@@ -89,6 +90,7 @@ pub use roofs::{
 };
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
+pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
@@ -470,6 +472,8 @@ pub struct Plan {
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
     pub skylights: Vec<Skylight>,
+    /// Its PlanChimneys.
+    pub chimneys: Vec<Chimney>,
     pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
@@ -618,6 +622,7 @@ impl Plan {
         let mut columns = Vec::new();
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
+        let mut chimneys = Vec::new();
         let mut porches = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
@@ -804,6 +809,20 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
                 }),
+                ClassName::PlanChimney => chimneys.push(Chimney {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    width: number(item, "Width", 2.6).clamp(0.5, 40.0),
+                    depth: number(item, "Depth", 1.8).clamp(0.5, 40.0),
+                    extra_height: number(item, "ExtraHeight", 0.0).clamp(0.0, 100.0),
+                    material: material(item, "Material", Material::Brick),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.55, 0.3, 0.22)),
+                    corbel: !matches!(item.property("Corbel"), Some(Value::Bool(false))),
+                    pots: number(item, "Pots", 2.0).round().clamp(0.0, 4.0) as usize,
+                    cap: matches!(item.property("Cap"), Some(Value::Bool(true))),
+                    model: path(item, "Model"),
+                }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -917,6 +936,7 @@ impl Plan {
             columns,
             beams,
             skylights,
+            chimneys,
             porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),

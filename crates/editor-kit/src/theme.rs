@@ -2497,6 +2497,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanColumn => icons::CYLINDER,
         ClassName::PlanBeam => icons::ROWS,
         ClassName::PlanSkylight => icons::SUN,
+        ClassName::PlanChimney => icons::FACTORY,
         ClassName::PlanGutter => icons::DROP_HALF_BOTTOM,
         ClassName::PlanDownspout => icons::DROP,
         ClassName::PlanPorch => icons::HOUSE_SIMPLE,
@@ -2665,6 +2666,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanColumn
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
+        | ClassName::PlanChimney
         | ClassName::PlanGutter
         | ClassName::PlanDownspout
         | ClassName::PlanPorch

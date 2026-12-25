@@ -656,6 +656,11 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a chimney at `Point` on the plan, standing
+    /// against the outside of the nearest wall when the point is outside
+    /// the building, or up through the roof when it's inside. Made again
+    /// whenever the plan changes and never saved.
+    PlanChimney,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -940,6 +945,7 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanChimney,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1139,6 +1145,7 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanChimney => "PlanChimney",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -4449,6 +4456,34 @@ impl ClassName {
                 // Its curb's colour (a dark metal frame).
                 ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
+            ClassName::PlanChimney => vec![
+                // Its middle, seen from above, on the plan: outside the
+                // building it stands against the nearest wall; inside, it
+                // comes up through the roof.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Units across its face (along the wall) and out from the
+                // wall (front to back): about 0.9 m by 0.6 m.
+                ("Width", Value::Number(2.6)),
+                ("Depth", Value::Number(1.8)),
+                // Units its top stands above the least it may (3 ft over
+                // where it comes through the roof, 2 ft over any roof within
+                // 10 ft).
+                ("ExtraHeight", Value::Number(0.0)),
+                ("Material", Value::Material(Material::Brick)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.55, 0.3, 0.22))),
+                // Courses stepping out under its crown.
+                ("Corbel", Value::Bool(true)),
+                // Clay chimney pots standing on its crown (0 to 4); with
+                // none its flue tile shows.
+                ("Pots", Value::Number(2.0)),
+                // A metal rain cap over each flue.
+                ("Cap", Value::Bool(false)),
+                // A model drawn as the part above the roof instead (its
+                // flashing still made). "" for none.
+                ("Model", Value::String(String::new())),
+            ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
                 // reaches out from that wall's face on the side away from
@@ -5940,6 +5975,7 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch

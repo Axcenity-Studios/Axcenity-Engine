@@ -82,6 +82,8 @@ mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
+mod floor_plan_chimney_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
@@ -542,6 +544,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanPorch
     )
 }
@@ -736,6 +739,11 @@ fn make_plan_item(
                 &plan,
                 layout,
                 plan.skylights.iter().find(|s| s.id == item)?,
+            ),
+            ClassName::PlanChimney => floor_plan::chimney_blocks(
+                &plan,
+                layout,
+                plan.chimneys.iter().find(|c| c.id == item)?,
             ),
             _ => return None,
         };
