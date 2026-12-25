@@ -308,6 +308,21 @@ const FRONT_LIGHT_BRIGHTNESS: f32 = 2.4;
 /// front light: enough to shape the head from above and light the body,
 /// not so much that one side of the face is in shade.
 const FRONT_LIGHT_SUN: f32 = 0.5;
+/// The eyes' catchlight beside the front light ([`catchlight`]): how high
+/// over level it stands, seen from the face, and how far round to the
+/// front light's side, in degrees. Seen from ahead its reflection sits in
+/// the top of the iris, a little to the front light's side, where a
+/// portrait's catchlight is.
+const CATCHLIGHT_UP: f32 = 35.0;
+const CATCHLIGHT_ROUND: f32 = 10.0;
+/// Its radius, in units, at the front light's distance: 0.07 radians
+/// across from the face, a round reflection about a third as wide as the
+/// softbox's square was.
+const CATCHLIGHT_RADIUS: f32 = 0.385;
+/// How bright it is: its reflection about as bright as the softbox's was
+/// (the highlight's peak keeps (alpha / widened alpha)² of a lamp's, see
+/// `area_spread` in lighting.wgsl). It lights nothing else.
+const CATCHLIGHT_BRIGHTNESS: f32 = 0.22;
 
 /// The soft front light of the Studio and Neutral stages: a softbox ahead
 /// of the face, 15 degrees up and 30 round to the side away from the sun
@@ -316,19 +331,14 @@ const FRONT_LIGHT_SUN: f32 = 0.5;
 /// read as one dark disc and the face was dim, its sun side outweighing
 /// the other (the faces work, 2026-12-24). A first, weaker version (1.2
 /// at 9 units, 25 degrees up, the exposure lowered to 0.88) only softened
-/// the shade. The character capture's `studio-front` light is the same
-/// (`player` `character_capture.rs`).
+/// the shade. Its reflection keeps out of the eyes, where the big square
+/// read as a white patch over the iris (Paul, 2026-12-24); [`catchlight`]
+/// gives them a small round one. The character capture's `studio-front`
+/// light is the same (`player` `character_capture.rs`).
 pub fn front_light(sun: Vec3) -> axcenity_render::Light {
-    let face = Vec3::new(0.0, HEIGHT * 0.92, 0.0);
-    // The character faces -Z; round toward the side the sun isn't on.
-    let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
-    let (round, up) = (
-        (side * FRONT_LIGHT_ROUND).to_radians(),
-        FRONT_LIGHT_UP.to_radians(),
-    );
-    let out = Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos());
+    let out = toward(sun, FRONT_LIGHT_ROUND, FRONT_LIGHT_UP);
     axcenity_render::Light {
-        position: face + out * FRONT_LIGHT_DISTANCE,
+        position: face() + out * FRONT_LIGHT_DISTANCE,
         color: [1.0, 0.98, 0.95],
         brightness: FRONT_LIGHT_BRIGHTNESS,
         range: FRONT_LIGHT_DISTANCE * 3.0,
@@ -341,7 +351,40 @@ pub fn front_light(sun: Vec3) -> axcenity_render::Light {
         }),
         radius: 0.0,
         point_shadows: None,
+        highlights: axcenity_render::Highlights::NotOnMirrors,
     }
+}
+
+/// The eyes' catchlight beside [`front_light`]: a small round lamp a little
+/// above it and nearer ahead, seen only in the eyes (and other mirror-like
+/// surfaces), so the light on the face is the front light's alone.
+pub fn catchlight(sun: Vec3) -> axcenity_render::Light {
+    let out = toward(sun, CATCHLIGHT_ROUND, CATCHLIGHT_UP);
+    axcenity_render::Light {
+        position: face() + out * FRONT_LIGHT_DISTANCE,
+        color: [1.0, 0.98, 0.95],
+        brightness: CATCHLIGHT_BRIGHTNESS,
+        range: FRONT_LIGHT_DISTANCE * 3.0,
+        cone: None,
+        rect: None,
+        radius: CATCHLIGHT_RADIUS,
+        point_shadows: None,
+        highlights: axcenity_render::Highlights::MirrorsOnly,
+    }
+}
+
+/// Where the stage's lights aim: the face.
+fn face() -> Vec3 {
+    Vec3::new(0.0, HEIGHT * 0.92, 0.0)
+}
+
+/// The way from the face to a light `round` degrees round to the side the
+/// sun (`sun`, toward it) isn't on and `up` degrees over level. The
+/// character faces -Z.
+fn toward(sun: Vec3, round: f32, up: f32) -> Vec3 {
+    let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
+    let (round, up) = ((side * round).to_radians(), up.to_radians());
+    Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos())
 }
 
 /// Whether `lighting` has the front light: the Studio and Neutral stages
@@ -350,12 +393,13 @@ fn has_front_light(lighting: Lighting) -> bool {
     matches!(lighting, Lighting::Studio | Lighting::Neutral)
 }
 
-/// Adds the stage's own lights to `list`: the front light under the
-/// Studio and Neutral lighting ([`front_light`]), with the sun at
-/// `FRONT_LIGHT_SUN` of its strength.
+/// Adds the stage's own lights to `list`: the front light and the eyes'
+/// catchlight under the Studio and Neutral lighting ([`front_light`],
+/// [`catchlight`]), with the sun at `FRONT_LIGHT_SUN` of its strength.
 pub(super) fn stage_lights(list: &mut axcenity_render::DrawList, lighting: Lighting) {
     if has_front_light(lighting) {
         list.lights.push(front_light(list.sun.direction));
+        list.lights.push(catchlight(list.sun.direction));
         list.sun.intensity *= FRONT_LIGHT_SUN;
     }
 }
@@ -390,9 +434,31 @@ mod tests {
             assert!(out.x * sun.x < 0.0, "away from the sun's side");
             let rect = light.rect.expect("a softbox");
             assert!(rect.direction.normalize().dot(-out) > 0.999);
+            assert_eq!(light.highlights, axcenity_render::Highlights::NotOnMirrors);
         }
         assert!(has_front_light(Lighting::Studio) && has_front_light(Lighting::Neutral));
         assert!(!has_front_light(Lighting::Sunset) && !has_front_light(Lighting::Daylight));
+    }
+
+    /// The catchlight stands above the front light and nearer ahead, on its
+    /// side, small and round, and lights only mirror-like surfaces.
+    #[test]
+    fn the_catchlight_is_small_above_the_front_light_and_only_in_the_eyes() {
+        for sun in [Vec3::new(0.5, 0.8, -0.3), Vec3::new(-0.5, 0.8, -0.3)] {
+            let sun = sun.normalize();
+            let (front, catch) = (front_light(sun), catchlight(sun));
+            let out = (catch.position - face()).normalize();
+            let front_out = (front.position - face()).normalize();
+            assert!((out.y.asin().to_degrees() - CATCHLIGHT_UP).abs() < 0.1);
+            assert!(
+                out.y > front_out.y && out.x.abs() < front_out.x.abs(),
+                "above it and nearer straight ahead"
+            );
+            assert!(out.x * front_out.x > 0.0, "on the front light's side");
+            assert!(catch.rect.is_none() && catch.radius > 0.0);
+            assert!(catch.radius < FRONT_LIGHT_SIZE * 0.2);
+            assert_eq!(catch.highlights, axcenity_render::Highlights::MirrorsOnly);
+        }
     }
 
     /// Under the Studio lighting the front light is the face's key: it is
@@ -410,7 +476,7 @@ mod tests {
         };
         let mut studio = empty();
         stage_lights(&mut studio, Lighting::Studio);
-        assert_eq!(studio.lights.len(), 1);
+        assert_eq!(studio.lights.len(), 2);
         assert_eq!(studio.sun.intensity, 3.0 * FRONT_LIGHT_SUN);
         let mut outdoors = empty();
         stage_lights(&mut outdoors, Lighting::Daylight);

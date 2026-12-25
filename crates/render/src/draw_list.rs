@@ -2242,6 +2242,43 @@ pub struct Light {
     /// the camera do, as the graphics settings allow. A spot light's
     /// shadows are its cone's.
     pub point_shadows: Option<PointShadows>,
+    /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
+    /// real lamp, unless a studio splits a face's light from the eyes'
+    /// catchlight.
+    pub highlights: Highlights,
+}
+
+/// Which surfaces show a lamp's highlight. A portrait's big softbox lights
+/// the face well but shows in each eye as a big square; a photographer
+/// gives the eyes a small round catchlight of their own. So the softbox can
+/// keep out of mirror-like surfaces, and a small lamp can light nothing but
+/// a highlight on them. Mirror-like is roughness below about 0.2
+/// (`MIRROR_ROUGHNESS` in lighting.wgsl): an eye (0.08), polished stone or
+/// glass, not skin, cloth or hair (0.45 and up). Only surfaces see the
+/// difference: fog, bounced light and the path tracer take the lamp as it
+/// is, or not at all for [`Highlights::MirrorsOnly`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Highlights {
+    /// On every surface, as a real lamp's.
+    #[default]
+    Everywhere,
+    /// Not on mirror-like surfaces: it lights them as it did, without its
+    /// reflection, and shines on rougher ones as before.
+    NotOnMirrors,
+    /// Only its reflection in mirror-like surfaces, and no other light: a
+    /// catchlight.
+    MirrorsOnly,
+}
+
+impl Highlights {
+    /// How lighting.wgsl reads it (`Light.shadow.w`).
+    pub(crate) fn code(self) -> f32 {
+        match self {
+            Highlights::Everywhere => 0.0,
+            Highlights::NotOnMirrors => 1.0,
+            Highlights::MirrorsOnly => 2.0,
+        }
+    }
 }
 
 /// The rectangle a rect light shines from, like a window or a softbox.

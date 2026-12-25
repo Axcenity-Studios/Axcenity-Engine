@@ -581,7 +581,12 @@ pub(super) fn plan_lights(
             && let Some(map) = spot_map
             && let Some((shadow, texel)) = spot_shadow(light, map.size)
         {
-            raw.shadow = [planned.spot_shadows.len() as f32, texel, raw.shadow[2], 0.0];
+            raw.shadow = [
+                planned.spot_shadows.len() as f32,
+                texel,
+                raw.shadow[2],
+                raw.shadow[3],
+            ];
             planned.spot_shadows.push(shadow);
         } else if planned.point_shadows.len() < point_lights
             && let Some(map) = point_map
@@ -591,7 +596,7 @@ pub(super) fn plan_lights(
                 planned.point_shadows.len() as f32,
                 texel,
                 raw.shadow[2],
-                0.0,
+                raw.shadow[3],
             ];
             planned.point_shadows.push(shadow);
         }
@@ -697,7 +702,7 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         position_range: light.position.extend(light.range).to_array(),
         radiance_cone: radiance.extend(cone_edge).to_array(),
         direction_inner: direction.extend(cone_inner).to_array(),
-        shadow: [-1.0, 0.0, 0.0, 0.0],
+        shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
     }
 }
