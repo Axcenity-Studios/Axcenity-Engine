@@ -2180,13 +2180,21 @@ fn weather_blown(world_position: vec3<f32>, n: vec3<f32>, share: f32) -> f32 {
 // be for the first of them.
 const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
-// Puddles thin out from the first distance (units from the camera) and are
-// gone by the second: far off each is smaller than a pixel, and one that
-// mirrors the sky beside one that doesn't only glitters. Gone before the
-// far weather field fades out (its edge is at least 176 units off, and it
-// fades over its last 24), so the hollows it knows never hand over to
-// noise patches in a line: until 2026-12-24 they were gone by 260 units.
-const PUDDLE_REACH: vec2<f32> = vec2<f32>(80.0, 150.0);
+// Far off a puddle is smaller than a pixel, and one that mirrors the sky
+// beside one that doesn't only glitters. So from the first distance (units
+// from the camera) to the second their edges blur, by up to `PUDDLE_BLUR`
+// of what decides them (`weather_puddle_blur`), and their finest ragged
+// noise fades: past that the ground holds as much water on average, in a
+// blur, not a glitter. They thin out only as the film's shine does
+// (`WET_SHEEN_REACH`), hundreds of units off. Until 2026-12-25 they faded
+// out from 80 to 150 units, an edge round the camera that moved with it:
+// from high up or zoomed out the water stopped in a ring (Paul: "at
+// certain angles it can be noticed if the camera is zoomed out").
+const PUDDLE_REACH: vec2<f32> = vec2<f32>(40.0, 220.0);
+const PUDDLE_BLUR: f32 = 0.12;
+// How blurred the puddles are here, from 0 to 1 (`PUDDLE_REACH`): set by
+// `weather_wet` before it asks where they lie.
+var<private> weather_puddle_blur: f32 = 0.0;
 // Raindrops ring the water where they land. Rings are drawn out to the
 // first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
@@ -2205,7 +2213,9 @@ fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
         return 0.0;
     }
     let lows = 0.65 * cloud_noise2(place * 0.09) + 0.35 * cloud_noise2(place * 0.31 + 17.0);
-    return 1.0 - smoothstep(level - 0.05, level, lows);
+    // (Blurred about the same middle, so as much is under water.)
+    let edge = 0.025 + PUDDLE_BLUR * weather_puddle_blur;
+    return 1.0 - smoothstep(level - 0.025 - edge, level - 0.025 + edge, lows);
 }
 
 // How much of a puddle lies at `place` on the ground at `wetness`, where
@@ -2223,13 +2233,15 @@ fn puddle_in(place: vec2<f32>, wetness: f32, hollow: f32) -> f32 {
         return 0.0;
     }
     let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, rising);
-    return smoothstep(needed - 0.012, needed + 0.012, puddle_depth(place, hollow));
+    let edge = 0.012 + 0.5 * PUDDLE_BLUR * weather_puddle_blur;
+    return smoothstep(needed - edge, needed + edge, puddle_depth(place, hollow));
 }
 // A hollow's depth with ragged edges: noise a few units and a fraction of
 // one across, up to 0.05 units.
 fn puddle_depth(place: vec2<f32>, hollow: f32) -> f32 {
+    // (The finest octave fades as they blur: past a pixel it only glitters.)
     return hollow + 0.07 * (cloud_noise2(place * 1.7 + 5.0) - 0.5)
-        + 0.03 * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
+        + 0.03 * (1.0 - weather_puddle_blur) * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
 }
 
 // Two numbers from 0 to 1 for a cell, the same each time.
@@ -2548,7 +2560,13 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
 // ground around is that much higher on average), where water gathers
 // first: x the far field's (below 0 outside it or with none), y how much
 // it counts against `puddle_at`'s noise patches (fading toward the far
-// field's edge, past which the puddles are gone: `PUDDLE_REACH`).
+// field's edge over its last `HOLLOW_HANDOVER` cells, past which
+// `puddle_at`'s noise patches take over, by then blurred: `PUDDLE_REACH`).
+// The two never agree where a puddle lies, and they cover the ground
+// differently (a flat yard has few hollows), so the handover is long: over
+// the far field's last 12 cells, as snow fades, the change from one to the
+// other would show from high up as a square a little under 200 units round
+// the camera.
 //
 // Only the far field's: its cells are anchored to the world, so a spot
 // has the same hollow wherever the camera stands. Until 2026-12-24 the
@@ -2562,6 +2580,7 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
 // little to one side by noise a few units across (`HOLLOW_WARP`), so a
 // puddle's edge isn't drawn along its 2-unit cells.
 const HOLLOW_WARP: f32 = 0.9;
+const HOLLOW_HANDOVER: f32 = 48.0;
 fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     if frame.weather.w <= 0.5 {
         return vec2<f32>(-1.0, 0.0);
@@ -2576,7 +2595,7 @@ fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     }
     return vec2<f32>(weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
         weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11))),
-        c.fade);
+        smoothstep(0.0, HOLLOW_HANDOVER, c.edge));
 }
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
@@ -2618,6 +2637,8 @@ struct WeatherFarCorners {
     c11: vec4<f32>,
     f: vec2<f32>,
     fade: f32,
+    // How many cells in from the far field's edge it lies (0 outside).
+    edge: f32,
 }
 fn weather_far_corners(world_position: vec3<f32>) -> WeatherFarCorners {
     return weather_far_corners_known(world_position, frame.weather.w > 0.5);
@@ -2647,6 +2668,7 @@ fn weather_far_corners_known(world_position: vec3<f32>, wanted: bool) -> Weather
     out.c11 = weather_far_cell(x0 + 1, z0 + 1, size, first);
     out.f = fract(grid);
     out.fade = clamp(edge / WEATHER_FAR_FADE, 0.0, 1.0);
+    out.edge = edge;
     return out;
 }
 
@@ -3614,7 +3636,8 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
         return vec3<f32>(wet, 0.0, 0.0);
     }
     let away = distance(frame.camera_position.xyz, world_position);
-    let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
+    weather_puddle_blur = smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
+    let near = 1.0 - smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away);
     // On the ground, water stands in the hollows the far field knows
     // (`weather_hollows`, the same at every distance); elsewhere, and past
     // it, in noise patches.
@@ -3667,14 +3690,16 @@ fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32
     let stretch = 0.7 * cloud_noise2(place / LOWS_POOLED.x + 61.0)
         + 0.3 * cloud_noise2(place / (0.4 * LOWS_POOLED.x) + 23.0);
     let pooled = mix(LOWS_POOLED.y, 1.35, smoothstep(0.3, 0.7, stretch));
-    let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0) + 0.4 * cloud_noise2(place * 2.6 + 71.0) - 0.5;
+    let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0)
+        + 0.4 * mix(cloud_noise2(place * 2.6 + 71.0), 0.5, weather_puddle_blur) - 0.5;
     let low = max(lows * pooled + 2.0 * LOWS_RAGGED * ragged * smoothstep(0.0, 0.15, lows), 0.0);
     let film = level * rising * LOWS_FILM.z * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
     let needed = mix(LOWS_STANDING.x, LOWS_STANDING.y, smoothstep(PUDDLE_START, 1.0, wetness));
     let depth = puddle_depth(place, LOWS_DEEPEST * low);
     let wet_enough = smoothstep(PUDDLE_START, 0.5, wetness);
+    let feather = LOWS_FEATHER + 0.5 * PUDDLE_BLUR * weather_puddle_blur;
     let standing = smoothstep(0.93, 0.995, up) * wet_enough
-        * smoothstep(needed - LOWS_FEATHER, needed + LOWS_FEATHER, depth);
+        * smoothstep(needed - feather, needed + feather, depth);
     // (Only round a low spot: never over the crown, whatever its noise.)
     let shore = level * wet_enough * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low)
         * smoothstep(needed - LOWS_FEATHER - LOWS_SHORE, needed - LOWS_FEATHER, depth);
@@ -3735,6 +3760,34 @@ const WET_MUD_SHARE: f32 = 0.45;
 const MURKY_WATER: vec3<f32> = vec3<f32>(0.05, 0.042, 0.03);
 const MURKY_SHARE: f32 = 0.55;
 const PUDDLE_ROUGHEST: f32 = 0.2;
+// How smooth a puddle's calmest water is, and where it thins out at its
+// edge, how rough it gets, up to `PUDDLE_SHALLOW`, over the shallowest
+// `PUDDLE_SHALLOW_SHARE` of it. Until 2026-12-25 a puddle was as smooth as
+// `WET_ROUGHNESS` edge to edge, and only the scene pass knew its rough
+// patches, so screen-space and traced reflections stood in it as in a
+// mirror (Paul: "super reflective like a mirror ... might need to be
+// toned down a bit"); now they blur with them, and the wind ripples it
+// (`puddle_ripple`). A rougher calm (0.13) spread a sun high overhead into
+// a white glare over the whole puddle.
+const PUDDLE_STILLEST: f32 = 0.08;
+const PUDDLE_SHALLOW: f32 = 0.32;
+const PUDDLE_SHALLOW_SHARE: f32 = 0.6;
+
+// How rough the water standing on a surface of `roughness` is at `place`,
+// where `pooled` (0 to 1) of it is under water: a puddle is no pane of
+// glass. On the ground breaths of wind and silt roughen it in patches up
+// to `PUDDLE_ROUGHEST`, and anywhere it's rougher where it thins out at
+// its edge. The prepass marks the same, so screen-space and traced
+// reflections blur with it.
+fn puddle_roughness(place: vec2<f32>, roughness: f32, ground: bool, pooled: f32) -> f32 {
+    var still = min(roughness, PUDDLE_STILLEST);
+    if ground {
+        still = mix(PUDDLE_STILLEST, PUDDLE_ROUGHEST,
+            smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
+    }
+    return mix(max(still, min(roughness, PUDDLE_SHALLOW)), still,
+        smoothstep(0.0, PUDDLE_SHALLOW_SHARE, pooled));
+}
 const PUDDLE_DEBRIS: f32 = 0.74;
 const PUDDLE_DEBRIS_ROUGHNESS: f32 = 0.8;
 // How deep a hollow in the ground is (units) where gathered water is
@@ -3764,21 +3817,55 @@ fn ground_film(roughness: f32, away: f32) -> f32 {
     return mix(film, roughness, smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away));
 }
 
-// How falling rain tips the water on a surface at `world_position` facing
-// `up`, `wet` and `pooled` as `weather_wet` gives them (x and z, the
-// tangent of the slope). Nothing while no rain falls, on slopes or far away.
+// How falling rain and the wind tip the water on a surface at
+// `world_position` facing `up`, `wet` and `pooled` as `weather_wet` gives
+// them (x and z, the tangent of the slope). Nothing on slopes; the rain's
+// rings only while it falls and near (`DIMPLE_REACH`), the wind's ripple
+// on standing water (`puddle_ripple`) whatever the weather.
 fn weather_dimples(world_position: vec3<f32>, up: f32, wet: f32, pooled: f32) -> vec2<f32> {
-    let rain = frame.precipitation.x;
-    if rain <= 0.0 || wet <= 0.0 || up < 0.6 {
+    if wet <= 0.0 || up < 0.6 {
         return vec2<f32>(0.0);
     }
     let away = distance(frame.camera_position.xyz, world_position);
-    if away >= DIMPLE_REACH.y {
+    let level = smoothstep(0.6, 0.9, up) * wet;
+    let ripple = puddle_ripple(world_position.xz, away) * level * pooled;
+    let rain = frame.precipitation.x;
+    if rain <= 0.0 || away >= DIMPLE_REACH.y {
+        return ripple;
+    }
+    let shown = level * mix(DIMPLE_FILM, 1.0, pooled)
+        * (1.0 - smoothstep(DIMPLE_REACH.x, DIMPLE_REACH.y, away));
+    return ripple + rain_dimples(world_position.xz, rain) * shown;
+}
+
+// The wind on standing water: ripples a unit or so across drifting with
+// it, tipping the water by up to about `PUDDLE_RIPPLE` (the tangent of the
+// slope) in a wind of `PUDDLE_RIPPLE_WIND` units a second or more (the
+// Workspace's `GlobalWind`, `Frame::clock.yzw`), less in a lighter one,
+// so what a puddle reflects wavers instead of standing in it as in a
+// mirror. They fade out between `PUDDLE_RIPPLE_REACH` units from the
+// camera, where they'd be a pixel or two and only shimmer; past that the
+// puddle's roughness stands for them. Until 2026-12-25 a puddle was still
+// in any wind. With no wind it still is.
+const PUDDLE_RIPPLE: f32 = 0.03;
+const PUDDLE_RIPPLE_WIND: f32 = 6.0;
+const PUDDLE_RIPPLE_REACH: vec2<f32> = vec2<f32>(25.0, 70.0);
+fn puddle_ripple(place: vec2<f32>, away: f32) -> vec2<f32> {
+    let wind = frame.clock.yzw.xz;
+    let shown = (1.0 - smoothstep(PUDDLE_RIPPLE_REACH.x, PUDDLE_RIPPLE_REACH.y, away))
+        * smoothstep(0.0, PUDDLE_RIPPLE_WIND, length(wind));
+    if shown <= 0.0 {
         return vec2<f32>(0.0);
     }
-    let shown = smoothstep(0.6, 0.9, up) * wet * mix(DIMPLE_FILM, 1.0, pooled)
-        * (1.0 - smoothstep(DIMPLE_REACH.x, DIMPLE_REACH.y, away));
-    return rain_dimples(world_position.xz, rain) * shown;
+    let time = frame.clock.x;
+    let a = place * 1.4 - wind * (0.07 * time);
+    let b = place * 3.3 - vec2<f32>(wind.x - 0.4 * wind.y, wind.y + 0.4 * wind.x) * (0.12 * time);
+    let nudge = 0.15;
+    let here = cloud_noise2(a) + 0.5 * cloud_noise2(b);
+    let east = cloud_noise2(a + vec2<f32>(nudge, 0.0)) + 0.5 * cloud_noise2(b + vec2<f32>(nudge, 0.0));
+    let north = cloud_noise2(a + vec2<f32>(0.0, nudge)) + 0.5 * cloud_noise2(b + vec2<f32>(0.0, nudge));
+    // The noise's slope over `nudge` of its own units, about 1 at most.
+    return vec2<f32>(east - here, north - here) / nudge * PUDDLE_RIPPLE * shown;
 }
 
 // What the depth and normal prepass keeps of a weathered surface, for ray
@@ -3824,7 +3911,7 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
         film = ground_film(roughness, away);
     }
     film = gathered_roughness(roughness, film, water.z);
-    let soaked = mix(film, min(roughness, WET_ROUGHNESS), water.y);
+    let soaked = mix(film, puddle_roughness(world_position.xz, roughness, ground, water.y), water.y);
     out.roughness = mix(mix(roughness, soaked, water.x), max(roughness, SNOW_ROUGHNESS), snow);
     let tilt = weather_dimples(world_position, up, water.x, water.y) * (1.0 - snow);
     out.normal = normalize(geometric + vec3<f32>(tilt.x, 0.0, tilt.y));
@@ -4156,19 +4243,19 @@ fn weathered_lying(
     }
     // Gathered water in the low spots, then puddles.
     film = gathered_roughness(roughness, film, water.z);
-    var still = min(roughness, WET_ROUGHNESS);
+    var still = puddle_roughness(place, roughness, ground, pooled);
     var debris = 0.0;
     if ground && (pooled > 0.0 || water.z > 0.0) {
         // The ground round the water is churned to mud, and the water in a
         // puddle is murky with it: darker and browner than the ground.
         out.base_color = mix(out.base_color, WET_MUD, water.z * WET_MUD_SHARE * (1.0 - pooled));
         out.base_color = mix(out.base_color, MURKY_WATER, pooled * MURKY_SHARE);
-        // A puddle is no pane of glass: breaths of wind and silt roughen
-        // it in patches, and bits of leaf and grass float on it.
-        still = mix(WET_ROUGHNESS, PUDDLE_ROUGHEST,
-            smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
+        // Bits of leaf and grass float on a puddle.
         let bits = 0.7 * cloud_noise2(place * 3.1 + 13.0) + 0.3 * cloud_noise2(place * 12.0 + 3.0);
-        debris = smoothstep(PUDDLE_DEBRIS, PUDDLE_DEBRIS + 0.06, bits) * pooled;
+        // (Fading as the puddles blur far off, where bits smaller than a
+        // pixel only glitter.)
+        debris = smoothstep(PUDDLE_DEBRIS, PUDDLE_DEBRIS + 0.06, bits) * pooled
+            * (1.0 - weather_puddle_blur);
         out.base_color = mix(out.base_color,
             WINTER_LITTER * (0.6 + 0.8 * cloud_noise2(place * 12.0 + 8.0)), debris);
     }
