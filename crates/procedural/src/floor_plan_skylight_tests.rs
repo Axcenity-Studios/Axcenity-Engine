@@ -135,3 +135,4 @@ fn a_skylight_cuts_its_hole_in_the_slope_and_sits_in_it_with_a_curb_and_glass() 
         assert!((roof_volume(&world, roof) - whole).abs() < 1e-2);
     }
 }
+
