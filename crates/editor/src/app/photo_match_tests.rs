@@ -71,3 +71,61 @@ fn applying_a_match_puts_one_camera_where_the_photo_was_taken_and_looks_through_
     assert!(cameras_named(&app, CAMERA_NAME).is_empty());
     assert_eq!(app.history.undo_label().map(str::to_owned), before);
 }
+
+#[test]
+fn the_dot_can_mark_any_point_of_the_model_such_as_the_selections_corner() {
+    let mut app = EditorApp::new(Some(&copy_of_example("touched", "photo-match-dot")));
+    let lines = crate::photo_match::Lines::starting(1.5, 4.6);
+    app.photo_match.lines = lines;
+    let at_origin = crate::photo_match::solve(&lines).unwrap();
+    app.photo_match.origin_at = Vec3::new(10.0, 2.0, -5.0);
+    let placed = app.placed_match().unwrap();
+    assert!(
+        placed
+            .position
+            .distance(at_origin.position + Vec3::new(10.0, 2.0, -5.0))
+            < 1e-4
+    );
+    assert!(
+        (placed.position.y - 6.6).abs() < 1e-4,
+        "the height is above the dot"
+    );
+    assert_eq!(placed.forward, at_origin.forward);
+
+    // Nothing selected: no corner. A part selected: its box's bottom
+    // corner nearest the view.
+    app.select_many(Vec::new());
+    assert_eq!(app.selection_base_corner(), None);
+    let part = app
+        .world
+        .descendants(app.world.workspace())
+        .into_iter()
+        .find(|&id| {
+            app.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Part)
+        })
+        .expect("the sample has a part");
+    app.select_many(vec![part]);
+    let corner = app.selection_base_corner().expect("a corner");
+    let eye = app.viewport.render_camera().position;
+    let edges: Vec<(Vec3, Vec3)> = axcenity_scene::part_box_edges(&app.world, part)
+        .into_iter()
+        .flatten()
+        .collect();
+    let low = edges
+        .iter()
+        .fold(Vec3::splat(f32::INFINITY), |l, (a, b)| l.min(*a).min(*b));
+    let high = edges
+        .iter()
+        .fold(Vec3::splat(f32::NEG_INFINITY), |h, (a, b)| {
+            h.max(*a).max(*b)
+        });
+    assert!((corner.y - low.y).abs() < 1e-4, "at the bottom");
+    for x in [low.x, high.x] {
+        for z in [low.z, high.z] {
+            let other = Vec3::new(x, low.y, z);
+            assert!(corner.distance(eye) <= other.distance(eye) + 1e-4);
+        }
+    }
+}

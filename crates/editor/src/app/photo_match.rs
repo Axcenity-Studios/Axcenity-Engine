@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use axcenity_core::units::METRES_PER_UNIT;
 use axcenity_editor_kit::{lengths, number_math, numeric};
 use axcenity_locale::{tr, tr_args};
-use axcenity_render::glam::Vec2;
+use axcenity_render::glam::{Vec2, Vec3};
 
 use super::*;
 use crate::history::{self, Move, Place};
@@ -45,12 +45,14 @@ struct Photo {
 pub(super) struct PhotoMatch {
     open: bool,
     photo: Option<Photo>,
-    lines: Lines,
+    pub(super) lines: Lines,
     /// How much of the photo shows over the scene, 0 to 1.
     opacity: f32,
     /// The photo's drawn over the Scene View (while the window is open or
     /// the view looks through the match's Camera).
     show: bool,
+    /// The point of the model the yellow dot marks.
+    pub(super) origin_at: Vec3,
     /// The Camera the last Apply put the match in.
     camera: Option<InstanceId>,
 }
@@ -63,6 +65,7 @@ impl Default for PhotoMatch {
             lines: Lines::starting(1.5, EYE_HEIGHT),
             opacity: 0.5,
             show: true,
+            origin_at: Vec3::ZERO,
             camera: None,
         }
     }
@@ -95,6 +98,26 @@ pub(crate) fn photo_rect(rect: egui::Rect, aspect: f32) -> egui::Rect {
         rect.center(),
         egui::vec2(rect.height() * aspect, rect.height()),
     )
+}
+
+/// A length box over `value` (units) in the unit lengths are shown in,
+/// kept above `low`.
+fn length_box(ui: &mut egui::Ui, value: &mut f32, low: f64) -> bool {
+    let current = f64::from(*value);
+    let mut edited = current;
+    let drag = egui::DragValue::new(&mut edited)
+        .range(low..=100_000.0)
+        .speed(0.05)
+        .max_decimals(2)
+        .suffix(lengths::box_suffix());
+    let (response, typed) = number_math::add_length(ui, drag, current);
+    if let Some(change) = typed {
+        edited = change.apply(current).max(low);
+    }
+    if edited != current {
+        *value = edited as f32;
+    }
+    response.changed() || typed.is_some()
 }
 
 fn to_screen(photo: egui::Rect, point: Vec2) -> egui::Pos2 {
@@ -156,19 +179,66 @@ impl EditorApp {
         })
     }
 
+    /// The bottom corner of the selection's box nearest the Scene View's
+    /// camera: where a building's corner usually is.
+    pub(super) fn selection_base_corner(&self) -> Option<Vec3> {
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        for root in self.selection_roots() {
+            for part in std::iter::once(root).chain(self.world.descendants(root)) {
+                for (a, b) in axcenity_scene::part_box_edges(&self.world, part)
+                    .into_iter()
+                    .flatten()
+                {
+                    low = low.min(a).min(b);
+                    high = high.max(a).max(b);
+                }
+            }
+        }
+        if !low.is_finite() || !high.is_finite() {
+            return None;
+        }
+        let eye = self.viewport.render_camera().position;
+        [
+            Vec3::new(low.x, low.y, low.z),
+            Vec3::new(high.x, low.y, low.z),
+            Vec3::new(low.x, low.y, high.z),
+            Vec3::new(high.x, low.y, high.z),
+        ]
+        .into_iter()
+        .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
+    }
+
+    /// The match for the lines as drawn, placed at the point the dot marks.
+    pub(super) fn placed_match(&self) -> Result<Match, crate::photo_match::Problem> {
+        let origin = self.photo_match.origin_at;
+        solve(&self.photo_match.lines).map(|found| Match {
+            position: found.position + origin,
+            ..found
+        })
+    }
+
     /// The Match Photo window, while it's open.
     pub(super) fn photo_match_window(&mut self, ctx: &egui::Context) {
         if !self.photo_match.open {
             return;
         }
         let palette = theme::palette(ctx);
-        let solved = solve(&self.photo_match.lines);
+        let solved = self.placed_match();
+        let corner = self.selection_base_corner();
+        let matched = self.match_camera().is_some();
+        let looking = matched && self.looking_through() == self.photo_match.camera;
         let mut open = true;
         let mut choose = false;
-        let mut apply = None;
+        let mut apply = false;
+        let mut turned = false;
         let state = &mut self.photo_match;
+        // By the screen's right edge, over the side panels: the photo and
+        // its lines fill the Scene View.
+        let at = ctx.content_rect().right_top() + egui::vec2(-16.0, 72.0);
         widgets::tool_window(icons::CAMERA, tr("Match Photo"))
             .fit(340.0)
+            .placed(egui::Align2::RIGHT_TOP, at)
             .show(ctx, &mut open, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     match &state.photo {
@@ -204,18 +274,30 @@ impl EditorApp {
                     .spacing([8.0, 6.0])
                     .show(ui, |ui| {
                         ui.label(tr("Camera height"))
-                            .on_hover_text(tr("How high the camera was above the origin when the photo was taken: about 1.6 m for a photo taken standing."));
-                        let current = f64::from(state.lines.height);
-                        let mut value = current;
-                        let drag = egui::DragValue::new(&mut value)
-                            .range(0.01..=10_000.0)
-                            .speed(0.05)
-                            .suffix(lengths::box_suffix());
-                        let (_, typed) = number_math::add_length(ui, drag, current);
-                        if let Some(change) = typed {
-                            value = change.apply(current).max(0.01);
+                            .on_hover_text(tr("How high the camera was above the yellow dot when the photo was taken: about 1.6 m for a photo taken standing."));
+                        length_box(ui, &mut state.lines.height, 0.01);
+                        ui.end_row();
+
+                        ui.label(tr("Dot at"))
+                            .on_hover_text(tr("The point of the model the yellow dot marks on the photo, such as a building's corner at the ground."));
+                        ui.horizontal(|ui| {
+                            let origin = &mut state.origin_at;
+                            for value in [&mut origin.x, &mut origin.y, &mut origin.z] {
+                                length_box(ui, value, -100_000.0);
+                            }
+                        });
+                        ui.end_row();
+
+                        ui.label("");
+                        if ui
+                            .add_enabled(corner.is_some(), egui::Button::new(tr("Selection's Corner")))
+                            .on_hover_text(tr("Put the dot's point at the bottom corner of the selection nearest the view."))
+                            .on_disabled_hover_text(tr("Select the building first."))
+                            .clicked()
+                            && let Some(corner) = corner
+                        {
+                            state.origin_at = corner;
                         }
-                        state.lines.height = value as f32;
                         ui.end_row();
 
                         ui.label(tr("Photo"));
@@ -238,6 +320,7 @@ impl EditorApp {
                         .clicked()
                     {
                         state.lines.turn = (state.lines.turn + 1) % 4;
+                        turned = true;
                     }
                     if ui
                         .button(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, tr("Reset Lines")))
@@ -254,6 +337,14 @@ impl EditorApp {
                             "Field of view {degrees}°",
                             &[("degrees", &format!("{:.1}", found.field_of_view))],
                         ));
+                        if looking {
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    "If the model faces the wrong way, press Turn Axes until it matches.",
+                                ))
+                                .color(palette.text_weak),
+                            );
+                        }
                         if found.roll.abs() > ROLL_NOTE {
                             ui.label(
                                 egui::RichText::new(tr(
@@ -279,13 +370,16 @@ impl EditorApp {
                     ))
                     .clicked()
                 {
-                    apply = solved.ok();
+                    apply = true;
                 }
             });
         if choose {
             self.choose_match_photo(ctx);
         }
-        if let Some(found) = apply {
+        // Turning while looking through the match shows the turn at once.
+        if (apply || (turned && looking))
+            && let Ok(found) = self.placed_match()
+        {
             self.apply_photo_match(found);
         }
         if !open {
@@ -371,7 +465,7 @@ impl EditorApp {
         let Some(photo) = state
             .photo
             .as_ref()
-            .filter(|_| state.show && (state.open || through))
+            .filter(|_| state.open || (through && state.show))
         else {
             return;
         };
@@ -382,13 +476,15 @@ impl EditorApp {
                 egui::Id::new("photo match"),
             ))
             .with_clip_rect(rect);
-        let tint = egui::Color32::from_white_alpha((state.opacity.clamp(0.0, 1.0) * 255.0) as u8);
-        painter.image(
-            photo.texture.id(),
-            place,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
+        if state.show {
+            let alpha = (state.opacity.clamp(0.0, 1.0) * 255.0) as u8;
+            painter.image(
+                photo.texture.id(),
+                place,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::from_white_alpha(alpha),
+            );
+        }
         if !state.open {
             return;
         }
