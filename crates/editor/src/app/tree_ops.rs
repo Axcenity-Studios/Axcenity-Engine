@@ -76,6 +76,7 @@ impl EditorApp {
             Action::Prefab(action) => self.prefab_action(action),
             Action::KeepPlayChanges(_) => {}
             Action::SetLocked(id, on) => self.set_locked(id, on),
+            Action::SetFeatureOn(id, on) => self.set_feature_on(id, on),
             Action::ReportBug(id) => self.report_bug_about(id),
             Action::GroupAsMesh(_) => self.solid_action(super::solid::SolidAction::GroupAsMesh),
             Action::UngroupMesh(_) => self.solid_action(super::solid::SolidAction::UngroupMesh),
@@ -122,6 +123,35 @@ impl EditorApp {
             many => format!("{verb} {} objects", many.len()),
         };
         self.change_many(Field::Property("Locked"), label, edits);
+        self.history.seal();
+    }
+    /// Turns the sketch feature `id` (with the rest of the selection's, if
+    /// it's in one) on or off, as one undo step.
+    pub(super) fn set_feature_on(&mut self, id: InstanceId, on: bool) {
+        let ids = if self.selection.contains(&id) {
+            self.selection.clone()
+        } else {
+            vec![id]
+        };
+        let edits: Vec<(InstanceId, Vec<Edit>)> = ids
+            .into_iter()
+            .filter(|&id| {
+                self.world.get(id).is_some_and(|instance| {
+                    axcenity_procedural::sketch::is_feature(instance.class())
+                })
+            })
+            .map(|id| (id, vec![Edit::Property("Enabled", Value::Bool(on))]))
+            .collect();
+        let verb = if on { "Turn on" } else { "Turn off" };
+        let label = match edits.as_slice() {
+            [] => return,
+            [(only, _)] => {
+                let name = self.world.get(*only).map_or("", |i| i.name());
+                format!("{verb} {name}")
+            }
+            many => format!("{verb} {} features", many.len()),
+        };
+        self.change_many(Field::Property("Enabled"), label, edits);
         self.history.seal();
     }
     /// Where a new part goes: the camera's focus point, on the move grid
@@ -951,7 +981,7 @@ impl EditorApp {
         let Some(name) = self.editable_name(id, "delete") else {
             return;
         };
-        if self.delete_keeping_sketches(id, &name) {
+        if self.delete_keeping_sketches(id, &name) || self.delete_rejoining_poles(id, &name) {
             return;
         }
         if self.place(id, None, format!("Delete {name}")) {

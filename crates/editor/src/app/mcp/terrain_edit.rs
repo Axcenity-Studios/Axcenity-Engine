@@ -457,6 +457,7 @@ fn stroke(
                     spacing: 0.0,
                     erase: erase.then_some(ScatterErase::Palette),
                     seed: 1,
+                    keep_out: None,
                 }),
                 what,
             )

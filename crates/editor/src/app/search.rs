@@ -311,6 +311,10 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
         Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
+        Command::Anchor => icons::ANCHOR,
+        Command::AddParticles(_) | Command::ParticleBurst => {
+            theme::class_icon(ClassName::ParticleEmitter)
+        }
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -466,6 +470,17 @@ fn command_description(command: &Command) -> String {
             "Drop the selected parts with physics: they fall and settle without Play, then \
              Apply keeps where they landed or Discard puts them back.",
         ),
+        Command::Anchor => tr_key(
+            "Anchor the selected parts so they stay where they are, or let them go when they \
+             are all anchored already: unanchored parts fall and collide.",
+        ),
+        Command::AddParticles(_) => tr_key(
+            "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
+             Properties.",
+        ),
+        Command::ParticleBurst => {
+            tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
+        }
         Command::PaintSurfaces => tr_key(
             "Paint other materials onto the selected parts with a brush, blended over their own \
              look. Its layers and settings are in Properties.",
@@ -500,6 +515,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::MatchPhoto => tr_key(
+            "Line up the Scene View with a photo of the site: draw its edges over it and a Camera is put where the photo was taken.",
+        ),
         Command::ExportModel => tr_key(
             "Write the selection, a building or the whole world as a .glb or .obj file for other programs, at its real size, with its materials and textures.",
         ),
@@ -508,6 +526,9 @@ fn command_description(command: &Command) -> String {
         ),
         Command::PrintFloorPlan => tr_key(
             "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
+        ),
+        Command::ExportPanorama => tr_key(
+            "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.",
         ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
@@ -679,11 +700,17 @@ fn command_description(command: &Command) -> String {
         Command::KeepDimensions => tr_key(
             "Keep the Measure tool's path as dimension lines that stay in the scene, each labeled with its length.",
         ),
+        Command::Phases => tr_key(
+            "Renovation phases: mark the selection Existing, Demolish or New, and show the building as it is, what comes down, or as it will be.",
+        ),
         Command::InsertReviewKit => tr_key(
             "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
         ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
+        ),
+        Command::CheckOverlaps => tr_key(
+            "List the parts that go into each other, in the selection or, with nothing selected, the whole Workspace, deepest first. Click a pair to pick and look at both.",
         ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
@@ -703,6 +730,13 @@ fn command_description(command: &Command) -> String {
         }
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::InsertStreetPiece(piece) => {
+            return axcenity_procedural::street_kit::KIT
+                .iter()
+                .find(|p| p.name == *piece)
+                .map(|p| tr(p.about).to_owned())
+                .unwrap_or_default();
+        }
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
         Command::InsertWearDecal(decal) => return tr(decal.description()).to_owned(),
         Command::NewWearDecalLook => tr_key(
@@ -752,9 +786,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
-        Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
         Tool::Lighting => tr_key("Click parts to add or change the light in them."),
-        Tool::Emission => tr_key("Click parts to make them glow."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
     let text = tr(text);

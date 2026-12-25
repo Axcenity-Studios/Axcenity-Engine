@@ -52,7 +52,7 @@ const CROWN_MARK: u128 = (1 << 127) | 2;
 /// Where `collider`, found for `state`, stands if it's a plant's crown (a
 /// MeshPart's model with leaves, or a Terrain's plant marked
 /// [`LEAVES_MARK`]): the middle of the bottom of its box.
-fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
+pub(crate) fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
     let plant = match &state.shape {
         Form::Mesh(Some(model), _) => model.has_leaves(),
         Form::Terrain(_) => [LEAVES_MARK, TRUNK_MARK, CROWN_MARK].contains(&collider.user_data),
@@ -90,7 +90,7 @@ pub struct QueryParams {
 }
 
 /// [`QueryParams`] made ready to test parts against.
-struct Filter<'a> {
+pub(crate) struct Filter<'a> {
     world: &'a World,
     params: &'a QueryParams,
     listed: HashSet<InstanceId>,
@@ -98,7 +98,7 @@ struct Filter<'a> {
 }
 
 impl<'a> Filter<'a> {
-    fn new(world: &'a World, params: &'a QueryParams) -> Self {
+    pub(crate) fn new(world: &'a World, params: &'a QueryParams) -> Self {
         Self {
             world,
             params,
@@ -145,7 +145,7 @@ impl<'a> Filter<'a> {
 /// wide. Parts wholly outside it are passed by before their colliders are
 /// built, which is most of what a query would otherwise cost.
 #[derive(Clone, Copy)]
-struct Reach {
+pub(crate) struct Reach {
     from: Vec3,
     to: Vec3,
     radius: f32,
@@ -153,7 +153,7 @@ struct Reach {
 
 impl Reach {
     /// A ray from `origin` along `direction`, its length how far it reaches.
-    fn ray(origin: Vec3, direction: Vec3) -> Self {
+    pub(crate) fn ray(origin: Vec3, direction: Vec3) -> Self {
         Self {
             from: origin,
             to: origin + direction,
@@ -308,7 +308,7 @@ pub type PastPose = (Vector3, Vector3);
 
 /// [`candidates`], with each part `rewound` gives a pose tested there
 /// instead of where it is now (lag compensation, Phase 81).
-fn candidates_at(
+pub(crate) fn candidates_at(
     world: &World,
     assets: &Assets,
     filter: &Filter,
@@ -1144,7 +1144,7 @@ fn pose_of(cframe: CFrame) -> Pose {
     Pose::from_parts(to_vec3(cframe.position), rotation)
 }
 
-fn finite(v: Vector3) -> bool {
+pub(crate) fn finite(v: Vector3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 

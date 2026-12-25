@@ -257,7 +257,10 @@ pub(crate) fn draw(
     let labels: Vec<(InstanceId, egui::Rect)> = sheet
         .rooms
         .iter()
-        .map(|room| (room.id, label_rect(&painter, at(room.at), room)))
+        .map(|room| {
+            let spot = fitted(&painter, &view, room, room.at);
+            (room.id, label_rect(&painter, at(spot), room))
+        })
         .collect();
     let label_at = |pos: egui::Pos2| {
         labels
@@ -290,12 +293,12 @@ pub(crate) fn draw(
         Some(if centre.distance(middle) < MIDDLE_SNAP {
             room.middle
         } else {
-            view.plan(centre)
+            fitted(&painter, &view, room, view.plan(centre))
         })
     });
     let label_spot = |room: &super::plan_sheet::RoomLabel| match (dragging, dragged_to) {
         (Some((id, _)), Some(to)) if id == room.id => to,
-        _ => room.at,
+        _ => fitted(&painter, &view, room, room.at),
     };
     let marked = |id: InstanceId| selected.contains(&id);
     let ink = colors.text_strong;
@@ -404,6 +407,14 @@ pub(crate) fn draw(
                     &[a, b],
                     egui::Stroke::new(1.0, color),
                     6.0,
+                    4.0,
+                ));
+            }
+            Ink::Roof => {
+                painter.extend(egui::Shape::dashed_line(
+                    &[a, b],
+                    egui::Stroke::new(1.0, weak),
+                    8.0,
                     4.0,
                 ));
             }
@@ -639,6 +650,48 @@ fn label_rect(
     egui::Rect::from_center_size(centre, egui::vec2(width.max(24.0) + 8.0, 30.0))
 }
 
+/// Where `room`'s label is drawn when asked for at `spot`: there if its
+/// box is wholly inside the room, or if the room is too small for it even
+/// at its middle (it then stands out on a plate, a line back to the
+/// room); otherwise pulled in towards the middle until it's inside, so a
+/// label that fits is never drawn over a wall.
+fn fitted(
+    painter: &egui::Painter,
+    view: &View,
+    room: &super::plan_sheet::RoomLabel,
+    spot: Vec2,
+) -> Vec2 {
+    let fits = |p: Vec2| {
+        let r = label_rect(painter, view.screen(p), room).expand(2.0);
+        [
+            r.left_top(),
+            r.center_top(),
+            r.right_top(),
+            r.right_center(),
+            r.right_bottom(),
+            r.center_bottom(),
+            r.left_bottom(),
+            r.left_center(),
+        ]
+        .into_iter()
+        .all(|corner| super::plan_sheet::inside(&room.outline, view.plan(corner)))
+    };
+    if fits(spot) || !fits(room.middle) {
+        return spot;
+    }
+    // The furthest towards `spot` it still fits.
+    let (mut fit, mut miss) = (0.0, 1.0);
+    for _ in 0..12 {
+        let t = (fit + miss) / 2.0;
+        if fits(room.middle.lerp(spot, t)) {
+            fit = t;
+        } else {
+            miss = t;
+        }
+    }
+    room.middle.lerp(spot, fit)
+}
+
 /// Where the line from `from` to the middle of `rect` crosses its edge.
 fn towards_edge(rect: egui::Rect, from: egui::Pos2) -> egui::Pos2 {
     let centre = rect.center();
@@ -777,7 +830,16 @@ fn scale_bar(painter: &egui::Painter, rect: egui::Rect, scale: f32, color: egui:
     painter.text(
         end + egui::vec2(4.0, 0.0),
         egui::Align2::LEFT_CENTER,
-        axcenity_core::units::format_length(f64::from(nice * per), unit),
+        {
+            let length = axcenity_core::units::format_length(f64::from(nice * per), unit);
+            // The world's own units have no mark of their own: name them,
+            // as the rooms' areas do.
+            if unit == LengthUnit::Units {
+                format!("{length} units")
+            } else {
+                length
+            }
+        },
         egui::FontId::proportional(theme::type_scale::MICRO),
         color,
     );

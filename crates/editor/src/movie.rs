@@ -167,6 +167,11 @@ pub struct MovieSettings {
     pub letterbox: bool,
     /// Whether the game's own ScreenGuis are drawn.
     pub game_ui: bool,
+    /// Drawn as the Scene view's Sketch: clay and pen lines, like an
+    /// architect's drawing, in place of the lit picture.
+    pub sketch: bool,
+    /// The sketch's paper: the Scene view's when the window opens.
+    pub paper: crate::viewport::paper::Paper,
     pub format: Format,
     /// The file to write, or for a PNG sequence the folder.
     pub output: PathBuf,
@@ -193,6 +198,8 @@ impl Default for MovieSettings {
             warm_up: DEFAULT_WARM_UP,
             letterbox: true,
             game_ui: true,
+            sketch: false,
+            paper: Default::default(),
             format: Format::Png,
             output: PathBuf::new(),
             anti_aliasing: None,

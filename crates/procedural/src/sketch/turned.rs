@@ -12,13 +12,17 @@ use glam::{DVec2, DVec3, Quat, Vec3};
 use super::sweep::{body_model, body_part, look_settings};
 use super::{Outcome, feed, feed_sketch, frame, item, number, sketch_of, to_world};
 
-/// `sketch`'s outermost shapes (those inside no other), biggest first.
-fn outer_shapes(world: &World, sketch: InstanceId) -> Vec<Vec<DVec2>> {
-    let outlines: Vec<Vec<DVec2>> = super::outlines(world, sketch)
-        .into_iter()
-        .map(|(_, o)| o)
-        .filter(|o| o.len() >= 3)
-        .collect();
+/// `sketch`'s outermost shapes (those inside no other) that `feature` is
+/// made from (all of them for none), biggest first.
+fn outer_shapes(world: &World, sketch: InstanceId, feature: Option<InstanceId>) -> Vec<Vec<DVec2>> {
+    let outlines: Vec<Vec<DVec2>> = match feature {
+        Some(feature) => super::feature_outlines(world, sketch, feature),
+        None => super::outlines(world, sketch),
+    }
+    .into_iter()
+    .map(|(_, o)| o)
+    .filter(|o| o.len() >= 3)
+    .collect();
     let mut outer: Vec<Vec<DVec2>> = outlines
         .iter()
         .enumerate()
@@ -66,7 +70,7 @@ pub(crate) fn turned_inputs(world: &World, id: InstanceId, hasher: &mut DefaultH
 pub fn revolve_model(world: &World, revolve: InstanceId) -> Result<Model, String> {
     let instance = world.get(revolve).ok_or("it's gone")?;
     let sketch = sketch_of(world, revolve).ok_or("it isn't in a Sketch")?;
-    let shapes = outer_shapes(world, sketch);
+    let shapes = outer_shapes(world, sketch, Some(revolve));
     if shapes.is_empty() {
         return Err("it has no closed shape to revolve".to_owned());
     }
@@ -100,7 +104,7 @@ pub fn loft_model(world: &World, loft: InstanceId) -> Result<Model, String> {
         return Err("it goes to its own sketch".to_owned());
     }
     let section = |of: InstanceId| -> Option<Vec<DVec3>> {
-        let shape = outer_shapes(world, of).into_iter().next()?;
+        let shape = outer_shapes(world, of, None).into_iter().next()?;
         Some(
             shape
                 .into_iter()
@@ -122,7 +126,7 @@ pub fn loft_model(world: &World, loft: InstanceId) -> Result<Model, String> {
 
 /// A Revolve's or Loft's solid: a MeshPart named Body.
 pub(crate) fn make_turned(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
-    let Some(instance) = world.get(id) else {
+    let Some(instance) = world.get(id).filter(|i| super::is_on(i)) else {
         return (Vec::new(), Vec::new(), None);
     };
     let (name, class) = (instance.name().to_owned(), instance.class());

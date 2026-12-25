@@ -248,3 +248,72 @@ fn room_trims_and_paint_follow_its_finish() {
     assert_eq!(room.crown, 0.0);
     assert!(near(q.plans[0].trims().0, room.baseboard, 1e-9));
 }
+
+#[test]
+fn the_takeoff_adds_up_each_renovation_phase() {
+    use axcenity_core::renovation::{ATTRIBUTE, Phase};
+    let mut world = World::new();
+    let plan = box_room(&mut world);
+    make(&mut world);
+    let mark = |world: &mut World, id, phase: &str| {
+        let value = Some(Value::String(phase.to_owned()));
+        world.set_attribute(id, ATTRIBUTE, value).unwrap();
+    };
+    let plain = Quantities::of(&world, world.workspace());
+    assert!(!plain.has_phases());
+    assert!(!export::csv(&plain, LengthUnit::Metres).contains("By renovation phase"));
+
+    // The door's wall comes down, the door with it (it's its own
+    // PlanOpening: marked too), and a new part goes up.
+    let walls: Vec<_> = world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::PlanWall)
+        .collect();
+    let door = world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::PlanOpening)
+        .unwrap();
+    mark(&mut world, walls[0], "Demolish");
+    mark(&mut world, door, "Demolish");
+    let part = world.create(ClassName::Part).unwrap();
+    world
+        .set_property(part, "Size", Value::Vector3(Vector3::new(2.0, 2.0, 2.0)))
+        .unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    mark(&mut world, part, "New");
+    make(&mut world);
+
+    let q = Quantities::of(&world, world.workspace());
+    assert!(q.has_phases());
+    let totals = q.phase_totals();
+    let phases: Vec<Phase> = totals.iter().map(|t| t.phase).collect();
+    assert_eq!(phases, [Phase::Existing, Phase::Demolish, Phase::New]);
+    let (existing, demolish, new) = (&totals[0], &totals[1], &totals[2]);
+    assert_eq!((existing.walls, demolish.walls, new.walls), (3, 1, 0));
+    assert!(near(demolish.wall_length, 20.0, 1e-4), "{demolish:?}");
+    assert_eq!((existing.doors, demolish.doors), (0, 1));
+    assert_eq!(existing.windows, 1);
+    assert!(near(existing.floor_area, 171.0, 1e-3), "the room stays");
+    assert_eq!((new.parts, existing.parts), (1, 0));
+    assert!(near(new.part_volume, 8.0, 1e-6));
+
+    let csv = export::csv(&q, LengthUnit::Metres);
+    assert!(
+        csv.contains("\r\nBy renovation phase\r\nPhase,Walls,"),
+        "{csv}"
+    );
+    assert!(csv.contains("\r\nDemolish,1,"), "{csv}");
+    assert!(csv.contains("Class,Material,Phase,Count"), "{csv}");
+    let json = export::json_value(&q, LengthUnit::Metres);
+    assert_eq!(json["plans"][0]["walls"][0]["phase"], "Demolish");
+    assert_eq!(json["parts"][0]["phase"], "New");
+    assert_eq!(json["phaseTotals"][1]["doors"], 1);
+}

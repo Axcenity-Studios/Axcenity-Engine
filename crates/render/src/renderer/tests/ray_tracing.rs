@@ -2629,6 +2629,7 @@ mod global_illumination {
                     grid_cell: [1.0, 1.0],
                     on_mesh: false,
                     aging: Vec::new(),
+                    shore: None,
                 }),
                 weights: [
                     std::sync::Arc::new(Weights(u64::from(weights[0]) + 900, weights)),

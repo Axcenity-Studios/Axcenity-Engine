@@ -248,8 +248,97 @@ fn taiga_swamp_and_dunes_files() {
         for file in crate::terrain_studio::ground_texture_files(textures) {
             assert!(folder.join(&file).is_file(), "{file}");
         }
+        // The dunes' sand brings its wind ripples, square to the generated
+        // dunes; the forest floor and the mud none.
+        let ground_layer = app
+            .world
+            .get(terrain)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .find(|&child| {
+                app.world.get(child).is_some_and(|layer| {
+                    layer.class() == ClassName::TerrainLayer && layer.name() == ground
+                })
+            })
+            .unwrap();
+        let ripples = app
+            .world
+            .get(ground_layer)
+            .unwrap()
+            .property("RippleStrength")
+            .and_then(Value::as_number);
+        if preset.name == DESERT_DUNES.name {
+            assert_eq!(ripples, Some(0.5));
+            assert_eq!(
+                app.world
+                    .get(ground_layer)
+                    .unwrap()
+                    .property("RippleDirection"),
+                Some(&Value::Number(crate::terrain_studio::DUNE_WIND))
+            );
+        } else {
+            assert_eq!(ripples, Some(0.0), "{}", preset.name);
+        }
+        // The taiga and the swamp lay moss in patches through their ground.
+        let patch = app
+            .world
+            .get(biome)
+            .unwrap()
+            .property("PatchLayer")
+            .cloned();
+        if let Some(patches) = preset.patches {
+            assert_eq!(
+                patch,
+                Some(Value::String("Forest Moss".into())),
+                "{}",
+                preset.name
+            );
+            assert_eq!(
+                app.world.get(biome).unwrap().property("PatchAmount"),
+                Some(&Value::Number(patches.amount))
+            );
+            for file in crate::terrain_studio::ground_texture_files("forest_moss") {
+                assert!(folder.join(&file).is_file(), "{file}");
+            }
+        } else {
+            assert_eq!(patch, Some(Value::String(String::new())), "{}", preset.name);
+        }
+        if preset.name == TAIGA_FOREST.name {
+            // The taiga's pines are its own variant, grown with darker,
+            // greyer bark than the Pine species'.
+            let text =
+                std::fs::read_to_string(folder.join("assets/trees/TaigaPine.axtree")).unwrap();
+            let taiga = axcenity_procedural::tree::TreeRecipe::from_json(&text).unwrap();
+            let pine = axcenity_procedural::tree::TreeRecipe::preset(
+                axcenity_procedural::tree::Preset::Pine,
+            );
+            let [r, g, b] = taiga.bark.color;
+            let [pr, pg, pb] = pine.bark.color;
+            assert!(r < pr * 0.6 && g < pg && b <= pb, "{:?}", taiga.bark.color);
+            assert_eq!(taiga.trunk.length, pine.trunk.length, "otherwise a pine");
+        }
         std::fs::remove_dir_all(parent).unwrap();
     }
+}
+
+#[test]
+fn the_swamp_mud_is_wet_round_its_pools_and_other_ground_stays_dry() {
+    use crate::terrain_studio::biomes::{DESERT_DUNES, SWAMP};
+    let property = |preset: &crate::terrain_studio::biomes::BiomePreset, name: &str| {
+        let ground = preset.ground.unwrap().properties(16.0);
+        ground
+            .into_iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    };
+    assert_eq!(property(&SWAMP, "ShoreWetness"), Some(Value::Number(1.5)));
+    assert!(matches!(
+        property(&SWAMP, "SubmergedColor"),
+        Some(Value::Color3(_))
+    ));
+    assert_eq!(property(&DESERT_DUNES, "ShoreWetness"), None);
 }
 
 /// Writes a project with one biome over its whole terrain (the Deciduous
@@ -429,5 +518,51 @@ fn forest_fog_start() {
         .unwrap();
     app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
     assert_eq!(fog_start(&app).1, Some(Value::Number(5.0)));
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn a_swamp_hazes_the_air_only_where_it_was_clear() {
+    crate::app::tests::with_big_stack(swamp_haze);
+}
+
+fn swamp_haze() {
+    use crate::terrain_studio::biomes::{SWAMP, SWAMP_HAZE, TAIGA_FOREST};
+    let atmosphere_of = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        lighting
+            .children()
+            .iter()
+            .copied()
+            .find(|&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .expect("a new project's Atmosphere")
+    };
+    let haze = |app: &EditorApp| {
+        app.world
+            .get(atmosphere_of(app))
+            .unwrap()
+            .property("Haze")
+            .cloned()
+    };
+    let (mut app, parent, _) = app_with_terrain("swamp-haze");
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    // A forest leaves the haze as it is.
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(SWAMP_HAZE)));
+    app.undo();
+    assert_eq!(
+        haze(&app),
+        Some(Value::Number(0.0)),
+        "undo clears the air again"
+    );
+    // A haze set by hand is kept.
+    let atmosphere = atmosphere_of(&app);
+    app.world
+        .set_property(atmosphere, "Haze", Value::Number(0.3))
+        .unwrap();
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(0.3)));
     std::fs::remove_dir_all(parent).unwrap();
 }

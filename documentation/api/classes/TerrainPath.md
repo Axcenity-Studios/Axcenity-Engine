@@ -126,6 +126,22 @@ TerrainPath.SurfaceMaterialVariant: string
 
 A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
 
+#### Roundabout
+
+```luau
+TerrainPath.Roundabout: boolean
+```
+
+Whether it's the ring of a roundabout: every road meeting it gives way at a dashed line, even a bigger one, and paints that line even without a centre line. Off by default (on for a road drawn with the Roundabout mode of the Draw Road tool).
+
+#### Manholes
+
+```luau
+TerrainPath.Manholes: boolean
+```
+
+Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
+
 #### CenterLine
 
 ```luau
@@ -190,6 +206,22 @@ TerrainPath.Crosswalks: boolean
 
 Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 
+#### JunctionControl
+
+```luau
+TerrainPath.JunctionControl: any
+```
+
+What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.
+
+#### StreetName
+
+```luau
+TerrainPath.StreetName: string
+```
+
+Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).
+
 #### Verge
 
 ```luau
@@ -212,7 +244,7 @@ What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the grou
 TerrainPath.TreeGrateSpacing: number
 ```
 
-Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.
 
 #### TreeGrateShape
 
@@ -222,6 +254,22 @@ TerrainPath.TreeGrateShape: any
 
 The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
 
+#### StreetTree
+
+```luau
+TerrainPath.StreetTree: any
+```
+
+The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.
+
+#### StripBenches
+
+```luau
+TerrainPath.StripBenches: boolean
+```
+
+Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.
+
 #### CurbRamps
 
 ```luau
@@ -230,13 +278,37 @@ TerrainPath.CurbRamps: boolean
 
 Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 
+#### BoardwalkRailing
+
+```luau
+TerrainPath.BoardwalkRailing: any
+```
+
+What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.
+
+#### RailingPostSpacing
+
+```luau
+TerrainPath.RailingPostSpacing: number
+```
+
+Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.
+
+#### PlankGap
+
+```luau
+TerrainPath.PlankGap: number
+```
+
+Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
+
 #### BikeLanes
 
 ```luau
 TerrainPath.BikeLanes: any
 ```
 
-Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol and an arrow just past where it starts and every 50 m. The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
+Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 
 #### BikeLaneGreen
 
@@ -246,6 +318,22 @@ TerrainPath.BikeLaneGreen: boolean
 
 Whether the bike lanes are painted green. Off by default.
 
+#### BikeLaneJunctions
+
+```luau
+TerrainPath.BikeLaneJunctions: boolean
+```
+
+Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
+
+#### BikeLaneSeparator
+
+```luau
+TerrainPath.BikeLaneSeparator: any
+```
+
+What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+
 #### Wear
 
 ```luau
@@ -253,6 +341,14 @@ TerrainPath.Wear: number
 ```
 
 How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
+#### TireWear
+
+```luau
+TerrainPath.TireWear: number
+```
+
+How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.
 
 #### Dip
 
@@ -262,6 +358,14 @@ TerrainPath.Dip: number
 
 Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 
+#### Camber
+
+```luau
+TerrainPath.Camber: number
+```
+
+Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.
+
 #### FollowGround
 
 ```luau
@@ -270,13 +374,55 @@ TerrainPath.FollowGround: boolean
 
 If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 
+#### UtilityPoles
+
+```luau
+TerrainPath.UtilityPoles: any
+```
+
+Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
+
+#### UtilityPoleSides
+
+```luau
+TerrainPath.UtilityPoleSides: any
+```
+
+Which edge the utility poles stand on: `Enum.TerrainPathSides.Right` (the default), `Left` or `Both` (a row on each edge, the left's poles halfway between the right's). They stand behind the curb or sidewalk, or behind a barrier or the streetlights on that edge.
+
+#### UtilityPoleSpacing
+
+```luau
+TerrainPath.UtilityPoleSpacing: number
+```
+
+Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
+
+#### UtilityPolesSeparate
+
+```luau
+TerrainPath.UtilityPolesSeparate: boolean
+```
+
+#### UtilityPolesOtherSide
+
+```luau
+TerrainPath.UtilityPolesOtherSide: boolean
+```
+
+#### PlacedPoles
+
+```luau
+TerrainPath.PlacedPoles: string
+```
+
 #### Barrier
 
 ```luau
 TerrainPath.Barrier: any
 ```
 
-What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
+What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 
 #### BarrierSides
 
@@ -300,7 +446,7 @@ If true, a concrete barrier (the same precast Jersey segments, with yellow refle
 TerrainPath.StreetLights: any
 ```
 
-The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a tall pole with an arm over the road and a light shining down) or `Lantern` (a short black post with a glowing lantern). Each shines a real light, named StreetLight.
+The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 
 #### StreetLightSides
 
@@ -317,6 +463,14 @@ TerrainPath.StreetLightSpacing: number
 ```
 
 Units between one streetlight and the next on the same side, 10 to 1000. 90 (about 31 m) by default.
+
+#### StreetLightBase
+
+```luau
+TerrainPath.StreetLightBase: any
+```
+
+What a cobra-head streetlight (`StreetLights` = `Arm`) stands on: `Enum.TerrainPathLightBases.Cover` (the default, a tapered square cover over the base plate and its anchor bolts) or `Plate` (the bare base plate, its four anchor bolts and nuts showing), on a round concrete foundation either way.
 
 #### StreetLightColor
 
@@ -349,6 +503,46 @@ TerrainPath.DelineatorSpacing: number
 ```
 
 Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.
+
+#### Gantries
+
+```luau
+TerrainPath.Gantries: any
+```
+
+The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.
+
+#### GantrySpacing
+
+```luau
+TerrainPath.GantrySpacing: number
+```
+
+Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.
+
+#### GantryCatwalk
+
+```luau
+TerrainPath.GantryCatwalk: boolean
+```
+
+On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
+
+#### Mileposts
+
+```luau
+TerrainPath.Mileposts: any
+```
+
+The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.
+
+#### MilepostStart
+
+```luau
+TerrainPath.MilepostStart: number
+```
+
+The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
 
 #### RetainingWalls
 
@@ -397,6 +591,14 @@ TerrainPath.BarrierEnds: any
 ```
 
 How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into a heap of earth on the ground and flares away from the road), `ExtruderHead` (an energy-absorbing crash terminal: a tapered steel housing on the rail's end with a rimmed yellow and black striped impact face, a striped marker on the rail behind it, and a post with a ground strut and anchor cable under it) or `Rounded` (a rounded end shoe: a flat steel sheet as tall as the rail, bolted over its end and bent round in a half turn away from the road).
+
+#### BarrierCushions
+
+```luau
+TerrainPath.BarrierCushions: any
+```
+
+What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.
 
 ### Functions
 

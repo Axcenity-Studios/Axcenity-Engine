@@ -22,6 +22,7 @@ mod overdraw;
 mod pacing;
 pub mod pipeline_cache;
 mod renderer;
+mod sketch_style;
 mod tone_mapping;
 pub mod video_memory;
 mod water;
@@ -44,6 +45,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
+pub use draw_list::ShoreField;
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
@@ -54,13 +56,14 @@ pub use draw_list::{
     MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WEATHER_BOXES, Makeup, Material, MeshSource,
     MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter,
     ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea, ReflectionProbe,
-    SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows, Shape,
-    ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows,
-    Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainGround, TerrainLayer, TerrainLayers,
-    TerrainSurface, TerrainView, TextAlign, TextShadow, TextSpan, TextStroke, TextureMaps,
-    TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice,
-    UiText, Variety, VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple,
-    Weather, WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
+    Ripples, SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows,
+    Shape, ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape,
+    SpotShadows, Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainGround, TerrainLayer,
+    TerrainLayers, TerrainSurface, TerrainView, TextAlign, TextShadow, TextSpan, TextStroke,
+    TextureMaps, TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle,
+    UiShadow, UiSlice, UiText, Variety, VerticalAlign, Vignette, WATER_RIPPLE_LIFE,
+    WEATHER_FIELD_SIZE, WaterRipple, Weather, WeatherBox, WeatherField, curve_at, is_turned,
+    turn_point, turned_bounds,
 };
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
@@ -101,6 +104,7 @@ pub use renderer::{
 };
 #[cfg(feature = "debug-views")]
 pub use renderer::{Capture, DebugView, Illuminance};
+pub use sketch_style::SketchStyle;
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

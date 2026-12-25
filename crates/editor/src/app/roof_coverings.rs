@@ -54,11 +54,12 @@ pub(crate) fn built_in(covering: RoofCovering) -> Option<BuiltInMaterial> {
         normal: (normal_file, normal),
         rough_ao_metal: (rough_ao_file, rough_ao),
         normal_strength: 1.0,
+        tint: [1.0; 3],
     })
 }
 
 /// What the menu calls `covering`, and its hover.
-fn words(covering: RoofCovering) -> (&'static str, &'static str) {
+pub(super) fn words(covering: RoofCovering) -> (&'static str, &'static str) {
     match covering {
         RoofCovering::Plain => (
             "Plain",
@@ -105,7 +106,10 @@ fn words(covering: RoofCovering) -> (&'static str, &'static str) {
 }
 
 /// A small picture of each covering, in its usual colour, made once.
-fn thumbnail(ctx: &egui::Context, covering: RoofCovering) -> Option<egui::TextureHandle> {
+pub(super) fn thumbnail(
+    ctx: &egui::Context,
+    covering: RoofCovering,
+) -> Option<egui::TextureHandle> {
     static THUMBS: OnceLock<Mutex<HashMap<RoofCovering, Option<egui::TextureHandle>>>> =
         OnceLock::new();
     let thumbs = THUMBS.get_or_init(Default::default);

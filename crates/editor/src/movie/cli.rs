@@ -6,6 +6,7 @@
 //!     --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra]
 //!     [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N]
 //!     [--motion-blur 0..1] [--no-ray-tracing] [--no-letterbox] [--no-ui]
+//!     [--sketch] [--paper warm|white|grey|blueprint|dark]
 //!     [--passes depth,normals,ids[,exr]]
 //! ```
 //!
@@ -36,7 +37,8 @@ pub const FLAG: &str = "--render-movie";
 pub const USAGE: &str = "usage: axcenity-editor --render-movie <project folder> --sequence <path \
      or name> --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra] \
      [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N] [--motion-blur 0..1] \
-     [--no-ray-tracing] [--no-letterbox] [--no-ui] [--passes depth,normals,ids[,exr]]";
+     [--no-ray-tracing] [--no-letterbox] [--no-ui] [--sketch] \
+     [--paper warm|white|grey|blueprint|dark] [--passes depth,normals,ids[,exr]]";
 
 /// What the command line asked for.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +74,10 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, String
                 settings.game_ui = false;
                 continue;
             }
+            "--sketch" => {
+                settings.sketch = true;
+                continue;
+            }
             _ => {}
         }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -79,6 +85,10 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, String
         let wrong = || format!("{flag} can't be `{text}`");
         match flag.as_str() {
             "--sequence" => sequence = Some(text),
+            "--paper" => {
+                settings.paper =
+                    crate::viewport::paper::Paper::from_name(&text).ok_or_else(wrong)?;
+            }
             "--out" => settings.output = PathBuf::from(value),
             "--size" => {
                 let (width, height) = text

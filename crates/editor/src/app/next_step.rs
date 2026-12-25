@@ -251,13 +251,22 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Window => tr("Click a wall to put a window in it."),
         PlanTool::Opening => tr("Click a wall to cut an opening in it."),
         PlanTool::Stairs => tr("Drag from the foot of the stairs up their first flight."),
-        PlanTool::Ramp => tr("Drag from the foot of the ramp to its top."),
+        PlanTool::Ramp => tr("Click the foot of the ramp, then a point at each turn."),
         PlanTool::Column => tr("Click to stand a column there."),
         PlanTool::Beam => tr("Drag from one end of the beam to the other."),
         PlanTool::Porch => {
             tr("Drag along the outside of a wall, from one end of the porch to the other.")
         }
         PlanTool::Skylight => tr("Click under a sloping roof to put a skylight in it."),
+        PlanTool::Gutter => {
+            tr("Click a roof's lower edge to hang a gutter there, or a gutter to take it off.")
+        }
+        PlanTool::Downspout => tr(
+            "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.",
+        ),
+        PlanTool::Roof => tr(
+            "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.",
+        ),
     }
 }
 
@@ -295,18 +304,13 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
             "Drag an arrow to move, a ball to resize or a ring to turn. Type a number while dragging for an exact one.",
         ),
         Tool::Paint => tr("Pick a color in the panel, then click a part to paint it."),
-        Tool::Material if none => tr("Click a part, then pick a material in the panel."),
-        Tool::Material => tr("Pick a material in the panel for the selected parts."),
-        Tool::Anchor if none => tr("Click a part to anchor it or let it fall."),
-        Tool::Anchor => {
-            tr("Click Anchor or Unanchor in the panel, or press Enter to switch them all.")
+        Tool::Material => {
+            tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
         Tool::Lighting if none => tr("Click a part to give it a light."),
         Tool::Lighting => {
             tr("Add a PointLight, SpotLight or RectLight to the selected parts in the panel.")
         }
-        Tool::Emission if none => tr("Click a part to make it glow."),
-        Tool::Emission => tr("Set the glow's color and strength in the panel."),
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {
             tr("Pick the face, the bend and the angle in the panel, then press Enter or Extend.")

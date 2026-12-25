@@ -28,6 +28,7 @@ mod advisor;
 mod animation_list;
 mod animator_inspector;
 mod annotations;
+mod architectural_materials;
 mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;
@@ -67,6 +68,7 @@ mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -82,7 +84,10 @@ mod layouts;
 mod levels;
 mod lip_sync;
 mod luau_checks;
+mod material_dropper;
 mod material_files;
+mod material_picker;
+mod material_reach;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;
@@ -99,13 +104,19 @@ mod opening_tops;
 mod opening_tops_tests;
 mod option_pictures;
 mod organize;
+mod overlaps;
+mod panorama;
 mod people_history;
+mod photo_match;
+mod plan_pick;
 mod plan_tool_icons;
+mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -119,6 +130,7 @@ mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
+mod shaping;
 mod status_bar;
 mod studios;
 mod style_pictures;
@@ -145,22 +157,29 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
-mod plan_gutters;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
+mod plan_materials;
 mod plan_elevations;
+mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod porch_options;
+mod road_kinds;
 mod road_panel;
+mod road_pictures;
+pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod street_kit;
 mod surface_brush;
 mod tags;
 pub(crate) mod team;
@@ -189,7 +208,9 @@ mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
+mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -581,6 +602,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
+    /// A solid being made or changed from a sketch, until it's kept or
+    /// taken back (`app/shaping.rs`).
+    shaping: Option<shaping::Shaping>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -592,8 +616,20 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The road the Draw Road tool is laying as it's drawn (its
+    /// TerrainPath), while more legs may come.
+    laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// The user's own road kinds and the project's (`app/road_kinds.rs`),
+    /// the one the Roads panel's options are of, its Name and picture
+    /// dialog while it's open, the one asked to be deleted, and the one
+    /// whose roads may be updated after a change.
+    road_kinds: road_kinds::RoadKinds,
+    road_kind: Option<String>,
+    road_kind_draft: Option<road_kinds::KindDraft>,
+    road_kind_deleting: Option<String>,
+    road_kind_update: Option<String>,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
     road_draw: road_panel::RoadDrawSettings,
     /// The roads in the edited world that the Draw Road tool snaps to.
@@ -652,6 +688,10 @@ pub struct EditorApp {
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
+    /// File > Export > 360° Panorama…: asked for, and being drawn.
+    panorama: panorama::Panorama,
+    /// File > Import > Match Photo…: the photo, its lines and its Camera.
+    photo_match: photo_match::PhotoMatch,
     /// Where the viewport was drawn last frame, to crop the thumbnail to.
     viewport_rect: Option<egui::Rect>,
     /// True while Help > About is open.
@@ -755,6 +795,11 @@ pub struct EditorApp {
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
     surface_brush: crate::surface_brush::SurfaceBrush,
+    /// The Material tool's dropper (`material_dropper.rs`).
+    dropper: material_dropper::Dropper,
+    /// The material pickers' Favorites, Recent and searches
+    /// (`material_picker.rs`).
+    material_shelf: material_picker::MaterialShelf,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -819,6 +864,8 @@ pub struct EditorApp {
     assistant: assistant::AssistantUi,
     /// Settings > Asset libraries (`asset_libraries.rs`).
     libraries: asset_libraries::LibrariesUi,
+    /// Settings > Voices (`voice_settings.rs`).
+    voices: voice_settings::VoicesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -891,14 +938,20 @@ struct RibbonClicks {
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
+    /// Terrain ▸ Street kit: the piece to insert.
+    street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Overlaps.
+    check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
+    /// Model ▸ Measure ▸ Phases.
+    phases: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
     /// Shape ▸ Measure ▸ Review Panel.
@@ -1201,6 +1254,8 @@ const ASSISTANT_MODELS_KEY: &str = "assistant models";
 const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
 const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
+/// The Sketch view's paper (`Paper::key`).
+const SKETCH_PAPER_KEY: &str = "sketch paper";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
 /// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
@@ -1282,7 +1337,9 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
-    /// Enter, which switches Anchored or CanCollide with those tools.
+    /// M: anchor the selected parts, or let them go.
+    anchor: bool,
+    /// Enter, which extends with the Angular tool.
     toggle: bool,
     rename: bool,
     duplicate: bool,
@@ -1483,11 +1540,18 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
+            shaping: None,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            road_kinds: road_kinds::RoadKinds::default(),
+            road_kind: None,
+            road_kind_draft: None,
+            road_kind_deleting: None,
+            road_kind_update: None,
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
             clearances: None,
@@ -1515,6 +1579,8 @@ impl EditorApp {
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
+            panorama: Default::default(),
+            photo_match: Default::default(),
             viewport_rect: None,
             about_open: false,
             native_menu: Default::default(),
@@ -1556,6 +1622,8 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
+            dropper: Default::default(),
+            material_shelf: Default::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -1581,6 +1649,7 @@ impl EditorApp {
             ai: Default::default(),
             assistant: Default::default(),
             libraries: Default::default(),
+            voices: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -1697,6 +1766,12 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            if let Some(paper) = storage
+                .get_string(SKETCH_PAPER_KEY)
+                .and_then(|key| crate::viewport::paper::Paper::from_key(&key))
+            {
+                self.viewport.sketch_paper = paper;
+            }
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1910,6 +1985,7 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -2423,6 +2499,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
         // Character Studio has its own Ctrl+S (and Ctrl+Z): over it, the
@@ -2759,7 +2836,12 @@ impl EditorApp {
             {
                 self.paint_clicked(part);
             }
-            self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
+            let dropped = clicked
+                .part
+                .is_some_and(|part| self.material_dropper_clicked(part));
+            if !dropped {
+                self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
+            }
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();
@@ -2899,7 +2981,7 @@ impl EditorApp {
         let model_errors = self.assets.take_errors();
         if !model_errors.is_empty() {
             for error in model_errors {
-                self.output.error(error);
+                self.output.error_repeating(error);
             }
             // Output was already drawn this frame.
             ctx.request_repaint();
@@ -2915,8 +2997,11 @@ impl EditorApp {
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
         self.print_window(ctx);
+        self.overlaps_window(ctx);
+        self.photo_match_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
+        self.phases_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
@@ -2927,10 +3012,12 @@ impl EditorApp {
         self.autorecover_prompt(ctx);
         self.autorecover_frame();
         self.save_template_dialog(ctx);
+        self.road_kind_dialog(ctx);
         self.import_dropped(ctx);
         self.import_prompt(ctx, render_state);
         self.ribbon_tab_editor(ctx);
         self.start_thumbnail(render_state);
+        self.start_panorama(render_state);
         if self.learn_open && self.project.is_some() {
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             let playing = self.playing();
@@ -2966,6 +3053,7 @@ impl EditorApp {
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
         self.asset_libraries_frame(ctx);
+        self.voices_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
@@ -3024,6 +3112,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3052,9 +3142,13 @@ mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
 #[cfg(test)]
+mod fit_to_face_tests;
+#[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
+#[cfg(test)]
+mod plan_pick_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]
@@ -3088,6 +3182,10 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
+#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3116,6 +3214,10 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_drawn_roof_tests;
+#[cfg(test)]
+mod plan_materials_tests;
+#[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
 mod plan_print_tests;
@@ -3130,6 +3232,8 @@ mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
 #[cfg(test)]
+mod porch_options_tests;
+#[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
 mod prefab_tests;
@@ -3137,6 +3241,8 @@ mod prefab_tests;
 mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
+#[cfg(test)]
+mod ribbon_picture_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
@@ -3146,11 +3252,15 @@ mod scene_tools_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
+mod sketch_make_tests;
+#[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod street_kit_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
@@ -3161,6 +3271,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]

@@ -57,6 +57,9 @@ use crate::widgets::{self, Role};
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grass::GrassPreset;
+#[cfg(test)]
+pub use presets::DUNE_WIND;
+pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
@@ -320,6 +323,9 @@ pub struct TerrainStudio {
     texture_search: String,
     pub view: TerrainView,
     pub generator: GeneratorSettings,
+    /// The preset the generator's settings came from, kept while they say
+    /// Custom: what each setting's ↺ and Reset go back to.
+    pub generator_base: Preset,
     pub new_terrain: NewTerrain,
     pub combine: Combine,
     pub setup_materials: bool,
@@ -382,6 +388,7 @@ impl Default for TerrainStudio {
             texture_search: String::new(),
             view: TerrainView::Shaded,
             generator: Preset::RollingHills.settings(),
+            generator_base: Preset::RollingHills,
             new_terrain: NewTerrain::default(),
             combine: Combine::Replace,
             setup_materials: true,
@@ -726,16 +733,36 @@ impl TerrainStudio {
     fn size_controls(&mut self, ui: &mut egui::Ui) {
         let size = &mut self.new_terrain;
         responsive::form(ui, "terrain size", |ui| {
-            field(ui, tr("Width"));
+            field_number(
+                ui,
+                tr("Width"),
+                &mut size.width,
+                NewTerrain::default().width,
+            );
             ui.add(units(&mut size.width, 16.0..=16384.0));
             ui.end_row();
-            field(ui, tr("Length"));
+            field_number(
+                ui,
+                tr("Length"),
+                &mut size.length,
+                NewTerrain::default().length,
+            );
             ui.add(units(&mut size.length, 16.0..=16384.0));
             ui.end_row();
-            field(ui, tr("Height range"));
+            field_number(
+                ui,
+                tr("Height range"),
+                &mut size.height,
+                NewTerrain::default().height,
+            );
             ui.add(units(&mut size.height, 4.0..=4096.0));
             ui.end_row();
-            field(ui, tr("Resolution"));
+            field_reset(
+                ui,
+                tr("Resolution"),
+                &mut size.samples,
+                NewTerrain::default().samples,
+            );
             egui::ComboBox::from_id_salt("terrain resolution")
                 .selected_text(format!("{0} × {0}", size.samples))
                 .show_ui(ui, |ui| {
@@ -942,6 +969,103 @@ pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {
 pub(crate) fn field(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let palette = theme::palette(ui.ctx());
     ui.add(egui::Label::new(egui::RichText::new(name).color(palette.text_secondary)).extend())
+}
+
+/// [`field`] with ↺ after it while `value` differs from `start`, what the
+/// setting starts with (`widgets::name_with_reset`).
+pub(crate) fn field_reset<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut T,
+    start: T,
+) -> egui::Response {
+    crate::widgets::name_with_reset(ui, name, value, &start, None)
+}
+
+/// [`field_reset`] for a number, saying on hover what it starts at.
+pub(crate) fn field_number<N: PartialEq + Clone + egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut N,
+    start: N,
+) -> egui::Response {
+    crate::widgets::number_name_with_reset(ui, name, value, start)
+}
+
+/// [`field_reset`] for a row of two numbers (a smallest and largest): ↺
+/// sets both back.
+pub(crate) fn field_pair<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    name: &str,
+    low: &mut T,
+    high: &mut T,
+    start: (T, T),
+) -> egui::Response {
+    let mut both = (*low, *high);
+    let response = crate::widgets::name_with_reset(ui, name, &mut both, &start, None);
+    (*low, *high) = both;
+    response
+}
+
+/// The name of a row that shows `instance`'s `property`, with ↺ after it
+/// while the property differs from what a new one of its class starts
+/// with. Returns that starting value when ↺ was clicked, for the caller to
+/// set.
+pub(crate) fn field_property(
+    ui: &mut egui::Ui,
+    name: &str,
+    instance: &axcenity_core::Instance,
+    property: &'static str,
+) -> Option<Value> {
+    field_properties(ui, name, instance, &[property])
+        .pop()
+        .map(|(_, value)| value)
+}
+
+/// [`field_property`] for a row that shows several properties, such as a
+/// low and high pair: ↺ shows while any of them differs from its class
+/// default and gives back every one's starting value.
+pub(crate) fn field_properties(
+    ui: &mut egui::Ui,
+    name: &str,
+    instance: &axcenity_core::Instance,
+    properties: &[&'static str],
+) -> Vec<(&'static str, Value)> {
+    let defaults = instance.class().default_properties();
+    let starts: Vec<(&'static str, Value)> = properties
+        .iter()
+        .filter_map(|property| {
+            defaults
+                .iter()
+                .find(|(had, _)| had == property)
+                .map(|(_, value)| (*property, value.clone()))
+        })
+        .collect();
+    if starts.is_empty() {
+        field(ui, name);
+        return Vec::new();
+    }
+    let mut values: Vec<Value> = starts
+        .iter()
+        .map(|(property, start)| {
+            instance
+                .property(property)
+                .cloned()
+                .unwrap_or(start.clone())
+        })
+        .collect();
+    let start_values: Vec<Value> = starts.iter().map(|(_, value)| value.clone()).collect();
+    let text = match start_values.as_slice() {
+        [only] => crate::properties::default_text(only),
+        _ => None,
+    };
+    if crate::widgets::name_with_reset(ui, name, &mut values, &start_values, text.as_deref())
+        .changed()
+    {
+        starts
+    } else {
+        Vec::new()
+    }
 }
 
 /// A number of units, dragged or typed.

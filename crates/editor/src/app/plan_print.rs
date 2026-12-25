@@ -12,7 +12,7 @@ use std::path::Path;
 use super::plan_elevations::{self, CutLine, Draw, Kind, View};
 use super::plan_sheet::{Dimension, Ink, Sheet};
 use super::*;
-use crate::sheets::{self, Align, Page, Paper, Text, font, rectangle};
+use crate::sheets::{self, Align, MIN_TEXT, Page, Paper, Text, font, pen, rectangle};
 use crate::widgets::Tip;
 use axcenity_core::units::{LengthUnit, METRES_PER_UNIT, format_area, format_length};
 use axcenity_editor_kit::lengths;
@@ -51,6 +51,9 @@ pub(crate) struct PrintSettings {
     /// Empty: the building's name.
     pub title: String,
     pub drawn_by: String,
+    /// Sheets of the set left out of the PDF or SVGs, by name ("Level
+    /// 2", "Sections"). Every sheet prints unless it's here.
+    pub skip_sheets: Vec<String>,
 }
 
 impl PrintSettings {
@@ -158,6 +161,24 @@ pub(crate) struct Printed {
     pub fits: bool,
 }
 
+impl Printed {
+    /// Only the sheets not in `skip`; each keeps its number in the set.
+    pub(crate) fn without(&self, skip: &[String]) -> Printed {
+        let (pages, names) = self
+            .pages
+            .iter()
+            .zip(&self.names)
+            .filter(|(_, name)| !skip.contains(name))
+            .map(|(page, name)| (page.clone(), name.clone()))
+            .unzip();
+        Printed {
+            pages,
+            names,
+            ..self.clone()
+        }
+    }
+}
+
 /// Millimetres round the paper's edge.
 const MARGIN: f32 = 10.0;
 /// The drawing's title, scale bar and north arrow under it.
@@ -165,11 +186,17 @@ const TITLE_BAND: f32 = 20.0;
 /// The title block at the foot of the right-hand strip.
 const TITLE_BLOCK: f32 = 64.0;
 /// The schedule tables' text and rows.
-const TABLE_TEXT: f32 = 2.1;
-const TABLE_ROW: f32 = 4.4;
+const TABLE_TEXT: f32 = MIN_TEXT;
+const TABLE_ROW: f32 = 5.0;
 /// Dimension text, a mark's tag.
-const DIMENSION_TEXT: f32 = 2.0;
-const TAG_RADIUS: f32 = 2.3;
+const DIMENSION_TEXT: f32 = MIN_TEXT;
+const TAG_RADIUS: f32 = 3.0;
+/// Small notes: level heights, scale bar steps, the title block's
+/// labels.
+const NOTE_TEXT: f32 = MIN_TEXT;
+/// The grey a wall or slab is filled where it's cut, on plans and
+/// sections alike.
+const POCHE: f32 = 0.45;
 
 impl Job {
     /// The building `plan` belongs to, every level of it, as `settings`
@@ -325,7 +352,7 @@ impl Job {
             .collect();
         if pages.is_empty() {
             let mut page = Page::new(layout.size.x, layout.size.y);
-            page.frame(layout.border_low, layout.border_high, 0.5);
+            page.frame(layout.border_low, layout.border_high, pen::BORDER);
             pages.push(page);
             names.push("Floor Plan".to_owned());
         }
@@ -396,15 +423,16 @@ impl Job {
                 self.imperial(),
             );
         }
-        page.frame(layout.border_low, layout.border_high, 0.5);
+        page.frame(layout.border_low, layout.border_high, pen::BORDER);
         page.line(
             Vec2::new(layout.strip_left, layout.border_low.y),
             Vec2::new(layout.strip_left, layout.border_high.y),
-            0.35,
+            pen::SEEN,
             0.0,
         );
         self.drawing_title(&mut page, layout, k, ratio, name, None);
         self.title_block(&mut page, layout, ratio, name, index, count);
+        page.break_lines_behind_text();
         page
     }
 
@@ -438,11 +466,11 @@ impl Job {
                 Align::Centre,
             );
         }
-        page.frame(layout.border_low, layout.border_high, 0.5);
+        page.frame(layout.border_low, layout.border_high, pen::BORDER);
         page.line(
             Vec2::new(layout.strip_left, layout.border_low.y),
             Vec2::new(layout.strip_left, layout.border_high.y),
-            0.35,
+            pen::SEEN,
             0.0,
         );
         if let Some(bounds) = sheet.bounds() {
@@ -459,6 +487,7 @@ impl Job {
             Some(self.north),
         );
         self.strip(&mut page, layout, ratio, level, index, count);
+        page.break_lines_behind_text();
         page
     }
 
@@ -478,7 +507,7 @@ impl Job {
         page.line(
             Vec2::new(layout.border_low.x, top),
             Vec2::new(layout.strip_left, top),
-            0.25,
+            pen::SEEN_LIGHT,
             0.0,
         );
         let name = name.to_uppercase();
@@ -487,7 +516,7 @@ impl Job {
         page.line(
             Vec2::new(left, top + 9.6),
             Vec2::new(left + title_width, top + 9.6),
-            0.35,
+            pen::SEEN,
             0.0,
         );
         page.text(
@@ -563,20 +592,25 @@ impl Job {
         );
         let width = right - left;
         // Mark, Type, Width, Height, Sill, No.
-        let shares = [0.12, 0.33, 0.16, 0.16, 0.14, 0.09];
+        let shares = [0.11, 0.36, 0.15, 0.15, 0.15, 0.08];
         let mut edges = vec![left];
         for share in shares {
             edges.push(edges.last().copied().unwrap_or(left) + share * width);
         }
         let mut y = top + 2.5;
-        page.line(Vec2::new(left, y), Vec2::new(right, y), 0.35, 0.0);
+        page.line(Vec2::new(left, y), Vec2::new(right, y), pen::SEEN, 0.0);
         let heads = ["Mark", "Type", "Width", "Height", "Sill", "No."];
         y += TABLE_ROW - 1.2;
         for (i, head) in heads.iter().enumerate() {
             cell(page, &edges, i, y, head, true);
         }
         y += 1.2;
-        page.line(Vec2::new(left, y), Vec2::new(right, y), 0.25, 0.0);
+        page.line(
+            Vec2::new(left, y),
+            Vec2::new(right, y),
+            pen::SEEN_LIGHT,
+            0.0,
+        );
         let shown = if fit < rows.len() {
             fit.saturating_sub(1)
         } else {
@@ -600,7 +634,7 @@ impl Job {
             for (i, text) in texts.iter().enumerate() {
                 cell(page, &edges, i, y - 1.2, text, false);
             }
-            page.line(Vec2::new(left, y), Vec2::new(right, y), 0.1, 0.6);
+            page.line(Vec2::new(left, y), Vec2::new(right, y), pen::FINEST, 0.6);
         }
         if shown < rows.len() {
             y += TABLE_ROW;
@@ -629,7 +663,7 @@ impl Job {
     ) {
         page.bold(Vec2::new(left, top), "ROOMS", 2.8, Align::Left);
         let mut y = top + 2.5;
-        page.line(Vec2::new(left, y), Vec2::new(right, y), 0.35, 0.0);
+        page.line(Vec2::new(left, y), Vec2::new(right, y), pen::SEEN, 0.0);
         let rooms = &level.sheet.rooms;
         let shown = rooms.len().min(fit.saturating_sub(1));
         for room in &rooms[..shown] {
@@ -648,7 +682,7 @@ impl Job {
                 TABLE_TEXT,
                 Align::Right,
             );
-            page.line(Vec2::new(left, y), Vec2::new(right, y), 0.1, 0.6);
+            page.line(Vec2::new(left, y), Vec2::new(right, y), pen::FINEST, 0.6);
         }
         if shown < rooms.len() {
             y += TABLE_ROW;
@@ -679,7 +713,7 @@ impl Job {
         page.line(
             Vec2::new(left, y + 0.6),
             Vec2::new(right, y + 0.6),
-            0.35,
+            pen::SEEN,
             0.0,
         );
     }
@@ -699,7 +733,12 @@ impl Job {
         let right = layout.border_high.x;
         let top = layout.border_high.y - TITLE_BLOCK;
         let pad = 3.0;
-        page.line(Vec2::new(left, top), Vec2::new(right, top), 0.5, 0.0);
+        page.line(
+            Vec2::new(left, top),
+            Vec2::new(right, top),
+            pen::BORDER,
+            0.0,
+        );
         let width = right - left - pad * 2.0;
         let title = if self.title.is_empty() {
             "Untitled building".to_owned()
@@ -736,13 +775,18 @@ impl Job {
         ];
         let mut y = top + 18.0;
         for row in rows {
-            page.line(Vec2::new(left, y), Vec2::new(right, y), 0.25, 0.0);
+            page.line(
+                Vec2::new(left, y),
+                Vec2::new(right, y),
+                pen::SEEN_LIGHT,
+                0.0,
+            );
             for (column, (label, value)) in row.iter().enumerate() {
                 let x = if column == 0 { left } else { middle } + pad;
                 page.push_text(Text {
                     at: Vec2::new(x, y + 3.4),
                     text: label.to_string(),
-                    size: 1.9,
+                    size: NOTE_TEXT,
                     align: Align::Left,
                     angle: 0.0,
                     bold: false,
@@ -760,14 +804,19 @@ impl Job {
         page.line(
             Vec2::new(middle, top + 18.0),
             Vec2::new(middle, y),
-            0.25,
+            pen::SEEN_LIGHT,
             0.0,
         );
-        page.line(Vec2::new(left, y), Vec2::new(right, y), 0.25, 0.0);
+        page.line(
+            Vec2::new(left, y),
+            Vec2::new(right, y),
+            pen::SEEN_LIGHT,
+            0.0,
+        );
         page.push_text(Text {
             at: Vec2::new(right - pad, layout.border_high.y - 2.0),
             text: "Drawn with Axcenity Engine".into(),
-            size: 1.6,
+            size: MIN_TEXT,
             align: Align::Right,
             angle: 0.0,
             bold: false,
@@ -996,33 +1045,47 @@ fn draw_level(
     // Stairs, ramps and the like, under the walls.
     for shape in &sheet.shapes {
         let points: Vec<Vec2> = shape.corners.iter().map(|&p| at(p)).collect();
-        let dash = (shape.ink == Ink::Above).then_some([1.5, 1.0]);
-        page.polyline(points, true, 0.25, 0.0, dash);
+        let (width, dash) = if shape.ink == Ink::Above {
+            (pen::FINE, Some([1.5, 1.0]))
+        } else {
+            (pen::SEEN_LIGHT, None)
+        };
+        page.polyline(points, true, width, 0.0, dash);
     }
-    // Walls: solid, each piece outlined in its own grey so the pieces
-    // show no seam where they meet.
-    const WALL: f32 = 0.22;
-    for (_, corners) in &sheet.walls {
-        let points: Vec<Vec2> = corners.iter().map(|&p| at(p)).collect();
-        page.fill(points.clone(), WALL);
-        page.polyline(points, true, 0.1, WALL, None);
+    // Walls, cut through: a heavy outline round grey. Every piece's
+    // outline goes down first at twice the pen, then every fill over
+    // them, so the outline's inner half and the seams where pieces meet
+    // are covered and only the outer edge shows, at the cut pen.
+    let walls: Vec<Vec<Vec2>> = sheet
+        .walls
+        .iter()
+        .map(|(_, corners)| corners.iter().map(|&p| at(p)).collect())
+        .collect();
+    for points in &walls {
+        page.polyline(points.clone(), true, pen::CUT * 2.0, 0.0, None);
     }
-    // Where doors and windows cut them: paper, with the jambs drawn.
+    for points in walls {
+        page.fill(points.clone(), POCHE);
+        page.polyline(points, true, 0.1, POCHE, None);
+    }
+    // Where doors and windows cut them: paper past the outlines, with
+    // the jambs drawn as cut.
     for (_, c) in &sheet.gaps {
         let [a, b, d, e] = c.map(at);
-        // A hair past the wall's faces, so no wall edge shows across it.
-        let grow = (e - a).try_normalize().unwrap_or(Vec2::ZERO) * 0.08;
+        let grow = (e - a).try_normalize().unwrap_or(Vec2::ZERO) * (pen::CUT + 0.1);
         page.fill(vec![a - grow, b - grow, d + grow, e + grow], 1.0);
-        page.line(a, e, 0.25, 0.0);
-        page.line(b, d, 0.25, 0.0);
+        page.line(a, e, pen::CUT, 0.0);
+        page.line(b, d, pen::CUT, 0.0);
     }
     for line in &sheet.lines {
         let (a, b) = (at(line.a), at(line.b));
         match line.ink {
-            Ink::Leaf => page.line(a, b, 0.35, 0.0),
-            Ink::Thin => page.line(a, b, 0.18, 0.3),
-            Ink::Railing => page.line(a, b, 0.35, 0.0),
-            Ink::Above => page.polyline(vec![a, b], false, 0.25, 0.0, Some([1.5, 1.0])),
+            Ink::Leaf => page.line(a, b, pen::SEEN, 0.0),
+            Ink::Thin => page.line(a, b, pen::FINE, 0.3),
+            Ink::Railing => page.line(a, b, pen::SEEN, 0.0),
+            Ink::Above | Ink::Roof => {
+                page.polyline(vec![a, b], false, pen::FINE, 0.0, Some([1.5, 1.0]))
+            }
         }
     }
     for swing in &sheet.swings {
@@ -1040,20 +1103,31 @@ fn draw_level(
                 at(swing.centre + Vec2::new(angle.cos(), angle.sin()) * swing.radius)
             })
             .collect();
-        page.polyline(points, false, 0.18, 0.35, None);
+        page.polyline(points, false, pen::FINE, 0.35, None);
     }
     for &(_, centre, radius) in &sheet.circles {
-        page.polyline(circle(at(centre), radius * k, 24), true, 0.35, 0.0, None);
+        page.polyline(
+            circle(at(centre), radius * k, 24),
+            true,
+            pen::SEEN,
+            0.0,
+            None,
+        );
     }
     for &(_, foot, top) in &sheet.arrows {
         let (a, b) = (at(foot), at(top));
-        page.line(a, b, 0.25, 0.0);
+        page.line(a, b, pen::FINE, 0.0);
         let d = (b - a).try_normalize().unwrap_or(Vec2::X);
         let side = d.perp();
-        page.line(b, b - d * 2.2 + side * 1.2, 0.25, 0.0);
-        page.line(b, b - d * 2.2 - side * 1.2, 0.25, 0.0);
+        page.line(b, b - d * 2.2 + side * 1.2, pen::FINE, 0.0);
+        page.line(b, b - d * 2.2 - side * 1.2, pen::FINE, 0.0);
         page.fill(circle(a, 0.5, 10), 0.0);
-        page.text(a - d * 2.8 + Vec2::new(0.0, 0.65), "UP", 1.8, Align::Centre);
+        page.text(
+            a - d * 3.4 + Vec2::new(0.0, MIN_TEXT * 0.36),
+            "UP",
+            MIN_TEXT,
+            Align::Centre,
+        );
     }
     if dimensions {
         for dimension in &sheet.dimensions {
@@ -1095,7 +1169,23 @@ fn draw_level(
             _ if dimension_room >= 3.0 * TAG_RADIUS + 2.0 => outward,
             _ => -outward,
         };
-        let tag = at(centre) + side * (half * k + 1.0 + TAG_RADIUS);
+        // The other side when that one would sit on stairs or a ramp.
+        let place = |side: Vec2| at(centre) + side * (half * k + 1.0 + TAG_RADIUS);
+        let on_shape = |tag: Vec2| {
+            sheet.shapes.iter().any(|shape| {
+                let points = shape.corners.iter().map(|&p| at(p));
+                let (low, high) = points.fold(
+                    (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+                    |(lo, hi), p| (lo.min(p), hi.max(p)),
+                );
+                tag.cmpge(low - TAG_RADIUS).all() && tag.cmple(high + TAG_RADIUS).all()
+            })
+        };
+        let tag = if on_shape(place(side)) && !on_shape(place(-side)) {
+            place(-side)
+        } else {
+            place(side)
+        };
         draw_tag(page, tag, mark);
     }
     // Names and areas over everything.
@@ -1111,7 +1201,7 @@ fn draw_level(
             page.text(
                 centre + Vec2::new(0.0, 3.2),
                 format_area(room.area, unit),
-                2.2,
+                MIN_TEXT,
                 Align::Centre,
             );
         }
@@ -1179,30 +1269,38 @@ fn draw_view(
             Draw::Face { points, grey } => {
                 let points: Vec<Vec2> = points.iter().map(|&p| at(p)).collect();
                 page.fill(points.clone(), *grey);
-                page.polyline(points, true, 0.06, *grey, None);
+                page.polyline(points, true, FACE_SEAM, *grey, None);
             }
-            Draw::Edge { a, b } => page.line(at(*a), at(*b), 0.18, 0.0),
+            Draw::Edge { a, b } => page.line(at(*a), at(*b), pen::SEEN_LIGHT, 0.0),
         }
     }
+    // A section's cut: grey where it goes through walls and floors,
+    // outlined heavy.
+    for outline in &view.cut_areas {
+        let points: Vec<Vec2> = outline.iter().map(|&p| at(p)).collect();
+        page.fill(points.clone(), POCHE);
+        page.polyline(points, true, FACE_SEAM, POCHE, None);
+    }
     for [a, b] in &view.cuts {
-        page.line(at(*a), at(*b), 0.5, 0.0);
+        page.line(at(*a), at(*b), pen::CUT, 0.0);
     }
     let ground = at(Vec2::new(view.low.x, view.ground)).y;
     let (x0, x1) = (at(view.low).x, at(view.high).x);
     page.line(
         Vec2::new(x0 - 6.0, ground),
         Vec2::new(x1 + 6.0, ground),
-        0.6,
+        pen::CUT,
         0.0,
     );
-    // Each level's floor, out to the right, with its name and height.
-    for (name, y) in &view.levels {
+    // Each level's floor, out to the right, with its name and height,
+    // and the top of the building (its ridge) the same way.
+    for (name, y) in view.levels.iter().chain(&view.top) {
         let y = at(Vec2::new(view.low.x, *y)).y;
         let end = x1 + LEVEL_ROOM - 4.0;
         page.polyline(
             vec![Vec2::new(x1 + 2.0, y), Vec2::new(end, y)],
             false,
-            0.15,
+            pen::FINE,
             0.35,
             Some([2.0, 1.0]),
         );
@@ -1215,21 +1313,16 @@ fn draw_view(
             0.0,
         );
         page.text(
-            Vec2::new(end - 1.8, y - 0.8),
+            Vec2::new(end - 1.8, y - 1.4),
             name.as_str(),
-            1.9,
+            NOTE_TEXT,
             Align::Right,
         );
-        let height = f64::from((ground - y) / k);
-        let height = if height.abs() < 0.01 {
-            "±0".to_owned()
-        } else {
-            format!("+{}", format_length(height, unit))
-        };
+        let height = datum_text(f64::from((ground - y) / k), unit);
         page.push_text(Text {
-            at: Vec2::new(end - 1.8, y + 2.6),
+            at: Vec2::new(end - 1.8, y + 3.4),
             text: height,
-            size: 1.8,
+            size: NOTE_TEXT,
             align: Align::Right,
             angle: 0.0,
             bold: false,
@@ -1246,15 +1339,15 @@ fn draw_view(
     );
     let width = font::width(&title, 3.2, true);
     page.line(
-        Vec2::new(low.x + 6.0, baseline + 1.3),
-        Vec2::new(low.x + 6.0 + width, baseline + 1.3),
-        0.3,
+        Vec2::new(low.x + 6.0, baseline + 1.5),
+        Vec2::new(low.x + 6.0 + width, baseline + 1.5),
+        pen::SEEN,
         0.0,
     );
     page.text(
-        Vec2::new(low.x + 6.0, baseline + 4.8),
+        Vec2::new(low.x + 6.0, baseline + 5.2),
         format!("Scale {}", scale_label(ratio, imperial)),
-        2.2,
+        MIN_TEXT,
         Align::Left,
     );
 }
@@ -1284,13 +1377,13 @@ fn draw_cut_line(page: &mut Page, map: &Map, cut: &CutLine, (low, high): (Vec2, 
         (Vec2::new(cut.a.x, from), Vec2::new(cut.a.x, to))
     };
     let (a, b) = (map.at(a), map.at(b));
-    page.polyline(vec![a, b], false, 0.3, 0.0, Some([6.0, 1.5]));
+    page.polyline(vec![a, b], false, pen::CUT, 0.0, Some([6.0, 1.5]));
     let radius = 3.0;
     let side = cut.look.perp();
     for end in [a, b] {
         let circle_points = circle(end, radius, 24);
         page.fill(circle_points.clone(), 1.0);
-        page.polyline(circle_points, true, 0.3, 0.0, None);
+        page.polyline(circle_points, true, pen::SEEN, 0.0, None);
         let base = end + cut.look * radius;
         page.fill(
             vec![base + cut.look * 2.6, base + side * 1.6, base - side * 1.6],
@@ -1319,8 +1412,8 @@ fn draw_tag(page: &mut Page, at: Vec2, mark: &Mark) {
         OpeningKind::Opening => rectangle(at - TAG_RADIUS * 0.9, at + TAG_RADIUS * 0.9),
     };
     page.fill(outline.clone(), 1.0);
-    page.polyline(outline, true, 0.2, 0.0, None);
-    let size = if mark.label.len() > 2 { 1.6 } else { 1.9 };
+    page.polyline(outline, true, pen::SEEN_LIGHT, 0.0, None);
+    let size = MIN_TEXT;
     page.text(
         at + Vec2::new(0.0, size * 0.36),
         mark.label.as_str(),
@@ -1328,6 +1421,11 @@ fn draw_tag(page: &mut Page, at: Vec2, mark: &Mark) {
         Align::Centre,
     );
 }
+
+/// Millimetres between what's measured and the start of its extension
+/// line, and how far the extension line runs past the dimension line.
+const EXTENSION_GAP: f32 = 1.5;
+const EXTENSION_PAST: f32 = 1.5;
 
 /// A dimension: extension lines, the line with a slash at each end, and
 /// its length along it, reading left to right or bottom to top.
@@ -1339,20 +1437,20 @@ fn draw_dimension(page: &mut Page, map: &Map, dimension: &Dimension, unit: Lengt
         dimension.b + out * dimension.offset,
     );
     let (pa, pb) = (map.at(a), map.at(b));
-    // Extension lines from a millimetre off the wall to just past the line.
+    // Extension lines from a gap off the wall to a little past the line.
     for (from, to) in [(dimension.a, a), (dimension.b, b)] {
         page.line(
-            map.at(from + out * (1.0 / k)),
-            map.at(to + out * (1.2 / k)),
-            0.13,
+            map.at(from + out * (EXTENSION_GAP / k)),
+            map.at(to + out * (EXTENSION_PAST / k)),
+            pen::FINEST,
             0.2,
         );
     }
-    page.line(pa, pb, 0.18, 0.0);
+    page.line(pa, pb, pen::FINE, 0.0);
     let along = (pb - pa).try_normalize().unwrap_or(Vec2::X);
     let tick = (along + along.perp()).normalize() * 0.9;
     for p in [pa, pb] {
-        page.line(p - tick, p + tick, 0.35, 0.0);
+        page.line(p - tick, p + tick, pen::SEEN, 0.0);
     }
     let text = format_length(f64::from(dimension.length()), unit);
     let length = pa.distance(pb);
@@ -1371,10 +1469,11 @@ fn draw_dimension(page: &mut Page, map: &Map, dimension: &Dimension, unit: Lengt
     // The text's up, on the page.
     let up = Vec2::new(angle.sin(), -angle.cos());
     let middle = (pa + pb) / 2.0;
+    // Clear of the line, so breaking lines behind text leaves it whole.
     let baseline = if up.dot(outward) > 0.0 {
-        middle + outward * 0.8
+        middle + outward * 1.3
     } else {
-        middle + outward * (0.8 + DIMENSION_TEXT * 0.73)
+        middle + outward * (1.3 + DIMENSION_TEXT * 0.74)
     };
     page.push_text(Text {
         at: baseline,
@@ -1414,10 +1513,15 @@ fn scale_bar(page: &mut Page, start: Vec2, k: f32, imperial: bool) {
             page.fill(rectangle(low, high), 0.0);
         }
     }
-    page.frame(
-        start - Vec2::new(0.0, height),
-        start + Vec2::new(segment * 4.0, 0.0),
-        0.2,
+    page.polyline(
+        rectangle(
+            start - Vec2::new(0.0, height),
+            start + Vec2::new(segment * 4.0, 0.0),
+        ),
+        true,
+        pen::FINE,
+        0.0,
+        None,
     );
     let label = |n: f32| -> String {
         let value = f64::from(n) * unit.in_units();
@@ -1426,19 +1530,19 @@ fn scale_bar(page: &mut Page, start: Vec2, k: f32, imperial: bool) {
     page.text(
         start - Vec2::new(0.0, height + 1.0),
         "0",
-        1.8,
+        NOTE_TEXT,
         Align::Centre,
     );
     page.text(
         start + Vec2::new(segment * 2.0, -height - 1.0),
         label(step * 2.0),
-        1.8,
+        NOTE_TEXT,
         Align::Centre,
     );
     page.text(
         start + Vec2::new(segment * 4.0, -height - 1.0),
         label(step * 4.0),
-        1.8,
+        NOTE_TEXT,
         Align::Centre,
     );
 }
@@ -1446,7 +1550,7 @@ fn scale_bar(page: &mut Page, start: Vec2, k: f32, imperial: bool) {
 /// A north arrow at `at`, pointing `north` on the page.
 fn north_arrow(page: &mut Page, at: Vec2, north: Vec2) {
     let radius = 4.6;
-    page.polyline(circle(at, radius, 32), true, 0.25, 0.0, None);
+    page.polyline(circle(at, radius, 32), true, pen::SEEN_LIGHT, 0.0, None);
     let side = north.perp();
     let tip = at + north * (radius - 0.5);
     let tail = at - north * (radius * 0.6);
@@ -1458,12 +1562,12 @@ fn north_arrow(page: &mut Page, at: Vec2, north: Vec2) {
     page.polyline(
         vec![tip, at - north * (radius * 0.35) - side * 2.0, tail],
         false,
-        0.25,
+        pen::SEEN_LIGHT,
         0.0,
         None,
     );
-    let letter = at + north * (radius + 2.2);
-    page.bold(letter + Vec2::new(0.0, 0.9), "N", 2.4, Align::Centre);
+    let letter = at + north * (radius + 2.4);
+    page.bold(letter + Vec2::new(0.0, 0.9), "N", 2.6, Align::Centre);
 }
 
 fn circle(at: Vec2, radius: f32, sides: usize) -> Vec<Vec2> {
@@ -1503,6 +1607,11 @@ struct Preview {
     printed: Option<Printed>,
 }
 
+/// Which sheet the print window's picture shows.
+fn looked_id() -> egui::Id {
+    egui::Id::new("print floor plan looked at")
+}
+
 fn preview_id() -> egui::Id {
     egui::Id::new("print floor plan preview")
 }
@@ -1539,7 +1648,12 @@ impl EditorApp {
         }
         let mut settings = print_settings(ctx);
         let unit = print_unit(lengths::shown());
-        let key = (self.world.revision_version(), plan, settings.clone(), unit);
+        // Ticking sheets on and off changes what's saved, not the drawing.
+        let drawn = PrintSettings {
+            skip_sheets: Vec::new(),
+            ..settings.clone()
+        };
+        let key = (self.world.revision_version(), plan, drawn, unit);
         let mut preview: Preview = ctx.data(|d| d.get_temp(preview_id())).unwrap_or_default();
         if preview.key.as_ref() != Some(&key) {
             let job = Job::of(&self.world, &self.assets, plan, &settings, unit, today());
@@ -1671,15 +1785,60 @@ impl EditorApp {
                     }
                 });
                 ui.add_space(theme::space::S);
-                if let Some(page) = printed.pages.first() {
+                // The whole set, each sheet ticked to print; the picture
+                // shows the one picked.
+                let total = printed.pages.len();
+                let mut looked = ctx
+                    .data(|d| d.get_temp::<usize>(looked_id()))
+                    .unwrap_or(0)
+                    .min(total.saturating_sub(1));
+                ui.horizontal(|ui| {
+                    ui.strong(tr("Sheets"));
+                    let all = printed.names.iter().all(|n| !settings.skip_sheets.contains(n));
+                    if ui
+                        .add_enabled(!all, egui::Button::new(tr("All")).small())
+                        .tip("Print every sheet of the set: each level, the elevations and the sections.")
+                        .clicked()
+                    {
+                        settings.skip_sheets.clear();
+                    }
+                });
+                for (index, name) in printed.names.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let mut on = !settings.skip_sheets.contains(name);
+                        if ui
+                            .checkbox(&mut on, "")
+                            .tip("Print this sheet.")
+                            .changed()
+                        {
+                            if on {
+                                settings.skip_sheets.retain(|n| n != name);
+                            } else {
+                                settings.skip_sheets.push(name.clone());
+                            }
+                        }
+                        if ui
+                            .selectable_label(looked == index, format!("A-{}  {name}", 101 + index))
+                            .tip("Show this sheet below.")
+                            .clicked()
+                        {
+                            looked = index;
+                        }
+                    });
+                }
+                ctx.data_mut(|d| d.insert_temp(looked_id(), looked));
+                if let Some(page) = printed.pages.get(looked) {
                     let width = ui.available_width().min(340.0);
                     paint_page(ui, page, width);
                 }
-                let pages = printed.pages.len();
-                let note = if pages > 1 {
-                    format!("{pages} pages: one PDF, or an SVG for each page.")
-                } else {
-                    "One page.".to_owned()
+                let pages = printed.without(&settings.skip_sheets).pages.len();
+                let note = match pages {
+                    0 => "No sheets ticked: tick one or more to print.".to_owned(),
+                    1 => "One sheet.".to_owned(),
+                    _ if pages == total => {
+                        format!("The whole set, {pages} sheets: one PDF, or an SVG for each sheet.")
+                    }
+                    _ => format!("{pages} of {total} sheets: one PDF, or an SVG for each sheet."),
                 };
                 ui.label(egui::RichText::new(note).small().color(palette.text_weak));
                 if !printed.fits {
@@ -1692,21 +1851,23 @@ impl EditorApp {
                     );
                 }
                 ui.add_space(theme::space::S);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button(theme::with_icon(icons::FILE_PDF, tr("Save PDF…")))
-                        .tip("Every level as a page of one PDF, to print or send.")
-                        .clicked()
-                    {
-                        save = Some(false);
-                    }
-                    if ui
-                        .button(theme::with_icon(icons::FILE_SVG, tr("Save SVG…")))
-                        .tip("Each level as an SVG drawing, to open in a vector drawing program.")
-                        .clicked()
-                    {
-                        save = Some(true);
-                    }
+                ui.add_enabled_ui(pages > 0, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button(theme::with_icon(icons::FILE_PDF, tr("Save PDF…")))
+                            .tip("Every sheet ticked as a page of one PDF, to print or send.")
+                            .clicked()
+                        {
+                            save = Some(false);
+                        }
+                        if ui
+                            .button(theme::with_icon(icons::FILE_SVG, tr("Save SVG…")))
+                            .tip("Each sheet ticked as an SVG drawing, to open in a vector drawing program.")
+                            .clicked()
+                        {
+                            save = Some(true);
+                        }
+                    });
                 });
             });
         if settings != print_settings(ctx) {
@@ -1716,7 +1877,8 @@ impl EditorApp {
             ctx.data_mut(|d| d.remove::<InstanceId>(open_id()));
         }
         if let (Some(svg), Some(job), Some(printed)) = (save, &preview.job, &preview.printed) {
-            self.save_printout(job, printed, svg);
+            let printed = printed.without(&print_settings(ctx).skip_sheets);
+            self.save_printout(job, &printed, svg);
         }
     }
 
@@ -1877,3 +2039,53 @@ fn paint_page(ui: &mut egui::Ui, page: &Page, width: f32) {
         }
     }
 }
+
+/// A level mark's height above the ground floor, as drafting gives
+/// datums: "±0" at the ground, else rounded to the centimetre (2 decimals
+/// of a metre), or to 2 decimals of a foot or the inch, so the same
+/// height reads the same on every sheet however finely it was measured.
+pub(super) fn datum_text(height: f64, unit: LengthUnit) -> String {
+    let per = unit.in_units();
+    let text = match unit {
+        LengthUnit::Metres | LengthUnit::Feet | LengthUnit::Units => {
+            let shown = height / per;
+            if shown.abs() < 0.005 {
+                return "±0".to_owned();
+            }
+            let suffix = match unit {
+                LengthUnit::Metres => " m",
+                LengthUnit::Feet => "'",
+                _ => "",
+            };
+            format!("{shown:.2}{suffix}")
+        }
+        LengthUnit::Millimetres | LengthUnit::Centimetres => {
+            let cm = LengthUnit::Centimetres.in_units();
+            let rounded = (height / cm).round() * cm;
+            if rounded.abs() < cm / 2.0 {
+                return "±0".to_owned();
+            }
+            format_length(rounded, unit)
+        }
+        LengthUnit::Inches | LengthUnit::FeetAndInches => {
+            let inch = LengthUnit::Inches.in_units();
+            let rounded = (height / inch).round() * inch;
+            if rounded.abs() < inch / 2.0 {
+                return "±0".to_owned();
+            }
+            format_length(rounded, unit)
+        }
+    };
+    // Below the ground floor (a basement) it reads -2.40 m.
+    if text.starts_with('-') {
+        text
+    } else {
+        format!("+{text}")
+    }
+}
+
+/// Millimetres: each face of a view is outlined in its own grey this
+/// wide, so faces that meet overlap a little. Without it a PDF viewer
+/// smooths both edges of a join against the white page and leaves a
+/// pale hairline seam, worst on screen at low zoom.
+const FACE_SEAM: f32 = 0.25;

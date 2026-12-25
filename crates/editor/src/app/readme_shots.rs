@@ -255,6 +255,8 @@ fn readme_game_shots() {
             warm_up,
             letterbox: false,
             game_ui: false,
+            sketch: false,
+            paper: Default::default(),
             format: Format::Png,
             output: frames_folder.clone(),
             // Ray traced noise settles under TAA (not the preset's MSAA).

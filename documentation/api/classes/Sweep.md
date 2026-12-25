@@ -94,6 +94,14 @@ Sweep.CastShadow: boolean
 
 Whether the solid casts a shadow.
 
+#### Shapes
+
+```luau
+Sweep.Shapes: string
+```
+
+The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+
 #### Pattern
 
 ```luau
@@ -149,4 +157,12 @@ Sweep.Formulas: string
 ```
 
 Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+
+#### Enabled
+
+```luau
+Sweep.Enabled: boolean
+```
+
+Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.
 

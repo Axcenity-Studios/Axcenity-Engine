@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Phones get their own graphics default"
+details = "Android and iOS games start at Medium drawn at half size (upscaled by Light), with FXAA, Low shadows with cheaper soft edges, and no ambient occlusion, contact shadows, screen-space reflections, volumetric fog, sun rays, lens flares or motion blur, unless the player turns them on. At High on the full screen an iPhone 15 Pro Max drew the Hello Part sample at 7 frames a second; the cost was per pixel. On a software GPU the new default's frame takes 43 ms against 75 for the settings that ran at 37 fps on that iPhone."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1615]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

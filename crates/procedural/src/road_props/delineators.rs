@@ -51,6 +51,15 @@ const POST: &[(f64, f64)] = &[
     (0.0, 1230.0),
 ];
 const POST_BANDS: [(f64, f64); 3] = [(880.0, 960.0), (1000.0, 1080.0), (1120.0, 1200.0)];
+/// A flexible post's cap (radius and height in mm): a collar 3 mm proud
+/// of the tube, domed 12 mm over the post's own top.
+const POST_CAP: &[(f64, f64)] = &[
+    (41.0, 1204.0),
+    (41.0, 1220.0),
+    (38.0, 1230.0),
+    (28.0, 1238.0),
+    (0.0, 1242.0),
+];
 const POST_BASE: &[(f64, f64)] = &[
     (115.0, -20.0),
     (115.0, 18.0),
@@ -129,11 +138,10 @@ pub(super) fn delineators(
                             }
                         }
                         _ => {
-                            add(&mut posts, lathe(foot, POST, 12));
-                            for band in POST_BANDS {
-                                add(&mut bands, lathe(foot, &band_outline(38.0, band), 12));
-                            }
-                            add(&mut bases, lathe(foot, POST_BASE, 12));
+                            let [post, post_bands, base] = flexible_post(foot);
+                            add(&mut posts, post);
+                            add(&mut bands, post_bands);
+                            add(&mut bases, base);
                         }
                     }
                 }
@@ -166,6 +174,24 @@ pub(super) fn delineators(
             false,
         ),
     );
+}
+
+/// One flexible post standing at `foot`: its tube, its bands of sheeting
+/// and its rubber base, each its own body (the edge posts here and a bike
+/// lane's separators share it).
+pub(crate) fn flexible_post(foot: DVec3) -> [Body; 3] {
+    let mut bands = Body::default();
+    for band in POST_BANDS {
+        add(&mut bands, lathe(foot, &band_outline(38.0, band), 12));
+    }
+    [lathe(foot, POST, 12), bands, lathe(foot, POST_BASE, 12)]
+}
+
+/// A snap-on cap for a [`flexible_post`] standing at `foot`: a collar a
+/// little wider than the tube over its top, domed (a bike lane's posts
+/// wear one, so their tops read against the sky).
+pub(crate) fn flexible_post_cap(foot: DVec3) -> Body {
+    lathe(foot, POST_CAP, 12)
 }
 
 /// Units between delineators on a curve of `radius` units: the MUTCD's
@@ -201,9 +227,29 @@ fn band_outline(radius: f64, (from, to): (f64, f64)) -> Vec<(f64, f64)> {
 
 /// A shape turned round the upright through `foot` from `outline` (radius
 /// and height in millimetres, bottom to top), `sides` round: each step of
-/// the outline is a band shaded flat up it and smooth round it.
-fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
+/// the outline is a band shaded flat up it and smooth round it. An outline
+/// given top to bottom is turned round first, so it faces out either way.
+pub(super) fn lathe(foot: DVec3, outline: &[(f64, f64)], sides: usize) -> Body {
     let mut body = Body::default();
+    // Round the outline and back along the upright: anticlockwise (radius
+    // to the right, height up) is bottom to top.
+    let mut closed = outline.to_vec();
+    if let (Some(&(_, first)), Some(&(_, last))) = (outline.first(), outline.last()) {
+        closed.extend([(0.0, last), (0.0, first)]);
+    }
+    let turning: f64 = (0..closed.len())
+        .map(|k| {
+            let ((r0, y0), (r1, y1)) = (closed[k], closed[(k + 1) % closed.len()]);
+            r0 * y1 - r1 * y0
+        })
+        .sum();
+    let reversed: Vec<(f64, f64)>;
+    let outline = if turning < 0.0 {
+        reversed = outline.iter().rev().copied().collect();
+        &reversed[..]
+    } else {
+        outline
+    };
     for pair in outline.windows(2) {
         let ((r0, y0), (r1, y1)) = (pair[0], pair[1]);
         // Out and up across the step, square to it.
@@ -258,7 +304,19 @@ mod tests {
 
     #[test]
     fn a_turned_shape_faces_out() {
-        let body = lathe(DVec3::ZERO, POST, 12);
+        let reversed: Vec<(f64, f64)> = POST.iter().rev().copied().collect();
+        for outline in [
+            POST,
+            &reversed[..],
+            &[(70.0, -5.0), (70.0, 14.0), (62.0, 22.0), (0.0, 22.0)][..],
+        ] {
+            faces_out(&lathe(DVec3::ZERO, outline, 12));
+            let flipped: Vec<(f64, f64)> = outline.iter().rev().copied().collect();
+            faces_out(&lathe(DVec3::ZERO, &flipped, 12));
+        }
+    }
+
+    fn faces_out(body: &Body) {
         for tri in body.indices.chunks(3) {
             let p = |i: u32| DVec3::from(body.positions[i as usize].map(f64::from));
             let n = (p(tri[1]) - p(tri[0])).cross(p(tri[2]) - p(tri[0]));

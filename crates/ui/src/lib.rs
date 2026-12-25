@@ -395,6 +395,23 @@ pub fn layout_ui_interactive(
     input: UiInput,
     camera: Option<&Camera>,
 ) -> UiLayout {
+    let screen = (width, height, [0.0; 4]);
+    layout_ui_interactive_inset(world, screen, stylesheets, input, camera)
+}
+
+/// [`layout_ui_interactive`] on a `width`×`height` screen with unsafe
+/// edges `insets` (see [`UiInteraction::set_safe_insets`]).
+pub fn layout_ui_interactive_inset(
+    world: &World,
+    (width, height, insets): (u32, u32, SafeInsets),
+    stylesheets: &[Stylesheet],
+    input: UiInput,
+    camera: Option<&Camera>,
+) -> UiLayout {
+    let guis = ScreenGuis {
+        insets,
+        ..ScreenGuis::workspace(input.on_top)
+    };
     let focused = input.focused;
     // Both passes share their matched styles (M14).
     let styles = StyleCache::default();
@@ -409,7 +426,7 @@ pub fn layout_ui_interactive(
             ..PseudoClasses::default()
         },
         camera,
-        ScreenGuis::workspace(input.on_top),
+        guis,
     );
     let hovered = input.pointer.and_then(|[x, y]| base.hover_target(x, y));
     let active = input.pressed.filter(|button| hovered == Some(*button));
@@ -430,7 +447,7 @@ pub fn layout_ui_interactive(
             ..PseudoClasses::default()
         },
         camera,
-        ScreenGuis::workspace(input.on_top),
+        guis,
     );
     layout.hovered = hovered;
     layout.active = active;
@@ -440,17 +457,23 @@ pub fn layout_ui_interactive(
 /// Lays out the enabled ScreenGuis by `DisplayOrder` (ties in tree
 /// order), then the BillboardGuis, then `on_top` (see [`UiInput::on_top`]).
 /// Which ScreenGuis [`layout_ui_with_pseudo`] lays out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct ScreenGuis {
     /// The Workspace's, with this one last (see [`UiInput::on_top`]).
     pub(crate) on_top: Option<InstanceId>,
     /// Only this one, wherever it is, instead (see [`UiInteraction::only`]).
     pub(crate) only: Option<InstanceId>,
+    /// The screen's unsafe edges, which ScreenGuis with `DeviceSafeInsets`
+    /// keep inside.
+    pub(crate) insets: SafeInsets,
 }
 
 impl ScreenGuis {
     fn workspace(on_top: Option<InstanceId>) -> Self {
-        Self { on_top, only: None }
+        Self {
+            on_top,
+            ..Self::default()
+        }
     }
 }
 
@@ -484,7 +507,7 @@ pub(crate) fn layout_ui_with_pseudo(
         }
         return layout;
     }
-    let on_top = guis.on_top;
+    let (on_top, insets) = (guis.on_top, guis.insets);
 
     let workspace = world.workspace();
     let mut guis: Vec<(f64, InstanceId)> = world
@@ -495,8 +518,6 @@ pub(crate) fn layout_ui_with_pseudo(
         .collect();
     // A stable sort, so equal orders stay in tree order.
     guis.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // The desktop player's screen has no unsafe edges.
-    let insets = [0.0; 4];
     for (_, id) in guis {
         let screen = (width, height, insets);
         layout_screen_gui(world, id, screen, stylesheets, pseudo, &mut layout);

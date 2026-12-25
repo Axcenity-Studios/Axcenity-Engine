@@ -121,9 +121,9 @@ pub use light_probes::{
     read_light_probes, write_light_probes,
 };
 pub use lip_sync::{
-    LIP_SYNC_EXTENSION, LipSync, VISEMES_EXTENSION, VISEMES_FOLDER, VisemeKey, VisemeMap,
-    VisemeMaps, is_lip_sync, is_viseme_map, read_lip_sync, read_viseme_maps, viseme_map_name,
-    write_lip_sync, write_viseme_map,
+    CueKind, LIP_SYNC_EXTENSION, LipSync, SpeechCue, VISEMES_EXTENSION, VISEMES_FOLDER, VisemeKey,
+    VisemeMap, VisemeMaps, is_lip_sync, is_viseme_map, read_lip_sync, read_viseme_maps,
+    viseme_map_name, write_lip_sync, write_viseme_map,
 };
 pub use loading::{LoadStatus, LoadTicket, Slot};
 pub use material::{
@@ -1186,6 +1186,17 @@ impl Assets {
             .clone()
     }
 
+    /// Keeps `lip_sync` as the lip sync at `path` without a file (a line
+    /// made while the game or the editor runs, such as a script's `Say`),
+    /// in place of anything read there before.
+    pub fn insert_lip_sync(&self, path: &str, lip_sync: LipSync) -> Arc<LipSync> {
+        let lip_sync = Arc::new(lip_sync);
+        self.lock()
+            .lip_syncs
+            .insert(path.to_owned(), Ok(lip_sync.clone()));
+        lip_sync
+    }
+
     /// Reads the project's fonts again next time, after one was added,
     /// changed or removed.
     pub fn forget_fonts(&self) {
@@ -1201,8 +1212,39 @@ impl Assets {
     }
 }
 
+/// How the ids of models made in memory begin (a floor plan's trim
+/// `:runtime/swept12.glb`, a road's `:runtime/road3.glb`): kept with
+/// [`Assets::insert`], never files.
+const MADE_IN_MEMORY: &str = ":runtime/";
+
+/// Why a model made in memory isn't there: what made it (a floor plan, a
+/// spline, a sign) has made it again or was closed, and let it go.
+const MADE_AND_LET_GO: &str = "it was made in memory and has been let go (what made it \
+    made it again or was closed)";
+
+/// `source_id` as a load error names it: a model made in memory with its
+/// number as `*` (`:runtime/swept*.glb`), so the hundreds of pieces one
+/// rebuild lets go are one message, not one each.
+fn named_in_errors(source_id: &str) -> String {
+    if !source_id.starts_with(MADE_IN_MEMORY) {
+        return source_id.to_owned();
+    }
+    let mut named = String::with_capacity(source_id.len());
+    for c in source_id.chars() {
+        if !c.is_ascii_digit() {
+            named.push(c);
+        } else if !named.ends_with('*') {
+            named.push('*');
+        }
+    }
+    named
+}
+
 /// Reads the model at `mesh_id` inside `folder`, or explains why it can't.
 fn read_model(folder: &Path, mesh_id: &str) -> Result<Model, String> {
+    if mesh_id.starts_with(MADE_IN_MEMORY) {
+        return Err(MADE_AND_LET_GO.to_owned());
+    }
     let (file, pick) = Pick::of_mesh_id(mesh_id);
     let relative = safe_path(file).ok_or(
         "MeshId must be a path inside the project folder, such as \"assets/models/chair.glb\"",
@@ -1325,7 +1367,7 @@ fn store_model(
             Some(Arc::new(model))
         }
         Err(message) => {
-            let source_id = mesh_id.split('#').next().unwrap_or(mesh_id);
+            let source_id = named_in_errors(mesh_id.split('#').next().unwrap_or(mesh_id));
             let prefix = format!("Could not load the model `{source_id}`:");
             if !shared.errors.iter().any(|error| error.starts_with(&prefix)) {
                 shared
@@ -1482,6 +1524,39 @@ mod tests {
         assert!(errors[0].contains("`assets/models/gone.glb`"), "{errors:?}");
         assert!(errors[0].contains("isn't there"), "{errors:?}");
         assert!(assets.take_errors().is_empty());
+    }
+
+    #[test]
+    fn models_made_in_memory_and_let_go_are_one_message() {
+        let assets = Assets::new(std::env::temp_dir().join("axcenity-no-such-project"));
+        let triangle = model::Primitive::new(
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            vec![[0.0, 0.0, 1.0]; 3],
+            Vec::new(),
+            vec![0, 1, 2],
+            model::ModelMaterial::default(),
+        );
+        assets.insert(
+            ":runtime/swept7.glb",
+            Model::from_primitives(vec![triangle]).unwrap(),
+        );
+        assert!(assets.model_blocking(":runtime/swept7.glb").is_some());
+        for id in [
+            ":runtime/swept7.glb",
+            ":runtime/swept786.glb",
+            ":runtime/swept786.glb#Rail",
+        ] {
+            assets.forget(id);
+            assert!(assets.model_blocking(id).is_none(), "{id}");
+        }
+        assert!(assets.model_blocking(":runtime/road3.glb").is_none());
+        assert_eq!(
+            assets.take_errors(),
+            [
+                format!("Could not load the model `:runtime/swept*.glb`: {MADE_AND_LET_GO}"),
+                format!("Could not load the model `:runtime/road*.glb`: {MADE_AND_LET_GO}"),
+            ]
+        );
     }
 
     #[test]

@@ -32,6 +32,7 @@ use crate::v3;
 
 mod brackets;
 mod cladding;
+mod drawn_roofs;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -40,6 +41,7 @@ mod grade;
 mod openings;
 mod porches;
 mod railings;
+mod ramp_chains;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
@@ -57,6 +59,10 @@ mod sweeps;
 mod trims;
 mod wall_sides;
 pub use brackets::Brackets;
+pub(crate) use cladding::wall_faces;
+pub use drawn_roofs::{
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
@@ -66,10 +72,18 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
-    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
+    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
+    place as place_porch, porch_blocks, porch_view,
 };
-pub use railings::{Railing, Sides as RailingSides, railing_blocks};
+pub use railings::{
+    Railing, RailingLook, Sides as RailingSides, Style as RailingStyle, railing_along,
+    railing_blocks,
+};
+pub use ramp_chains::{
+    Drawn as DrawnRamp, RampPiece, draw_on as draw_ramp_on, ramp_pieces, ramp_run,
+};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
+pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
 pub use roof_shapes::{Profile, is_upright};
 pub use roofing::Covering as RoofCovering;
@@ -257,10 +271,11 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units.
+    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
+    /// first preset ([`PRESETS`]).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
-            OpeningKind::Door => (4.0, 7.5, 0.0),
+            OpeningKind::Door => (2.95, 6.0, 0.0),
             OpeningKind::Window => (4.0, 4.0, 3.0),
             OpeningKind::Opening => (5.0, 7.5, 0.0),
         }
@@ -290,6 +305,9 @@ pub struct PlanSettings {
     pub trim_color: Color3,
     /// The `.trim.json` its trims are drawn with, if any.
     pub trim_sheet: Option<String>,
+    /// A material file the trims round openings and rooms are drawn with
+    /// instead of `trim_color`'s paint (`TrimMaterialVariant`), if any.
+    pub trim_variant: Option<String>,
     pub floor_thickness: f32,
     pub can_collide: bool,
     /// A layer on the outside of its outside walls, if any.
@@ -370,6 +388,9 @@ pub struct Opening {
     pub interactive: bool,
     pub flip: bool,
     pub leaf_color: Color3,
+    /// A material file its leaves are drawn with instead of `leaf_color`'s
+    /// paint (`LeafMaterialVariant`), if any.
+    pub leaf_variant: Option<String>,
     /// A model file stretched over it instead of its frame.
     pub model: Option<String>,
     /// How a window opens.
@@ -465,6 +486,10 @@ pub struct Plan {
     /// The terrain under it, if any ([`Grade`]): `None` from
     /// [`Plan::of`], which `Generators::update` fills in.
     pub grade: Option<std::rc::Rc<Grade>>,
+    // Gutter layout:
+    /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
+    /// for roofs whose GutterLayout is ByHand.
+    pub by_hand: roof_edges::ByHand,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -580,6 +605,8 @@ impl Plan {
                 }
                 _ => None,
             },
+            // Architectural materials:
+            trim_variant: path(instance, "TrimMaterialVariant"),
             // Wall sides:
             outside_finish: wall_sides::Side::of(instance, "OutsideFinish", "OutsideFinishColor"),
             inside_finish: wall_sides::Side::of(instance, "InsideFinish", "InsideFinishColor"),
@@ -595,6 +622,7 @@ impl Plan {
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
         let mut porches = Vec::new();
+        let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -663,6 +691,7 @@ impl Plan {
                     interactive: flag(item, "Interactive", true),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
+                    leaf_variant: path(item, "LeafMaterialVariant"),
                     window: WindowType::of(item.property("WindowType")),
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
@@ -733,6 +762,8 @@ impl Plan {
                     belly_band: flag(item, "BellyBand", true),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+                    // Drawn roofs:
+                    outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -746,6 +777,7 @@ impl Plan {
                     landing: number(item, "LandingLength", 4.4).clamp(0.5, 100.0),
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 2.6).clamp(0.5, 20.0),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                     material: material(item, "Material", Material::Concrete),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
@@ -762,6 +794,12 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
+                ClassName::PlanGutter => by_hand
+                    .gutters
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
+                ClassName::PlanDownspout => by_hand
+                    .downspouts
+                    .push((child, vector2(item, "Point").unwrap_or(Vec2::ZERO))),
                 ClassName::PlanSkylight => skylights.push(Skylight {
                     id: child,
                     at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
@@ -791,6 +829,13 @@ impl Plan {
                     roof_pitch: number(item, "RoofPitch", 14.0)
                         .clamp(1.0, 60.0)
                         .to_radians(),
+                    // Simple porches:
+                    raised: flag(item, "Raised", true),
+                    posts: flag(item, "Posts", true),
+                    railings: flag(item, "Railings", false),
+                    roof_shape: PorchRoof::of(item.property("RoofShape")),
+                    covering: (!flag(item, "MatchHouseRoof", true))
+                        .then(|| roofing::Covering::of(item.property("RoofCovering"))),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
@@ -810,7 +855,8 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
-                    spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
+                    spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
+                    style: railings::Style::of(item.property("Style")),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -837,6 +883,7 @@ impl Plan {
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                     solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
                     nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
@@ -881,6 +928,7 @@ impl Plan {
             guards_below: Vec::new(),
             ground: 0.0,
             grade: None,
+            by_hand,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -1135,6 +1183,16 @@ fn as_wedge(look: &Look) -> Look {
     look.as_wedge()
 }
 
+/// How a plan's trims round openings and rooms look: its trim material
+/// file as pictured (white, so its own colours show), else `material`
+/// painted `TrimColor`.
+pub(crate) fn trim_look(settings: &PlanSettings, material: Material) -> Look {
+    match &settings.trim_variant {
+        Some(path) => part(material, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path)),
+        None => part(material, settings.trim_color, 0.0),
+    }
+}
+
 fn part(material: Material, color: Color3, transparency: f32) -> Look {
     Look::Part {
         wedge: false,
@@ -1334,6 +1392,28 @@ impl Layout {
                     }
                 }
             }
+            // A T-junction, square: two ends running on straight through
+            // it, as thick, and one square to them. The two run on to
+            // meet square in its middle, the third stops square against
+            // their side, and no hub fills it: a hub stands as tall as
+            // the tallest wall there, and its sides over a lower wall
+            // showed bare.
+            let tee = (count == 3)
+                .then(|| {
+                    (0..3).find(|&k| {
+                        let (e, f, g) = (list[(k + 1) % 3], list[(k + 2) % 3], list[k]);
+                        e.direction.dot(f.direction) < -0.999
+                            && (e.half - f.half).abs() < 1e-3
+                            && g.direction.dot(e.direction).abs() < 0.01
+                    })
+                })
+                .flatten();
+            if let Some(stem) = tee {
+                for k in (0..3).filter(|&k| k != stem) {
+                    left[k] = at + list[k].normal() * list[k].half;
+                    right[k] = at - list[k].normal() * list[k].half;
+                }
+            }
             for (k, end) in list.iter().enumerate() {
                 let segment = &mut self.segments[end.segment];
                 let wall = &plan.walls[segment.wall];
@@ -1348,7 +1428,7 @@ impl Layout {
                     segment.end_a = along(right[k]);
                 }
             }
-            if count >= 3 || gap {
+            if (count >= 3 && tee.is_none()) || gap {
                 let mut corners: Vec<Vec2> = Vec::new();
                 for k in 0..count {
                     for p in [right[k], left[k]] {
@@ -1393,6 +1473,10 @@ impl Layout {
     /// covers. A room with `has_roof` false is under none (a courtyard);
     /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
+        // Drawn by hand: its own, wherever the walls are.
+        if !roof.outline.is_empty() {
+            return vec![roof.outline.clone()];
+        }
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan
@@ -1713,6 +1797,73 @@ fn prism(
         .collect()
 }
 
+/// The straight middle of `segment` (a piece of wall), from and to along
+/// its wall, and whether each end is a butt joint. A square corner of two
+/// walls as thick is a butt joint instead of a mitre: plain boxes, no
+/// wedges. The wall nearer along X runs on over the corner and the other
+/// stops at its face, the same choice seen from either wall.
+fn core_span(plan: &Plan, layout: &Layout, segment: &Segment) -> (f32, f32, [bool; 2]) {
+    let wall = &plan.walls[segment.wall];
+    let d = wall.direction();
+    let mut core_from = segment.start_a.max(segment.start_b);
+    let mut core_to = segment.end_a.min(segment.end_b);
+    let along_x = d.x.abs() > d.y.abs() + 0.01;
+    let along_y = d.y.abs() > d.x.abs() + 0.01;
+    // Only one other wall at the corner, square to this one (as thick or
+    // not: the one running through reaches the other's outer face, the
+    // other stops at its inner face, which is where the mitre's corners
+    // are).
+    let square = |node: usize| {
+        let mut others = layout
+            .segments
+            .iter()
+            .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
+        match (others.next(), others.next()) {
+            (Some(other), None) => {
+                let wall_there = &plan.walls[other.wall];
+                wall_there.direction().dot(d).abs() < 0.01
+            }
+            _ => false,
+        }
+    };
+    let mut butt = [false, false];
+    if square(segment.nodes[0]) && (along_x || along_y) {
+        core_from = if along_x {
+            segment.start_a.min(segment.start_b)
+        } else {
+            segment.start_a.max(segment.start_b)
+        };
+        butt[0] = true;
+    }
+    if square(segment.nodes[1]) && (along_x || along_y) {
+        core_to = if along_x {
+            segment.end_a.max(segment.end_b)
+        } else {
+            segment.end_a.min(segment.end_b)
+        };
+        butt[1] = true;
+    }
+    (core_from, core_to, butt)
+}
+
+/// Where along it the wall at `index` ends square (a butt joint's box, a
+/// free end, an end cut straight across): its body has an end face across
+/// its whole thickness there, which a skin on its face mustn't end in the
+/// plane of (`cladding::skin_ends`).
+pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    for segment in layout.segments.iter().filter(|s| s.wall == index) {
+        let (from, to, butt) = core_span(plan, layout, segment);
+        if butt[0] || (segment.start_a - segment.start_b).abs() < 0.01 {
+            out.push(from);
+        }
+        if butt[1] || (segment.end_a - segment.end_b).abs() < 0.01 {
+            out.push(to);
+        }
+    }
+    out
+}
+
 /// What the wall at `index` makes, on the plan: for each of its pieces,
 /// boxes round its holes and wedge pairs at its mitred ends, and the hubs
 /// it fills.
@@ -1738,47 +1889,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     };
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
-        let mut core_from = segment.start_a.max(segment.start_b);
-        let mut core_to = segment.end_a.min(segment.end_b);
-        // A square corner of two walls as thick is a butt joint instead
-        // of a mitre: plain boxes, no wedges. The wall nearer along X
-        // runs on over the corner and the other stops at its face, the
-        // same choice seen from either wall.
-        let along_x = d.x.abs() > d.y.abs() + 0.01;
-        let along_y = d.y.abs() > d.x.abs() + 0.01;
-        // Only one other wall at the corner, square to this one and as
-        // thick.
-        let square = |node: usize| {
-            let mut others = layout
-                .segments
-                .iter()
-                .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
-            match (others.next(), others.next()) {
-                (Some(other), None) => {
-                    let wall_there = &plan.walls[other.wall];
-                    wall_there.direction().dot(d).abs() < 0.01
-                        && (wall_there.thickness - wall.thickness).abs() < 0.01
-                }
-                _ => false,
-            }
-        };
-        let mut butt = [false, false];
-        if square(segment.nodes[0]) && (along_x || along_y) {
-            core_from = if along_x {
-                segment.start_a.min(segment.start_b)
-            } else {
-                segment.start_a.max(segment.start_b)
-            };
-            butt[0] = true;
-        }
-        if square(segment.nodes[1]) && (along_x || along_y) {
-            core_to = if along_x {
-                segment.end_a.max(segment.end_b)
-            } else {
-                segment.end_a.min(segment.end_b)
-            };
-            butt[1] = true;
-        }
+        let (core_from, core_to, butt) = core_span(plan, layout, segment);
         if core_to - core_from < 0.01 {
             // Too short for a straight middle: the whole piece as prisms.
             let quad = [
@@ -1851,7 +1962,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
     for guard in guards {
         // Its posts on the floor at the well's edge, and two railings
         // that meet at a corner of it sharing one there.
-        let half = railings::POST / 2.0;
+        let half = railings::INSET;
         let u = (guard.b - guard.a).normalize_or_zero();
         let (a, b) = (
             guard.a + (guard.out - u) * half,
@@ -1863,6 +1974,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
         let on_floor = |k: usize| inside(inner, at(k) + guard.out * BESIDE);
         let look = part(guard.material, guard.color, 0.0).with_variant(guard.variant.as_deref());
         let mut rails = railings::Rails::new(out, &look, guard.height);
+        rails.style = guard.style;
         let mut k = 0;
         while k <= n {
             if !on_floor(k) {
@@ -1900,7 +2012,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let thickness = plan.settings.floor_thickness;
     // In from the walls' middles to their faces: the walls run down
     // through the floor and up to the ceiling.
-    let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+    let inner = wall_faces(plan, &outline, false);
     let mut out = finish_blocks(plan, &inner, room);
     guard_blocks(&mut out, &inner, &plan.guards_below);
     if thickness < 0.01 {
@@ -1937,4 +2049,18 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     }
     out.truncate(MAX_BLOCKS);
     out
+}
+
+/// Where `roof`'s eaves are on the plan, and the gutters and downspouts
+/// it lays along them as it is now (its porches' too, for the house's
+/// main roof, which theirs follow).
+pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
+    roof_edges::laid_out(|| {
+        roof_blocks(plan, &layout.roof_outlines(plan, roof), roof);
+        if porches::main_roof(plan).is_some_and(|main| main.id == roof.id) {
+            for porch in &plan.porches {
+                porch_blocks(plan, layout, porch);
+            }
+        }
+    })
 }

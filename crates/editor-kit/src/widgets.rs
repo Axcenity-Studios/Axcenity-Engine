@@ -130,6 +130,65 @@ pub fn reset_button(ui: &mut egui::Ui, tooltip: &str) -> bool {
     icon_button(ui, icons::ARROW_COUNTER_CLOCKWISE, tooltip, false).clicked()
 }
 
+/// A setting's name in a tool's or a page's form, the way Properties
+/// draws a row's name: while `value` differs from `default` (what the
+/// setting starts with) the row gets the changed bar and a ↺ after the
+/// name, which sets `value` back (Paul 2026-12-25: "for each setting ... a
+/// reset option ... to have it go back to normal"). `default_text`, when
+/// given, says on hover what it goes back to. The response is the name's,
+/// for its hover text, marked changed when ↺ was clicked.
+pub fn name_with_reset<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut T,
+    default: &T,
+    default_text: Option<&str>,
+) -> egui::Response {
+    let changed = value != default;
+    let palette = theme::palette(ui.ctx());
+    let mut reset = false;
+    let mut label = row_name(
+        ui,
+        changed,
+        |ui| ui.add(egui::Label::new(RichText::new(name).color(palette.text_secondary)).truncate()),
+        |ui| {
+            if changed {
+                let tooltip = match default_text {
+                    Some(text) => axcenity_locale::tr_args(
+                        "Changed. Click to set it back to how it starts, {default}.",
+                        &[("default", &text)],
+                    ),
+                    None => axcenity_locale::tr("Changed. Click to set it back to how it starts.")
+                        .to_owned(),
+                };
+                reset = reset_button(ui, &tooltip);
+            }
+        },
+    );
+    if reset {
+        *value = default.clone();
+        label.mark_changed();
+    }
+    label
+}
+
+/// [`name_with_reset`] for a number, saying its starting value on hover.
+pub fn number_name_with_reset<N>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut N,
+    default: N,
+) -> egui::Response
+where
+    N: PartialEq + Clone + egui::emath::Numeric,
+{
+    let text = {
+        let text = format!("{:.3}", default.to_f64());
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    };
+    name_with_reset(ui, name, value, &default, Some(&text))
+}
+
 /// A square button with only an icon, which fades in a background when
 /// hovered and keeps one while `selected`. `tooltip` names it for the mouse
 /// and for screen readers.
@@ -1209,6 +1268,9 @@ pub struct ToolWindow {
     title: String,
     sizing: Sizing,
     min_width: Option<f32>,
+    /// Where it first opens, by which of its corners or edges, instead
+    /// of the screen's middle.
+    placed: Option<(egui::Align2, egui::Pos2)>,
 }
 
 /// A tool window titled `title` with `icon` in front. Its id comes from the
@@ -1219,6 +1281,7 @@ pub fn tool_window(icon: &str, title: &str) -> ToolWindow {
         title: theme::with_icon(icon, title),
         sizing: Sizing::Resizable(vec2(420.0, 0.0)),
         min_width: None,
+        placed: None,
     }
 }
 
@@ -1249,6 +1312,13 @@ impl ToolWindow {
 
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = Some(width);
+        self
+    }
+
+    /// Opens the first time with its `pivot` (a corner or edge) at `at`,
+    /// for a window that mustn't cover the middle of the screen.
+    pub fn placed(mut self, pivot: egui::Align2, at: egui::Pos2) -> Self {
+        self.placed = Some((pivot, at));
         self
     }
 
@@ -1284,8 +1354,11 @@ impl ToolWindow {
             .open(open)
             .collapsible(false)
             .constrain(true)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(screen.center());
+            .pivot(
+                self.placed
+                    .map_or(egui::Align2::CENTER_CENTER, |(pivot, _)| pivot),
+            )
+            .default_pos(self.placed.map_or(screen.center(), |(_, at)| at));
         window = match self.sizing {
             Sizing::Resizable(size) => {
                 let size = clamp(size);
@@ -1402,6 +1475,70 @@ mod tests {
             assert_eq!(galley.text(), "Humanoid\nParts");
             assert!(!galley.elided);
         });
+    }
+
+    /// Paul 2026-12-25: a setting outside Properties gets ↺ after its name
+    /// while it differs from how it starts, and one click sets it back.
+    #[test]
+    fn a_changed_setting_shows_reset_and_a_click_sets_it_back() {
+        let ctx = crate::theme::test_context();
+        let mut value = 5.0_f32;
+        let changed = std::cell::Cell::new(false);
+        let draw_and_find = |ctx: &egui::Context, value: &mut f32, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let output = crate::theme::run(ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    egui::Grid::new("form").show(ui, |ui| {
+                        let response = number_name_with_reset(ui, "Strength", value, 3.0);
+                        changed.set(changed.get() || response.changed());
+                        ui.label("box");
+                        ui.end_row();
+                    });
+                });
+            });
+            fn walk(shape: &egui::Shape, found: &mut Option<Rect>) {
+                match shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
+                    {
+                        *found = Some(text.galley.rect.translate(text.pos.to_vec2()));
+                    }
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                    _ => {}
+                }
+            }
+            let mut found = None;
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut found);
+            }
+            found
+        };
+        draw_and_find(&ctx, &mut value, Vec::new());
+        let reset = draw_and_find(&ctx, &mut value, Vec::new()).expect("↺ shows while changed");
+        let at = reset.center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        draw_and_find(
+            &ctx,
+            &mut value,
+            vec![egui::Event::PointerMoved(at), press(true)],
+        );
+        draw_and_find(&ctx, &mut value, vec![press(false)]);
+        assert_eq!(value, 3.0);
+        assert!(changed.get(), "the name's response says it changed");
+        draw_and_find(&ctx, &mut value, Vec::new());
+        assert!(
+            draw_and_find(&ctx, &mut value, Vec::new()).is_none(),
+            "no ↺ once it's back to how it starts"
+        );
     }
 
     /// Runs one frame of `draw` in a 400×600 window, with `events`.
@@ -2020,5 +2157,120 @@ mod toggle_tests {
         assert!(on);
         assert!(!frame(Vec::new(), &mut on));
         assert!(on);
+    }
+}
+
+#[cfg(test)]
+mod button_tests {
+    use super::*;
+
+    /// Every kind of button the editor draws, by name.
+    fn kinds() -> Vec<(&'static str, Box<dyn Fn(&mut egui::Ui) -> egui::Response>)> {
+        let palette = |ui: &egui::Ui| theme::palette(ui.ctx());
+        vec![
+            ("plain", Box::new(|ui| ui.button("Clear"))),
+            (
+                "selectable, off",
+                Box::new(|ui| ui.add(egui::Button::selectable(false, "Demolish"))),
+            ),
+            (
+                "selectable, on",
+                Box::new(|ui| ui.add(egui::Button::selectable(true, "Existing"))),
+            ),
+            (
+                "selectable label",
+                Box::new(|ui| ui.selectable_label(false, "New")),
+            ),
+            ("small", Box::new(|ui| ui.small_button("Small"))),
+            (
+                "frameless",
+                Box::new(|ui| ui.add(egui::Button::new("Ghost").frame(false))),
+            ),
+            (
+                "menu choice",
+                Box::new(|ui| ui.add(menu_choice(false, "Choice"))),
+            ),
+            (
+                "secondary",
+                Box::new(move |ui| {
+                    ui.add(button(Role::Secondary, None, "Secondary", &palette(ui)))
+                }),
+            ),
+            (
+                "primary",
+                Box::new(move |ui| ui.add(button(Role::Primary, None, "Primary", &palette(ui)))),
+            ),
+            (
+                "ghost",
+                Box::new(move |ui| ui.add(button(Role::Ghost, None, "Ghost", &palette(ui)))),
+            ),
+            (
+                "icon",
+                Box::new(|ui| icon_button(ui, icons::GEAR_SIX, "Settings", false)),
+            ),
+            ("chip", Box::new(|ui| chip(ui, "Chip", false))),
+        ]
+    }
+
+    /// A button keeps its size whether the pointer is away, over it or
+    /// pressing it: one that grew on hover made a row that just fit wrap
+    /// under the pointer and unwrap again (Paul's Phases window,
+    /// 2026-12-25; egui's idle frameless buttons dropped their outline's
+    /// room, `vendor/README.md`).
+    #[test]
+    fn no_button_changes_size_when_hovered_or_pressed() {
+        for high_contrast in [false, true] {
+            for (name, draw) in kinds() {
+                let ctx = theme::test_context();
+                if high_contrast {
+                    // Increase contrast thickens a pressed button's ring.
+                    theme::apply(
+                        &ctx,
+                        &theme::Appearance {
+                            increase_contrast: true,
+                            ..Default::default()
+                        },
+                    );
+                }
+                let rect = std::cell::Cell::new(Rect::NOTHING);
+                let frame = |events: Vec<egui::Event>| {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(300.0, 100.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    };
+                    theme::run(&ctx, input, |ui| {
+                        ui.add_space(20.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            rect.set(draw(ui).rect);
+                        });
+                    });
+                    rect.get()
+                };
+                frame(Vec::new());
+                let idle = frame(Vec::new());
+                let at = idle.center();
+                frame(vec![egui::Event::PointerMoved(at)]);
+                let hovered = frame(Vec::new());
+                let press = |pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(vec![press(true)]);
+                let pressed = frame(Vec::new());
+                frame(vec![press(false), egui::Event::PointerGone]);
+                let after = frame(Vec::new());
+                let contrast = if high_contrast { ", high contrast" } else { "" };
+                assert_eq!(hovered, idle, "{name}{contrast}: hovered");
+                assert_eq!(pressed, idle, "{name}{contrast}: pressed");
+                assert_eq!(after, idle, "{name}{contrast}: after");
+            }
+        }
     }
 }

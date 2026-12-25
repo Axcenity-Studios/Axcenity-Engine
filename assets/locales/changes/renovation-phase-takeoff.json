@@ -1,0 +1,46 @@
+{
+  "de": {
+    "By renovation phase": "Nach Umbauphase",
+    "Phase": "Phase"
+  },
+  "es": {
+    "By renovation phase": "Por fase de reforma",
+    "Phase": "Fase"
+  },
+  "fr": {
+    "By renovation phase": "Par phase de rénovation",
+    "Phase": "Phase"
+  },
+  "it": {
+    "By renovation phase": "Per fase di ristrutturazione",
+    "Phase": "Fase"
+  },
+  "ja": {
+    "By renovation phase": "改修フェーズ別",
+    "Phase": "フェーズ"
+  },
+  "ko": {
+    "By renovation phase": "리모델링 단계별",
+    "Phase": "단계"
+  },
+  "pl": {
+    "By renovation phase": "Według etapu przebudowy",
+    "Phase": "Etap"
+  },
+  "pt-BR": {
+    "By renovation phase": "Por fase de reforma",
+    "Phase": "Fase"
+  },
+  "ru": {
+    "By renovation phase": "По этапам реконструкции",
+    "Phase": "Этап"
+  },
+  "tr": {
+    "By renovation phase": "Tadilat aşamasına göre",
+    "Phase": "Aşama"
+  },
+  "zh-Hans": {
+    "By renovation phase": "按改造阶段",
+    "Phase": "阶段"
+  }
+}

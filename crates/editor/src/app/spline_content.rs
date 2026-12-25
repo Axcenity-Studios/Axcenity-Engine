@@ -41,12 +41,13 @@ impl EditorApp {
             generators.run_signals(world, axcenity_procedural::signal_clock(), false);
             problems
         });
+        // Before anything new is drawn, so it finds its material files.
+        self.install_generated_materials();
         for problem in problems {
             self.output.warning(problem);
         }
         self.install_used_road_wear();
-        self.install_used_street_materials();
-        self.install_used_roadside_materials();
+        self.install_used_street_trees();
     }
 
     /// Insert > Spline Mesh or Spline Scatter: into the Spline `near` is
@@ -178,9 +179,13 @@ impl EditorApp {
             return;
         }
         let mut pieces_file = None;
-        // A SplineMesh's bent pieces and a TerrainPath's road are made at
-        // run time: saved in the project as a model file of their own.
-        if matches!(class, ClassName::SplineMesh | ClassName::TerrainPath) {
+        // A SplineMesh's bent pieces, a TerrainPath's road and a
+        // StreetFixture's piece and lines are made at run time: saved in
+        // the project as a model file of their own.
+        if matches!(
+            class,
+            ClassName::SplineMesh | ClassName::TerrainPath | ClassName::StreetFixture
+        ) {
             let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
                 self.output
                     .warning("Open or save a project first: the bent pieces are saved in it.");
@@ -198,10 +203,10 @@ impl EditorApp {
                 return;
             }
             let models: Vec<&axcenity_assets::Model> = models.iter().map(Arc::as_ref).collect();
-            let kind = if class == ClassName::TerrainPath {
-                "road"
-            } else {
-                "spline"
+            let kind = match class {
+                ClassName::TerrainPath => "road",
+                ClassName::StreetFixture => "street",
+                _ => "spline",
             };
             match axcenity_mesh_edit::save_pieces(&folder, &self.assets, &name, kind, &models) {
                 Ok(path) => pieces_file = Some(path),

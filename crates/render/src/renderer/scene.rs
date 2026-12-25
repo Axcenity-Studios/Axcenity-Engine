@@ -268,7 +268,7 @@ impl ScenePipeline {
             texture_bytes.clone(),
             samples,
         );
-        terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
+        terrain.set_texture_quality(graphics.texture_quality);
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
         let decal_pass = decals::DecalPass::new(&device, &frame_layout, &white_texture, samples);
@@ -372,6 +372,7 @@ impl ScenePipeline {
             sprites,
             decal_pass,
             grid_pass,
+            grid_shown: false,
             post,
             frame_targets,
             occlusion,
@@ -494,6 +495,8 @@ impl ScenePipeline {
             soft_scene: None,
             #[cfg(feature = "debug-views")]
             debug_views: None,
+            #[cfg(feature = "debug-views")]
+            sketch_style: Default::default(),
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
@@ -732,7 +735,7 @@ impl ScenePipeline {
             self.sprites.forget(|_| false);
             self.decal_pass.forget(|_| false);
             self.terrain
-                .set_skipped_levels(self.graphics.texture_quality.skipped_levels());
+                .set_texture_quality(self.graphics.texture_quality);
         }
     }
 
@@ -1044,6 +1047,7 @@ impl ScenePipeline {
         viewport_size: (u32, u32),
     ) -> Result<()> {
         let mut cpu = cpu_timer::CpuTimer::start();
+        self.grid_shown = list.grid.is_some();
         self.follow_wetness(list.weather.wetness);
         self.fit_targets_to(list);
         // Lights are planned in the scene's pixels, which the render scale
@@ -4669,6 +4673,12 @@ impl ScenePipeline {
                 self.note_texture(source, frame, false);
             }
         }
+    }
+
+    /// The automatic exposure it last drew with (a multiplier), once it
+    /// has metered the scene; `None` while the world's exposure is fixed.
+    pub(super) fn auto_exposure_now(&self) -> Option<f32> {
+        self.auto_exposure.as_ref()?.current()
     }
 
     /// How many background uploads are still on their way.

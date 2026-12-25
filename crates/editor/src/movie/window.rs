@@ -576,6 +576,15 @@ impl MovieWindow {
                     "Off: the world's Screens are hidden. The sequence's fades, bars and \
                      subtitles are always drawn.",
                 ));
+            ui.checkbox(&mut settings.sketch, tr("As a sketch"))
+                .on_hover_text(tr(
+                    "Drawn as the Scene view's Sketch: clay and pen lines, like an \
+                     architect's drawing, on the paper beside it. Render one frame for a \
+                     still picture.",
+                ));
+            if settings.sketch {
+                crate::viewport::paper::menu(ui, &mut settings.paper);
+            }
         });
         ui.horizontal_wrapped(|ui| {
             let passes = &mut settings.passes;

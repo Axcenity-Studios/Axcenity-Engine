@@ -1,13 +1,19 @@
 //! The Draw Road tool in the Scene View (`docs/architecture/splines.md`,
-//! Drawing roads): click points on the ground and press Enter (or
-//! double-click the last one) for a road, path or trail through them. The
-//! app makes the Spline, its points and the TerrainPath, and shapes the
-//! ground under it, as one undo step (`app/roads.rs`).
+//! Drawing roads): click points on the ground for a road, path or trail
+//! through them. With the Roads panel's Lay as you go (on by default)
+//! each leg is laid as soon as its end is clicked, and drawing carries on
+//! from there until a click on another road joins it, a double-click,
+//! Enter or Escape; with it off, the whole road is laid on Enter (or a
+//! double-click on the last point). The app makes the Spline, its points
+//! and the TerrainPath, and shapes the ground under it, each leg one undo
+//! step (`app/roads.rs`).
 //!
 //! Like the Angular tool, each turn snaps to whole steps of the Rotate
 //! snap (15° unless it's set otherwise; the first leg's heading snaps
-//! too), and Shift draws freely. While drawing, the leg's length and its
-//! angle to the leg before show at the mouse, and a typed length places
+//! too), and Shift draws freely. While drawing, the leg's length shows at
+//! the mouse and its angle to the leg before is drawn at the last point
+//! as an arc on the ground (`angle_arc.rs`, as floor plan walls draw
+//! theirs), and a typed length places
 //! the next point that far along the snapped heading on Enter (`12<90`
 //! at an angle to the leg before), as a floor plan wall's does
 //! (`typed_line.rs`: it starts only with a digit, so the camera's W, A, S
@@ -16,7 +22,7 @@
 //! none. Alt-drag still orbits.
 //!
 //! The card at the mouse shows the next leg's length (in the unit chosen
-//! in Settings), its slope and its turn. A leg steeper than the kind of
+//! in Settings) and its slope. A leg steeper than the kind of
 //! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
 //! red with the reason on the card, and a click there puts no point.
 //!
@@ -144,10 +150,16 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
 /// What the Draw Road tool did this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoadAction {
-    /// A road through these points (two or more), in the world.
+    /// A road through these points (two or more), in the world: the last
+    /// of it, when it was laid as it was drawn.
     Finish(Vec<Vec3>),
+    /// Laying as it's drawn: the road so far (two or more points), laid
+    /// now, with more to come.
+    Lay(Vec<Vec3>),
     /// A grid of streets: a ring round it and the streets across it.
     Grid(Vec<road_draw::Street>),
+    /// A roundabout's ring through these points, round to the first again.
+    Roundabout(Vec<Vec3>),
     /// Escape with nothing drawn: put the tool away.
     Stop,
 }
@@ -162,6 +174,9 @@ pub struct RoadDrawing<'a> {
     /// About how far apart a grid's streets are (units).
     pub block: f32,
     pub roads: &'a [NearbyRoad],
+    /// Lay each leg (or curve stretch) as soon as it's clicked, carrying
+    /// on from its end, rather than all of it on Enter.
+    pub lay_as_you_go: bool,
 }
 
 /// Units between the points a curve stretch is laid through.
@@ -213,7 +228,12 @@ impl RoadToolInput {
         if let Some((point, kind)) = road_draw::snap_to_roads(at, drawing.roads, drawing.snaps) {
             return (point, Some(kind));
         }
-        if free || matches!(drawing.mode, DrawMode::Free | DrawMode::Grid) {
+        if free
+            || matches!(
+                drawing.mode,
+                DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
+            )
+        {
             return (at, None);
         }
         // A curve's heading is its bend's.
@@ -270,7 +290,7 @@ impl RoadToolInput {
                 }
                 None
             }
-            (DrawMode::Free | DrawMode::Grid, _) => None,
+            (DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout, _) => None,
         }
     }
 
@@ -338,10 +358,19 @@ impl RoadToolInput {
             if self.points.is_empty() {
                 return Some(RoadAction::Stop);
             }
+            // What's laid stays: Escape only stops drawing more of it.
+            let laid = drawing.lay_as_you_go
+                && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
+                && self.points.len() >= 2;
+            let points = std::mem::take(&mut self.points);
             self.stop();
             self.mode = drawing.mode;
+            if laid {
+                return Some(RoadAction::Finish(points));
+            }
             return None;
         }
+        let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
         }
@@ -420,6 +449,32 @@ impl RoadToolInput {
                 // A grid is finished by its second corner.
                 finish = false;
             }
+            DrawMode::Roundabout => {
+                if response.clicked()
+                    && !alt
+                    && let Some(at) = self.hover
+                {
+                    match self.points.first().copied() {
+                        None => self.points.push(at),
+                        Some(middle) => {
+                            let ring: Vec<Vec3> = road_draw::roundabout_ring(
+                                middle,
+                                at,
+                                drawing.limits.width / 2.0,
+                                RING_STEP,
+                            )
+                            .into_iter()
+                            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+                            .collect();
+                            self.stop();
+                            self.mode = drawing.mode;
+                            return Some(RoadAction::Roundabout(ring));
+                        }
+                    }
+                }
+                // A roundabout is finished by its second click.
+                finish = false;
+            }
             DrawMode::Line | DrawMode::Curve => {
                 if response.clicked()
                     && !alt
@@ -453,6 +508,15 @@ impl RoadToolInput {
                 }
                 if response.double_clicked() && !alt {
                     finish = true;
+                }
+                // Laying as it's drawn: each leg goes down when it's
+                // clicked, and one ending on a road joins it and finishes.
+                if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
+                    if matches!(self.snapped, Some(Snapped::End | Snapped::Road)) {
+                        finish = true;
+                    } else {
+                        return Some(RoadAction::Lay(self.points.clone()));
+                    }
                 }
             }
         }
@@ -541,6 +605,10 @@ pub fn paint(
         paint_grid(painter, screen, input, drawing);
         return;
     }
+    if input.mode == DrawMode::Roundabout {
+        paint_roundabout(painter, screen, input, drawing);
+        return;
+    }
     let mut line: Vec<Vec3> = input.points.clone();
     if let Some(hover) = input.hover {
         match (input.bend, input.points.last()) {
@@ -598,11 +666,85 @@ pub fn paint(
         }
         return;
     };
+    // The angle at the last point, drawn as a floor plan wall's is: an
+    // arc on the ground between the leg before and the next one.
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let before = match input.points.as_slice() {
+        [.., a, b] => Some(flat(*a) - flat(*b)),
+        _ => None,
+    };
+    if input.bend.is_none() && input.mode != DrawMode::Free {
+        let corner = super::angle_arc::Corner {
+            corner: flat(last),
+            before,
+            way: flat(hover) - flat(last),
+            sweep: None,
+        };
+        let color = if input.blocked.is_some() {
+            BLOCKED_COLOR
+        } else {
+            LINE_COLOR
+        };
+        super::angle_arc::paint(
+            painter,
+            screen,
+            |p, lift| Vec3::new(p.x, last.y + lift, p.y),
+            &corner,
+            0.1,
+            color,
+        );
+    }
     let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
         return;
     };
     let text = card_text(input, last, hover);
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// A roundabout's ring from its middle out to the mouse: its line and its
+/// edges, and a card with how far across it is.
+fn paint_roundabout(
+    painter: &egui::Painter,
+    screen: &Screen,
+    input: &RoadToolInput,
+    drawing: &RoadDrawing,
+) {
+    let Some(hover) = input.hover else {
+        return;
+    };
+    let Some(&middle) = input.points.first() else {
+        if let Some(at) = screen.point(hover) {
+            painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
+        }
+        return;
+    };
+    let half = drawing.limits.width / 2.0;
+    let y = middle.y.max(hover.y) + 0.2;
+    let circle = |radius: f32| -> Option<Vec<egui::Pos2>> {
+        let mut ring = road_draw::roundabout_ring(middle, middle + Vec3::X * radius, 0.0, 4.0);
+        ring.push(ring[0]);
+        ring.iter()
+            .map(|p| screen.point(Vec3::new(p.x, y, p.z)))
+            .collect()
+    };
+    let radius = road_draw::roundabout_radius(middle, hover, half);
+    if let Some(line) = circle(radius) {
+        painter.add(egui::Shape::line(line, Stroke::new(3.0, LINE_COLOR)));
+    }
+    for edge in [radius - half, radius + half] {
+        if let Some(line) = circle(edge) {
+            painter.add(egui::Shape::line(line, Stroke::new(1.0, EDGE_COLOR)));
+        }
+    }
+    if let Some(at) = screen.point(middle) {
+        painter.circle_stroke(at, 4.0, Stroke::new(1.5, LINE_COLOR));
+    }
+    let Some(at) = screen.point(middle + Vec3::new(0.0, y - middle.y, 0.0)) else {
+        return;
+    };
+    let across = axcenity_editor_kit::lengths::text(f64::from(2.0 * (radius + half)));
+    let text = axcenity_locale::tr_args("Roundabout, {across} across", &[("across", &across)]);
+    paint_card(painter, at, text, false);
 }
 
 /// A grid's outline and streets from its first corner to the mouse.
@@ -718,14 +860,15 @@ fn paint_card(painter: &egui::Painter, at: egui::Pos2, text: String, red: bool) 
 }
 
 /// The card's lines for the leg from `last` to `hover`: what's typed, or
-/// the leg's length and its angle to the leg before (as a floor plan
-/// wall's label), then its slope, then why it can't go there.
+/// the leg's length (its angle is drawn at the point, as a floor plan
+/// wall's is), then its slope, then why it can't go there.
 pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
-    let mut text = typed_line::label(
-        &input.typed,
-        (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z)),
-        reference(&input.points),
-    );
+    let leg = (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z));
+    let mut text = if input.typed.is_empty() {
+        axcenity_editor_kit::lengths::text(f64::from(leg.0.distance(leg.1)))
+    } else {
+        typed_line::label(&input.typed, leg, reference(&input.points))
+    };
     if input.typed.is_empty() {
         text.push('\n');
         text.push_str(&slope_text(slope(last, hover)));
@@ -796,7 +939,7 @@ mod tests {
             assert_eq!(blocked(&points, Vec3::new(20.0, 0.0, 20.0), limits), None);
             let sharp = blocked(&points, Vec3::new(10.0, 0.0, 10.0), limits).unwrap();
             assert_eq!(sharp.text(), "Too sharp: a 135° turn, the most is 90°");
-            // The card: length and turn, slope, and the reason.
+            // The card: length, slope, and the reason.
             let input = RoadToolInput {
                 points: points.to_vec(),
                 hover: Some(Vec3::new(40.0, 3.0, 0.0)),
@@ -810,7 +953,7 @@ mod tests {
             );
             let lines: Vec<&str> = card.lines().collect();
             assert_eq!(lines.len(), 3, "{card}");
-            assert!(lines[0].starts_with("20"), "{card}");
+            assert_eq!(lines[0], "20", "{card}");
             assert_eq!(lines[1], "Slope 15% up (1:7)");
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }

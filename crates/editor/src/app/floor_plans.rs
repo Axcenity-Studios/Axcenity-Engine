@@ -19,6 +19,18 @@ use axcenity_render::glam::Vec2;
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
 
+/// What new stairs start with, in units (0.35 m), so they come out at US
+/// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
+/// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
+/// 1¼ in) and a handrail 2.6 above the nosings (910 mm, inside 34 to
+/// 38 in; R318.7.8). Saved stairs keep their own; the class defaults
+/// (0.75, 0.1 and 3) are unchanged, so nothing saved moves.
+const NEW_STAIR: [(&str, f64); 3] = [
+    ("StepHeight", 0.56),
+    ("Nosing", 0.08),
+    ("RailingHeight", 2.6),
+];
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -30,6 +42,27 @@ impl EditorApp {
             return None;
         }
         crate::viewport::floor_plan::editing(&self.world, self.selected)
+    }
+
+    /// Adds an edit for each point of stairs, a railing, ramp, beam or
+    /// porch (its Start or End), or a column or skylight (its Point) moved.
+    fn point_edits(
+        &self,
+        edits: &mut Vec<(InstanceId, Vec<Edit>)>,
+        moves: Vec<((InstanceId, bool), Vec2)>,
+    ) {
+        for ((item, start), at) in moves {
+            let column = matches!(
+                self.world.get(item).map(|i| i.class()),
+                Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+            );
+            let name = match (column, start) {
+                (true, _) => "Point",
+                (false, true) => "Start",
+                (false, false) => "End",
+            };
+            push_edit(edits, item, Edit::Property(name, plan_point(at)));
+        }
     }
 
     /// The ribbon's Architecture group: Floor Plan, the plan tools and
@@ -49,8 +82,10 @@ impl EditorApp {
         };
         let editing = self.floor_plan_editing();
         ribbon::group_tinted(ui, "Architecture", Some(hue), |ui| {
-            let plan =
-                RibbonButton::new(icons::BLUEPRINT, "Floor Plan").selected(editing.is_some());
+            let left = ui.cursor().left();
+            let plan = RibbonButton::new(icons::BLUEPRINT, "Floor Plan")
+                .picture(super::ribbon_pictures::draw_floor_plan)
+                .selected(editing.is_some());
             if ui
                 .add_enabled(can, plan)
                 .tip("Insert a floor plan where the view looks, and draw its walls, rooms, doors, windows, stairs, railings and roofs. Select a plan or anything in it to edit it.")
@@ -59,44 +94,90 @@ impl EditorApp {
             {
                 self.insert_floor_plan();
             }
-            for tool in [
-                PlanTool::Wall,
-                PlanTool::Room,
-                PlanTool::Door,
-                PlanTool::Window,
-                PlanTool::Stairs,
-                PlanTool::Ramp,
-                PlanTool::Railing,
-                PlanTool::Column,
-                PlanTool::Beam,
-                PlanTool::Porch,
-                PlanTool::Skylight,
-            ] {
-                let button = RibbonButton::new(tool.icon(), tool.label())
-                    .selected(editing.is_some() && self.viewport.plan.tool == tool);
-                if ui
-                    .add_enabled(can, button)
-                    .tip(format!(
-                        "{} With no floor plan selected, a new one is inserted first.",
-                        tool.hint()
-                    ))
-                    .on_disabled_hover_text(why)
-                    .clicked()
+            // Short of room, the tools that don't fit wait behind a More
+            // button at the end.
+            let room = ribbon::room(ui);
+            let more = ribbon::button_width(ui, "More", false, true);
+            let gap = ui.spacing().item_spacing.x;
+            let mut hidden: Vec<ArchitectureButton> = Vec::new();
+            for button in ArchitectureButton::ALL {
+                let width = ribbon::button_width(ui, button.label(), true, false);
+                let used = ui.cursor().left() - left;
+                if let Some(room) = room
+                    && (!hidden.is_empty() || used + width + gap + more > room)
                 {
-                    self.pick_plan_tool(tool);
+                    hidden.push(button);
+                    continue;
                 }
+                self.architecture_button(ui, button, can, why, editing);
             }
-            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof");
-            if ui
-                .add_enabled(can && editing.is_some(), roof)
-                .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
-                .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
-                .clicked()
-                && let Some(plan) = editing
-            {
-                self.add_plan_roof(plan);
+            if !hidden.is_empty() {
+                let names: Vec<&str> = hidden.iter().map(|button| button.label()).collect();
+                ribbon::more_button(ui, &names.join(", "), |ui| {
+                    for button in hidden {
+                        self.architecture_button(ui, button, can, why, editing);
+                    }
+                });
             }
         });
+    }
+
+    /// One of the Architecture group's buttons after Floor Plan.
+    fn architecture_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        button: ArchitectureButton,
+        can: bool,
+        why: &str,
+        editing: Option<InstanceId>,
+    ) {
+        use crate::ribbon::RibbonButton;
+        match button {
+            ArchitectureButton::Tool(tool) => {
+                self.plan_tool_button(ui, tool, can, why, editing.is_some())
+            }
+            ArchitectureButton::Roof => {
+                let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof")
+                    .picture(super::ribbon_pictures::draw_roof);
+                if ui
+                    .add_enabled(can && editing.is_some(), roof)
+                    .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
+                    .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
+                    .clicked()
+                    && let Some(plan) = editing
+                {
+                    self.add_plan_roof(plan);
+                }
+            }
+        }
+    }
+
+    /// A Floor Plan tool's ribbon button, picking it when clicked.
+    fn plan_tool_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: PlanTool,
+        can: bool,
+        why: &str,
+        editing: bool,
+    ) {
+        use crate::ribbon::RibbonButton;
+        let button = RibbonButton::new(tool.icon(), tool.label())
+            .picture(move |painter, rect| {
+                super::ribbon_pictures::draw_plan_tool(painter, rect, tool)
+            })
+            .selected(editing && self.viewport.plan.tool == tool);
+        if ui
+            .add_enabled(can, button)
+            .tip(format!(
+                "{} With no floor plan selected, a new one is inserted first.",
+                tool.hint()
+            ))
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            self.pick_plan_tool(tool);
+        }
     }
 
     /// Picks a Floor Plan tool from the ribbon, inserting a plan first if
@@ -143,15 +224,8 @@ impl EditorApp {
                 closed,
             } => self.add_plan_walls(plan, &corners, closed),
             PlanAction::SetEnds(moves) => {
-                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-                for ((wall, start), at) in moves {
-                    let name = if start { "Start" } else { "End" };
-                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                    match edits.iter_mut().find(|(id, _)| *id == wall) {
-                        Some((_, list)) => list.push(Edit::Property(name, value)),
-                        None => edits.push((wall, vec![Edit::Property(name, value)])),
-                    }
-                }
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, moves);
                 let label = if edits.len() > 1 {
                     "Move Corner"
                 } else {
@@ -167,14 +241,10 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
-            PlanAction::AddRamp { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Ramp");
-                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let mut properties = vec![("Start", point(start)), ("End", point(end))];
-                properties.extend(self.base_on_ground(plan, start));
-                let ramp = self.new_plan_item(ClassName::PlanRamp, &name, properties);
-                self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
-                self.select_from_viewport(Some(ramp));
+            PlanAction::AddRamp { plan, start, end } => self.add_plan_ramp(plan, start, end),
+            PlanAction::RemoveRamp(ramp) => {
+                self.delete(ramp);
+                self.generate_frame();
             }
             PlanAction::AddColumn { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Column");
@@ -187,6 +257,8 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
+            PlanAction::Gutter { plan, ray } => self.gutter_click(plan, ray),
+            PlanAction::Downspout { plan, from, to } => self.downspout_click(plan, from, to),
             PlanAction::AddSkylight { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Skylight");
                 let light = self.new_plan_item(
@@ -214,14 +286,20 @@ impl EditorApp {
             PlanAction::AddPorch { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Porch");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let porch = self.new_plan_item(
-                    ClassName::PlanPorch,
-                    &name,
-                    vec![("Start", point(start)), ("End", point(end))],
-                );
+                // Simple porches: the kind the panel's cards picked.
+                let kind =
+                    super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
+                let mut properties = vec![("Start", point(start)), ("End", point(end))];
+                properties.extend(self.porch_kind_settings(kind));
+                let porch = self.new_plan_item(ClassName::PlanPorch, &name, properties);
                 self.place_in_plan(plan, vec![porch], format!("Add {name}"));
                 self.select_from_viewport(Some(porch));
             }
+            PlanAction::AddRoof {
+                plan,
+                shape,
+                outline,
+            } => self.add_drawn_roof(plan, shape, &outline),
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -238,24 +316,20 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![railing], format!("Add {name}"));
                 self.select_from_viewport(Some(railing));
             }
+            PlanAction::SetPoints {
+                walls,
+                others,
+                label,
+            } => {
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, walls);
+                self.point_edits(&mut edits, others);
+                self.change_many(Field::Property("Start"), label.to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::SetStairPoints(moves) => {
-                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-                for ((stair, start), at) in moves {
-                    let column = matches!(
-                        self.world.get(stair).map(|i| i.class()),
-                        Some(ClassName::PlanColumn | ClassName::PlanSkylight)
-                    );
-                    let name = match (column, start) {
-                        (true, _) => "Point",
-                        (false, true) => "Start",
-                        (false, false) => "End",
-                    };
-                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                    match edits.iter_mut().find(|(id, _)| *id == stair) {
-                        Some((_, list)) => list.push(Edit::Property(name, value)),
-                        None => edits.push((stair, vec![Edit::Property(name, value)])),
-                    }
-                }
+                let mut edits = Vec::new();
+                self.point_edits(&mut edits, moves);
                 let all = |class| {
                     edits
                         .iter()
@@ -375,8 +449,65 @@ impl EditorApp {
         }
     }
 
+    /// A ramp from `start` up to `end` on `plan`, as one step: carrying
+    /// on from a ramp ending at `start` (shaped as that one is), else on
+    /// the ground there; climbing what fits, but stopping level with the
+    /// floor when it comes up from below it.
+    fn add_plan_ramp(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+        let Some(drawn) = Plan::of(&self.world, plan) else {
+            return;
+        };
+        let name = tree::unique_name(&self.world, plan, "Ramp");
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let mut properties = vec![("Start", point(start)), ("End", point(end))];
+        let before = drawn
+            .ramps
+            .iter()
+            .find(|r| r.end.distance(start) <= axcenity_procedural::floor_plan::JOIN)
+            .map(|r| r.id);
+        let mut base = 0.0;
+        match before {
+            // Its shape, look and railings from the ramp it carries on from.
+            Some(before) => {
+                for property in [
+                    "Width",
+                    "Slope",
+                    "MostRise",
+                    "LandingLength",
+                    "Railing",
+                    "RailingHeight",
+                    "Material",
+                    "MaterialVariant",
+                    "Color",
+                ] {
+                    if let Some(value) = self
+                        .world
+                        .get(before)
+                        .and_then(|i| i.property(property))
+                        .cloned()
+                    {
+                        properties.push((property, value));
+                    }
+                }
+            }
+            None => {
+                if let Some((name, value)) = self.base_on_ground(plan, start) {
+                    if let Value::Number(up) = value {
+                        base = up as f32;
+                    }
+                    properties.push((name, value));
+                }
+            }
+        }
+        let on = axcenity_procedural::floor_plan::draw_ramp_on(&drawn, plan, start, end, base);
+        properties.push(("Rise", Value::Number(f64::from(tidy(on.rise)))));
+        let ramp = self.new_plan_item(ClassName::PlanRamp, &name, properties);
+        self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
+        self.select_from_viewport(Some(ramp));
+    }
+
     /// A new, unparented `class` named `name` with `properties`.
-    fn new_plan_item(
+    pub(super) fn new_plan_item(
         &mut self,
         class: ClassName,
         name: &str,
@@ -398,7 +529,12 @@ impl EditorApp {
     }
 
     /// Puts each of `items` at the end of `plan`, as one undo step.
-    fn place_in_plan(&mut self, plan: InstanceId, items: Vec<InstanceId>, label: String) {
+    pub(super) fn place_in_plan(
+        &mut self,
+        plan: InstanceId,
+        items: Vec<InstanceId>,
+        label: String,
+    ) {
         let mut moves = Vec::new();
         for id in items {
             let index = self.world.get(plan).map_or(0, |p| p.children().len());
@@ -569,6 +705,7 @@ impl EditorApp {
                 ),
             ),
         ];
+        stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
@@ -935,7 +1072,9 @@ impl EditorApp {
 
     /// The Floor Plan panel: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
+    /// the windows' layer, so a window opened from it (Export as Model,
+    /// Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         if self.layout.is_open(Pane::FloorPlan) {
             return;
@@ -949,7 +1088,7 @@ impl EditorApp {
             .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
             .constrain_to(below_bar)
             .movable(true)
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .corner_radius(0)
@@ -1145,8 +1284,34 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
     })
 }
 
-fn tidy(value: f32) -> f32 {
-    (value * 1000.0).round() / 1000.0 + 0.0
+/// Adds a Start or End edit for each wall end moved, one list a wall.
+fn wall_end_edits(
+    edits: &mut Vec<(InstanceId, Vec<Edit>)>,
+    moves: Vec<(crate::viewport::floor_plan::WallEnd, Vec2)>,
+) {
+    for ((wall, start), at) in moves {
+        let name = if start { "Start" } else { "End" };
+        push_edit(edits, wall, Edit::Property(name, plan_point(at)));
+    }
+}
+
+fn push_edit(edits: &mut Vec<(InstanceId, Vec<Edit>)>, id: InstanceId, edit: Edit) {
+    match edits.iter_mut().find(|(i, _)| *i == id) {
+        Some((_, list)) => list.push(edit),
+        None => edits.push((id, vec![edit])),
+    }
+}
+
+/// A point on the plan as a property value, tidied.
+fn plan_point(at: Vec2) -> Value {
+    Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)))
+}
+
+pub(super) fn tidy(value: f32) -> f32 {
+    // A ten-thousandth, not a thousandth: rounding both ends of a slanted
+    // wall to a thousandth moved its length by up to 0.0007, so one
+    // snapped to 6 read 6.001.
+    crate::viewport::floor_plan::tidy_point(value)
 }
 
 /// How high the ground is under `at` on `plan` (0 is its floor), for a
@@ -1180,4 +1345,36 @@ pub(crate) fn plan_ground_under(world: &World, plan: InstanceId, at: Vec2) -> Op
     })?;
     let up = REACH - hit.distance;
     (up > -REACH).then_some(up)
+}
+
+/// The Architecture group's buttons after Floor Plan, in the ribbon's
+/// order: the last ones go behind its More button when room is short.
+#[derive(Clone, Copy)]
+enum ArchitectureButton {
+    Tool(PlanTool),
+    Roof,
+}
+
+impl ArchitectureButton {
+    const ALL: [ArchitectureButton; 12] = [
+        ArchitectureButton::Tool(PlanTool::Wall),
+        ArchitectureButton::Tool(PlanTool::Room),
+        ArchitectureButton::Tool(PlanTool::Door),
+        ArchitectureButton::Tool(PlanTool::Window),
+        ArchitectureButton::Tool(PlanTool::Stairs),
+        ArchitectureButton::Roof,
+        ArchitectureButton::Tool(PlanTool::Ramp),
+        ArchitectureButton::Tool(PlanTool::Railing),
+        ArchitectureButton::Tool(PlanTool::Column),
+        ArchitectureButton::Tool(PlanTool::Beam),
+        ArchitectureButton::Tool(PlanTool::Porch),
+        ArchitectureButton::Tool(PlanTool::Skylight),
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            ArchitectureButton::Tool(tool) => tool.label(),
+            ArchitectureButton::Roof => "Roof",
+        }
+    }
 }
