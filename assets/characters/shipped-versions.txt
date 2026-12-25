@@ -1249,6 +1249,7 @@
 79c130ed693af98aed2c8b46dedbfa7871a772a9 human/wardrobe/stockings_white_s/StockingsWhiteS.item.json
 7a1386ca1cf82c7810cb312f47f72026dffb29f3 realistic/clothing/joggers.py
 7a1bbfa029f957e9bad04b0bb299a310ccb0c07f catalogue.json
+7a3f1af10ea23b3bb4a831630be45c8ebd363fa0 human/garment_refit.py
 7a67e4ddb17483450eef11d0f28605539cc49270 human/wardrobe/male_casualsuit05/MaleCasualsuit05.glb
 7aa3b39e79f4d6b1763bbed20141f96e46407c39 realistic/qa/thresholds.json
 7ad8255320f16f08474617db61a8959f7b7a909b benchmarks/human-masculine-item-shoes01.character.json
@@ -1940,6 +1941,7 @@ bf9d20d81c3078fa3cdf5025e44d605c570255bb human/wardrobe/armsleeve_fishnet_small/
 bfafd538074ba40084f57cd9afa11b707266007b benchmarks/stylized-masculine-item-sports-top.character.json
 bfb25fe7f123deda9650b61e09e51f33a55112ca realistic/skin.py
 bfb941bb4f1db191aea618798495b7abc3e0b6d9 benchmarks/realistic-feminine-face-jaw-width-right-max.character.json
+bfde2a44eb204dea0f629c5788109c5e6c20442b human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb
 bfe79e12125b048ecc2ba0a365a5bf0c8a34e056 benchmarks/stylized-feminine-face-brows-height-min.character.json
 bfeefede4b808e8a1e6b3ae36b4f42bfdd5674b2 benchmarks/stylized-feminine-outfit-underwear.character.json
 bfff8d376328c8a9b25df240d4249faae10317b4 realistic/RealisticParts.glb
