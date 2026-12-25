@@ -102,11 +102,13 @@ UNIT_CONTROLS = {
     "Eye_Squint_{Side}": [("eye-{side}-slit", 0.15)],
     # MakeHuman's wide-open eye at 1 opened the lids 8 % of the eye's width
     # past rest, where Paul's Surprised and Fearful open them 10 %
-    # (2026-12-24); 1.8 since 2026-12-25, when Fearful and Terrified at
-    # full still showed no white above the iris as his do (the coordinator).
-    # The expressions' values are scaled down by as much (and `awake.OPEN`),
-    # so they look as they did.
-    "Eye_Wide_{Side}": [("eye-{side}-opened-up", 1.8)],
+    # (2026-12-24). Taken to 1.8 (2026-12-25) so that Fearful and Terrified
+    # at full show white above the iris as his do, it rolled the lid's edge
+    # into a crumpled flap with the lashes on end (the coordinator): now half
+    # of it, and the rest is the lid turned up round the eyeball
+    # (`upper_lid_turn`, `SCULPTED`). The expressions' values and
+    # `awake.OPEN` were scaled for the 1.8.
+    "Eye_Wide_{Side}": [("eye-{side}-opened-up", 0.5)],
     "Mouth_Press": [("mouth-compression", 1.0)],
     "Chin_Raise": [("mouth-eversion", 1.0)],
     "Neck_Tense": [("neck-platysma", 1.0)],
@@ -176,6 +178,7 @@ SCULPTED = {
     "Brow_Outer_Raise_{Side}": [("brow_outer_up", 1.0)],
     "Dimple_{Side}": [("dimple", 1.0)],
     "Lower_Lid_Raise_{Side}": [("lower_lid", 1.0)],
+    "Eye_Wide_{Side}": [("upper_lid", 1.0)],
     "Upper_Lip_Thin": [("upper_thin", 1.0)],
     "Upper_Lip_Full": [("upper_full", 1.0), ("upper_evert", 1.0)],
     "Lower_Lip_Thin": [("lower_thin", 1.0)],
@@ -193,6 +196,14 @@ LID_TURN = 13.0
 #: The lower lid's reach from the eyeball's middle: all of it inside
 #: `LID_NEAR`, none past `LID_FAR`.
 LID_NEAR, LID_FAR = 0.0145, 0.0205
+#: How far the upper lid turns up round the eyeball's middle at 1, on top
+#: of MakeHuman's wide-open eye, and its reach (as `LID_NEAR`, `LID_FAR`).
+UPPER_TURN = 26.0
+UPPER_NEAR, UPPER_FAR = 0.0145, 0.03
+#: The share of `UPPER_TURN` kept toward the eye's corners: all of it to
+#: (`UPPER_ACROSS` - 1) x 12 mm either side of the ball's middle, none
+#: past `UPPER_ACROSS` x 12 mm.
+UPPER_ACROSS = 1.6
 #: The lower lid's roll as it rises (version 8): the band of lid under the
 #: lashes pushed out of the skin (metres), centred this far from the
 #: eyeball's middle and this wide. The second model's blind check of our
@@ -570,6 +581,58 @@ def eyeball(model, side):
     return middle, float(np.median(np.linalg.norm(points - middle, axis=1)))
 
 
+X = np.array([1.0, 0.0, 0.0])
+
+
+def upper_lid_turn(points, eye, radius):
+    """How far (degrees) each of `points` turns up round the left eyeball's
+    left-right line as the upper lid opens wide (`UPPER_TURN` at 1): the
+    skin above the eye's middle and in front of it, all of it to
+    `UPPER_NEAR` from the ball's middle, fading out to `UPPER_FAR` (the lid
+    crease). Made here since 2026-12-25: MakeHuman's wide-open eye taken
+    far enough to show white above the iris rolled the lid's edge into a
+    crumpled flap (the coordinator, on Fearful and Terrified)."""
+    above = smooth((points[:, 1] - eye[1] + 0.0005) / 0.004)
+    front = smooth((points[:, 2] - eye[2]) / 0.004)
+    reach = np.linalg.norm(points - eye, axis=1)
+    inside = smooth((UPPER_FAR - reach) / (UPPER_FAR - UPPER_NEAR))
+    across = smooth(UPPER_ACROSS - np.abs(points[:, 0] - eye[0]) / 0.012)
+    left = smooth(points[:, 0] / 0.006)
+    # By arc length: a turn about the ball's left-right line moves the
+    # lid's ends (nearer that line, as the ball curves back) less than its
+    # middle.
+    rho = np.hypot(points[:, 1] - eye[1], points[:, 2] - eye[2])
+    even = np.clip(radius / np.maximum(rho, 1e-6), 1.0, 2.0)
+    return UPPER_TURN * above * front * inside * across * left * even
+
+
+def lash_roots(primitive, model, points, skin):
+    """Each lash corner's root: the corner of its strip, across the lid
+    from it (within 0.8 mm along the lid), nearest the skin. Moved by the
+    skin under each corner, a lash's tip (over skin higher up the lid)
+    went up less than its root, and the lashes stood on end as the lid
+    opened wide; moved by their roots' skin, they keep their angle."""
+    triangles = read(model, primitive["indices"]).reshape(-1, 3)
+    strip = np.arange(len(points))
+    def find(a):
+        while strip[a] != a:
+            strip[a] = strip[strip[a]]
+            a = strip[a]
+        return a
+    for a, b, c in triangles:
+        for u, v in ((a, b), (b, c)):
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                strip[ru] = rv
+    strip = np.array([find(a) for a in range(len(points))])
+    _, gap = nearest(skin, points)
+    out = np.arange(len(points))
+    for k in range(len(points)):
+        across = np.flatnonzero((strip == strip[k]) & (np.abs(points[:, 0] - points[k, 0]) < 0.0008))
+        out[k] = across[np.argmin(gap[across])]
+    return out
+
+
 def sculpted(body, human, model):
     """The moves `SCULPTED` uses, each made for the left side (or the
     whole face): {move: corner moves}."""
@@ -591,6 +654,7 @@ def sculpted(body, human, model):
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
     roll = below * front * corners * left * np.exp(-((reach - LID_PUFF_AT) / LID_PUFF_WIDTH) ** 2)
     out["lower_lid"] += relaxed(body, (LID_PUFF * roll)[:, None] * body.normals, 3)
+    out["upper_lid"] = relaxed(body, turn_about(rest, eye, X, -upper_lid_turn(rest, eye, radius)), 5)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
     corner = rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", rest), axis=1).argmax()]
@@ -909,15 +973,21 @@ def teeth_jaw(model):
 
 def smile_fold(body, shapes, corner):
     """`Smile_Fold_Left`: the face as `SMILE_MIX` makes it, smoothed round
-    the left corner of the mouth (each round, each corner a share of the way
-    to the mean of its neighbours, by how far inside the smoothed patch it
-    is), less that face. Smoothing that keeps a bulge's size (Taubin's)
-    kept the dent too."""
+    the left corner of the mouth, less that face. Smoothing that keeps a
+    bulge's size (Taubin's) kept the dent too."""
+    made = body.rest + sum(amount * shapes[name] for name, amount in SMILE_MIX.items())
+    return smoothed_by_corner(body, made, corner, SMILE_FOLD_AT, SMILE_FOLD_NEAR, SMILE_FOLD_FAR, SMILE_FOLD_ROUNDS)
+
+
+def smoothed_by_corner(body, made, corner, at_corner, near, far, rounds):
+    """The moves that smooth the face `made` (corner places) round the left
+    corner of the mouth: each round, each corner a share of the way to the
+    mean of its neighbours, all of it within `near` of the point
+    `at_corner` (out, up) from the corner and none past `far`."""
     rest = body.rest
-    made = rest + sum(amount * shapes[name] for name, amount in SMILE_MIX.items())
-    middle = corner + np.array([SMILE_FOLD_AT[0], SMILE_FOLD_AT[1], 0.0])
+    middle = corner + np.array([at_corner[0], at_corner[1], 0.0])
     reach = np.linalg.norm(rest - middle, axis=1)
-    amount = smooth((SMILE_FOLD_FAR - reach) / (SMILE_FOLD_FAR - SMILE_FOLD_NEAR))
+    amount = smooth((far - reach) / (far - near))
     # Not the lips past their corners (inside the corner) or the mouth's
     # inside: smoothed only from outside the corner, it left a notch there.
     amount *= smooth((rest[:, 0] - (corner[0] - SMILE_FOLD_LIPS)) / 0.003)
@@ -938,12 +1008,31 @@ def smile_fold(body, shapes, corner):
     a, b = np.concatenate([a, b]), np.concatenate([b, a])
     degree = np.maximum(np.bincount(a, minlength=places), 1)[:, None]
     start = at.copy()
-    for _ in range(SMILE_FOLD_ROUNDS):
+    for _ in range(rounds):
         for step in SMILE_FOLD_STEPS:
             mean = np.zeros_like(at)
             np.add.at(mean, a, at[b])
             at = at + (step * share)[:, None] * (mean / degree - at)
     return (at - start)[body.welded]
+
+
+#: The frown smoothed round each corner of the mouth (as `smile_fold`):
+#: MakeHuman's corner depressor left a short, hard crease beside each
+#: corner in Shivering and Crying (the coordinator, 2026-12-25). Out and
+#: up from the corner (metres), all of it within the first reach and none
+#: past the second, and the rounds.
+FROWN_SOFT_AT, FROWN_SOFT_NEAR, FROWN_SOFT_FAR = (0.004, -0.004), 0.008, 0.018
+FROWN_SOFT_ROUNDS = int(os.environ.get("FROWN_ROUNDS", "18"))
+
+
+def frown_softened(body, human, shapes, corner):
+    """`Mouth_Frown_*` smoothed round their corners (`FROWN_SOFT_AT`), from
+    MakeHuman's own units, so that a second run gives the same."""
+    left = face_unit_control(human, "Mouth_Frown_Left", body.rest)
+    soft = smoothed_by_corner(body, body.rest + left, corner, FROWN_SOFT_AT, FROWN_SOFT_NEAR, FROWN_SOFT_FAR,
+                              FROWN_SOFT_ROUNDS)
+    shapes["Mouth_Frown_Left"] = left + soft
+    shapes["Mouth_Frown_Right"] = face_unit_control(human, "Mouth_Frown_Right", body.rest) + body.mirror(soft)
 
 
 #: The smile's controls and the share of their move they keep on the
@@ -1035,6 +1124,7 @@ def make(body, human, model):
     fold = smile_fold(body, shapes, corner)
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)
     nose_kept(body, shapes, corner)
+    frown_softened(body, human, shapes, corner)
     for name, moves in shapes.items():
         moves[np.linalg.norm(moves, axis=1) < 1e-6] = 0.0
     return shapes, own
@@ -1110,6 +1200,8 @@ def card_shapes(model, part, body, near, shares, shapes, own):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
     under, _ = nearest(body.rest, points)
+    if part == "Lashes":
+        rooted = lash_roots(primitive, model, points, body.rest)
     if part in SMOOTH_CARDS:
         near, shares = smooth_binding(body.rest, along_line(points))
     out = {}
@@ -1122,6 +1214,8 @@ def card_shapes(model, part, body, near, shares, shapes, own):
         if part in SMOOTH_CARDS:
             made = carried(near, shares, moves)
             made += kept_off(body, points + made, body.rest + moves)
+        elif part == "Lashes" and control in ("Eye_Wide_Left", "Eye_Wide_Right"):
+            made = carried(near, shares, moves - made_here) + made_here[under[rooted]]
         else:
             made = carried(near, shares, moves - made_here) + made_here[under]
         if np.abs(made).max() > 1e-5:
@@ -1271,9 +1365,9 @@ def main():
         parser.error("--data is needed (MPFB's data folder)")
     body = Body(model, data)
     human = MakeHuman(args.data, body.rest, data["scale"])
-    # The build's frown, read again here, must be the file's (this step
-    # keeps it as the build made it).
-    if "Mouth_Frown_Left" in body.shapes:
+    # The build's frown, read again here, must be the file's, before this
+    # step has smoothed it (`frown_softened`).
+    if "Mouth_Frown_Left" in body.shapes and not (armature(model).get("extras") or {}).get(MARK):
         mine = face_unit_control(human, "Mouth_Frown_Left", body.rest)
         miss = float(np.linalg.norm(mine - body.shapes["Mouth_Frown_Left"], axis=1).max())
         if miss > MATCH:
