@@ -1371,7 +1371,7 @@ impl TreeRecipe {
                 leaves: Leaves {
                     clusters: 6.0,
                     per_cluster: 6,
-                    size: 1.7,
+                    size: 2.2,
                     size_jitter: 0.2,
                     spread: 45.0,
                     droop: 0.0,
@@ -2122,7 +2122,8 @@ impl TreeRecipe {
                 (boughs.length, boughs.gravity, boughs.upward) = (0.34, 0.4, 0.15);
                 boughs.length_along = Curve::new(&[[0.0, 1.0], [1.0, 0.2]]);
                 let leaves = &mut recipe.leaves;
-                leaves.droop = 0.2;
+                // Smaller tufts than the Scots pine's: soft, short needles.
+                (leaves.size, leaves.droop) = (1.7, 0.2);
                 leaves.color = [0.15, 0.21, 0.17];
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
