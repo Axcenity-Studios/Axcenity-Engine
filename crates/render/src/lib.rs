@@ -22,6 +22,7 @@ mod overdraw;
 mod pacing;
 pub mod pipeline_cache;
 mod renderer;
+mod sketch_style;
 mod tone_mapping;
 pub mod video_memory;
 mod water;
@@ -44,6 +45,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
+pub use draw_list::ShoreField;
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
@@ -102,6 +104,7 @@ pub use renderer::{
 };
 #[cfg(feature = "debug-views")]
 pub use renderer::{Capture, DebugView, Illuminance};
+pub use sketch_style::SketchStyle;
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

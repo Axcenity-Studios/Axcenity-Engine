@@ -2,8 +2,10 @@
 //! Sketch group, Insert > Sketch, the command palette), what the Sketch
 //! tools do in the viewport (`viewport::sketch`), the Sketch panel over
 //! the Scene view, and Bake. Each change is one undo step: a sketch
-//! placed, a shape drawn (with the sketch's first Extrude, so a solid
-//! shows at once), a point's, handle's or shape's drag, a size typed.
+//! placed, a shape drawn, a point's, handle's or shape's drag, a size
+//! typed. Drawing never makes a solid: the sketch stays flat until the
+//! user picks Extrude, Cut, Sweep, Revolve or Loft (`sketches/making.rs`),
+//! which stays open to adjust until it's kept (`app/shaping.rs`).
 
 use super::*;
 use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool, shown_extrude};
@@ -13,6 +15,7 @@ use axcenity_mesh_edit::profile::{PathPoint, Shape};
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Quat, Vec3};
 
+mod making;
 mod panel;
 mod steps;
 
@@ -190,8 +193,16 @@ struct PanelAsk {
     finish: bool,
     /// Edit Sketch (or the strip's Draw): back to drawing the shapes.
     edit_sketch: bool,
-    /// Done: leave the sketch.
+    /// Done: keep what's being made and leave the sketch.
     done: bool,
+    /// A Cut made from the sketch (an Extrude cutting into what it's on).
+    add_cut: bool,
+    /// Through all: this Cut as deep as what the sketch is on.
+    through_all: Option<InstanceId>,
+    /// Cancel: take back what's being made.
+    cancel: bool,
+    /// New Sketch: start another sketch.
+    new_sketch: bool,
     /// Every corner of a Path profile rounded by this radius.
     round_corners: Option<(InstanceId, f64)>,
     /// A parameter set: on which Instance, its name and value.
@@ -252,8 +263,11 @@ impl EditorApp {
             SketchAction::MoveHole { hole, position } => {
                 self.set_sketch_property(hole, "Position", vector2(position));
             }
-            SketchAction::PullCap { face, distance } => self.pull(face, distance, false),
+            SketchAction::PullCap { face, distance } => self.pull_sketch_arrow(face, distance),
             SketchAction::SetExtrude { extrude, edits } => {
+                if let Some(sketch) = sketches::sketch_of(&self.world, extrude) {
+                    self.begin_shaping(sketch);
+                }
                 let Some(&(first, _)) = edits.first() else {
                     return;
                 };
@@ -375,36 +389,63 @@ impl EditorApp {
         self.viewport.sketch.stop();
         self.viewport.sketch.placing = false;
         self.viewport.sketch.tool = SketchTool::Rectangle;
+        let placed = self.selected.filter(|&id| {
+            self.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Sketch)
+        });
+        self.viewport.sketch.placed = placed.map(|id| (id, self.history.top_step()));
+        self.viewport.sketch.active = placed;
         self.viewport.sketch.camera_before = Some(self.viewport.fly_camera());
         self.viewport
             .swing_to(crate::viewport::sketch::facing(origin, turn, reach));
     }
 
-    /// `shape` drawn on `sketch`, as a SketchProfile (with its points),
-    /// and the sketch's first Extrude if it has none, as one step. The
-    /// profile is selected.
+    /// `shape` drawn on `sketch`, as a SketchProfile (with its points), as
+    /// one step. Nothing is made from it: the sketch stays flat until
+    /// Extrude, Cut or another is picked. The profile is selected.
     pub(super) fn add_sketch_profile(&mut self, sketch: InstanceId, shape: &Shape) {
         let (kind, _, _) = profile_properties(shape);
         let profile = self.new_profile(sketch, shape, kind);
         let name = self.world.get(profile).map_or("", |p| p.name()).to_owned();
-        let mut items = vec![profile];
-        let has_extrude = self.world.get(sketch).is_some_and(|s| {
-            s.children().iter().any(|&c| {
-                self.world
-                    .get(c)
-                    .is_some_and(|c| c.class() == ClassName::Extrude)
-            })
-        });
-        if !has_extrude {
-            let extrude = self
-                .world
-                .create(ClassName::Extrude)
-                .expect("extrudes can be made");
-            self.world.set_name(extrude, "Extrude").expect("just made");
-            items.push(extrude);
-        }
-        self.place_in_sketch(sketch, items, format!("Draw {name}"));
+        self.place_in_sketch(sketch, vec![profile], format!("Draw {name}"));
         self.select_from_viewport(Some(profile));
+        self.viewport.sketch.active = Some(sketch);
+    }
+
+    /// The sketch's arrow let go: pulling a flat shape makes an Extrude of
+    /// it (a Cut, pushed into what it's on), pulling a solid's top changes
+    /// it; either way it stays open to adjust (`app/shaping.rs`).
+    fn pull_sketch_arrow(&mut self, face: crate::viewport::pull::Face, distance: f32) {
+        use crate::viewport::pull::Target;
+        let sketch = match face.target {
+            Target::Shape { sketch, .. } => Some(sketch),
+            Target::Cap { extrude, .. } | Target::Side { extrude, .. } => {
+                sketches::sketch_of(&self.world, extrude)
+            }
+            _ => None,
+        };
+        let Some(sketch) = sketch else {
+            return self.pull(face, distance, false);
+        };
+        let shapes = matches!(face.target, Target::Shape { .. })
+            .then(|| self.picked_shapes_of(sketch))
+            .flatten();
+        self.begin_shaping(sketch);
+        self.pull(face, distance, false);
+        // The Extrude just made from the pulled shape uses that shape alone.
+        if let Some(shapes) = shapes
+            && let Some(made) = self.selected.filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::Extrude && i.parent() == Some(sketch))
+            })
+        {
+            let _ = self
+                .world
+                .set_property(made, "Shapes", Value::String(shapes));
+            self.generate_frame();
+        }
     }
 
     /// `shape` drawn on a surface (the Sketch group's drawing tools, with
@@ -445,12 +486,44 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, format!("Draw {shown}"), before);
         self.history.seal();
+        // It's the sketch being drawn in now: the next shapes go into it
+        // (on its plane), not each into a sketch of its own.
+        let tool = self.viewport.sketch.tool;
+        self.select_from_viewport(Some(profile));
+        let input = &mut self.viewport.sketch;
+        input.anywhere = false;
+        input.tool = tool;
+        input.active = Some(sketch);
         self.generate_frame();
     }
 
     /// The Sketch group's Line, Rectangle, Circle or Arc: drawing on any
     /// surface with `tool`, or (picked again) not.
     pub(super) fn toggle_draw_tool(&mut self, tool: SketchTool) {
+        // A sketch being drawn in (picked, or the last one drawn in and not
+        // finished): the tool draws on it.
+        let active = self.sketch_editing().or_else(|| {
+            self.viewport.sketch.active.filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::Sketch && i.parent().is_some())
+            })
+        });
+        if let Some(sketch) = active {
+            if self.sketch_editing() != Some(sketch) {
+                self.select_from_viewport(Some(sketch));
+            }
+            let input = &mut self.viewport.sketch;
+            input.stop();
+            input.placing = false;
+            input.anywhere = false;
+            input.tool = tool;
+            let name = self.world.get(sketch).map_or("", |s| s.name()).to_owned();
+            self.output.info(format!(
+                "Drawing in {name}. To draw somewhere else, Finish it or click New Sketch in the Sketch menu."
+            ));
+            return;
+        }
         let input = &mut self.viewport.sketch;
         let on = input.anywhere && input.tool == tool;
         input.stop();
@@ -534,19 +607,6 @@ impl EditorApp {
         }
         self.history.record_tree(&mut self.world, label, moves);
         self.generate_frame();
-    }
-
-    /// Adds an Extrude to `sketch` (a second one pushes the same shapes
-    /// another way), selected, as one step.
-    pub(super) fn add_sketch_extrude(&mut self, sketch: InstanceId) {
-        let name = tree::unique_name(&self.world, sketch, "Extrude");
-        let extrude = self
-            .world
-            .create(ClassName::Extrude)
-            .expect("extrudes can be made");
-        self.world.set_name(extrude, &name).expect("just made");
-        self.place_in_sketch(sketch, vec![extrude], format!("Add {name}"));
-        self.select_from_viewport(Some(extrude));
     }
 
     /// A SketchHole at `at` on `sketch`, as wide, deep and shaped as the
@@ -739,17 +799,6 @@ impl EditorApp {
         self.generate_frame();
     }
 
-    pub(super) fn add_sketch_feature(&mut self, sketch: InstanceId, class: ClassName) {
-        let name = tree::unique_name(&self.world, sketch, class.as_str());
-        let id = self
-            .world
-            .create(class)
-            .expect("sketch features can be made");
-        self.world.set_name(id, &name).expect("just made");
-        self.place_in_sketch(sketch, vec![id], format!("Add {name}"));
-        self.select_from_viewport(Some(id));
-    }
-
     /// `moulding`'s profile drawn on `sketch` as a Path, its points
     /// editable, with a Sweep if the sketch has nothing to make a solid
     /// with yet, as one step. The profile is selected.
@@ -808,6 +857,24 @@ impl EditorApp {
     pub(super) fn sketch_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         let placing = self.viewport.sketch.placing && !self.playing();
         let sketch = self.sketch_editing();
+        // Left the sketch a solid was being made from: it's kept.
+        if let Some(shaped) = self.shaping.as_ref().map(|s| s.sketch)
+            && sketch != Some(shaped)
+        {
+            self.confirm_shaping();
+        }
+        // Left a New Sketch with nothing drawn: it's taken away.
+        if let Some((placed, _)) = self.viewport.sketch.placed
+            && sketch != Some(placed)
+            && !placing
+        {
+            self.drop_if_empty(placed);
+            self.viewport.sketch.placed = None;
+        }
+        if let Some(sketch) = sketch {
+            self.viewport.sketch.active = Some(sketch);
+        }
+        self.viewport.sketch.shaping = sketch.is_some_and(|s| self.shaping(s));
         if sketch.is_none() && !placing {
             // Left some other way than Finish: the camera stays.
             self.viewport.sketch.camera_before = None;
@@ -899,6 +966,15 @@ impl EditorApp {
         });
         let step = steps::step_of(&self.world, sketch, self.selected, placing);
         let has_shapes = sketch.is_some_and(|s| !sketches::outlines(&self.world, s).is_empty());
+        let sketch_name = sketch
+            .and_then(|s| self.world.get(s))
+            .map_or(String::new(), |s| s.name().to_owned());
+        // The feature being shaped is a Cut (an Extrude that cuts).
+        let shaping_cut = self
+            .selected
+            .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id))
+            .and_then(|id| self.world.get(id))
+            .is_some_and(|f| f.class() == ClassName::Extrude && sketches::is_cut(f));
         let world = &self.world;
         let input = &mut self.viewport.sketch;
         let mut ask = PanelAsk::default();
@@ -914,7 +990,7 @@ impl EditorApp {
                     .inner_margin(egui::Margin::same(8))
                     .show(ui, |ui| {
                         ui.set_max_width(PANEL_WIDTH);
-                        steps::header(ui, step, has_shapes, &mut ask);
+                        steps::header(ui, step, (has_shapes, &sketch_name, shaping_cut), &mut ask);
                         if placing {
                             if ui.button("Cancel").tip("Stop: no new sketch.").clicked() {
                                 cancel_placing = true;
@@ -954,7 +1030,22 @@ impl EditorApp {
             self.look_at_sketch(sketch);
         }
         if ask.add_extrude {
-            self.add_sketch_extrude(sketch);
+            self.make_from_sketch(sketch, ClassName::Extrude, false);
+        }
+        if ask.add_cut {
+            self.make_from_sketch(sketch, ClassName::Extrude, true);
+        }
+        if let Some(extrude) = ask.through_all {
+            self.begin_shaping(sketch);
+            self.cut_through_all(extrude);
+        }
+        if ask.cancel {
+            self.cancel_shaping();
+        }
+        if ask.new_sketch {
+            self.finish_sketch(sketch);
+            self.start_sketch();
+            return;
         }
         if ask.cut_parts {
             self.cut_parts(sketch);
@@ -966,16 +1057,16 @@ impl EditorApp {
             self.round_path_corners(profile, radius);
         }
         if ask.add_sweep {
-            self.add_sketch_feature(sketch, ClassName::Sweep);
+            self.make_from_sketch(sketch, ClassName::Sweep, false);
         }
         if ask.sweep_around {
             self.start_sweep_around(sketch);
         }
         if ask.add_revolve {
-            self.add_sketch_feature(sketch, ClassName::Revolve);
+            self.make_from_sketch(sketch, ClassName::Revolve, false);
         }
         if ask.add_loft {
-            self.add_sketch_feature(sketch, ClassName::Loft);
+            self.make_from_sketch(sketch, ClassName::Loft, false);
         }
         if let Some(moulding) = ask.moulding {
             self.add_sketch_moulding(sketch, moulding);
@@ -987,8 +1078,10 @@ impl EditorApp {
             self.edit_sketch(sketch);
         }
         if ask.done {
+            self.confirm_shaping();
             self.viewport.sketch.stop();
             self.viewport.sketch.tool = SketchTool::Select;
+            self.viewport.sketch.active = None;
             self.select_from_viewport(None);
         }
     }
@@ -1006,13 +1099,28 @@ impl EditorApp {
     /// Finish: stop sketching and select the sketch's solid (its Extrude),
     /// with the camera back where it was before it turned to the sketch.
     pub(super) fn finish_sketch(&mut self, sketch: InstanceId) {
+        self.confirm_shaping();
         self.viewport.sketch.stop();
         self.viewport.sketch.tool = SketchTool::Select;
+        self.viewport.sketch.active = None;
         if let Some(camera) = self.viewport.sketch.camera_before.take() {
             self.viewport.swing_to(camera);
         }
-        let extrude = shown_extrude(&self.world, sketch, None);
-        self.select_from_viewport(extrude.or(Some(sketch)));
+        self.drop_if_empty(sketch);
+        let made = self.world.get(sketch).is_some_and(|s| {
+            s.children().iter().any(|&c| {
+                self.world
+                    .get(c)
+                    .is_some_and(|c| sketches::is_feature(c.class()))
+            })
+        });
+        // A solid made from it is selected; a flat sketch is left as it
+        // is, to come back to (click its shapes, or pick it in the
+        // Explorer).
+        let select = made
+            .then(|| shown_extrude(&self.world, sketch, None))
+            .flatten();
+        self.select_from_viewport(select);
     }
 
     /// Bake: each of `sketch`'s solids saved as

@@ -3,11 +3,11 @@
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use glam::{DVec2, Vec3};
+use glam::{DVec2, DVec3, Vec3};
 
 use crate::Generators;
 use crate::junctions::{self, Paved, mouths};
-use crate::paths::{SURFACE_RISE, road_line};
+use crate::paths::{PathSettings, SURFACE_RISE, road_line};
 use crate::roads::SPACING;
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
@@ -1233,6 +1233,76 @@ fn a_road_ending_just_past_a_crossing_is_cut_back_to_its_outline() {
             for p in corners_of(&world, &assets, stub, name) {
                 assert!(p.z < 10.0 + 1e-3, "{past}: {name} at {p}");
             }
+        }
+    }
+}
+
+#[test]
+fn cars_waiting_at_stop_lines_drip_oil_in_the_lanes_coming_in() {
+    use crate::wear_decals::WearDecal;
+    let metre = 1.0 / 0.35;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let (major, minor) = tee(&mut world, true);
+    // The avenue gives way either side of the street with its crossings.
+    set(&mut world, major, "Crosswalks", Value::Bool(true));
+    for id in [major, minor] {
+        set(&mut world, id, "Wear", Value::Number(1.0));
+    }
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let all = Paved::all(&world, SPACING);
+    for (id, count) in [(minor, 1), (major, 2)] {
+        let (cuts, _) = junctions::layout(&paved(&world, id), &all, |_, _| 0.0);
+        let line: Vec<DVec3> = road_line(&world, id, SPACING)
+            .unwrap()
+            .into_iter()
+            .map(Vec3::as_dvec3)
+            .collect();
+        let settings = PathSettings::of(world.get(id).unwrap()).unwrap();
+        let stops = crate::roads::stop_points(&settings, &line, &cuts);
+        assert_eq!(stops.len(), count, "{stops:?}");
+        if id == minor {
+            // Where the street's stop line is painted, across its lanes
+            // coming in.
+            let (at, size) = piece(&world, minor, "WhiteLines");
+            let (point, _) = stops[0];
+            assert!(
+                size.z < 1.0 && (at.z - point.z).abs() < 0.2,
+                "{at} {size} {point}"
+            );
+            assert!(at.x > 0.0, "{at}");
+        }
+        let oil: Vec<Vec3> = world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&child| {
+                let decal = world.get(child)?;
+                let texture = decal.property("Texture").and_then(Value::as_str)?;
+                (WearDecal::from_picture(texture)?.0 == WearDecal::OilStain).then(|| {
+                    let v = decal
+                        .property("Position")
+                        .and_then(Value::as_vector3)
+                        .unwrap();
+                    Vec3::new(v.x, v.y, v.z)
+                })
+            })
+            .collect();
+        for (point, out) in stops {
+            let across = out.cross(Vec3::Y).normalize();
+            // Under the first waiting car, in a lane coming in (on the
+            // left of the way out), behind the line.
+            let under_car = |at: &Vec3| {
+                let d = *at - point;
+                let (back, side) = (d.dot(out), d.dot(across));
+                (-10.0..-1.0).contains(&side) && (0.8 * metre..2.8 * metre).contains(&back)
+            };
+            assert!(
+                oil.iter().any(under_car),
+                "no drips behind {point} {out}: {oil:?}"
+            );
         }
     }
 }

@@ -24,8 +24,8 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, skin};
-use super::finish::faces;
+use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
+use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
 
@@ -336,7 +336,7 @@ pub(super) fn room_in<'a>(
 }
 
 /// Each space the walls close, with its PlanRoom and its outline at the
-/// walls' faces.
+/// walls' faces (each wall's own thickness in from its middle line).
 pub(super) fn rooms_and_faces<'a>(
     plan: &'a Plan,
     layout: &Layout,
@@ -347,7 +347,7 @@ pub(super) fn rooms_and_faces<'a>(
         .map(|space| {
             (
                 room_in(plan, &spaces, space),
-                shrink(space, plan.settings.wall_thickness / 2.0),
+                wall_faces(plan, space, false),
             )
         })
         .collect()
@@ -385,20 +385,40 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         return Vec::new();
     }
     let mut out = Vec::new();
+    let open = open_ends(plan, layout, index);
     for (room, inner) in rooms_and_faces(plan, layout) {
         let Some(side) = inside_finish(plan, index, room) else {
             continue;
         };
         let ceiling = room.is_some_and(|room| room.ceiling);
-        for face in faces(plan, &inner).iter().filter(|f| f.wall == Some(index)) {
-            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
-            let mut top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
+        // Under a ceiling, up to it; else just under the wall's own top
+        // (`cladding::TOP_LIP`).
+        let finish_top = |top: f32| {
             if ceiling {
-                top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
+                top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0)
             } else {
-                // Just under the wall's own top (`cladding::TOP_LIP`).
-                top -= TOP_LIP;
+                top - TOP_LIP
             }
+        };
+        // How high the finish on a face round the room reaches at a corner
+        // of it (`skin_ends`).
+        let cover = |face: &Face, corner: Vec2| {
+            let i = face.wall?;
+            inside_finish(plan, i, room)?;
+            let wall = &plan.walls[i];
+            Some(finish_top(
+                wall.top_at((corner - wall.start).dot(wall.direction())),
+            ))
+        };
+        let all = faces(plan, &inner);
+        for (k, face) in all
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.wall == Some(index))
+        {
+            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+            let top = finish_top(wall.top_at(along(face.a)).min(wall.top_at(along(face.b))));
+            let ends = skin_ends(plan, layout, &all, k, PROUD, &cover);
             let d = (face.b - face.a).normalize_or_zero();
             // Each band up the face: wainscoting stops at its chair rail,
             // with painted drywall above it to the top.
@@ -417,16 +437,64 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 _ => vec![(side, 0.0, top)],
             };
             let last = bands.len() - 1;
+            // Its half of the caps on its wall's ends inside the house that
+            // show over lower walls (`cladding::open_ends`), in the top
+            // band's finish, from the middle of the end to past this face's
+            // skin.
+            let (top_band, _, _) = bands[last];
+            let top_layer = top_band.layer();
+            let top_look = part(top_layer.material, top_layer.color, 0.0)
+                .with_variant(top_layer.variant.as_deref());
+            let side_at = (face.a - wall.start).dot(wall.direction().perp());
+            let half = if side_at > 0.0 {
+                (0.0, side_at + PROUD)
+            } else {
+                (side_at - PROUD, 0.0)
+            };
+            let caps: Vec<Block> = open
+                .iter()
+                .filter(|end| {
+                    !end.outside
+                        && [face.a, face.b]
+                            .into_iter()
+                            .any(|corner| (along(corner) - end.at).abs() < 2e-3)
+                })
+                .flat_map(|end| {
+                    end_cap(
+                        plan,
+                        index,
+                        end,
+                        half,
+                        ("Finish", finish_top(end.top + TOP_LIP)),
+                        &top_look,
+                    )
+                })
+                .map(|(block, along)| lined_up_on_face(block, along))
+                .collect();
+            out.extend(
+                top_band
+                    .finish
+                    .relief()
+                    .and_then(|r| relief_block(r, &caps, &top_look)),
+            );
+            out.extend(caps);
             for (i, (band, low, high)) in bands.into_iter().enumerate() {
                 let layer = band.layer();
                 let look =
                     part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
                 let depth = layer.thickness.min(wall.thickness / 2.0);
-                let pieces: Vec<Block> =
-                    skin(face, "Finish", (low, high), (-depth, PROUD), false, &look)
-                        .into_iter()
-                        .map(|block| lined_up_on_face(block, d))
-                        .collect();
+                let pieces: Vec<Block> = skin(
+                    face,
+                    "Finish",
+                    (low, high),
+                    (-depth, PROUD),
+                    false,
+                    ends,
+                    &look,
+                )
+                .into_iter()
+                .map(|block| lined_up_on_face(block, d))
+                .collect();
                 out.extend(
                     band.finish
                         .relief()
@@ -446,6 +514,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                         top,
                         tops,
                         (-depth, PROUD),
+                        ends,
                         &look,
                     ));
                 }
