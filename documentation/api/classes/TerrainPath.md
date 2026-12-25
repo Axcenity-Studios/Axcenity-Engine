@@ -596,7 +596,15 @@ What the road lays through its fill where the fill crosses a low point of the gr
 TerrainPath.EmbankmentSides: any
 ```
 
-What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).
+What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).
+
+#### RiprapDensity
+
+```luau
+TerrainPath.RiprapDensity: number
+```
+
+How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.
 
 #### BarrierEnds
 

@@ -250,7 +250,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathEmbankment",
-        items: &["Earth", "Riprap"],
+        items: &["Earth", "Riprap", "Gabions"],
     },
     // What a TerrainPath lays through its fill at each low point it crosses.
     PropertyEnum {
@@ -374,6 +374,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
+    },
+    // What a PlanRoof's downspouts have at the top of their run down the
+    // wall (downspout heads).
+    PropertyEnum {
+        name: "PlanRoofDownspoutHead",
+        items: &["None", "Plain"],
+    },
+    // A PlanDownspout's own head, or its roof's (downspout heads).
+    PropertyEnum {
+        name: "PlanDownspoutHead",
+        items: &["AsRoof", "None", "Plain"],
     },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
