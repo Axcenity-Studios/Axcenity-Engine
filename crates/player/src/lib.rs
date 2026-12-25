@@ -2577,6 +2577,11 @@ impl App {
                 }
             }
             event_loop.exit();
+            // UIKit's loop never returns to `run`, and winit can't end it:
+            // the run is over, so the app is too (it went on and printed
+            // the report again every frame).
+            #[cfg(target_os = "ios")]
+            std::process::exit(0);
         }
     }
 }
