@@ -22,6 +22,47 @@ Apache-2.0 OR MIT, with parts from musl, MIT) and LLVM's libc++, libc++abi
 and libunwind (Apache-2.0 WITH LLVM-exception), from
 https://github.com/WebAssembly/wasi-sdk.
 
+Pronunciation dictionary
+------------------------
+crates/anim/speech/cmudict.txt.gz, built into the engine for spoken lines
+(anim pronounce.rs), is the CMU Pronouncing Dictionary from
+https://github.com/cmusphinx/cmudict (each word's first pronunciation),
+under this licence:
+
+    Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+       The contents of this file are deemed to be source code.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in
+       the documentation and/or other materials provided with the
+       distribution.
+
+    This work was supported in part by funding from the Defense Advanced
+    Research Projects Agency, the Office of Naval Research and the National
+    Science Foundation of the United States of America, and by member
+    companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+    the contributions of many volunteers to the expansion and improvement of
+    this dictionary.
+
+    THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+    ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+    THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+    PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+    NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 Third-party assets
 ==================
 Every model, texture, sound, animation and font that comes with Axcenity
@@ -205,8 +246,11 @@ every set: CC0 1.0 Universal
   needle_litter_height_rough_ao.jpg, needle_litter_normal.jpg.
 - Mud Forest by eye-candy.xyz (https://polyhaven.com/a/mud_forest):
   swamp_mud_color.jpg, swamp_mud_height_rough_ao.jpg, swamp_mud_normal.jpg.
-- Aerial Beach 01 by Rob Tuytel (https://polyhaven.com/a/aerial_beach_01):
+- Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
   dune_sand_color.jpg, dune_sand_height_rough_ao.jpg, dune_sand_normal.jpg.
+- Forest Ground 01 by Rob Tuytel
+  (https://polyhaven.com/a/forrest_ground_01): forest_moss_color.jpg,
+  forest_moss_height_rough_ao.jpg, forest_moss_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -280,6 +324,7 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/fern_02).
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -351,9 +396,9 @@ one is picked) are baked by bake.py from Poly Haven's
 (https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K JPEG
 photo sets: the colour, OpenGL normal, roughness and ambient occlusion maps,
 some brought to a light colour to be tinted; the large porcelain tile,
-polished concrete, metals and glass drawn by the script, and the
-travertine's joints and the epoxy's flakes drawn over their photos. Licence
-of every set: CC0 1.0 Universal
+polished concrete, subway tile, metals and glass drawn by the script, and
+the travertine's joints and the epoxy's flakes drawn over their photos.
+Licence of every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - laminate_floor_02 by Dario Barresi, Charlotte Baglioni
   (https://polyhaven.com/a/laminate_floor_02): light_oak_planks_color.jpg,
@@ -418,6 +463,18 @@ of every set: CC0 1.0 Universal
 - Drawn by assets/architecture/bake.py (Axcenity Engine's own):
   frosted_glass_color.jpg, frosted_glass_normal.jpg,
   frosted_glass_rough_ao.jpg.
+- Marble021 by Lennart Demes (https://ambientcg.com/a/Marble021):
+  honed_quartz_color.jpg, honed_quartz_normal.jpg,
+  honed_quartz_rough_ao.jpg.
+- Marble016 by Lennart Demes (https://ambientcg.com/a/Marble016):
+  soapstone_color.jpg, soapstone_normal.jpg, soapstone_rough_ao.jpg.
+- Terrazzo005 by Lennart Demes (https://ambientcg.com/a/Terrazzo005):
+  terrazzo_color.jpg, terrazzo_normal.jpg, terrazzo_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer): butcher_block_color.jpg,
+  butcher_block_normal.jpg, butcher_block_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
 
 Wear decals
 -----------

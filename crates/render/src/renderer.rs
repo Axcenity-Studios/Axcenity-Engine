@@ -1131,6 +1131,15 @@ impl Renderer {
         self.scene.depth_start.enabled = on;
     }
 
+    /// The automatic exposure the last frame was drawn with, as the
+    /// multiplier `PostProcessing::exposure` takes, once the scene has been
+    /// metered; `None` while the world's exposure is fixed. A picture drawn
+    /// in several views (a panorama's six) can then be held at the
+    /// exposure the person sees.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.scene.auto_exposure_now()
+    }
+
     /// How many background uploads are still on their way.
     pub fn pending_uploads(&self) -> usize {
         self.scene.pending_uploads()
@@ -1589,6 +1598,11 @@ impl TextureRenderer {
     /// See [`Renderer::set_depth_from_prepass`].
     pub fn set_depth_from_prepass(&mut self, on: bool) {
         self.scene.depth_start.enabled = on;
+    }
+
+    /// See [`Renderer::auto_exposure_now`].
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.scene.auto_exposure_now()
     }
 
     /// See [`Renderer::pending_uploads`].

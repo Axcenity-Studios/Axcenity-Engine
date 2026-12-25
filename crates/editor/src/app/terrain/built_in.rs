@@ -6,7 +6,7 @@
 //! A file already in the project is kept, so an edited texture or tree
 //! recipe stays the project's own.
 
-use axcenity_procedural::tree::Preset as Species;
+use axcenity_procedural::tree::{Preset as Species, TreeRecipe};
 
 use super::plants;
 use super::*;
@@ -21,6 +21,47 @@ const LAYER_MAPS: [&str; 6] = [
     "HeightMap",
     "MetalnessMap",
 ];
+
+/// A biome's own take on a Tree Studio species: its recipe with the bark's
+/// colour multiplied by `bark_color` (linear), grown as
+/// `assets/trees/<stem>.glb`, so a biome can look different without
+/// changing the species everyone else grows.
+pub(in crate::app) struct TreeVariant {
+    pub stem: &'static str,
+    pub species: Species,
+    pub bark_color: [f32; 3],
+}
+
+/// The variants the presets name.
+pub(in crate::app) const TREE_VARIANTS: [TreeVariant; 2] = [
+    // The taiga's pines: dark grey-brown bark low on the trunk, as in Paul's
+    // target, where the Pine's own read orange-brown in the low sun (the
+    // round 8 shots). Tree Studio's own pine bark is being reworked
+    // (colour along the trunk); this is the taiga's until then.
+    TreeVariant {
+        stem: "TaigaPine",
+        species: Species::Pine,
+        bark_color: [0.55, 0.75, 0.95],
+    },
+    // Its spruces too: the Spruce shares the Pine's plated bark, whose
+    // orange-red trunk and boughs showed through its needles as bright
+    // patches in the round 10 shots.
+    TreeVariant {
+        stem: "TaigaSpruce",
+        species: Species::Spruce,
+        bark_color: [0.55, 0.75, 0.95],
+    },
+];
+
+/// The tree variant whose grown model is `entry`, if it's one.
+pub(in crate::app) fn built_in_tree_variant(entry: &str) -> Option<&'static TreeVariant> {
+    let stem = entry
+        .trim()
+        .strip_prefix(trees::TREES_FOLDER)?
+        .strip_prefix('/')?
+        .strip_suffix(".glb")?;
+    TREE_VARIANTS.iter().find(|variant| variant.stem == stem)
+}
 
 /// The Tree Studio species whose grown model is `entry` (a rule's `Models`
 /// entry such as `assets/trees/Oak.glb`), if it's one.
@@ -56,6 +97,7 @@ impl EditorApp {
             textures.extend(LAYER_MAPS.iter().filter_map(|map| text(layer, map)));
         }
         let mut species = Vec::new();
+        let mut variants: Vec<&TreeVariant> = Vec::new();
         let mut plants = Vec::new();
         let mut debris = Vec::new();
         for rule in crate::terrain_studio::scatter_rules(&self.world, terrain) {
@@ -64,6 +106,10 @@ impl EditorApp {
                     && !species.contains(&tree)
                 {
                     species.push(tree);
+                } else if let Some(variant) = built_in_tree_variant(entry) {
+                    if !variants.iter().any(|v| v.stem == variant.stem) {
+                        variants.push(variant);
+                    }
                 } else if plants::built_in_plant(entry).is_some() {
                     plants.push(entry.trim().to_owned());
                 } else if let Some(piece) = crate::app::debris::built_in_debris(entry)
@@ -83,10 +129,32 @@ impl EditorApp {
                 continue;
             }
             match trees::tree_files(&folder, tree) {
-                Ok(_) => grown.push(tree.name()),
+                Ok(_) => grown.push(tree.name().to_owned()),
                 Err(problem) => self.output.warning(format!(
                     "Couldn't grow the {} tree for the scatter rules: {problem}",
                     tree.name()
+                )),
+            }
+        }
+        for variant in variants {
+            let model = folder
+                .join(trees::TREES_FOLDER)
+                .join(format!("{}.glb", variant.stem));
+            if model.exists() {
+                continue;
+            }
+            let made = trees::tree_files_named(&folder, variant.stem, || {
+                let mut recipe = TreeRecipe::preset(variant.species);
+                for (channel, by) in recipe.bark.color.iter_mut().zip(variant.bark_color) {
+                    *channel *= by;
+                }
+                recipe
+            });
+            match made {
+                Ok(_) => grown.push(variant.stem.to_owned()),
+                Err(problem) => self.output.warning(format!(
+                    "Couldn't grow the {} tree for the scatter rules: {problem}",
+                    variant.stem
                 )),
             }
         }

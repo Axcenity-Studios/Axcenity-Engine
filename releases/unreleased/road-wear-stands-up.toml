@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A worn road's patches and curb dirt stand up off it"
+details = "Roads with Wear above 0 now give their patches and tar-sealed cracks the same raised 3D shapes as inserted ones, and the leaves against their curbs a real bank of silt and a damp stain up the curb. Before, a road's own wear was flat pictures only."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

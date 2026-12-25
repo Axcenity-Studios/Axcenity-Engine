@@ -133,7 +133,8 @@ GROUND_MAPS = {
     "leaf_litter": ("Dry Decay Leaves", "dry_decay_leaves", "Amal Kumar"),
     "needle_litter": ("Forest Ground 03", "forrest_ground_03", "Rob Tuytel"),
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
-    "dune_sand": ("Aerial Beach 01", "aerial_beach_01", "Rob Tuytel"),
+    "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
+    "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -183,6 +184,7 @@ PLANT_MODELS = {
     # is the twigs' bark.
     "SpruceSeedling": ([], ["Bark016"]),
     "MossDrift": ([], ["Moss002"]),
+    "MossCushion": ([], ["Moss002"]),
     "BarkChips": ([], ["Bark014"]),
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
@@ -681,6 +683,11 @@ ARCHITECTURE_MAPS = {
     "brushed_stainless": None,
     "clear_glass": None,
     "frosted_glass": None,
+    "honed_quartz": ("ambientcg", "Marble021", "Lennart Demes"),
+    "soapstone": ("ambientcg", "Marble016", "Lennart Demes"),
+    "terrazzo": ("ambientcg", "Terrazzo005", "Lennart Demes"),
+    "butcher_block": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
+    "subway_tile": None,
 }
 
 
@@ -693,7 +700,7 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
             "(https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K "
             "JPEG photo sets: the colour, OpenGL normal, roughness and ambient "
             "occlusion maps, some brought to a light colour to be tinted; the "
-            "large porcelain tile, polished concrete, metals and glass drawn by the "
+            "large porcelain tile, polished concrete, subway tile, metals and glass drawn by the "
             "script, and "
             "the travertine's joints and the epoxy's flakes drawn over their "
             f"photos. Licence of every set: {CC0}."
