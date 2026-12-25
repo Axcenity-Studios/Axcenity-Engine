@@ -9,6 +9,8 @@
 //! each tracked face into the engine's own face controls, the eyes' turn
 //! and the head's turn, calibrated to that performer. A [`FaceTake`] keeps
 //! a recording (C3): what the tracker saw and the face solved from it.
+//! [`live_link`] reads an iPhone's depth-camera face from Epic's Live Link
+//! Face app over the network (C4) into the same solved face.
 //!
 //! It runs Google's MediaPipe Face Landmarker models (Apache-2.0), which
 //! [`models::install`] downloads on first use; they are never shipped with
@@ -18,6 +20,7 @@ pub mod calibrate;
 pub mod detect;
 pub mod filter;
 pub mod geometry;
+pub mod live_link;
 pub mod measure;
 pub mod models;
 pub mod picture;

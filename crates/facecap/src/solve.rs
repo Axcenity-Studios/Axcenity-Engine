@@ -943,7 +943,7 @@ fn area_fit(area: Area, moves: &[Move], deltas: &[Vec<f32>], count: usize) -> Ar
 }
 
 /// The look controls for both eyes' turn (degrees), in [`LOOKS`] order.
-fn look_values(gaze: Vec2, limits: LookLimits) -> [f32; 4] {
+pub(crate) fn look_values(gaze: Vec2, limits: LookLimits) -> [f32; 4] {
     let share = |deg: f32, limit: f32| (deg / limit.max(1.0)).clamp(0.0, 1.0);
     [
         share(gaze.x, limits.side),
@@ -954,7 +954,7 @@ fn look_values(gaze: Vec2, limits: LookLimits) -> [f32; 4] {
 }
 
 /// `solved` as a mirror would show it.
-fn mirrored(mut solved: Solved) -> Solved {
+pub(crate) fn mirrored(mut solved: Solved) -> Solved {
     let names: Vec<&'static str> = solved.controls.iter().map(|(n, _)| *n).collect();
     for (name, _) in &mut solved.controls {
         *name = swapped(name, &names);
