@@ -678,6 +678,7 @@ pub fn paint(
             corner: flat(last),
             before,
             way: flat(hover) - flat(last),
+            sweep: None,
         };
         let color = if input.blocked.is_some() {
             BLOCKED_COLOR

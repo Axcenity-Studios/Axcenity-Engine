@@ -689,47 +689,51 @@ impl EditorApp {
         &mut self,
         ui: &mut egui::Ui,
     ) -> Vec<crate::build_tools::ToolAction> {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(theme::with_icon(
-                    theme::tool_icon(crate::gizmo::Tool::Material),
-                    tr("Material dropper"),
-                ))
-                .family(theme::heading_family())
-                .color(theme::palette(ui.ctx()).text_strong),
-            );
+        crate::ribbon::picture_heading(ui, tr("Material dropper"), "", |p, r| {
+            super::ribbon_pictures::draw_tool_heading(p, r, crate::gizmo::Tool::Material)
         });
         ui.weak(tr(
             "Pick a material, then click a surface to apply it. Alt+click picks one up.",
         ));
         ui.horizontal(|ui| {
-            for (reach, label, hover) in [
+            use super::ribbon_pictures::{PanelPicture, draw_panel};
+            for (reach, label, hover, picture) in [
                 (
                     Reach::WholeObject,
                     tr("Whole object"),
                     tr("A click covers the whole part, or every selected part when it's one of them."),
+                    PanelPicture::WholeObject,
                 ),
                 (
                     Reach::OneFace,
                     tr("One face"),
                     tr("A click covers only the side you click, as Surface Paint."),
+                    PanelPicture::OneFace,
                 ),
             ] {
-                ui.selectable_value(&mut self.dropper.reach, reach, label)
-                    .on_hover_text(hover);
+                if crate::ribbon::picture_choice(ui, self.dropper.reach == reach, label, |p, r| {
+                    draw_panel(p, r, picture)
+                })
+                .on_hover_text(hover)
+                .clicked()
+                {
+                    self.dropper.reach = reach;
+                }
             }
         });
         ui.horizontal(|ui| {
             let picking = self.dropper.picking_up;
-            if ui
-                .selectable_label(
-                    picking,
-                    theme::with_icon(theme::icons::EYEDROPPER, tr("Pick up")),
+            if crate::ribbon::picture_choice(ui, picking, tr("Pick up"), |p, r| {
+                super::ribbon_pictures::draw_panel(
+                    p,
+                    r,
+                    super::ribbon_pictures::PanelPicture::PickUp,
                 )
-                .on_hover_text(tr(
-                    "The next click takes the material under the mouse. Alt+click does the same.",
-                ))
-                .clicked()
+            })
+            .on_hover_text(tr(
+                "The next click takes the material under the mouse. Alt+click does the same.",
+            ))
+            .clicked()
             {
                 self.dropper.picking_up = !picking;
             }

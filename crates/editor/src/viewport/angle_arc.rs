@@ -30,6 +30,11 @@ pub struct Corner {
     pub before: Option<Vec2>,
     /// Along the new line, away from the corner (its whole length).
     pub way: Vec2,
+    /// How far round from `before` to `way` the arc runs (radians,
+    /// anticlockwise positive), where it isn't the short way: a corner's
+    /// angle between neighbouring lines, which can be more than a half
+    /// turn. `None` is the short way.
+    pub sweep: Option<f32>,
 }
 
 /// The arc's shape on the plan: how far out it runs and its points from
@@ -48,7 +53,7 @@ pub fn arc_points(corner: &Corner, units_per_point: f32) -> Option<(f32, Vec<Vec
     if radius.is_nan() || radius <= 1e-4 {
         return None;
     }
-    let turn = reference.angle_to(way);
+    let turn = corner.sweep.unwrap_or_else(|| reference.angle_to(way));
     let steps = ((turn.abs().to_degrees() / 6.0).ceil() as usize).max(2);
     let points = (0..=steps)
         .map(|i| {
@@ -64,6 +69,132 @@ pub fn is_square(degrees: f32) -> bool {
     (degrees - 90.0).abs() < SQUARE_WITHIN
 }
 
+/// Where an angle's pieces go on screen ([`geometry`]).
+struct Geometry {
+    /// The corner.
+    center: egui::Pos2,
+    /// The arc's points, or the square mark's three.
+    line: Vec<egui::Pos2>,
+    /// The middle of the arc (the square mark's corner), the degrees go
+    /// just outside it.
+    tip: egui::Pos2,
+    /// The X axis leg's far end, for a first line.
+    axis_leg: Option<egui::Pos2>,
+    degrees: f32,
+}
+
+fn geometry(
+    screen: &Screen,
+    to_world: &impl Fn(Vec2, f32) -> Vec3,
+    corner: &Corner,
+    lift: f32,
+) -> Option<Geometry> {
+    let at = to_world(corner.corner, lift);
+    let center = screen.point(at)?;
+    let (radius, points) = arc_points(corner, screen.studs_per_point(at))?;
+    let reference = corner.before.unwrap_or(Vec2::X).normalize();
+    let way = corner.way.normalize();
+    let degrees = corner.sweep.map_or_else(
+        || typed_line::degrees_between(reference, way),
+        |sweep| sweep.abs().to_degrees(),
+    );
+    let on_screen = |p: Vec2| screen.point(to_world(p, lift));
+    let axis_leg = corner
+        .before
+        .is_none()
+        .then(|| on_screen(corner.corner + reference * radius * 1.6))
+        .flatten();
+    let square = is_square(degrees);
+    let line: Vec<egui::Pos2> = if square {
+        let side = radius * 0.55;
+        [
+            corner.corner + reference * side,
+            corner.corner + (reference + way) * side,
+            corner.corner + way * side,
+        ]
+        .iter()
+        .filter_map(|&p| on_screen(p))
+        .collect()
+    } else {
+        points.iter().filter_map(|&p| on_screen(p)).collect()
+    };
+    let wanted = if square { 3 } else { points.len() };
+    if line.len() != wanted {
+        return None;
+    }
+    let tip = if square {
+        line[1]
+    } else {
+        line[line.len() / 2]
+    };
+    Some(Geometry {
+        center,
+        line,
+        tip,
+        axis_leg,
+        degrees,
+    })
+}
+
+/// The box the degrees (or `text`) go in, just outside the arc's middle.
+fn degree_box(
+    painter: &egui::Painter,
+    g: &Geometry,
+    text: String,
+) -> (egui::Rect, std::sync::Arc<egui::Galley>) {
+    let out = (g.tip - g.center).normalized();
+    let out = if out.is_finite() {
+        out
+    } else {
+        egui::vec2(0.0, -1.0)
+    };
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
+    let size = galley.size() + egui::vec2(8.0, 4.0);
+    // Far enough out along the bisector that the box clears the arc.
+    let reach = 8.0 + (size.x * out.x.abs() + size.y * out.y.abs()) / 2.0;
+    (
+        egui::Rect::from_center_size(g.tip + out * reach, size),
+        galley,
+    )
+}
+
+/// How an angle is drawn.
+#[derive(Clone, Debug)]
+pub struct Look {
+    pub color: egui::Color32,
+    /// What the box says instead of the degrees (a number being typed).
+    pub text: Option<String>,
+    /// Drawn heavier, as the one under the mouse or being changed.
+    pub strong: bool,
+}
+
+impl Look {
+    pub fn plain(color: egui::Color32) -> Self {
+        Self {
+            color,
+            text: None,
+            strong: false,
+        }
+    }
+}
+
+/// Where [`paint`] would put `corner`'s degrees and its arc (or square
+/// mark) on screen, without drawing: for a click or a drag on them.
+pub fn hit_area(
+    painter: &egui::Painter,
+    screen: &Screen,
+    to_world: impl Fn(Vec2, f32) -> Vec3,
+    corner: &Corner,
+    lift: f32,
+    text: Option<String>,
+) -> Option<(egui::Rect, Vec<egui::Pos2>)> {
+    let g = geometry(screen, &to_world, corner, lift)?;
+    let text = text.unwrap_or_else(|| typed_line::angle_text(g.degrees));
+    let rect = degree_box(painter, &g, text).0;
+    Some((rect, g.line))
+}
+
 /// Draws `corner`'s angle in `color`: the arc (or square) on the plan,
 /// lifted `lift` off it, by `to_world`; a dashed X axis leg for a first
 /// line; and the degrees just outside the arc. Gives back where the
@@ -76,85 +207,53 @@ pub fn paint(
     lift: f32,
     color: egui::Color32,
 ) -> Option<egui::Rect> {
-    let at = to_world(corner.corner, lift);
-    let center = screen.point(at)?;
-    let (radius, points) = arc_points(corner, screen.studs_per_point(at))?;
-    let reference = corner.before.unwrap_or(Vec2::X).normalize();
-    let way = corner.way.normalize();
-    let degrees = typed_line::degrees_between(reference, way);
-    let on_screen = |p: Vec2| screen.point(to_world(p, lift));
-    let stroke = egui::Stroke::new(2.0, color);
+    paint_with(painter, screen, to_world, corner, lift, &Look::plain(color))
+}
 
-    // A first line's angle is from the X axis: draw that leg, dashed.
-    if corner.before.is_none()
-        && let Some(end) = on_screen(corner.corner + reference * radius * 1.6)
-    {
+/// [`paint`] drawn as `look` says.
+pub fn paint_with(
+    painter: &egui::Painter,
+    screen: &Screen,
+    to_world: impl Fn(Vec2, f32) -> Vec3,
+    corner: &Corner,
+    lift: f32,
+    look: &Look,
+) -> Option<egui::Rect> {
+    let g = geometry(screen, &to_world, corner, lift)?;
+    let color = look.color;
+    let stroke = egui::Stroke::new(if look.strong { 3.0 } else { 2.0 }, color);
+    // A first line's angle is from the X axis: that leg, dashed.
+    if let Some(end) = g.axis_leg {
         painter.extend(egui::Shape::dashed_line(
-            &[center, end],
+            &[g.center, end],
             egui::Stroke::new(1.5, color.gamma_multiply(0.8)),
             5.0,
             4.0,
         ));
     }
-
-    let mut bisector_tip = None;
-    if is_square(degrees) {
-        // The square corner mark, as on a drawing.
-        let side = radius * 0.55;
-        let marks = [
-            corner.corner + reference * side,
-            corner.corner + (reference + way) * side,
-            corner.corner + way * side,
-        ];
-        let marks: Vec<egui::Pos2> = marks.iter().filter_map(|&p| on_screen(p)).collect();
-        if marks.len() == 3 {
-            let mut wedge = vec![center];
-            wedge.extend(&marks);
-            painter.add(egui::Shape::convex_polygon(
-                wedge,
-                color.gamma_multiply(0.18),
-                egui::Stroke::NONE,
-            ));
-            painter.add(egui::Shape::line(marks.clone(), stroke));
-            bisector_tip = Some(marks[1]);
-        }
-    } else {
-        let arc: Vec<egui::Pos2> = points.iter().filter_map(|&p| on_screen(p)).collect();
-        if arc.len() == points.len() {
-            // A faint wedge under the arc (at most a half turn, so convex
-            // seen from anywhere).
-            let mut wedge = vec![center];
-            wedge.extend(&arc);
-            painter.add(egui::Shape::convex_polygon(
-                wedge,
-                color.gamma_multiply(0.18),
-                egui::Stroke::NONE,
-            ));
-            bisector_tip = Some(arc[arc.len() / 2]);
-            painter.add(egui::Shape::line(arc, stroke));
-        }
+    // A faint wedge under the arc, where it's convex (at most a half
+    // turn); the square mark, as on a drawing.
+    if g.degrees <= 180.0 {
+        let mut wedge = vec![g.center];
+        wedge.extend(&g.line);
+        let fill = if look.strong { 0.32 } else { 0.18 };
+        painter.add(egui::Shape::convex_polygon(
+            wedge,
+            color.gamma_multiply(fill),
+            egui::Stroke::NONE,
+        ));
     }
-
-    // The degrees, just outside the arc's middle.
-    let tip = bisector_tip?;
-    let out = (tip - center).normalized();
-    let out = if out.is_finite() {
-        out
-    } else {
-        egui::vec2(0.0, -1.0)
-    };
-    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
-    let galley =
-        painter.layout_no_wrap(typed_line::angle_text(degrees), font, egui::Color32::WHITE);
-    let size = galley.size() + egui::vec2(8.0, 4.0);
-    // Far enough out along the bisector that the box clears the arc.
-    let reach = 8.0 + (size.x * out.x.abs() + size.y * out.y.abs()) / 2.0;
-    let rect = egui::Rect::from_center_size(tip + out * reach, size);
+    painter.add(egui::Shape::line(g.line.clone(), stroke));
+    let text = look
+        .text
+        .clone()
+        .unwrap_or_else(|| typed_line::angle_text(g.degrees));
+    let (rect, galley) = degree_box(painter, &g, text);
     painter.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(190));
     painter.rect_stroke(
         rect,
         3.0,
-        egui::Stroke::new(1.0, color),
+        egui::Stroke::new(if look.strong { 2.0 } else { 1.0 }, color),
         egui::StrokeKind::Inside,
     );
     painter.galley(
@@ -174,6 +273,7 @@ mod tests {
             corner: Vec2::new(5.0, 5.0),
             before,
             way,
+            sweep: None,
         }
     }
 
