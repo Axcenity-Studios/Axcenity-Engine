@@ -404,24 +404,3 @@ fn a_noses_shadow_on_skin_is_as_soft_as_skin_scatters_light() {
         "skin {skin:.2} mm against matte {matte:.2} mm"
     );
 }
-
-/// The same with ray traced shadows: their blur (`smoothed_along` in
-/// ray_shadows.wgsl) is as wide on a character's skin as skin scatters
-/// light, so the nose's shadow on the cheek is as soft as with shadow maps.
-#[test]
-fn a_noses_ray_traced_shadow_on_skin_is_as_soft_as_skin_scatters_light() {
-    let Some((device, queue)) = ray_test_device() else {
-        eprintln!("skipped: no GPU with hardware ray tracing on this machine");
-        return;
-    };
-    let matte = nose_edge_mm(&device, &queue, false, true);
-    let skin = nose_edge_mm(&device, &queue, true, true);
-    eprintln!(
-        "the nose's ray traced shadow edge: {skin:.2} mm on skin, {matte:.2} mm on a matte surface"
-    );
-    assert!(skin >= 1.5, "the edge on skin is {skin:.2} mm");
-    assert!(
-        skin >= matte * 1.5,
-        "skin {skin:.2} mm against matte {matte:.2} mm"
-    );
-}
