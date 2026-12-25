@@ -330,7 +330,7 @@ pub(crate) static LIBRARY: [Entry; 38] = library![
         "galvanized_steel",
         "Galvanized steel",
         0.5,
-        "Hot-dip galvanized steel, dull light grey zinc in small spangles, for stair channels, grating, rails and posts outdoors."
+        "Weathered hot-dip galvanized steel, dull neutral grey zinc in small spangles, for stair channels, grating, rails and posts outdoors."
     ),
     (
         Site,
@@ -571,7 +571,13 @@ mod tests {
             // Metalness is the packed map's blue.
             let packed = image::load_from_memory(entry.maps[2]).unwrap().to_rgb8();
             let blue = packed.pixels().map(|p| u32::from(p[2])).sum::<u32>() / (1024 * 1024);
-            let metal = entry.stem.starts_with("brushed_") || entry.stem == "galvanized_steel";
+            let metal = entry.stem.starts_with("brushed_");
+            // Weathered zinc is dull: partly metal, so it doesn't mirror
+            // the sky's blue.
+            if entry.stem == "galvanized_steel" {
+                assert!((60..=120).contains(&blue), "{}: {blue}", entry.stem);
+                continue;
+            }
             assert_eq!(blue > 200, metal, "{}: {blue}", entry.stem);
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }

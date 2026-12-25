@@ -42,9 +42,9 @@ The conventions, so the set stays small and alike:
 | Brick pavers | `brick_pavers` | Poly Haven brick_floor_02, brought to clay red | 1.87 m |
 | Pea gravel | `pea_gravel` | Poly Haven gravel_floor_02 | 2 m |
 | Poured concrete | `poured_concrete` | Poly Haven concrete_wall_006, evened, lightened to a warm neutral grey, its occlusion lifted | 2 m |
-| Formed concrete | `formed_concrete` | Poly Haven concrete_wall_008 (plywood form panels and tie holes), a little evened, brought to the poured concrete's warm neutral grey, its occlusion lifted | 2.71 m |
+| Formed concrete | `formed_concrete` | Poly Haven concrete_wall_008 (plywood form panels and tie holes), a little evened, its panel lines, tie holes and pits darkened from its occlusion, brought to the poured concrete's warm neutral grey, its occlusion lifted | 2.71 m |
 | Honed granite | `honed_granite` | ambientCG Granite002A, its broad light and dark patches mostly taken out so it doesn't show where it repeats | 1 m (estimated) |
-| Galvanized steel | `galvanized_steel` | Drawn by `bake.py`: dull light grey zinc in spangles about 1.5 cm across, each its own shade and sheen, fully metal, rough | 0.5 m |
+| Galvanized steel | `galvanized_steel` | Drawn by `bake.py`: dull neutral grey zinc in spangles about 1.5 cm across, each its own shade and sheen, rough and only partly metal (weathered zinc scatters light rather than mirroring the sky) | 0.5 m |
 | New deck boards | `new_deck_boards` | The deck boards' Poly Haven wood_floor_deck, made the same way but brought to a light honey brown, as new pressure-treated lumber | 1.8 m |
 | Painted lap siding | `painted_lap_siding` | Drawn: eight 150 mm courses each lapping the one below with a shadow under its edge, painted off-white, their faint grain from the painted wood's maps turned to run along | 1.2 m |
 | Painted board and batten | `painted_board_and_batten` | Drawn: three 400 mm boards with a 64 mm batten over each joint, painted off-white, their faint grain from the painted wood's maps, each batten slid on its own | 1.2 m |

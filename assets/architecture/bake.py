@@ -376,6 +376,10 @@ def photo(name: str, folder: Path, out: Path) -> None:
         # cooled, its pale veins kept.
         lum = color @ LUMA
         color = (0.6 * lum + 0.012)[..., None] * np.array([0.95, 1.0, 0.98])
+    if name == "formed_concrete":
+        # The panel lines, tie holes and pits darker in the colour, so
+        # they show from a few metres off, as on a real cast wall.
+        color = color * np.clip(1.0 - 2.2 * (0.985 - ao), 0.4, 1.0)[..., None]
     if name in ("poured_concrete", "formed_concrete"):
         # A formed wall is flat: the photo's deep occlusion only darkens
         # it, and in shade a dark grey reads blue under the sky.
@@ -473,7 +477,7 @@ def brushed(name: str, color, rough_mean: float, seed: int, out: Path) -> None:
 
 
 def galvanized_steel(out: Path) -> None:
-    """Hot-dip galvanized steel: dull light grey zinc in spangles a
+    """Hot-dip galvanized steel, weathered: dull light grey zinc in spangles a
     centimetre or two across, each a little lighter or darker and
     shinier or duller than the next, as on grating and stair channels."""
     rng = np.random.default_rng(29)
@@ -494,12 +498,15 @@ def galvanized_steel(out: Path) -> None:
         cell[nearer] = k
     spangle = shade[cell]
     mottle = noise(rng, 160.0)
-    color = np.array([0.53, 0.545, 0.56], np.float32) * (1 + 0.05 * spangle + 0.04 * mottle)[..., None]
+    # Neutral grey: any blue on it comes from the sky it reflects, and
+    # weathered zinc is dull, mostly scattering light rather than
+    # mirroring it, so it's only partly metal.
+    color = np.array([0.58, 0.58, 0.575], np.float32) * (1 + 0.05 * spangle + 0.04 * mottle)[..., None]
     save(to_srgb(color), out / "galvanized_steel_color.jpg")
     edges = (cell != np.roll(cell, 1, axis=0)) | (cell != np.roll(cell, 1, axis=1))
     save(normals_of(0.003 * edges.astype(np.float32) + 0.004 * noise(rng, 3.0), 2.0), out / "galvanized_steel_normal.jpg")
-    rough = 0.55 + 0.08 * spangle + 0.03 * mottle
-    save(packed(rough, 0.55, np.ones_like(rough), 1.0), out / "galvanized_steel_rough_ao.jpg")
+    rough = 0.7 + 0.08 * spangle + 0.03 * mottle
+    save(packed(rough, 0.7, np.ones_like(rough), 0.35), out / "galvanized_steel_rough_ao.jpg")
 
 
 def matte_black_metal(out: Path) -> None:

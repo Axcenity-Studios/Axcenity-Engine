@@ -475,6 +475,8 @@ const ROD_APART: f32 = 0.29;
 const WAIST: f32 = 0.44;
 /// Units thick: stone treads and riser faces.
 const STONE: (f32, f32) = (0.15, 0.07);
+/// Units thick: a concrete step's troweled top, over its formed core.
+const CONCRETE_TOP: f32 = 0.04;
 /// Units: a Modern stair's tread thickness, and its spine (wide, deep).
 const SLAB_TREAD: f32 = 0.22;
 const SPINE: (f32, f32) = (0.29, 0.73);
@@ -645,8 +647,10 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
     let looks = &build.looks;
     let stone = build.style == StairStyle::Stone;
     let half = f.width / 2.0;
-    let (cap, face) = if stone { STONE } else { (0.0, 0.0) };
-    let core_look = if stone { &looks.side } else { &looks.tread };
+    let (cap, face) = if stone { STONE } else { (CONCRETE_TOP, 0.0) };
+    // The core, risers and waist are cast against forms (the sides'
+    // look); only the steps' tops are troweled (the treads').
+    let core_look = &looks.side;
     let solid = build.solid();
     for k in 0..f.treads {
         let (front, top) = (f.going() * k as f32, f.top(k));
@@ -654,7 +658,7 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
         let core_top = top - cap;
         if solid {
             out.extend(frame.block(
-                if stone { "Core" } else { "Step" },
+                "Core",
                 (front, front + f.going()),
                 (f.ground, core_top),
                 (-half, half),
@@ -664,7 +668,7 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
             // The step over the waist: flat on top, upright at its front,
             // its underside the waist's top.
             out.extend(tooth(
-                if stone { "Core" } else { "Step" },
+                "Core",
                 f,
                 (front, front + f.going()),
                 (foot, core_top),
@@ -673,6 +677,13 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
             ));
         }
         if !stone {
+            out.extend(frame.block(
+                "Step",
+                (front, front + f.going()),
+                (core_top, top),
+                (-half, half),
+                &looks.tread,
+            ));
             // A small cast lip at the front.
             if build.nosing > 0.0 {
                 out.extend(frame.block(
