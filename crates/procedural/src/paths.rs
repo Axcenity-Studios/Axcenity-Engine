@@ -963,20 +963,48 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
 /// What holds the road of `settings` on the Spline `spline` up from each
 /// of its points, in the order its curve passes them: each point's
 /// `Elevation`, an `Automatic` one as its height over the ground makes it
-/// ([`elevation::automatic`](crate::elevation::automatic)). The ground is
-/// read on both sides of the point, just past the road's span and
-/// falloff, where its own Apply doesn't change it (as [`road_line`] reads
-/// it), or it's the top of a block the point is on.
+/// ([`elevation::automatic`](crate::elevation::automatic)), the ground
+/// under it read as [`ground_under_points`] reads it.
 pub fn point_elevations(
     world: &World,
     settings: &PathSettings,
     spline: InstanceId,
 ) -> Vec<Elevation> {
+    let points = control_points(world, spline);
+    if points.iter().all(|(_, e, _)| *e != Elevation::Automatic) {
+        return points.into_iter().map(|(_, e, _)| e).collect();
+    }
+    let under = under_points(world, settings, &points);
+    points
+        .iter()
+        .zip(under)
+        .map(|(&(_, elevation, p), under)| crate::elevation::automatic(elevation, p.y, under))
+        .collect()
+}
+
+/// The ground under each point of the Spline `spline` (with the point,
+/// in the order its curve passes them) for a road of `settings`, as its
+/// `Automatic` height reads it: on both sides of the point, just past the
+/// road's span and falloff, where its own Apply doesn't change it (as
+/// [`road_line`] reads it), or the top of a block the point is on. Page
+/// Up and Page Down raise a placed point over this.
+pub fn ground_under_points(
+    world: &World,
+    settings: &PathSettings,
+    spline: InstanceId,
+) -> Vec<(InstanceId, Option<f32>)> {
+    let points = control_points(world, spline);
+    let under = under_points(world, settings, &points);
+    points.iter().map(|&(id, _, _)| id).zip(under).collect()
+}
+
+/// The Spline `spline`'s points, each with its `Elevation` and where it is.
+fn control_points(world: &World, spline: InstanceId) -> Vec<(InstanceId, Elevation, Vec3)> {
     use axcenity_core::spline::ControlPoint;
     let Some(instance) = world.get(spline) else {
         return Vec::new();
     };
-    let points: Vec<(Elevation, Vec3)> = instance
+    instance
         .children()
         .iter()
         .filter(|&&child| {
@@ -986,29 +1014,31 @@ pub fn point_elevations(
         })
         .filter_map(|&child| {
             let point = ControlPoint::of(world, child)?;
-            Some((Elevation::of(world, child), v3(point.position)))
+            Some((child, Elevation::of(world, child), v3(point.position)))
         })
-        .collect();
-    if points.iter().all(|(e, _)| *e != Elevation::Automatic) {
-        return points.into_iter().map(|(e, _)| e).collect();
-    }
+        .collect()
+}
+
+/// The ground under each of `points` ([`ground_under_points`]).
+fn under_points(
+    world: &World,
+    settings: &PathSettings,
+    points: &[(InstanceId, Elevation, Vec3)],
+) -> Vec<Option<f32>> {
     let terrains = ground(world);
     let tops = crate::part_tops::Tops::of(world);
     let read = settings.level_span() + settings.falloff + GROUND_READ;
     (0..points.len())
         .map(|i| {
-            let (elevation, p) = points[i];
-            if elevation != Elevation::Automatic {
-                return elevation;
-            }
+            let p = points[i].2;
             let at = Vec2::new(p.x, p.z);
             let terrain = ground_at(&terrains, at);
             let top = tops
                 .at(at, p.y + crate::part_tops::TOP_REACH)
                 .filter(|&top| terrain.is_none_or(|g| top > g));
-            let under = top.or_else(|| {
-                let before = points[i.saturating_sub(1)].1;
-                let after = points[(i + 1).min(points.len() - 1)].1;
+            top.or_else(|| {
+                let before = points[i.saturating_sub(1)].2;
+                let after = points[(i + 1).min(points.len() - 1)].2;
                 let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
                 let right = Vec2::new(-along.y, along.x);
                 let sides: Vec<f32> = [right, -right]
@@ -1020,10 +1050,76 @@ pub fn point_elevations(
                 } else {
                     Some(sides.iter().sum::<f32>() / sides.len() as f32)
                 }
-            });
-            crate::elevation::automatic(elevation, p.y, under)
+            })
         })
         .collect()
+}
+
+/// Units past a road's level shelf that raised earth over it stops
+/// short, for the abutment the bridge over it then stands on (about 3 m).
+const FILL_CLEAR: f32 = 3.0 / axcenity_core::units::METRES_PER_UNIT as f32;
+
+/// Turns raised earth (`Embankment`) over another road into a bridge: the
+/// points of `line` (the road `path`'s) more than
+/// [`MEET_HEIGHT`](crate::elevation::MEET_HEIGHT) over another road and
+/// within its level shelf and [`FILL_CLEAR`] of it, so the earth stops
+/// short of it on each side and a span carries the road over, rather than
+/// the fill burying it. Other roads' heights are their curves' (the
+/// ground under a road on the ground), not their built lines, so reading
+/// them never reads this road back.
+fn bridged_over_roads(world: &World, path: InstanceId, line: &[Vec3], held: &mut [Held]) {
+    let filled = |h: &Held| h.elevation == Elevation::Embankment && h.lift > 0.0;
+    if !held.iter().any(filled) {
+        return;
+    }
+    let terrains = ground(world);
+    let mut below: Vec<(Vec<Vec3>, f32)> = Vec::new();
+    for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(other).and_then(PathSettings::of) else {
+            continue;
+        };
+        if other == path || settings.surface == Surface::None || settings.width <= 0.0 {
+            continue;
+        }
+        let Some(spline) = spline_of(world, other) else {
+            continue;
+        };
+        let Some(curve) = SplineCurve::of(world, spline) else {
+            continue;
+        };
+        let on_ground = Elevation::of_points(world, spline)
+            .iter()
+            .all(|&e| e == Elevation::Ground);
+        let points: Vec<Vec3> = curve_points(&curve, 4.0)
+            .into_iter()
+            .map(|p| {
+                let g = on_ground
+                    .then(|| ground_at(&terrains, Vec2::new(p.x, p.z)))
+                    .flatten();
+                Vec3::new(p.x, g.unwrap_or(p.y), p.z)
+            })
+            .collect();
+        below.push((points, settings.level_span() + FILL_CLEAR));
+    }
+    for (p, h) in line.iter().zip(held.iter_mut()) {
+        if !filled(h) {
+            continue;
+        }
+        let at = Vec2::new(p.x, p.z);
+        let over = below.iter().any(|(points, keep)| {
+            points.windows(2).any(|pair| {
+                let (a, b) = (pair[0], pair[1]);
+                let (a2, b2) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
+                let ab = b2 - a2;
+                let t = ((at - a2).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                let y = a.y + (b.y - a.y) * t;
+                (a2 + ab * t).distance(at) < *keep && y < p.y - crate::elevation::MEET_HEIGHT
+            })
+        });
+        if over {
+            h.elevation = Elevation::Bridge;
+        }
+    }
 }
 
 /// [`road_line`], with what holds each point up.
@@ -1040,6 +1136,7 @@ pub fn road_line_held(
     let mut held = held_for(&points, &curve, line.len());
     let drawn = Elevation::of_points(world, spline);
     crate::elevation::graded(&drawn, &curve, &mut held);
+    bridged_over_roads(world, path, &line, &mut held);
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         // The blocks it may lie on, and which points lie on one: a block's

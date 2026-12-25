@@ -330,7 +330,7 @@ const FREE_STEP: f32 = 6.0;
 const GRID_STEP: f32 = 30.0;
 const RING_STEP: f32 = 8.0;
 /// How many steps Page Up or Page Down moves with Shift held.
-const RAISE_SHIFT_STEPS: f64 = 5.0;
+pub(crate) const RAISE_SHIFT_STEPS: f64 = 5.0;
 
 /// The road being drawn and where the next point would go.
 #[derive(Default)]

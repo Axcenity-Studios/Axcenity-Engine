@@ -104,6 +104,17 @@ impl Toasts {
         self.push(Kind::Success, text);
     }
 
+    /// A note in place of the one before it of the same `topic` (the text
+    /// before its first ": "), so a run of key presses shows only the last.
+    pub fn success_replacing(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        let topic = |text: &str| text.split(": ").next().unwrap_or_default().to_owned();
+        let mine = topic(&text);
+        self.toasts
+            .retain(|toast| toast.kind != Kind::Success || topic(&toast.text) != mine);
+        self.success(text);
+    }
+
     pub fn warning(&mut self, text: impl Into<String>) {
         self.push(Kind::Warning, text);
     }
