@@ -260,6 +260,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         downspouts: Default::default(),
         outline: Vec::new(),
         gable_points: None,
+        against: Vec::new(),
     });
     // From or to a mansard, its default pitch swaps.
     let pitch = match (
