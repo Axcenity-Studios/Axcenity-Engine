@@ -43,7 +43,10 @@ use crate::sketch::material_look;
 use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
-use crate::wear_decals::{PlacedWear, Wear, fewer_skids, wear_along, wheel_paths};
+use crate::wear_decals::{
+    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, paint_wear,
+    stop_drips, wear_along, wheel_paths,
+};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
@@ -1290,6 +1293,50 @@ fn crossing_ends(
     ends
 }
 
+/// Where `path` (open `line`, cut by `cuts`, giving way at `meetings`)
+/// lays its stop lines, as [`give_way`] lays them, for the wear under the
+/// cars that wait there: each one's point on the road's line (not its
+/// paint's middle, as [`stop_lines`] gives it) and the way out of the
+/// junction, sloping with the road. None without a centre line or room
+/// for one.
+pub(crate) fn stop_points(
+    path: &PathSettings,
+    line: &[DVec3],
+    cuts: &Cuts,
+    meetings: &[Meeting],
+) -> Vec<(Vec3, Vec3)> {
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    if path.surface == Surface::None || path.center_line == Line::None || usable <= 1.0 {
+        return Vec::new();
+    }
+    let stop = |point: DVec2, out: DVec2, reach: f64, height: &dyn Fn(f64) -> f64| {
+        let at = point + out * reach;
+        let y = height(reach);
+        let rise = height(reach + 1.0) - y;
+        (
+            Vec3::new(at.x as f32, y as f32, at.y as f32),
+            Vec3::new(out.x as f32, rise as f32, out.y as f32).normalize_or(Vec3::Z),
+        )
+    };
+    let mut stops = Vec::new();
+    for meeting in meetings {
+        let mouth = &meeting.mouth;
+        let reach = junctions::stop_distance(path) + mouth.clear();
+        let own = |reach: f64| {
+            let along = mouth.minor_along + if mouth.forward { reach } else { -reach };
+            height_along(line, along)
+        };
+        stops.push(stop(mouth.point, mouth.out, reach, &own));
+    }
+    for &crossing in &cuts.crossings {
+        for (point, out, along, sign) in crossing_ends(path, line, crossing) {
+            let own = |reach: f64| height_along(line, along + sign * reach);
+            stops.push(stop(point, out, junctions::stop_distance(path), &own));
+        }
+    }
+    stops
+}
+
 /// Where `line` (open) is `along` units along it seen from above, and its
 /// way there.
 pub(crate) fn plan_along(line: &[DVec3], along: f64) -> Option<(DVec2, DVec2)> {
@@ -1578,7 +1625,18 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if line.len() < 2 {
         return nothing;
     }
-    let wear = wear_decals(&path, &line);
+    let mut wear = wear_decals(&path, &line);
+    let seed = wear_seed(&line).rotate_left(53);
+    // An unpaved road carries its gravel onto the asphalt it runs onto.
+    if path.surface == Surface::None && path.wear > 0.0 {
+        let edges = onto_asphalt(world, &line);
+        wear.extend(gravel_fans(
+            &edges,
+            path.width,
+            path.wear,
+            seed.rotate_left(7),
+        ));
+    }
     if !path.builds() && props.is_none() && !holds {
         // Only its wear (a worn trail).
         let results = wear
@@ -1596,6 +1654,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if !path.line_marks.is_empty() {
         path.points = lane_lines::point_fractions(world, id);
     }
+    let open: Vec<DVec3> = line
+        .iter()
+        .chain(line.first().filter(|_| closed))
+        .copied()
+        .collect();
+    wear.extend(stop_wear(&path, &open, &cuts, &meetings, seed));
     let lights = props.as_ref().map_or_else(Default::default, |props| {
         light_alongs(
             &line,
@@ -2666,14 +2730,7 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     if path.wear <= 0.0 || line.len() < 2 {
         return Vec::new();
     }
-    let seed = {
-        let mut bytes = Vec::with_capacity(16);
-        for v in [line[0].x, line[0].z] {
-            bytes.extend(v.to_bits().to_le_bytes());
-        }
-        bytes.extend((line.len() as u64).to_le_bytes());
-        crate::terrain_scatter::fnv(&bytes)
-    };
+    let seed = wear_seed(line);
     let curbs = if path.curbs { GUTTER } else { 0.0 };
     let mut placed = Vec::new();
     match path.surface {
@@ -2700,6 +2757,48 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 tires,
                 seed.rotate_left(29),
             ));
+            // The ghosts of old lines, where it was re-striped.
+            let painted: Vec<f32> = painted_lines(path)
+                .into_iter()
+                .filter(|&(_, _, _, edge)| !edge)
+                .map(|(middle, ..)| middle as f32)
+                .collect();
+            placed.extend(ghost_lines(
+                line,
+                &painted,
+                path.width / 2.0 - curbs,
+                path.wear,
+                seed.rotate_left(47),
+            ));
+            // Skids where cars slid wide round its sharp bends.
+            placed.extend(bend_skids(
+                line,
+                &lanes,
+                lane_width,
+                tires,
+                seed.rotate_left(41),
+            ));
+            // Cracks along it: down the wheel paths, at the joint between
+            // the lanes and in from its edges.
+            let two_way = lanes.iter().any(|&m| m < 0.0) && lanes.iter().any(|&m| m > 0.0);
+            placed.extend(crack_lines(
+                line,
+                (&lanes, lane_width),
+                (path.width / 2.0 - curbs, two_way),
+                (path.wear, tires),
+                seed.rotate_left(53),
+            ));
+            // Its paint fades and chips with it.
+            let every_line: Vec<f32> = painted_lines(path)
+                .into_iter()
+                .map(|(middle, ..)| middle as f32)
+                .collect();
+            placed.extend(paint_wear(
+                line,
+                &every_line,
+                path.wear,
+                seed.rotate_left(59),
+            ));
         }
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
@@ -2721,7 +2820,80 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     placed
 }
 
-/// A wear decal in the road `generator`.
+/// The seed a road through `line` wears by: its first point and length,
+/// so the same road always wears the same way.
+fn wear_seed(line: &[Vec3]) -> u64 {
+    let mut bytes = Vec::with_capacity(16);
+    for v in [line[0].x, line[0].z] {
+        bytes.extend(v.to_bits().to_le_bytes());
+    }
+    bytes.extend((line.len() as u64).to_le_bytes());
+    crate::terrain_scatter::fnv(&bytes)
+}
+
+/// Where a line (an unpaved road's, `line`) runs onto an asphalt road on
+/// the ground: each place it crosses such a road's edge (its curbs'
+/// gutters included) and the way onto the asphalt there.
+pub(crate) fn onto_asphalt(world: &World, line: &[Vec3]) -> Vec<(Vec3, Vec3)> {
+    let roads: Vec<Paved> = Paved::all(world, SPACING)
+        .into_iter()
+        .filter(|road| road.settings.surface == Surface::Asphalt && !road.lifted)
+        .collect();
+    if roads.is_empty() || line.len() < 2 {
+        return Vec::new();
+    }
+    let on_asphalt = |at: Vec3| {
+        let at = DVec2::new(f64::from(at.x), f64::from(at.z));
+        roads.iter().any(|road| {
+            junctions::nearest(&road.plan, &road.along, at).is_some_and(|near| {
+                near.beside && near.offset.abs() <= f64::from(road.settings.width) / 2.0
+            })
+        })
+    };
+    let mut edges = Vec::new();
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (on_a, on_b) = (on_asphalt(a), on_asphalt(b));
+        if on_a == on_b {
+            continue;
+        }
+        // Halved down to where it crosses the edge.
+        let (mut off, mut on) = if on_b { (a, b) } else { (b, a) };
+        for _ in 0..10 {
+            let middle = (off + on) / 2.0;
+            if on_asphalt(middle) {
+                on = middle;
+            } else {
+                off = middle;
+            }
+        }
+        let onto = (on - off).normalize_or(b - a);
+        edges.push(((off + on) / 2.0, onto));
+    }
+    edges
+}
+
+/// The oil dripped where cars wait at `path`'s stop lines (worn asphalt
+/// only), its line `line` open (a ring's first point again at its end).
+fn stop_wear(
+    path: &PathSettings,
+    line: &[DVec3],
+    cuts: &Cuts,
+    meetings: &[Meeting],
+    seed: u64,
+) -> Vec<PlacedWear> {
+    if path.surface != Surface::Asphalt || path.wear <= 0.0 {
+        return Vec::new();
+    }
+    let (lanes, _) = lane_middles(path);
+    stop_drips(
+        &stop_points(path, line, cuts, meetings),
+        &lanes,
+        path.wear,
+        seed,
+    )
+}
+
 /// A wear decal and what comes with it: its look's own mesh standing up
 /// off the road (a curb's silt bank, a patch's raised fill,
 /// [`PlacedWear::road_parts`]) and the damp band up a curb's foot.
