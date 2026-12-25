@@ -437,33 +437,6 @@ fn parallax_uv(
     // PHONE END
 }
 
-// How much bigger the second, larger copy of a layer's maps is drawn
-// (`big_share`): about 2.3 times, at an odd ratio so its repeats never
-// line up with the first copy's.
-const BIG_COPY: f32 = 0.43;
-
-// How much of a layer's larger copy shows at `uv` (one projection's
-// coordinates, a unit per copy of the maps), 0 to 1. A single photo,
-// however its hexagons are moved and turned, shows its most striking
-// feature (a rock photo's dark cluster of cracks) about once a copy, so
-// from 15 or 20 m a cliff or a road cut still read as tiled (Paul,
-// 2026-12-25). In patches about two copies across the larger copy takes
-// over, so those features come at two sizes and twice as far apart there.
-// It doesn't change with distance, so nothing shifts as the camera comes
-// closer; most of the ground is all one copy or the other, and only the
-// edges between read both. 0 without anti-tiling, and on phones.
-fn big_share(uv: vec2<f32>, index: u32, anti_tiling: f32) -> f32 {
-    // PHONE INSTEAD: return 0.0;
-    if anti_tiling <= 0.0 {
-        return 0.0;
-    }
-    let seed = vec2<f32>(f32(index) * 13.7 + 3.1, f32(index) * 5.3 + 11.9);
-    let n = value_noise(uv * 0.45 + seed) * 0.7 + value_noise(uv * 1.1 + seed.yx) * 0.3;
-    let share = smoothstep(0.38, 0.62, n);
-    return share * smoothstep(0.0, 0.5, anti_tiling);
-    // PHONE END
-}
-
 // A painted part's own texture coordinates at a pixel, and how they
 // change across the screen.
 struct MeshUv {
@@ -571,24 +544,7 @@ fn sample_layer(
             axis_u = vec3<f32>(1.0, 0.0, 0.0);
         }
         let axis_v = select(vec3<f32>(0.0, 1.0, 0.0), up, p == 1u);
-        // The maps as they are and their larger copy, each only where it
-        // shows (one loop, so the shader holds one copy of `taps`).
-        // A copy showing under 2% isn't read at all.
-        var big = big_share(uv, index, anti);
-        big = select(select(big, 1.0, big >= 0.98), 0.0, big <= 0.02);
-        var t = Taps(vec3<f32>(0.0), vec3<f32>(0.0), vec4<f32>(0.0));
-        for (var copy = 0u; copy < 2u; copy++) {
-            let share = select(1.0 - big, big, copy == 1u);
-            if share <= 0.0 {
-                continue;
-            }
-            let scale = select(1.0, BIG_COPY, copy == 1u);
-            let moved = select(vec2<f32>(0.0), vec2<f32>(0.37, 0.71), copy == 1u);
-            let read = taps(index, uv * scale + moved, ddx * scale, ddy * scale, anti, p == 1u);
-            t.albedo += read.albedo * share;
-            t.normal += read.normal * share;
-            t.surface += read.surface * share;
-        }
+        let t = taps(index, uv, ddx, ddy, anti, p == 1u);
         albedo += t.albedo * w;
         surface += t.surface * w;
         // Each projection tips the normal within its own plane (a "UDN" blend).
