@@ -18,12 +18,15 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::paths::{Line, Railing, Surface};
+use axcenity_procedural::rail::{self, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::strip_furniture::StreetTree;
-use axcenity_procedural::structures::{BridgeKind, TunnelKind};
+use axcenity_procedural::structures::{
+    BridgeKind, EmbankmentSides, LEAST_RIPRAP_DENSITY, TunnelKind,
+};
 use eframe::egui::{self, Color32, Rect, vec2};
 
 use axcenity_locale::{tr, tr_args};
@@ -123,6 +126,13 @@ pub(crate) struct RoadOptions {
     /// pick (`procedural::road_poles`): a new road's poles stand on their
     /// own, each one movable.
     pub poles_other_side: bool,
+    /// A railway's tracks side by side, units between their middles,
+    /// what its ties are and how rusty its rails are, 0 to 1
+    /// (`procedural::rail`).
+    pub tracks: u32,
+    pub track_spacing: f64,
+    pub ties: Ties,
+    pub rail_rust: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -174,6 +184,7 @@ impl RoadOptions {
                 "Concrete" => Surface::Concrete,
                 "Cobblestone" => Surface::Cobblestone,
                 "Planks" => Surface::Planks,
+                "Track" => Surface::Track,
                 _ => Surface::None,
             },
             layer: text("Layer"),
@@ -281,6 +292,16 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             poles_other_side: on("UtilityPolesOtherSide"),
+            tracks: get("Tracks")
+                .and_then(|v| v.as_number())
+                .unwrap_or(1.0)
+                .clamp(1.0, 4.0) as u32,
+            track_spacing: get("TrackSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::TRACK_SPACING)
+                .clamp(rail::TIGHTEST_SPACING, 100.0),
+            ties: Ties::from_name(&item("Ties")),
+            rail_rust: number("RailRust").clamp(0.0, 1.0),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -448,6 +469,10 @@ impl RoadOptions {
             ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
             // And its streetlights as streetlights of their own.
             ("StreetLightsSeparate", Value::Bool(true)),
+            ("Tracks", Value::Number(f64::from(self.tracks))),
+            ("TrackSpacing", Value::Number(self.track_spacing)),
+            ("Ties", enum_value("TerrainPathTies", self.ties.name())),
+            ("RailRust", Value::Number(self.rail_rust)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -465,9 +490,15 @@ impl RoadOptions {
         self.width as f32 + 2.0 * ((self.sidewalk + verge) as f32 + curb)
     }
 
-    /// Whether the road is paved (so it has lanes, curbs and crossings).
+    /// Whether the road is paved (so it has lanes, curbs and crossings):
+    /// a railway's ballast bed isn't.
     pub(super) fn paved(&self) -> bool {
-        self.surface != Surface::None
+        !matches!(self.surface, Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a railway (so it has tracks, not lanes).
+    pub(super) fn rail(&self) -> bool {
+        self.surface == Surface::Track
     }
 
     /// Whether cars drive on it, so it's offered lanes, curbs, crossings,
@@ -506,11 +537,13 @@ pub(crate) struct RoadDrawSettings {
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
-    /// What its bridges or tunnels are, and whether raised earth has
-    /// stone sides.
+    /// What its bridges or tunnels are, and what raised earth's sides
+    /// are.
     pub bridge: BridgeKind,
     pub tunnel: TunnelKind,
-    pub riprap: bool,
+    pub sides: EmbankmentSides,
+    /// How much of riprap sides its stones cover, 0.2 to 1.
+    pub riprap_density: f64,
 }
 
 impl Default for RoadDrawSettings {
@@ -526,7 +559,8 @@ impl Default for RoadDrawSettings {
             ramps: true,
             bridge: BridgeKind::Girder,
             tunnel: TunnelKind::Mountain,
-            riprap: false,
+            sides: EmbankmentSides::Earth,
+            riprap_density: 1.0,
         }
     }
 }
@@ -560,8 +594,8 @@ impl RoadDrawSettings {
                 item: item.to_owned(),
             })
         };
-        let sides = if self.riprap { "Riprap" } else { "Earth" };
-        match self.elevation {
+        let sides = self.sides.name();
+        let mut out = match self.elevation {
             Elevation::Ground => Vec::new(),
             Elevation::Embankment => {
                 vec![("EmbankmentSides", item("TerrainPathEmbankment", sides))]
@@ -571,7 +605,12 @@ impl RoadDrawSettings {
                 ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
             ],
             Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+        };
+        let raised = matches!(self.elevation, Elevation::Embankment | Elevation::Bridge);
+        if raised && self.sides == EmbankmentSides::Riprap {
+            out.push(("RiprapDensity", Value::Number(self.riprap_density)));
         }
+        out
     }
 }
 
@@ -686,7 +725,14 @@ impl RoadDrawSettings {
 pub(crate) fn carries_traffic(kind: PathPreset) -> bool {
     !matches!(
         kind,
-        PathPreset::ConcretePath | PathPreset::Boardwalk | PathPreset::Footpath | PathPreset::Trail
+        PathPreset::ConcretePath
+            | PathPreset::Boardwalk
+            | PathPreset::Footpath
+            | PathPreset::Trail
+            | PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack
     )
 }
 
@@ -703,6 +749,11 @@ pub(crate) fn steepest(kind: PathPreset) -> f32 {
         PathPreset::DirtRoad => 0.18,
         PathPreset::Footpath => 0.3,
         PathPreset::Trail => 0.5,
+        // Steel wheels on steel rails grip little: a main line climbs
+        // 1 in 40 at most, a branch line or a siding a little more.
+        PathPreset::Railway | PathPreset::DoubleTrack => 0.025,
+        PathPreset::BranchLine => 0.03,
+        PathPreset::Siding => 0.035,
     }
 }
 
@@ -1002,15 +1053,69 @@ fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         Elevation::Ground | Elevation::Embankment => {}
     }
     if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
-        ui.label(tr("Stone sides")).on_hover_text(scripted(
-            tr(
-                "Lay rough stone (riprap) on the raised earth's sloped sides, as a causeway \
-                 over wetland or water has.",
-            ),
+        ui.label(tr("Sides")).on_hover_text(scripted(
+            tr("What covers the raised earth's sloped sides."),
             "EmbankmentSides",
         ));
-        crate::widgets::toggle(ui, &mut draw.riprap);
+        ui.horizontal_wrapped(|ui| {
+            for sides in EmbankmentSides::ALL {
+                let (name, tip) = sides_label(sides);
+                ui.selectable_value(&mut draw.sides, sides, name).tip(tip);
+            }
+        });
         ui.end_row();
+        if draw.sides == EmbankmentSides::Riprap {
+            ui.label(tr("Stone cover")).on_hover_text(scripted(
+                tr(
+                    "How much of the sloped sides the loose stones cover: 100% packed, less for \
+                     a few stones scattered over the bedding. The bigger stones along the foot \
+                     stay.",
+                ),
+                "RiprapDensity",
+            ));
+            let least = (LEAST_RIPRAP_DENSITY * 100.0).round() as i32;
+            let mut percent = (draw.riprap_density * 100.0).round() as i32;
+            let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+            let changed = ui
+                .allocate_ui(size, |ui| {
+                    ui.set_max_width(COMPACT_BOX);
+                    axcenity_editor_kit::numeric::scrub(
+                        ui,
+                        "riprap density",
+                        &mut percent,
+                        least..=100,
+                        "%",
+                        Some(100),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
+                draw.riprap_density = (f64::from(percent) / 100.0).clamp(LEAST_RIPRAP_DENSITY, 1.0);
+            }
+            ui.end_row();
+        }
+    }
+}
+
+/// What an embankment's sides can be, as the Roads panel shows them.
+pub(crate) fn sides_label(sides: EmbankmentSides) -> (&'static str, &'static str) {
+    match sides {
+        EmbankmentSides::Earth => (
+            tr("Earth"),
+            tr("The ground's own, as Apply shapes and paints it."),
+        ),
+        EmbankmentSides::Riprap => (
+            tr("Riprap"),
+            tr("Rough stone down the sloped sides, as a causeway over wetland or water has."),
+        ),
+        EmbankmentSides::Gabions => (
+            tr("Gabions"),
+            tr(
+                "Welded-wire baskets of stone stepped down the sides, as a road over a stream \
+                 or soft ground has.",
+            ),
+        ),
     }
 }
 
@@ -1153,6 +1258,10 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             );
             crate::widgets::toggle(ui, &mut options.follow_ground);
             ui.end_row();
+            // A railway's age is its rails' rust, a row of its own.
+            if options.rail() {
+                return;
+            }
             row(
                 ui,
                 tr("Condition"),
@@ -1238,6 +1347,10 @@ fn look_options(
     options: &mut RoadOptions,
     row: impl Fn(&mut egui::Ui, &str, &str, &str),
 ) {
+    if options.rail() {
+        track_options(ui, options, row);
+        return;
+    }
     if options.paved() {
         row(
             ui,
@@ -1373,6 +1486,109 @@ fn look_options(
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
 /// between its boards.
+/// The rows for a railway's track: how many tracks, how far apart, what
+/// the ties are and how rusty the rails are.
+fn track_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Tracks"),
+        "Tracks",
+        tr("How many tracks lie side by side in the one ballast bed."),
+    );
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(options.tracks > 1, egui::Button::new("−"))
+            .on_hover_text(tr("One track fewer."))
+            .clicked()
+        {
+            options.tracks -= 1;
+        }
+        ui.label(options.tracks.to_string());
+        if ui
+            .add_enabled(options.tracks < 4, egui::Button::new("+"))
+            .on_hover_text(tr("One track more."))
+            .clicked()
+        {
+            options.tracks += 1;
+        }
+    });
+    ui.end_row();
+    if options.tracks > 1 {
+        row(
+            ui,
+            tr("Track spacing"),
+            "TrackSpacing",
+            tr("How far apart the middles of two tracks side by side are: 4.1 m on a main line."),
+        );
+        ui.horizontal(|ui| {
+            length_box(
+                ui,
+                &mut options.track_spacing,
+                rail::TIGHTEST_SPACING,
+                100.0,
+            );
+            real_size(ui, options.track_spacing);
+        });
+        ui.end_row();
+    }
+    row(
+        ui,
+        tr("Ties"),
+        "Ties",
+        tr("What the rails are laid on, across the track."),
+    );
+    wrapped_in_cell(ui, |ui| {
+        balanced_choices(
+            ui,
+            &mut options.ties,
+            &[
+                (
+                    Ties::Concrete,
+                    tr("Concrete"),
+                    tr("Precast concrete ties with the rails clipped down: a main line's."),
+                ),
+                (
+                    Ties::Wood,
+                    tr("Wood"),
+                    tr("Dark wooden ties with the rails spiked down: a branch line's or a yard's."),
+                ),
+            ],
+        );
+    });
+    ui.end_row();
+    row(
+        ui,
+        tr("Rust"),
+        "RailRust",
+        tr("How rusty the rails are: 0% for a busy line, 100% for one no train has used in years."),
+    );
+    let mut percent = (options.rail_rust * 100.0).round() as i32;
+    let own = (RoadOptions::of(options.kind).rail_rust * 100.0).round() as i32;
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "rail rust",
+                &mut percent,
+                0..=100,
+                "%",
+                Some(own),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.rail_rust = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+    }
+    ui.end_row();
+}
+
 fn boardwalk_options(
     ui: &mut egui::Ui,
     options: &mut RoadOptions,
@@ -1930,6 +2146,7 @@ pub(crate) fn surface_name(surface: Surface) -> &'static str {
         Surface::Concrete => "Concrete",
         Surface::Cobblestone => "Cobblestone",
         Surface::Planks => "Planks",
+        Surface::Track => "Track",
     }
 }
 

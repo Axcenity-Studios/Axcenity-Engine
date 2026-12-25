@@ -1392,6 +1392,25 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
             );
         }
     }
+    // Thinner riprap lays fewer of the slope's stones (the same ones,
+    // by their own rolls) but all of the foot's.
+    let count =
+        |copies: &[Copied]| -> usize { copies.iter().map(|c| c.lods[1].positions.len()).sum() };
+    let packed = count(&copies);
+    set(&mut world, path, "RiprapDensity", Value::Number(0.4));
+    let thin = copied(&world, path);
+    let fewer = count(&thin) as f64 / packed as f64;
+    assert!(fewer > 0.35 && fewer < 0.65, "{fewer}");
+    let farthest = |copies: &[Copied]| {
+        copies
+            .iter()
+            .flat_map(|c| points(&c.piece))
+            .filter(|p| p.x.abs() < 40.0)
+            .map(|p| p.z.abs())
+            .fold(0.0, f64::max)
+    };
+    assert!((farthest(&thin) - farthest(&copies)).abs() < 0.5);
+    set(&mut world, path, "RiprapDensity", Value::Number(1.0));
 
     // Once Apply has filled the embankment, the same stone lies on it.
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
@@ -1407,6 +1426,220 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         .map(|p| p.z)
         .fold(f64::MIN, f64::max);
     assert!((after - right).abs() < 2.0, "{after} {right}");
+}
+
+/// Applies `path` to the only terrain with the level shelf the editor
+/// keeps for its barrier's posts (`road_props::shelf_sides`).
+fn apply_with_shelf(world: &mut World, path: InstanceId) {
+    let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    settings.shelf = road_props::shelf_sides(world.get(path).unwrap());
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    let (line, held) = road_line_held(world, path, 0.5).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    crate::paths::apply_line_held(&mut data, &placement, &line, &held, &settings, None, None);
+    world.set_terrain(land, Arc::new(data));
+}
+
+#[test]
+fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
+    let mut world = World::new();
+    terrain(&mut world, |_| 10.0);
+    let path = road(
+        &mut world,
+        &[
+            (-120.0, 10.0, "Ground"),
+            (-60.0, 20.0, "Embankment"),
+            (60.0, 20.0, "Embankment"),
+            (120.0, 10.0, "Ground"),
+        ],
+    );
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    set(
+        &mut world,
+        path,
+        "EmbankmentSides",
+        item("TerrainPathEmbankment", "Gabions"),
+    );
+    let pieces = structure(&world, path);
+    let names = names_of(&pieces);
+    assert!(
+        names.contains(&"Gabions") && names.contains(&"GabionSoil"),
+        "{names:?}"
+    );
+    assert!(!names.contains(&"Riprap"), "{names:?}");
+    // The road's edge is 10 out and over 10 above the ground (its line
+    // swings a little high between the points); its sides fall 1 in 2.
+    // Courses 0.5 m (1.43 units) high: their tops step down, each 2.86
+    // further out, the highest under the road's edge.
+    let (line, _) = road_line_held(&world, path, SPACING).unwrap();
+    let road = f64::from(line.iter().find(|p| p.x.abs() < 1.0).unwrap().y);
+    let core = named(&pieces, "Gabions");
+    assert!(core.collides);
+    // (dark, the gaps between the stones)
+    assert!(core.variant.is_empty());
+    let middle: Vec<DVec3> = points(core).filter(|p| p.x.abs() < 3.0).collect();
+    let top = middle.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(top < road - 0.8 && top > road - 1.5, "{top} {road}");
+    let mut tops: Vec<i64> = middle
+        .iter()
+        .filter(|p| p.z > 0.0)
+        .map(|p| (p.y * 10.0).round() as i64)
+        .collect();
+    tops.sort_unstable();
+    tops.dedup();
+    // Every course's top and bottom, about 1.43 apart, down to the ground.
+    let levels = tops.len();
+    assert!(levels >= 8, "{tops:?}");
+    let lowest = middle.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(lowest < 10.5, "{lowest}");
+    // Out to where the side meets the ground, about 20 past the edge.
+    let (right, left) = middle
+        .iter()
+        .fold((f64::MIN, f64::MAX), |(r, l), p| (r.max(p.z), l.min(p.z)));
+    let foot = 10.0 + 2.0 * (road - 10.0);
+    assert!(right > foot - 1.0 && right < foot + 4.0, "{right} {foot}");
+    assert!(left < 1.0 - foot && left > -foot - 4.0, "{left} {foot}");
+    // Every spot of the slope from the soil to its foot is under a
+    // basket: its top stands over the slope there.
+    for z in 13..(foot as i32 - 1) {
+        let z = f64::from(z) + 0.5;
+        let slope = road - (z - 10.0) / 2.0;
+        let over = middle
+            .iter()
+            // (within a tread's half depth: a core has corners only at
+            // its front and back)
+            .filter(|p| (p.z - z).abs() < 1.5)
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        // (the core half a stone behind the mesh)
+        assert!(
+            over > slope - 0.35,
+            "bare slope at {z}: {over} under {slope}"
+        );
+    }
+    // Stones and wire in sections along each side, with simpler copies;
+    // the wire in the roadside's galvanized steel.
+    let copies = copied(&world, path);
+    let wire: Vec<&Copied> = copies
+        .iter()
+        .filter(|c| c.piece.name == "GabionWire")
+        .collect();
+    let stones: Vec<&Copied> = copies
+        .iter()
+        .filter(|c| c.piece.name == "GabionStones")
+        .collect();
+    assert!(
+        wire.len() >= 4 && stones.len() >= 4,
+        "{} {}",
+        wire.len(),
+        stones.len()
+    );
+    let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
+    for c in wire.iter().chain(&stones) {
+        assert!(!c.piece.collides);
+        assert_eq!(c.lods.len(), 2);
+        let (full, middle, far) = (
+            triangles(&c.piece.body),
+            triangles(&c.lods[0]),
+            triangles(&c.lods[1]),
+        );
+        assert!(
+            full > middle && middle > far && far > 0,
+            "{full} {middle} {far}"
+        );
+        assert!(full <= 400_000, "{full}");
+    }
+    assert!(
+        wire.iter()
+            .all(|c| c.piece.variant == road_props::DULL_GALVANIZED_MATERIAL)
+    );
+    assert!(
+        stones
+            .iter()
+            .all(|c| c.piece.variant == structures::GABION_STONE_MATERIAL)
+    );
+    // Every course has its stones, down to the slope's foot.
+    let lowest = stones
+        .iter()
+        .flat_map(|c| points(&c.piece))
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    let core_bottom = points(core).map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(lowest < core_bottom + 1.0, "{lowest} {core_bottom}");
+    // The stones stand half out of the dark core, so they read as stones.
+    let stone_top = stones
+        .iter()
+        .flat_map(|c| points(&c.piece))
+        .filter(|p| p.x.abs() < 3.0)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(stone_top > top + 0.15, "{stone_top} {top}");
+    // The stones lie just behind the mesh: none stands out of a basket.
+    for c in &stones {
+        for p in points(&c.piece).filter(|p| p.x.abs() < 3.0 && p.z > 12.0) {
+            // (A tread stands at most a course, 1.43, over the slope.)
+            let highest = road - (p.z - 10.0) / 2.0 + 1.43;
+            assert!(p.y < highest, "stone out of its basket at {p}");
+        }
+    }
+    // Packed tight: looking straight at the top basket's face, stones hide
+    // nearly all of the dark core behind them.
+    let near: Vec<&axcenity_mesh_edit::profile::Body> =
+        stones.iter().map(|c| &c.piece.body).collect();
+    let (stone_seen, rays) = first_seen(
+        &near,
+        &[&core.body],
+        [DVec3::Z, DVec3::X, DVec3::Y],
+        (-2.0, 2.0),
+        (top - 1.0, top - 0.2),
+    );
+    let hidden = stone_seen as f64 / rays as f64;
+    assert!(hidden > 0.95, "stones hide {hidden:.2} of the core");
+
+    // Once Apply has filled the embankment (keeping its shelf for a
+    // barrier's posts), the same baskets stand on it.
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    let before = points(named(&structure(&world, path), "Gabions"))
+        .filter(|p| p.x.abs() < 3.0)
+        .fold(f64::MIN, |a, p| a.max(p.z));
+    apply_with_shelf(&mut world, path);
+    let after = points(named(&structure(&world, path), "Gabions"))
+        .filter(|p| p.x.abs() < 3.0)
+        .fold(f64::MIN, |a, p| a.max(p.z));
+    assert!((after - before).abs() < 2.0, "{after} {before}");
+    // The soil strip's top lies over the filled ground all across, so the
+    // ground doesn't show through it in teeth.
+    let ground = ground_of(&world);
+    let pieces = structure(&world, path);
+    let mut tops = 0;
+    for p in points(named(&pieces, "GabionSoil")).filter(|p| p.x.abs() < 40.0) {
+        let Some(y) = ground(DVec2::new(p.x, p.z)) else {
+            continue;
+        };
+        // (its underside is half a unit down, under the ground)
+        if p.y > y - 0.3 {
+            tops += 1;
+            assert!(p.y > y, "ground over the soil at {p}: {y}");
+        }
+    }
+    assert!(tops > 100, "{tops}");
+    // Riprap too lies from the shelf's end down to the foot.
+    set(
+        &mut world,
+        path,
+        "EmbankmentSides",
+        item("TerrainPathEmbankment", "Riprap"),
+    );
+    let riprap = points(named(&structure(&world, path), "Riprap"))
+        .filter(|p| p.x.abs() < 3.0)
+        .fold(f64::MIN, |a, p| a.max(p.z));
+    assert!(riprap > foot - 1.0, "{riprap} {foot}");
 }
 
 #[test]

@@ -51,6 +51,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_downspout_head_tests;
+#[cfg(test)]
 mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
@@ -72,8 +74,6 @@ mod floor_plan_open_rooms_tests;
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
-#[cfg(test)]
-mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
 mod floor_plan_railing_style_tests;
 #[cfg(test)]
@@ -123,6 +123,7 @@ mod part_tops;
 mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
+pub mod ground_back;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -132,6 +133,9 @@ pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
 pub mod quantities;
+pub mod rail;
+#[cfg(test)]
+mod rail_tests;
 mod rng;
 pub mod road_lights;
 #[cfg(test)]
@@ -165,6 +169,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+mod storm_drains;
+#[cfg(test)]
+mod storm_drains_tests;
 pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
@@ -752,6 +759,20 @@ fn make_plan_item(
                         .model_blocking(&brackets.model)
                         .map(|model| Vec3::from_array(model.size));
                 }
+                // Downspout head and strap models' own sizes and outlets,
+                // the roof's and each spout's own.
+                let own = plan
+                    .own_heads
+                    .iter_mut()
+                    .filter_map(|(_, head)| match head {
+                        floor_plan::DownspoutHead::Model(piece) => Some(piece),
+                        _ => None,
+                    });
+                for piece in roof.downspouts.models_mut().chain(own) {
+                    if let Some(model) = assets.model_blocking(&piece.model) {
+                        piece.measure(Vec3::from_array(model.size), &model.hull_points);
+                    }
+                }
                 // A gable accent's two objects, or the whole model as its
                 // accent when it hasn't got them.
                 if let Some(accent) = &mut roof.gable_accent {
@@ -847,7 +868,10 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+        if let Some((_, id)) = shared
+            .iter()
+            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
+        {
             block.look = Look::Model(id.clone());
             continue;
         }
