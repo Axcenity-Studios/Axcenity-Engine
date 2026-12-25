@@ -75,7 +75,7 @@ fn two_clicks_make_a_ramp_shown_first_and_undone_as_one_step() {
     );
     assert!((ground(&app, terrain, 0.0, 0.0) - 3.0).abs() < 0.1);
     assert!((ground(&app, terrain, 30.0, 0.0) - 6.0).abs() < 0.1);
-    assert_eq!(app.history.undo_label().as_deref(), Some("Grade Ramp"));
+    assert_eq!(app.history.undo_label(), Some("Grade Ramp"));
     app.undo();
     assert!(ground(&app, terrain, 0.0, 0.0).abs() < 1e-3);
     assert!(ground(&app, terrain, 30.0, 0.0).abs() < 1e-3);
@@ -98,7 +98,7 @@ fn a_drag_makes_a_level_pad_at_the_first_corners_height() {
     // The fill's sides come down at 1 in 2: 4 units up, gone by 9 out.
     assert!(ground(&app, terrain, 0.0, 8.0 + 4.0) > 1.0);
     assert!(ground(&app, terrain, 0.0, 8.0 + 10.0).abs() < 0.05);
-    assert_eq!(app.history.undo_label().as_deref(), Some("Grade Level Pad"));
+    assert_eq!(app.history.undo_label(), Some("Grade Level Pad"));
     std::fs::remove_dir_all(folder).unwrap();
 }
 

@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Grade tool for ramps and level pads"
 details = "The Terrain Studio's Sculpt tab has a Grade tool: click two points for a ramp between them, or two corners for a level pad, and its sides slope back to the land at 1 in 2 (or the slope you set), digging into the hill and building up below it. Before the second click it shows the ramp or pad in blue with how far its sides reach and how much earth it moves, or red with the reason it can't be made."
 features = ["terrain.studio"]
-prs = []
+prs = [1686]
