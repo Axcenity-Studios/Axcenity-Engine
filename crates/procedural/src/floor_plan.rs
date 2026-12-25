@@ -787,12 +787,12 @@ impl Plan {
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
                     outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
+                    // Downspout heads and straps:
+                    downspouts: hoppers::Fittings::of(item),
                     // Roof handles:
                     gable_points: drawn_roofs::gable_points(
                         &path(item, "GableEnds").unwrap_or_default(),
                     ),
-                    // Downspout heads and straps:
-                    downspouts: hoppers::Fittings::of(item),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
