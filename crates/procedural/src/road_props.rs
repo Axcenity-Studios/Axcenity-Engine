@@ -21,7 +21,7 @@ use glam::{DVec2, DVec3, Vec2};
 
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
-use crate::roads::{Piece, flat, kept};
+use crate::roads::{Copied, Piece, flat, kept};
 use crate::street_kit;
 
 mod cables;
@@ -844,6 +844,23 @@ fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
     (open, length)
 }
 
+/// The pieces standing along `path`'s road (as [`pieces`] lays them) that
+/// come with their own far copies: the gantry signs' LEDs and the black
+/// faces behind them, which simplifying would melt away.
+pub(crate) fn own_copies(
+    path: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+) -> Vec<Copied> {
+    let mut copied = Vec::new();
+    if line.len() >= 2 {
+        gantry_signs::pieces(path, props, line, ring, cuts, &mut Vec::new(), &mut copied);
+    }
+    copied
+}
+
 /// The pieces that stand along `path`'s road, laid along `line` (world
 /// points, as the road's own pieces are) less what `cuts` leaves out:
 /// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
@@ -893,7 +910,9 @@ pub(crate) fn pieces(
         light_pieces(props, light, &mut out)?;
     }
     gantries::pieces(path, props, line, ring, cuts, &mut out);
-    gantry_signs::pieces(path, props, line, ring, cuts, &mut out);
+    // The signs' lights and faces come with their own far copies
+    // ([`own_copies`]).
+    gantry_signs::pieces(path, props, line, ring, cuts, &mut out, &mut Vec::new());
     let mut gaps = props.light_gaps.clone();
     gaps.extend(gantry_gaps(props, length, cuts));
     delineators::delineators(

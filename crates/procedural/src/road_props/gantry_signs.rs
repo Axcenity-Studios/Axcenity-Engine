@@ -5,7 +5,9 @@
 //!
 //! A lane control signal is a black aluminium box with a 760 mm (30 in)
 //! square face, its visor round the top and sides, hung under the
-//! truss's bottom chord on two pipe hangers, its LEDs showing a green
+//! truss's bottom chord on two pipe hangers (on a gantry with a
+//! catwalk, out in front of the catwalk on two arms over the chord, so
+//! the catwalk's rail never crosses it), its LEDs showing a green
 //! arrow pointing down at the lane (the lane is open). A message board is
 //! a front-access cabinet in front of the truss, centred on its depth,
 //! its black face carrying an amber LED matrix: three lines of 5 × 7 dot
@@ -18,11 +20,12 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
+use super::gantries;
 use super::steel::{self, MM};
 use super::{GantryMount, PropSettings, add, gantry_mounts, piece, put};
 use crate::junctions::Cuts;
 use crate::paths::PathSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 
 /// The bottom chord's radius (114 mm tubes, as the truss's).
 const CHORD: f64 = 57.0;
@@ -34,6 +37,17 @@ const HEAD: f64 = 760.0;
 const HEAD_DEEP: f64 = 280.0;
 const VISOR: [f64; 2] = [220.0, 4.0];
 const HANG: f64 = 120.0;
+/// The gap between a lane signal's back and a catwalk's outer edge, mm.
+const CLEAR_OF_WALK: f64 = 150.0;
+/// How much bigger than their pitch a far copy's LEDs are, so they run
+/// together into solid strokes.
+const FAR_GROW: f64 = 1.25;
+/// How far in front of the LEDs' panel a far copy's lights stand, mm:
+/// far away the depth buffer can't tell a millimetre or two apart, and
+/// the panel would show through them.
+const FAR_LIFT: f64 = 15.0;
+/// Half the width of a far copy's arrow's shaft, mm (its LEDs' is 60).
+const FAR_SHAFT: f64 = 85.0;
 /// How far an LED stands proud of its panel, mm.
 const LED_DEEP: f64 = 3.0;
 /// The arrow's LEDs: their pitch and size, inside a circle this wide.
@@ -246,6 +260,25 @@ fn dot(body: &mut Body, centre: DVec3, right: DVec3, out: DVec3, size: f64) {
     }
 }
 
+/// A far copy's LED: a flat square `size` mm across, [`FAR_LIFT`] in
+/// front of `centre`, facing `out`, its front only.
+fn far_dot(body: &mut Body, centre: DVec3, right: DVec3, out: DVec3, size: f64) {
+    let centre = centre + out * (FAR_LIFT * MM);
+    let up = out.cross(right);
+    let h = size / 2.0 * MM;
+    steel::face(
+        body,
+        &[
+            centre - right * h - up * h,
+            centre + right * h - up * h,
+            centre + right * h + up * h,
+            centre - right * h + up * h,
+        ],
+        out,
+        &[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+    );
+}
+
 /// Whether the point (`x`, `y` mm from a lane signal's middle, `y` up)
 /// is in its arrow pointing down.
 fn in_arrow(x: f64, y: f64) -> bool {
@@ -283,28 +316,117 @@ pub(super) fn pieces(
     ring: bool,
     cuts: &Cuts,
     out: &mut Vec<Piece>,
+    copied: &mut Vec<Copied>,
 ) {
     if !props.gantry_lane_signals && !props.gantry_message_board {
         return;
     }
     let mounts = gantry_mounts(path, props, line, ring, cuts);
-    if props.gantry_lane_signals {
-        for mount in &mounts {
-            lane_signal(mount, out);
+    for gantry in gantries_of(&mounts) {
+        let mut glow = Glow::default();
+        if props.gantry_lane_signals {
+            for mount in &gantry {
+                lane_signal(mount, props.gantry_catwalk, out, &mut glow);
+            }
+        }
+        if props.gantry_message_board {
+            // Each way's mounts on a gantry run from its lane 0 out.
+            let mut group: Vec<&GantryMount> = Vec::new();
+            for &mount in &gantry {
+                if mount.lane.index == 0 && !group.is_empty() {
+                    board(&group, &props.gantry_message, out, &mut glow);
+                    group.clear();
+                }
+                group.push(mount);
+            }
+            if !group.is_empty() {
+                board(&group, &props.gantry_message, out, &mut glow);
+            }
+        }
+        glow.into(copied);
+    }
+}
+
+/// `mounts` a gantry at a time: a gantry's lie straight across the road,
+/// so each next one along the road starts another.
+fn gantries_of(mounts: &[GantryMount]) -> Vec<Vec<&GantryMount>> {
+    let mut gantries: Vec<Vec<&GantryMount>> = Vec::new();
+    for mount in mounts {
+        match gantries.last_mut() {
+            Some(gantry)
+                if gantry
+                    .first()
+                    .is_some_and(|first| (mount.at - first.at).dot(first.facing).abs() < 1.0) =>
+            {
+                gantry.push(mount)
+            }
+            _ => gantries.push(vec![mount]),
         }
     }
-    if props.gantry_message_board {
-        // Each way's mounts on a gantry run from its lane 0 out.
-        let mut group: Vec<&GantryMount> = Vec::new();
-        for mount in &mounts {
-            if mount.lane.index == 0 && !group.is_empty() {
-                board(&group, &props.gantry_message, out);
-                group.clear();
+    gantries
+}
+
+/// What glows on one gantry, the black faces behind it and the lane
+/// signals' boxes: drawn with their own far copies ([`Copied`]), as
+/// simplifying the whole road's pieces would melt the little LEDs, the
+/// thin faces and the boxes' visors away. Both far
+/// copies' LEDs are a little bigger than their pitch ([`FAR_GROW`]),
+/// front faces only (an arrow a solid, bolder arrow), so each character
+/// and arrow reads as a solid shape
+/// once the dots are too small to see apart (as lit LEDs glow together
+/// far away).
+#[derive(Default)]
+struct Glow {
+    heads: Body,
+    faces: Body,
+    green: [Body; 2],
+    amber: [Body; 2],
+}
+
+impl Glow {
+    fn into(self, copied: &mut Vec<Copied>) {
+        let Glow {
+            heads,
+            faces,
+            green,
+            amber,
+        } = self;
+        let mut own = |name, body: Body, lods: Vec<Body>, material, color, collides| {
+            if !body.indices.is_empty() {
+                copied.push(Copied {
+                    piece: piece(name, body, material, color, collides),
+                    lods,
+                });
             }
-            group.push(mount);
-        }
-        if !group.is_empty() {
-            board(&group, &props.gantry_message, out);
+        };
+        own(
+            "GantrySignalHeads",
+            heads.clone(),
+            vec![heads.clone(), heads],
+            Material::Plastic,
+            BLACK,
+            true,
+        );
+        own(
+            "GantryBoardFaces",
+            faces.clone(),
+            vec![faces.clone(), faces],
+            Material::Plastic,
+            BLACK,
+            false,
+        );
+        for (name, [near, far], color) in [
+            ("GantrySignalLights", green, GREEN),
+            ("GantryBoardLights", amber, AMBER),
+        ] {
+            own(
+                name,
+                near,
+                vec![far.clone(), far],
+                Material::Neon,
+                color,
+                false,
+            );
         }
     }
 }
@@ -316,14 +438,23 @@ fn chord(mount: &GantryMount) -> (f64, DVec3) {
     (mount.at.y - CHORD * MM, middle)
 }
 
-fn lane_signal(mount: &GantryMount, out: &mut Vec<Piece>) {
+/// A lane signal over `mount`'s lane: under the truss, or with a
+/// `catwalk`, out in front of it on two arms so its railing never
+/// crosses the arrow.
+fn lane_signal(mount: &GantryMount, catwalk: bool, out: &mut Vec<Piece>, glow: &mut Glow) {
     let (underside, middle) = chord(mount);
     let (right, facing) = (mount.along, mount.facing);
     // Seen by the driver, right is the truss's `along` for the way going
     // along the line and its opposite for the way coming back; the box is
     // square, so only the arrow cares, and it's symmetric.
     let top = underside - HANG * MM;
-    let centre = DVec3::new(middle.x, top - HEAD / 2.0 * MM, middle.z);
+    let out_front = if catwalk {
+        CHORD + gantries::WALK_OUT + CLEAR_OF_WALK + HEAD_DEEP / 2.0
+    } else {
+        0.0
+    };
+    let over = middle + facing * (out_front * MM);
+    let centre = DVec3::new(over.x, top - HEAD / 2.0 * MM, over.z);
     let mut head = block(
         centre,
         right,
@@ -356,22 +487,33 @@ fn lane_signal(mount: &GantryMount, out: &mut Vec<Piece>) {
             ),
         );
     }
-    put(
-        out,
-        piece("GantrySignalHeads", head, Material::Plastic, BLACK, true),
-    );
-    // Two pipe hangers up round the chord.
+    add(&mut glow.heads, head);
+    // Two pipe hangers up round the chord; out in front, each on an arm
+    // over the chord (clear of the catwalk's rail) and down to the box.
     let mut hangers = Body::default();
+    let pipe = [24.0 * MM, 24.0 * MM];
+    let arm = (CHORD + 30.0) * MM;
     for side in [-1.0, 1.0] {
         let x = right * (side * 220.0 * MM);
+        let drop_from = if catwalk {
+            let from = middle + x + DVec3::Y * arm;
+            let to = DVec3::new(over.x, from.y, over.z) + x;
+            add(
+                &mut hangers,
+                steel::bar(from, to, DVec3::Y, pipe, pipe, 4.0 * MM, 0.0),
+            );
+            to
+        } else {
+            middle + x + DVec3::Y * (CHORD * MM)
+        };
         add(
             &mut hangers,
             steel::bar(
-                DVec3::new(middle.x, top, middle.z) + x,
-                middle + x + DVec3::Y * (CHORD * MM),
+                DVec3::new(over.x, top, over.z) + x,
+                drop_from,
                 facing,
-                [24.0 * MM, 24.0 * MM],
-                [24.0 * MM, 24.0 * MM],
+                pipe,
+                pipe,
                 4.0 * MM,
                 0.0,
             ),
@@ -388,32 +530,44 @@ fn lane_signal(mount: &GantryMount, out: &mut Vec<Piece>) {
         ),
     );
     // The arrow's LEDs, just proud of the face.
-    let mut lights = Body::default();
     let face = front + facing * (1.5 * MM);
     let n = (ARROW_ROUND / ARROW_PITCH) as i32;
     for row in -n..=n {
         for col in -n..=n {
             let (x, y) = (col as f64 * ARROW_PITCH, row as f64 * ARROW_PITCH);
             if x.hypot(y) <= ARROW_ROUND && in_arrow(x, y) {
-                dot(
-                    &mut lights,
-                    face + right * (x * MM) + DVec3::Y * (y * MM),
-                    right,
-                    facing,
-                    ARROW_DOT,
-                );
+                let at = face + right * (x * MM) + DVec3::Y * (y * MM);
+                dot(&mut glow.green[0], at, right, facing, ARROW_DOT);
             }
         }
     }
-    put(
-        out,
-        piece("GantrySignalLights", lights, Material::Neon, GREEN, false),
+    // Far away, the arrow as one solid shape, a little bolder.
+    let lifted = face + facing * (FAR_LIFT * MM);
+    let p = |x: f64, y: f64| lifted + right * (x * MM) + DVec3::Y * (y * MM);
+    let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let (shaft, head) = (FAR_SHAFT, 225.0 + FAR_SHAFT - 60.0);
+    steel::face(
+        &mut glow.green[1],
+        &[
+            p(-shaft, -40.0),
+            p(shaft, -40.0),
+            p(shaft, 260.0),
+            p(-shaft, 260.0),
+        ],
+        facing,
+        &uv,
+    );
+    steel::face(
+        &mut glow.green[1],
+        &[p(-head, -20.0), p(0.0, -290.0), p(head, -20.0)],
+        facing,
+        &uv[..3],
     );
 }
 
 /// One message board over the lanes of `mounts` (one way's, on one
 /// gantry), showing `message`.
-fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>) {
+fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>, glow: &mut Glow) {
     let Some(first) = mounts.first() else {
         return;
     };
@@ -447,20 +601,14 @@ fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>) {
         piece("GantryBoards", cabinet, Material::Plastic, CABINET, true),
     );
     let front = centre + facing * (BOARD_DEEP / 2.0 * MM);
-    put(
-        out,
-        piece(
-            "GantryBoardFaces",
-            block(
-                front + facing * (2.0 * MM),
-                right,
-                DVec3::Y,
-                [wide / 2.0 - 110.0, tall / 2.0 - 110.0, 2.0],
-                0.0,
-            ),
-            Material::Plastic,
-            BLACK,
-            false,
+    add(
+        &mut glow.faces,
+        block(
+            front + facing * (2.0 * MM),
+            right,
+            DVec3::Y,
+            [wide / 2.0 - 110.0, tall / 2.0 - 110.0, 2.0],
+            0.0,
         ),
     );
     // Its brackets: channels up the back, from under the bottom chord to
@@ -497,7 +645,6 @@ fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>) {
     // `facing`).
     let reader_right = DVec3::Y.cross(facing).normalize_or_zero();
     let lines = board_lines(message, chars);
-    let mut lights = Body::default();
     let face = front + facing * (4.5 * MM);
     let shown = lines.len();
     for (l, text) in lines.iter().enumerate() {
@@ -517,19 +664,17 @@ fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>) {
                     }
                     let x = (first_col + (c * 6 + k) as f64) * PITCH;
                     let y = (top - r as f64) * PITCH;
-                    dot(
-                        &mut lights,
-                        face + reader_right * (x * MM) + DVec3::Y * (y * MM),
+                    let at = face + reader_right * (x * MM) + DVec3::Y * (y * MM);
+                    dot(&mut glow.amber[0], at, reader_right, facing, DOT);
+                    far_dot(
+                        &mut glow.amber[1],
+                        at,
                         reader_right,
                         facing,
-                        DOT,
+                        PITCH * FAR_GROW,
                     );
                 }
             }
         }
     }
-    put(
-        out,
-        piece("GantryBoardLights", lights, Material::Neon, AMBER, false),
-    );
 }

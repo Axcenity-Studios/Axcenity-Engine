@@ -1164,7 +1164,7 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
         let line = straight(-100.0, 100.0);
         let mounts =
             road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
-        let pieces = road_props::pieces(
+        let mut pieces = road_props::pieces(
             &path_settings,
             &props,
             &line,
@@ -1173,10 +1173,48 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
             |_| None,
         )
         .unwrap();
+        // The LEDs and faces come with their own far copies, a gantry's
+        // each: the far one lighter, its LEDs grown into solid shapes.
+        for copied in road_props::own_copies(&path_settings, &props, &line, false, &Cuts::default())
+        {
+            let [middle, far] = &copied.lods[..] else {
+                panic!("{} has {} copies", copied.piece.name, copied.lods.len());
+            };
+            let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
+            assert!(triangles(far) <= triangles(middle));
+            assert!(triangles(middle) <= triangles(&copied.piece.body));
+            if copied.piece.name.ends_with("Lights") {
+                assert!(triangles(far) * 4 < triangles(&copied.piece.body));
+            }
+            pieces.push(copied.piece);
+        }
         (mounts, pieces)
     };
     let (mounts, pieces) = make("SignBridge", None);
-    let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
+    // Every gantry's pieces of a name, as one.
+    let find = |name: &str| {
+        let all: Vec<&crate::roads::Piece> = pieces.iter().filter(|p| p.name == name).collect();
+        assert!(!all.is_empty(), "no {name}");
+        let mut body = axcenity_mesh_edit::profile::Body::default();
+        for piece in &all {
+            let base = body.positions.len() as u32;
+            body.positions.extend(&piece.body.positions);
+            body.normals.extend(&piece.body.normals);
+            body.uvs.extend(&piece.body.uvs);
+            body.indices
+                .extend(piece.body.indices.iter().map(|i| i + base));
+        }
+        crate::roads::Piece {
+            name: all[0].name,
+            body,
+            material: all[0].material,
+            color: all[0].color,
+            variant: String::new(),
+            collides: all[0].collides,
+            shadow: all[0].shadow,
+            retroreflection: all[0].retroreflection,
+        }
+    };
     for piece in &pieces {
         assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
     }
@@ -1184,13 +1222,16 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
     // over 17 ft clear, its green arrow's LEDs over the lane's middle.
     let heads = find("GantrySignalHeads");
     assert!(heads.collides);
-    let heads = points(heads);
+    let heads = points(&heads);
     let foot = heads.iter().map(|p| p.y).fold(f64::MAX, f64::min) - 5.0;
     assert!(foot > 5180.0 * mm && foot < 5700.0 * mm, "{}", foot / mm);
     let top = heads.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
     assert!(top < 6400.0 * mm, "{}", top / mm);
-    let arrows = points(find("GantrySignalLights"));
-    assert_eq!(find("GantrySignalLights").material, axcenity_core::Material::Neon);
+    let arrows = points(&find("GantrySignalLights"));
+    assert_eq!(
+        find("GantrySignalLights").material,
+        axcenity_core::Material::Neon
+    );
     for mount in &mounts {
         let near: Vec<&DVec3> = arrows
             .iter()
@@ -1204,7 +1245,7 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
     // in front of the truss, lit with the default message.
     let boards = find("GantryBoards");
     assert!(boards.collides);
-    let board = points(boards);
+    let board = points(&boards);
     let low = board.iter().map(|p| p.y).fold(f64::MAX, f64::min) - 5.0;
     assert!(low > 5800.0 * mm && low < 6400.0 * mm, "{}", low / mm);
     assert!(!find("GantryBoardLights").body.indices.is_empty());

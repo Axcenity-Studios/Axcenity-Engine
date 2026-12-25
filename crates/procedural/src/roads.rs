@@ -1774,6 +1774,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 pieces.extend(road_props::pieces(
                     &path, props, &line, closed, &cuts, ground,
                 )?);
+                copied.extend(road_props::own_copies(&path, props, &line, closed, &cuts));
             }
             // As laid: a ring as a line from its first point round to it again.
             let mut round = line.clone();
