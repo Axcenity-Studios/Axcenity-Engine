@@ -151,6 +151,17 @@ pub struct PathSettings {
     /// span where less. Not read from the path by [`of`](Self::of): who
     /// applies the road sets it.
     pub shelf: [f32; 2],
+    /// Whether it lays box culverts through its fill (`Culverts`), so
+    /// Apply opens their mouths.
+    pub culverts: bool,
+    /// The terrain layer (its place among the terrain's layers) Apply
+    /// paints round its culverts' walls, where their soil meets the
+    /// ground, or `None` to leave the paint: the culverts' soil is drawn
+    /// in that layer's maps. Not read from the path by [`of`](Self::of):
+    /// who applies the road sets it
+    /// ([`structures::CULVERT_SOIL_LAYER`](crate::structures::CULVERT_SOIL_LAYER)
+    /// if the terrain has it).
+    pub soil_layer: Option<usize>,
     /// What other roads pave beside it where they meet it, which Apply
     /// keeps at road level rather than raising to its curbs' top
     /// ([`junctions::paved_beside`](crate::junctions::paved_beside)). Not
@@ -598,6 +609,11 @@ impl PathSettings {
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
+            culverts: matches!(
+                instance.property("Culverts"),
+                Some(Value::EnumItem(item)) if item.item == "Box"
+            ),
+            soil_layer: None,
             beside: PavedBeside::default(),
         })
     }
@@ -1130,6 +1146,60 @@ pub(crate) fn ground_at(
         .reduce(f32::max)
 }
 
+/// The corners (world X, Z, in order round it) of the holed cell of any
+/// of `terrains` round world `at` (X, Z), if there's one.
+pub(crate) fn holed_cell_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<[Vec2; 4]> {
+    terrains.iter().find_map(|(placement, data)| {
+        let grid = placement.to_grid(data, at.x, at.y);
+        let (size_x, size_z) = data.size();
+        let over = grid.x >= 0.0
+            && grid.y >= 0.0
+            && grid.x < (size_x - 1) as f32
+            && grid.y < (size_z - 1) as f32;
+        let (x, z) = (grid.x.floor(), grid.y.floor());
+        (over && data.is_hole(x as usize, z as usize)).then(|| {
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(a, b)| placement.to_world_xz(data, Vec2::new(x + a, z + b)))
+        })
+    })
+}
+
+/// The highest of `terrains`' cell corners round world `at` (X, Z), if
+/// it's over any: a reading Apply can't change by lowering the ground to
+/// it or above, as it can a reading between the corners.
+pub(crate) fn cell_top_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<f32> {
+    terrains
+        .iter()
+        .filter_map(|(placement, data)| cell_top_y(placement, data, at.x, at.y))
+        .reduce(f32::max)
+}
+
+/// The highest corner of `data`'s cell (placed by `placement`) round
+/// world (`x`, `z`), if it's over the terrain, holes or not.
+pub(crate) fn cell_top_y(placement: &Placement, data: &TerrainData, x: f32, z: f32) -> Option<f32> {
+    let grid = placement.to_grid(data, x, z);
+    let (size_x, size_z) = data.size();
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x > (size_x - 1) as f32 || grid.y > (size_z - 1) as f32
+    {
+        return None;
+    }
+    let (cx, cz) = (
+        (grid.x.floor() as usize).min(size_x - 2),
+        (grid.y.floor() as usize).min(size_z - 2),
+    );
+    let highest = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .map(|&(dx, dz)| data.heights()[(cz + dz) * size_x + cx + dx])
+        .fold(f32::NEG_INFINITY, f32::max);
+    Some(placement.world_y(highest))
+}
+
 /// The ground's height on `data` (placed by `placement`) at world (`x`,
 /// `z`), if it's over the terrain, holes or not: a road reads the hill
 /// its tunnel's mouth is holed in as still there, so the hole changes
@@ -1321,6 +1391,9 @@ pub fn apply_line_held(
         .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
     let shapes = crate::elevation::shapes(&line, held, &under);
+    // Box culverts through the fill: their aprons' ground lowered and
+    // their mouths holed, read before anything here changes.
+    let culverts = crate::structures::culverts_of(data, placement, path, &line, held);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line
@@ -1351,10 +1424,17 @@ pub fn apply_line_held(
     } else {
         reach
     };
+    // Out to each culvert's aprons, which can lie past the slopes' reach
+    // once an earlier Apply has filled under the road.
+    let reach = culverts
+        .iter()
+        .map(|c| c.reach() as f32)
+        .fold(reach, f32::max);
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
     };
     let (size_x, _) = data.size();
+    let step = f64::from(placement.cell_size(data).max_element());
     let paint = |layer| Operation::Paint {
         layer,
         mode: PaintMode::Blend,
@@ -1395,7 +1475,11 @@ pub fn apply_line_held(
             // Behind a retaining wall, ground higher than the road stays.
             let walled = wall_behind(path, &line, segment, at, away)
                 .is_some_and(|_| placement.world_y(height) > y);
-            if walled {
+            if let Some(low) = crate::structures::lower_culverts(&culverts, at.x, at.y, step) {
+                if path.flatten {
+                    height = height.min(placement.height_of(low));
+                }
+            } else if walled {
                 // Left for the wall to hold back.
             } else if shape == Shape::Skirted {
                 if path.flatten {
@@ -1458,6 +1542,15 @@ pub fn apply_line_held(
                 let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;
             }
+            // Beside a culvert's wing walls the ground is graded down to
+            // their sloping tops (but not again by a rounding's worth, so
+            // the next Apply changes nothing).
+            if path.flatten
+                && let Some(cap) = crate::structures::cap_culverts(&culverts, at.x, at.y)
+                && placement.world_y(height) > cap + 0.001
+            {
+                height = placement.height_of(cap);
+            }
             let mut weights = was.1;
             if paints {
                 let (road_amount, verge_amount) = path.paint_amounts(away, at, verge.is_some());
@@ -1471,6 +1564,14 @@ pub fn apply_line_held(
                 {
                     weights = paint_sample(weights, operation, road_amount);
                 }
+            }
+            // Round a culvert's walls (over the road's paint), the layer its
+            // soil is drawn in.
+            if path.flatten
+                && let Some(soil) = path.soil_layer
+                && crate::structures::culvert_soil_at(&culverts, at.x, at.y)
+            {
+                weights = paint_sample(weights, &paint(soil), 1.0);
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
@@ -1492,6 +1593,7 @@ pub fn apply_line_held(
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
+        applied.samples += crate::structures::hole_culverts(data, placement, &culverts);
     }
     applied
 }

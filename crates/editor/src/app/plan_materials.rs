@@ -84,7 +84,7 @@ impl EditorApp {
 /// `None` mixed), Paint when it's a material file, and Change…, which opens
 /// the picker under it. Gives what was picked; a built-in material there
 /// means paint, since these pieces are wood painted their colour.
-fn material_row(
+pub(super) fn material_row(
     app: &mut EditorApp,
     ui: &mut egui::Ui,
     label: &str,

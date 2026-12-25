@@ -91,11 +91,14 @@ impl Viewport {
         if self.terrain_stroke {
             ui.ctx().request_repaint();
         }
+        // Alt+click, let go without dragging, picks up what's there.
+        let picked = modifiers.alt && response.clicked_by(egui::PointerButton::Primary);
         TerrainPointer {
             point,
             pressed,
             down: self.terrain_stroke,
             released,
+            picked,
             modifiers,
             seconds,
         }
@@ -254,6 +257,7 @@ impl Viewport {
                     after: drag.point,
                     at,
                 }),
+                (false, Some(_)) => Some(SplineAction::Moved(drag.point)),
                 _ => None,
             };
             return (added, true, true);
@@ -804,17 +808,30 @@ impl Viewport {
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
         let mut at = None;
+        // With the box filter's "Clicks skip the kinds that are off", a
+        // click goes through those to what's behind (`box_filter.rs`).
+        let skipped = |id: InstanceId| {
+            let shown = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
+            let shown = character_model_of(world, shown).unwrap_or(shown);
+            self.box_filter.skips_click(world, shown)
+        };
         Some(Clicked {
             part: ui_scene
                 .hit(pointer)
-                .or_else(|| light_at(lights, pointer).filter(|id| !self.unpickable(world, *id)))
+                .or_else(|| {
+                    light_at(lights, pointer)
+                        .filter(|id| !self.unpickable(world, *id) && !skipped(*id))
+                })
                 .or_else(|| {
                     let ray = screen.ray(pointer);
-                    let hit = self.pick_unlocked(world, ray);
+                    let hit = super::section::pick_kept(world, ray, self.section, |id| {
+                        self.unpickable(world, id) || skipped(id)
+                    });
                     // A flat sketch's shape, on or in front of what's hit.
                     let sketch = super::pull::flat_sketch_under(world, ray)
                         .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
-                        .map(|(_, sketch)| sketch);
+                        .map(|(_, sketch)| sketch)
+                        .filter(|sketch| !skipped(*sketch));
                     if sketch.is_none() {
                         at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
                     }

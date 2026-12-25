@@ -1641,11 +1641,13 @@ impl EditorApp {
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.headless_character()),
                             terrain_brush,
+                            terrain_ghost: self.grade_view.shown(&self.terrain),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
@@ -1712,6 +1714,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             if !has_sequence {
                 self.look_through_banner(&ctx, rect);
+                self.light_bar(&ctx, rect);
             } else {
                 self.sequence_change_frame(&ctx, rect);
             }
