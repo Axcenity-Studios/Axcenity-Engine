@@ -151,6 +151,8 @@ mod body_capsules_tests;
 #[cfg(test)]
 mod body_reach_tests;
 #[cfg(test)]
+mod face_capture_tests;
+#[cfg(test)]
 mod face_tests;
 #[cfg(test)]
 mod garment_cloth_tests;

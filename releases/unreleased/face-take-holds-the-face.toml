@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Face takes play without blinks or lip sync fighting them"
+details = "A clip that keys a character's face, such as a face take from the Mocap view, now holds the parts of the face it moves: the character's own blinks, glances, brow movement, head follow and lip sync give way for those parts while it plays, and ease back in when it stops. Breathing carries on."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

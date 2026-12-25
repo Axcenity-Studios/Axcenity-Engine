@@ -22,7 +22,7 @@ use axcenity_anim::files::{ClipFile, Interp, PropertyKeyframe, PropertyName, Pro
 use axcenity_anim::{HeadTurn, HumanoidMap, bone_numbers, bone_paths};
 use axcenity_assets::{Assets, BoneTransform, Model, Rig};
 use axcenity_camera::{CameraInfo, Request};
-use axcenity_core::face::{FACE_CONTROLS, FaceGroup, face_control};
+use axcenity_core::face::{CapturePart, FACE_CONTROLS, face_control};
 use axcenity_facecap::calibrate::CalibrationStep;
 use axcenity_facecap::{
     Calibration, Calibrator, Face, FaceRecorded, FaceTake, Picture, Prompt, Solved, Solver,
@@ -91,14 +91,13 @@ impl Default for Parts {
 impl Parts {
     /// Whether control `name` is copied.
     fn keeps(&self, name: &str) -> bool {
-        let Some(control) = face_control(name).map(|i| &FACE_CONTROLS[i]) else {
-            return false;
-        };
-        match control.group {
-            FaceGroup::Eyes if name.starts_with("Eye_Look") => self.gaze,
-            FaceGroup::Eyes => self.eyes,
-            FaceGroup::Eyebrows => self.brows,
-            _ => self.mouth,
+        // The parts a playing take then holds of the face (`CapturePart`).
+        match face_control(name).and_then(CapturePart::of_control) {
+            Some(CapturePart::Eyes) => self.eyes,
+            Some(CapturePart::Gaze) => self.gaze,
+            Some(CapturePart::Brows) => self.brows,
+            Some(CapturePart::Mouth) => self.mouth,
+            Some(CapturePart::Head) | None => false,
         }
     }
 }

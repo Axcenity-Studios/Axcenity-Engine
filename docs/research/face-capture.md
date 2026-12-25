@@ -33,7 +33,7 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 | C1 | `facecap` crate: model download, face finder, 478 points, head pose, Google's weights; checked against Google's own runner | Built |
 | C2 | Per-performer calibration, solver onto `FACE_CONTROLS`, blinks, gaze, lip seal, filters, lost face | Built |
 | C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Built (camera untested on hardware until C5) |
-| C3b | Face takes played through `FaceState` over the life and speech layers (`captured` mask per group), and a scripting API | Next, after PRs 1530 and 1549 |
+| C3b | A playing face take holds the parts it moves (`FaceState::captured`), and the face's life and speech step aside for them | Built |
 | C4 | iPhone depth camera through Live Link Face's network stream, same calibration, side-by-side compare tool | |
 | C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | |
 
@@ -209,9 +209,24 @@ one undo step:
   `FaceControls` inside the character's body, and the neck and head bones,
   with keys the keys around them already make left out (0.01 for a
   control, 0.004 radians for a bone). It plays like any property clip
-  today; C3b plays takes through `FaceState` instead, over blinks, glances
-  and lip sync.
+  and holds the parts it keys (C3b below).
 
 Not yet: a face take can't be solved again from the editor (the file can);
 calibrations are one per editor, not per performer; no timecode or sound
 is recorded with a take.
+
+## C3b: a take holds the face
+
+A take's clip plays like any clip; what it keys tells the face what it
+holds. The parts are the lids, the gaze, the brows, the mouth (with the
+jaw, cheeks, nose and neck controls) and, when the clip also keys the head
+or neck bone, the head. While it plays, the face's own blinks, glances,
+brow drift, head follow and speech's mouth, brow and nod for those parts
+stand aside; the lip sync keeps time underneath, and everything eases back
+over 0.3 s when the clip stops or fades. The breath and body sway carry on.
+How it works: [animation](../rendering/animation.md) ("Performances hold
+the face").
+
+No script method: a game plays a take with an Animation like any clip. A
+script that drives the face from a live feed (C4) would need one; that
+waits until there is such a feed.

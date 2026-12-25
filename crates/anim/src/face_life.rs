@@ -400,6 +400,14 @@ pub(crate) struct LifeBones {
 }
 
 impl LifeBones {
+    /// The head's and neck's bones, those found.
+    pub(crate) fn head_and_neck(&self) -> impl Iterator<Item = usize> + '_ {
+        [&self.head, &self.neck]
+            .into_iter()
+            .flatten()
+            .map(|bone| bone.bone)
+    }
+
     /// The humanoid bones of `rig` a life turns; none for a skeleton that
     /// isn't a humanoid's.
     pub fn find(rig: &Rig) -> Self {
