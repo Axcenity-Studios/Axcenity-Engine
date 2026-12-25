@@ -53,6 +53,8 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
             color,
             roughness: 0.95,
             macro_variation: 0.6,
+            shore_wetness: 0.0,
+            submerged_color: [1.0; 3],
             ..terrain::tests::layer()
         }],
         view: crate::TerrainView::Shaded,
@@ -61,6 +63,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
         grid_cell: [200.0, 200.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     DrawItem {
         lod_bias: 1.0,

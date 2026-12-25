@@ -154,6 +154,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Triplanar",
             "AntiTiling",
             "MacroVariation",
+            "ShoreWetness",
+            "SubmergedColor",
             "HeightBlend",
             "ParallaxDepth",
         ],
@@ -677,6 +679,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Dialogue",
             "Action",
             "Exclusivity",
+            "PromptStyle",
         ],
     ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
@@ -728,6 +731,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Color",
             "Transparency",
             "WaterClarity",
+            "WaterTurbidity",
+            "TurbidityColor",
+            "DepthTint",
             "WaterCurrent",
             "Swimmable",
             "Priority",
@@ -756,6 +762,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "WaveSpeed",
             "WaveDirection",
             "WaveVariation",
+            "Disturbance",
         ],
     ),
     (
@@ -1713,6 +1720,15 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
         }
+        // A road's own record of the poles it stood (`procedural::road_poles`):
+        // which spot each stands on, and the spots whose pole was deleted.
+        (ClassName::StreetFixture, "RoadSpot") | (ClassName::TerrainPath, "PlacedPoles") => true,
+        // A road's pole settings while it has poles; the side flip only for
+        // separate poles, which pick their side themselves.
+        (ClassName::TerrainPath, "UtilityPolesSeparate") => item("UtilityPoles") == "None",
+        (ClassName::TerrainPath, "UtilityPolesOtherSide") => {
+            item("UtilityPoles") == "None" || off("UtilityPolesSeparate")
+        }
         _ => false,
     }
 }
@@ -1905,6 +1921,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ProximityPrompt, "MaxActivationDistance") => tr_key("Reach"),
         (ClassName::ProximityPrompt, "RequiresLineOfSight") => tr_key("Line of Sight"),
         (ClassName::ProximityPrompt, "Action") => tr_key("Input Action"),
+        (ClassName::ProximityPrompt, "PromptStyle") => tr_key("Look (Prompt Style)"),
         // A character controller's rows by what they are in their sections.
         (class, name) if class.is_character_controller() && controller_label(name).is_some() => {
             controller_label(name)?
@@ -1946,6 +1963,8 @@ fn water_label(name: &str) -> Option<&'static str> {
     Some(match name {
         "WaterColor" => tr_key("Color"),
         "WaterClarity" => tr_key("Clarity"),
+        "WaterTurbidity" => tr_key("Turbidity"),
+        "TurbidityColor" => tr_key("Silt Color"),
         "WaterCurrent" => tr_key("Current"),
         "WaveHeight" | "SwellHeight" => tr_key("Height"),
         "WaveLength" | "SwellLength" => tr_key("Length"),

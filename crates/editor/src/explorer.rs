@@ -2039,6 +2039,12 @@ pub fn insert_hint(what: Insertable) -> String {
              it shows ActionText with the Interact key, and holding that for HoldDuration fires \
              Triggered."
         }
+        Insertable::PromptStyle => {
+            "Insert a Prompt Style: how every prompt in the game looks, floor plan doors' and \
+             windows' included. Change its Size, where it shows (Placement, Offset), its \
+             background, colours and whether it names the object in Properties; a prompt can \
+             name its own in its PromptStyle property."
+        }
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."

@@ -15,6 +15,7 @@ Map only. Open the one file that matches the change.
 - New Project's templates (the game menu kit in `templates/`, the Arena sample, their tests) and your own `.axtemplate` files (Save as Template…): [project/templates.md](project/templates.md)
 - AutoRecover (unsaved work kept through a crash or power cut): [project/autorecover.md](project/autorecover.md)
 - Export, version history, splash: [project/export.md](project/export.md)
+- Putting your game on an iPhone or iPad (a Mac, Xcode, your own Apple account): [project/export-ios.md](project/export-ios.md)
 - GitHub releases and version tags: [project/releases.md](project/releases.md)
 - Installing a release: [project/install.md](project/install.md)
 - License, credits, and branding: [project/licensing.md](project/licensing.md)

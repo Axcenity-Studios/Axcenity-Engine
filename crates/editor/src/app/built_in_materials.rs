@@ -95,6 +95,7 @@ pub(crate) fn install_as(
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(file, contents)?;
+        super::project_materials::wrote(path);
         wrote = true;
         Ok(())
     };
@@ -103,6 +104,28 @@ pub(crate) fn install_as(
     }
     write_new(&material.material_file, material_json(file).as_bytes())?;
     Ok(wrote)
+}
+
+/// The editor's own material whose project file is `path` (an
+/// architectural material, a wall finish or a roof covering), and its
+/// material file as setting it writes it.
+pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFile)> {
+    if let Some(entry) = super::architectural_materials::of_file(path) {
+        return Some((entry.built_in(), entry.file()));
+    }
+    let finishes = axcenity_procedural::floor_plan::WallFinish::ALL
+        .into_iter()
+        .filter_map(super::wall_finishes::built_in);
+    let coverings = axcenity_procedural::floor_plan::RoofCovering::ALL
+        .into_iter()
+        .filter_map(super::roof_coverings::built_in);
+    finishes
+        .chain(coverings)
+        .find(|material| material.material_file == path)
+        .map(|material| {
+            let file = material.file();
+            (material, file)
+        })
 }
 
 #[cfg(test)]

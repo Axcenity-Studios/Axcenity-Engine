@@ -79,6 +79,8 @@ const LINE_POINTS: f32 = 6.0;
 const CLICK_POINTS: f32 = 4.0;
 
 const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
+/// A flat sketch's closed shapes, filled (premultiplied: light blue, mostly clear).
+const FILL_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(24, 42, 51, 51);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
 const HANDLE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 140, 200);
@@ -90,6 +92,9 @@ const AXIS_Z: egui::Color32 = egui::Color32::from_rgb(80, 140, 255);
 const ENDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 220, 120);
 const MIDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(80, 220, 235);
 const EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 90, 210);
+/// Square or parallel to an edge, or in line with another corner: the
+/// floor plan's guide colour.
+const TURN_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
 
 /// The Sketch panel's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +262,12 @@ pub struct SketchInput {
     /// The Extrude the Sketch panel shows, whose cap carries the extrude
     /// arrow (set by the viewport each frame).
     pub extrude: Option<InstanceId>,
+    /// With no Extrude shown, the picked flat shape the arrow stands on,
+    /// to pull into a solid (set by the viewport each frame).
+    pub shape_face: Option<pull::Face>,
+    /// A solid is being made or changed from the sketch
+    /// (`app/shaping.rs`): its arrow shows its depth and takes a typed one.
+    pub shaping: bool,
     arrow: arrow::ArrowInput,
     edge_handles: edge_handles::EdgeHandles,
     /// The sketch a Line is being drawn on (none: on `surface`), and its
@@ -291,6 +302,12 @@ pub struct SketchInput {
     sizing: Option<sizes::Sizing>,
     /// The Sketch panel's More options are open (they stay open).
     pub more: bool,
+    /// The sketch New Sketch placed last, with the undo step that made it,
+    /// so one left empty can be taken away again.
+    pub placed: Option<(InstanceId, u64)>,
+    /// The sketch being drawn in: the drawing tools add to it until it's
+    /// finished, also when something else was clicked in between.
+    pub active: Option<InstanceId>,
     pressed: bool,
     released: bool,
 }
@@ -311,6 +328,8 @@ impl Default for SketchInput {
             anywhere: false,
             typed: String::new(),
             extrude: None,
+            shape_face: None,
+            shaping: false,
             arrow: arrow::ArrowInput::default(),
             edge_handles: edge_handles::EdgeHandles::default(),
             path: None,
@@ -328,6 +347,8 @@ impl Default for SketchInput {
             sized: None,
             sizing: None,
             more: false,
+            placed: None,
+            active: None,
             pressed: false,
             released: false,
         }
@@ -889,7 +910,11 @@ impl SketchInput {
         if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
             // The taper ring and rounding arrow on the top, unless the
             // extrude arrow is being dragged.
-            let cap = self.extrude.and_then(|id| pull::far_cap(world, id));
+            // Not on a Cut: only its depth is shaped in the scene.
+            let cap = self
+                .extrude
+                .filter(|&id| world.get(id).is_some_and(|e| !sketches::is_cut(e)))
+                .and_then(|id| pull::far_cap(world, id));
             if !self.arrow.busy()
                 && let Some(done) = self.edge_handles.input(
                     ui,
@@ -903,6 +928,13 @@ impl SketchInput {
             {
                 return (done, true);
             }
+            // The arrow is in the way while a shape is drawn: on a flat
+            // shape it shows only with Select.
+            self.arrow.shape_face = self
+                .shape_face
+                .clone()
+                .filter(|_| self.tool == SketchTool::Select);
+            self.arrow.shaping = self.shaping;
             if let Some(pulled) = self.arrow.input(
                 ui,
                 response,
@@ -1515,6 +1547,7 @@ pub fn paint(
             }
             if let Some(extrude) = input.extrude
                 && !input.arrow.busy()
+                && world.get(extrude).is_some_and(|e| !sketches::is_cut(e))
                 && let Some(cap) = pull::far_cap(world, extrude)
             {
                 edge_handles::paint(painter, screen, world, extrude, &cap, &input.edge_handles);
@@ -1614,6 +1647,26 @@ pub fn paint(
             && let Some(at) = screen.point(plane.to_world(hover))
         {
             label(painter, at, units(last.position.distance(hover)));
+            // The angle to the line before at its corner, drawn as on
+            // a floor plan wall.
+            let before = points
+                .len()
+                .checked_sub(2)
+                .map(|i| (points[i].position - last.position).as_vec2());
+            let corner = super::angle_arc::Corner {
+                corner: last.position.as_vec2(),
+                before,
+                way: (hover - last.position).as_vec2(),
+                sweep: None,
+            };
+            super::angle_arc::paint(
+                painter,
+                screen,
+                |p, _| plane.to_world(p.as_dvec2()),
+                &corner,
+                0.0,
+                GHOST_COLOR,
+            );
         }
     }
     if let (Some(from), Some(to)) = (input.from, input.hover)
@@ -1716,6 +1769,32 @@ fn add_guide_lines(world: &World, plane: &Plane, guides: &mut Guides) {
     }
 }
 
+/// The closed shape of `sketch` the arrow stands on with no Extrude: the
+/// picked one (or the one whose point is picked), else the sketch's only
+/// outermost shape.
+pub fn picked_shape(
+    world: &World,
+    sketch: InstanceId,
+    selected: Option<InstanceId>,
+) -> Option<InstanceId> {
+    let shapes: Vec<(InstanceId, Vec<DVec2>)> = outlines(world, sketch)
+        .into_iter()
+        .filter(|(_, o)| o.len() >= 3)
+        .collect();
+    let outer: Vec<InstanceId> = shapes
+        .iter()
+        .filter(|(id, o)| {
+            !shapes.iter().any(|(other, around)| {
+                other != id && axcenity_mesh_edit::profile::contains(around, o[0])
+            })
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    sized_profile(world, sketch, selected)
+        .filter(|id| shapes.iter().any(|(s, _)| s == id))
+        .or_else(|| (outer.len() == 1).then(|| outer[0]))
+}
+
 /// The Extrude in `sketch` the panel shows: the selected one, else its
 /// first.
 pub fn shown_extrude(
@@ -1755,6 +1834,7 @@ fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchI
             Hint::AlongX => AXIS_X,
             Hint::AlongZ => AXIS_Z,
             Hint::OnGuide | Hint::Crossing => super::guide_tool::GUIDE_COLOR,
+            Hint::Square | Hint::Parallel | Hint::InLine => TURN_COLOR,
         };
         if let Some(from) = snap.from
             && let Some(segment) = screen.line(plane.to_world(from), plane.to_world(snap.at))
@@ -1783,6 +1863,37 @@ fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchI
     }
 }
 
+/// The closed shapes `outlines` on `plane` filled with `color` (holes left
+/// open), so a flat sketch reads as faces rather than loose lines.
+fn fill_shapes(
+    painter: &egui::Painter,
+    screen: &Screen,
+    plane: &Plane,
+    outlines: Vec<Vec<DVec2>>,
+    color: egui::Color32,
+) {
+    let closed: Vec<Vec<DVec2>> = outlines.into_iter().filter(|o| o.len() >= 3).collect();
+    if closed.is_empty() {
+        return;
+    }
+    let (points, triangles) = axcenity_mesh_edit::profile::filled(closed);
+    let Some(on_screen) = points
+        .iter()
+        .map(|&p| screen.point(plane.to_world(p)))
+        .collect::<Option<Vec<egui::Pos2>>>()
+    else {
+        return;
+    };
+    let mut mesh = egui::Mesh::default();
+    for at in on_screen {
+        mesh.colored_vertex(at, color);
+    }
+    for [a, b, c] in triangles {
+        mesh.add_triangle(a, b, c);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 /// The flat sketches (shapes with nothing made from them yet) other than
 /// the one being edited: their shapes as thin lines, so a face drawn on a
 /// surface stays in sight until it's pulled into a solid.
@@ -1801,7 +1912,15 @@ fn flat_sketches(
             continue;
         }
         let plane = Plane::of(world, sketch);
-        for (_, points) in outlines(world, sketch) {
+        let shapes = outlines(world, sketch);
+        fill_shapes(
+            painter,
+            screen,
+            &plane,
+            shapes.iter().map(|(_, o)| o.clone()).collect(),
+            FILL_COLOR.gamma_multiply(0.6),
+        );
+        for (_, points) in shapes {
             let n = points.len();
             for i in 0..n {
                 let (a, b) = (
@@ -1836,6 +1955,17 @@ fn paint_sketch(
         grid,
     );
     axes(painter, screen, &plane);
+    // A flat sketch's closed shapes, lightly filled; once a solid is made
+    // from them, the solid shows instead.
+    if pull::is_flat_sketch(world, sketch) {
+        fill_shapes(
+            painter,
+            screen,
+            &plane,
+            shapes.iter().map(|(_, o)| o.clone()).collect(),
+            FILL_COLOR,
+        );
+    }
     let line = |a: DVec2, b: DVec2| screen.line(plane.to_world(a), plane.to_world(b));
     for (profile, outline) in shapes {
         let picked = selection.contains(&profile)

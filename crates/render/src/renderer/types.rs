@@ -1426,6 +1426,8 @@ pub(super) struct ScenePipeline {
     pub(super) sprites: sprites::SpritePass,
     pub(super) decal_pass: decals::DecalPass,
     pub(super) grid_pass: grid::GridPass,
+    /// Whether this frame's list has a grid (uploaded to `grid_pass`).
+    pub(super) grid_shown: bool,
     pub(super) post: PostPasses,
     /// The scene's targets, remade when the scene's size, the
     /// anti-aliasing or the ambient occlusion changes.
@@ -1690,6 +1692,9 @@ pub(super) struct ScenePipeline {
     /// The editor's debug view, while one is shown (renderer/debug_views.rs).
     #[cfg(feature = "debug-views")]
     pub(super) debug_views: Option<Box<super::debug_views::DebugViews>>,
+    /// The Sketch view's paper and ink, kept while it's off.
+    #[cfg(feature = "debug-views")]
+    pub(super) sketch_style: crate::SketchStyle,
     /// Bytes of textures and of meshes on the GPU.
     pub(super) texture_bytes: GpuBytes,
     pub(super) mesh_bytes: GpuBytes,

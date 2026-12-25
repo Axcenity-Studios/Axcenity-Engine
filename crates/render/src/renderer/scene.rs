@@ -372,6 +372,7 @@ impl ScenePipeline {
             sprites,
             decal_pass,
             grid_pass,
+            grid_shown: false,
             post,
             frame_targets,
             occlusion,
@@ -494,6 +495,8 @@ impl ScenePipeline {
             soft_scene: None,
             #[cfg(feature = "debug-views")]
             debug_views: None,
+            #[cfg(feature = "debug-views")]
+            sketch_style: Default::default(),
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
@@ -1044,6 +1047,7 @@ impl ScenePipeline {
         viewport_size: (u32, u32),
     ) -> Result<()> {
         let mut cpu = cpu_timer::CpuTimer::start();
+        self.grid_shown = list.grid.is_some();
         self.follow_wetness(list.weather.wetness);
         self.fit_targets_to(list);
         // Lights are planned in the scene's pixels, which the render scale
