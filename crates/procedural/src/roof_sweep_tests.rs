@@ -869,10 +869,10 @@ fn covering_runs(built: &Built) -> Vec<String> {
             let Some(n) = on_face else {
                 continue;
             };
-            // A cap lays its maps along its ridge or hip.
+            // A cap lays its maps along its ridge, hip or break.
             let by_cap = block.name == "Covering"
                 && built.lines.iter().any(|l| {
-                    matches!(l.kind, LineKind::Ridge | LineKind::Hip) && {
+                    matches!(l.kind, LineKind::Ridge | LineKind::Hip | LineKind::Break) && {
                         let (a, b) = (l.a.xz(), l.b.xz());
                         let d = b - a;
                         let t = ((middle.xz() - a).dot(d) / d.length_squared().max(1e-9))
@@ -1259,12 +1259,13 @@ fn whole_sweep() {
 /// apart its own, and each trim still alike where its pieces meet.
 #[test]
 fn a_roof_s_trim_is_drawn_as_chosen() {
+    // On an L, for its valleys' flashing (the slate caps the knee).
     let case = Case {
         shape: "Gambrel",
         covering: "Slate",
         pitch: 30.0,
         overhang: 1.5,
-        l_shaped: false,
+        l_shaped: true,
         finish: "Brick",
     };
     let (mut world, plan, roof) = house(case);
@@ -1566,5 +1567,32 @@ fn a_gable_s_inside_never_shows_outside() {
                 }
             }
         }
+    }
+}
+
+/// Over a sided wall, a shed's walls carry their corner boards on up
+/// their filled corners to the cap on its high side.
+#[test]
+fn a_shed_s_corner_boards_run_up_to_its_cap() {
+    let built = build(Case {
+        shape: "Shed",
+        covering: "StandingSeam",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "LapSiding",
+    });
+    let (cap_low, _) = reach_of(&built, "HighSideCap")[0];
+    let boards = reach_of(&built, "CornerBoard");
+    // Two at each high corner; the low ones have no wall over the walls'
+    // top to finish.
+    assert_eq!(boards.len(), 4, "{boards:?}");
+    for (low, high) in boards {
+        assert!(low.y < built.base + 0.4, "starts at the walls' top or band");
+        assert!(
+            high.y < cap_low.y && high.y > cap_low.y - 0.05,
+            "ends under the cap's lip ({}), not at {high}",
+            cap_low.y
+        );
     }
 }
