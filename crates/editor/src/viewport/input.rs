@@ -254,6 +254,7 @@ impl Viewport {
                     after: drag.point,
                     at,
                 }),
+                (false, Some(_)) => Some(SplineAction::Moved(drag.point)),
                 _ => None,
             };
             return (added, true, true);
