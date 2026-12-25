@@ -251,6 +251,9 @@ pub struct ViewportOutput {
     pub ui_drag: Option<UiDragEdit>,
     /// True on the frame a drag is let go, which ends that drag's undo step.
     pub drag_released: bool,
+    /// With `drag_released`: Ctrl was held as a move was let go, so it
+    /// copies (`EditorApp::copy_dragged`).
+    pub drag_copy: bool,
     /// True on the frame Escape stops a drag: its undo step is taken back,
     /// so what it moved goes back where it was.
     pub drag_cancelled: bool,
@@ -912,6 +915,9 @@ struct DragInput {
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
+    /// Ctrl was held as a move was let go: a copy goes where it was
+    /// moved, and the original goes back.
+    copy: bool,
     /// Escape stopped the drag: what it moved goes back.
     cancelled: bool,
 }
@@ -2927,6 +2933,7 @@ impl Viewport {
             drag: drag.edit,
             ui_drag: drag.ui_edit,
             drag_released: drag.released || spline_released || plan_released || sketch_released,
+            drag_copy: drag.released && drag.copy,
             drag_cancelled: drag.cancelled,
             drop,
             terrain,
