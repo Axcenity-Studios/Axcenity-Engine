@@ -55,12 +55,27 @@ pub fn presets(model: Model) -> &'static [Preset] {
     }
 }
 
-/// The voice a character starts with on `model`.
-pub fn first_voice(model: Model) -> String {
-    match presets(model).first() {
-        Some(preset) => preset.name.to_owned(),
-        None => axcenity_voice::DEFAULT_DESCRIPTION.to_owned(),
+/// The voice a character starts with on `model`: a woman's or a man's to
+/// match its body when `feminine` says which it is.
+pub fn first_voice(model: Model, feminine: Option<bool>) -> String {
+    let presets = presets(model);
+    if presets.is_empty() {
+        return match feminine {
+            Some(false) => axcenity_voice::DEFAULT_MAN_DESCRIPTION,
+            _ => axcenity_voice::DEFAULT_DESCRIPTION,
+        }
+        .to_owned();
     }
+    let womans = |preset: &&Preset| {
+        let about = preset.about.to_ascii_lowercase();
+        about.starts_with("woman") || about.starts_with("young woman")
+    };
+    let matching = match feminine {
+        Some(true) => presets.iter().find(womans),
+        Some(false) => presets.iter().find(|preset| !womans(preset)),
+        None => None,
+    };
+    matching.unwrap_or(&presets[0]).name.to_owned()
 }
 
 /// `bytes` as gigabytes (or megabytes, under one).
@@ -69,5 +84,22 @@ pub fn size(bytes: u64) -> String {
         format!("{:.1} GB", bytes as f64 / 1e9)
     } else {
         format!("{:.0} MB", bytes as f64 / 1e6)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_voice_matches_the_body() {
+        assert_eq!(first_voice(Model::Zonos, Some(false)), "Wyatt");
+        assert_eq!(first_voice(Model::Zonos, Some(true)), "Savannah");
+        assert_eq!(first_voice(Model::Preset, Some(false)), "Ryan");
+        assert_eq!(first_voice(Model::Preset, Some(true)), "Serena");
+        assert!(first_voice(Model::Described, Some(false)).starts_with("A man"));
+        assert!(first_voice(Model::Described, Some(true)).starts_with("A woman"));
+        // A body that's neither: the first voice.
+        assert_eq!(first_voice(Model::Zonos, None), "Savannah");
     }
 }

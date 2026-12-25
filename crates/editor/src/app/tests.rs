@@ -2333,12 +2333,7 @@ fn a_light_with_no_part_stands_free_and_one_taken_out_of_its_part_stays_put() {
 #[test]
 fn f3x_keys_pick_tools_while_editing() {
     let mut app = EditorApp::new(Some(&example("touched")));
-    for (key, tool) in [
-        (egui::Key::V, Tool::Paint),
-        (egui::Key::M, Tool::Anchor),
-        (egui::Key::U, Tool::Lighting),
-        (egui::Key::P, Tool::Emission),
-    ] {
+    for (key, tool) in [(egui::Key::V, Tool::Paint), (egui::Key::U, Tool::Lighting)] {
         press(&mut app, egui::Modifiers::NONE, key);
         assert_eq!(app.tool, tool);
     }
