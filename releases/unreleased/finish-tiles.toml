@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan material rows show picture tiles"
+details = "In the Floor Plan panel, Trim, Door, Floor, the house's and rooms' Walls and the roof's Covering are now rows of picture tiles: what the project uses most, then a basic set (painted, oak, walnut, black metal for trim; brick, siding, stucco and stone outside; drywall, paneling and tile inside), with the current choice outlined and More opening every material."
+features = ["editor.building-tools"]
+prs = []
