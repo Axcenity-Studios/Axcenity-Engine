@@ -318,6 +318,9 @@ pub struct TerrainPointer {
     pub down: bool,
     /// The stroke ended this frame.
     pub released: bool,
+    /// An Alt+click (no drag; Alt+drag orbits): pick up what's under the
+    /// mouse, as an eyedropper (shared building-tool rule 17).
+    pub picked: bool,
     pub modifiers: egui::Modifiers,
     /// Seconds since the last frame.
     pub seconds: f32,
