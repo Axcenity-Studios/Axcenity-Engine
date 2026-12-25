@@ -2,6 +2,8 @@
 
 Alpha builds are on [GitHub Releases](https://github.com/Axcenity-Studios/Axcenity-Engine/releases). Filenames look like `AxcenityEditor-0.1.0-alpha.1-<platform>.<ext>`. Check `SHA256SUMS.txt` on the same release if you want to confirm the download.
 
+To check that a download was built by the project's release workflow from the release's commit (and not changed since), use the [GitHub CLI](https://cli.github.com): `gh attestation verify AxcenityEditor-<version>-<platform>.<ext> --repo Axcenity-Studios/Axcenity-Engine`. It checks a build provenance attestation GitHub signed with [Sigstore](https://www.sigstore.dev) when the release was built (releases after 0.4.0-alpha.1). This proves where a file came from; Windows and macOS still show their unknown-publisher warning, described below.
+
 Each editor package includes the player for that OS beside the editor, and players for the other two OSes under `players/windows`, `players/macos` and `players/linux`, so **File > Build Game** can target Windows, macOS or Linux.
 
 This is an alpha: expect bugs and breaking changes. Builds are not code-signed.

@@ -92,6 +92,7 @@ mod upscaling;
 mod virtual_geometry;
 mod water;
 mod water_sea;
+mod water_shore;
 mod weather;
 mod wet_scenery;
 mod wind;
@@ -1751,6 +1752,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             grid_cell: [1.0, 1.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         })
     };
     let chunk = |layers: &Arc<crate::TerrainLayers>, key| crate::TerrainSurface {
@@ -1805,6 +1807,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
@@ -2267,6 +2270,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = DrawItem {
         lod_bias: 1.0,

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tool panels show pictures; Anchor is one click"
+details = "The panels the Move, Resize, Rotate, Transform, Edit Pivot, Paint, Material and Angular tools open over the Scene view now show the tool's picture and a small picture beside each choice, so you can see which axes the arrows follow, what the rings turn around or where the pivot goes. The Emission tool is gone: a part's glow is in Properties, and the particle presets and Burst are in the Particles dropdown. Anchor is now a single button (or M): it anchors the selected parts, or lets them go when they're all anchored."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

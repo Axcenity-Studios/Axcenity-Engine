@@ -107,6 +107,7 @@ mod overlaps;
 mod panorama;
 mod people_history;
 mod photo_match;
+mod plan_pick;
 mod plan_tool_icons;
 mod phases;
 mod plugins;
@@ -114,6 +115,7 @@ mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -127,6 +129,7 @@ mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
+mod shaping;
 mod status_bar;
 mod studios;
 mod style_pictures;
@@ -157,14 +160,17 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
 mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod porch_options;
 mod road_panel;
 mod road_pictures;
+pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -594,6 +600,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
+    /// A solid being made or changed from a sketch, until it's kept or
+    /// taken back (`app/shaping.rs`).
+    shaping: Option<shaping::Shaping>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -1234,6 +1243,8 @@ const ASSISTANT_MODELS_KEY: &str = "assistant models";
 const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
 const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
+/// The Sketch view's paper (`Paper::key`).
+const SKETCH_PAPER_KEY: &str = "sketch paper";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
 /// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
@@ -1315,7 +1326,9 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
-    /// Enter, which switches Anchored or CanCollide with those tools.
+    /// M: anchor the selected parts, or let them go.
+    anchor: bool,
+    /// Enter, which extends with the Angular tool.
     toggle: bool,
     rename: bool,
     duplicate: bool,
@@ -1516,6 +1529,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
+            shaping: None,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -1736,6 +1750,12 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            if let Some(paper) = storage
+                .get_string(SKETCH_PAPER_KEY)
+                .and_then(|key| crate::viewport::paper::Paper::from_key(&key))
+            {
+                self.viewport.sketch_paper = paper;
+            }
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1949,6 +1969,7 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -2942,7 +2963,7 @@ impl EditorApp {
         let model_errors = self.assets.take_errors();
         if !model_errors.is_empty() {
             for error in model_errors {
-                self.output.error(error);
+                self.output.error_repeating(error);
             }
             // Output was already drawn this frame.
             ctx.request_repaint();
@@ -3072,6 +3093,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3105,6 +3128,8 @@ mod fit_to_face_tests;
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
+#[cfg(test)]
+mod plan_pick_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]
@@ -3170,6 +3195,8 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_drawn_roof_tests;
+#[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
 mod plan_presets_tests;
@@ -3186,6 +3213,8 @@ mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
 #[cfg(test)]
+mod porch_options_tests;
+#[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
 mod prefab_tests;
@@ -3194,6 +3223,8 @@ mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
 #[cfg(test)]
+mod ribbon_picture_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
 mod round_trip_tests;
@@ -3201,6 +3232,8 @@ mod round_trip_tests;
 mod scene_tools_tests;
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod sketch_make_tests;
 #[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
@@ -3219,6 +3252,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]

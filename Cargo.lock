@@ -76,8 +76,6 @@ dependencies = [
 [[package]]
 name = "accesskit_macos"
 version = "0.26.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076"
 dependencies = [
  "accesskit",
  "accesskit_consumer 0.38.0",
@@ -1045,6 +1043,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-exe-stamp"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "editpe",
+]
+
+[[package]]
 name = "axcenity-fetch"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1322,6 +1328,7 @@ dependencies = [
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
+ "image",
  "serde",
  "serde_json",
  "web-time",
@@ -1820,6 +1827,7 @@ dependencies = [
  "windows-sys 0.52.0",
  "windows-sys 0.61.2",
  "winnow",
+ "zerocopy",
  "zlib-rs",
 ]
 
@@ -2765,8 +2773,6 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.36.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc938cc27cd911415e1e4d151bc56ff9df063d8db081374e87aeb805ea74b2ba"
 dependencies = [
  "accesskit",
  "ahash",

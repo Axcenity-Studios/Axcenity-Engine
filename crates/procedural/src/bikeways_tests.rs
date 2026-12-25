@@ -211,11 +211,16 @@ fn a_buffers_separators_stand_in_its_middle_and_stop_short_of_a_junction() {
                 "BikeSeparatorPosts",
                 "BikeSeparatorBands",
                 "BikeSeparatorBases",
+                "BikeSeparatorCaps",
             ][..],
             false,
         ),
         ("Armadillos", &["Armadillos", "ArmadilloStripes"][..], true),
-        ("CurbBlocks", &["CurbBlocks"][..], true),
+        (
+            "CurbBlocks",
+            &["CurbBlocks", "CurbBlockReflectors"][..],
+            true,
+        ),
     ] {
         set(
             &mut world,
@@ -229,6 +234,9 @@ fn a_buffers_separators_stand_in_its_middle_and_stop_short_of_a_junction() {
         assert_eq!(got, names, "{kind}");
         // The first piece is what cars meet: only the posts let them by.
         assert_eq!(pieces[0].collides, collides, "{kind}");
+        // What shines back at headlights: the posts' bands, the
+        // armadillos' inserts and the blocks' reflectors.
+        assert_eq!(pieces[1].retroreflection, 1.0, "{kind}");
         for piece in &pieces {
             let xs = piece.body.positions.iter().map(|p| f64::from(p[0]));
             let (low, high) = xs.fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
