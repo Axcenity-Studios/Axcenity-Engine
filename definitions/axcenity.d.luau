@@ -8905,6 +8905,10 @@ declare extern type TerrainPath extends Instance with
 	Ties: any
 	--- With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).
 	RailRust: number
+	--- With `Surface` set to `Track`: the speed in km/h the railway is laid for. On its curves the outer rail is raised (cant) for trains at that speed, up to 150 mm, and none under 40 km/h; the Draw Road tool won't draw a curve tighter than such a line may take (a 455 m radius at 100 km/h, never under 100 m). 100 by default (120 for the Double Track kind, 60 for Branch Line, 20 for Siding).
+	LineSpeed: number
+	--- With `Surface` set to `Track`: whether each end of its track has a buffer stop, a rail-built frame with two buffers and a red lamp that a train can't run past, which collides. Not on a ring, or where a stretch of the track is cut away. True by default; false lets the track run on off the edge of a map.
+	BufferStops: boolean
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean

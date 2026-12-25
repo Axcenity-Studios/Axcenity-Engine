@@ -142,6 +142,11 @@ pub struct PathSettings {
     pub track_spacing: f32,
     pub ties: crate::rail::Ties,
     pub rail_rust: f32,
+    /// The speed (km/h) a railway is laid for: how much its curves are
+    /// canted ([`rail::cant`](crate::rail::cant)) and how tight they may
+    /// be. Whether a buffer stop ends each end of its track.
+    pub line_speed: f32,
+    pub buffer_stops: bool,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -581,6 +586,8 @@ impl PathSettings {
                 .clamp(crate::rail::TIGHTEST_SPACING as f32, 100.0),
             ties: crate::rail::Ties::from_name(item("Ties")),
             rail_rust: number("RailRust", 0.0).clamp(0.0, 1.0),
+            line_speed: number("LineSpeed", crate::rail::LINE_SPEED as f32).clamp(0.0, 400.0),
+            buffer_stops: instance.property("BufferStops") != Some(&Value::Bool(false)),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
@@ -1831,6 +1838,14 @@ impl PathPreset {
             _ => crate::rail::Ties::Concrete,
         };
         let rust = if self == PathPreset::Siding { 0.8 } else { 0.0 };
+        // The speed it's laid for (km/h): its curves' cant and how tight
+        // they may be ([`rail::cant`](crate::rail::cant)).
+        let speed = match self {
+            PathPreset::DoubleTrack => 120.0,
+            PathPreset::BranchLine => 60.0,
+            PathPreset::Siding => 20.0,
+            _ => crate::rail::LINE_SPEED,
+        };
         vec![
             ("Width", Value::Number(width)),
             ("Falloff", Value::Number(falloff)),
@@ -1861,6 +1876,8 @@ impl PathPreset {
             ("TrackSpacing", Value::Number(crate::rail::TRACK_SPACING)),
             ("Ties", enum_value("TerrainPathTies", ties.name())),
             ("RailRust", Value::Number(rust)),
+            ("LineSpeed", Value::Number(speed)),
+            ("BufferStops", Value::Bool(true)),
         ]
     }
 

@@ -15,16 +15,21 @@ fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
 
 /// A straight 120-unit (42 m) TerrainPath along X, set up as `preset`.
 fn railway(world: &mut World, preset: PathPreset) -> InstanceId {
+    railway_through(world, preset, &[(-60.0, 0.0), (60.0, 0.0)])
+}
+
+/// A TerrainPath through `points` (x, z), set up as `preset`.
+fn railway_through(world: &mut World, preset: PathPreset, points: &[(f32, f32)]) -> InstanceId {
     let workspace = world.workspace();
     let spline = world.create(ClassName::Spline).unwrap();
     world.set_parent(spline, Some(workspace)).unwrap();
-    for x in [-60.0, 60.0] {
+    for &(x, z) in points {
         let point = world.create(ClassName::SplinePoint).unwrap();
         set(
             world,
             point,
             "Position",
-            Value::Vector3(Vector3::new(x, 0.0, 0.0)),
+            Value::Vector3(Vector3::new(x, 0.0, z)),
         );
         world.set_parent(point, Some(spline)).unwrap();
     }
@@ -182,12 +187,17 @@ fn a_railway_lays_two_rails_at_standard_gauge_on_concrete_ties() {
         names,
         [
             "Surface",
+            "BallastStones",
             "Rails",
             "RailHeads",
             "Ties",
             "RailPads",
             "RailClips",
-            "RailShoulders"
+            "RailShoulders",
+            "BufferBeams",
+            "BufferFrames",
+            "Buffers",
+            "BufferLamps"
         ]
     );
     let property = |name: &str, property: &str| {
@@ -234,12 +244,17 @@ fn a_branch_line_lays_wood_ties_in_three_tones_with_tie_plates() {
         names,
         [
             "Surface",
+            "BallastStones",
             "Rails",
             "RailHeads",
             "WoodTies",
             "WoodTiesDark",
             "WoodTiesOld",
-            "TiePlates"
+            "TiePlates",
+            "BufferBeams",
+            "BufferFrames",
+            "Buffers",
+            "BufferLamps"
         ]
     );
     // 42 m of ties about 0.5 m apart: about 84, one block each.
@@ -314,10 +329,293 @@ fn the_ballast_spills_past_the_beds_foot_in_a_wandering_edge() {
         .collect();
     assert!(!outside.is_empty(), "nothing past the foot");
     let furthest = outside.iter().fold(0.0_f32, |a, &b| a.max(b)) * 0.35;
-    assert!((0.7..1.8).contains(&furthest), "{furthest} m");
+    assert!((0.5..0.9).contains(&furthest), "{furthest} m");
     // The sheet's edge wanders: its corners lie at many distances out.
     let mut reaches: Vec<i32> = outside.iter().map(|o| (o * 10.0).round() as i32).collect();
     reaches.sort_unstable();
     reaches.dedup();
     assert!(reaches.len() > 8, "{reaches:?}");
+}
+
+/// Each corner of the piece in the world: its middle plus its model's.
+fn world_corners(world: &World, assets: &Assets, piece: InstanceId) -> Vec<[f32; 3]> {
+    let middle = world
+        .get(piece)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    corners(world, assets, piece)
+        .into_iter()
+        .map(|c| [c[0] + middle.x, c[1] + middle.y, c[2] + middle.z])
+        .collect()
+}
+
+/// The world corners of every piece called `name` (a long path's pieces
+/// are cut into chunks along it, each its own part).
+fn all_corners(
+    world: &World,
+    assets: &Assets,
+    pieces: &[(String, InstanceId)],
+    name: &str,
+) -> Vec<[f32; 3]> {
+    pieces
+        .iter()
+        .filter(|(n, _)| n == name)
+        .flat_map(|&(_, id)| world_corners(world, assets, id))
+        .collect()
+}
+
+#[test]
+fn loose_stones_lie_past_the_spill_in_the_beds_own_colour() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, PathPreset::Railway);
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let toe = rail::bed(&settings)
+        .iter()
+        .filter(|p| p.y == 0.0)
+        .fold(0.0_f64, |a, p| a.max(p.x)) as f32;
+    let stones = piece(&pieces, "BallastStones");
+    let part = world.get(stones).unwrap();
+    // Plain stone, not the bed's photograph, so they take its colour.
+    let variant = match part.property("MaterialVariant") {
+        Some(Value::String(v)) => v.clone(),
+        _ => String::new(),
+    };
+    assert!(variant.is_empty(), "{variant}");
+    assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
+    let out: Vec<f32> = world_corners(&world, &assets, stones)
+        .iter()
+        .map(|c| (c[2].abs() - toe) * 0.35)
+        .collect();
+    let furthest = out.iter().fold(0.0_f32, |a, &b| a.max(b));
+    assert!((0.9..1.8).contains(&furthest), "{furthest} m");
+    assert!(out.iter().all(|&o| o > -0.3), "a stone under the bed");
+}
+
+#[test]
+fn cant_and_the_tightest_curve_follow_the_line_speed() {
+    // 11.8 V² / R mm balances a bend; two thirds of that is laid, 150 mm
+    // at most, none under 40 km/h.
+    assert!((rail::tightest_radius(100.0) - 455.9).abs() < 1.0);
+    assert!((rail::tightest_radius(160.0) - 1167.0).abs() < 3.0);
+    assert_eq!(rail::tightest_radius(20.0), 100.0);
+    assert_eq!(rail::cant::cant_for(100.0, 455.9), 0.15);
+    assert_eq!(rail::cant::cant_for(100.0, 2000.0), 0.04);
+    assert_eq!(rail::cant::cant_for(30.0, 100.0), 0.0);
+    // A circle of 300 units is measured as one.
+    let circle: Vec<glam::DVec3> = (0..=200)
+        .map(|i| {
+            let t = f64::from(i) / 200.0 * 2.0;
+            glam::DVec3::new(300.0 * t.sin(), 0.0, 300.0 * (1.0 - t.cos()))
+        })
+        .collect();
+    let tightest = rail::tightest_bend(&circle).unwrap();
+    assert!((tightest - 300.0).abs() < 3.0, "{tightest}");
+    // It bends right (walking along it, +Z is right of +X).
+    let bends = rail::cant::bends(&circle);
+    assert!(bends[100] > 0.0);
+    let straight = [
+        glam::DVec3::ZERO,
+        glam::DVec3::X * 50.0,
+        glam::DVec3::X * 100.0,
+    ];
+    assert_eq!(rail::tightest_bend(&straight), None);
+}
+
+/// An arc of a circle `radius` units round, `turn` radians long, from the
+/// origin heading along X and bending to its right (towards +Z).
+fn arc(radius: f32, turn: f32) -> Vec<(f32, f32)> {
+    (0..=24)
+        .map(|i| {
+            let t = (i as f32 / 24.0 - 0.5) * turn;
+            (radius * t.sin(), radius * (1.0 - t.cos()))
+        })
+        .collect()
+}
+
+/// The highest a rail's head reaches each side of the line, metres, near
+/// where it crosses X = 0: (left, right).
+fn rail_tops(world: &World, assets: &Assets, pieces: &[(String, InstanceId)]) -> (f32, f32) {
+    let heads = all_corners(world, assets, pieces, "RailHeads");
+    let top = |left: bool| {
+        heads
+            .iter()
+            .filter(|c| c[0].abs() < 3.0 && (c[2] < 0.0) == left)
+            .fold(f32::MIN, |a, c| a.max(c[1]))
+            * 0.35
+    };
+    (top(true), top(false))
+}
+
+#[test]
+fn a_curved_main_line_raises_its_outer_rail() {
+    // 600 m round at 100 km/h wants 198 mm: 130 mm is laid. 170 m of arc
+    // leaves it room to come on along the line.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let points = arc(600.0 / 0.35, 0.28);
+    let path = railway_through(&mut world, PathPreset::Railway, &points);
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let (left, right) = rail_tops(&world, &assets, &pieces);
+    // It bends right, so its left rail is the outer, raised one.
+    let cant = left - right;
+    assert!((0.11..0.15).contains(&cant), "{cant} m of cant");
+    // The ties tilt with it: their tops rise towards the outside.
+    let ties = all_corners(&world, &assets, &pieces, "Ties");
+    let near: Vec<&[f32; 3]> = ties.iter().filter(|c| c[0].abs() < 1.0).collect();
+    let end_top = |left: bool| {
+        near.iter()
+            .filter(|c| (c[2] < -2.0) == left && (c[2] > 2.0) != left)
+            .fold(f32::MIN, |a, c| a.max(c[1]))
+    };
+    assert!(end_top(true) > end_top(false) + 0.2, "ties don't tilt");
+    // And the bed's top under them; its foot stays on the ground.
+    let bed = all_corners(&world, &assets, &pieces, "Surface");
+    let crest = |left: bool| {
+        bed.iter()
+            .filter(|c| c[0].abs() < 2.0 && (c[2] < 0.0) == left)
+            .fold(f32::MIN, |a, c| a.max(c[1]))
+    };
+    assert!(crest(true) > crest(false) + 0.2, "the bed's top is level");
+    // Its taller outer side keeps the stones' size: the texture is
+    // carried round the section as far as that side grew.
+    let (outer, inner) = (
+        slope_density(&world, &assets, &pieces, true),
+        slope_density(&world, &assets, &pieces, false),
+    );
+    assert!(
+        (outer / inner - 1.0).abs() < 0.1 && (inner * 8.0 - 1.0).abs() < 0.1,
+        "stones {outer} on the outer side, {inner} on the inner"
+    );
+    let lowest_foot = bed
+        .iter()
+        .filter(|c| c[0].abs() < 2.0 && c[1].abs() < 0.2)
+        .count();
+    assert!(lowest_foot > 0, "the bed's foot left the ground");
+
+    // The same curve on a siding, laid for 20 km/h, is level; so is a
+    // straight main line.
+    for (preset, points) in [
+        (PathPreset::Siding, points.clone()),
+        (PathPreset::Railway, vec![(-200.0, 0.0), (200.0, 0.0)]),
+    ] {
+        let mut world = World::new();
+        let path = railway_through(&mut world, preset, &points);
+        let mut generators = Generators::default();
+        let pieces = built(&mut generators, &mut world, &assets, path);
+        let (left, right) = rail_tops(&world, &assets, &pieces);
+        assert!((left - right).abs() < 0.005, "{preset:?}: {left} {right}");
+    }
+}
+
+#[test]
+fn each_end_of_the_track_has_a_buffer_stop_at_buffer_height() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, PathPreset::Railway);
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let beams = piece(&pieces, "BufferBeams");
+    assert_eq!(
+        world.get(beams).unwrap().property("CanCollide"),
+        Some(&Value::Bool(true))
+    );
+    // One stop just in from each end of the 120-unit line.
+    let along = clusters(
+        world_corners(&world, &assets, beams)
+            .iter()
+            .map(|c| c[0])
+            .collect(),
+        3.0,
+    );
+    assert_eq!(along.len(), 2, "{along:?}");
+    assert!(along[0] < -50.0 && along[1] > 50.0, "{along:?}");
+    // Two buffers on each, 1.75 m apart, their middles 1.06 m over the
+    // rails' tops.
+    let buffers = world_corners(&world, &assets, piece(&pieces, "Buffers"));
+    let near_end: Vec<&[f32; 3]> = buffers.iter().filter(|c| c[0] > 0.0).collect();
+    let across = clusters(near_end.iter().map(|c| c[2]).collect(), 1.0);
+    assert_eq!(across.len(), 2, "{across:?}");
+    let apart = (across[1] - across[0]) * 0.35;
+    assert!((apart - 1.75).abs() < 0.02, "{apart} m apart");
+    let (low, high) = near_end
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(c[1]), h.max(c[1])));
+    let height = ((low + high) / 2.0) as f64 * 0.35 - rail::rail_top(&settings) * 0.35;
+    assert!((height - 1.06).abs() < 0.02, "{height} m over the rails");
+
+    // Turned off, the track just ends.
+    set(&mut world, path, "BufferStops", Value::Bool(false));
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    assert!(
+        pieces.iter().all(|(n, _)| !n.starts_with("Buffer")),
+        "{pieces:?}"
+    );
+}
+
+/// Units of texture per unit across, up and down the bed's side, on the
+/// left (`left`) or right side near X = 0: how big its stones look.
+fn slope_density(
+    world: &World,
+    assets: &Assets,
+    pieces: &[(String, InstanceId)],
+    left: bool,
+) -> f32 {
+    let (mut texture, mut length) = (0.0_f32, 0.0_f32);
+    for (_, id) in pieces.iter().filter(|(n, _)| n == "Surface") {
+        let part = world.get(*id).unwrap();
+        let size = part.property("Size").and_then(Value::as_vector3).unwrap();
+        let middle = part
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let mesh = part
+            .property("MeshId")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        for p in &model.primitives {
+            let at = |i: u32| {
+                let c = p.positions[i as usize];
+                glam::Vec3::new(
+                    c[0] * size.x + middle.x,
+                    c[1] * size.y + middle.y,
+                    c[2] * size.z + middle.z,
+                )
+            };
+            for t in p.indices.chunks(3) {
+                let [a, b, c] = [at(t[0]), at(t[1]), at(t[2])];
+                let n = (b - a).cross(c - a).normalize_or_zero();
+                let mid = (a + b + c) / 3.0;
+                // A side: tilted well off level and off upright, above
+                // the ground, near the middle of the arc.
+                if mid.x.abs() > 20.0 || mid.y < 0.05 || n.y.abs() > 0.9 || n.y.abs() < 0.3 {
+                    continue;
+                }
+                if (n.z < 0.0) != left {
+                    continue;
+                }
+                // Each edge's length up the side against its texture's.
+                for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+                    let (p0, p1) = ([a, b, c][i], [a, b, c][j]);
+                    // Straight up the side, not along the line.
+                    let rise = (p1.y - p0.y).abs();
+                    if rise < 0.05 || (p1.x - p0.x).abs() > 0.1 * p0.distance(p1) {
+                        continue;
+                    }
+                    let (u0, u1) = (p.uvs[t[i] as usize], p.uvs[t[j] as usize]);
+                    texture += (u1[1] - u0[1]).abs();
+                    length += p0.distance(p1);
+                }
+            }
+        }
+    }
+    assert!(length > 0.0, "no side found");
+    texture / length
 }

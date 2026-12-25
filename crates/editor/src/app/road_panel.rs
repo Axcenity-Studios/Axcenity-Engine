@@ -130,6 +130,11 @@ pub(crate) struct RoadOptions {
     pub track_spacing: f64,
     pub ties: Ties,
     pub rail_rust: f64,
+    /// The speed (km/h) a railway is laid for: its curves' cant and the
+    /// tightest one the Draw Road tool draws (`procedural::rail::cant`).
+    /// And whether a buffer stop ends each end of its track.
+    pub line_speed: f64,
+    pub buffer_stops: bool,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -299,6 +304,11 @@ impl RoadOptions {
                 .clamp(rail::TIGHTEST_SPACING, 100.0),
             ties: Ties::from_name(&item("Ties")),
             rail_rust: number("RailRust").clamp(0.0, 1.0),
+            line_speed: get("LineSpeed")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::LINE_SPEED)
+                .clamp(0.0, 400.0),
+            buffer_stops: get("BufferStops") != Some(Value::Bool(false)),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -443,6 +453,8 @@ impl RoadOptions {
             ("TrackSpacing", Value::Number(self.track_spacing)),
             ("Ties", enum_value("TerrainPathTies", self.ties.name())),
             ("RailRust", Value::Number(self.rail_rust)),
+            ("LineSpeed", Value::Number(self.line_speed)),
+            ("BufferStops", Value::Bool(self.buffer_stops)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -483,6 +495,11 @@ impl RoadOptions {
         RoadLimits {
             width: self.overall_width(),
             steepest: steepest(self.kind),
+            tightest: if self.rail() {
+                (rail::tightest_radius(self.line_speed) / 0.35) as f32
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -1409,6 +1426,44 @@ fn track_options(
     if changed {
         options.rail_rust = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
     }
+    ui.end_row();
+    row(
+        ui,
+        tr("Line speed"),
+        "LineSpeed",
+        tr(
+            "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.",
+        ),
+    );
+    let mut speed = options.line_speed.round() as i32;
+    let own = RoadOptions::of(options.kind).line_speed.round() as i32;
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "line speed",
+                &mut speed,
+                0..=300,
+                " km/h",
+                Some(own),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.line_speed = f64::from(speed.clamp(0, 300));
+    }
+    ui.end_row();
+    row(
+        ui,
+        tr("Buffer stops"),
+        "BufferStops",
+        tr(
+            "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.",
+        ),
+    );
+    ui.checkbox(&mut options.buffer_stops, "");
     ui.end_row();
 }
 

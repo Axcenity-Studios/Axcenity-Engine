@@ -71,7 +71,7 @@ pub(crate) const MEDIAN_LINE: f64 = 2.4;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
-const TILE: f64 = 8.0;
+pub(crate) const TILE: f64 = 8.0;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;

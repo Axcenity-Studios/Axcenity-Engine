@@ -4067,6 +4067,11 @@ impl ClassName {
                 ("TrackSpacing", Value::Number(4.1 / 0.35)),
                 ("Ties", enum_item("TerrainPathTies", "Concrete")),
                 ("RailRust", Value::Number(0.0)),
+                // The speed (km/h) it's laid for: how much its curves are
+                // canted, and the tightest it may bend. A buffer stop at
+                // each end of its track unless BufferStops is false.
+                ("LineSpeed", Value::Number(100.0)),
+                ("BufferStops", Value::Bool(true)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
