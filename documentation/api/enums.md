@@ -264,6 +264,12 @@ The choices of `Enum.ProximityPromptExclusivity`.
 
 Items: `OnePerButton`, `OneGlobally`, `AlwaysShow`
 
+## Enum.PromptPlacement
+
+The choices of `Enum.PromptPlacement`.
+
+Items: `OnObject`, `BelowCenter`, `Bottom`
+
 ## Enum.HumanoidStateType
 
 The choices of `Enum.HumanoidStateType`.

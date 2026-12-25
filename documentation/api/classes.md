@@ -121,6 +121,7 @@ Instance classes: everything that can be in the tree.
 | [Fracture](classes/Fracture.md) | Breaks the Part or MeshPart it's in into pieces. |
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
+| [PromptStyle](classes/PromptStyle.md) | How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |

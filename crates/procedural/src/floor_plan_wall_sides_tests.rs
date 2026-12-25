@@ -414,3 +414,116 @@ fn a_finish_runs_up_to_a_sloping_wall_top_inside_and_out() {
             .all(|&id| world.get(id).unwrap().class() != ClassName::MeshPart)
     );
 }
+
+#[test]
+fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_picture() {
+    // Every finish that stands out of the wall (bricks, stones, panels,
+    // courses, battens, ribs) is drawn with the material file's maps laid
+    // as the skin's: V down the wall, a copy every TILE_SIZE, U along the
+    // face. Turned a quarter, the picture's mortar lines would run across
+    // the raised bricks (Paul's 2026-12-25 picture).
+    let tile = crate::building::TILE_SIZE;
+    for name in [
+        "Brick",
+        "Fieldstone",
+        "Concrete",
+        "LapSiding",
+        "WoodShingles",
+        "BoardAndBatten",
+        "MetalCladding",
+    ] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let walls = square(&mut world, plan);
+        world
+            .set_property(plan, "OutsideFinish", finish(name))
+            .unwrap();
+        let assets = crate::floor_plan_tests::assets();
+        let mut generators = crate::Generators::default();
+        assert!(generators.update(&mut world, &assets).is_empty());
+        let mut checked = 0;
+        for &id in &walls {
+            for &child in world.get(id).unwrap().children() {
+                let part = world.get(child).unwrap();
+                if part.name() != "Relief" {
+                    continue;
+                }
+                let mesh = part.property("MeshId").unwrap().as_str().unwrap();
+                let model = assets.model_blocking(mesh).unwrap();
+                // The model is fitted to a box; the part's Size brings it
+                // back to the plan's units.
+                let size = crate::v3(part.property("Size").unwrap().as_vector3().unwrap());
+                let (low, high) = model
+                    .primitives
+                    .iter()
+                    .flat_map(|p| p.positions.iter().map(|&q| glam::Vec3::from(q)))
+                    .fold(
+                        (glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN)),
+                        |(lo, hi), q| (lo.min(q), hi.max(q)),
+                    );
+                let scale = size / (high - low).max(glam::Vec3::splat(1e-6));
+                for primitive in &model.primitives {
+                    let at = |i: usize| glam::Vec3::from(primitive.positions[i]) * scale;
+                    // Fitting tipped the normals by the inverse amount.
+                    let normal =
+                        |i: usize| (glam::Vec3::from(primitive.normals[i]) / scale).normalize();
+                    // The face's way out: across the relief's thin way,
+                    // as most of its points face.
+                    let thin = if size.x < size.z {
+                        glam::Vec3::X
+                    } else {
+                        glam::Vec3::Z
+                    };
+                    let facing = |way: glam::Vec3| {
+                        (0..primitive.normals.len())
+                            .filter(|&i| normal(i).dot(way) > 0.99)
+                            .count()
+                    };
+                    let out = if facing(thin) >= facing(-thin) {
+                        thin
+                    } else {
+                        -thin
+                    };
+                    let along = glam::Vec3::Y.cross(out).normalize();
+                    // Up the wall (fronts, ends and the sides that lean
+                    // more out or along than up, as `relief::face` lays
+                    // them): v is the height down, the same for every
+                    // point of the mesh.
+                    let upright: Vec<usize> = (0..primitive.positions.len())
+                        .filter(|&i| {
+                            let n = normal(i);
+                            n.y.abs() < 0.9 * n.dot(out).abs().max(n.dot(along).abs())
+                        })
+                        .collect();
+                    assert!(!upright.is_empty(), "{name}");
+                    let down = |i: usize| primitive.uvs[i][1] * tile + at(i).y;
+                    for &i in &upright {
+                        assert!(
+                            (down(i) - down(upright[0])).abs() < 1e-3,
+                            "{name}: v {} at height {}",
+                            primitive.uvs[i][1],
+                            at(i).y
+                        );
+                    }
+                    // On its front (the face's own way out), u runs along
+                    // the face a copy every TILE_SIZE.
+                    let front: Vec<usize> = upright
+                        .iter()
+                        .copied()
+                        .filter(|&i| normal(i).dot(out) > 0.99)
+                        .collect();
+                    let lined = |sign: f32| {
+                        let across =
+                            |i: usize| primitive.uvs[i][0] * tile - sign * at(i).dot(along);
+                        front
+                            .iter()
+                            .all(|&i| (across(i) - across(front[0])).abs() < 1e-3)
+                    };
+                    assert!(lined(1.0) || lined(-1.0), "{name}: u isn't along the face");
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked >= 4, "{name}: {checked} reliefs");
+    }
+}

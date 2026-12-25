@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketch lines and roads show their angle and line up like walls"
+details = "Drawing a sketch line now offers to run square to the edge before it, parallel or square to slanted edges, and in line with other corners, the way floor plan walls line up, and names what it follows. Sketch lines and roads draw their angle at the corner as an arc with its degrees. A slanted wall snapped to a whole length is now exactly that long instead of reading 6.001."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

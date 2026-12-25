@@ -1221,7 +1221,10 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
 }
 
 pub(super) fn tidy(value: f32) -> f32 {
-    (value * 1000.0).round() / 1000.0 + 0.0
+    // A ten-thousandth, not a thousandth: rounding both ends of a slanted
+    // wall to a thousandth moved its length by up to 0.0007, so one
+    // snapped to 6 read 6.001.
+    crate::viewport::floor_plan::tidy_point(value)
 }
 
 /// How high the ground is under `at` on `plan` (0 is its floor), for a
