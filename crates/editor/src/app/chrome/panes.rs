@@ -1411,6 +1411,8 @@ impl EditorApp {
         }
         self.refresh_utility_line();
         self.update_sequence_preview();
+        // What a Floor Plan tool's click would add, see-through.
+        self.update_plan_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
@@ -1427,6 +1429,8 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // The selected road's lines, to pick one by one.
+        self.refresh_lane_lines();
         // The Sequencer's preview, outside Play (Phase 51): its own copy
         // of the world, posed and seen from its camera cut.
         let sequence = (!self.playing() && self.layout.is_open(Pane::Sequencer))
@@ -1627,6 +1631,7 @@ impl EditorApp {
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
                             plugin_mouse,

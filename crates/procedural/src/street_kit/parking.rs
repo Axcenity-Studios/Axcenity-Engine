@@ -573,7 +573,9 @@ pub fn lot_light() -> Fixture {
             angle: 130.0,
             range: 80.0,
             lumens: 15_000.0,
+            brightness: 2.0,
             color: Color3::new(1.0, 0.94, 0.86),
+            point: false,
         });
     }
     shapes::add(&mut pole, plate);
