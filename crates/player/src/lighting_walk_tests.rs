@@ -11,7 +11,9 @@
 //! - `AXCENITY_WALK_STEPS` (default 24) points, each drawn
 //!   `AXCENITY_WALK_FRAMES` (default 12) frames after the camera moves
 //!   there, so temporal effects and the exposure follow a walk; models are
-//!   loaded first, from the start.
+//!   loaded first, from the start, then the weather field is filled
+//!   (`AXCENITY_WALK_FIELD_FRAMES`, default 1200, as the player has it
+//!   some 20 seconds into Play).
 //! - `AXCENITY_WALK_VARIANTS`: a comma list of `base`, `fixed-exposure`,
 //!   `no-light-probes`, `no-reflection-probes`, `no-sky-occlusion`,
 //!   `no-leaf-light`, `no-ssgi`, `no-weather` (default: all).
@@ -205,6 +207,9 @@ fn a_projects_light_along_a_walk() {
     // How many frames the models get to load in, at most; and whether the
     // camera stays at the walk's start (to tell what moving costs).
     let warm_up = number("AXCENITY_WALK_WARM_UP", 600);
+    // Frames the weather field gets to fill in before the walk, built
+    // but not drawn (`AXCENITY_WALK_FIELD_FRAMES`, 0 for none).
+    let field_frames = number("AXCENITY_WALK_FIELD_FRAMES", 1200);
     let still = std::env::var("AXCENITY_WALK_STILL").is_ok_and(|v| v == "1");
     let began = std::time::Instant::now();
     enough_memory(least, "before loading");
@@ -267,48 +272,51 @@ fn a_projects_light_along_a_walk() {
         let fresh = std::env::var("AXCENITY_WALK_FRESH").is_ok_and(|v| v == "1");
         let mut kept = axcenity_scene::TerrainCache::new();
         let poses = axcenity_scene::Poses::new();
-        let mut draw = |world: &World, camera: &FlyCamera, renderer: &mut TextureRenderer| {
-            let mut list = if fresh {
-                axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera())
-            } else {
-                axcenity_scene::build_draw_list_posed(
-                    world,
-                    &assets,
-                    camera.to_render_camera(),
-                    &poses,
-                    &mut kept,
-                )
-            };
-            if !leaf_light {
-                for item in &mut list.items {
-                    item.material.translucency = 0.0;
+        let mut draw =
+            |world: &World, camera: &FlyCamera, renderer: &mut TextureRenderer, shown: bool| {
+                let mut list = if fresh {
+                    axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera())
+                } else {
+                    axcenity_scene::build_draw_list_posed(
+                        world,
+                        &assets,
+                        camera.to_render_camera(),
+                        &poses,
+                        &mut kept,
+                    )
+                };
+                if !leaf_light {
+                    for item in &mut list.items {
+                        item.material.translucency = 0.0;
+                    }
                 }
-            }
-            if weather {
-                particles.add_weather(&mut list);
-                particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
-                    axcenity_physics::surface_hits(world, &assets, skip, paths)
-                        .into_iter()
-                        .map(|hit| {
-                            hit.map(|hit| axcenity_scene::SurfaceHit {
-                                position: hit.position,
-                                normal: hit.normal,
-                                plant: hit.plant,
-                                part: Some(hit.instance),
+                if weather {
+                    particles.add_weather(&mut list);
+                    particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
+                        axcenity_physics::surface_hits(world, &assets, skip, paths)
+                            .into_iter()
+                            .map(|hit| {
+                                hit.map(|hit| axcenity_scene::SurfaceHit {
+                                    position: hit.position,
+                                    normal: hit.normal,
+                                    plant: hit.plant,
+                                    part: Some(hit.instance),
+                                })
                             })
-                        })
-                        .collect()
-                });
-            }
-            let counts = (
-                list.items.len(),
-                list.lights.len(),
-                list.light_probe_volumes.len(),
-                list.reflection_probes.len(),
-            );
-            renderer.render(&list).unwrap();
-            counts
-        };
+                            .collect()
+                    });
+                }
+                let counts = (
+                    list.items.len(),
+                    list.lights.len(),
+                    list.light_probe_volumes.len(),
+                    list.reflection_probes.len(),
+                );
+                if shown {
+                    renderer.render(&list).unwrap();
+                }
+                counts
+            };
         // Models load the first times they're drawn: draw from the start
         // until the count of items has held for a while (at most `warm_up`
         // frames).
@@ -322,11 +330,23 @@ fn a_projects_light_along_a_walk() {
                     memory_line(began)
                 );
             }
-            let (items, ..) = draw(&world, &start, &mut renderer);
+            let (items, ..) = draw(&world, &start, &mut renderer, true);
             held = if items == last { held + 1 } else { 0 };
             last = items;
             if held >= 30 {
                 break;
+            }
+        }
+        // The weather field filled first, as it is some 20 seconds into
+        // Play (clear weather casts its roofs one update in eight): a cell
+        // not yet cast reads as open sky, so walks taken on a field this
+        // young lit every room as the street (2026-12-25, PR 1730's walk).
+        if weather {
+            for frame in 0..field_frames {
+                if frame % 300 == 0 {
+                    enough_memory(least, "filling the weather field");
+                }
+                draw(&world, &start, &mut renderer, false);
             }
         }
         for step in 0..steps {
@@ -336,7 +356,7 @@ fn a_projects_light_along_a_walk() {
             enough_memory(least, "walking");
             let mut counts = (0, 0, 0, 0);
             for _ in 0..frames {
-                counts = draw(&world, &camera, &mut renderer);
+                counts = draw(&world, &camera, &mut renderer, true);
             }
             let pixels = renderer.read_pixels();
             let mut light = brightness(&pixels);
