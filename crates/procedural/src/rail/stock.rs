@@ -19,6 +19,9 @@ use glam::{DVec2, DVec3};
 
 use crate::street_kit::{Fixture, Part, m, shapes};
 
+mod running_gear;
+mod trim;
+
 /// A car's body: its length, half its width at the waist, its height.
 pub const BODY_LENGTH: f64 = 22.2;
 pub const HALF_WIDTH: f64 = 1.35;
@@ -40,13 +43,17 @@ const CANT_RAIL: f64 = 3.2;
 /// How far the cab end leans back above the waist, and how round its
 /// edges are.
 const RAKE: f64 = 10.0;
-const ROUND: f64 = 0.3;
+const CORNER: f64 = 0.12;
+const DOME: f64 = 0.45;
+/// How far back from the cab's face its yellow runs.
+const CAB_WRAP: f64 = 0.9;
 /// The rings an end's flat face closes in with.
 const CAP_RINGS: usize = 5;
 
-const BODY: Color3 = Color3::new(0.62, 0.63, 0.64);
-const UNDER: Color3 = Color3::new(0.12, 0.12, 0.12);
-const WHEELS: Color3 = Color3::new(0.25, 0.22, 0.2);
+/// A made-up livery: silver grey with a dark window band and an amber
+/// line low down; the cab's face warning yellow, as every train's must be.
+const BODY: Color3 = Color3::new(0.6, 0.62, 0.64);
+const CAB: Color3 = Color3::new(0.96, 0.76, 0.06);
 
 /// The body's section, metres (across, up), anticlockwise seen from the
 /// front: upright sides with rounded feet, leaning in above the waist, a
@@ -93,33 +100,60 @@ fn inset(section: &[DVec2], i: usize, by: f64) -> DVec2 {
     here + inward * by
 }
 
+/// How far an end's edge at section point `p` is rounded over: the
+/// cab's sides turn tightly onto its nearly flat face and its roof comes
+/// down over it in a short dome; the gangway end is only eased.
+fn rounding(cab: bool, p: DVec2) -> f64 {
+    if !cab {
+        return 0.08;
+    }
+    let t = ((p.y - CANT_RAIL) / (HEIGHT - CANT_RAIL)).clamp(0.0, 1.0);
+    CORNER + (DOME - CORNER) * t * t * (3.0 - 2.0 * t)
+}
+
+/// Where the cab's face is at height `y`, metres along from the car's
+/// middle: upright to the waist, leaning back above it.
+fn face_at(y: f64) -> f64 {
+    BODY_LENGTH / 2.0 - RAKE.to_radians().tan() * (y - WAIST).max(0.0)
+}
+
+/// The cab face's outward normal at height `y`.
+fn face_normal(y: f64) -> DVec3 {
+    if y > WAIST {
+        DVec3::new(1.0, RAKE.to_radians().tan(), 0.0).normalize()
+    } else {
+        DVec3::X
+    }
+}
+
 /// A car of the unit: its body, the frame under it and its bogies, with
 /// its cab at its front (+X) when `cab`.
 pub fn regional_car(cab: bool) -> Fixture {
     let section = section();
     let n = section.len();
     let half = BODY_LENGTH / 2.0;
-    let mut body = Body::default();
     let at = |x: f64, p: DVec2| DVec3::new(m(x), m(p.y), m(p.x));
-    // An end's rings: rounded over `round` from the body's sides at `x`,
-    // leaning back `rake` degrees above the waist, then closed flat.
-    let end = |front: f64, round: f64, rake: f64| -> Vec<Vec<DVec3>> {
-        let lean = rake.to_radians().tan();
+    // An end's rings: each point rounded over from the body's sides onto
+    // the end's face, then the face itself closed in rings shrinking to
+    // its middle, so it shades as one flat (at the cab, bent) face.
+    let end = |front: f64, cab: bool| -> Vec<Vec<DVec3>> {
+        let face = |y: f64| if cab { face_at(y) } else { half };
         let mut rings = Vec::new();
         for k in 0..=6 {
             let theta = k as f64 / 6.0 * std::f64::consts::FRAC_PI_2;
-            let rings_at: Vec<DVec3> = (0..n)
+            let ring = (0..n)
                 .map(|i| {
+                    let round = rounding(cab, section[i]);
                     let p = inset(&section, i, round * (1.0 - theta.cos()));
-                    let x = half - round + round * theta.sin() - lean * (p.y - WAIST).max(0.0);
+                    let x = face(p.y) - half + (half - round + round * theta.sin());
                     at(front * x, p)
                 })
                 .collect();
-            rings.push(rings_at);
+            rings.push(ring);
         }
-        // Then the end itself, closed in rings shrinking to its middle on
-        // the same leaning face, so it shades as one smooth face.
-        let rim: Vec<DVec2> = (0..n).map(|i| inset(&section, i, round)).collect();
+        let rim: Vec<DVec2> = (0..n)
+            .map(|i| inset(&section, i, rounding(cab, section[i])))
+            .collect();
         let centre = rim.iter().copied().sum::<DVec2>() / n as f64;
         for k in 1..=CAP_RINGS {
             let s = k as f64 / CAP_RINGS as f64;
@@ -127,147 +161,44 @@ pub fn regional_car(cab: bool) -> Fixture {
                 .iter()
                 .map(|&q| {
                     let p = centre + (q - centre) * (1.0 - s);
-                    at(front * (half - lean * (p.y - WAIST).max(0.0)), p)
+                    at(front * face(p.y), p)
                 })
                 .collect();
             rings.push(ring);
         }
         rings
     };
-    let front = end(
-        1.0,
-        if cab { ROUND } else { 0.08 },
-        if cab { RAKE } else { 0.0 },
-    );
-    let back = end(-1.0, 0.08, 0.0);
-    // The sides from one end's first ring to the other's and over both
-    // ends, one smooth skin.
-    let mut rings: Vec<Vec<DVec3>> = back.into_iter().rev().collect();
-    rings.extend(front);
-    skin(&mut body, &rings);
-    // The ends' own faces are flat (the cab's bent back at its waist):
-    // give them their true normals, not ones averaged round the points
-    // they close in to.
-    let lean = if cab { RAKE.to_radians().tan() } else { 0.0 };
-    for (r, ring) in rings.iter().enumerate() {
-        let normal = |p: DVec3| {
-            if r < CAP_RINGS {
-                -DVec3::X
-            } else if p.y > m(WAIST) {
-                DVec3::new(1.0, lean, 0.0).normalize()
+    // The body from the gangway end's face to just behind the cab, and
+    // the cab's own skin from there over its face: one shell, the cab
+    // its own part for its warning yellow.
+    let split: Vec<DVec3> = section.iter().map(|&p| at(half - CAB_WRAP, p)).collect();
+    let mut rings: Vec<Vec<DVec3>> = end(-1.0, false).into_iter().rev().collect();
+    rings.push(split.clone());
+    let mut shell = Body::default();
+    skin(&mut shell, &rings, |r, _| {
+        (r < CAP_RINGS).then_some(-DVec3::X)
+    });
+    let mut cab_rings = vec![split];
+    cab_rings.extend(end(1.0, cab));
+    let last = cab_rings.len() - CAP_RINGS;
+    let mut front = Body::default();
+    skin(&mut front, &cab_rings, |r, p| {
+        (r >= last).then(|| {
+            if cab {
+                face_normal(p.y * 0.35)
             } else {
                 DVec3::X
             }
-        };
-        if r < CAP_RINGS || r >= rings.len() - CAP_RINGS {
-            for (i, &p) in ring.iter().enumerate() {
-                let out = normal(p);
-                body.normals[r * n + i] = [out.x as f32, out.y as f32, out.z as f32];
-            }
-        }
-    }
+        })
+    });
+    let mut parts = vec![Part::new("CarBodies", shell, Material::SmoothPlastic, BODY)];
     if cab {
-        // The skirt under the cab front, down round the coupler.
-        shapes::add(
-            &mut body,
-            shapes::mbox(
-                [half - 1.2, 0.5, -1.25],
-                [half - 0.02, SOLE + 0.25, 1.25],
-                0.08,
-                false,
-            ),
-        );
+        parts.push(Part::new("CarCabs", front, Material::SmoothPlastic, CAB));
+    } else {
+        shapes::add(&mut parts[0].body, front);
     }
-    let mut parts = vec![Part::new("CarBodies", body, Material::SmoothPlastic, BODY)];
-    // The frame under the floor: the equipment between the bogies, and
-    // the headstock and coupler at each end.
-    let mut under = Body::default();
-    shapes::add(
-        &mut under,
-        shapes::mbox(
-            [(-6.2), (0.42), (-1.1)],
-            [(6.2), (SOLE), (1.1)],
-            0.02,
-            false,
-        ),
-    );
-    for sign in [-1.0, 1.0] {
-        // Set back under the cab's skirt, flush at the gangway end.
-        let x = sign * (half - if cab && sign > 0.0 { 0.5 } else { 0.35 });
-        shapes::add(
-            &mut under,
-            shapes::mbox([x - 0.35, 0.75, -1.1], [x + 0.35, SOLE, 1.1], 0.02, false),
-        );
-        let tip = sign * (half + 0.3);
-        shapes::add(
-            &mut under,
-            shapes::mbox(
-                [(tip.min(x)), (0.78), (-0.18)],
-                [(tip.max(x)), (0.98), (0.18)],
-                0.02,
-                false,
-            ),
-        );
-    }
-    parts.push(Part::new("CarFrames", under, Material::Plastic, UNDER));
-    // Each bogie: its two side frames, and two wheelsets.
-    let (mut frames, mut wheels) = (Body::default(), Body::default());
-    for bogie in [-BOGIE_CENTRES, BOGIE_CENTRES] {
-        for z in [-1.0, 1.0] {
-            shapes::add(
-                &mut frames,
-                shapes::mbox(
-                    [(bogie - 1.6), (0.38), (z * TREAD - 0.12)],
-                    [(bogie + 1.6), (0.68), (z * TREAD + 0.12)],
-                    0.03,
-                    false,
-                ),
-            );
-        }
-        shapes::add(
-            &mut frames,
-            shapes::mbox(
-                [(bogie - 0.25), (0.45), (-TREAD)],
-                [(bogie + 0.25), (0.65), (TREAD)],
-                0.02,
-                false,
-            ),
-        );
-        for axle in [-WHEELBASE, WHEELBASE] {
-            let x = bogie + axle;
-            for z in [-1.0, 1.0] {
-                // A wheel turned about the axle, its flange inside.
-                let base = DVec3::new(m(x), m(WHEEL), m(z * (TREAD - 0.07)));
-                shapes::add(
-                    &mut wheels,
-                    shapes::lathe(
-                        base,
-                        DVec3::Z * z,
-                        &[
-                            (0.0, m(WHEEL + 0.03)),
-                            (m(0.03), m(WHEEL + 0.03)),
-                            (m(0.035), m(WHEEL)),
-                            (m(0.135), m(WHEEL - 0.01)),
-                        ],
-                        24,
-                        false,
-                    ),
-                );
-            }
-            shapes::add(
-                &mut wheels,
-                shapes::lathe(
-                    DVec3::new(m(x), m(WHEEL), m(-TREAD - 0.15)),
-                    DVec3::Z,
-                    &[(0.0, m(0.09)), (m(2.0 * TREAD + 0.3), m(0.09))],
-                    12,
-                    false,
-                ),
-            );
-        }
-    }
-    parts.push(Part::new("CarBogies", frames, Material::Plastic, UNDER));
-    parts.push(Part::new("CarWheels", wheels, Material::Metal, WHEELS));
+    parts.extend(trim::dress(cab));
+    parts.extend(running_gear::under(cab));
     Fixture {
         parts,
         points: Vec::new(),
@@ -277,8 +208,9 @@ pub fn regional_car(cab: bool) -> Fixture {
 
 /// A smooth skin through `rings` (each round the car, the same number of
 /// points), wound to face out: each point's normal the average of the
-/// faces round it.
-fn skin(body: &mut Body, rings: &[Vec<DVec3>]) {
+/// faces round it, or `fixed(ring, point)` where that gives one (a flat
+/// face's own).
+fn skin(body: &mut Body, rings: &[Vec<DVec3>], fixed: impl Fn(usize, DVec3) -> Option<DVec3>) {
     let n = rings[0].len();
     let start = body.positions.len() as u32;
     let mut normals = vec![DVec3::ZERO; rings.len() * n];
@@ -296,34 +228,36 @@ fn skin(body: &mut Body, rings: &[Vec<DVec3>]) {
     let normal_of = |c: [usize; 4]| {
         (p(c[1]) - p(c[0])).cross(p(c[2]) - p(c[0])) + (p(c[2]) - p(c[0])).cross(p(c[3]) - p(c[0]))
     };
-    // One winding for the whole skin, from a face on its widest side
-    // halfway along, which must face out.
-    let middle = rings.len() / 2 - 1;
-    let widest = (0..n)
-        .max_by(|&a, &b| rings[middle][a].z.total_cmp(&rings[middle][b].z))
-        .unwrap_or(0);
-    let flip = normal_of(corners(middle, widest)).z < 0.0;
+    // One winding for the whole skin: the one whose faces, taken
+    // together, point away from the car's long middle line.
+    let axis_height = m((SOLE + HEIGHT) / 2.0);
+    let mut outwards = 0.0;
     let mut faces = Vec::new();
     for r in 0..rings.len() - 1 {
         for i in 0..n {
             let c = corners(r, i);
-            let normal = normal_of(c);
-            let normal = if flip { -normal } else { normal };
-            for &k in &c {
-                normals[k] += normal;
-            }
+            let middle = c.iter().map(|&k| p(k)).sum::<DVec3>() / 4.0;
+            outwards += normal_of(c).dot(DVec3::new(0.0, middle.y - axis_height, middle.z));
             faces.push(c);
         }
     }
-    for ring in rings {
-        for p in ring {
-            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
-            body.uvs.push([0.0, 0.0]);
+    let flip = outwards < 0.0;
+    for &c in &faces {
+        let normal = if flip { -normal_of(c) } else { normal_of(c) };
+        for &k in &c {
+            normals[k] += normal;
         }
     }
-    for normal in normals {
-        let n = normal.normalize_or_zero();
-        body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
+    for (r, ring) in rings.iter().enumerate() {
+        for (i, p) in ring.iter().enumerate() {
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.uvs.push([0.0, 0.0]);
+            let normal = fixed(r, *p)
+                .unwrap_or(normals[r * n + i])
+                .normalize_or_zero();
+            body.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+        }
     }
     for c in faces {
         let c = c.map(|k| start + k as u32);
@@ -352,10 +286,63 @@ mod tests {
     }
 
     #[test]
+    fn its_wheels_stand_on_both_rails() {
+        // Each wheel's flange inside the rail's inner face, its tread over
+        // the rail's head, the same on both sides.
+        let car = regional_car(true);
+        let wheels = &car
+            .parts
+            .iter()
+            .find(|p| p.name == "CarWheels")
+            .unwrap()
+            .body;
+        let axles: Vec<f64> = [-BOGIE_CENTRES, BOGIE_CENTRES]
+            .iter()
+            .flat_map(|b| [b - WHEELBASE, b + WHEELBASE])
+            .collect();
+        let (mut flange, mut tread) = (Vec::new(), Vec::new());
+        for p in &wheels.positions {
+            let [x, y, z] = p.map(|v| f64::from(v) * 0.35);
+            let axle = axles
+                .iter()
+                .copied()
+                .min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs()))
+                .unwrap();
+            let r = ((x - axle).powi(2) + (y - WHEEL).powi(2)).sqrt();
+            if (r - (WHEEL + 0.03)).abs() < 0.005 {
+                flange.push(z.abs());
+            } else if (r - WHEEL).abs() < 0.012 && z.abs() > 0.5 {
+                tread.push(z.abs());
+            }
+        }
+        assert!(!flange.is_empty() && !tread.is_empty());
+        let widest = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max);
+        let narrowest = |v: &[f64]| v.iter().copied().fold(f64::MAX, f64::min);
+        let (gauge, head) = (
+            crate::rail::GAUGE / 2.0,
+            crate::rail::GAUGE / 2.0 + super::super::HEAD / 2.0,
+        );
+        assert!(widest(&flange) < gauge, "flange out to {}", widest(&flange));
+        assert!(
+            narrowest(&tread) < head && widest(&tread) > head,
+            "tread {} to {}",
+            narrowest(&tread),
+            widest(&tread)
+        );
+        let (lo, hi) = wheels
+            .positions
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                (lo.min(p[2]), hi.max(p[2]))
+            });
+        assert!((lo + hi).abs() < 1e-3, "{lo} {hi}");
+    }
+
+    #[test]
     fn a_cars_body_is_closed_and_faces_out() {
         let car = regional_car(true);
-        let body = &car.parts[0].body;
-        let v = volume(body) * 0.35f64.powi(3);
+        let shell = |name| volume(&car.parts.iter().find(|p| p.name == name).unwrap().body);
+        let v = (shell("CarBodies") + shell("CarCabs")) * 0.35f64.powi(3);
         eprintln!("volume {v}");
         // About its length by its width by its height, less its rounding.
         assert!(
