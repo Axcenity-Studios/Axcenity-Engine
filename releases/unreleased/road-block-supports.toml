@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "terrain"
 title = "Roads drawn off blocks get supports that stand on what's under them"
-details = "A road drawn with Automatic height off the top of a block carries straight on at its height instead of dipping to the ground first, and the bridge that holds it up starts at the block's edge, its piers standing on any lower block under them or on the ground."
+details = "A road drawn with Automatic height off the top of a block carries straight on at its height instead of dipping to the ground first, and the bridge that holds it up starts at the block's edge, its piers standing on any lower block under them or on the ground. A bridge's piers also keep off any road under it, moved along or left out for a longer span."
 features = ["terrain.studio", "editor.building-tools"]
 fixes = []
 introduces_issues = []

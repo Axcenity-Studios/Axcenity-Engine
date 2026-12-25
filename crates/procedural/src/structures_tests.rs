@@ -144,6 +144,7 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
+        &structures::roads_below(world, path, &line),
         &mut copied,
     )
     .unwrap();
@@ -170,6 +171,7 @@ fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
         &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
+        &structures::roads_below(world, path, &line),
         &mut copied,
     )
     .unwrap();
@@ -2029,5 +2031,109 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
         pieces
             .iter()
             .all(|p| !p.name.starts_with("Deck") && !p.name.starts_with("Approach"))
+    );
+}
+
+/// A road along Z at `x`, `y` high, of the [`road`] kind.
+fn road_along_z(world: &mut World, x: f32, y: f32) -> InstanceId {
+    let path = road(world, &[(0.0, y, "Ground"), (0.0, y, "Ground")]);
+    let spline = world.get(path).unwrap().parent().unwrap();
+    for (point, z) in world
+        .get(spline)
+        .unwrap()
+        .children()
+        .to_vec()
+        .into_iter()
+        .zip([-110.0, 110.0])
+    {
+        if world.get(point).unwrap().class() == ClassName::SplinePoint {
+            set(
+                world,
+                point,
+                "Position",
+                Value::Vector3(Vector3::new(x, y, z)),
+            );
+        }
+    }
+    path
+}
+
+#[test]
+fn a_bridges_piers_keep_off_a_road_under_it() {
+    // The bridge over the valley alone: where its first pier stands.
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    // Where each pier stands along X (its feet, under the ground, more
+    // than 10 from the next pier's).
+    let feet = |pieces: &[Piece]| -> Vec<f64> {
+        let mut xs: Vec<f64> = points(named(pieces, "BridgePiers"))
+            .filter(|p| p.y < f64::from(valley(p.x as f32)) - 0.5)
+            .map(|p| p.x)
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        let mut piers: Vec<Vec<f64>> = Vec::new();
+        for x in xs {
+            match piers.last_mut() {
+                Some(pier) if x - pier[pier.len() - 1] < 10.0 => pier.push(x),
+                _ => piers.push(vec![x]),
+            }
+        }
+        piers
+            .iter()
+            .map(|pier| (pier[0] + pier[pier.len() - 1]) / 2.0)
+            .collect()
+    };
+    let alone = feet(&structure(&world, path));
+    let under = alone[0];
+    assert!(alone.len() >= 2 && under < 0.0, "{alone:?}");
+    // A lane along the valley's floor right there.
+    let lower = road_along_z(&mut world, under as f32, 0.0);
+    set(&mut world, lower, "Width", Value::Number(8.0));
+    set(&mut world, lower, "Curbs", Value::Bool(false));
+    let shelf = |world: &World| {
+        f64::from(
+            PathSettings::of(world.get(lower).unwrap())
+                .unwrap()
+                .level_span(),
+        )
+    };
+    let below = {
+        let (line, _) = road_line_held(&world, path, SPACING).unwrap();
+        let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+        structures::roads_below(&world, path, &line)
+    };
+    assert_eq!(below.len(), 1, "{below:?}");
+    assert!(
+        below[0].keep > shelf(&world),
+        "past its shelf: {}",
+        below[0].keep
+    );
+    // Its pier moves off it, past its level shelf and a metre more: as
+    // many piers as before.
+    let pieces = structure(&world, path);
+    let clear = points(named(&pieces, "BridgePiers"))
+        .map(|p| (p.x - under).abs())
+        .fold(f64::MAX, f64::min);
+    assert!(
+        clear >= below[0].keep - 0.01,
+        "{clear} from the road under it"
+    );
+    let moved = feet(&pieces);
+    assert_eq!(moved.len(), alone.len(), "{moved:?} {alone:?}");
+    // A road too wide to step round within the span loses the pier
+    // there: a longer span over it, the other pier left as it was.
+    set(&mut world, lower, "Width", Value::Number(20.0));
+    set(&mut world, lower, "Curbs", Value::Bool(true));
+    let pieces = structure(&world, path);
+    let piers = named(&pieces, "BridgePiers");
+    assert!(
+        points(piers).all(|p| (p.x - under).abs() >= shelf(&world)),
+        "no pier on the wide road"
+    );
+    let left = feet(&pieces);
+    assert!(
+        left.len() < alone.len() && left.iter().all(|&x| x > 5.0),
+        "{left:?}"
     );
 }
