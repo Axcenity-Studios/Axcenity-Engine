@@ -294,6 +294,10 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        // Which StreetFixtures string their lines to each one, worked out
+        // the first time one needs it and again after a road stands its
+        // poles.
+        let mut strung: Option<street_kit::standing::StrungTo> = None;
         // Where the blocks a road may lie on are (`part_tops`).
         let mut blocks: Option<u64> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
@@ -333,7 +337,9 @@ impl Generators {
                     sketch::turned_inputs(world, id, &mut hasher)
                 }
                 None if class == ClassName::StreetFixture => {
-                    street_kit::standing::inputs(world, id, &mut hasher)
+                    let strung =
+                        strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
+                    street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -397,8 +403,12 @@ impl Generators {
                 forget(assets, &made.models);
             }
             let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
-            let (results, models, problem) = self.make(world, assets, id, class, entry);
+            let (results, models, problem) =
+                self.make(world, assets, id, class, entry, &mut strung);
             problems.extend(problem);
+            if class == ClassName::TerrainPath {
+                strung = None;
+            }
             let signature = if class == ClassName::TerrainPath {
                 poles(world)
             } else {
@@ -417,7 +427,8 @@ impl Generators {
     }
 
     /// Makes `id`'s pieces (a `class`), the plan it's in worked out as
-    /// `entry` when it's a floor plan item.
+    /// `entry` when it's a floor plan item, and which StreetFixtures string
+    /// their lines to which as `strung` (worked out here if it isn't yet).
     fn make(
         &mut self,
         world: &mut World,
@@ -425,6 +436,7 @@ impl Generators {
         id: InstanceId,
         class: ClassName,
         entry: Option<PlanEntry>,
+        strung: &mut Option<street_kit::standing::StrungTo>,
     ) -> Outcome {
         match class {
             ClassName::SplineMesh => {
@@ -442,7 +454,10 @@ impl Generators {
             ClassName::WorkZoneDevice => {
                 signals::work_zone::make_device(world, assets, id, &mut self.signals)
             }
-            ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
+            ClassName::StreetFixture => {
+                let strung = strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
+                street_kit::standing::make_fixture(world, assets, id, strung)
+            }
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -474,7 +489,7 @@ impl Generators {
         let entry = floor_plan::plan_of(world, id)
             .filter(|_| is_plan_item(class))
             .map(|plan| plan_entry(&mut plans, world, &grounds, plan));
-        let (results, models, problem) = self.make(world, assets, id, class, entry);
+        let (results, models, problem) = self.make(world, assets, id, class, entry, &mut None);
         self.made.insert(
             id,
             Made {
