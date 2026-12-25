@@ -215,6 +215,13 @@ fn escape_takes_back_an_extrude_being_made_and_a_cut_keeps_its_arrow() {
     assert_eq!(distance, Some(Value::Number(-1.0)));
     app.generate_frame();
     assert!(crate::viewport::pull::far_cap(&app.world, cut).is_some());
+    // The panel names it a Cut and offers Through all.
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Through all") && shows(&texts, "Cancel"),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t.ends_with("Cut")), "{texts:?}");
     assert!(app.confirm_shaping());
     assert_eq!(app.history.undo_label(), Some("Cut Sketch"));
 }

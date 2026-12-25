@@ -969,6 +969,12 @@ impl EditorApp {
         let sketch_name = sketch
             .and_then(|s| self.world.get(s))
             .map_or(String::new(), |s| s.name().to_owned());
+        // The feature being shaped is a Cut (an Extrude that cuts).
+        let shaping_cut = self
+            .selected
+            .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id))
+            .and_then(|id| self.world.get(id))
+            .is_some_and(|f| f.class() == ClassName::Extrude && sketches::is_cut(f));
         let world = &self.world;
         let input = &mut self.viewport.sketch;
         let mut ask = PanelAsk::default();
@@ -984,7 +990,7 @@ impl EditorApp {
                     .inner_margin(egui::Margin::same(8))
                     .show(ui, |ui| {
                         ui.set_max_width(PANEL_WIDTH);
-                        steps::header(ui, step, (has_shapes, &sketch_name), &mut ask);
+                        steps::header(ui, step, (has_shapes, &sketch_name, shaping_cut), &mut ask);
                         if placing {
                             if ui.button("Cancel").tip("Stop: no new sketch.").clicked() {
                                 cancel_placing = true;
