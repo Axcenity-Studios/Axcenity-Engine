@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Moss at the foot of taiga trees, no moss lawn in the swamp"
+details = "The Taiga Forest grows moss cushions and drifts round the foot of its trees, and its moss patches are a little lighter so they show in the shade. The Swamp no longer lays moss ground, which read as a flat green lawn on its banks."
+features = ["terrain.studio"]
+prs = []

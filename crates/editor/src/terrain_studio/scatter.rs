@@ -404,6 +404,22 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     seed: 109.0,
     ..MOSS_PATCHES
 };
+/// Moss gathered round the foot of the trunks, where the floor stays damp
+/// and shaded (the round 10 shots against Paul's target: moss lay only in
+/// even patches, none at the trunks).
+pub const TRUNK_MOSS: RulePreset = RulePreset {
+    name: "Trunk Moss",
+    models: "assets/plants/MossCushion.glb; assets/plants/MossDrift.glb",
+    spacing: 1.5,
+    density: 30.0,
+    gather: 3.0,
+    gather_rule: "Taiga Trees",
+    clumping: 0.3,
+    clump_size: 8.0,
+    scale: (0.8, 1.5),
+    seed: 211.0,
+    ..TAIGA_MOSS
+};
 /// A pine floor's deep, loose layer of fallen needles, over the needle
 /// ground texture: overlapping patches 1.4 m across, thinning out to
 /// their edges, nearly everywhere.
@@ -783,7 +799,7 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 12] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 13] = [
     TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
@@ -795,6 +811,7 @@ pub const TAIGA_FLOOR_SET: [RulePreset; 12] = [
     TAIGA_STICKS,
     TAIGA_BRANCHES,
     TAIGA_LOGS,
+    TRUNK_MOSS,
     NEEDLE_CARPET,
 ];
 
