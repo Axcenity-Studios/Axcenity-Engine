@@ -320,6 +320,11 @@ pub(crate) fn entry(stem: &str) -> Option<&'static Entry> {
     LIBRARY.iter().find(|entry| entry.stem == stem)
 }
 
+/// The material whose project file is `path`.
+pub(crate) fn of_file(path: &str) -> Option<&'static Entry> {
+    LIBRARY.iter().find(|entry| entry.material_file() == path)
+}
+
 /// The materials on `shelf`.
 pub(crate) fn on(shelf: Shelf) -> impl Iterator<Item = &'static Entry> {
     LIBRARY.iter().filter(move |entry| entry.shelf == shelf)
@@ -352,7 +357,8 @@ impl Entry {
         TILE_METRES / self.size_m
     }
 
-    fn built_in(&self) -> BuiltInMaterial {
+    /// Its maps and material file, as built in.
+    pub(crate) fn built_in(&self) -> BuiltInMaterial {
         let map = |kind: &str, bytes| (format!("{TEXTURE_FOLDER}/{}_{kind}.jpg", self.stem), bytes);
         BuiltInMaterial {
             material_file: self.material_file(),
@@ -365,7 +371,7 @@ impl Entry {
     }
 
     /// Its material file as written into a project.
-    fn file(&self) -> axcenity_assets::MaterialFile {
+    pub(crate) fn file(&self) -> axcenity_assets::MaterialFile {
         let mut file = self.built_in().file();
         file.tiling = Some([self.tiling(); 2]);
         file.opacity = (self.opacity < 1.0).then_some(self.opacity);

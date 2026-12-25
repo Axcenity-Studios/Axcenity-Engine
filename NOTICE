@@ -9,7 +9,7 @@ THIRD_PARTY_LICENSES.html), generated with cargo-about.
 
 Modified libraries
 ------------------
-vendor/rapier3d (Apache-2.0), vendor/egui-wgpu, vendor/wgpu-hal,
+vendor/rapier3d (Apache-2.0), vendor/egui, vendor/egui-wgpu, vendor/wgpu-hal,
 vendor/accesskit_macos (MIT OR Apache-2.0), vendor/tract-tflite (MIT OR
 Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
 with small changes. Each change is marked AXCENITY PATCH in the code and

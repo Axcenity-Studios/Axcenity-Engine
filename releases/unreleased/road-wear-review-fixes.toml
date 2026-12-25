@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Real loose stones on gravel, cleaner trench patch edges, deeper potholes"
+details = "Gravel spills and sand drifts now bring their biggest stones as real 3D stones lying on the road, and a gravel spill fades out unevenly instead of showing its rectangle. A trench patch's sawn edge no longer steps along its raised edge, its seam is softer, and a concrete fill shows the road's coarse grain. Potholes are shadowed under their broken lip over a lighter gravel floor. Skids round a bend are polished in their middles and dusty at their edges, with oil drips between them. A downspout's washout is less speckled and darkens the ground round it."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
