@@ -153,6 +153,11 @@ impl Surface {
     /// It walks the grid's cells along the segment, so a long ray costs
     /// only the cells it passes.
     pub fn ray(&self, from: Vec3, dir: Vec3, length: f32) -> Option<Hit> {
+        self.ray_faces(from, dir, length, false)
+    }
+
+    /// [`ray`](Self::ray), meeting faces from behind too when `backs`.
+    fn ray_faces(&self, from: Vec3, dir: Vec3, length: f32, backs: bool) -> Option<Hit> {
         let mut cell = cell_of(from);
         let step = |d: f32| if d > 0.0 { 1 } else { -1 };
         let steps = (step(dir.x), step(dir.y), step(dir.z));
@@ -201,7 +206,7 @@ impl Surface {
                     let t = self.tris[index as usize];
                     // Only faces met from the front: ivy creeping along a
                     // face never runs into its own face's back.
-                    if t.normal.dot(dir) >= -1e-4 {
+                    if !backs && t.normal.dot(dir) >= -1e-4 {
                         continue;
                     }
                     if let Some(distance) = ray_triangle(from, dir, t.a, t.b, t.c)
@@ -237,10 +242,14 @@ impl Surface {
         best
     }
 
-    /// Only the faces of `triangles` that look out into the open: a face
-    /// whose way out runs into another face within `reach` (a room's
-    /// inside, the sides of a narrow gap) is left out, so ivy grown on a
-    /// building stays on its outside.
+    /// Only the faces of `triangles` that look out into the open. A face
+    /// is left out when it's inside another part (its way out meets a face
+    /// from behind: the end of a wall buried in the wall it butts against),
+    /// when it faces another face closer than [`NEAR`] (the sides of a
+    /// narrow gap), or when every way out, straight and tilted four ways,
+    /// meets a face within `reach` (a closed room's inside). A wall facing
+    /// another building across a street keeps its face: the sky is open
+    /// above the street.
     pub fn open_faces(triangles: &[[Vec3; 3]], reach: f32) -> Vec<[Vec3; 3]> {
         let all = Surface::new(triangles);
         triangles
@@ -252,12 +261,28 @@ impl Surface {
                     return false;
                 }
                 let normal = cross.normalize();
-                let middle = (a + b + c) / 3.0;
-                all.ray(middle + normal * 0.02, normal, reach).is_none()
+                let from = (a + b + c) / 3.0 + normal * 0.02;
+                match all.ray_faces(from, normal, reach, true) {
+                    None => return true,
+                    Some(hit) if hit.normal.dot(normal) > 0.0 || hit.distance < NEAR => {
+                        return false;
+                    }
+                    Some(_) => {}
+                }
+                let side = normal.any_orthonormal_vector();
+                let other = normal.cross(side);
+                let tilted = [side, -side, other, -other].map(|t| (normal + t).normalize());
+                tilted
+                    .iter()
+                    .any(|&dir| all.ray_faces(from, dir, reach, true).is_none())
             })
             .collect()
     }
 }
+
+/// Faces closer than this, face to face, are a gap ivy doesn't grow into
+/// (in units, about 2.8 m).
+pub const NEAR: f32 = 8.0;
 
 /// The point of triangle `a b c` nearest `p` (Ericson, Real-Time Collision
 /// Detection, 5.1.5).

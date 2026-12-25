@@ -99,13 +99,17 @@ pub struct IvyRecipe {
     /// How grown it is, 0.05 (a few young stems) to 1 (an old plant over the
     /// whole wall).
     pub amount: f32,
-    /// How many plants start along the foot, about one every 1.6 units at
+    /// How many plants start along the foot, about one every 1.2 units at
     /// 1 (0.1 to 4).
     pub density: f32,
-    /// Its leaves' size, 1 for full-grown ivy's (about 6 cm across).
+    /// Its leaves' size, 1 for full-grown ivy's (about 7.5 cm across).
     pub leaf_size: f32,
     /// How far stems hang free past an edge, 0 (none) to 1 (about 1.5 m).
     pub hang: f32,
+    /// How thick the mat of leaves stands off the wall, in units: 0 lies
+    /// flat, 0.4 (14 cm) is an old plant's bulging cover, leaves heaped on
+    /// leaves with shade inside (0 to 1).
+    pub depth: f32,
 }
 
 impl Default for IvyRecipe {
@@ -118,6 +122,7 @@ impl Default for IvyRecipe {
             density: 1.0,
             leaf_size: 1.0,
             hang: 0.5,
+            depth: 0.08,
         }
     }
 }
@@ -159,45 +164,71 @@ impl IvyMesh {
     }
 }
 
-/// A grown plant's copies.
+/// How big a box each piece of a plant fills, in units (3.5 m): a piece
+/// is drawn, culled and simplified with distance on its own.
+pub const PIECE_SIZE: f32 = 10.0;
+
+/// One piece of a grown plant: its full copy, then the two simpler ones,
+/// each as (stems, leaves).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IvyPiece {
+    pub levels: Vec<(IvyMesh, IvyMesh)>,
+}
+
+/// A grown plant, in pieces.
 pub struct Ivy {
     pub look: IvyLook,
-    /// The full copy, then the two simpler ones: (stems, leaves).
-    pub levels: Vec<(IvyMesh, IvyMesh)>,
+    pub pieces: Vec<IvyPiece>,
     /// How many leaves the full copy has.
     pub leaves: usize,
     /// How many stems.
     pub stems: usize,
 }
 
-/// Grows `recipe` over `surface`.
+/// Grows `recipe` over `surface`, cut into pieces [`PIECE_SIZE`] across.
 pub fn generate(recipe: &IvyRecipe, surface: &Surface) -> Ivy {
+    generate_in_pieces(recipe, surface, PIECE_SIZE)
+}
+
+/// [`generate`] with pieces `size` units across (`f32::INFINITY` for one).
+pub fn generate_in_pieces(recipe: &IvyRecipe, surface: &Surface, size: f32) -> Ivy {
     let plant = grow::grow(recipe, surface);
-    let leaves = mesh::place_leaves(&plant, recipe).len();
-    let levels = mesh::levels(&plant, recipe)
-        .into_iter()
-        .map(|level| (level.stems, level.leaves))
+    let leaves = mesh::place_leaves(&plant, recipe);
+    let parts = if size.is_finite() && !surface.is_empty() {
+        mesh::split(&plant, &leaves, surface.bounds().0, size)
+    } else {
+        vec![mesh::whole(&plant, &leaves)]
+    };
+    let pieces = parts
+        .iter()
+        .map(|part| IvyPiece {
+            levels: mesh::levels(&plant, &leaves, part)
+                .into_iter()
+                .map(|level| (level.stems, level.leaves))
+                .collect(),
+        })
+        .filter(|piece| !piece.is_empty())
         .collect();
     Ivy {
         look: recipe.look,
-        levels,
-        leaves,
+        pieces,
+        leaves: leaves.len(),
         stems: plant.stems.len(),
     }
 }
 
-impl Ivy {
-    /// Whether nothing grew (no steep face at the foot to start from).
+impl IvyPiece {
+    /// Whether it has nothing to draw.
     pub fn is_empty(&self) -> bool {
         self.levels
             .first()
             .is_none_or(|(stems, leaves)| stems.indices.is_empty() && leaves.indices.is_empty())
     }
 
-    /// The full copy's triangles.
-    pub fn triangles(&self) -> usize {
+    /// The triangles of copy `level`.
+    pub fn triangles(&self, level: usize) -> usize {
         self.levels
-            .first()
+            .get(level)
             .map_or(0, |(stems, leaves)| stems.triangles() + leaves.triangles())
     }
 
@@ -213,11 +244,11 @@ impl Ivy {
         Some(points.fold((first, first), |(low, high), p| (low.min(p), high.max(p))))
     }
 
-    /// The model's objects (`Ivy`, `Ivy_LOD1`, `Ivy_LOD2`), each with its
-    /// stems and leaves, moved by `offset` (to centre them).
-    pub fn objects(&self, offset: Vec3) -> Vec<(String, Vec<Primitive>)> {
-        let stems = stem_material(self.look);
-        let leaves = leaf_material(self.look);
+    /// The piece's model objects (`Ivy`, `Ivy_LOD1`, `Ivy_LOD2`), each
+    /// with its stems and leaves, moved by `offset` (to centre them).
+    pub fn objects(&self, look: IvyLook, offset: Vec3) -> Vec<(String, Vec<Primitive>)> {
+        let stems = stem_material(look);
+        let leaves = leaf_material(look);
         let primitive = |mesh: &IvyMesh, material: &ModelMaterial| {
             Primitive::new(
                 mesh.positions
@@ -248,6 +279,26 @@ impl Ivy {
                 (name, primitives)
             })
             .collect()
+    }
+}
+
+impl Ivy {
+    /// Whether nothing grew (no steep face at the foot to start from).
+    pub fn is_empty(&self) -> bool {
+        self.pieces.is_empty()
+    }
+
+    /// The triangles of copy `level`, all pieces together.
+    pub fn triangles(&self, level: usize) -> usize {
+        self.pieces.iter().map(|piece| piece.triangles(level)).sum()
+    }
+
+    /// The box round the whole plant, in units.
+    pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        self.pieces
+            .iter()
+            .filter_map(IvyPiece::bounds)
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
     }
 }
 

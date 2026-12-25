@@ -39,29 +39,93 @@ pub struct Level {
     pub leaves: IvyMesh,
 }
 
-/// The full copy and two simpler ones.
-pub fn levels(plant: &Plant, recipe: &IvyRecipe) -> Vec<Level> {
-    let leaves = place_leaves(plant, recipe);
+/// What one piece of the plant holds: stretches of stems, as (stem, first
+/// node, last node), and leaves by index.
+#[derive(Clone, Debug, Default)]
+pub struct Part {
+    pub stretches: Vec<(usize, usize, usize)>,
+    pub leaves: Vec<usize>,
+}
+
+/// The whole plant as one part.
+pub fn whole(plant: &Plant, leaves: &[Leaf]) -> Part {
+    Part {
+        stretches: plant
+            .stems
+            .iter()
+            .enumerate()
+            .filter(|(_, stem)| !stem.nodes.is_empty())
+            .map(|(s, stem)| (s, 0, stem.nodes.len() - 1))
+            .collect(),
+        leaves: (0..leaves.len()).collect(),
+    }
+}
+
+/// The plant cut into boxes `size` units across (counted from `origin`),
+/// each drawn and simplified on its own, so a wall's far end is drawn with
+/// its simpler copies while its near end is drawn whole. A stem crossing
+/// from one box to the next is cut there, each stretch keeping the node
+/// where it was cut so the tubes meet; a leaf goes with the node it grows
+/// from. Boxes in order of their place, so the same plant cuts the same.
+pub fn split(plant: &Plant, leaves: &[Leaf], origin: Vec3, size: f32) -> Vec<Part> {
+    let key = |p: Vec3| {
+        let c = ((p - origin) / size).floor();
+        (c.x as i32, c.y as i32, c.z as i32)
+    };
+    let mut parts: std::collections::BTreeMap<(i32, i32, i32), Part> = Default::default();
+    for (s, stem) in plant.stems.iter().enumerate() {
+        let n = stem.nodes.len();
+        if n == 0 {
+            continue;
+        }
+        let mut first = 0;
+        let mut here = key(stem.nodes[0].position);
+        for i in 1..=n {
+            let next = (i < n).then(|| key(stem.nodes[i].position));
+            if next != Some(here) {
+                // The stretch runs on to the next box's first node.
+                let last = i.min(n - 1);
+                parts
+                    .entry(here)
+                    .or_default()
+                    .stretches
+                    .push((s, first, last));
+                if let Some(next) = next {
+                    first = i;
+                    here = next;
+                }
+            }
+        }
+    }
+    for (index, leaf) in leaves.iter().enumerate() {
+        parts.entry(key(leaf.node)).or_default().leaves.push(index);
+    }
+    parts.into_values().collect()
+}
+
+/// `part`'s full copy and two simpler ones.
+pub fn levels(plant: &Plant, leaves: &[Leaf], part: &Part) -> Vec<Level> {
     (0..3)
         .map(|level| {
             let mut stems = IvyMesh::default();
-            for s in 0..plant.stems.len() {
-                tube(&mut stems, plant, s, stem_detail(level));
+            for &(s, first, last) in &part.stretches {
+                tube(&mut stems, plant, s, first, last, stem_detail(level));
             }
             if level == 0 {
-                for leaf in &leaves {
-                    stalk(&mut stems, leaf);
+                for &index in &part.leaves {
+                    stalk(&mut stems, &leaves[index]);
                 }
             }
             let mut cards = IvyMesh::default();
-            for leaf in &leaves {
-                // Every other leaf, then every fourth, each bigger, so the
+            for &index in &part.leaves {
+                let leaf = &leaves[index];
+                // A third of the leaves, then an eighth, each bigger, so the
                 // cover holds from far off.
-                let keep = 1usize << level;
+                let keep = [1usize, 3, 8][level];
                 if !(leaf.hash as usize).is_multiple_of(keep) {
                     continue;
                 }
-                let grow = [1.0, 1.38, 1.9][level];
+                let grow = [1.0, 1.6, 2.5][level];
                 card(&mut cards, leaf, grow, level == 0);
             }
             Level {
@@ -108,6 +172,7 @@ pub fn place_leaves(plant: &Plant, recipe: &IvyRecipe) -> Vec<Leaf> {
         IvyLook::DeadIvy => 0.22,
     };
     let scale = recipe.leaf_size.clamp(0.3, 3.0);
+    let depth = recipe.depth.clamp(0.0, 1.0);
     let mut leaves = Vec::new();
     for (s, stem) in plant.stems.iter().enumerate() {
         let n = stem.nodes.len();
@@ -137,25 +202,48 @@ pub fn place_leaves(plant: &Plant, recipe: &IvyRecipe) -> Vec<Leaf> {
             let side_sign = if i % 2 == 0 { 1.0 } else { -1.0 };
             let side = node.normal.cross(node.direction).normalize_or_zero() * side_sign;
             let stalk = size * rng.range(0.45, 1.0);
-            let lift = if node.attached { 0.75 } else { 0.3 };
+            let lift = if !node.attached {
+                0.3
+            } else if node.normal.y > 0.5 {
+                0.25
+            } else {
+                0.75
+            };
             let jitter = Vec3::new(
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
             );
+            // An old plant's cover stands off the wall in a bulging mat:
+            // leaves heaped on leaves, in swells a metre or so across.
+            let heap = depth * (0.35 + 0.65 * swell(recipe.seed, node.position)) * rng.unit();
+            // On a wall's top the mat lies low rather than standing up.
+            let heap = if node.normal.y > 0.5 {
+                heap * 0.25
+            } else {
+                heap
+            };
             let attach = node.position
                 + side * stalk * 0.5
-                + node.normal * (stalk * lift + radius(carried) * plant.thickness)
+                + node.normal * (stalk * lift + radius(carried) * plant.thickness + heap)
                 + node.direction * stalk * 0.15;
-            // The blade's tip hangs down and out to the side on its stalk, as
-            // ivy's do, along the wall and a little away from it (never into
-            // it); the blade faces out from the wall, a little up to the sky.
-            let want = -Vec3::Y * 0.65 + side * 0.75 + node.direction * 0.2 + jitter * 0.35;
+            // The blade hangs tip down from its stalk, a little to the side,
+            // tilted out from the wall at its tip (never into it): row on
+            // row they overlap like roof shingles. It faces out from the
+            // wall and a little up to the sky.
+            // On a sill or a wall's top there's no down along the face: the
+            // blade lies out over it, to the side, nearly flat.
+            let on_top = node.normal.y > 0.5;
+            let want = if on_top {
+                side + node.direction * 0.3 + jitter * 0.25
+            } else {
+                -Vec3::Y + side * 0.35 + node.direction * 0.1 + jitter * 0.18
+            };
             let along = (want - node.normal * want.dot(node.normal))
                 .try_normalize()
                 .unwrap_or_else(|| side.try_normalize().unwrap_or(Vec3::X));
-            let tip = (along + node.normal * 0.25).normalize();
-            let facing = node.normal + Vec3::Y * 0.35 + jitter * 0.28;
+            let tip = (along + node.normal * if on_top { 0.12 } else { 0.4 }).normalize();
+            let facing = node.normal + Vec3::Y * 0.3 + jitter * 0.12;
             let facing = (facing - tip * facing.dot(tip))
                 .try_normalize()
                 .unwrap_or(node.normal);
@@ -171,6 +259,26 @@ pub fn place_leaves(plant: &Plant, recipe: &IvyRecipe) -> Vec<Leaf> {
         }
     }
     leaves
+}
+
+/// A smooth bump field over the wall, 0 to 1, in swells about 1.5 units
+/// across (value noise on a lattice, the same for the same seed).
+fn swell(seed: u32, p: Vec3) -> f32 {
+    let q = p / 1.5;
+    let base = q.floor();
+    let f = q - base;
+    let f = f * f * (Vec3::splat(3.0) - f * 2.0);
+    let corner = |dx: i32, dy: i32, dz: i32| {
+        let (x, y, z) = (base.x as i32 + dx, base.y as i32 + dy, base.z as i32 + dz);
+        let key = (x as u32 as u64) << 42 ^ (y as u32 as u64) << 21 ^ z as u32 as u64;
+        Rng::new(u64::from(seed) ^ 0x5e11, key).unit()
+    };
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let x00 = lerp(corner(0, 0, 0), corner(1, 0, 0), f.x);
+    let x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), f.x);
+    let x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), f.x);
+    let x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), f.x);
+    lerp(lerp(x00, x10, f.y), lerp(x01, x11, f.y), f.z)
 }
 
 /// Adds `leaf`'s card, `grow` times as big; folded along its midrib (and
@@ -232,11 +340,18 @@ fn stalk(mesh: &mut IvyMesh, leaf: &Leaf) {
     mesh.indices.extend_from_slice(&[base, base + 1, base + 2]);
 }
 
-/// Adds stem `s`'s tube at `detail`.
-fn tube(mesh: &mut IvyMesh, plant: &Plant, s: usize, detail: (usize, usize, usize, f32)) {
+/// Adds the tube of stem `s` from node `first` to `last` at `detail`.
+fn tube(
+    mesh: &mut IvyMesh,
+    plant: &Plant,
+    s: usize,
+    first: usize,
+    last: usize,
+    detail: (usize, usize, usize, f32),
+) {
     let stem = &plant.stems[s];
     let (thick_sides, thin_sides, every, thinnest) = detail;
-    if stem.nodes.len() < 2 {
+    if last <= first || last >= stem.nodes.len() {
         return;
     }
     let widest = radius(stem.carried.first().copied().unwrap_or(1)) * plant.thickness;
@@ -250,11 +365,12 @@ fn tube(mesh: &mut IvyMesh, plant: &Plant, s: usize, detail: (usize, usize, usiz
     };
     // A thin shoot bends little between nodes: fewer rings will do.
     let every = if widest < 0.008 { every.max(4) } else { every };
-    // The nodes kept, always with the last.
-    let mut kept: Vec<usize> = (0..stem.nodes.len()).step_by(every).collect();
-    if kept.last() != Some(&(stem.nodes.len() - 1)) {
-        kept.push(stem.nodes.len() - 1);
-    }
+    // The nodes kept (on the same nodes whichever stretch they're in, so
+    // cut stretches meet), always with the first and the last.
+    let mut kept: Vec<usize> = std::iter::once(first)
+        .chain((first + 1..last).filter(|i| i % every == 0))
+        .collect();
+    kept.push(last);
     let points: Vec<(Vec3, f32, Vec3)> = kept
         .iter()
         .map(|&i| {

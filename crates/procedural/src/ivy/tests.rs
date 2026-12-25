@@ -139,7 +139,7 @@ fn the_same_recipe_grows_the_same_ivy_and_another_seed_another() {
     let surface = wall();
     let a = generate(&IvyRecipe::default(), &surface);
     let b = generate(&IvyRecipe::default(), &surface);
-    assert_eq!(a.levels, b.levels);
+    assert_eq!(a.pieces, b.pieces);
     let c = generate(
         &IvyRecipe {
             seed: 2,
@@ -147,19 +147,15 @@ fn the_same_recipe_grows_the_same_ivy_and_another_seed_another() {
         },
         &surface,
     );
-    assert_ne!(a.levels[0], c.levels[0]);
+    assert_ne!(a.pieces, c.pieces);
 }
 
 #[test]
 fn simpler_copies_have_fewer_triangles() {
     let ivy = generate(&IvyRecipe::default(), &wall());
-    let counts: Vec<usize> = ivy
-        .levels
-        .iter()
-        .map(|(stems, leaves)| stems.triangles() + leaves.triangles())
-        .collect();
-    assert_eq!(counts.len(), 3);
-    assert!(counts[1] * 2 < counts[0] + counts[0] / 4, "{counts:?}");
+    let counts: Vec<usize> = (0..3).map(|level| ivy.triangles(level)).collect();
+    assert!(ivy.pieces.iter().all(|piece| piece.levels.len() == 3));
+    assert!(counts[1] * 3 < counts[0], "{counts:?}");
     assert!(counts[2] * 2 < counts[1], "{counts:?}");
     // A grown wall's ivy stays drawable.
     assert!(counts[0] < 400_000, "{counts:?}");
@@ -194,8 +190,11 @@ fn more_grown_ivy_has_more_leaves() {
 fn leaves_are_on_the_outside_of_the_wall() {
     let surface = wall();
     let ivy = generate(&IvyRecipe::default(), &surface);
-    let (_, leaves) = &ivy.levels[0];
-    for p in &leaves.positions {
+    for p in ivy
+        .pieces
+        .iter()
+        .flat_map(|piece| &piece.levels[0].1.positions)
+    {
         let p = Vec3::from(*p);
         // Inside the wall's box means a leaf through the wall.
         let inside = p.x.abs() < 5.9 && p.y > 0.1 && p.y < 7.9 && p.z.abs() < 0.29;
@@ -229,7 +228,7 @@ fn a_recipe_round_trips_through_json() {
 #[test]
 fn the_model_has_three_copies_with_stems_and_leaves() {
     let ivy = generate(&IvyRecipe::default(), &wall());
-    let objects = ivy.objects(Vec3::ZERO);
+    let objects = ivy.pieces[0].objects(ivy.look, Vec3::ZERO);
     let names: Vec<&str> = objects.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["Ivy", "Ivy_LOD1", "Ivy_LOD2"]);
     let materials: Vec<&str> = objects[0]
@@ -281,13 +280,46 @@ fn a_grown_wall_has_the_numbers_of_real_ivy() {
     let ivy = generate(&IvyRecipe::default(), &wall());
     let plant = grow::grow(&IvyRecipe::default(), &wall());
     eprintln!(
-        "stems {} nodes {} leaves {} triangles {:?}",
+        "stems {} nodes {} leaves {} pieces {} triangles {:?}",
         plant.stems.len(),
         plant.nodes(),
         ivy.leaves,
-        ivy.levels
-            .iter()
-            .map(|(s, l)| (s.triangles(), l.triangles()))
-            .collect::<Vec<_>>()
+        ivy.pieces.len(),
+        (0..3).map(|level| ivy.triangles(level)).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn pieces_hold_the_whole_plant_and_stems_meet_where_they_are_cut() {
+    let recipe = IvyRecipe::default();
+    let whole = generate_in_pieces(&recipe, &wall(), f32::INFINITY);
+    let cut = generate_in_pieces(&recipe, &wall(), 3.0);
+    assert_eq!(whole.pieces.len(), 1);
+    assert!(cut.pieces.len() >= 6, "{} pieces", cut.pieces.len());
+    // Every leaf is in exactly one piece.
+    let leaves =
+        |ivy: &Ivy| -> usize { ivy.pieces.iter().map(|p| p.levels[0].1.triangles()).sum() };
+    assert_eq!(leaves(&whole), leaves(&cut));
+    // Each piece keeps to its box (stems reach one node past it).
+    for piece in &cut.pieces {
+        let (low, high) = piece.bounds().unwrap();
+        assert!((high - low).max_element() < 3.0 + 2.0, "{low} {high}");
+    }
+}
+
+#[test]
+fn a_wall_end_buried_in_the_wall_it_butts_against_is_not_grown_on() {
+    // Two walls meeting at a corner, the first one's end inside the second.
+    let mut triangles = box_triangles(Vec3::new(-6.0, 0.0, -0.3), Vec3::new(6.0, 8.0, 0.3));
+    triangles.extend(box_triangles(
+        Vec3::new(5.7, 0.0, -0.3),
+        Vec3::new(6.3, 8.0, 10.0),
+    ));
+    let open = Surface::open_faces(&triangles, 40.0);
+    let buried = |t: &[Vec3; 3]| t.iter().all(|p| (p.x - 6.0).abs() < 1e-4);
+    assert!(triangles.iter().any(buried));
+    assert!(!open.iter().any(buried), "the buried end was kept");
+    // Both walls' front faces (the long one's and the other's end) are kept.
+    let front = |t: &[Vec3; 3]| t.iter().all(|p| (p.z + 0.3).abs() < 1e-4);
+    assert_eq!(open.iter().filter(|t| front(t)).count(), 4);
 }

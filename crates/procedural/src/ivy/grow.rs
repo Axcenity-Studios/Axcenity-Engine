@@ -19,6 +19,11 @@ pub const LIFT: f32 = 0.006;
 /// The most nodes one plant may have, so a huge surface stays a size the
 /// renderer can draw.
 const MAX_NODES: usize = 60_000;
+
+/// How many nodes each square unit of upright face may hold, so a whole
+/// house is covered as densely as one wall, up to [`MOST_NODES`].
+const NODES_PER_AREA: f32 = 160.0;
+const MOST_NODES: usize = 400_000;
 /// How close other stems may come before a stem turns away from them.
 const PERSONAL_SPACE: f32 = 0.32;
 /// The grid cell the stems' nodes are kept in, for keeping them apart.
@@ -81,6 +86,10 @@ struct Tip {
     hanging: f32,
     /// How strongly it is drawn upwards (side shoots barely are).
     climb: f32,
+    /// Which way, and how hard, it leans sideways as it climbs: it drifts
+    /// slowly, so stems wander across the wall and cross rather than climb
+    /// in even columns.
+    sway: f32,
     rng: Rng,
 }
 
@@ -225,6 +234,8 @@ struct Habit {
     wander: f32,
     /// How likely each step is to start a branch, by depth.
     branching: [f32; 5],
+    /// How hard a stem's slow sideways lean pulls it.
+    drift: f32,
     /// How likely each step is to put out a short leafy side shoot, which
     /// grows across and down a few steps to fill the gaps between stems.
     shoots: f32,
@@ -233,15 +244,17 @@ struct Habit {
 fn habit(look: IvyLook) -> Habit {
     match look {
         IvyLook::EnglishIvy => Habit {
-            climb: 0.55,
-            wander: 0.55,
+            climb: 0.42,
+            wander: 0.6,
+            drift: 0.7,
             branching: [0.12, 0.1, 0.08, 0.05, 0.0],
             shoots: 0.3,
         },
         // Dead ivy grew the same way; it only lost its leaves.
         IvyLook::DeadIvy => Habit {
-            climb: 0.55,
-            wander: 0.55,
+            climb: 0.42,
+            wander: 0.6,
+            drift: 0.7,
             branching: [0.1, 0.08, 0.06, 0.04, 0.0],
             shoots: 0.12,
         },
@@ -317,6 +330,7 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
                 budget,
                 hanging: 0.0,
                 climb: habit.climb,
+                sway: lean + spread,
                 rng: Rng::new(rng.next(), k as u64),
             });
         }
@@ -325,10 +339,16 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
     let mut total = 0;
     // Each round every stem still growing takes one step, so stems race
     // fairly and keep each other apart; branches join the next round.
-    while !tips.is_empty() && total < MAX_NODES {
+    let steep: f32 = surface
+        .triangles()
+        .filter(|(_, n)| n.y.abs() < 0.6)
+        .map(|(t, _)| 0.5 * (t[1] - t[0]).cross(t[2] - t[0]).length())
+        .sum();
+    let budget = ((steep * NODES_PER_AREA) as usize).clamp(MAX_NODES, MOST_NODES);
+    while !tips.is_empty() && total < budget {
         let mut next = Vec::new();
         for mut tip in std::mem::take(&mut tips) {
-            if total >= MAX_NODES {
+            if total >= budget {
                 break;
             }
             let stem = tip.stem;
@@ -378,6 +398,7 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
                         budget,
                         hanging: 0.0,
                         climb: habit.climb,
+                        sway: tip.sway + tip.rng.range(-0.6, 0.6),
                         rng: Rng::new(child_seed, stem as u64),
                     });
                 }
@@ -407,6 +428,7 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
                     budget,
                     hanging: 0.0,
                     climb: 0.05,
+                    sway: 0.0,
                     rng: Rng::new(shoot_seed, stem as u64 ^ 0x5300),
                 });
             }
@@ -418,7 +440,7 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
     }
     // How thick each stretch is follows from what grows beyond it.
     carry(&mut plant);
-    (plant, total >= MAX_NODES)
+    (plant, total >= budget)
 }
 
 /// Moves `tip` one step on; false when it stops growing.
@@ -431,8 +453,14 @@ fn step(
     ground: f32,
 ) -> bool {
     let wander = random_unit(&mut tip.rng) * habit.wander;
+    tip.sway = (tip.sway + tip.rng.range(-0.12, 0.12)).clamp(-0.9, 0.9);
     if tip.attached {
-        let mut want = tip.direction + Vec3::Y * tip.climb + wander + push * 0.9;
+        let across = tip.normal.cross(Vec3::Y).normalize_or_zero();
+        let mut want = tip.direction
+            + Vec3::Y * tip.climb
+            + across * (tip.sway * habit.drift)
+            + wander
+            + push * 0.6;
         // Stems on a ceiling or a sill have no up to climb: they wander.
         want = along_surface(want, tip.normal).unwrap_or(tip.direction);
         let candidate = tip.position + want * STEP;

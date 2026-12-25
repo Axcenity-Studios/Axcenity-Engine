@@ -107,10 +107,12 @@ impl IvyStyle {
                 density: 1.0,
                 leaf_size: 0.85,
                 hang: 0.2,
+                depth: 0.03,
                 ..base
             },
             IvyStyle::Grown => IvyRecipe {
                 amount: 0.65,
+                depth: 0.12,
                 ..base
             },
             IvyStyle::Overgrown => IvyRecipe {
@@ -118,6 +120,7 @@ impl IvyStyle {
                 density: 1.6,
                 leaf_size: 1.1,
                 hang: 0.9,
+                depth: 0.4,
                 ..base
             },
             IvyStyle::Dead => IvyRecipe {
@@ -125,6 +128,7 @@ impl IvyStyle {
                 amount: 0.8,
                 density: 1.2,
                 hang: 0.6,
+                depth: 0.08,
                 ..base
             },
         }
@@ -211,21 +215,31 @@ pub(crate) fn world_triangles(
     triangles
 }
 
-/// What growing gave: the files and where the part goes.
-pub(crate) struct Grown {
+/// One piece of a grown plant: its model and where its part goes.
+pub(crate) struct GrownPiece {
     pub mesh_id: String,
     /// The part's middle and size, in the world.
     pub position: Vec3,
     pub size: Vec3,
+}
+
+/// What growing gave: the plant's name, its pieces, and its numbers.
+pub(crate) struct Grown {
+    pub name: String,
+    pub pieces: Vec<GrownPiece>,
     pub leaves: usize,
     pub triangles: usize,
 }
 
-/// The first free `Ivy<N>` name in the project's ivy folder.
+/// The first free `Ivy<N>` name in the project's ivy folder (its recipe
+/// `Ivy<N>.axivy`, its pieces `Ivy<N>_1.glb`, `Ivy<N>_2.glb`…).
 fn next_stem(folder: &Path) -> (String, u32) {
     (1..)
         .map(|n| (format!("Ivy{n}"), n))
-        .find(|(stem, _)| !folder.join(format!("{stem}.glb")).exists())
+        .find(|(stem, _)| {
+            !folder.join(format!("{stem}.{IVY_EXTENSION}")).exists()
+                && !folder.join(format!("{stem}_1.glb")).exists()
+        })
         .expect("some number is free")
 }
 
@@ -254,10 +268,9 @@ pub(crate) fn grow_into_project(
     let (stem, number) = next_stem(&folder);
     let recipe = style.recipe(number);
     let grown = ivy::generate(&recipe, &surface);
-    let Some((min, max)) = grown.bounds().filter(|_| !grown.is_empty()) else {
+    if grown.is_empty() {
         return Ok(None);
-    };
-    let middle = (min + max) / 2.0;
+    }
     for (name, bytes) in TEXTURES {
         let file = folder.join("textures").join(name);
         if !file.exists() {
@@ -274,19 +287,34 @@ pub(crate) fn grow_into_project(
             ..MaterialMaps::default()
         },
     )];
-    let glb = axcenity_mesh_edit::write_objects_glb(&grown.objects(-middle), &maps);
-    std::fs::write(folder.join(format!("{stem}.glb")), glb).map_err(|e| e.to_string())?;
+    // Each piece is a model of its own, centred on itself, so it's drawn,
+    // culled and simplified with distance on its own.
+    let mut pieces = Vec::new();
+    for (k, piece) in grown.pieces.iter().enumerate() {
+        let Some((min, max)) = piece.bounds() else {
+            continue;
+        };
+        let middle = (min + max) / 2.0;
+        let file = format!("{stem}_{}.glb", k + 1);
+        let glb =
+            axcenity_mesh_edit::write_objects_glb(&piece.objects(recipe.look, -middle), &maps);
+        std::fs::write(folder.join(&file), glb).map_err(|e| e.to_string())?;
+        pieces.push(GrownPiece {
+            mesh_id: format!("{IVY_FOLDER}/{file}"),
+            position: origin + middle,
+            size: (max - min).max(Vec3::splat(0.05)),
+        });
+    }
     std::fs::write(
         folder.join(format!("{stem}.{IVY_EXTENSION}")),
         recipe.to_json(),
     )
     .map_err(|e| e.to_string())?;
     Ok(Some(Grown {
-        mesh_id: format!("{IVY_FOLDER}/{stem}.glb"),
-        position: origin + middle,
-        size: (max - min).max(Vec3::splat(0.05)),
+        name: stem,
+        pieces,
         leaves: grown.leaves,
-        triangles: grown.triangles(),
+        triangles: grown.triangles(0),
     }))
 }
 
@@ -335,25 +363,43 @@ impl EditorApp {
             }
         };
         self.output.info(format!(
-            "Grew `{}` ({} leaves, {} triangles) in {:.1} s.",
-            grown.mesh_id,
+            "Grew `{}` ({} pieces, {} leaves, {} triangles up close) in {:.1} s.",
+            grown.name,
+            grown.pieces.len(),
             grown.leaves,
             grown.triangles,
             started.elapsed().as_secs_f32()
         ));
-        let (p, s) = (grown.position, grown.size);
-        self.insert_named(
-            Insertable::MeshPart,
-            None,
-            "Ivy",
-            vec![
-                ("MeshId", Value::String(grown.mesh_id)),
+        // One Model holding a part for each piece, inserted as one step.
+        let before = self.world.clone();
+        let parent = crate::tree::insert_parent(&self.world, None, Insertable::Model);
+        let name = crate::tree::unique_name(&self.world, parent, "Ivy");
+        let Ok(group) = self.world.create(ClassName::Model) else {
+            return;
+        };
+        let _ = self.world.set_name(group, &name);
+        let _ = self.world.set_parent(group, Some(parent));
+        for piece in grown.pieces {
+            let Ok(part) = self.world.create(ClassName::MeshPart) else {
+                continue;
+            };
+            let _ = self.world.set_name(part, "IvyPiece");
+            let (p, s) = (piece.position, piece.size);
+            for (property, value) in [
+                ("MeshId", Value::String(piece.mesh_id)),
                 ("Size", Value::Vector3(Vector3::new(s.x, s.y, s.z))),
                 ("Position", Value::Vector3(Vector3::new(p.x, p.y, p.z))),
                 ("Anchored", Value::Bool(true)),
                 ("CanCollide", Value::Bool(false)),
-            ],
-        );
+            ] {
+                let _ = self.world.set_property(part, property, value);
+            }
+            let _ = self.world.set_parent(part, Some(group));
+        }
+        self.history
+            .record_world(&mut self.world, format!("Insert {name}"), before);
+        self.history.seal();
+        self.select_from_viewport(Some(group));
     }
 }
 
