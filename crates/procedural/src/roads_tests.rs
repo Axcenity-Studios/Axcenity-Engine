@@ -365,6 +365,125 @@ fn on_hills_the_ground_apply_lays_stays_under_a_curving_roads_surface() {
 }
 
 #[test]
+fn the_ground_stays_under_a_curbed_junctions_surface_and_corners() {
+    use crate::paths::PathPreset;
+    // The road check's curbed junction: rolling ground, a straight street
+    // and a street bending into its middle, applied one after the other.
+    let ground = |x: f32, z: f32| {
+        let (x, z) = (x - 170.0, z + 360.0);
+        20.0 + 3.0 * (x / 37.0).sin() * (z / 53.0).cos() + 1.5 * ((x + z) / 23.0).sin()
+    };
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let land = terrain(&mut world, ground);
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let street = |world: &mut World, points: &[(f32, f32)]| {
+        let points: Vec<(f32, f32, f32)> =
+            points.iter().map(|&(x, z)| (x, ground(x, z), z)).collect();
+        let path = road(world, &points);
+        for (name, value) in PathPreset::Street.properties() {
+            set(world, path, name, value);
+        }
+        set(world, path, "FollowGround", Value::Bool(true));
+        path
+    };
+    let apply = |world: &mut World, path: InstanceId| {
+        let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        settings.beside = crate::junctions::paved_beside(world, path);
+        let line = road_line(world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        world.set_terrain(land, Arc::new(data));
+    };
+    let through = street(&mut world, &[(-90.0, 0.0), (90.0, 0.0)]);
+    apply(&mut world, through);
+    let side = street(
+        &mut world,
+        &[(-60.0, 90.0), (-34.0, 58.0), (-12.0, 26.0), (0.0, 0.0)],
+    );
+    apply(&mut world, side);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let data = world.terrain(land).unwrap();
+    // Every upward face of both roads' surfaces and corners.
+    let mut faces: Vec<([Vec3; 3], String)> = Vec::new();
+    for path in [through, side] {
+        for &child in world.get(path).unwrap().children() {
+            let part = world.get(child).unwrap();
+            if !matches!(part.name(), "Surface" | "Corners") {
+                continue;
+            }
+            let Some(Value::String(mesh)) = part.property("MeshId") else {
+                continue;
+            };
+            let model = assets.model_blocking(mesh).unwrap();
+            let vector = |n: &str| {
+                let v = part.property(n).and_then(Value::as_vector3).unwrap();
+                Vec3::new(v.x, v.y, v.z)
+            };
+            let (at, size) = (vector("Position"), vector("Size"));
+            for primitive in &model.primitives {
+                for t in primitive.indices.chunks(3) {
+                    let v = [t[0], t[1], t[2]]
+                        .map(|i| Vec3::from(primitive.positions[i as usize]) * size + at);
+                    if (v[1] - v[0]).cross(v[2] - v[0]).normalize_or_zero().y > 0.5 {
+                        faces.push((v, part.name().to_owned()));
+                    }
+                }
+            }
+        }
+    }
+    // Where the ground stands over the highest face over a spot, every
+    // half unit.
+    let mut tops: std::collections::HashMap<(i32, i32), (f32, String)> = Default::default();
+    for ([a, b, c], name) in &faces {
+        let (low, high) = (a.min(*b).min(*c), a.max(*b).max(*c));
+        for gx in (low.x * 2.0).ceil() as i32..=(high.x * 2.0).floor() as i32 {
+            for gz in (low.z * 2.0).ceil() as i32..=(high.z * 2.0).floor() as i32 {
+                let p = glam::Vec2::new(gx as f32 / 2.0, gz as f32 / 2.0);
+                let flat = |p: &Vec3| glam::Vec2::new(p.x, p.z);
+                let (a2, b2, c2) = (flat(a), flat(b), flat(c));
+                let d = (b2 - a2).perp_dot(c2 - a2);
+                if d.abs() < 1e-9 {
+                    continue;
+                }
+                let u = (p - a2).perp_dot(c2 - a2) / d;
+                let v = (b2 - a2).perp_dot(p - a2) / d;
+                if u < -1e-4 || v < -1e-4 || u + v > 1.0 + 1e-4 {
+                    continue;
+                }
+                let y = a.y + (b.y - a.y) * u + (c.y - a.y) * v;
+                let top = tops.entry((gx, gz)).or_insert((f32::MIN, String::new()));
+                if y > top.0 {
+                    *top = (y, name.clone());
+                }
+            }
+        }
+    }
+    let mut worst = (0.0_f32, glam::Vec2::ZERO, String::new());
+    for (&(gx, gz), (top, name)) in &tops {
+        let p = glam::Vec2::new(gx as f32 / 2.0, gz as f32 / 2.0);
+        if let Some(g) = placement.ground_y(data, p.x, p.y)
+            && g - top > worst.0
+        {
+            worst = (g - top, p, name.clone());
+        }
+    }
+    // (The side road reads the ground under itself near the junction and
+    // its own Apply moves that a little: up to 0.045 on a short stretch.
+    // The corner stood 0.155 under the ground when it was long flat
+    // wedges.)
+    assert!(
+        worst.0 < 0.05,
+        "the ground stands {} over the {} at {}",
+        worst.0,
+        worst.2,
+        worst.1
+    );
+}
+
+#[test]
 fn applying_a_side_road_leaves_the_height_of_the_road_it_joins_alone() {
     use crate::paths::PathPreset;
     // The road check's curbed junction: the side road levelled its corridor

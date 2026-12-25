@@ -1254,6 +1254,10 @@ fn triangle(body: &mut Body, p: [DVec3; 3], normal: DVec3, uv: impl Fn(DVec3) ->
     body.indices.extend([base, base + 1, base + 2]);
 }
 
+/// Units deep each strip of a junction corner's surface is, out from where
+/// the two roads' edges meet ([`corner_fill`]).
+const CORNER_STRIP: f64 = 1.0;
+
 /// The upward normal of a triangle's corners, whichever way round they are.
 fn up(corners: [DVec3; 3]) -> DVec3 {
     let normal = (corners[1] - corners[0])
@@ -1277,12 +1281,23 @@ fn corner_fill(
     let ground = |q: DVec3| [(q.x / TILE) as f32, (q.z / TILE) as f32];
     for pair in arc.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        triangle(
-            &mut body,
-            [at(inner, &top), at(a, &top), at(b, &top)],
-            up([at(inner, &top), at(a, &top), at(b, &top)]),
-            ground,
-        );
+        // In strips about a unit deep out from `inner`, so its top follows
+        // `top` where that bends (a long wedge laid flat between its
+        // corners stood up to 0.15 under the ground Apply bent to the
+        // roads' slope beside it).
+        let reach = inner.distance(a).max(inner.distance(b));
+        let strips = (reach / CORNER_STRIP).ceil().max(1.0) as usize;
+        let along = |p: DVec2, k: usize| inner + (p - inner) * (k as f64 / strips as f64);
+        for k in 1..=strips {
+            let (a0, b0, a1, b1) = (along(a, k - 1), along(b, k - 1), along(a, k), along(b, k));
+            let mut faces = vec![[at(a0, &top), at(a1, &top), at(b1, &top)]];
+            if k > 1 {
+                faces.push([at(a0, &top), at(b1, &top), at(b0, &top)]);
+            }
+            for face in faces {
+                triangle(&mut body, face, up(face), ground);
+            }
+        }
         // The skirt under the arc's edge, facing away from `inner`.
         let mut out = right(b - a).normalize_or_zero();
         if out.dot((a + b) / 2.0 - inner) < 0.0 {
