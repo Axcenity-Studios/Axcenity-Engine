@@ -32,6 +32,7 @@ use crate::v3;
 
 mod brackets;
 mod cladding;
+mod drawn_roofs;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -58,6 +59,9 @@ mod trims;
 mod wall_sides;
 pub use brackets::Brackets;
 pub(crate) use cladding::wall_faces;
+pub use drawn_roofs::{
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
@@ -750,6 +754,8 @@ impl Plan {
                     belly_band: flag(item, "BellyBand", true),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+                    // Drawn roofs:
+                    outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -833,7 +839,7 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
-                    spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
+                    spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -1427,6 +1433,10 @@ impl Layout {
     /// covers. A room with `has_roof` false is under none (a courtyard);
     /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
+        // Drawn by hand: its own, wherever the walls are.
+        if !roof.outline.is_empty() {
+            return vec![roof.outline.clone()];
+        }
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan
@@ -1910,7 +1920,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
     for guard in guards {
         // Its posts on the floor at the well's edge, and two railings
         // that meet at a corner of it sharing one there.
-        let half = railings::POST / 2.0;
+        let half = railings::INSET;
         let u = (guard.b - guard.a).normalize_or_zero();
         let (a, b) = (
             guard.a + (guard.out - u) * half,

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A side road's mouth follows the slope of the road it joins"
+details = "Where a side road comes out of a bigger road on a slope, its mouth and corners were laid level at the height of the middle of the mouth, so the far end of a corner could sit a quarter of a metre under the bigger road's edge, with the ground showing over it. The side road's surface, corners, curbs and the ground under them now bend to the bigger road's height near it. Apply the roads again to fix a junction made before this."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
