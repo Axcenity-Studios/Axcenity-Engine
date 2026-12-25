@@ -404,17 +404,23 @@ Units between one utility pole and the next on the same edge, 40 to 400. 115 (ab
 TerrainPath.UtilityPolesSeparate: boolean
 ```
 
+If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.
+
 #### UtilityPolesOtherSide
 
 ```luau
 TerrainPath.UtilityPolesOtherSide: boolean
 ```
 
+If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.
+
 #### PlacedPoles
 
 ```luau
 TerrainPath.PlacedPoles: string
 ```
+
+The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
 
 #### Barrier
 
@@ -590,7 +596,15 @@ What the road lays through its fill where the fill crosses a low point of the gr
 TerrainPath.EmbankmentSides: any
 ```
 
-What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).
+What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).
+
+#### RiprapDensity
+
+```luau
+TerrainPath.RiprapDensity: number
+```
+
+How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.
 
 #### BarrierEnds
 

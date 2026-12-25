@@ -517,6 +517,7 @@ impl EditorApp {
         &mut self,
         ctx: &egui::Context,
         rect: egui::Rect,
+        layer: egui::LayerId,
     ) {
         self.dropper.hover = None;
         if !self.dropper_on() {
@@ -582,12 +583,9 @@ impl EditorApp {
             )
         };
         let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
-        let painter = ctx
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("material dropper"),
-            ))
-            .with_clip_rect(rect);
+        // On the Scene view's own layer, so the tool panel and any window
+        // over the view stay on top of the outlines.
+        let painter = ctx.layer_painter(layer).with_clip_rect(rect);
         let palette = theme::palette(ctx);
         let stroke = egui::Stroke::new(2.0, palette.accent);
         let wash = palette.accent.gamma_multiply(0.22);
@@ -670,6 +668,13 @@ impl EditorApp {
             self.dropper.reach,
             &found,
         );
+        // The words by the mouse are on top, like a tooltip.
+        let painter = ctx
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::new("material dropper"),
+            ))
+            .with_clip_rect(rect);
         let galley = painter.layout(
             text,
             egui::FontId::proportional(theme::type_scale::SMALL),

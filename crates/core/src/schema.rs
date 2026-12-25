@@ -250,7 +250,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathEmbankment",
-        items: &["Earth", "Riprap"],
+        items: &["Earth", "Riprap", "Gabions"],
     },
     // What a TerrainPath lays through its fill at each low point it crosses.
     PropertyEnum {
@@ -407,6 +407,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanRailingStyle",
         items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+    },
+    // How a floor plan fence is built (building gap list item 9).
+    PropertyEnum {
+        name: "PlanFenceStyle",
+        items: &["Picket", "Privacy", "Ranch", "SplitRail", "Metal"],
+    },
+    // How a floor plan fence meets a slope.
+    PropertyEnum {
+        name: "PlanFenceSlope",
+        items: &["Follow", "Step"],
+    },
+    // A gate in a floor plan fence.
+    PropertyEnum {
+        name: "PlanFenceGate",
+        items: &["None", "Walk", "Drive"],
     },
     // A Sketch's SketchProfile (sketch modeling).
     PropertyEnum {

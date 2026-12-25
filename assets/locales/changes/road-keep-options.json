@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Keep my options": "Meine Optionen behalten",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Beim Wechsel der Art bleiben die Optionen, die du unten geändert hast (etwa Fahrspuren, Beleuchtung oder Schutzplanken), der Rest kommt von der neuen Art. Aus: Jede Art beginnt mit ihren eigenen Optionen."
+  },
+  "es": {
+    "Keep my options": "Mantener mis opciones",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Al elegir otro tipo se mantienen las opciones que cambiaste abajo, como carriles, farolas o barreras, y el resto se toma del nuevo tipo. Desactivado: cada tipo empieza con sus propias opciones."
+  },
+  "fr": {
+    "Keep my options": "Garder mes options",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Choisir un autre type garde les options que vous avez changées ci-dessous, comme les voies, l'éclairage ou les glissières, et prend le reste du nouveau type. Désactivé : chaque type part de ses propres options."
+  },
+  "it": {
+    "Keep my options": "Mantieni le mie opzioni",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Scegliendo un altro tipo restano le opzioni che hai cambiato qui sotto, come corsie, lampioni o barriere, e il resto viene dal nuovo tipo. Disattivato: ogni tipo parte dalle sue opzioni."
+  },
+  "ja": {
+    "Keep my options": "自分のオプションを保つ",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "別の種類を選んでも、下で変えたオプション(車線、街灯、防護柵など)はそのままで、残りは新しい種類のものになります。オフ: 種類ごとに自分のオプションから始まります。"
+  },
+  "ko": {
+    "Keep my options": "내 옵션 유지",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "다른 종류를 골라도 아래에서 바꾼 옵션(차로, 가로등, 방호벽 등)은 그대로 두고 나머지는 새 종류의 것을 씁니다. 끄면: 종류마다 자기 옵션으로 시작합니다."
+  },
+  "pl": {
+    "Keep my options": "Zachowaj moje opcje",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Wybór innego rodzaju zachowuje opcje zmienione poniżej, takie jak pasy, latarnie czy bariery, a resztę bierze z nowego rodzaju. Wyłączone: każdy rodzaj zaczyna od własnych opcji."
+  },
+  "pt-BR": {
+    "Keep my options": "Manter minhas opções",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Escolher outro tipo mantém as opções que você mudou abaixo, como faixas, postes ou barreiras, e pega o resto do novo tipo. Desligado: cada tipo começa com as próprias opções."
+  },
+  "ru": {
+    "Keep my options": "Сохранять мои настройки",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "При выборе другого вида изменённые ниже настройки (полосы, фонари, ограждения) сохраняются, остальное берётся от нового вида. Выключено: каждый вид начинается со своих настроек."
+  },
+  "tr": {
+    "Keep my options": "Seçeneklerimi koru",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "Başka bir tür seçince aşağıda değiştirdiğin seçenekler (şeritler, lambalar, bariyerler gibi) korunur, kalanı yeni türden gelir. Kapalı: her tür kendi seçenekleriyle başlar."
+  },
+  "zh-Hans": {
+    "Keep my options": "保留我的选项",
+    "Picking another kind keeps the options you changed below, such as lanes, lights or barriers, and takes the rest from the new kind. Off: each kind starts with its own options.": "换成另一种道路时，保留你在下面改过的选项（如车道、路灯或护栏），其余取新类型的。关闭：每种道路都从自己的选项开始。"
+  }
+}

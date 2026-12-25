@@ -417,8 +417,8 @@ impl Explorer {
             .map(|(_, rect)| *rect)
     }
 
-    /// The Instance being renamed, if any.
-    #[cfg(test)]
+    /// The Instance being renamed, if any (its Escape cancels the
+    /// rename, so the selection stays).
     pub fn renaming(&self) -> Option<InstanceId> {
         self.renaming.as_ref().map(|renaming| renaming.id)
     }

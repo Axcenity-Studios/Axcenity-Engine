@@ -91,11 +91,14 @@ impl Viewport {
         if self.terrain_stroke {
             ui.ctx().request_repaint();
         }
+        // Alt+click, let go without dragging, picks up what's there.
+        let picked = modifiers.alt && response.clicked_by(egui::PointerButton::Primary);
         TerrainPointer {
             point,
             pressed,
             down: self.terrain_stroke,
             released,
+            picked,
             modifiers,
             seconds,
         }

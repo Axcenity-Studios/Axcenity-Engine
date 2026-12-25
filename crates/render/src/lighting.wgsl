@@ -484,7 +484,8 @@ fn cascade_visibility(
 
     // 2. The soft edge's width, from how far light travels past the blocker.
     let penumbra = (receiver - blocker_depth) * depth_range * sun_size;
-    let radius = clamp(penumbra / texel, 1.0, MAX_FILTER_TEXELS);
+    let radius = clamp(penumbra / texel, select(1.0, STILL_FILTER_MIN_TEXELS, still),
+        MAX_FILTER_TEXELS);
 
     // 3. Averages comparisons over that width. Each comparison is itself
     // filtered between four texels, so even radius 1 has smooth edges.
@@ -534,6 +535,15 @@ fn phone_sun_visibility(uv: vec2<f32>, size: f32, layer: i32, compare: f32,
 // How many samples a soft sun shadow's edge is averaged over without TAA
 // (`cascade_visibility`).
 const STILL_FILTER_SAMPLES: u32 = 48u;
+// The narrowest a sun shadow's soft edge is averaged over without TAA, in
+// shadow map texels. Where a caster is close to what it shades (a rail's
+// cap over the rail below, a sill, a foot) the edge is sharper than a
+// texel, and filtered over one texel each texel of the caster's outline
+// showed as a scallop when the camera came within a few units: at Medium,
+// whose nearest texel is about 3 cm, a saw-tooth along a railing's cap
+// (railings thread, 2026-12-25). With TAA the samples turn from frame to
+// frame and smooth it out.
+const STILL_FILTER_MIN_TEXELS: f32 = 2.0;
 // The golden angle's cosine and sine: samples turned by it one after
 // another, at radius sqrt of their share, cover a disc evenly for any
 // count of them (a Vogel spiral).
@@ -1405,6 +1415,35 @@ fn surrounding_diffuse_unseen(position: vec3<f32>, n: vec3<f32>, environment: f3
     return parts.facing + parts.left * environment * sky_diffuse(n);
 }
 
+// `surrounding_diffuse_unseen` with the sky's share kept off what's under
+// a roof (`roofs`, `sky_open`'s): the light reaching a thin leaf from
+// behind. Without it a leaf in a room took the whole sky's light through
+// its far side while the walls round it took what the windows let in, and
+// ivy and plants indoors glowed green in a dark room (Paul, 2026-12-25,
+// Overgrown Street).
+fn surrounding_diffuse_unseen_roofed(position: vec3<f32>, n: vec3<f32>, environment: f32,
+    roofs: vec2<f32>) -> vec3<f32> {
+    let parts = surrounding_parts_seen(position, n, n, false);
+    return parts.facing + (parts.left * roofs.x + parts.doubted * roofs.y) * environment
+        * sky_diffuse(n);
+}
+
+// Probes further apart than this (in units) are too coarse to tell a wall
+// under an eave or a room under a roof from the open beside it: the weather
+// field's cells (1 unit near, 2 far) can. Ray traced GI's camera brings a
+// 3-unit grid near it and 12, 48 and 192-unit grids past 24 units
+// (light_probes.rs `CAMERA_SPACINGS`); a street's baked volume is often as
+// coarse.
+const PROBES_FIELD_FINER: f32 = 4.0;
+
+// What the last `surrounding_parts_seen` took from volumes coarser than
+// `PROBES_FIELD_FINER`, facing `n` and `d`, and their share of its light.
+// `surroundings` holds that light to what the field lets in. Private, so
+// the struct the traced hits read stays as it is.
+var<private> coarse_facing: vec3<f32> = vec3<f32>(0.0);
+var<private> coarse_toward: vec3<f32> = vec3<f32>(0.0);
+var<private> coarse_share: f32 = 0.0;
+
 // `surrounding_parts`, weighing each probe by its visibility only if
 // `seen` (and ray traced GI keeps it).
 fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
@@ -1412,6 +1451,9 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
     var toward = vec3<f32>(0.0);
     var left = 1.0;
     var doubted = 0.0;
+    coarse_facing = vec3<f32>(0.0);
+    coarse_toward = vec3<f32>(0.0);
+    coarse_share = 0.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
@@ -1504,6 +1546,11 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
             toward += weight * trusted * max(along, vec3<f32>(0.0));
             doubted += weight * (1.0 - trusted);
+            if spacing > PROBES_FIELD_FINER {
+                coarse_facing += weight * trusted * max(light, vec3<f32>(0.0));
+                coarse_toward += weight * trusted * max(along, vec3<f32>(0.0));
+                coarse_share += weight * trusted;
+            }
         } else {
             doubted += weight;
         }
@@ -1563,14 +1610,29 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
     surface_sky_open = select(1.0, roofs.y, weather_field_on());
+    surface_roofs = roofs;
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
-    let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
+    // Coarse probes give no more than the open sky the field lets in
+    // would, for their share: one stood in the open beside a wall under an
+    // eave lit it as the open, and with ray traced GI the house's shaded
+    // walls brightened by a quarter from 24 units out, where the camera's
+    // 12-unit grid takes over (player test
+    // `a_shaded_wall_keeps_its_brightness_from_near_to_far`). Light they
+    // already darkened (a probe that is under the roof) is kept: each
+    // light is taken away once. Where there's no field, as they give it.
+    let held = select(0.0, coarse_share, weather_field_on());
+    let sky_facing = environment * sky_diffuse(n);
+    let facing = parts.facing - max(select(vec3<f32>(0.0), coarse_facing, held > 0.0)
+        - held * (roofs.y * sky_facing + frame.ambient.rgb), vec3<f32>(0.0));
+    let light = facing + open * sky_facing + ambient;
     if parts.left >= 0.999 {
         return Surroundings(light, ambient, open, toward, vec3<f32>(0.0), 0.0);
     }
     let sky = environment * sky_diffuse(toward);
-    let toward_light = parts.toward + open * sky;
+    let toward_parts = parts.toward - max(select(vec3<f32>(0.0), coarse_toward, held > 0.0)
+        - held * (roofs.y * sky + frame.ambient.rgb), vec3<f32>(0.0));
+    let toward_light = toward_parts + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
     // A smooth surface's reflection is too sharp for the probes, so under a
     // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
@@ -2494,16 +2556,40 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
 
 // A cell's channel z: the prints' depth (0 to 1), and over it in
 // `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
-// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
-// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
-// ring for its band of the sky).
+// its roof: the square root of it in `WEATHER_SKY_LEVELS`ths, for fine
+// steps where little comes in (scene's weather.rs `SKY_STEP`, roof_drift.rs
+// `SKY_LEVELS` and `sky_code`: the rays slanting up from the floor, each
+// ring for its band of the sky, and the daylight carried in through
+// openings).
 const WEATHER_SKY_STEP: f32 = 2.0;
 const WEATHER_SKY_LEVELS: f32 = 15.0;
 fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
     return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
 }
+// The share of the sky's light under a cell's roof for a surface facing
+// `weather_sky_facing`: the floor's share (the code's first 4 bits, the
+// square root in fifteenths) for what faces up or down, and for what faces
+// a side, the share of the sky on that side (3 bits a side over those, east
+// +x, west, south +z, north, the square root in sevenths; scene's
+// roof_drift.rs `SIDES`), blended by how much it faces each. A wall under an
+// eave sees the sky in front of it, not the floor's, half of which the wall
+// itself hides: until 2026-12-25 it took the floor's and lost that half
+// twice, on top of facing away from it (Paul's new house in Play).
+var<private> weather_sky_facing: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
 fn weather_cell_sky(cell: vec4<f32>) -> f32 {
-    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+    let code = floor(max(cell.z, 0.0) / WEATHER_SKY_STEP);
+    let sides = floor(code / 16.0);
+    let up = (code - 16.0 * sides) / WEATHER_SKY_LEVELS;
+    let n = weather_sky_facing;
+    let toward = vec4<f32>(max(n.x, 0.0), max(-n.x, 0.0), max(n.z, 0.0), max(-n.z, 0.0));
+    let across = dot(toward, vec4<f32>(1.0));
+    let flat = abs(n.y);
+    if across < 1e-3 {
+        return up * up;
+    }
+    let packed = vec4<f32>(sides, floor(sides / 8.0), floor(sides / 64.0), floor(sides / 512.0));
+    let side = (packed - 8.0 * floor(packed / 8.0)) / 7.0;
+    return (flat * up * up + dot(toward, side * side)) / (flat + across);
 }
 
 // How open to the sky's light one `weather_field` cell is at `world_y`
@@ -2968,10 +3054,37 @@ const SKY_OPEN_OUT: f32 = 1.0;
 // call, and a second `weather_exposure_at` in the same shader ran
 // lavapipe's compiler out of memory.
 fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    return sky_open_seen(position, n, true);
+}
+
+// `sky_open`, and with `seen` (a surface on the screen) a point read in a
+// wall's cell is moved up to `SKY_OPEN_OUT` toward the camera first. Trim,
+// a sill or a window's frame stands in the cell of the wall it's on, which
+// the blend leaves out (`weather_cell_solid`), so a sill's top or a frame
+// facing up read only the cells on the wall's other side: under a floor
+// plan roof, the room's, and the outside window trim drew near black
+// (Paul's new house, 2026-12-25). What the camera sees of a wall's cell is
+// on the camera's side of it. Not for traced hits (ray traced GI's and
+// reflections'), which may be seen from inside a closed room.
+fn sky_open_seen(position: vec3<f32>, n: vec3<f32>, seen: bool) -> vec2<f32> {
     if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec2<f32>(1.0, 0.0);
     }
-    let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
+    var at = position + n * SKY_OPEN_OUT;
+    let size = i32(frame.weather_bounds.w);
+    let cell = floor((at.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if seen && all(cell >= vec2<f32>(0.0)) && all(cell < vec2<f32>(f32(size)))
+        && weather_cell_solid(weather_cell(i32(cell.x), i32(cell.y), size)) {
+        let toward = frame.camera_position.xz - at.xz;
+        let reach = length(toward);
+        if reach > 1e-3 {
+            at = vec3<f32>(at.x, at.y, at.z) + vec3<f32>(toward.x, 0.0, toward.y)
+                * (min(reach, SKY_OPEN_OUT) / reach);
+        }
+    }
+    weather_sky_facing = n;
+    let open = weather_exposure_at(at);
+    weather_sky_facing = vec3<f32>(0.0, 1.0, 0.0);
     return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
 }
 
@@ -2982,7 +3095,7 @@ fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
 // whole sky's light and its probes carried it into the room (Paul's
 // ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
 fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    let roofs = sky_open(position, n);
+    let roofs = sky_open_seen(position, n, false);
     return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
 }
 
@@ -2991,6 +3104,13 @@ fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
 // (`haze_open`): 1 until a pixel's surface has been lit, and where there's
 // no field.
 var<private> surface_sky_open: f32 = 1.0;
+
+// `sky_open` at the surface `surroundings` last lit, for the light that
+// reaches it from behind (shader.wgsl's `through_thin`): its own read of
+// the field would be a second `weather_exposure_at` in the scene shader,
+// which ran lavapipe's compiler out of memory. All of the sky until a
+// pixel's surface has been lit.
+var<private> surface_roofs: vec2<f32> = vec2<f32>(1.0, 0.0);
 
 // How much of the light the air scatters toward the eye reaches a pixel
 // whose surface `surroundings` lit (`fogged_open`): the haze between the
