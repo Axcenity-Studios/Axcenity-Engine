@@ -82,7 +82,9 @@ fn automatic_gutters_leave_small_roofs_bare_and_drain_each_run_with_few_downspou
     at_every_end(&mut world, wing);
     make(&mut world);
     assert_eq!(counted(&world, main), (2, 4));
-    assert_eq!(counted(&world, wing), (2, 4));
+    // (The wing's back eave runs into the house: its downspouts there
+    // would stand inside, so they're left out, `roof_joins.rs`.)
+    assert_eq!(counted(&world, wing), (2, 2));
     assert_eq!(counted(&world, porch), (1, 2));
 }
 

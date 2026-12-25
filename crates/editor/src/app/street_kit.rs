@@ -87,6 +87,10 @@ pub(in crate::app) fn label(piece: &str) -> &'static str {
         "CrossingSignal" => "Crossing signal, gate up",
         "CrossingSignalGateDown" => "Crossing signal, gate down",
         "RelayBungalow" => "Relay bungalow",
+        "StreetLightCobraHead" => "Cobra-head streetlight",
+        "StreetLightCobraHeadPlate" => "Cobra-head streetlight on a base plate",
+        "StreetLightHighMast" => "High mast",
+        "StreetLightLantern" => "Lantern streetlight",
         _ => "Street piece",
     }
 }

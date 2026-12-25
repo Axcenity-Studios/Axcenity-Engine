@@ -189,3 +189,14 @@ pub fn paint(
         painter.circle_filled(line[1], POINT_RADIUS, SELECTED_POINT_COLOR);
     }
 }
+
+/// Whether `id` is a piece that a road (TerrainPath) inside `spline`
+/// built: dragging the Spline's points slides over the ground under them,
+/// not onto them.
+pub fn built_by_road_of(world: &World, id: InstanceId, spline: InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id).is_some_and(|generator| {
+        world
+            .get(generator)
+            .is_some_and(|g| g.class() == ClassName::TerrainPath && g.parent() == Some(spline))
+    })
+}
