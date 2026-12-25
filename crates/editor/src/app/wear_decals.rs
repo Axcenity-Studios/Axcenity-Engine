@@ -60,6 +60,21 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::CurbLeaves => icons::LEAF,
         WearDecal::CurbLitter => icons::TRASH,
         WearDecal::DirtTrail => icons::FOOTPRINTS,
+        WearDecal::ThroughArrow => icons::ARROW_UP,
+        WearDecal::LeftArrow => icons::ARROW_BEND_UP_LEFT,
+        WearDecal::RightArrow => icons::ARROW_BEND_UP_RIGHT,
+        WearDecal::ThroughLeftArrow => icons::ARROW_ELBOW_UP_LEFT,
+        WearDecal::ThroughRightArrow => icons::ARROW_ELBOW_RIGHT_UP,
+        WearDecal::LeftRightArrow => icons::ARROWS_SPLIT,
+        WearDecal::UTurnArrow => icons::ARROW_U_LEFT_DOWN,
+        WearDecal::MergeLeftArrow | WearDecal::MergeRightArrow => icons::ARROWS_MERGE,
+        WearDecal::OnlyWord => icons::TEXT_AA,
+        WearDecal::StopWord => icons::OCTAGON,
+        WearDecal::SchoolWord => icons::STUDENT,
+        WearDecal::RailroadCrossing => icons::TRAIN_SIMPLE,
+        WearDecal::Sharrow => icons::BICYCLE,
+        WearDecal::YieldTeeth => icons::TRIANGLE,
+        WearDecal::LaneDiamond => icons::DIAMOND,
     }
 }
 

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Pavement arrows and words"
+details = "Insert, Effects, Decals has a new Pavement markings group of worn white road paint at real sizes: straight, turn, straight-and-turn, left-or-right, U-turn and lane-ends arrows, the words ONLY, STOP and SCHOOL in tall narrow letters, a railroad crossing X, a shared-lane bicycle, yield teeth and a lane diamond. They lie flat on the road and wear most where the wheels run."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -27,6 +27,7 @@ mod markings;
 #[allow(clippy::needless_range_loop)]
 mod repairs;
 mod shapes;
+mod symbols;
 
 use axcenity_core::{Color3, Value, Vector3};
 use glam::{Mat3, Quat, Vec3};
@@ -77,6 +78,22 @@ pub enum WearDecal {
     CurbLeaves,
     CurbLitter,
     DirtTrail,
+    ThroughArrow,
+    LeftArrow,
+    RightArrow,
+    ThroughLeftArrow,
+    ThroughRightArrow,
+    OnlyWord,
+    StopWord,
+    SchoolWord,
+    RailroadCrossing,
+    Sharrow,
+    YieldTeeth,
+    LaneDiamond,
+    LeftRightArrow,
+    UTurnArrow,
+    MergeLeftArrow,
+    MergeRightArrow,
 }
 
 /// The kinds of wear decal, as Insert ▸ Decals groups them.
@@ -86,14 +103,16 @@ pub enum WearGroup {
     HolesAndPatches,
     PaintAndRubber,
     DirtAndDebris,
+    PavementMarkings,
 }
 
 impl WearGroup {
-    pub const ALL: [WearGroup; 4] = [
+    pub const ALL: [WearGroup; 5] = [
         WearGroup::Cracks,
         WearGroup::HolesAndPatches,
         WearGroup::PaintAndRubber,
         WearGroup::DirtAndDebris,
+        WearGroup::PavementMarkings,
     ];
 
     /// Its heading in a menu.
@@ -103,6 +122,7 @@ impl WearGroup {
             WearGroup::HolesAndPatches => "Holes and patches",
             WearGroup::PaintAndRubber => "Paint, rubber and oil",
             WearGroup::DirtAndDebris => "Dirt and debris",
+            WearGroup::PavementMarkings => "Pavement markings",
         }
     }
 }
@@ -131,7 +151,7 @@ impl WearDecalFiles {
 }
 
 impl WearDecal {
-    pub const ALL: [WearDecal; 28] = [
+    pub const ALL: [WearDecal; 44] = [
         WearDecal::AsphaltCracks,
         WearDecal::LengthwiseCracks,
         WearDecal::AlligatorCracks,
@@ -160,6 +180,22 @@ impl WearDecal {
         WearDecal::CurbLeaves,
         WearDecal::CurbLitter,
         WearDecal::DirtTrail,
+        WearDecal::ThroughArrow,
+        WearDecal::LeftArrow,
+        WearDecal::RightArrow,
+        WearDecal::ThroughLeftArrow,
+        WearDecal::ThroughRightArrow,
+        WearDecal::OnlyWord,
+        WearDecal::StopWord,
+        WearDecal::SchoolWord,
+        WearDecal::RailroadCrossing,
+        WearDecal::Sharrow,
+        WearDecal::YieldTeeth,
+        WearDecal::LaneDiamond,
+        WearDecal::LeftRightArrow,
+        WearDecal::UTurnArrow,
+        WearDecal::MergeLeftArrow,
+        WearDecal::MergeRightArrow,
     ];
 
     /// The name a placed decal gets, such as `AsphaltCracks`.
@@ -193,6 +229,22 @@ impl WearDecal {
             WearDecal::CurbLeaves => "CurbLeaves",
             WearDecal::CurbLitter => "CurbLitter",
             WearDecal::DirtTrail => "DirtTrail",
+            WearDecal::ThroughArrow => "ThroughArrow",
+            WearDecal::LeftArrow => "LeftArrow",
+            WearDecal::RightArrow => "RightArrow",
+            WearDecal::ThroughLeftArrow => "ThroughLeftArrow",
+            WearDecal::ThroughRightArrow => "ThroughRightArrow",
+            WearDecal::OnlyWord => "OnlyWord",
+            WearDecal::StopWord => "StopWord",
+            WearDecal::SchoolWord => "SchoolWord",
+            WearDecal::RailroadCrossing => "RailroadCrossing",
+            WearDecal::Sharrow => "Sharrow",
+            WearDecal::YieldTeeth => "YieldTeeth",
+            WearDecal::LaneDiamond => "LaneDiamond",
+            WearDecal::LeftRightArrow => "LeftRightArrow",
+            WearDecal::UTurnArrow => "UTurnArrow",
+            WearDecal::MergeLeftArrow => "MergeLeftArrow",
+            WearDecal::MergeRightArrow => "MergeRightArrow",
         }
     }
 
@@ -227,6 +279,22 @@ impl WearDecal {
             | WearDecal::CurbLeaves
             | WearDecal::CurbLitter
             | WearDecal::DirtTrail => WearGroup::DirtAndDebris,
+            WearDecal::ThroughArrow
+            | WearDecal::LeftArrow
+            | WearDecal::RightArrow
+            | WearDecal::ThroughLeftArrow
+            | WearDecal::ThroughRightArrow
+            | WearDecal::OnlyWord
+            | WearDecal::StopWord
+            | WearDecal::SchoolWord
+            | WearDecal::RailroadCrossing
+            | WearDecal::Sharrow
+            | WearDecal::YieldTeeth
+            | WearDecal::LaneDiamond
+            | WearDecal::LeftRightArrow
+            | WearDecal::UTurnArrow
+            | WearDecal::MergeLeftArrow
+            | WearDecal::MergeRightArrow => WearGroup::PavementMarkings,
         }
     }
 
@@ -261,6 +329,22 @@ impl WearDecal {
             WearDecal::CurbLeaves => "Dirt and leaves along a curb",
             WearDecal::CurbLitter => "Litter and runoff along a curb",
             WearDecal::DirtTrail => "Worn dirt trail",
+            WearDecal::ThroughArrow => "Lane arrow: straight on",
+            WearDecal::LeftArrow => "Lane arrow: left turn",
+            WearDecal::RightArrow => "Lane arrow: right turn",
+            WearDecal::ThroughLeftArrow => "Lane arrow: straight or left",
+            WearDecal::ThroughRightArrow => "Lane arrow: straight or right",
+            WearDecal::OnlyWord => "ONLY",
+            WearDecal::StopWord => "STOP",
+            WearDecal::SchoolWord => "SCHOOL",
+            WearDecal::RailroadCrossing => "Railroad crossing ahead",
+            WearDecal::Sharrow => "Shared lane bicycle",
+            WearDecal::YieldTeeth => "Yield line",
+            WearDecal::LaneDiamond => "Lane diamond",
+            WearDecal::LeftRightArrow => "Lane arrow: left or right",
+            WearDecal::UTurnArrow => "Lane arrow: U-turn",
+            WearDecal::MergeLeftArrow => "Lane ends: merge left",
+            WearDecal::MergeRightArrow => "Lane ends: merge right",
         }
     }
 
@@ -376,6 +460,54 @@ impl WearDecal {
                 "A worn dirt trail 4 m long and about 1.5 m wide, trodden lower in the \
                  middle, its edges breaking up into the ground."
             }
+            WearDecal::ThroughArrow => {
+                "A through arrow 3 m long for a lane coming up to a junction, in worn white paint, pointing the way its traffic goes."
+            }
+            WearDecal::LeftArrow => {
+                "A left-turn arrow for a turn lane, 2.4 m long, its shaft bending to a head straight across the lane, in worn white paint."
+            }
+            WearDecal::RightArrow => {
+                "A right-turn arrow for a turn lane, 2.4 m long, its shaft bending to a head straight across the lane, in worn white paint."
+            }
+            WearDecal::ThroughLeftArrow => {
+                "A through arrow 3 m long with a left turn off its shaft, for a lane that may go either way, in worn white paint."
+            }
+            WearDecal::ThroughRightArrow => {
+                "A through arrow 3 m long with a right turn off its shaft, for a lane that may go either way, in worn white paint."
+            }
+            WearDecal::OnlyWord => {
+                "The word ONLY across a lane in 2.4 m tall, narrow letters, read by drivers coming up to it, worn where the wheels run. Lay it behind a turn arrow."
+            }
+            WearDecal::StopWord => {
+                "The word STOP across a lane in 2.4 m tall, narrow letters, read by drivers coming up to it, worn where the wheels run. Lay it before a stop line."
+            }
+            WearDecal::SchoolWord => {
+                "The word SCHOOL across a lane in 2.4 m tall, narrow letters, read by drivers coming up to it, worn where the wheels run."
+            }
+            WearDecal::RailroadCrossing => {
+                "A big X across a lane with an R either side of it, 6 m long, warning of a railroad crossing ahead, worn where the wheels run."
+            }
+            WearDecal::Sharrow => {
+                "A shared-lane marking 3 m long: a bicycle lying along the lane with two chevrons ahead of it, where cyclists ride with the traffic."
+            }
+            WearDecal::YieldTeeth => {
+                "A row of white triangles across a lane, pointing back at the traffic coming up to it, where it must give way."
+            }
+            WearDecal::LaneDiamond => {
+                "A long white diamond outline in a lane kept for buses or cars with passengers, 3.9 m long."
+            }
+            WearDecal::LeftRightArrow => {
+                "A lane arrow whose shaft splits into a left and a right turn, for a lane at a T junction that may turn either way, in worn white paint."
+            }
+            WearDecal::UTurnArrow => {
+                "A U-turn arrow 2.4 m long, its shaft bending right round to the left to a head pointing back, in worn white paint."
+            }
+            WearDecal::MergeLeftArrow => {
+                "A long curved arrow 4.2 m long sweeping to the left, where this lane ends and its traffic merges into the lane on its left."
+            }
+            WearDecal::MergeRightArrow => {
+                "A long curved arrow 4.2 m long sweeping to the right, where this lane ends and its traffic merges into the lane on its right."
+            }
         }
     }
 
@@ -449,6 +581,21 @@ impl WearDecal {
             WearDecal::CurbGravel | WearDecal::CurbLeaves => [3.0, 0.75],
             WearDecal::CurbLitter => [3.0, 0.9],
             WearDecal::DirtTrail => [4.0, 2.0],
+            WearDecal::ThroughArrow => [3.0, 1.1],
+            WearDecal::LeftArrow => [2.4, 1.9],
+            WearDecal::RightArrow => [2.4, 1.9],
+            WearDecal::ThroughLeftArrow => [3.0, 1.9],
+            WearDecal::ThroughRightArrow => [3.0, 1.9],
+            WearDecal::OnlyWord => symbols::word_metres(4),
+            WearDecal::StopWord => symbols::word_metres(4),
+            WearDecal::SchoolWord => symbols::word_metres(6),
+            WearDecal::RailroadCrossing => [6.0, 3.0],
+            WearDecal::Sharrow => [3.0, 1.0],
+            WearDecal::YieldTeeth => [0.8, 3.8],
+            WearDecal::LaneDiamond => [3.9, 1.1],
+            WearDecal::LeftRightArrow => [2.4, 3.1],
+            WearDecal::UTurnArrow => [2.4, 1.7],
+            WearDecal::MergeLeftArrow | WearDecal::MergeRightArrow => [4.2, 1.7],
         }
     }
 
@@ -482,6 +629,22 @@ impl WearDecal {
             WearDecal::VehicleDebris => 0.008,
             WearDecal::CurbGravel | WearDecal::CurbLeaves | WearDecal::CurbLitter => 0.012,
             WearDecal::DirtTrail => 0.07,
+            WearDecal::ThroughArrow
+            | WearDecal::LeftArrow
+            | WearDecal::RightArrow
+            | WearDecal::ThroughLeftArrow
+            | WearDecal::ThroughRightArrow
+            | WearDecal::OnlyWord
+            | WearDecal::StopWord
+            | WearDecal::SchoolWord
+            | WearDecal::RailroadCrossing
+            | WearDecal::Sharrow
+            | WearDecal::YieldTeeth
+            | WearDecal::LaneDiamond
+            | WearDecal::LeftRightArrow
+            | WearDecal::UTurnArrow
+            | WearDecal::MergeLeftArrow
+            | WearDecal::MergeRightArrow => 0.006,
         }
     }
 
@@ -555,7 +718,7 @@ impl WearDecal {
                 | WearDecal::CurbLeaves
                 | WearDecal::CurbLitter
                 | WearDecal::DirtTrail
-        )
+        ) || self.group() == WearGroup::PavementMarkings
     }
 
     /// How deep its box is, in units: 35% of its longer side, from 1 to 4
@@ -711,6 +874,33 @@ impl WearDecal {
             WearDecal::CurbLeaves => litter::curb_leaves(&mut canvas, grounds),
             WearDecal::CurbLitter => litter::curb_litter(&mut canvas, grounds),
             WearDecal::DirtTrail => litter::dirt_trail(&mut canvas, grounds, depth),
+            marking => {
+                let (w, h) = (canvas.width_m(), canvas.height_m());
+                let (parts, across) = match marking {
+                    WearDecal::ThroughArrow => (symbols::through_arrow(w, h), false),
+                    WearDecal::LeftArrow => (symbols::turn_arrow(w, h, false), false),
+                    WearDecal::RightArrow => (symbols::turn_arrow(w, h, true), false),
+                    WearDecal::ThroughLeftArrow => {
+                        (symbols::through_turn_arrow(w, h, false), false)
+                    }
+                    WearDecal::ThroughRightArrow => {
+                        (symbols::through_turn_arrow(w, h, true), false)
+                    }
+                    WearDecal::OnlyWord => (symbols::word("ONLY", symbols::MARGIN, h), true),
+                    WearDecal::StopWord => (symbols::word("STOP", symbols::MARGIN, h), true),
+                    WearDecal::SchoolWord => (symbols::word("SCHOOL", symbols::MARGIN, h), true),
+                    WearDecal::RailroadCrossing => (symbols::railroad(w, h), true),
+                    WearDecal::Sharrow => (symbols::sharrow(w, h), false),
+                    WearDecal::YieldTeeth => (symbols::yield_teeth(w, h), true),
+                    WearDecal::LaneDiamond => (symbols::diamond(w, h), false),
+                    WearDecal::LeftRightArrow => (symbols::left_right_arrow(w, h), false),
+                    WearDecal::UTurnArrow => (symbols::u_turn_arrow(w, h), false),
+                    WearDecal::MergeLeftArrow => (symbols::merge_arrow(w, h, false), false),
+                    WearDecal::MergeRightArrow => (symbols::merge_arrow(w, h, true), false),
+                    _ => (Vec::new(), false),
+                };
+                symbols::paint_symbol(&mut canvas, grounds, depth, &parts, across);
+            }
         }
         let bank = if self.has_leaf_cards() {
             // Curled 3D leaves on the bank, the ground shaded under them.
@@ -761,6 +951,22 @@ pub fn orientation_on(normal: Vec3, width_along: Vec3) -> Vector3 {
     let z = -normal;
     let y = z.cross(x);
     orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+}
+
+/// A pavement marking `kind` (a lane arrow, a word or another of
+/// [`WearGroup::PavementMarkings`]) lying on a road whose surface faces
+/// `up` at `middle` (the middle of the marking, on the surface), pointing
+/// the way traffic drives, `toward`, and read by drivers going that way.
+/// `seed` picks its wear. Its real size; flat paint, never raised.
+pub fn lane_arrow(kind: WearDecal, middle: Vec3, toward: Vec3, up: Vec3, seed: u32) -> PlacedWear {
+    PlacedWear {
+        decal: kind,
+        seed,
+        position: middle,
+        // The picture's +X (its tip, a word's tops) is the box's -X.
+        orientation: orientation_on(up, -toward),
+        scale: 1.0,
+    }
 }
 
 /// The ground plants' drift of fallen leaves (`assets/plants/`).
@@ -2067,8 +2273,11 @@ mod tests {
             assert_eq!(WearDecal::from_picture(&files.color), Some((decal, 0x2a)));
             assert_ne!(decal.files(1), decal.files(2));
             let [width, height] = decal.size();
+            // Laid along the way it runs; a pavement marking's picture
+            // runs the way traffic goes, so a word is wider across it.
+            let marking = decal.group() == WearGroup::PavementMarkings;
             assert!(
-                width >= height && height > 0.5,
+                (width >= height || marking) && height > 0.5 && width > 0.5,
                 "{decal:?}: {width} x {height}"
             );
             assert!(decal.box_depth() >= 1.0 && decal.box_depth() <= 4.0);
@@ -2136,6 +2345,50 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn a_lane_arrow_points_the_way_traffic_drives_and_lies_flat_on_the_road() {
+        let up = Vec3::new(0.0, 1.0, 0.05).normalize();
+        for toward in [Vec3::Z, Vec3::new(1.0, 0.0, -1.0).normalize()] {
+            let placed = lane_arrow(
+                WearDecal::ThroughArrow,
+                Vec3::new(3.0, 1.0, 2.0),
+                toward,
+                up,
+                4,
+            );
+            let (width_along, normal) = placed.axes();
+            // The picture's tip (its +X) is the box's -X.
+            assert!((-width_along).dot(toward) > 0.99, "{width_along} {toward}");
+            assert!(normal.dot(up) > 0.999, "{normal}");
+            assert_eq!(placed.position, Vec3::new(3.0, 1.0, 2.0));
+            assert_eq!(placed.scale, 1.0);
+        }
+        // Every marking is paint: in the one group, flat on the road (only
+        // the paint's own thickness in its height), white where it shows.
+        let grounds = Grounds::new(|_| None);
+        let markings: Vec<WearDecal> = WearDecal::ALL
+            .into_iter()
+            .filter(|d| d.group() == WearGroup::PavementMarkings)
+            .collect();
+        assert_eq!(markings.len(), 16);
+        for decal in [
+            WearDecal::UTurnArrow,
+            WearDecal::StopWord,
+            WearDecal::MergeRightArrow,
+        ] {
+            assert!(decal.depth_metres() < 0.01, "{decal:?}");
+            let maps = decal.generate(2, &grounds);
+            let painted: Vec<&[u8; 4]> = maps.color.iter().filter(|c| c[3] > 200).collect();
+            assert!(painted.len() > maps.color.len() / 50, "{decal:?}");
+            let bright = painted.iter().filter(|c| c[0] > 150 && c[2] > 140).count();
+            assert!(
+                bright * 2 > painted.len(),
+                "{decal:?}: {bright} of {}",
+                painted.len()
+            );
+        }
     }
 
     #[test]

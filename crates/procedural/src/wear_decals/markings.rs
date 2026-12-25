@@ -12,18 +12,18 @@ use super::canvas::{
 use crate::rng::Rng;
 
 /// How worn a painted marking is.
-struct Paint {
-    color: Vec3,
+pub(super) struct Paint {
+    pub(super) color: Vec3,
     /// 0 (fresh) to 1 (nearly gone).
-    wear: f32,
+    pub(super) wear: f32,
     /// Cracked into flakes that lift and come away.
-    peeling: bool,
+    pub(super) peeling: bool,
 }
 
 /// Paints a marking where `cover(i)` (0 to 1) says, worn off the tops of
 /// the asphalt's grains first, chipped, and (when it peels) cracked into
 /// lifting flakes.
-fn paint_marking(
+pub(super) fn paint_marking(
     canvas: &mut Canvas,
     grounds: &Grounds,
     depth_m: f32,
