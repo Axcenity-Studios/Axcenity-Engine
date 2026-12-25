@@ -1005,6 +1005,10 @@ pub struct Viewport {
     /// The LOD inspector's preview: this item (`scene::item_id`) drawn at
     /// this level whatever its size. Only what's drawn changes.
     pub lod_preview: Option<(u64, usize)>,
+    /// A road being reshaped by dragging one of its points, drawn blue,
+    /// or red with why it can't be built (`road::Reshaping`). The app sets
+    /// it while the drag lasts.
+    pub road_reshaping: Option<road::Reshaping>,
     /// The camera swinging round after a click on the view cube.
     swing: Option<view_cube::Swing>,
     /// Where the camera swings to from the next frame ([`Viewport::swing_to`]).
@@ -1231,6 +1235,7 @@ impl Viewport {
             restart_requested: false,
             rays_hidden: false,
             lod_preview: None,
+            road_reshaping: None,
             swing: None,
             swing_next: None,
             grid_labels: Default::default(),
@@ -2367,6 +2372,9 @@ impl Viewport {
                 selection,
                 adding,
             );
+            if let Some(reshaping) = &self.road_reshaping {
+                road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
+            }
             floor_plan::paint(
                 &ui.painter_at(rect),
                 &screen,

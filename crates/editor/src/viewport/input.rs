@@ -234,9 +234,19 @@ impl Viewport {
                     (Some(pointer), Some(origin)) => pointer.distance(origin) > 3.0,
                     _ => false,
                 };
+                // Over the ground and parts under the mouse, but not the
+                // pieces the Spline's own road is built of, so a road's
+                // point slides over the ground rather than climbing onto
+                // its own road.
+                let own = editing;
                 let hit = pointer.filter(|_| moved).and_then(|pointer| {
                     let ray = screen.ray(pointer);
-                    axcenity_scene::pick_hit(world, ray, None).map(|hit| ray.at(hit.distance))
+                    axcenity_scene::pick_hit_where(world, ray, |id| {
+                        own.is_some_and(|spline| {
+                            crate::splines::built_by_road_of(world, id, spline)
+                        })
+                    })
+                    .map(|hit| ray.at(hit.distance))
                 });
                 if let Some(at) = hit {
                     drag.at = Some(at);
