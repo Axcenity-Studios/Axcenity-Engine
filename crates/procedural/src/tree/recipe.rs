@@ -548,6 +548,49 @@ pub struct Leaves {
     /// rather than the card's, so a dense crown (a spruce's needles)
     /// shades as soft layers the sun picks out instead of a dark mass.
     pub soft_normals: f32,
+    /// Flowers or berries among the leaves (a bramble's, an elder's);
+    /// none when `None`.
+    pub blossoms: Option<Blossoms>,
+}
+
+/// What blooms or fruits among a plant's leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BlossomKind {
+    /// Open five-petalled flowers facing out of the crown.
+    Flowers,
+    /// Round berries hanging in bunches.
+    Berries,
+}
+
+/// Flowers or berries on some of the leaf clusters ([`Leaves::blossoms`]),
+/// made of their own small shapes (no texture) in their own material,
+/// "Blossoms".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Blossoms {
+    pub kind: BlossomKind,
+    /// 0 to 1: the share of leaf clusters that carry some.
+    pub share: f32,
+    /// How many flowers, or berries in a bunch, each such cluster has.
+    pub count: u32,
+    /// A flower's width or a berry's, in units.
+    pub size: f32,
+    /// Linear color.
+    pub color: [f32; 3],
+    pub roughness: f32,
+}
+
+impl Default for Blossoms {
+    fn default() -> Self {
+        Self {
+            kind: BlossomKind::Flowers,
+            share: 0.15,
+            count: 2,
+            size: 0.2,
+            color: [1.0, 0.8, 0.85],
+            roughness: 0.7,
+        }
+    }
 }
 
 impl Default for Leaves {
@@ -583,6 +626,7 @@ impl Default for Leaves {
             stem_right: false,
             trim_cards: true,
             soft_normals: 0.0,
+            blossoms: None,
         }
     }
 }
@@ -845,12 +889,16 @@ pub enum Preset {
     Juniper,
     /// A young pine a few units tall, in whorls.
     PineSapling,
+    /// A wild bramble: arching canes in pink-white flower.
+    Bramble,
+    /// A berry shrub (an elder): an open bush with bunches of dark berries.
+    BerryShrub,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 14] = [
+    pub const ALL: [Preset; 16] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -864,6 +912,8 @@ impl Preset {
         Preset::Boxwood,
         Preset::Juniper,
         Preset::PineSapling,
+        Preset::Bramble,
+        Preset::BerryShrub,
         Preset::Dead,
     ];
 
@@ -882,6 +932,8 @@ impl Preset {
             Preset::Boxwood => "Boxwood",
             Preset::Juniper => "Juniper",
             Preset::PineSapling => "Pine Sapling",
+            Preset::Bramble => "Bramble",
+            Preset::BerryShrub => "Berry Shrub",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -904,6 +956,8 @@ impl Preset {
             Preset::Boxwood => "A rounded boxwood: a dense ball of tiny leaves.",
             Preset::Juniper => "A spreading juniper: a low, wide shrub of needle sprays.",
             Preset::PineSapling => "A young pine, a few units tall, in whorls of needles.",
+            Preset::Bramble => "A wild bramble: arching canes in pink-white flower.",
+            Preset::BerryShrub => "A berry shrub: an open bush with bunches of dark berries.",
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -1883,6 +1937,50 @@ impl TreeRecipe {
                 (growth.tiers, growth.stubs, growth.buds) = (5, 0, 1400);
                 (growth.crown_base, growth.crown_width) = (0.15, 0.24);
                 recipe.mesh.triangles = 20_000;
+                recipe
+            }
+            // A wild flowering bramble (Paul's deciduous sheet): the
+            // Bush's stems, low, wide and arching over, flowering on its
+            // sunny outside.
+            Preset::Bramble => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                recipe.trunk.length = 3.0;
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.droop) = (0.3, 0.3);
+                leaves.blossoms = Some(Blossoms {
+                    kind: BlossomKind::Flowers,
+                    share: 0.35,
+                    count: 2,
+                    size: 0.26,
+                    color: [1.0, 0.78, 0.84],
+                    roughness: 0.75,
+                });
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.widest, growth.fullness) = (0.85, 0.4, 1.8);
+                (growth.up, growth.droop, growth.lobes, growth.gaps) = (0.05, 0.7, 0.8, 0.35);
+                growth.twig_droop = 1.2;
+                recipe
+            }
+            // A berry shrub (the sheet's elderberry or hawthorn): the
+            // Bush, more open, its bunches of glossy, near-black berries
+            // hanging among the leaves.
+            Preset::BerryShrub => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                recipe.trunk.length = 4.5;
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.pockets, leaves.pocket_size) = (0.42, 0.4, 0.9);
+                leaves.blossoms = Some(Blossoms {
+                    kind: BlossomKind::Berries,
+                    share: 0.2,
+                    count: 14,
+                    size: 0.1,
+                    color: [0.06, 0.02, 0.08],
+                    roughness: 0.3,
+                });
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.gaps, growth.lobes) = (0.5, 0.4, 0.8);
                 recipe
             }
             Preset::Dead => TreeRecipe {

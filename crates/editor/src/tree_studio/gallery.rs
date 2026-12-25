@@ -283,7 +283,9 @@ impl Gallery {
                             | Preset::Juniper
                             | Preset::PineSapling,
                         ) => icons::TREE_EVERGREEN,
-                        Subject::Species(Preset::Bush | Preset::Boxwood) => icons::PLANT,
+                        Subject::Species(
+                            Preset::Bush | Preset::Boxwood | Preset::Bramble | Preset::BerryShrub,
+                        ) => icons::PLANT,
                         _ => icons::TREE,
                     };
                     painter.text(

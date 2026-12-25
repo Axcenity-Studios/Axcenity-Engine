@@ -737,3 +737,154 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
         ]);
     }
 }
+
+/// The flowers or berries ([`Leaves::blossoms`](super::Leaves)) of the
+/// first `keep` share of `clusters` (sunnier ones carry more), at most
+/// `budget` triangles; empty when the recipe has none.
+pub(super) fn blossoms(
+    recipe: &TreeRecipe,
+    clusters: &[Cluster],
+    crown: &Crown,
+    keep: f32,
+    budget: usize,
+) -> TreeMesh {
+    use super::recipe::BlossomKind;
+    let mut mesh = TreeMesh::default();
+    let Some(blossoms) = &recipe.leaves.blossoms else {
+        return mesh;
+    };
+    let count = blossoms.count.clamp(1, 64) as usize;
+    let per = match blossoms.kind {
+        BlossomKind::Flowers => FLOWER_TRIANGLES,
+        BlossomKind::Berries => BERRY_TRIANGLES,
+    };
+    let share = blossoms.share.clamp(0.0, 1.0);
+    let kept = (clusters.len() as f32 * keep.clamp(0.0, 1.0)).ceil() as usize;
+    let size = blossoms.size.max(0.005);
+    let leaf = recipe.leaves.size.max(0.01);
+    for cluster in clusters.iter().take(kept) {
+        let mut rng = Rng::new(cluster.seed, 7);
+        // More in the sun, as a bramble flowers on its outside.
+        if rng.unit() >= share * (0.5 + cluster.light) {
+            continue;
+        }
+        if mesh.triangles() + count * per > budget {
+            break;
+        }
+        let paint = |rng: &mut Rng, flutter: f32| {
+            [
+                (0.6 + 0.4 * cluster.light).clamp(0.0, 1.0),
+                cluster.sway.clamp(0.0, 1.0),
+                flutter,
+                rng.unit(),
+            ]
+        };
+        let out = crown.normal(cluster.position);
+        let side = cluster.axis.any_orthonormal_vector();
+        let across = cluster.axis.cross(side);
+        match blossoms.kind {
+            BlossomKind::Flowers => {
+                for _ in 0..count {
+                    let spot = cluster.position
+                        + cluster.axis * leaf * rng.range(0.3, 0.9) * cluster.scale
+                        + (side * rng.range(-0.4, 0.4) + across * rng.range(-0.4, 0.4)) * leaf
+                        // On the leaves, not under them.
+                        + out * leaf * 0.45;
+                    let facing =
+                        (out * 0.7 + cluster.axis * 0.3 + Vec3::Y * 0.3).normalize_or(Vec3::Y);
+                    let color = paint(&mut rng, 0.15);
+                    let width = size * rng.range(0.85, 1.15);
+                    flower(&mut mesh, spot, facing, width, rng.range(0.0, 1.3), color);
+                }
+            }
+            BlossomKind::Berries => {
+                // A bunch hanging from the cluster's stalk, widest at its top.
+                let top = cluster.position
+                    + cluster.axis * leaf * 0.3 * cluster.scale
+                    + out * leaf * 0.35;
+                let turn = rng.range(0.0, std::f32::consts::TAU);
+                for i in 0..count {
+                    let t = (i as f32 + 0.5) / count as f32;
+                    let angle = turn + i as f32 * 2.4;
+                    let reach = size * 1.6 * (1.0 - t).sqrt();
+                    let spot = top
+                        + Vec3::new(angle.cos(), 0.0, angle.sin()) * reach
+                        + Vec3::NEG_Y * size * (0.4 + 2.2 * t);
+                    let color = paint(&mut rng, 0.05);
+                    berry(&mut mesh, spot, size * 0.5 * rng.range(0.85, 1.15), color);
+                }
+            }
+        }
+    }
+    mesh
+}
+
+/// One flower's triangles: five petals round a centre.
+const FLOWER_TRIANGLES: usize = 10;
+/// One berry's triangles: an octahedron, smooth shaded so it reads round.
+const BERRY_TRIANGLES: usize = 8;
+
+/// A five-petalled flower `width` across at `middle`, facing `facing`,
+/// turned `turn` radians, its petal tips cupped up a little.
+fn flower(mesh: &mut TreeMesh, middle: Vec3, facing: Vec3, width: f32, turn: f32, color: [f32; 4]) {
+    let u = facing.any_orthonormal_vector();
+    let v = facing.cross(u);
+    let start = mesh.positions.len() as u32;
+    let mut corner = |position: Vec3| {
+        mesh.positions.push(position.to_array());
+        mesh.normals.push(facing.to_array());
+        mesh.uvs.push([0.5, 0.5]);
+        mesh.tangents.push([u.x, u.y, u.z, 1.0]);
+        mesh.colors.push(color);
+    };
+    corner(middle);
+    let r = width * 0.5;
+    for k in 0..10 {
+        let angle = turn + k as f32 * std::f32::consts::TAU / 10.0;
+        let (radius, cup) = if k % 2 == 0 {
+            (r, 0.15 * r)
+        } else {
+            (0.35 * r, 0.05 * r)
+        };
+        corner(middle + (u * angle.cos() + v * angle.sin()) * radius + facing * cup);
+    }
+    for k in 0..10u32 {
+        mesh.indices
+            .extend([start, start + 1 + k, start + 1 + (k + 1) % 10]);
+    }
+}
+
+/// A round berry `radius` across at `middle`.
+fn berry(mesh: &mut TreeMesh, middle: Vec3, radius: f32, color: [f32; 4]) {
+    let start = mesh.positions.len() as u32;
+    let ways = [
+        Vec3::X,
+        Vec3::NEG_X,
+        Vec3::Y,
+        Vec3::NEG_Y,
+        Vec3::Z,
+        Vec3::NEG_Z,
+    ];
+    for way in ways {
+        let tangent = way.any_orthonormal_vector();
+        mesh.positions.push((middle + way * radius).to_array());
+        mesh.normals.push(way.to_array());
+        mesh.uvs.push([0.5, 0.5]);
+        mesh.tangents.push([tangent.x, tangent.y, tangent.z, 1.0]);
+        mesh.colors.push(color);
+    }
+    // +X, -X, +Y, -Y, +Z, -Z: each face of the octahedron, outward.
+    let faces = [
+        [0, 2, 4],
+        [4, 2, 1],
+        [1, 2, 5],
+        [5, 2, 0],
+        [4, 3, 0],
+        [1, 3, 4],
+        [5, 3, 1],
+        [0, 3, 5],
+    ];
+    for face in faces {
+        mesh.indices.extend(face.map(|i| start + i));
+    }
+}

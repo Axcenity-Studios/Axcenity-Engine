@@ -32,14 +32,14 @@ pub use leaves::Crown;
 pub use looks::{BARK_LOOKS, BarkLook, HEIGHT_RANGE, LEAF_LOOKS, LeafLook};
 pub use mesher::{TreeLevel, TreeMesh};
 pub use recipe::{
-    Bark, BranchLevel, Curve, Growth, GrowthMethod, Leaves, LodDetail, MeshDetail, Preset,
-    TreeRecipe, Trunk, UpperBark, textures,
+    Bark, BlossomKind, Blossoms, BranchLevel, Curve, Growth, GrowthMethod, Leaves, LodDetail,
+    MeshDetail, Preset, TreeRecipe, Trunk, UpperBark, textures,
 };
 pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 18;
+pub const TREE_GENERATOR_VERSION: u32 = 19;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -148,6 +148,10 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
                 .map_or((0, 0.0, 0.0), |lod| (lod.triangles, lod.leaves, lod.shell)),
         };
         let room = (budget as usize).saturating_sub(level.triangles());
+        // Flowers or berries first, at most a tenth of the room: few, but
+        // what the plant is known by.
+        level.blossoms = leaves::blossoms(recipe, &clusters, &crown, keep, room / 10);
+        let room = room.saturating_sub(level.blossoms.triangles());
         let copy = leaves::CopyLeaves::copy(keep, shell, index == 0, room);
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
@@ -303,8 +307,10 @@ impl Tree {
         let has_base = !full.base.indices.is_empty();
         let has_upper = !full.upper.indices.is_empty();
         let has_leaves = !full.leaves.indices.is_empty();
+        let has_blossoms = !full.blossoms.indices.is_empty();
         let mut upper = &full.upper;
         let mut leaves = &full.leaves;
+        let mut blossoms = &full.blossoms;
         self.levels
             .iter()
             .map(|level| {
@@ -314,12 +320,16 @@ impl Tree {
                 if !level.leaves.indices.is_empty() {
                     leaves = &level.leaves;
                 }
+                if !level.blossoms.indices.is_empty() {
+                    blossoms = &level.blossoms;
+                }
                 parts(
                     recipe,
                     level,
                     has_base,
                     has_upper.then_some(upper),
                     has_leaves.then_some(leaves),
+                    has_blossoms.then_some(blossoms),
                 )
             })
             .collect()
@@ -339,18 +349,19 @@ impl Tree {
             ..TreeLevel::default()
         };
         let leaves = (!proxy.leaves.indices.is_empty()).then_some(&proxy.leaves);
-        parts(recipe, &joined, false, None, leaves)
+        parts(recipe, &joined, false, None, leaves, None)
     }
 }
 
 /// One copy's primitives: its trunk's base (`has_base`), its bark, the
-/// bark higher up (`upper`) and `leaves` (when it has any).
+/// bark higher up (`upper`), `leaves` and `blossoms` (when it has any).
 fn parts(
     recipe: &TreeRecipe,
     level: &TreeLevel,
     has_base: bool,
     upper: Option<&TreeMesh>,
     leaves: Option<&TreeMesh>,
+    blossoms: Option<&TreeMesh>,
 ) -> Vec<Primitive> {
     let bark = &recipe.bark;
     let material = |name: &str| ModelMaterial {
@@ -412,7 +423,20 @@ fn parts(
         primitives.push(primitive(mesh, material));
     }
     if let Some(leaves) = leaves {
-        primitives.push(primitive(leaves, leaf_material));
+        primitives.push(primitive(leaves, leaf_material.clone()));
+    }
+    if let (Some(mesh), Some(look)) = (blossoms, &leaf.blossoms) {
+        // Solid little shapes, seen from either side, swaying with the
+        // leaves (whose season they keep).
+        let material = ModelMaterial {
+            name: "Blossoms".to_owned(),
+            alpha_mode: AlphaMode::Opaque,
+            base_color: [look.color[0], look.color[1], look.color[2], 1.0],
+            roughness: look.roughness.clamp(0.0, 1.0),
+            translucency: 0.2,
+            ..leaf_material
+        };
+        primitives.push(primitive(mesh, material));
     }
     primitives
 }

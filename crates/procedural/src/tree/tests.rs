@@ -234,6 +234,11 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
         } else {
             &["TrunkBase", "Bark"]
         };
+        // Flowers or berries come last, after the leaves.
+        let names = match names.split_last() {
+            Some((&"Blossoms", rest)) if recipe.leaves.blossoms.is_some() => rest.to_vec(),
+            _ => names,
+        };
         if recipe.leaves.enabled {
             assert_eq!(names[..names.len() - 1], *bark);
             assert_eq!(names.last(), Some(&"Leaves"));
@@ -1832,4 +1837,51 @@ fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
     let textures = super::Tree::textures(&recipe);
     let upper_maps = textures.iter().find(|t| t.material == "UpperBark").unwrap();
     assert_eq!(upper_maps.color.as_deref(), Some(upper.texture.as_str()));
+}
+
+#[test]
+fn flowers_and_berries_grow_on_the_leaves_in_their_own_material() {
+    use super::recipe::BlossomKind;
+    for (preset, kind) in [
+        (Preset::Bramble, BlossomKind::Flowers),
+        (Preset::BerryShrub, BlossomKind::Berries),
+    ] {
+        let recipe = TreeRecipe::preset(preset);
+        let blossoms = recipe.leaves.blossoms.as_ref().unwrap();
+        assert_eq!(blossoms.kind, kind);
+        let tree = generate(&recipe, 0);
+        let full = &tree.full().blossoms;
+        // Five petals, or an eight-sided berry, each.
+        let per = if kind == BlossomKind::Flowers { 10 } else { 8 };
+        assert!(
+            full.triangles() >= per * 40,
+            "{}: {}",
+            recipe.name,
+            full.triangles()
+        );
+        assert_eq!(full.triangles() % per, 0);
+        assert_eq!(full.colors.len(), full.positions.len());
+        // Among the leaves: within a few leaves of the crown's box.
+        let crown = &tree.crown;
+        let reach = crown.half_size + Vec3::splat(recipe.leaves.size * 2.0);
+        for p in &full.positions {
+            let off = (Vec3::from(*p) - crown.center).abs();
+            assert!(off.cmple(reach).all(), "{}: {off} of {reach}", recipe.name);
+        }
+        // Each copy within its budget, and the simpler copies have fewer.
+        assert!(tree.triangles() <= recipe.mesh.triangles as usize);
+        assert!(tree.levels[1].blossoms.triangles() < full.triangles());
+        let model = tree.to_model(&recipe).unwrap();
+        let material = &model.primitives.last().unwrap().material;
+        assert_eq!(material.name, "Blossoms");
+        assert_eq!(&material.base_color[..3], &blossoms.color[..]);
+        assert!(material.double_sided && material.foliage_data);
+    }
+    // Trees without any have none.
+    let oak = generate(&TreeRecipe::preset(Preset::Oak), 0);
+    assert!(
+        oak.levels
+            .iter()
+            .all(|level| level.blossoms.indices.is_empty())
+    );
 }
