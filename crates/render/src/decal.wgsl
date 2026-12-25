@@ -36,6 +36,10 @@ const HOLLOW_OCCLUSION: f32 = 0.55;
 const PARALLAX_STEPS: i32 = 12;
 const PARALLAX_STEPS_LOW: i32 = 32;
 const PARALLAX_DISTANCE: f32 = 40.0;
+// Units from the eye inside which the steps double, and how many times
+// the crossing is halved to find a hole's edge.
+const PARALLAX_NEAR: f32 = 6.0;
+const PARALLAX_REFINE: i32 = 4;
 // The steepest the view is followed in: lower than this (looking along
 // the surface) the shift stops growing, so a hole's far wall isn't
 // stretched into a smear.
@@ -137,12 +141,15 @@ fn has_map(surface: vec4<f32>, bit: u32) -> bool {
 // `uv` along the view seen in the box (`ray`, toward the surface): the
 // height map's darkest point lies `depth` (in the box's depth) below it.
 fn parallax_uv(uv: vec2<f32>, ray: vec3<f32>, depth: f32, ddx: vec2<f32>,
-    ddy: vec2<f32>) -> vec2<f32> {
+    ddy: vec2<f32>, eye: f32) -> vec2<f32> {
     // The box's +Z goes into the surface; the picture's u runs along -X
     // and v along -Y. Looking straight in, nothing shifts.
     let into = max(ray.z, PARALLAX_LOWEST);
     let shift = vec2<f32>(-ray.x, -ray.y) / into * depth;
-    let steps = i32(mix(f32(PARALLAX_STEPS_LOW), f32(PARALLAX_STEPS), saturate(ray.z)));
+    // Twice the steps up close, so a thin crack isn't stepped over into
+    // dashes.
+    let near = 1.0 + smoothstep(PARALLAX_NEAR * 2.0, PARALLAX_NEAR, eye);
+    let steps = i32(near * mix(f32(PARALLAX_STEPS_LOW), f32(PARALLAX_STEPS), saturate(ray.z)));
     let step = 1.0 / f32(steps);
     var at = uv;
     var below = 0.0;
@@ -152,9 +159,30 @@ fn parallax_uv(uv: vec2<f32>, ray: vec3<f32>, depth: f32, ddx: vec2<f32>,
         let sunk = 1.0 - textureSampleGrad(decal_height_map, decal_sampler, at, ddx, ddy).r;
         let gap = below - sunk;
         if gap >= 0.0 {
-            // Between the last step and this one, where the ray crossed.
-            let t = last_gap / max(last_gap - gap, 1e-4);
-            return mix(last_at, at, saturate(t));
+            // Between the last step and this one, where the ray crossed:
+            // halved a few times to find it, then the rest of the way
+            // in a straight line, so a hole's edge isn't stepped.
+            var above_at = last_at;
+            var above_gap = last_gap;
+            var under_at = at;
+            var under_gap = gap;
+            var depth_above = below - step;
+            for (var k = 0; k < PARALLAX_REFINE; k = k + 1) {
+                let middle_at = mix(above_at, under_at, 0.5);
+                let middle_below = depth_above + step * 0.5;
+                let middle_gap = middle_below
+                    - (1.0 - textureSampleGrad(decal_height_map, decal_sampler, middle_at, ddx, ddy).r);
+                if middle_gap >= 0.0 {
+                    under_at = middle_at;
+                    under_gap = middle_gap;
+                } else {
+                    above_at = middle_at;
+                    above_gap = middle_gap;
+                    depth_above = middle_below;
+                }
+            }
+            let t = above_gap / min(above_gap - under_gap, -1e-4);
+            return mix(above_at, under_at, saturate(t));
         }
         last_at = at;
         last_gap = gap;
@@ -208,7 +236,7 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
         let eye = distance(frame.camera_position.xyz, world);
         if eye < PARALLAX_DISTANCE {
             let ray = normalize((inverse * vec4<f32>(world - frame.camera_position.xyz, 0.0)).xyz);
-            let sunk = parallax_uv(uv, ray, in.surface.z, ddx, ddy);
+            let sunk = parallax_uv(uv, ray, in.surface.z, ddx, ddy, eye);
             // Fades in toward the camera, so there's no line where it starts.
             at = mix(sunk, uv, smoothstep(PARALLAX_DISTANCE * 0.6, PARALLAX_DISTANCE, eye));
         }
