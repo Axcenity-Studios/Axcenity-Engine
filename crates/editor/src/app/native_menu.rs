@@ -262,7 +262,11 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
-            .command(tr_key("Match Photo…"), Command::MatchPhoto, when(editing))
+            .command(
+                tr_key("Match Photo…"),
+                Command::MatchPhoto,
+                when(editing),
+            )
             .separator()
             .command(
                 tr_key("Export as Model…"),
