@@ -18,12 +18,8 @@ use bytemuck::{Pod, Zeroable};
 /// The line mask's format: how strongly each pixel is on a line.
 const MASK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
-/// The ink's color, sRGB: a soft graphite.
-const INK: [f32; 3] = [0.13, 0.13, 0.15];
-/// How dark the ink is drawn at most.
+/// How strongly the ink is drawn at most.
 const INK_STRENGTH: f32 = 0.95;
-/// The paper's color, sRGB: the view's background.
-pub(super) const PAPER: [f32; 3] = [0.965, 0.96, 0.945];
 
 /// What the two passes read. Must match `Sketch` in sketch.wgsl.
 #[repr(C)]
@@ -40,10 +36,10 @@ pub(super) struct SketchUniform {
 /// How the lines are drawn at an output `height` pixels tall: sized for
 /// 1080 lines (about a pixel and a half wide, running seven pixels past their
 /// ends), and as much bigger on a bigger picture, so a 4K still looks like
-/// the same sketch. Never thinner than at 1080.
-pub(super) fn sketch_uniform(height: u32) -> SketchUniform {
+/// the same sketch. Never thinner than at 1080. In `style`'s ink.
+pub(super) fn sketch_uniform(height: u32, style: &crate::SketchStyle) -> SketchUniform {
     let scale = (height as f32 / 1080.0).max(1.0);
-    let ink = srgb_to_linear(INK);
+    let ink = srgb_to_linear(style.ink);
     SketchUniform {
         settings: [0.85 * scale, 7.0, 10.0, scale],
         ink: [ink[0], ink[1], ink[2], INK_STRENGTH],
@@ -207,6 +203,7 @@ impl SketchPass {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         capture: &super::capture::CaptureTargets,
+        style: &crate::SketchStyle,
     ) {
         let size = capture.size;
         if self.targets.as_ref().map(|targets| targets.size) != Some(size) {
@@ -218,7 +215,7 @@ impl SketchPass {
         queue.write_buffer(
             &self.uniform,
             0,
-            bytemuck::bytes_of(&sketch_uniform(size.1)),
+            bytemuck::bytes_of(&sketch_uniform(size.1, style)),
         );
         let into_mask = |view| {
             [Some(wgpu::RenderPassColorAttachment {
@@ -344,7 +341,7 @@ mod tests {
 
     #[test]
     fn lines_keep_their_look_on_bigger_pictures_and_never_thin_below_1080() {
-        let at = |height| sketch_uniform(height).settings;
+        let at = |height| sketch_uniform(height, &crate::SketchStyle::default()).settings;
         assert_eq!(at(1080), [0.85, 7.0, 10.0, 1.0]);
         assert_eq!(at(540), at(1080));
         // A 4K picture's lines are twice as wide and run twice as far.
@@ -354,10 +351,10 @@ mod tests {
     }
 
     #[test]
-    fn paper_and_ink_are_light_and_dark() {
-        let paper = srgb_to_linear(PAPER);
-        let ink = srgb_to_linear(INK);
-        assert!(paper.iter().all(|&channel| channel > 0.85), "{paper:?}");
-        assert!(ink.iter().all(|&channel| channel < 0.03), "{ink:?}");
+    fn the_ink_is_the_styles_own() {
+        let style = crate::SketchStyle::BLUEPRINT;
+        let ink = sketch_uniform(1080, &style).ink;
+        assert_eq!(ink[..3], srgb_to_linear(style.ink));
+        assert_eq!(ink[3], INK_STRENGTH);
     }
 }
