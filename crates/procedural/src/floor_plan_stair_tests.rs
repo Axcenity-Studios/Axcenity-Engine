@@ -588,18 +588,28 @@ fn a_railing_of_its_own_stands_on_the_floor_and_shares_posts_where_railings_meet
         rails[0].1
     );
     assert!((rails[0].2.x - 10.0).abs() < 1e-3, "{}", rails[0].2);
-    // Every gap (posts' faces too) the same, and under 100 mm.
-    let mut xs: Vec<f32> = named(&made, "Baluster").iter().map(|b| b.1.x).collect();
+    // A post in the middle (no more than 8 ft between posts), and in
+    // each bay every gap (posts' faces too) the same, and under 100 mm.
+    let xs: Vec<f32> = named(&made, "Baluster").iter().map(|b| b.1.x).collect();
     assert_eq!(xs.len(), 24);
-    xs.sort_by(f32::total_cmp);
-    xs.insert(0, 0.2 - 19.0 / 350.0);
-    xs.push(9.8 + 19.0 / 350.0);
-    for w in xs.windows(2) {
-        let gap = (w[1] - w[0] - 38.0 / 350.0) * 350.0;
-        assert!((gap - 98.0).abs() < 1.0, "{gap} mm");
+    let half = 19.0 / 350.0;
+    for (from, to) in [(0.2, 4.8), (5.2, 9.8)] {
+        let mut bay: Vec<f32> = xs.iter().copied().filter(|&x| x > from && x < to).collect();
+        assert_eq!(bay.len(), 12);
+        bay.sort_by(f32::total_cmp);
+        bay.insert(0, from - half);
+        bay.push(to + half);
+        let gaps: Vec<f32> = bay
+            .windows(2)
+            .map(|w| (w[1] - w[0] - 2.0 * half) * 350.0)
+            .collect();
+        for gap in &gaps {
+            assert!((gap - gaps[0]).abs() < 0.5 && *gap < 100.0, "{gaps:?} mm");
+        }
     }
-    // Its own post at its Start; the corner's post is the second's.
-    assert_eq!(named(&made, "Post").len(), 1);
+    // Its own posts at its Start and in its middle; the corner's post
+    // is the second's.
+    assert_eq!(named(&made, "Post").len(), 2);
     assert_eq!(named(&parts(&world, &[second]), "Post").len(), 2);
     // Up on a balcony, 4 up.
     set(&mut world, first, &[("Base", Value::Number(4.0))]);
@@ -768,9 +778,11 @@ fn a_railing_sloping_up_to_its_end_keeps_its_balusters_upright_under_the_rail() 
         );
         assert!((size.y - (top - bottom)).abs() < 1e-3);
     }
-    // A bottom rail along it, with a block holding it up in the middle.
+    // A bottom rail along it, and a post in its middle: no bay is long
+    // enough to need a block holding the bottom rail up.
     assert_eq!(named(&made, "BottomRail").len(), 1);
-    assert_eq!(named(&made, "Support").len(), 1);
+    assert_eq!(named(&made, "Post").len(), 3);
+    assert_eq!(named(&made, "RailSupport").len(), 0);
     // Its End's post stands 5 up.
     let posts = named(&made, "Post");
     let end = posts.iter().find(|(_, at, ..)| at.x > 5.0).unwrap();
@@ -918,7 +930,8 @@ fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
         // On the upper floor, at 11: its rail 3 above.
         assert!((center.y - 14.0).abs() < 0.5, "{center}");
     }
-    assert_eq!(named(&made, "Post").len(), 4);
+    // A post at each corner, and one in the middle of each 12 long side.
+    assert_eq!(named(&made, "Post").len(), 6);
     // Off: none.
     world
         .set_property(id, "WellRailing", Value::Bool(false))
@@ -1145,7 +1158,7 @@ fn stairs_beside_a_wall_get_a_handrail_on_it_that_returns_into_the_wall() {
 /// How high the top of what's under `p` is among `blocks` (steps,
 /// nosings, landings, ramps, treads and bottom rails: what a railing
 /// stands on), if `p` is on one of them within a hair.
-fn rests_on(blocks: &[crate::building::Block], p: Vec3) -> bool {
+pub(crate) fn rests_on(blocks: &[crate::building::Block], p: Vec3) -> bool {
     use crate::building::Look;
     blocks.iter().any(|b| {
         if b.name == "BottomRail" {
@@ -1175,7 +1188,10 @@ fn rests_on(blocks: &[crate::building::Block], p: Vec3) -> bool {
 /// The feet of every post (its four corners, a hair in) and baluster in
 /// `blocks` that stand on nothing: not on the floor at `floor` nor on a
 /// step, landing, ramp or bottom rail.
-fn floating_feet(blocks: &[crate::building::Block], floor: f32) -> Vec<(&'static str, Vec3)> {
+pub(crate) fn floating_feet(
+    blocks: &[crate::building::Block],
+    floor: f32,
+) -> Vec<(&'static str, Vec3)> {
     let mut out = Vec::new();
     for b in blocks
         .iter()
@@ -1221,7 +1237,10 @@ fn every_railing_post_and_baluster_stands_on_something() {
             vec![("End", point(4.0, 7.0)), ("Shape", shape("Spiral"))],
         ),
     ];
-    for above in [false, true] {
+    for (above, style) in [false, true]
+        .into_iter()
+        .flat_map(|above| crate::floor_plan::RailingStyle::ALL.map(|style| (above, style)))
+    {
         for (name, properties) in &cases {
             let mut world = World::new();
             let plan = floor_plan(&mut world);
@@ -1243,6 +1262,7 @@ fn every_railing_post_and_baluster_stands_on_something() {
             let mut properties = properties.clone();
             properties.push(("Start", point(4.0, 4.0)));
             properties.push(both.clone());
+            properties.push(("RailingStyle", railing_style(style)));
             stair(&mut world, plan, &properties);
             let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
             let blocks = crate::floor_plan::stair_blocks(&read.stairs[0]);
@@ -1250,35 +1270,50 @@ fn every_railing_post_and_baluster_stands_on_something() {
             let floating = floating_feet(&blocks, 0.0);
             assert!(
                 floating.is_empty(),
-                "{name} (level above: {above}): {floating:?}"
+                "{name} {style:?} (level above: {above}): {floating:?}"
             );
         }
     }
     // A ramp up 5 along 80 (three stretches and two landings), and a
     // railing of its own up on a balcony.
-    let mut world = World::new();
-    let plan = floor_plan(&mut world);
-    ramp(
-        &mut world,
-        plan,
-        &[("End", point(0.0, 80.0)), ("Rise", Value::Number(5.0))],
-    );
-    let id = world.create(ClassName::PlanRailing).unwrap();
-    world.set_parent(id, Some(plan)).unwrap();
-    set(
-        &mut world,
-        id,
-        &[
-            ("Start", point(10.0, 0.0)),
-            ("End", point(20.0, 0.0)),
-            ("Base", Value::Number(4.0)),
-        ],
-    );
-    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
-    let blocks = crate::floor_plan::ramp_blocks(&read.ramps[0]);
-    let floating = floating_feet(&blocks, 0.0);
-    assert!(floating.is_empty(), "ramp: {floating:?}");
-    let blocks = crate::floor_plan::railing_blocks(&read, &read.railings[0]);
-    let floating = floating_feet(&blocks, 4.0);
-    assert!(floating.is_empty(), "railing: {floating:?}");
+    for style in crate::floor_plan::RailingStyle::ALL {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        ramp(
+            &mut world,
+            plan,
+            &[
+                ("End", point(0.0, 80.0)),
+                ("Rise", Value::Number(5.0)),
+                ("RailingStyle", railing_style(style)),
+            ],
+        );
+        let id = world.create(ClassName::PlanRailing).unwrap();
+        world.set_parent(id, Some(plan)).unwrap();
+        set(
+            &mut world,
+            id,
+            &[
+                ("Start", point(10.0, 0.0)),
+                ("End", point(20.0, 0.0)),
+                ("Base", Value::Number(4.0)),
+                ("Style", railing_style(style)),
+            ],
+        );
+        let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+        let blocks = crate::floor_plan::ramp_blocks(&read, &read.ramps[0]);
+        let floating = floating_feet(&blocks, 0.0);
+        assert!(floating.is_empty(), "ramp {style:?}: {floating:?}");
+        let blocks = crate::floor_plan::railing_blocks(&read, &read.railings[0]);
+        let floating = floating_feet(&blocks, 4.0);
+        assert!(floating.is_empty(), "railing {style:?}: {floating:?}");
+    }
+}
+
+/// `style` as a `PlanRailingStyle` property value.
+pub(crate) fn railing_style(style: crate::floor_plan::RailingStyle) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanRailingStyle".into(),
+        item: style.name().into(),
+    })
 }

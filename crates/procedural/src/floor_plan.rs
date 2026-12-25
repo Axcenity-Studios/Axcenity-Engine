@@ -41,6 +41,7 @@ mod grade;
 mod openings;
 mod porches;
 mod railings;
+mod ramp_chains;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
@@ -71,9 +72,16 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
-    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
+    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
+    place as place_porch, porch_blocks, porch_view,
 };
-pub use railings::{Railing, Sides as RailingSides, railing_blocks};
+pub use railings::{
+    Railing, RailingLook, Sides as RailingSides, Style as RailingStyle, railing_along,
+    railing_blocks,
+};
+pub use ramp_chains::{
+    Drawn as DrawnRamp, RampPiece, draw_on as draw_ramp_on, ramp_pieces, ramp_run,
+};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
@@ -769,6 +777,7 @@ impl Plan {
                     landing: number(item, "LandingLength", 4.4).clamp(0.5, 100.0),
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 2.6).clamp(0.5, 20.0),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                     material: material(item, "Material", Material::Concrete),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
@@ -820,6 +829,13 @@ impl Plan {
                     roof_pitch: number(item, "RoofPitch", 14.0)
                         .clamp(1.0, 60.0)
                         .to_radians(),
+                    // Simple porches:
+                    raised: flag(item, "Raised", true),
+                    posts: flag(item, "Posts", true),
+                    railings: flag(item, "Railings", false),
+                    roof_shape: PorchRoof::of(item.property("RoofShape")),
+                    covering: (!flag(item, "MatchHouseRoof", true))
+                        .then(|| roofing::Covering::of(item.property("RoofCovering"))),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
@@ -840,6 +856,7 @@ impl Plan {
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
                     spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
+                    style: railings::Style::of(item.property("Style")),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -866,6 +883,7 @@ impl Plan {
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                     solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
                     nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
@@ -2107,6 +2125,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
         let on_floor = |k: usize| inside(inner, at(k) + guard.out * BESIDE);
         let look = part(guard.material, guard.color, 0.0).with_variant(guard.variant.as_deref());
         let mut rails = railings::Rails::new(out, &look, guard.height);
+        rails.style = guard.style;
         let mut k = 0;
         while k <= n {
             if !on_floor(k) {
