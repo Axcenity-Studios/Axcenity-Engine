@@ -348,6 +348,8 @@ How worn it is, 0 to 1: the share of places along it that get a wear decal. On a
 TerrainPath.TireWear: number
 ```
 
+How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.
+
 #### Dip
 
 ```luau
