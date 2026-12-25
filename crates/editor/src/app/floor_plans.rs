@@ -6,7 +6,7 @@
 //! Swap Hinge on the selected openings.
 
 use super::*;
-use crate::viewport::floor_plan::{PlanAction, PlanTool};
+use crate::viewport::floor_plan::{PlanAction, PlanTool, WallEnd};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
@@ -190,6 +190,27 @@ impl EditorApp {
         self.viewport.plan.tool = PlanTool::Wall;
     }
 
+    /// Puts each wall end at its place on the plan, as one step a drag
+    /// (named `label`, else after what moved).
+    fn set_wall_ends(&mut self, moves: Vec<(WallEnd, Vec2)>, label: Option<&str>) {
+        let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+        for ((wall, start), at) in moves {
+            let name = if start { "Start" } else { "End" };
+            let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+            match edits.iter_mut().find(|(id, _)| *id == wall) {
+                Some((_, list)) => list.push(Edit::Property(name, value)),
+                None => edits.push((wall, vec![Edit::Property(name, value)])),
+            }
+        }
+        let label = label.unwrap_or(if edits.len() > 1 {
+            "Move Corner"
+        } else {
+            "Move Wall End"
+        });
+        self.change_many(Field::Property("Start"), label.to_owned(), edits);
+        self.generate_frame();
+    }
+
     /// Does what the Floor Plan tools did in the viewport.
     pub(super) fn plan_action(&mut self, action: PlanAction) {
         if self.playing() {
@@ -202,24 +223,8 @@ impl EditorApp {
                 corners,
                 closed,
             } => self.add_plan_walls(plan, &corners, closed),
-            PlanAction::SetEnds(moves) => {
-                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-                for ((wall, start), at) in moves {
-                    let name = if start { "Start" } else { "End" };
-                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                    match edits.iter_mut().find(|(id, _)| *id == wall) {
-                        Some((_, list)) => list.push(Edit::Property(name, value)),
-                        None => edits.push((wall, vec![Edit::Property(name, value)])),
-                    }
-                }
-                let label = if edits.len() > 1 {
-                    "Move Corner"
-                } else {
-                    "Move Wall End"
-                };
-                self.change_many(Field::Property("Start"), label.to_owned(), edits);
-                self.generate_frame();
-            }
+            PlanAction::SetEnds(moves) => self.set_wall_ends(moves, None),
+            PlanAction::MoveRoomWall(moves) => self.set_wall_ends(moves, Some("Move Room Wall")),
             PlanAction::AddOpening {
                 plan,
                 wall,
