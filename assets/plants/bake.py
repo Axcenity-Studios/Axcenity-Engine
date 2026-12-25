@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the ground plants the Terrain Studio's biomes scatter
-(`assets/plants/*.glb`) from CC0 photographs: Poly Haven's Fern 02 fronds
-and Grass Medium 02 blades, and ambientCG's Leaf Set 012 (dry oak leaves),
+(`assets/plants/*.glb`), some drawn here and some from CC0 photographs:
+Poly Haven's Grass Medium 02 blades and ambientCG's Leaf Set 012 (dry oak leaves),
 Leaf Set 016 (young oak leaves) and Moss 002. Each model is built here, in
 Blender, and written as one glTF binary with its maps inside, at real size
 in engine units (1 unit = 0.35 m), Y up, its foot at the origin.
@@ -33,7 +33,7 @@ AGENT = {"User-Agent": "axcenity-plant-bake/1.0"}
 UNITS_PER_METRE = 1.0 / 0.35
 
 # Poly Haven models (their 1k glTF and maps, plus the alpha map).
-POLY_HAVEN = ["fern_02", "grass_medium_02"]
+POLY_HAVEN = ["grass_medium_02"]
 # ambientCG sets (1K JPEG zips).
 AMBIENT_CG = ["LeafSet012", "LeafSet016", "Moss002"]
 
@@ -150,71 +150,85 @@ def orm(occlusion: np.ndarray, roughness: np.ndarray) -> np.ndarray:
     return np.dstack([occlusion, roughness, np.zeros_like(roughness)])
 
 
-# Fern 02's six fronds in its 1024 maps: left, right, top, bottom (pixels,
-# y down), each with its stalk at the bottom. The last is cut above a
-# triangle of stray alpha in the map's corner.
-FROND_RECTS = [
-    (90, 250, 114, 971),
-    (310, 470, 25, 877),
-    (520, 690, 28, 509),
-    (510, 690, 510, 988),
-    (732, 860, 113, 990),
-]
+def lady_fern_maps(out: Path):
+    """Four lady fern fronds, drawn (the coordinator's look at round 1: a
+    stiff ladder of one row of teeth; the forest's common fern is lacy):
+    each frond lance-shaped, widest below its middle, a bare stalk at its
+    foot, its pinnae alternating up the rachis and each divided again into
+    rounded, toothed pinnules that shrink toward the pinna's tip. Two
+    fresh green, one deeper and one yellowing; a paler rachis."""
+    width, height, over = 512, 2048, 2
+    looks = [(84, 128, 44), (92, 136, 46), (70, 108, 38), (122, 136, 52)]
+    atlas = np.zeros((height, width * 4, 3), np.float32)
+    alpha = np.zeros((height, width * 4), np.float32)
+    for cell, base_colour in enumerate(looks):
+        rng = random.Random(90 + cell)
+        w, h = width * over, height * over
+        colour = Image.new("RGB", (w, h), base_colour)
+        cut = Image.new("L", (w, h), 0)
+        paint, mask = ImageDraw.Draw(colour), ImageDraw.Draw(cut)
+        mid, foot, tip = w / 2, h * 0.995, h * 0.01
+        widest = w * 0.47
 
+        def at(f):
+            return foot + (tip - foot) * f
 
-# Linear-light tints of FROND_RECTS' pictures, by index: an older,
-# yellowing frond, two deeper green ones and one turning (the engine
-# shots, 2026-12-24: the ferns read as cards of one colour).
-FROND_LOOKS = {1: (1.35, 1.12, 0.5), 2: (0.78, 0.9, 0.72), 3: (0.8, 0.88, 0.78), 4: (1.12, 1.06, 0.7)}
+        def half_width(f):
+            g = (f - 0.16) / 0.84
+            return 0.0 if g <= 0 else widest * math.sin(math.pi * g ** 0.75) ** 0.85
 
-
-def fern_maps(src: Path, out: Path):
-    """The fronds, cleaned of the map's stray bits (only what joins each
-    frond's midrib is kept), graded to a shaded fern's green."""
-    folder = src / "fern_02" / "textures"
-    rgb = load(folder / "fern_02_diff_1k.jpg", size=(1024, 1024))
-    alpha = load(folder / "alpha_1k.png", "L", (1024, 1024))
-    normal = load(folder / "fern_02_nor_gl_1k.jpg", size=(1024, 1024))
-    arm = load(folder / "fern_02_arm_1k.jpg", size=(1024, 1024))
-    solid = alpha > 0.5
-    keep = np.zeros_like(solid)
-    for x0, x1, y0, y1 in FROND_RECTS:
-        box = np.zeros_like(solid)
-        box[y0 : y1 + 1, x0 : x1 + 1] = True
-        middle = (x0 + x1) // 2
-        seed = np.zeros_like(solid)
-        seed[y0 : y1 + 1, middle - 3 : middle + 4] = True
-        keep |= connected_to(solid & box, seed)
-    alpha = np.where(keep, alpha, 0.0)
-    # A shaded fern's green, darkish: lit through by the sun in the
-    # engine, brighter grades read as flat, bright stars (2026-12-24).
-    rgb = graded(rgb, (62, 82, 36), keep)
-    # Fronds that differ (Paul's notes, 2026-12-24: the tufts sat flat
-    # against the soil): one of the five pictures yellowing as an older
-    # frond does, one a deeper green; and every frond darker towards its
-    # foot, where the crown shades it, so the fern sits in the ground.
-    linear = srgb_to_linear(rgb)
-    for index, (x0, x1, y0, y1) in enumerate(FROND_RECTS):
-        look = FROND_LOOKS.get(index, (1.0, 1.0, 1.0))
-        rows = np.arange(y0, y1 + 1)
-        # 0 at the foot (the picture's bottom, y1), 1 at the tip.
-        t = (y1 - rows) / max(y1 - y0, 1)
-        shade = 0.45 + 0.55 * np.clip(t / 0.3, 0, 1) ** 1.5
-        box = linear[y0 : y1 + 1, x0 : x1 + 1]
-        box *= shade[:, None, None] * np.asarray(look, np.float32)
-    # Pinnae that differ within a frond, a few centimetres across: some
-    # darker, some yellower, as sun, age and shade leave them.
-    rng = np.random.default_rng(57)
-    patches = noise(1024, 28, rng)[..., None]
-    linear *= (0.75 + 0.5 * patches) * np.concatenate(
-        [0.92 + 0.2 * patches, np.ones_like(patches), 1.1 - 0.3 * patches], axis=2
-    )
-    rgb = linear_to_srgb(np.clip(linear, 0, 1))
-    rgb = bleed(rgb, alpha)
-    save_png(out / "fern_color.png", rgb, alpha)
-    save_jpg(out / "fern_normal.jpg", normal)
-    save_jpg(out / "fern_orm.jpg", orm(arm[..., 0], np.clip(arm[..., 1] * 0.9 + 0.1, 0, 1)))
-    return [(x0 / 1024, x1 / 1024, 1 - y1 / 1024, 1 - y0 / 1024) for x0, x1, y0, y1 in FROND_RECTS]
+        pinnae = 21
+        for i in range(pinnae):
+            f = 0.17 + 0.8 * (i + 0.5) / pinnae
+            for side in (-1, 1):
+                g = f + (0.012 if side > 0 else 0.0)
+                reach = half_width(g) * rng.uniform(0.9, 1.0)
+                if reach < w * 0.03:
+                    continue
+                y0 = at(g)
+                # Up and out from the rachis, bending a little toward the tip.
+                angle = math.radians(rng.uniform(58, 68))
+                dx, dy = math.sin(angle) * side, -math.cos(angle)
+                length = reach / math.sin(angle)
+                shade = rng.uniform(-10, 10)
+                fill = tuple(int(c + shade) for c in base_colour)
+                pinnules = max(3, int(length / (w * 0.036)))
+                for k in range(pinnules):
+                    t = (k + 0.5) / pinnules
+                    px, py = mid + dx * length * t, y0 + dy * length * t
+                    size = w * 0.044 * (1.15 - 0.55 * t) * rng.uniform(0.9, 1.1)
+                    for lobe in (-1, 1):
+                        # Each pinnule leans toward the pinna's tip.
+                        lx, ly = -dy * lobe, dx * lobe
+                        ax, ay = lx * 0.85 + dx * 0.5, ly * 0.85 + dy * 0.5
+                        points = []
+                        for m in range(14):
+                            a = m / 14 * math.tau
+                            r = size * (1.0 + 0.08 * math.cos(5 * a))
+                            ex = math.cos(a) * r * 0.5
+                            ey = math.sin(a) * r * 0.42 + r * 0.5
+                            points.append((px + ax * ey - ay * ex, py + ay * ey + ax * ex))
+                        paint.polygon(points, fill=fill)
+                        mask.polygon(points, fill=255)
+                end = (mid + dx * length, y0 + dy * length)
+                paint.line([(mid, y0), end], fill=tuple(int(c * 1.18) for c in base_colour), width=over * 2)
+                mask.line([(mid, y0), end], fill=255, width=over * 2)
+        stalk = tuple(int(c * 1.2) for c in base_colour)
+        paint.line([(mid, foot), (mid, tip + h * 0.02)], fill=stalk, width=over * 4)
+        mask.line([(mid, foot), (mid, tip + h * 0.02)], fill=255, width=over * 4)
+        c = np.asarray(colour.resize((width, height), Image.LANCZOS), np.float32) / 255.0
+        a = np.asarray(cut.resize((width, height), Image.LANCZOS), np.float32) / 255.0
+        # Darker toward the foot, where the crown shades it.
+        t = np.linspace(0, 1, height)[::-1][:, None, None]
+        c = c * (0.6 + 0.4 * np.clip(t / 0.35, 0, 1))
+        atlas[:, cell * width : (cell + 1) * width] = c
+        alpha[:, cell * width : (cell + 1) * width] = np.where(a > 0.5, 1.0, 0.0)
+    save_png(out / "fern_color.png", bleed(atlas, alpha, 8), alpha)
+    flat = np.zeros((height, width * 4, 3), np.float32)
+    flat[..., :] = (0.5, 0.5, 1.0)
+    save_jpg(out / "fern_normal.jpg", flat)
+    save_jpg(out / "fern_orm.jpg", orm(np.ones((height, width * 4), np.float32), np.full((height, width * 4), 0.72, np.float32)))
+    return [(c / 4, (c + 1) / 4, 0.0, 1.0) for c in range(4)]
 
 
 def litter_maps(src: Path, out: Path):
@@ -742,7 +756,7 @@ def material(name: str, maps: Path, stem: str, extras: dict, cut_out: bool = Tru
     return mat
 
 
-def mesh_object(name: str, vertices, faces, uvs, mat, smooth=True):
+def mesh_object(name: str, vertices, faces, uvs, mat, smooth=True, normals=None):
     """An object from `vertices` (engine units, Blender's Z up), `faces`
     (lists of corner indices) and `uvs` (one per face corner, flattened)."""
     bpy = blender()
@@ -755,6 +769,10 @@ def mesh_object(name: str, vertices, faces, uvs, mat, smooth=True):
     for polygon in mesh.polygons:
         polygon.use_smooth = smooth
     mesh.validate()
+    if normals is not None:
+        # Shading normals of the caller's own (cards lit as the surface
+        # they stand on, not as their own thin faces).
+        mesh.normals_split_custom_set_from_vertices(normals)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
@@ -775,6 +793,8 @@ class Builder:
 
     def __init__(self):
         self.vertices, self.faces, self.uvs = [], [], []
+        # Optional shading normals, one per vertex (`None`: the faces').
+        self.normals = None
 
     def grid(self, rows, uv_of):
         """A strip of quads from `rows` (lists of points, the same length),
@@ -793,7 +813,7 @@ class Builder:
                 )
 
     def add_object(self, name, mat, smooth=True):
-        return mesh_object(name, self.vertices, self.faces, self.uvs, mat, smooth)
+        return mesh_object(name, self.vertices, self.faces, self.uvs, mat, smooth, self.normals)
 
 
 def vec(x, y, z):
@@ -1068,7 +1088,7 @@ def cushion_maps(src: Path, out: Path):
     rgb = load(folder / "Moss002_1K-JPG_Color.jpg", size=(512, 512))
     normal = load(folder / "Moss002_1K-JPG_NormalGL.jpg", size=(512, 512))
     ao = load(folder / "Moss002_1K-JPG_AmbientOcclusion.jpg", "L", (512, 512))
-    save_png(out / "cushion_color.png", graded(rgb, (44, 58, 24)))
+    save_png(out / "cushion_color.png", graded(rgb, (70, 92, 34)))
     save_jpg(out / "cushion_normal.jpg", normal)
     save_jpg(out / "cushion_orm.jpg", orm(ao * 0.6 + 0.2, np.full_like(ao, 0.9)))
     size, over = 512, 3
@@ -1085,8 +1105,8 @@ def cushion_maps(src: Path, out: Path):
             reach = rng.uniform(26, 44) * over
             # Yellow-green where the shoot catches the light, olive inside.
             light = rng.uniform(0.0, 1.0)
-            tip = (int(118 + 40 * light), int(156 + 28 * light), int(56 + 26 * light))
-            base = (int(62 + 16 * light), int(98 + 18 * light), 28)
+            tip = (int(146 + 40 * light), int(172 + 26 * light), int(84 + 30 * light))
+            base = (int(84 + 16 * light), int(116 + 18 * light), 40)
             spikes = rng.randint(6, 9)
             turn = rng.uniform(0, math.tau)
             for k in range(spikes):
@@ -1117,10 +1137,10 @@ def cushion_maps(src: Path, out: Path):
     colour = Image.new("RGB", (big, big), (60, 90, 28))
     alpha = Image.new("L", (big, big), 0)
     paint, cut = ImageDraw.Draw(colour), ImageDraw.Draw(alpha)
-    for k in range(9):
-        a = math.radians(-38 + 76 * (k + rng.uniform(0.2, 0.8)) / 9)
+    for k in range(7):
+        a = math.radians(-38 + 76 * (k + rng.uniform(0.2, 0.8)) / 7)
         length = big * rng.uniform(0.7, 0.95)
-        width = big * 0.028
+        width = big * 0.045
         x0, y0 = big / 2 + rng.uniform(-0.08, 0.08) * big, big
         steps = 12
         for i in range(steps):
@@ -1131,7 +1151,7 @@ def cushion_maps(src: Path, out: Path):
             nx, ny = math.cos(a), math.sin(a)
             quad = [(p0[0] - nx * w0, p0[1] - ny * w0), (p1[0] - nx * w1, p1[1] - ny * w1), (p1[0] + nx * w1, p1[1] + ny * w1), (p0[0] + nx * w0, p0[1] + ny * w0)]
             g = f1 ** 1.5
-            paint.polygon(quad, fill=(int(66 + 110 * g), int(100 + 92 * g), int(28 + 84 * g)))
+            paint.polygon(quad, fill=(int(96 + 100 * g), int(126 + 84 * g), int(44 + 92 * g)))
             cut.polygon(quad, fill=255)
     c = np.asarray(colour.resize((256, 256), Image.LANCZOS), np.float32) / 255.0
     a = np.where(np.asarray(alpha.resize((256, 256), Image.LANCZOS), np.float32) / 255.0 > 0.45, 1.0, 0.0)
@@ -1235,16 +1255,17 @@ def cushion(name, maps, radius, height, seed):
         # Tufts of shoots standing out of the pile, two crossed cards each,
         # leaning out along the dome: they give it its spiky outline.
         tufts = Builder()
+        tufts.normals = []
         place = random.Random(seed + 1)
-        count = [760, 260, 0][level]
+        count = [430, 160, 0][level]
         for _ in range(count):
             t = math.sqrt(place.uniform(0.0, 0.94))
             a = place.uniform(0, math.tau)
             p, n = point(t, a), normal(t, a)
             lean = (place.uniform(-0.35, 0.35), place.uniform(-0.35, 0.35), 0.0)
             up = scale(add(n, lean), 1.0 / math.sqrt(sum(c * c for c in add(n, lean))))
-            tall = place.uniform(0.022, 0.038) * metre * (1.5 if level else 1.0)
-            wide = tall * 0.8
+            tall = place.uniform(0.02, 0.034) * metre * (1.5 if level else 1.0)
+            wide = tall * 1.1
             foot = add(p, scale(up, 0.004 * metre))
             turn = place.uniform(0, math.pi)
             for cross in (0.0, math.pi / 2):
@@ -1257,6 +1278,9 @@ def cushion(name, maps, radius, height, seed):
                 top = add(foot, scale(up, tall))
                 rows = [[add(foot, scale(ax, -1)), add(foot, ax)], [add(top, scale(ax, -1)), add(top, ax)]]
                 tufts.grid(rows, lambda r, c: (c, r))
+                # Lit as the dome under them, so a tuft seen from behind
+                # isn't black (the coordinator's look at round 1).
+                tufts.normals.extend([n] * 4)
         if count:
             joined(cushion_object, tufts.add_object(f"{name}Tufts{suffix}", shoots))
         objects.append(cushion_object)
@@ -1435,14 +1459,15 @@ def seedling(name, maps, cells, stalk, height, leaves, seed):
         builder.grid(stem_rows, lambda r, c: (su0 + (su1 - su0) * c / sides, sv0 + (sv1 - sv0) * r / 2))
         count = max(2, round(leaves * keep))
         for i in range(count):
-            t = 0.55 + 0.45 * (i + 0.5) / count
+            t = 0.45 + 0.55 * (i + 0.5) / count
             at = (lean[0] * t * height, lean[1] * t * height, t * height)
             yaw = i * 2.4 + rng.uniform(-0.3, 0.3)
             rect = cells[rng.randrange(len(cells))]
             u0, u1, v0, v1 = rect
             length = rng.uniform(0.06, 0.09) * UNITS_PER_METRE * (1.25 - 0.3 * t)
             width = length * (u1 - u0) / (v1 - v0)
-            rise = math.radians(rng.uniform(25, 55))
+            # Held out nearly flat, as a first-year oak's leaves are.
+            rise = math.radians(rng.uniform(8, 30))
             forward = (math.cos(yaw) * math.cos(rise), math.sin(yaw) * math.cos(rise), math.sin(rise))
             across = (-math.sin(yaw), math.cos(yaw), 0.0)
             rows = []
@@ -1551,21 +1576,26 @@ def wood_sorrel(name, maps, plants, radius, seed, flowers):
             distance = radius * math.sqrt(rng.random())
             angle = rng.uniform(0, math.tau)
             base = (distance * math.cos(angle), distance * math.sin(angle), -0.003 * metre)
-            leaves = rng.randint(3, 6)
+            leaves = rng.randint(6, 9)
             bloom = p < flowers
             if p >= max(2, round(plants * share)):
                 continue
             for k in range(leaves + (1 if bloom else 0)):
                 is_flower = bloom and k == leaves
                 yaw = rng.uniform(0, math.tau)
-                lean = math.radians(rng.uniform(5, 40))
-                tall = rng.uniform(0.03, 0.065) * metre * (1.4 if is_flower else 1.0)
+                # Each leaf on its own stalk from the creeping stem below,
+                # all held at about one height: a low, flat carpet with
+                # gaps (the coordinator's look at round 1: stacks).
+                creep = rng.uniform(0.01, 0.06) * metre
+                foot = add(base, (creep * math.cos(yaw), creep * math.sin(yaw), 0.0))
+                lean = math.radians(rng.uniform(0, 14))
+                tall = rng.uniform(0.035, 0.05) * metre * (1.3 if is_flower else 1.0)
                 points = []
                 for i in range(5):
                     t = i / 4
                     # Thin stalks bow outward as they rise.
                     reach = math.sin(lean) * tall * t * t
-                    points.append(add(base, (reach * math.cos(yaw), reach * math.sin(yaw), math.cos(lean) * tall * t)))
+                    points.append(add(foot, (reach * math.cos(yaw), reach * math.sin(yaw), math.cos(lean) * tall * t)))
                 if level < 2:
                     tube(builder, points, [0.0011 * metre] * 5, 3, stalk_uv, 0.04 / tall)
                 top = points[-1]
@@ -1590,7 +1620,7 @@ def wood_sorrel(name, maps, plants, radius, seed, flowers):
                     continue
                 # Three leaflets, folded along their midribs and drooping.
                 spin = rng.uniform(0, math.tau)
-                droop = rng.uniform(0.1, 0.5)
+                droop = rng.uniform(0.05, 0.3)
                 for j in range(3):
                     a = spin + j / 3 * math.tau
                     out_dir = (math.cos(a), math.sin(a), 0.0)
@@ -1598,7 +1628,7 @@ def wood_sorrel(name, maps, plants, radius, seed, flowers):
                     n = math.sqrt(sum(c * c for c in forward))
                     forward = scale(forward, 1 / n)
                     side = (-math.sin(a), math.cos(a), 0.0)
-                    length = rng.uniform(0.014, 0.02) * metre * grow
+                    length = rng.uniform(0.018, 0.025) * metre * grow
                     card(builder, top, forward, side, length, length * 1.05, rng.uniform(0.15, 0.35), 0.15, leaflet)
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
@@ -2059,15 +2089,15 @@ def bilberry_maps(out: Path):
         w = half * math.sin(math.pi * f) ** 0.8 * (1 - 0.25 * f)
         outline.append((big / 2 + w, y))
     outline += [(big - x, y) for x, y in reversed(outline)]
-    paint.polygon(outline, fill=(76, 110, 38))
+    paint.polygon(outline, fill=(116, 166, 46))
     cut.polygon(outline, fill=255)
     for i in range(1, 7):
         f = i / 7
         y = foot + (top - foot) * f
         w = half * math.sin(math.pi * f) ** 0.8 * 0.8
         for sign in (-1, 1):
-            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(78, 108, 44), width=over)
-    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(96, 124, 54), width=2 * over)
+            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(100, 142, 48), width=over)
+    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(112, 150, 58), width=2 * over)
     paint.rectangle([0, 0.94 * big, big, big], fill=(84, 112, 44))
     cut.rectangle([0, 0.94 * big, big, big], fill=255)
     c = np.asarray(colour.resize((size, size), Image.LANCZOS), np.float32) / 255.0
@@ -2114,7 +2144,7 @@ def bilberry(name, maps, height, seed, extras):
                 tube(builder, points, radii, sides, (0.1, 0.9), 0.04 / (length + 1e-6))
             # Side branches from the upper part.
             if depth == 0:
-                for _ in range(rng.randint(3, 5) if level < 2 else 1):
+                for _ in range(rng.randint(4, 6) if level < 2 else 1):
                     i = rng.randint(segments // 3, segments - 1)
                     side = (rng.uniform(-1, 1), rng.uniform(-1, 1), 0.6)
                     n = math.sqrt(sum(c * c for c in side))
@@ -2124,8 +2154,8 @@ def bilberry(name, maps, height, seed, extras):
             for a, b in zip(points, points[1:]):
                 run += math.dist(a, b)
                 along.append((run, a, b))
-            spacing = 0.015 * metre
-            k, at = 0, run * (0.3 if depth == 0 else 0.15)
+            spacing = 0.008 * metre
+            k, at = 0, run * (0.18 if depth == 0 else 0.1)
             while at < run:
                 for dist, a, b in along:
                     if dist >= at:
@@ -2152,7 +2182,7 @@ def bilberry(name, maps, height, seed, extras):
                     )
                     n = math.sqrt(sum(c * c for c in across)) or 1.0
                     across = scale(across, 1 / n)
-                    length = rng.uniform(0.024, 0.034) * metre * grow
+                    length = rng.uniform(0.028, 0.04) * metre * grow
                     width = length * 0.92
                     foot = add(b, scale(forward, 0.003 * metre))
                     rows = []
@@ -2168,9 +2198,9 @@ def bilberry(name, maps, height, seed, extras):
                     builder.grid(rows, lambda r, c: (c / 2, 0.06 + 0.94 * r / 2))
                 at += spacing * rng.uniform(0.8, 1.2) / max(keep, 0.2) ** 0.0
 
-        for i in range(rng.randint(7, 9)):
+        for i in range(rng.randint(10, 13)):
             yaw = rng.uniform(0, math.tau)
-            lean = math.radians(rng.uniform(8, 32))
+            lean = math.radians(rng.uniform(15, 45))
             direction = (math.sin(lean) * math.cos(yaw), math.sin(lean) * math.sin(yaw), math.cos(lean))
             foot = (rng.uniform(-0.03, 0.03) * metre, rng.uniform(-0.03, 0.03) * metre, -0.01 * metre)
             stem(foot, direction, height * rng.uniform(0.55, 1.0), 0.0022 * metre, 0)
@@ -2232,7 +2262,7 @@ def export(path: Path):
 def build(src: Path, names: list[str]) -> None:
     maps = Path(src) / "baked"
     maps.mkdir(exist_ok=True)
-    fronds = fern_maps(src, maps)
+    fronds = lady_fern_maps(maps)
     cells = litter_maps(src, maps)
     young, stalk = seedling_maps(src, maps)
     patches = moss_maps(src, maps)
@@ -2262,7 +2292,7 @@ def build(src: Path, names: list[str]) -> None:
         # patch read as lettuce).
         ("MossCushion", lambda: cushion("MossCushion", maps, 0.15 * UNITS_PER_METRE, 0.08 * UNITS_PER_METRE, 21)),
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
-        ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
+        ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.15 * UNITS_PER_METRE, 6, 23)),
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
@@ -2282,10 +2312,10 @@ def build(src: Path, names: list[str]) -> None:
         ("BarkChips", lambda: bark_chips("BarkChips", maps, 10, 0.65 * UNITS_PER_METRE, 73)),
         ("NeedleCarpet", lambda: needle_carpet("NeedleCarpet", maps, 80, 0.7 * UNITS_PER_METRE, 71)),
         ("PineCones", lambda: pine_cones("PineCones", maps, 7, 0.35 * UNITS_PER_METRE, 53)),
-        ("Bilberry", lambda: bilberry("Bilberry", maps, 0.34 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),
+        ("Bilberry", lambda: bilberry("Bilberry", maps, 0.24 * UNITS_PER_METRE, 59, {"axcenity_sway": 0.5, "axcenity_flutter": 0.15, "axcenity_translucency": 0.45})),
         ("SpruceSeedling", lambda: spruce_seedling("SpruceSeedling", maps, sprays, 0.45 * UNITS_PER_METRE, 61)),
         ("Twigs", lambda: twigs("Twigs", maps, 7, 0.4 * UNITS_PER_METRE, 31)),
-        ("WoodSorrel", lambda: wood_sorrel("WoodSorrel", maps, 14, 0.13 * UNITS_PER_METRE, 29, 3)),
+        ("WoodSorrel", lambda: wood_sorrel("WoodSorrel", maps, 16, 0.14 * UNITS_PER_METRE, 29, 3)),
     ]
     for name, make in models:
         if names and name not in names:

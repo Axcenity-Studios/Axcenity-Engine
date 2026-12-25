@@ -165,8 +165,6 @@ SURFACE_MAPS = {
 # model and what it is made from, Poly Haven models as (title, id,
 # authors) and ambientCG sets by id.
 PLANT_MODELS = {
-    "Fern": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "FernSmall": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
     "OakSeedling": ([], ["LeafSet016"]),
     "LeafLitter": ([], ["LeafSet012"]),
     "LeafLitterWide": ([], ["LeafSet012"]),
@@ -188,6 +186,8 @@ PLANT_MODELS = {
     "Duckweed": ([], []),
     "NeedleCarpet": ([], []),
     "WoodSorrel": ([], []),
+    "Fern": ([], []),
+    "FernSmall": ([], []),
     "Bilberry": ([], []),
 }
 
