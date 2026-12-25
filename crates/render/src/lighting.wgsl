@@ -1662,8 +1662,11 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
 // gives back `CANOPY_LITTER` (needle and leaf litter) of the sun on it,
 // through the clouds over the surface, which a surface sees mostly from
 // below and the side (a trunk, a wall), and a floor facing up from the
-// crowns' undersides (`CANOPY_FLOOR_SHARE`). The leaves let `CANOPY_THROUGH`
-// of the sun through, green, from above. All of it times
+// crowns' undersides (`CANOPY_FLOOR_SHARE`). The crowns scatter
+// `CANOPY_THROUGH` of the sun on them down, green (what their leaves let
+// through and what they reflect toward the ground: a leaf passes and
+// reflects about a tenth each), from above; under a dense canopy this is
+// most of the lift, as in a real forest's green-shifted shade. All of it times
 // `frame.screen_gi.y` (renderer/lighting.rs `canopy_bounce_strength`; 0
 // turns it off) and fading in with the canopy, so it has no edge at a
 // crown's rim, a probe volume's or the field's. It follows the sun: none
@@ -1673,7 +1676,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
 // like the sky's.
 const CANOPY_LITTER: vec3<f32> = vec3<f32>(0.17, 0.13, 0.09);
 const CANOPY_FLOOR_SHARE: f32 = 0.3;
-const CANOPY_THROUGH: vec3<f32> = vec3<f32>(0.02, 0.035, 0.012);
+const CANOPY_THROUGH: vec3<f32> = vec3<f32>(0.08, 0.12, 0.05);
 fn canopy_bounce(position: vec3<f32>, n: vec3<f32>, canopy: f32) -> vec3<f32> {
     let sun = frame.sun_direction.xyz;
     let strength = frame.screen_gi.y;

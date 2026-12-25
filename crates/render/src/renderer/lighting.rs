@@ -3094,7 +3094,7 @@ pub(super) fn canopy_bounce_strength() -> f32 {
 /// [`canopy_bounce_strength`] unless set: as much of the bounce as a
 /// forest floor's shade takes (tuned on the Taiga sample's pines at High,
 /// ray traced GI off, for a gentle lift).
-const CANOPY_BOUNCE: f32 = 0.5;
+const CANOPY_BOUNCE: f32 = 1.0;
 
 /// The [`MapsUniform`] a key was made from. The default key's is the plain
 /// material's: no maps.

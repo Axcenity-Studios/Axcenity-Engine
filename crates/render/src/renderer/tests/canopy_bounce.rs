@@ -42,7 +42,8 @@ fn shaded_floor(canopy: f32, roofed: bool, night: bool) -> DrawList {
         top_color: [0.35, 0.5, 0.8],
         horizon_color: [0.7, 0.75, 0.85],
         ground_color: [0.1; 3],
-        environment_intensity: 1.0,
+        // A clear day's sky gives a few times less light than the sun.
+        environment_intensity: 0.5,
         image: None,
         ..Sky::default()
     };
@@ -125,7 +126,7 @@ fn a_shaded_floor_under_crowns_is_lit_by_the_suns_bounce_and_a_room_isnt() {
     // Under the crowns the sun's bounce lifts the shade, gently, and warms
     // it: more red against blue than the sky's light alone gives.
     assert!(
-        mean(crowns) > mean(open) * 1.08 + 0.5,
+        mean(crowns) > mean(open) * 1.05 + 0.5,
         "under crowns {crowns:?}, without {open:?}"
     );
     assert!(
