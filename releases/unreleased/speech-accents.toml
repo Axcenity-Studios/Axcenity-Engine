@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Stressed words move the brows and head, and phrases bring glances and blinks"
+details = "While a character says a line, each stressed word marks the face by the line's mood: an angry stress lowers the brows, a sad one lifts their inner ends, and the head nods on the word. As a phrase starts the eyes may glance away, and at its end the face often blinks and looks back. FaceControls' SpeechExpressiveness (0 to 2) sets how much."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

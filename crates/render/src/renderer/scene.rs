@@ -268,7 +268,7 @@ impl ScenePipeline {
             texture_bytes.clone(),
             samples,
         );
-        terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
+        terrain.set_texture_quality(graphics.texture_quality);
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
         let decal_pass = decals::DecalPass::new(&device, &frame_layout, &white_texture, samples);
@@ -732,7 +732,7 @@ impl ScenePipeline {
             self.sprites.forget(|_| false);
             self.decal_pass.forget(|_| false);
             self.terrain
-                .set_skipped_levels(self.graphics.texture_quality.skipped_levels());
+                .set_texture_quality(self.graphics.texture_quality);
         }
     }
 

@@ -963,3 +963,82 @@ fn a_face_without_procedural_motion_doesnt_blink_or_look_about() {
         );
     }
 }
+
+#[test]
+fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-speech-accent-{}",
+        axcenity_platform::process_id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("voice")).unwrap();
+    // One phrase, its stressed word at 0.6 s, said angrily.
+    std::fs::write(
+        folder.join("voice/told.lipsync.json"),
+        r#"{ "format_version": 1, "duration": 1.5, "mood": "Angry",
+            "visemes": [ { "time": 0, "viseme": "AI" }, { "time": 1, "viseme": "MBP" } ],
+            "cues": [ { "time": 0.1, "kind": "phrase_start" },
+                      { "time": 0.6, "kind": "emphasis" },
+                      { "time": 1.2, "kind": "phrase_end" } ] }"#,
+    )
+    .unwrap();
+    let assets = Assets::new(&folder);
+    let model = head(Quat::IDENTITY);
+    let run = |expressiveness: f64| {
+        let mut world = World::new();
+        let part = mesh_part(&mut world, "none.glb");
+        let face = face_controls(&mut world, part, &[]);
+        world
+            .set_property(face, "SpeechExpressiveness", Value::Number(expressiveness))
+            .unwrap();
+        world.face_mut(face).unwrap().lip_sync = Some(axcenity_core::face::LipSyncPlay {
+            path: "voice/told.lipsync.json".into(),
+            time: 0.0,
+            speed: 1.0,
+            sound: None,
+            heard: false,
+            weight: 1.0,
+            target_weight: 1.0,
+            fade: 0.1,
+        });
+        let mut motion = crate::face_play::FaceMotion::new(1);
+        let mut accents = Vec::new();
+        for _ in 0..(1.6 / FRAME) as usize {
+            let mut heads = std::collections::HashMap::new();
+            let mut problems = Vec::new();
+            let layers = crate::face_world::face_layers(
+                &mut world,
+                &assets,
+                face,
+                part,
+                &model,
+                &mut motion,
+                crate::face_world::Lookers {
+                    viewer: None,
+                    heads: &mut heads,
+                },
+                crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
+                FRAME,
+                &mut problems,
+            )
+            .unwrap();
+            assert!(problems.is_empty(), "{problems:?}");
+            accents.push(layers.procedural.accent);
+        }
+        accents
+    };
+    let accents = run(1.0);
+    let at = |seconds: f64| accents[(seconds / FRAME).round() as usize - 1];
+    // Angry stress lowers the brows and nods on the word.
+    let word = at(0.6);
+    assert!(word.brow_raise < -0.1, "{word:?}");
+    assert!(word.head_pitch > 1.0, "{word:?}");
+    // Before the phrase, nothing; Expressiveness 0 turns it off.
+    assert_eq!(at(0.05), crate::face_life::Accent::default());
+    assert!(
+        run(0.0)
+            .iter()
+            .all(|accent| accent.brow_raise == 0.0 && accent.head_pitch == 0.0)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
