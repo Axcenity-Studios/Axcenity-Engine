@@ -32,7 +32,7 @@ mod gabions;
 mod shapes;
 mod tunnels;
 
-pub use causeway::RIPRAP_STONE_MATERIAL;
+pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL};
 pub use gabions::GABION_STONE_MATERIAL;
 
 use axcenity_core::spline::Elevation;
