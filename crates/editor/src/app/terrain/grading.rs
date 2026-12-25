@@ -77,6 +77,42 @@ impl GradeTool {
     }
 }
 
+/// `units` as a label shows it: to a tenth of the length unit shown (a
+/// whole millimetre), not the 3 decimals a box keeps.
+pub(super) fn length_label(units: f32) -> String {
+    use axcenity_editor_kit::lengths;
+    let per = lengths::shown().in_units();
+    let tenths = if lengths::shown() == axcenity_core::units::LengthUnit::Millimetres {
+        1.0
+    } else {
+        10.0
+    };
+    lengths::text((f64::from(units) / per * tenths).round() / tenths * per)
+}
+
+/// `cubic_units` of earth as a label shows it: whole cubic units of the
+/// length unit shown, or tenths below 10.
+pub(super) fn volume_label(cubic_units: f32) -> String {
+    use axcenity_core::units::LengthUnit;
+    use axcenity_editor_kit::lengths;
+    // Volumes are in the unit `volume_text` writes: m³ for any metric
+    // length.
+    let per = match lengths::shown() {
+        LengthUnit::Units => 1.0,
+        LengthUnit::Inches => LengthUnit::Inches.in_units(),
+        LengthUnit::Feet | LengthUnit::FeetAndInches => LengthUnit::Feet.in_units(),
+        _ => LengthUnit::Metres.in_units(),
+    }
+    .powi(3);
+    let shown = f64::from(cubic_units) / per;
+    let shown = if shown >= 10.0 {
+        shown.round()
+    } else {
+        (shown * 10.0).round() / 10.0
+    };
+    lengths::volume_text(shown * per)
+}
+
 /// The outline of `footprint` at its design heights, `out` units past it
 /// (and on the ground there, when `ground` says so), as a closed line.
 fn outline(
@@ -229,8 +265,8 @@ impl EditorApp {
         );
         self.output.info(format!(
             "{label}: {} dug, {} built up.",
-            axcenity_editor_kit::lengths::volume_text(f64::from(planned.cut)),
-            axcenity_editor_kit::lengths::volume_text(f64::from(planned.fill)),
+            volume_label(planned.cut),
+            volume_label(planned.fill),
         ));
         self.grade_view.key.clear();
     }
@@ -305,7 +341,7 @@ pub(super) fn grade_ghost(
             let rise = end.y - start.y;
             format!(
                 "{} long, {:.0}% {}",
-                axcenity_editor_kit::lengths::text(f64::from(run)),
+                length_label(run),
                 (rise / run.max(1e-3) * 100.0).abs(),
                 if rise >= 0.0 { "up" } else { "down" }
             )
@@ -313,11 +349,7 @@ pub(super) fn grade_ghost(
         _ => {
             let (a, b) = (Vec2::new(start.x, start.z), Vec2::new(end.x, end.z));
             let side = (a - b).abs();
-            format!(
-                "{} by {}",
-                axcenity_editor_kit::lengths::text(f64::from(side.x)),
-                axcenity_editor_kit::lengths::text(f64::from(side.y)),
-            )
+            format!("{} by {}", length_label(side.x), length_label(side.y),)
         }
     };
     let (fits, label) = if planned.out_of_range > 0 {
@@ -331,8 +363,8 @@ pub(super) fn grade_ghost(
             format!(
                 "{size} · sides {} · dig {} · build up {}",
                 crate::terrain_studio::side_text(grade.sides.run()),
-                axcenity_editor_kit::lengths::volume_text(f64::from(planned.cut)),
-                axcenity_editor_kit::lengths::volume_text(f64::from(planned.fill)),
+                volume_label(planned.cut),
+                volume_label(planned.fill),
             ),
         )
     };

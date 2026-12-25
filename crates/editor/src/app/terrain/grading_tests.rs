@@ -156,3 +156,18 @@ fn a_ramp_too_short_or_too_high_shows_red_and_says_why() {
     let _ = terrain;
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn labels_round_lengths_and_earth_to_what_reads_easily() {
+    use axcenity_core::units::LengthUnit;
+    use axcenity_editor_kit::lengths;
+    lengths::showing(LengthUnit::Units, || {
+        assert_eq!(length_label(248.209), "248.2");
+        assert_eq!(volume_label(24122.44), "24122 units³");
+        assert_eq!(volume_label(0.25), "0.3 units³");
+    });
+    lengths::showing(LengthUnit::Metres, || {
+        // 100 units are 35 m.
+        assert_eq!(length_label(100.13), "35 m");
+    });
+}
