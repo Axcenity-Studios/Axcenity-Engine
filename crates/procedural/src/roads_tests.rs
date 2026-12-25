@@ -655,7 +655,8 @@ fn every_preset_sets_real_properties_and_is_told_apart() {
         }
         assert_eq!(PathPreset::of(world.get(path).unwrap()), Some(preset));
         let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
-        assert_eq!(settings.builds(), preset.paved());
+        // Roads build their surface, and railways their track.
+        assert_eq!(settings.builds(), preset.paved() || preset.rail());
         // The unpaved ones paint the ground with no markings.
         if !preset.paved() {
             assert_eq!(settings.center_line, crate::paths::Line::None);

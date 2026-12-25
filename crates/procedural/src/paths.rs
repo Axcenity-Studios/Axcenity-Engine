@@ -135,6 +135,13 @@ pub struct PathSettings {
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
     /// instead of its Spline's.
     pub follow_ground: bool,
+    /// A railway's (Surface Track, [`rail`](crate::rail)) tracks side by
+    /// side, units between their middles, what its ties are and how
+    /// rusty its rails are, 0 (in daily use) to 1 (long out of use).
+    pub tracks: u32,
+    pub track_spacing: f32,
+    pub ties: crate::rail::Ties,
+    pub rail_rust: f32,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -470,6 +477,9 @@ pub enum Surface {
     /// Wooden boards laid across it, each its own piece with a gap
     /// between: a boardwalk.
     Planks,
+    /// Railway track: steel rails on ties in a bed of crushed stone
+    /// ballast ([`rail`](crate::rail)), one track or more side by side.
+    Track,
 }
 
 /// The paint down a TerrainPath's middle.
@@ -561,6 +571,7 @@ impl PathSettings {
                 "Concrete" => Surface::Concrete,
                 "Cobblestone" => Surface::Cobblestone,
                 "Planks" => Surface::Planks,
+                "Track" => Surface::Track,
                 _ => Surface::None,
             },
             surface_variant: text("SurfaceMaterialVariant"),
@@ -602,6 +613,11 @@ impl PathSettings {
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             camber: number("Camber", 2.0).clamp(0.0, 8.0),
             follow_ground: on("FollowGround"),
+            tracks: number("Tracks", 1.0).round().clamp(1.0, 4.0) as u32,
+            track_spacing: number("TrackSpacing", crate::rail::TRACK_SPACING as f32)
+                .clamp(crate::rail::TIGHTEST_SPACING as f32, 100.0),
+            ties: crate::rail::Ties::from_name(item("Ties")),
+            rail_rust: number("RailRust", 0.0).clamp(0.0, 1.0),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
@@ -1775,10 +1791,22 @@ pub enum PathPreset {
     /// A worn dirt trail, sunk a little in the middle, with grass closing
     /// in at its edges.
     Trail,
+    /// A main line railway: one standard gauge track of continuous welded
+    /// rail on concrete ties in a deep bed of granite ballast.
+    Railway,
+    /// A branch line: one track on wood ties, its rails clipped down on
+    /// steel tie plates.
+    BranchLine,
+    /// A siding or a little-used spur: wood ties in a shallower, weedy
+    /// bed, its rails brown with rust.
+    Siding,
+    /// Two main line tracks side by side, 4.1 m between their middles,
+    /// in one ballast bed.
+    DoubleTrack,
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 11] = [
+    pub const ALL: [PathPreset; 15] = [
         PathPreset::Road,
         PathPreset::Street,
         PathPreset::Highway,
@@ -1790,6 +1818,10 @@ impl PathPreset {
         PathPreset::Boardwalk,
         PathPreset::Footpath,
         PathPreset::Trail,
+        PathPreset::Railway,
+        PathPreset::BranchLine,
+        PathPreset::Siding,
+        PathPreset::DoubleTrack,
     ];
 
     /// Its name, as the editor shows it (in English; the editor translates).
@@ -1806,6 +1838,10 @@ impl PathPreset {
             PathPreset::Boardwalk => "Boardwalk",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
+            PathPreset::Railway => "Railway",
+            PathPreset::BranchLine => "Branch Line",
+            PathPreset::Siding => "Siding",
+            PathPreset::DoubleTrack => "Double Track",
         }
     }
 
@@ -1823,6 +1859,12 @@ impl PathPreset {
             | PathPreset::Alley
             | PathPreset::ConcretePath
             | PathPreset::Boardwalk => &[],
+            // Gravel spread past the ballast's toe, where it's been
+            // trodden and blown out of the bed.
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => &["Gravel"],
         }
     }
 
@@ -1834,6 +1876,10 @@ impl PathPreset {
             PathPreset::CobblestoneStreet => Surface::Cobblestone,
             PathPreset::Alley | PathPreset::ConcretePath => Surface::Concrete,
             PathPreset::Boardwalk => Surface::Planks,
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => Surface::Track,
             PathPreset::GravelRoad
             | PathPreset::DirtRoad
             | PathPreset::Footpath
@@ -1848,9 +1894,15 @@ impl PathPreset {
     }
 
     /// Whether it lays a surface (asphalt, concrete, stone or boards)
-    /// rather than being painted into the ground.
+    /// rather than being painted into the ground. A railway's track isn't
+    /// paved: it has no lanes, curbs or crossings.
     pub fn paved(self) -> bool {
-        self.surface() != Surface::None
+        !matches!(self.surface(), Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a railway (it lays track).
+    pub fn rail(self) -> bool {
+        self.surface() == Surface::Track
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -1875,6 +1927,11 @@ impl PathPreset {
             PathPreset::Boardwalk => (7.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
+            // The ballast bed's foot each side (rail::bed), and gravel
+            // past it.
+            PathPreset::Railway | PathPreset::BranchLine => (14.0, 3.0, "", "Gravel", 0.4, 8.0),
+            PathPreset::Siding => (12.0, 2.5, "", "Gravel", 0.6, 6.0),
+            PathPreset::DoubleTrack => (26.0, 3.0, "", "Gravel", 0.4, 8.0),
         };
         let paved = match self.surface() {
             Surface::None => "None",
@@ -1882,6 +1939,7 @@ impl PathPreset {
             Surface::Concrete => "Concrete",
             Surface::Cobblestone => "Cobblestone",
             Surface::Planks => "Planks",
+            Surface::Track => "Track",
         };
         // Centre line, edge lines, curbs, sidewalk, dip.
         let (center, edges, curbs, sidewalk, dip) = match self {
@@ -1896,6 +1954,10 @@ impl PathPreset {
             PathPreset::ConcretePath | PathPreset::Boardwalk => ("None", false, false, 0.0, 0.0),
             PathPreset::Footpath => ("None", false, false, 0.0, 0.05),
             PathPreset::Trail => ("None", false, false, 0.0, 0.25),
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => ("None", false, false, 0.0, 0.0),
         };
         // Clear margin and falloff: plants close in on a trail.
         let (margin, clear_falloff) = match self {
@@ -1908,12 +1970,26 @@ impl PathPreset {
             | PathPreset::Boardwalk
             | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
+            // Lineside is kept clear of trees and brush; a siding less so.
+            PathPreset::Railway | PathPreset::BranchLine | PathPreset::DoubleTrack => (2.0, 5.0),
+            PathPreset::Siding => (0.5, 3.0),
         };
         let lanes = if self == PathPreset::Highway {
             2.0
         } else {
             1.0
         };
+        // A railway's tracks, its ties and how rusty its rails are.
+        let tracks = if self == PathPreset::DoubleTrack {
+            2.0
+        } else {
+            1.0
+        };
+        let ties = match self {
+            PathPreset::BranchLine | PathPreset::Siding => crate::rail::Ties::Wood,
+            _ => crate::rail::Ties::Concrete,
+        };
+        let rust = if self == PathPreset::Siding { 0.8 } else { 0.0 };
         vec![
             ("Width", Value::Number(width)),
             ("Falloff", Value::Number(falloff)),
@@ -1940,6 +2016,10 @@ impl PathPreset {
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
             ("MedianBarrier", Value::Bool(self == PathPreset::Highway)),
+            ("Tracks", Value::Number(tracks)),
+            ("TrackSpacing", Value::Number(crate::rail::TRACK_SPACING)),
+            ("Ties", enum_value("TerrainPathTies", ties.name())),
+            ("RailRust", Value::Number(rust)),
         ]
     }
 

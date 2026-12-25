@@ -4132,6 +4132,15 @@ impl ClassName {
                 ),
                 // What shields a concrete barrier's ends facing traffic.
                 ("BarrierCushions", enum_item("TerrainPathCushions", "None")),
+                // A railway's (Surface Track, procedural rail): Tracks side
+                // by side (1 to 4), TrackSpacing units between their
+                // middles, its Ties (Concrete or Wood), and RailRust, 0 (in
+                // daily use) to 1 (long unused: rusty rails, browner
+                // ballast).
+                ("Tracks", Value::Number(1.0)),
+                ("TrackSpacing", Value::Number(4.1 / 0.35)),
+                ("Ties", enum_item("TerrainPathTies", "Concrete")),
+                ("RailRust", Value::Number(0.0)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
