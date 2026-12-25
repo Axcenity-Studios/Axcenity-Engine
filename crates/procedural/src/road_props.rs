@@ -41,7 +41,7 @@ pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PL
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
-pub use steel::{GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
+pub use steel::{DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
 
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
@@ -450,15 +450,17 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
-    shelf_of(&path, PropSettings::of(instance).as_ref())
+    let Some(props) = PropSettings::of(instance) else {
+        return [path.span(); 2];
+    };
+    shelf_of(&path, &props).map(|out| out as f32)
 }
 
-/// [`shelf_sides`] for a road with settings `path` and roadside `props`.
-pub(crate) fn shelf_of(path: &PathSettings, props: Option<&PropSettings>) -> [f32; 2] {
+/// Each side's (right, then left) units from the line `path`'s road keeps
+/// the ground level for what `props` stand beside it, as
+/// [`shelf_sides`] says: where its raised or sunk sides start sloping.
+pub(crate) fn shelf_of(path: &PathSettings, props: &PropSettings) -> [f64; 2] {
     let span = f64::from(path.span());
-    let Some(props) = props else {
-        return [span as f32; 2];
-    };
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
@@ -468,9 +470,9 @@ pub(crate) fn shelf_of(path: &PathSettings, props: Option<&PropSettings>) -> [f3
             out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         if props.poles_on(side) {
-            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(utility_anchor(path, props, side) + SHELF_MARGIN);
         }
-        out as f32
+        out
     })
 }
 

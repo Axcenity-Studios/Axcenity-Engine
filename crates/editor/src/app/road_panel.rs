@@ -23,7 +23,9 @@ use axcenity_procedural::road_props::{
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
 use axcenity_procedural::strip_furniture::StreetTree;
-use axcenity_procedural::structures::{BridgeKind, TunnelKind};
+use axcenity_procedural::structures::{
+    BridgeKind, EmbankmentSides, LEAST_RIPRAP_DENSITY, TunnelKind,
+};
 use eframe::egui::{self, Color32, Rect, vec2};
 
 use axcenity_locale::{tr, tr_args};
@@ -424,11 +426,13 @@ pub(crate) struct RoadDrawSettings {
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
-    /// What its bridges or tunnels are, and whether raised earth has
-    /// stone sides.
+    /// What its bridges or tunnels are, and what raised earth's sides
+    /// are.
     pub bridge: BridgeKind,
     pub tunnel: TunnelKind,
-    pub riprap: bool,
+    pub sides: EmbankmentSides,
+    /// How much of riprap sides its stones cover, 0.2 to 1.
+    pub riprap_density: f64,
 }
 
 impl Default for RoadDrawSettings {
@@ -443,7 +447,8 @@ impl Default for RoadDrawSettings {
             ramps: true,
             bridge: BridgeKind::Girder,
             tunnel: TunnelKind::Mountain,
-            riprap: false,
+            sides: EmbankmentSides::Earth,
+            riprap_density: 1.0,
         }
     }
 }
@@ -477,8 +482,8 @@ impl RoadDrawSettings {
                 item: item.to_owned(),
             })
         };
-        let sides = if self.riprap { "Riprap" } else { "Earth" };
-        match self.elevation {
+        let sides = self.sides.name();
+        let mut out = match self.elevation {
             Elevation::Ground => Vec::new(),
             Elevation::Embankment => {
                 vec![("EmbankmentSides", item("TerrainPathEmbankment", sides))]
@@ -488,7 +493,12 @@ impl RoadDrawSettings {
                 ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
             ],
             Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+        };
+        let raised = matches!(self.elevation, Elevation::Embankment | Elevation::Bridge);
+        if raised && self.sides == EmbankmentSides::Riprap {
+            out.push(("RiprapDensity", Value::Number(self.riprap_density)));
         }
+        out
     }
 }
 
@@ -851,15 +861,69 @@ fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         Elevation::Ground | Elevation::Embankment => {}
     }
     if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
-        ui.label(tr("Stone sides")).on_hover_text(scripted(
-            tr(
-                "Lay rough stone (riprap) on the raised earth's sloped sides, as a causeway \
-                 over wetland or water has.",
-            ),
+        ui.label(tr("Sides")).on_hover_text(scripted(
+            tr("What covers the raised earth's sloped sides."),
             "EmbankmentSides",
         ));
-        crate::widgets::toggle(ui, &mut draw.riprap);
+        ui.horizontal_wrapped(|ui| {
+            for sides in EmbankmentSides::ALL {
+                let (name, tip) = sides_label(sides);
+                ui.selectable_value(&mut draw.sides, sides, name).tip(tip);
+            }
+        });
         ui.end_row();
+        if draw.sides == EmbankmentSides::Riprap {
+            ui.label(tr("Stone cover")).on_hover_text(scripted(
+                tr(
+                    "How much of the sloped sides the loose stones cover: 100% packed, less for \
+                     a few stones scattered over the bedding. The bigger stones along the foot \
+                     stay.",
+                ),
+                "RiprapDensity",
+            ));
+            let least = (LEAST_RIPRAP_DENSITY * 100.0).round() as i32;
+            let mut percent = (draw.riprap_density * 100.0).round() as i32;
+            let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+            let changed = ui
+                .allocate_ui(size, |ui| {
+                    ui.set_max_width(COMPACT_BOX);
+                    axcenity_editor_kit::numeric::scrub(
+                        ui,
+                        "riprap density",
+                        &mut percent,
+                        least..=100,
+                        "%",
+                        Some(100),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
+                draw.riprap_density = (f64::from(percent) / 100.0).clamp(LEAST_RIPRAP_DENSITY, 1.0);
+            }
+            ui.end_row();
+        }
+    }
+}
+
+/// What an embankment's sides can be, as the Roads panel shows them.
+pub(crate) fn sides_label(sides: EmbankmentSides) -> (&'static str, &'static str) {
+    match sides {
+        EmbankmentSides::Earth => (
+            tr("Earth"),
+            tr("The ground's own, as Apply shapes and paints it."),
+        ),
+        EmbankmentSides::Riprap => (
+            tr("Riprap"),
+            tr("Rough stone down the sloped sides, as a causeway over wetland or water has."),
+        ),
+        EmbankmentSides::Gabions => (
+            tr("Gabions"),
+            tr(
+                "Welded-wire baskets of stone stepped down the sides, as a road over a stream \
+                 or soft ground has.",
+            ),
+        ),
     }
 }
 
