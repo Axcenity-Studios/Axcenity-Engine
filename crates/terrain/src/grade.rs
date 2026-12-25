@@ -377,7 +377,7 @@ fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
 
 /// How far `at` is from `line` seen from above, and the line's height at
 /// its nearest point.
-fn nearest_on_line(line: &[Vec3], at: Vec2) -> Option<(f32, f32)> {
+pub(crate) fn nearest_on_line(line: &[Vec3], at: Vec2) -> Option<(f32, f32)> {
     match line {
         [] => None,
         [only] => Some((Vec2::new(only.x, only.z).distance(at), only.y)),

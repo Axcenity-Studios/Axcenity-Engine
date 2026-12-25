@@ -1,0 +1,125 @@
+use super::*;
+
+/// A terrain 256 units square falling 1 in 20 along +X, with the River
+/// tool picked.
+fn app_with_slope(name: &str) -> (EditorApp, InstanceId, std::path::PathBuf) {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-river-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "River Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(TerrainAction::Create {
+        width: 256.0,
+        length: 256.0,
+        height: 64.0,
+        samples: 129,
+    });
+    let terrain = app.terrain.target.expect("the new terrain is the target");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let world_x = placement.position.x + x as f32 * 2.0 - 128.0;
+            heights[z * size_x + x] = placement.height_of(placement.position.y + 30.0 - world_x * 0.05);
+        }
+    }
+    app.terrain.pick(Some(TerrainTool::River));
+    (app, terrain, parent)
+}
+
+fn ground_point(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> Vec3 {
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let (x, z) = (placement.position.x + x, placement.position.z + z);
+    Vec3::new(x, placement.ground_y(data, x, z).unwrap(), z)
+}
+
+fn pointer(point: Vec3, pressed: bool) -> TerrainPointer {
+    TerrainPointer {
+        point: Some(point),
+        pressed,
+        down: pressed,
+        seconds: 1.0 / 60.0,
+        ..Default::default()
+    }
+}
+
+fn water_cells(app: &EditorApp, terrain: InstanceId) -> usize {
+    let data = app.world.terrain(terrain).unwrap();
+    data.water()
+        .iter()
+        .filter(|&&level| level != axcenity_core::NO_WATER)
+        .count()
+}
+
+#[test]
+fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
+    let (mut app, terrain, folder) = app_with_slope("dig");
+    let before = ground_point(&app, terrain, 0.0, 0.0).y;
+    for (x, z) in [(-90.0, 10.0), (-20.0, -10.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    assert_eq!(app.terrain.river.points.len(), 2);
+    let end = ground_point(&app, terrain, 80.0, 0.0);
+    app.terrain_pointer(pointer(end, false));
+    let ghost = app
+        .river_view
+        .shown(&app.terrain)
+        .expect("a preview before it's dug")
+        .clone();
+    assert!(ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.contains("falls"), "{}", ghost.label);
+    assert!(!ghost.outline.is_empty() && !ghost.convex);
+    assert_eq!(water_cells(&app, terrain), 0, "nothing dug yet");
+    // A third point, then the double-click's second click on it.
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    assert!(app.terrain.river.points.is_empty(), "ready for the next river");
+    assert_eq!(app.terrain.tool, Some(TerrainTool::River), "still armed");
+    assert!(water_cells(&app, terrain) > 100);
+    let dug = ground_point(&app, terrain, 0.0, 0.0).y;
+    assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
+    assert_eq!(app.history.undo_label(), Some("Dig River"));
+    app.undo();
+    assert_eq!(water_cells(&app, terrain), 0);
+    assert!((ground_point(&app, terrain, 0.0, 0.0).y - before).abs() < 1e-3);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn backspace_takes_back_a_point_and_esc_lets_go_before_putting_the_tool_down() {
+    let (mut app, terrain, folder) = app_with_slope("keys");
+    for x in [-60.0, 0.0] {
+        let point = ground_point(&app, terrain, x, 0.0);
+        app.terrain_pointer(pointer(point, true));
+    }
+    app.terrain.river.points.pop();
+    assert_eq!(app.terrain.river.points.len(), 1);
+    assert!(app.cancel_river(), "Esc had points to let go of");
+    assert!(app.river_view.shown(&app.terrain).is_none());
+    assert!(!app.cancel_river(), "nothing left: the next Esc puts the tool down");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
+    let (mut app, terrain, folder) = app_with_slope("off");
+    // Clicked past the terrain's edge (the mouse is over the ground's
+    // plane there, not the ground).
+    let off = ground_point(&app, terrain, 100.0, 0.0) + Vec3::new(400.0, 0.0, 0.0);
+    app.terrain.river.points.push(off);
+    app.terrain_pointer(pointer(off + Vec3::new(60.0, 0.0, 0.0), false));
+    let ghost = app.river_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits, "{}", ghost.label);
+    app.finish_river(terrain);
+    assert_eq!(water_cells(&app, terrain), 0);
+    assert_ne!(app.history.undo_label(), Some("Dig River"));
+    std::fs::remove_dir_all(folder).unwrap();
+}

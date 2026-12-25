@@ -544,7 +544,7 @@ pub(super) fn paint_terrain_ghost(
         .iter()
         .filter_map(|&point| screen.point(point))
         .collect();
-    if corners.len() == ghost.outline.len() && corners.len() >= 3 {
+    if ghost.convex && corners.len() == ghost.outline.len() && corners.len() >= 3 {
         painter.add(egui::Shape::convex_polygon(
             corners,
             color.gamma_multiply(0.18),

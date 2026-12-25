@@ -40,9 +40,26 @@ impl EditorApp {
         if bigger {
             brush.radius = (brush.radius * BRUSH_STEP).min(256.0);
         }
-        // Esc first lets go of a half-made grade, then puts the tool down
-        // (shared rule 3).
-        if escape && !self.cancel_grade() {
+        // The River tool: Enter digs the river clicked so far, Backspace
+        // takes back its last point.
+        if self.terrain.tool == Some(TerrainTool::River) {
+            let (enter, back) = ctx.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
+                )
+            });
+            if enter && let Some(terrain) = self.terrain.target {
+                self.finish_river(terrain);
+            }
+            if back {
+                self.terrain.river.points.pop();
+                self.river_view.key.clear();
+            }
+        }
+        // Esc first lets go of a half-made grade or river, then puts the
+        // tool down (shared rule 3).
+        if escape && !self.cancel_grade() && !self.cancel_river() {
             self.terrain.pick(None);
         }
     }
@@ -63,6 +80,7 @@ impl EditorApp {
                 }
                 crate::terrain_studio::GradeShape::Pad => (0.5, 0.0, true),
             },
+            Some(TerrainTool::River) => (self.terrain.river.width / 2.0, 0.0, false),
             _ => (brush.radius, brush.falloff, brush.shape == Shape::Square),
         };
         Some(TerrainBrush {
@@ -93,6 +111,10 @@ impl EditorApp {
         }
         if tool == TerrainTool::Grade {
             self.grade_pointer(terrain, pointer);
+            return;
+        }
+        if tool == TerrainTool::River {
+            self.river_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed
@@ -266,6 +288,7 @@ impl EditorApp {
                 )
             }
             TerrainTool::Grade
+            | TerrainTool::River
             | TerrainTool::Auto
             | TerrainTool::Generate
             | TerrainTool::Erode

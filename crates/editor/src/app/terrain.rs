@@ -38,6 +38,7 @@ mod biomes;
 mod built_in;
 mod disk;
 mod grading;
+mod rivers;
 mod grass;
 mod jobs;
 mod layers;
@@ -56,6 +57,7 @@ pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_text
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 pub(super) use grading::GradeView;
+pub(super) use rivers::RiverView;
 
 /// How long generator settings must stay still before a new preview is made.
 const LIVE_PREVIEW_DELAY: f64 = 0.35;

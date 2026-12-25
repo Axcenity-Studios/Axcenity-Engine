@@ -21,6 +21,7 @@
 //! is previewed in the viewport (without touching the world) until Apply.
 
 mod grade;
+mod river;
 mod presets;
 mod tabs;
 
@@ -58,6 +59,7 @@ use crate::widgets::{self, Role};
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grade::{GradeShape, GradeTool, side_text};
+pub use river::RiverTool;
 pub use grass::GrassPreset;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
@@ -299,6 +301,8 @@ pub struct TerrainStudio {
     pub flatten_from_stroke: bool,
     /// The Grade tool's settings and its first click.
     pub grade: GradeTool,
+    /// The River tool's settings and the points clicked so far.
+    pub river: RiverTool,
     pub noise_amplitude: f32,
     pub noise_scale: f32,
     pub noise_seed: u64,
@@ -376,6 +380,7 @@ impl Default for TerrainStudio {
             flatten_height: 0.0,
             flatten_from_stroke: true,
             grade: GradeTool::default(),
+            river: RiverTool::default(),
             noise_amplitude: 4.0,
             noise_scale: 12.0,
             noise_seed: 1,
@@ -599,6 +604,7 @@ impl TerrainStudio {
             TerrainTool::Smooth => self.brush_settings(ui, None),
             TerrainTool::Flatten => self.flatten_settings(ui),
             TerrainTool::Grade => self.grade_settings(ui),
+            TerrainTool::River => self.river_settings(ui),
             TerrainTool::Sculpt => self.sculpt_settings(ui),
             TerrainTool::Stamp => self.stamp_settings(ui, actions),
             TerrainTool::Noise => self.noise_settings(ui),
