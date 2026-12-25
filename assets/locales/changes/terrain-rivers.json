@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Banks": "Ufer",
+    "Click along where it runs.": "Klicke entlang seines Laufs.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Klicke entlang des Flusslaufs, dann doppelklicke oder drücke Enter. Er wird ausgehoben, mit Wasser, das bergab fließt. Rücktaste nimmt einen Punkt zurück; Esc lässt los.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Klicke weiter, oder doppelklicke bzw. drücke Enter, um ihn auszuheben. Der blaue Umriss zeigt, was entsteht. Rücktaste nimmt einen Punkt zurück; Esc lässt los.",
+    "Click where the river starts.": "Klicke, wo der Fluss beginnt.",
+    "How deep the water is in the middle.": "Wie tief das Wasser in der Mitte ist.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Wie steil die Ufer sind: seitlich je Einheit Höhe. 1 zu 3 ist ein grasiges Ufer, 1 zu 1 ein steiler Einschnitt.",
+    "How wide the river is from bank to bank.": "Wie breit der Fluss von Ufer zu Ufer ist.",
+    "River": "Fluss"
+  },
+  "es": {
+    "Banks": "Orillas",
+    "Click along where it runs.": "Haz clic a lo largo de su recorrido.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Haz clic a lo largo del recorrido del río y luego doble clic o pulsa Intro. Se excava con agua que corre cuesta abajo. Retroceso quita un punto; Esc lo suelta.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Sigue haciendo clic, o haz doble clic o pulsa Intro para excavarlo. El contorno azul es lo que se hará. Retroceso quita un punto; Esc lo suelta.",
+    "Click where the river starts.": "Haz clic donde empieza el río.",
+    "How deep the water is in the middle.": "Qué profunda es el agua en el centro.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Qué inclinadas son las orillas: horizontal por cada unidad de altura. 1 en 3 es una orilla con hierba, 1 en 1 un corte empinado.",
+    "How wide the river is from bank to bank.": "Qué ancho es el río de orilla a orilla.",
+    "River": "Río"
+  },
+  "fr": {
+    "Banks": "Berges",
+    "Click along where it runs.": "Cliquez le long de son cours.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Cliquez le long du cours de la rivière, puis double-cliquez ou appuyez sur Entrée. Elle est creusée, avec de l'eau qui descend la pente. Retour arrière retire un point ; Échap annule.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Continuez à cliquer, ou double-cliquez ou appuyez sur Entrée pour la creuser. Le contour bleu montre ce qui sera fait. Retour arrière retire un point ; Échap annule.",
+    "Click where the river starts.": "Cliquez où la rivière commence.",
+    "How deep the water is in the middle.": "La profondeur de l'eau au milieu.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "La raideur des berges : en largeur pour chaque unité de hauteur. 1 pour 3 est une berge herbeuse, 1 pour 1 une tranchée raide.",
+    "How wide the river is from bank to bank.": "La largeur de la rivière d'une rive à l'autre.",
+    "River": "Rivière"
+  },
+  "it": {
+    "Banks": "Sponde",
+    "Click along where it runs.": "Fai clic lungo il suo corso.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Fai clic lungo il corso del fiume, poi fai doppio clic o premi Invio. Viene scavato, con acqua che scorre in discesa. Backspace toglie un punto; Esc lo annulla.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Continua a fare clic, oppure fai doppio clic o premi Invio per scavarlo. Il contorno blu è ciò che verrà fatto. Backspace toglie un punto; Esc lo annulla.",
+    "Click where the river starts.": "Fai clic dove inizia il fiume.",
+    "How deep the water is in the middle.": "Quanto è profonda l'acqua al centro.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Quanto sono ripide le sponde: in orizzontale per ogni unità di altezza. 1 su 3 è una sponda erbosa, 1 su 1 un taglio ripido.",
+    "How wide the river is from bank to bank.": "Quanto è largo il fiume da una sponda all'altra.",
+    "River": "Fiume"
+  },
+  "ja": {
+    "Banks": "岸",
+    "Click along where it runs.": "流れる道筋に沿ってクリックします。",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "川の流れる道筋に沿ってクリックし、ダブルクリックするかEnterを押します。下り坂へ流れる水とともに掘られます。Backspaceで点を1つ戻し、Escで取り消します。",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "続けてクリックするか、ダブルクリックまたはEnterで掘ります。青い輪郭が作られる形です。Backspaceで点を1つ戻し、Escで取り消します。",
+    "Click where the river starts.": "川の始まる場所をクリックします。",
+    "How deep the water is in the middle.": "中央での水の深さです。",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "岸の勾配：高さ1あたりの水平距離。1:3は草の生えた岸、1:1は急な切土です。",
+    "How wide the river is from bank to bank.": "岸から岸までの川の幅です。",
+    "River": "川"
+  },
+  "ko": {
+    "Banks": "강기슭",
+    "Click along where it runs.": "강이 흐르는 길을 따라 클릭하세요.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "강이 흐르는 길을 따라 클릭한 뒤 더블클릭하거나 Enter를 누르세요. 내리막으로 흐르는 물과 함께 파입니다. Backspace는 점 하나를 되돌리고, Esc로 취소합니다.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "계속 클릭하거나, 더블클릭 또는 Enter로 파냅니다. 파란 윤곽이 만들어질 모양입니다. Backspace는 점 하나를 되돌리고, Esc로 취소합니다.",
+    "Click where the river starts.": "강이 시작되는 곳을 클릭하세요.",
+    "How deep the water is in the middle.": "가운데의 물 깊이입니다.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "강기슭의 경사: 높이 1당 수평 거리. 1:3은 풀이 난 강기슭, 1:1은 가파른 절토입니다.",
+    "How wide the river is from bank to bank.": "강기슭에서 강기슭까지 강의 폭입니다.",
+    "River": "강"
+  },
+  "pl": {
+    "Banks": "Brzegi",
+    "Click along where it runs.": "Klikaj wzdłuż jej biegu.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Klikaj wzdłuż biegu rzeki, potem kliknij dwukrotnie lub naciśnij Enter. Zostaje wykopana, a woda płynie w dół. Backspace cofa punkt; Esc puszcza.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Klikaj dalej albo kliknij dwukrotnie lub naciśnij Enter, aby ją wykopać. Niebieski obrys pokazuje, co powstanie. Backspace cofa punkt; Esc puszcza.",
+    "Click where the river starts.": "Kliknij, gdzie zaczyna się rzeka.",
+    "How deep the water is in the middle.": "Jak głęboka jest woda pośrodku.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Jak strome są brzegi: w poziomie na każdą jednostkę wysokości. 1 do 3 to trawiasty brzeg, 1 do 1 stromy wykop.",
+    "How wide the river is from bank to bank.": "Jak szeroka jest rzeka od brzegu do brzegu.",
+    "River": "Rzeka"
+  },
+  "pt-BR": {
+    "Banks": "Margens",
+    "Click along where it runs.": "Clique ao longo do seu curso.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Clique ao longo do curso do rio e depois clique duas vezes ou pressione Enter. Ele é escavado, com água correndo morro abaixo. Backspace desfaz um ponto; Esc solta.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Continue clicando, ou clique duas vezes ou pressione Enter para escavá-lo. O contorno azul é o que será feito. Backspace desfaz um ponto; Esc solta.",
+    "Click where the river starts.": "Clique onde o rio começa.",
+    "How deep the water is in the middle.": "Quão funda é a água no meio.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Quão íngremes são as margens: na horizontal para cada unidade de altura. 1 para 3 é uma margem gramada, 1 para 1 um corte íngreme.",
+    "How wide the river is from bank to bank.": "Quão largo é o rio de margem a margem.",
+    "River": "Rio"
+  },
+  "ru": {
+    "Banks": "Берега",
+    "Click along where it runs.": "Щёлкайте вдоль её русла.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Щёлкайте вдоль русла реки, затем дважды щёлкните или нажмите Enter. Она прорывается, и вода течёт под уклон. Backspace убирает точку; Esc отпускает.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Щёлкайте дальше или дважды щёлкните либо нажмите Enter, чтобы прорыть её. Синий контур — то, что будет сделано. Backspace убирает точку; Esc отпускает.",
+    "Click where the river starts.": "Щёлкните там, где начинается река.",
+    "How deep the water is in the middle.": "Глубина воды посередине.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Насколько круты берега: по горизонтали на каждую единицу высоты. 1 к 3 — травянистый берег, 1 к 1 — крутая выемка.",
+    "How wide the river is from bank to bank.": "Ширина реки от берега до берега.",
+    "River": "Река"
+  },
+  "tr": {
+    "Banks": "Kıyılar",
+    "Click along where it runs.": "Aktığı yol boyunca tıklayın.",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "Nehrin aktığı yol boyunca tıklayın, sonra çift tıklayın veya Enter'a basın. Yokuş aşağı akan suyla birlikte kazılır. Geri tuşu bir noktayı geri alır; Esc bırakır.",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "Tıklamaya devam edin ya da kazmak için çift tıklayın veya Enter'a basın. Mavi çerçeve yapılacak olanı gösterir. Geri tuşu bir noktayı geri alır; Esc bırakır.",
+    "Click where the river starts.": "Nehrin başladığı yere tıklayın.",
+    "How deep the water is in the middle.": "Ortadaki suyun derinliği.",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "Kıyıların ne kadar dik olduğu: her birim yükseklik için yatay mesafe. 1'e 3 çimenli bir kıyı, 1'e 1 dik bir yarmadır.",
+    "How wide the river is from bank to bank.": "Nehrin bir kıyıdan diğerine genişliği.",
+    "River": "Nehir"
+  },
+  "zh-Hans": {
+    "Banks": "河岸",
+    "Click along where it runs.": "沿着河流的走向点击。",
+    "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.": "沿着河流的走向点击，然后双击或按 Enter。挖出河道，水顺坡往下流。按 Backspace 撤回一个点；按 Esc 放开。",
+    "Click on, or double-click or press Enter to dig it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.": "继续点击，或双击、按 Enter 挖出河道。蓝色轮廓就是将要做出的形状。按 Backspace 撤回一个点；按 Esc 放开。",
+    "Click where the river starts.": "点击河流的起点。",
+    "How deep the water is in the middle.": "河中央的水深。",
+    "How steep the banks are: across for each unit up. 1 in 3 is a grassy bank, 1 in 1 a steep cut.": "河岸有多陡：每升高一个单位的水平距离。1:3 是长草的河岸，1:1 是陡峭的切坡。",
+    "How wide the river is from bank to bank.": "河流从一岸到另一岸的宽度。",
+    "River": "河流"
+  }
+}

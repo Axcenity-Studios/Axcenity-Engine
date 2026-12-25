@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "River tool: dig a river with water that runs downhill"
+details = "The Terrain Studio's Sculpt tab has a River tool: click along where a river runs, then double-click or press Enter. It digs a channel with banks that slope back to the land, cuts through rises so the water never runs uphill, builds up a bank where the land beside it is lower, and fills it with water whose surface slopes smoothly downstream. Before it's dug, its banks show in blue with its length, how far it falls and how much earth it moves."
+features = ["terrain.studio"]
+prs = []
