@@ -379,7 +379,9 @@ pub(super) struct LightRaw {
     /// A spot light's layer of the spot shadow map, or a point light's
     /// place in the point shadow map (its six layers start at six times
     /// it), or -1 for no shadows. Then the width of one of its shadow
-    /// texels per unit from the light.
+    /// texels per unit from the light, where ray traced shadows start (0
+    /// for none), and which surfaces show its highlight
+    /// ([`crate::Highlights::code`]).
     pub(super) shadow: [f32; 4],
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.

@@ -261,7 +261,10 @@ struct Light {
     // in `point_shadow_map` (its six layers start at six times it), or -1
     // if it casts no shadows, y: the width of one shadow texel per unit
     // from the light, z: 0 if it casts no shadows at all, otherwise 1 plus
-    // how far from it ray traced shadows start.
+    // how far from it ray traced shadows start, w: which surfaces show its
+    // highlight (`Highlights` in draw_list.rs): 0 every one, 1 not
+    // mirror-like ones (`lamp_off_mirrors`), 2 only those
+    // (`lamp_mirrors_only`).
     shadow: vec4<f32>,
     // A rect light's right, as long as half its width, and w: half its
     // height.
@@ -2176,10 +2179,14 @@ fn see_through_specular(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, false);
         slot += lamp_slots(lamps, i);
+        let light = tile_light(lamps, i);
+        if lamp_mirrors_only(light) {
+            reflected += catchlight(light, world_position, n, v, roughness, f0);
+            continue;
+        }
         if lamp.visible <= 0.0 {
             continue;
         }
-        let light = tile_light(lamps, i);
         if lamp_is_sized(light) {
             // Glass shows a window's or a softbox's reflection where it is.
             let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,
@@ -4936,6 +4943,53 @@ fn tile_lamps(pixel: vec2<f32>) -> TileLamps {
 // strong it is there, 0 beyond its range, outside its cone or behind a rect
 // light. Surfaces and volumetric fog share it, so they always agree.
 fn lamp_reach(light: Light, world_position: vec3<f32>) -> vec4<f32> {
+    let reach = lamp_reach_open(light, world_position);
+    // A catchlight lights nothing; only `catchlight` shows it.
+    return vec4<f32>(reach.xyz, select(reach.w, 0.0, lamp_mirrors_only(light)));
+}
+
+// The roughness below which a surface is mirror-like (an eye's is 0.08),
+// for `Highlights`: its highlight fades between the two.
+const MIRROR_ROUGHNESS: vec2<f32> = vec2<f32>(0.12, 0.25);
+
+// How much of a lamp's highlight a surface of `roughness` shows where the
+// lamp keeps off mirror-like surfaces: none on a mirror, all on skin.
+fn mirror_kept(roughness: f32) -> f32 {
+    return smoothstep(MIRROR_ROUGHNESS.x, MIRROR_ROUGHNESS.y, roughness);
+}
+
+// Whether `light` keeps its highlight off mirror-like surfaces (a
+// portrait's softbox, kept out of the eyes).
+fn lamp_off_mirrors(light: Light) -> bool {
+    return light.shadow.w > 0.5 && light.shadow.w < 1.5;
+}
+
+// Whether `light` is a catchlight: only a highlight on mirror-like
+// surfaces, and no light.
+fn lamp_mirrors_only(light: Light) -> bool {
+    return light.shadow.w > 1.5;
+}
+
+// What a mirror-like surface reflects of a catchlight (`light`, see
+// `lamp_mirrors_only`), lit as a sized lamp's highlight and gone on
+// rougher surfaces.
+fn catchlight(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32>,
+    roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    let kept = 1.0 - mirror_kept(roughness);
+    if kept <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let reach = lamp_reach_open(light, world_position);
+    if reach.w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let lobes = lamp_lobes(light, reach, world_position, n, v, roughness);
+    return shade_specular(n, v, lobes.specular_l, roughness, f0) * light.radiance_cone.rgb
+        * (lobes.specular * kept);
+}
+
+// `lamp_reach` for every lamp, catchlights too.
+fn lamp_reach_open(light: Light, world_position: vec3<f32>) -> vec4<f32> {
     let to_center = light.position_range.xyz - world_position;
     let center_squared = dot(to_center, to_center);
     let range = light.position_range.w;
@@ -4996,7 +5050,8 @@ struct LampLobes {
 // Whether `light` has a size: a rect light, or a point or spot light with
 // a radius.
 fn lamp_is_sized(light: Light) -> bool {
-    return light.radiance_cone.w < -2.5 || light.rect.w > 0.0;
+    // A lamp that keeps its highlight off mirrors needs its specular apart.
+    return light.radiance_cone.w < -2.5 || light.rect.w > 0.0 || lamp_off_mirrors(light);
 }
 
 // The integral of the cosine over the arc from `a` to `b` (both
@@ -5128,13 +5183,19 @@ fn bulb_lobes(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32
 // `lamp_reach` there.
 fn lamp_lobes(light: Light, reach: vec4<f32>, world_position: vec3<f32>, n: vec3<f32>,
     v: vec3<f32>, roughness: f32) -> LampLobes {
+    var lobes: LampLobes;
     if light.radiance_cone.w < -2.5 {
         let range = light.position_range.w;
         let to_center = light.position_range.xyz - world_position;
         let edge = clamp(1.0 - pow(length(to_center) / range, 4.0), 0.0, 1.0);
-        return rect_lobes(light, world_position, n, v, roughness, edge * edge);
+        lobes = rect_lobes(light, world_position, n, v, roughness, edge * edge);
+    } else {
+        lobes = bulb_lobes(light, world_position, n, v, roughness, reach.w);
     }
-    return bulb_lobes(light, world_position, n, v, roughness, reach.w);
+    if lamp_off_mirrors(light) {
+        lobes.specular *= mirror_kept(roughness);
+    }
+    return lobes;
 }
 
 // What a surface gives back of a sized lamp's `lobes` (times the lamp's
@@ -5410,10 +5471,15 @@ fn shade_surface(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
         slot += lamp_slots(lamps, i);
+        let light = tile_light(lamps, i);
+        if lamp_mirrors_only(light) {
+            // An eye's catchlight (`Highlights::MirrorsOnly`).
+            lit += catchlight(light, world_position, n, v, roughness, f0);
+            continue;
+        }
         if lamp.visible <= 0.0 {
             continue;
         }
-        let light = tile_light(lamps, i);
         if lamp_is_sized(light) {
             // Lit over its rectangle or bulb, not from one point.
             let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,
