@@ -30,6 +30,7 @@ pub mod job;
 pub mod keep_out;
 pub mod materials;
 pub mod mesh;
+pub mod mouth;
 pub mod noise;
 pub mod pools;
 pub mod raycast;

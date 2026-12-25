@@ -17,6 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
+use axcenity_procedural::lane_lines;
 use axcenity_procedural::paths::{Line, Railing, Surface};
 use axcenity_procedural::rail::{self, Ties};
 use axcenity_procedural::road_props::{
@@ -59,6 +60,11 @@ pub(crate) struct RoadOptions {
     pub center_line: Line,
     pub line_color: Color3,
     pub edge_lines: bool,
+    /// Changes to whole lines one by one (`LineMarkings`, as the lane
+    /// line tool writes them), from a road the options were copied from
+    /// or a kind saved from one. Changes along a stretch of a road stay
+    /// with that road: they're tied to its Spline points.
+    pub line_markings: String,
     pub width: f64,
     pub lanes: u32,
     pub curbs: bool,
@@ -86,6 +92,8 @@ pub(crate) struct RoadOptions {
     /// What stands in a buffered lane's buffer.
     pub bike_separator: Separator,
     pub crosswalks: bool,
+    /// Stop lines where it stops at a junction.
+    pub stop_lines: bool,
     /// What it puts up where it meets a bigger road
     /// (`procedural::junction_control`).
     pub junctions: JunctionControl,
@@ -113,6 +121,16 @@ pub(crate) struct RoadOptions {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// What hangs on them: lane control signals, and a message board
+    /// showing its message ("/" between lines).
+    pub gantry_lane_signals: bool,
+    pub gantry_message_board: bool,
+    pub gantry_message: String,
+    /// The other way's boards' message; empty shows `gantry_message`.
+    pub gantry_message_back: String,
+    /// The lanes whose signals show a red X, as (way, index): see
+    /// `procedural::road_props::closed_lanes`.
+    pub gantry_closed_lanes: Vec<(usize, usize)>,
     /// The mileposts along its right edge, and the mile it starts at.
     pub mileposts: Mileposts,
     pub milepost_start: f64,
@@ -198,6 +216,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_color3())
                 .unwrap_or(YELLOW_LINE),
             edge_lines: on("EdgeLines"),
+            line_markings: whole_lines(&text("LineMarkings")),
             width: number("Width"),
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
@@ -224,6 +243,7 @@ impl RoadOptions {
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             bike_separator: Separator::from_name(&item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -271,6 +291,20 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(400.0),
             gantry_catwalk: on("GantryCatwalk"),
+            gantry_lane_signals: on("GantryLaneSignals"),
+            gantry_message_board: on("GantryMessageBoard"),
+            gantry_message: match get("GantryMessage") {
+                Some(Value::String(text)) => text,
+                _ => axcenity_procedural::road_props::DEFAULT_GANTRY_MESSAGE.to_owned(),
+            },
+            gantry_message_back: match get("GantryMessageBack") {
+                Some(Value::String(text)) => text,
+                _ => String::new(),
+            },
+            gantry_closed_lanes: match get("GantryClosedLanes") {
+                Some(Value::String(text)) => axcenity_procedural::road_props::closed_lanes(&text),
+                _ => Vec::new(),
+            },
             mileposts: match item("Mileposts").as_str() {
                 "Miles" => Mileposts::Miles,
                 "Tenths" => Mileposts::Tenths,
@@ -356,6 +390,7 @@ impl RoadOptions {
             ),
             ("CenterLineColor", Value::Color3(self.line_color)),
             ("EdgeLines", Value::Bool(self.edge_lines)),
+            ("LineMarkings", Value::String(self.line_markings.clone())),
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -393,6 +428,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeSeparator", self.bike_separator.name()),
             ),
             ("Crosswalks", Value::Bool(self.crosswalks)),
+            ("StopLines", Value::Bool(self.stop_lines)),
             (
                 "JunctionControl",
                 enum_value("TerrainPathJunctionControl", self.junctions.name()),
@@ -449,6 +485,19 @@ impl RoadOptions {
             ),
             ("GantrySpacing", Value::Number(self.gantry_spacing)),
             ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
+            ("GantryLaneSignals", Value::Bool(self.gantry_lane_signals)),
+            ("GantryMessageBoard", Value::Bool(self.gantry_message_board)),
+            ("GantryMessage", Value::String(self.gantry_message.clone())),
+            (
+                "GantryMessageBack",
+                Value::String(self.gantry_message_back.clone()),
+            ),
+            (
+                "GantryClosedLanes",
+                Value::String(axcenity_procedural::road_props::closed_lanes_text(
+                    &self.gantry_closed_lanes,
+                )),
+            ),
             (
                 "Mileposts",
                 enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
@@ -531,9 +580,16 @@ pub(crate) struct RoadDrawSettings {
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
-    /// What holds the next road up, and how far above the ground it is
-    /// off it (below, for a tunnel).
+    /// What holds the next road up: `Automatic` (picked from each
+    /// point's height, raised by `raise`) or `Ground`. Scripts and tests
+    /// may pick the others, held `height` above the ground (below, for a
+    /// tunnel) all along.
     pub elevation: Elevation,
+    /// Automatic: units the next point is raised over what's under it
+    /// (lowered, below 0), by Page Up and Page Down while drawing.
+    pub raise: f64,
+    /// Units a press of Page Up or Page Down raises it (five with Shift).
+    pub raise_step: f64,
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
@@ -554,7 +610,9 @@ impl Default for RoadDrawSettings {
             keep_options: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
-            elevation: Elevation::Ground,
+            elevation: Elevation::Automatic,
+            raise: 0.0,
+            raise_step: RAISE_STEP,
             height: 20.0,
             ramps: true,
             bridge: BridgeKind::Girder,
@@ -565,13 +623,34 @@ impl Default for RoadDrawSettings {
     }
 }
 
+/// Units a press of Page Up or Page Down raises the next point at first:
+/// 1 m.
+pub(crate) const RAISE_STEP: f64 = 1.0 / axcenity_core::units::METRES_PER_UNIT;
+/// The most units the next point may be raised or lowered by the keys.
+pub(crate) const RAISE_MOST: f64 = 500.0;
+
 impl RoadDrawSettings {
+    /// Raises the next point `steps` presses of Page Up (lowers it, below
+    /// 0), on whole steps: only with an Automatic height.
+    pub fn raise_by(&mut self, steps: f64) {
+        if self.elevation != Elevation::Automatic {
+            return;
+        }
+        let step = self.raise_step.max(0.01);
+        let raised = ((self.raise / step).round() + steps) * step;
+        self.raise = raised.clamp(-RAISE_MOST, RAISE_MOST);
+        if self.raise.abs() < step * 0.01 {
+            self.raise = 0.0;
+        }
+    }
+
     /// Units the next road's points are raised (lowered, for a tunnel),
     /// and over how far along it ramps from the ground at each end, for a
     /// road of `kind`: as steep as that kind may climb. `None` on the
     /// ground.
     pub fn lift(&self, kind: PathPreset) -> Option<(f32, Option<f32>)> {
-        if self.elevation == Elevation::Ground || self.height <= 0.0 {
+        if matches!(self.elevation, Elevation::Ground | Elevation::Automatic) || self.height <= 0.0
+        {
             return None;
         }
         let height = self.height as f32;
@@ -605,8 +684,17 @@ impl RoadDrawSettings {
                 ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
             ],
             Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+            // Any of them, as its points' heights make them.
+            Elevation::Automatic => vec![
+                ("Bridge", item("TerrainPathBridge", self.bridge.name())),
+                ("Tunnel", item("TerrainPathTunnel", self.tunnel.name())),
+                ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
+            ],
         };
-        let raised = matches!(self.elevation, Elevation::Embankment | Elevation::Bridge);
+        let raised = matches!(
+            self.elevation,
+            Elevation::Embankment | Elevation::Bridge | Elevation::Automatic
+        );
         if raised && self.sides == EmbankmentSides::Riprap {
             out.push(("RiprapDensity", Value::Number(self.riprap_density)));
         }
@@ -717,6 +805,7 @@ impl RoadDrawSettings {
             block: self.block as f32,
             roads: &lines.roads,
             lay_as_you_go: self.lay_as_you_go,
+            raise: (self.elevation == Elevation::Automatic).then_some(self.raise as f32),
         }
     }
 }
@@ -764,6 +853,11 @@ impl EditorApp {
             let right = ui.max_rect().right();
             ui.data_mut(|data| data.insert_temp(egui::Id::new(PANEL_RIGHT), right));
             let playing = self.playing();
+            // The junction clicked in the Scene view, first.
+            if !playing && let Some(junction) = self.shown_junction() {
+                self.intersection_section(ui, &junction, true);
+                ui.add_space(8.0);
+            }
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
                 Some(kind) => {
@@ -970,8 +1064,11 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         });
 }
 
-/// What holds the next road up: the ground, raised earth, a bridge or a
-/// tunnel, how high (or deep) and whether it ramps down at its ends.
+/// What holds the next road up: Automatic (each point's height picks the
+/// ground, raised earth, a bridge, a cutting or a tunnel, raised by Page
+/// Up and Page Down while drawing) or always on the ground; with
+/// Automatic, how high the next point is, the step a key press moves it
+/// and what its bridges, tunnels and raised earth's sides are.
 fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     ui.add_space(4.0);
     ui.label(tr("Height")).on_hover_text(scripted(
@@ -981,51 +1078,51 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         ),
         "SplinePoint.Elevation",
     ));
-    let kinds = [
-        (Elevation::Ground, tr("Ground")),
-        (Elevation::Embankment, tr("Raised")),
-        (Elevation::Bridge, tr("Bridge")),
-        (Elevation::Tunnel, tr("Tunnel")),
-    ];
-    let tips = [
-        tr("On the ground, following it with Follow the ground."),
-        tr(
-            "On raised earth: Apply fills the ground up to it, with sloped sides (Embankment in \
-             scripts).",
+    let choices = [
+        (
+            Elevation::Automatic,
+            tr("Automatic"),
+            tr(
+                "Page Up and Page Down raise and lower the next point while you draw. Each \
+                 stretch is picked from its height: on the ground, on raised earth, a bridge \
+                 where it's high enough over a dip or a road, a cutting, or a tunnel where it's \
+                 deep enough.",
+            ),
         ),
-        tr("Over the ground, which Apply leaves alone under it. Roads under it don't join it."),
-        tr("Under the ground, which Apply leaves alone over it. Roads over it don't join it."),
+        (
+            Elevation::Ground,
+            tr("On the ground"),
+            tr("Always on the ground, following it with Follow the ground."),
+        ),
     ];
-    // In even rows, as the four don't fit across a narrow panel.
-    let choices: Vec<_> = kinds
-        .iter()
-        .zip(tips)
-        .map(|((elevation, name), tip)| (*elevation, *name, tip))
-        .collect();
     balanced_choices(ui, &mut draw.elevation, &choices);
-    if draw.elevation == Elevation::Ground {
+    if draw.elevation != Elevation::Automatic {
         return;
     }
     egui::Grid::new("road height")
         .num_columns(2)
         .spacing(vec2(10.0, 6.0))
         .show(ui, |ui| {
-            let (name, tip) = if draw.elevation == Elevation::Tunnel {
-                (
-                    tr("How deep"),
-                    tr("How far under the ground the road runs."),
-                )
-            } else {
-                (tr("How high"), tr("How far over the ground the road runs."))
-            };
-            ui.label(name).on_hover_text(tip);
-            length_box(ui, &mut draw.height, 1.0, 500.0);
-            ui.end_row();
-            ui.label(tr("Ramps at the ends")).on_hover_text(tr(
-                "Ease down to the ground at each end, as steep as this kind of road may climb, \
-                 so it joins the roads there. Off, it's at its height all along.",
+            ui.label(tr("Next point")).on_hover_text(tr(
+                "How far over the ground the next point is (under it, below 0). Page Up and Page \
+                 Down change it while you draw, a step a press, or five steps with Shift.",
             ));
-            crate::widgets::toggle(ui, &mut draw.ramps);
+            ui.horizontal(|ui| {
+                ui.label(crate::viewport::road::raise_text(draw.raise));
+                if draw.raise != 0.0
+                    && ui
+                        .small_button(tr("On the ground"))
+                        .on_hover_text(tr("Put the next point back on the ground."))
+                        .clicked()
+                {
+                    draw.raise = 0.0;
+                }
+            });
+            ui.end_row();
+            ui.label(tr("Step")).on_hover_text(tr(
+                "How far a press of Page Up or Page Down raises or lowers the next point.",
+            ));
+            length_box(ui, &mut draw.raise_step, 0.1, 100.0);
             ui.end_row();
             structure_settings(ui, draw);
         });
@@ -1061,9 +1158,37 @@ fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             });
             ui.end_row();
         }
-        Elevation::Ground | Elevation::Embankment => {}
+        Elevation::Ground | Elevation::Embankment | Elevation::Automatic => {}
     }
-    if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
+    if draw.elevation == Elevation::Automatic {
+        // Any of them may be made, as the points' heights pick them.
+        ui.label(tr("Bridge type")).on_hover_text(scripted(
+            tr("What a bridge is built as, where the road stands high enough over the ground."),
+            "Bridge",
+        ));
+        wrapped_in_cell(ui, |ui| {
+            for kind in BridgeKind::ALL {
+                let (name, tip) = bridge_label(kind);
+                ui.selectable_value(&mut draw.bridge, kind, name).tip(tip);
+            }
+        });
+        ui.end_row();
+        ui.label(tr("Tunnel type")).on_hover_text(scripted(
+            tr("What a tunnel is built as, where the road runs deep enough under the ground."),
+            "Tunnel",
+        ));
+        wrapped_in_cell(ui, |ui| {
+            for kind in TunnelKind::ALL {
+                let (name, tip) = tunnel_label(kind);
+                ui.selectable_value(&mut draw.tunnel, kind, name).tip(tip);
+            }
+        });
+        ui.end_row();
+    }
+    if matches!(
+        draw.elevation,
+        Elevation::Embankment | Elevation::Bridge | Elevation::Automatic
+    ) {
         ui.label(tr("Sides")).on_hover_text(scripted(
             tr("What covers the raised earth's sloped sides."),
             "EmbankmentSides",
@@ -1254,6 +1379,14 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     tr("Paint a zebra crossing where this road meets a bigger one."),
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
+                ui.end_row();
+                row(
+                    ui,
+                    tr("Stop lines"),
+                    "StopLines",
+                    tr("Paint a stop line across its lanes where it stops at a junction."),
+                );
+                crate::widgets::toggle(ui, &mut options.stop_lines);
                 ui.end_row();
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
@@ -1493,6 +1626,54 @@ fn look_options(
     );
     crate::widgets::toggle(ui, &mut options.edge_lines);
     ui.end_row();
+    changed_lines(ui, options, row);
+}
+
+/// The whole-line changes (`LineMarkings`) the options carry, when they
+/// carry any: how many, with a button to draw with the kind's own lines.
+fn changed_lines(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    let marks = lane_lines::parse(&options.line_markings);
+    if marks.is_empty() {
+        return;
+    }
+    row(
+        ui,
+        tr("Changed lines"),
+        "LineMarkings",
+        tr(
+            "Lines changed one by one with the lane line tool, on the road these options came \
+            from. Roads drawn with these options get the same lines.",
+        ),
+    );
+    ui.horizontal(|ui| {
+        let count = marks.len();
+        ui.label(match count {
+            1 => tr("1 line").to_owned(),
+            _ => tr_args("{count} lines", &[("count", &count)]),
+        })
+        .on_hover_text(&options.line_markings);
+        if ui
+            .button(tr("Clear"))
+            .tip(tr("Paint every line as the kind does."))
+            .clicked()
+        {
+            options.line_markings.clear();
+        }
+    });
+    ui.end_row();
+}
+
+/// Only the changes to whole lines in the `LineMarkings` text `text`.
+pub(super) fn whole_lines(text: &str) -> String {
+    let marks: Vec<_> = lane_lines::parse(text)
+        .into_iter()
+        .filter(|mark| mark.is_whole())
+        .collect();
+    lane_lines::write(&marks)
 }
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
@@ -2668,7 +2849,73 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ));
             crate::widgets::toggle(ui, &mut options.gantry_catwalk);
         });
+        ui.horizontal(|ui| {
+            ui.label(tr("Lane signals")).on_hover_text(scripted(
+                tr("A signal over each lane on every gantry, its green arrow showing the lane is open."),
+                "GantryLaneSignals",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_lane_signals);
+        });
+        if options.gantry_lane_signals {
+            closed_lanes_row(ui, options);
+        }
+        ui.horizontal(|ui| {
+            ui.label(tr("Message board")).on_hover_text(scripted(
+                tr("An LED message board on every gantry over each direction's lanes."),
+                "GantryMessageBoard",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_message_board);
+        });
+        if options.gantry_message_board {
+            ui.horizontal(|ui| {
+                ui.label(tr("Message")).on_hover_text(scripted(
+                    tr("What the boards show, up to three lines: put a / where a new line starts."),
+                    "GantryMessage",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut options.gantry_message).desired_width(240.0),
+                );
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr("Other way")).on_hover_text(scripted(
+                    tr("What the boards over the traffic coming the other way show. Empty shows the same message."),
+                    "GantryMessageBack",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut options.gantry_message_back)
+                        .desired_width(240.0),
+                );
+            });
+        }
     }
+}
+
+/// A button for each lane each way: pressed, that lane's signals show a
+/// red X (closed) instead of a green arrow.
+fn closed_lanes_row(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.horizontal(|ui| {
+        ui.label(tr("Closed lanes")).on_hover_text(scripted(
+            tr("Lanes whose signals show a red X. Lane 1 is next to the middle of the road."),
+            "GantryClosedLanes",
+        ));
+        for (way, side) in [(0, tr("Right")), (1, tr("Left"))] {
+            ui.label(side);
+            for index in 0..options.lanes as usize {
+                let lane = (way, index);
+                let closed = options.gantry_closed_lanes.contains(&lane);
+                if ui
+                    .selectable_label(closed, (index + 1).to_string())
+                    .clicked()
+                {
+                    if closed {
+                        options.gantry_closed_lanes.retain(|&l| l != lane);
+                    } else {
+                        options.gantry_closed_lanes.push(lane);
+                    }
+                }
+            }
+        }
+    });
 }
 
 fn mileposts_name(mileposts: Mileposts) -> &'static str {
@@ -2810,7 +3057,7 @@ fn choice_widths<T>(ui: &egui::Ui, choices: &[(T, &str, &str)]) -> Vec<f32> {
 /// A row of choice buttons, split into rows of about equal length when
 /// they don't fit across (3 and 2, 2 and 2), so none is left alone on a
 /// row of its own.
-fn balanced_choices<T: PartialEq + Copy>(
+pub(super) fn balanced_choices<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],

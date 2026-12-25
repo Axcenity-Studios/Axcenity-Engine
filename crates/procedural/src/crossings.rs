@@ -35,6 +35,7 @@
 use axcenity_core::InstanceId;
 use glam::DVec2;
 
+use crate::intersections::Intersection;
 use crate::junctions::{Corner, Near, Paved, mouths, right};
 use crate::road_shape::ShapeReason;
 
@@ -144,6 +145,11 @@ pub struct Crossing {
     pub stubs: Vec<(InstanceId, f64, bool)>,
     /// Why it can't be laid as it should, for its roads to report.
     pub problems: Vec<CrossingProblem>,
+    /// What an Intersection there changes, if one does.
+    pub intersection: Option<Intersection>,
+    /// The road that has the way: the Intersection's main road, else the
+    /// biggest.
+    pub priority: InstanceId,
 }
 
 /// Something wrong with a crossing, in the road shape check's terms
@@ -346,7 +352,7 @@ pub fn crossings(
             }
         }
     }
-    let mut out = Vec::new();
+    let mut groups: Vec<(Vec<usize>, DVec2)> = Vec::new();
     let mut done = vec![false; found.len()];
     for i in 0..found.len() {
         let g = root(&mut group, i);
@@ -368,10 +374,40 @@ pub fn crossings(
             }
         }
         middle /= members.len() as f64;
+        groups.push((ids, middle));
+    }
+    // Each Intersection changes the crossing of its road nearest it.
+    let mut held: Vec<Option<Intersection>> = vec![None; groups.len()];
+    for road in roads {
+        for intersection in &road.intersections {
+            let nearest = groups
+                .iter()
+                .enumerate()
+                .filter(|(_, (ids, _))| ids.iter().any(|&r| roads[r].id == road.id))
+                .map(|(g, (ids, middle))| {
+                    let widest = ids
+                        .iter()
+                        .map(|&r| f64::from(roads[r].settings.width))
+                        .fold(0.0, f64::max);
+                    (g, middle.distance(intersection.at), widest)
+                })
+                .filter(|&(_, off, widest)| off <= Intersection::reach(widest))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((g, off, _)) = nearest
+                && held[g]
+                    .as_ref()
+                    .is_none_or(|other| groups[g].1.distance(other.at) > off)
+            {
+                held[g] = Some(intersection.clone());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for ((ids, middle), intersection) in groups.into_iter().zip(held) {
         if of.is_some_and(|of| !ids.iter().any(|&r| roads[r].id == of)) {
             continue;
         }
-        if let Some(crossing) = solve(roads, &ids, middle) {
+        if let Some(crossing) = solve(roads, &ids, middle, intersection) {
             out.push(crossing);
         }
     }
@@ -485,7 +521,12 @@ fn leaving_within(road: &Paved, at: f64, sign: f64, others: &[&Paved], reach: f6
 }
 
 /// The crossing at `middle` of `roads[ids]`.
-fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
+fn solve(
+    roads: &[Paved],
+    ids: &[usize],
+    middle: DVec2,
+    intersection: Option<Intersection>,
+) -> Option<Crossing> {
     let mut arms: Vec<Arm> = Vec::new();
     let mut stubs = Vec::new();
     let mut problems: Vec<CrossingProblem> = Vec::new();
@@ -496,6 +537,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
         .map(|&r| road_half(&roads[r]))
         .fold(0.0, f64::max);
     let reach = 4.0 * widest + 20.0;
+    let radius = intersection.as_ref().and_then(|i| i.corner_radius);
     // How far from the middle a road's end still stops in the crossing.
     let near_end = 2.0 * widest + 4.0;
     for &r in ids {
@@ -571,7 +613,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
     // round stays, refused.)
     loop {
         arms.sort_by(|a, b| a.angle.total_cmp(&b.angle));
-        let (corners, gaps, mut sharp) = round(roads, &mut arms, reach);
+        let (corners, gaps, mut sharp) = round(roads, &mut arms, reach, radius);
         let short = arms.iter().enumerate().position(|(k, arm)| {
             let road = &roads[arm.road];
             if road.closed || arm.inside {
@@ -609,15 +651,23 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
         let outline = outline(roads, &arms, &corners, &gaps);
         sharp.retain(|p| !problems.iter().any(|q| q.to_string() == p.to_string()));
         problems.extend(sharp);
+        let roads_there: Vec<InstanceId> = ids.iter().map(|&r| roads[r].id).collect();
+        let priority = intersection
+            .as_ref()
+            .and_then(|i| i.main_road)
+            .filter(|main| roads_there.contains(main))
+            .unwrap_or(roads[biggest].id);
         return Some(Crossing {
             middle,
-            roads: ids.iter().map(|&r| roads[r].id).collect(),
+            roads: roads_there,
             biggest: roads[biggest].id,
             arms,
             corners,
             outline,
             stubs,
             problems,
+            intersection,
+            priority,
         });
     }
 }
@@ -628,6 +678,7 @@ fn round(
     roads: &[Paved],
     arms: &mut [Arm],
     reach: f64,
+    radius: Option<f64>,
 ) -> (Vec<CrossCorner>, Vec<Gap>, Vec<CrossingProblem>) {
     let n = arms.len();
     let mut corners = Vec::new();
@@ -673,7 +724,7 @@ fn round(
             });
             meet.map_or(Gap::Straight, Gap::Point)
         } else if gap < 180.0 {
-            match arm_corner(a, ra, b, rb, gap) {
+            match arm_corner(a, ra, b, rb, gap, radius) {
                 Some(corner) => {
                     corners.push(CrossCorner {
                         arms: (i, j),
@@ -763,11 +814,19 @@ fn meet_lines(a: DVec2, da: DVec2, b: DVec2, db: DVec2) -> Option<DVec2> {
 
 /// The rounded corner between arm `a` (its right side) and the next arm
 /// round, `b` (its left side), `gap` degrees apart: an arc of the corner
-/// radius their two roads have, tangent to both edges where they really
-/// are (found by Newton's method from where it would be if both ran
-/// straight on).
-fn arm_corner(a: &Arm, ra: &Paved, b: &Arm, rb: &Paved, gap: f64) -> Option<Corner> {
+/// radius their two roads have (or `chosen`, an Intersection's), tangent
+/// to both edges where they really are (found by Newton's method from
+/// where it would be if both ran straight on).
+fn arm_corner(
+    a: &Arm,
+    ra: &Paved,
+    b: &Arm,
+    rb: &Paved,
+    gap: f64,
+    chosen: Option<f64>,
+) -> Option<Corner> {
     let (radius, least) = crate::junctions::corner_radii(&ra.settings, &rb.settings);
+    let (radius, least) = chosen.map_or((radius, least), |r| (r, least.min(r)));
     let edge_a = a.point + right(a.out) * a.half;
     let edge_b = b.point - right(b.out) * b.half;
     let at = meet_lines(edge_a, a.out, edge_b, b.out)?;

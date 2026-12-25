@@ -222,13 +222,14 @@ impl Viewport {
         world: &World,
         editing: Option<InstanceId>,
     ) -> (Option<SplineAction>, bool, bool) {
-        let (pressed, down, pointer, origin, alt) = ui.input(|input| {
+        let (pressed, down, pointer, origin, alt, adding) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers.alt,
+                input.modifiers.shift || input.modifiers.command,
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
@@ -300,6 +301,21 @@ impl Viewport {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
+            // The curve of the Spline being edited: one of its stretches,
+            // to make straight or curved, or break (shared rule 7: Shift
+            // or Ctrl adds to the selection or takes from it).
+            Some(spline)
+                if Some(spline) == editing
+                    && let Some(start) =
+                        crate::splines::hit_stretch(screen, world, spline, pointer) =>
+            {
+                self.spline_press = true;
+                (
+                    Some(SplineAction::Segment { start, add: adding }),
+                    true,
+                    false,
+                )
+            }
             Some(spline) => {
                 self.spline_press = true;
                 (Some(SplineAction::Edit(spline)), true, false)
@@ -834,6 +850,7 @@ impl Viewport {
         }
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
+        let mut at = None;
         // With the box filter's "Clicks skip the kinds that are off", a
         // click goes through those to what's behind (`box_filter.rs`).
         let skipped = |id: InstanceId| {
@@ -858,6 +875,9 @@ impl Viewport {
                         .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
                         .map(|(_, sketch)| sketch)
                         .filter(|sketch| !skipped(*sketch));
+                    if sketch.is_none() {
+                        at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -873,6 +893,7 @@ impl Viewport {
                 }),
             modifiers,
             keep_group: false,
+            at,
         })
     }
 

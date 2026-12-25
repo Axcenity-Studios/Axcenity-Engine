@@ -20,7 +20,9 @@
 //!
 //! Hovering a handle shows its value; a click picks it, and typing a
 //! number (any unit) and Enter sets it (a side's: how far out to move
-//! it). Delete or Backspace takes a picked corner away while three are
+//! it). Tab sets it too and picks the next handle that takes a value
+//! (height, then how high it stands, its eaves, a drawn roof's sides);
+//! Shift+Tab the one before. Delete or Backspace takes a picked corner away while three are
 //! left; Esc lets go of it. Flat drags round to the panel's grid, up and
 //! down drags to the Move step; Shift drags free. Each change is one undo
 //! step.
@@ -518,6 +520,19 @@ pub(super) fn keys(
         }
         return Some((None, true));
     }
+    // Tab uses what's typed, as Enter does, and picks the next handle
+    // that takes a value (shared tool rule 8); Shift+Tab the one before.
+    // (Shift+Tab first: a plain Tab's check would take it too.)
+    let back = ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab));
+    if back || key(egui::Key::Tab) {
+        let typed = std::mem::take(&mut input.typed);
+        let action = typed_value(plan, roof, handle, &typed);
+        if let Some(next) = next_typed(plan, roof, handle, back) {
+            input.roof_picked = Some((id, next));
+        }
+        input.released = action.is_some();
+        return Some((action, true));
+    }
     if key(egui::Key::Enter) {
         let typed = std::mem::take(&mut input.typed);
         let action = typed_value(plan, roof, handle, &typed);
@@ -538,6 +553,46 @@ pub(super) fn keys(
         return Some((set_outline(id, &outline, "Take a corner away from"), true));
     }
     None
+}
+
+/// The handle after `handle` (before it, `back`) of those that take a
+/// typed value, in order: its height, how high it stands, its eaves (one
+/// value for every eave), then a drawn roof's sides; round again after the
+/// last. From a handle that takes none (a corner), the first (or last).
+fn next_typed(plan: &Plan, roof: &Roof, handle: Handle, back: bool) -> Option<Handle> {
+    let eaves = |h: &Handle| matches!(h, Handle::Overhang { .. });
+    let mut order: Vec<Handle> = Vec::new();
+    for (h, _) in handles(plan, roof) {
+        let takes = match h {
+            Handle::Peak | Handle::Raise | Handle::Side(_) => true,
+            Handle::Overhang { .. } => !order.iter().any(eaves),
+            _ => false,
+        };
+        if takes {
+            order.push(h);
+        }
+    }
+    // Its height first, then its base, its eaves and its sides.
+    let rank = |h: &Handle| match h {
+        Handle::Peak => 0,
+        Handle::Raise => 1,
+        Handle::Overhang { .. } => 2,
+        _ => 3,
+    };
+    order.sort_by_key(rank);
+    let n = order.len();
+    if n == 0 {
+        return None;
+    }
+    let at = order
+        .iter()
+        .position(|h| *h == handle || (eaves(h) && eaves(&handle)));
+    Some(match (at, back) {
+        (Some(at), false) => order[(at + 1) % n],
+        (Some(at), true) => order[(at + n - 1) % n],
+        (None, false) => order[0],
+        (None, true) => order[n - 1],
+    })
 }
 
 /// A typed length: any unit, as walls take; a side's may be less than 0

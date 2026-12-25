@@ -156,3 +156,84 @@ fn the_tool_in_use_shows_its_ghost_and_clears_it_with_nothing_to_add() {
     );
     assert!(!app.viewport.plan.ghost_blocked);
 }
+
+// Stair handles and railings at creation: the Stairs tool's ghost counts
+// what the click then builds.
+
+#[test]
+fn the_stairs_ghost_counts_its_steps_and_treads_and_warns_in_red_when_too_steep() {
+    let mut app = EditorApp::new(None);
+    let (plan, _) = square(&mut app);
+    let long = PlanAction::AddStair {
+        plan,
+        start: Vec2::new(4.0, 2.0),
+        end: Vec2::new(4.0, 18.0),
+    };
+    let ghost = ghost_of(&app, &long);
+    assert!(ghost.verdict.fits(), "{:?}", ghost.verdict);
+    let (_, text) = ghost.label.as_ref().expect("its steps");
+    assert!(text.contains(" steps · treads "), "{text}");
+    // As many steps as the stairs the click makes.
+    app.plan_action(long);
+    app.history.seal();
+    let built = Plan::of(&app.world, plan).unwrap();
+    let risers = built.stairs[0].flight.risers;
+    assert!(text.contains(&format!("· {risers} steps ·")), "{text}");
+    // Up to the floor above in 4 units: treads far under 10 in.
+    let short = PlanAction::AddStair {
+        plan,
+        start: Vec2::new(10.0, 2.0),
+        end: Vec2::new(10.0, 6.0),
+    };
+    let ghost = ghost_of(&app, &short);
+    let reason = ghost.warning.expect("too steep");
+    assert!(reason.starts_with("Too steep: treads "), "{reason}");
+    // Flagged, not refused: the Code Checks list it too.
+    assert!(ghost.verdict.fits(), "{:?}", ghost.verdict);
+}
+
+/// Pictures of the Stairs tool's ghost labels, fitting and too steep,
+/// saved when `AXCENITY_SNAPSHOTS` names a folder.
+#[test]
+fn pictures_of_the_stairs_ghost_labels() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let mut app = EditorApp::new(None);
+    let (plan, _) = square(&mut app);
+    let size = eframe::egui::vec2(700.0, 420.0);
+    let screen = crate::screen::Screen::new(
+        axcenity_render::Camera {
+            position: axcenity_render::glam::Vec3::new(26.0, 22.0, -8.0),
+            look_at: axcenity_render::glam::Vec3::new(8.0, 3.0, 10.0),
+            fov_y_degrees: 50.0,
+        },
+        eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, size),
+    );
+    for (name, end) in [("stairs-ghost", 18.0), ("stairs-ghost-too-steep", 7.0)] {
+        let (start, end) = (Vec2::new(4.0, 2.0), Vec2::new(4.0, end));
+        let ghost = ghost_of(&app, &PlanAction::AddStair { plan, start, end });
+        let read = Plan::of(&app.world, plan).unwrap();
+        let path = folder.join(format!("{name}.png"));
+        crate::snapshot::snapshot(&path, size, vec![Vec::new(); 2], |ui| {
+            let painter = ui.painter();
+            painter.rect_filled(
+                ui.max_rect(),
+                0.0,
+                eframe::egui::Color32::from_rgb(38, 42, 48),
+            );
+            let stroke = eframe::egui::Stroke::new(2.0, eframe::egui::Color32::from_gray(150));
+            for wall in &read.walls {
+                let at = |p| read.to_world(p, 0.0);
+                if let Some(line) = screen.line(at(wall.start), at(wall.end)) {
+                    painter.line_segment(line, stroke);
+                }
+            }
+            let color = ghost.verdict.color();
+            if let Some(line) = screen.line(read.to_world(start, 0.05), read.to_world(end, 0.05)) {
+                painter.line_segment(line, eframe::egui::Stroke::new(2.5, color));
+            }
+            ghost.paint(painter, &screen, None);
+        });
+    }
+}

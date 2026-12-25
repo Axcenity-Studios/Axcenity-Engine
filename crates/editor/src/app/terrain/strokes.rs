@@ -81,6 +81,7 @@ impl EditorApp {
                 crate::terrain_studio::GradeShape::Pad => (0.5, 0.0, true),
             },
             Some(TerrainTool::River) => (self.terrain.river.width / 2.0, 0.0, false),
+            Some(TerrainTool::Mouth) => (self.terrain.mouth.width / 2.0, 0.0, false),
             _ => (brush.radius, brush.falloff, brush.shape == Shape::Square),
         };
         Some(TerrainBrush {
@@ -115,6 +116,10 @@ impl EditorApp {
         }
         if tool == TerrainTool::River {
             self.river_pointer(terrain, pointer);
+            return;
+        }
+        if tool == TerrainTool::Mouth {
+            self.mouth_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed
@@ -289,6 +294,7 @@ impl EditorApp {
             }
             TerrainTool::Grade
             | TerrainTool::River
+            | TerrainTool::Mouth
             | TerrainTool::Auto
             | TerrainTool::Generate
             | TerrainTool::Erode
